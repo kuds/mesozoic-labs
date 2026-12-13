@@ -54,7 +54,7 @@ from environments.shared.recovery_evaluation import (
 from environments.shared.reporting import evaluate_stage_gate
 
 from .handoff_choice_helpers import handoff_pair, record_choice
-from .notebook_cells import code_cell_sources
+from .sb3_sources import steps
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -330,8 +330,8 @@ class TestNotebookRecoveryFlowPin:
     """
 
     def test_cell_order_and_gate_evidence_wiring(self):
-        repo_root = Path(__file__).resolve().parents[3]
-        code_cells = code_cell_sources(repo_root / "notebooks" / "sb3_training.ipynb")
+        Path(__file__).resolve().parents[3]
+        code_cells = list(steps().values())
         assert not any("RUN_RECOVERY_STAGE" in cell for cell in code_cells), (
             "RUN_RECOVERY_STAGE is back: the recover stage is a chain node under BEHAVIOR, not an opt-in pilot"
         )

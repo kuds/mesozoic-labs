@@ -23,6 +23,8 @@ past a couple of files get their own subdirectory (`investigations/`,
   program state, the run plan and the open items.
 - [PLANT_CONTRACT.md](PLANT_CONTRACT.md) — versioned policy-interface,
   physics, visual, and source identities for MuJoCo models and checkpoints.
+- [SB3_TRAINING.md](SB3_TRAINING.md) — choose a model and behavior, train or view a run,
+  resume an interrupted stage and publish results from the SB3 notebook.
 - [RESULT_BUNDLES.md](RESULT_BUNDLES.md) — canonical Colab/Google Drive result
   artifacts, per-deliverable publication (result schema v5: bundle status,
   `gate_verdict.json`, `ancestors/` records), provenance capture, and
@@ -30,7 +32,7 @@ past a couple of files get their own subdirectory (`investigations/`,
 - [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md) — the tree the notebooks write under
   `MyDrive/mesozoic-labs/logs/`: the model, run and stage levels with each
   file's writer and readers, the derived `reports/` tree, the older layouts,
-  the `RUN_ID` rules, the placement rule and retention.
+  the `run_id` rules, the placement rule and retention.
 - [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) — operator
   guide for the #540/#541 pilot pipeline (2026-09-15), command line only since
   the notebook-only PR-12 slice (D-D13); pilot outputs are evaluation-only

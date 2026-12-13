@@ -1207,23 +1207,24 @@ def test_the_run_index_warns_of_a_media_step_that_did_not_finish(tmp_path, monke
     assert roles[f"{stage}/{MEDIA_STATUS_FILENAME}"] == "media_status"
     (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
     assert warning.startswith(f"{stage}/{MEDIA_STATUS_FILENAME}: the replays step started at ")
-    assert "REPAIR_MEDIA" in warning and "run it before the publish cell" in warning
-    # The page's Next line, the step it prescribes, sends the run to the repair cell before the publish cell.
+    assert '`"repair_media": True`' in warning and "before publishing" in warning
+    # The page recommends repair before publishing.
     page = run_index.render_run_report(run_dir)
     (next_line,) = [line for line in page.splitlines() if line.startswith("Next:")]
     assert next_line.startswith(
-        f"Next: first the SB3 notebook's media repair cell (`REPAIR_MEDIA = True`) for `{stage}/`"
+        f'Next: first use `"repair_media": True` in `ADVANCED` with `"run_id": "{run_dir.name}"` to restore missing '
+        f"figures or replays for `{stage}/`"
     )
-    assert "then the SB3 notebook's publish cell" in next_line
-    # A pair skipped for want of its statistics finished: no repair offered, and the Next line is the publish cell's.
+    assert 'Then set `"publish_run": True`' in next_line
+    # A pair skipped for want of its statistics finished: no repair offered, and the next step is publishing.
     status.finish(
         "replays", {"status": "started"}, "warned", warnings=1, first_warning="final-checkpoint replay skipped"
     )
     (warning,) = [line for line in run_index.build_run_index(run_dir)["warnings"] if MEDIA_STATUS_FILENAME in line]
     assert "final-checkpoint replay skipped" in warning and "does not draw it again" in warning
-    assert "REPAIR_MEDIA," not in warning
+    assert "repair_media" not in warning
     (next_line,) = [line for line in run_index.render_run_report(run_dir).splitlines() if line.startswith("Next:")]
-    assert next_line.startswith("Next: the SB3 notebook's publish cell")
+    assert next_line.startswith('Next: set `"publish_run": True`')
     status.finish("replays", {"status": "started"}, "done")
     assert not [line for line in run_index.build_run_index(run_dir)["warnings"] if MEDIA_STATUS_FILENAME in line]
 
@@ -1257,10 +1258,11 @@ def test_a_notebook_judged_stage_without_media_or_record_is_sent_to_the_repair_f
     index = run_index.build_run_index(run_dir)
     assert index["summary"]["unfinished_media"] == ["stage1"]
     (warning,) = [line for line in index["warnings"] if line.startswith("stage1/:")]
-    assert "holds no figures and no replays and no media_status.json" in warning and "REPAIR_MEDIA" in warning
+    assert "holds no figures and no replays and no media_status.json" in warning and "repair_media" in warning
     (next_line,) = [line for line in run_index.render_run_report(run_dir).splitlines() if line.startswith("Next:")]
     assert next_line.startswith(
-        "Next: first the SB3 notebook's media repair cell (`REPAIR_MEDIA = True`) for `stage1/`"
+        f'Next: first use `"repair_media": True` in `ADVANCED` with `"run_id": "{run_dir.name}"` to restore missing '
+        "figures or replays for `stage1/`"
     )
     # A stage the command-line curriculum judged draws no replays: nothing is said of it.
     assert run_index.stage_media_gaps(stage_dir, "train_base.train_curriculum/x") == []
@@ -1285,7 +1287,7 @@ def test_a_run_no_session_re_enters_is_not_sent_to_the_repair(tmp_path, monkeypa
     assert index["summary"][closed] is not None
     (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
     assert "the replays step ended crashed" in warning and run_index.CLOSED_RUN_MEDIA_NOTE in warning
-    assert "REPAIR_MEDIA" not in warning
+    assert "repair_media" not in warning
     assert not [line for line in run_index.render_run_report(run_dir).splitlines() if line.startswith("Next:")]
 
 
@@ -1304,7 +1306,7 @@ def test_a_run_whose_manifest_cannot_be_read_restores_it_before_any_repair(tmp_p
     index = run_index.build_run_index(run_dir)
     assert index["summary"]["state"] == run_index.BUNDLE_UNREADABLE
     (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
-    assert run_index.UNREADABLE_BUNDLE_MEDIA_NOTE in warning and "REPAIR_MEDIA" not in warning
+    assert run_index.UNREADABLE_BUNDLE_MEDIA_NOTE in warning and "repair_media" not in warning
 
 
 def test_a_stage_an_ancestor_record_stands_for_is_not_sent_to_the_repair(tmp_path, monkeypatch):
@@ -1324,9 +1326,9 @@ def test_a_stage_an_ancestor_record_stands_for_is_not_sent_to_the_repair(tmp_pat
     assert [node.get("own_dir") for node in index["summary"]["nodes"]] == ["stage1"]
     assert index["summary"]["unfinished_media"] == []
     (warning,) = [line for line in index["warnings"] if MEDIA_STATUS_FILENAME in line]
-    assert run_index.NOT_PUBLISHED_MEDIA_NOTE in warning and "REPAIR_MEDIA" not in warning
+    assert run_index.NOT_PUBLISHED_MEDIA_NOTE in warning and "repair_media" not in warning
     page = run_index.render_run_report(run_dir)
-    assert "media repair cell (`REPAIR_MEDIA = True`)" not in page
+    assert '`"repair_media": True`' not in page
 
 
 @pytest.mark.usefixtures("stable_provenance")
@@ -1349,4 +1351,4 @@ def test_the_run_index_offers_no_repair_for_a_complete_run(tmp_path):
     (warning,) = [line for line in run_index.build_run_index(run_dir)["warnings"] if MEDIA_STATUS_FILENAME in line]
     assert "the replays step ended crashed: the worker died of SIGSEGV" in warning
     assert "a complete bundle is immutable" in warning and "the run keeps the media it has" in warning
-    assert "REPAIR_MEDIA," not in warning
+    assert "repair_media" not in warning

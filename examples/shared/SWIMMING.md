@@ -8,21 +8,20 @@ The screens below are experiments. A pass does not confer curriculum certificati
 
 ## Run a screen
 
-1. Run section 1 of the [SB3 notebook](../../notebooks/sb3_training.ipynb).
-2. In section 2, **Configuration**, choose `nanaimoteuthis_haggarti` or `keuppia_levante`
-   for `SPECIES`. Both swimmers have only the `anatomical` embodiment. Set `BEHAVIOR`
-   to `hold`, `locomote`, `follow_direction` or `recover`. Check `SEED` and
-   `USE_GOOGLE_DRIVE` on that same form, then run the configuration cell.
-3. Run the next two marine cells. The first defaults to `MARINE_MODE = "train"`
-   and `MARINE_DECISIONS = 512` for one PPO update. The second displays the
-   reports. Stop there. Sections 3–9 train and evaluate land models.
+1. In the first form of the [SB3 notebook](../../notebooks/sb3_training.ipynb),
+   choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical`
+   for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `locomote`, `follow_direction` or `recover`.
+2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`
+   for one PPO update of 512 decisions. To evaluate a trusted checkpoint without
+   training, set [`ADVANCED`](../../docs/SB3_TRAINING.md#advanced-settings) to
+   `{"checkpoint": "/absolute/path/to/policy.zip", "decisions": 0}`.
+3. Select **Runtime → Run all**. The notebook displays the report and saves the run under
+   `logs/marine/<species>/<behavior>/`. With Drive enabled, the logs are in
+   `MyDrive/mesozoic-labs/logs/`.
 
-The launch cell prints a new directory under `logs/marine/<species>/<behavior>/`.
-In Colab with Drive enabled, the logs are under `MyDrive/mesozoic-labs/logs/`.
-To reopen a completed run, select the same model and behavior in section 2.
-Set `MARINE_MODE = "view"` in the launch cell, paste the absolute path of the
-run directory into `MARINE_VIEW` and run both marine cells. This displays the
-saved results without starting training.
+To reopen saved results without training or evaluating again, select the same model and
+behavior, set `MODE = "view"` and paste the absolute path of the timestamped run directory
+into `REPORT_DIR`. Select **Run all**.
 
 For the same experiment from the repository root, install the training extra and
 start in a fresh output directory. This example trains one PPO update and screens

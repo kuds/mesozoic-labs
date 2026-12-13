@@ -70,10 +70,10 @@ continuous replay with measured foot contacts. Both the adult and the 60 cm robo
 
 ### Marine animal examples
 
-Both cephalopods train as free swimmers. In the [SB3 notebook](notebooks/sb3_training.ipynb), run section 1
-and open section 2, **Configuration**. Set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante`,
-keep `EMBODIMENT` at `anatomical` and choose `hold`, `locomote`, `follow_direction` or `recover` for `BEHAVIOR`.
-Run the configuration cell, then the next two marine cells. Stop at the reports.
+Both cephalopods train as free swimmers. In the [SB3 notebook](notebooks/sb3_training.ipynb),
+choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical` for `EMBODIMENT`.
+Choose `hold`, `locomote`, `follow_direction` or `recover` for `BEHAVIOR` and select **Run all**.
+The default budget of 512 decisions gives one PPO update.
 These [experimental PPO runs](examples/shared/SWIMMING.md) produce checkpoints and reports outside the
 registered curriculum. They do not certify a policy.
 
@@ -128,11 +128,12 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 ### Train a policy
 
 [Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-Section 1 installs dependencies. In section 2, select `SPECIES`, `EMBODIMENT` and `BEHAVIOR` for any training model.
-For a land model, set `QUICK_TEST = True` for a short pipeline check and continue to section 3.
-For a [marine animal](#marine-animal-examples), start with `MARINE_DECISIONS = 512` for one PPO update.
-Colab writes to Google Drive by default under `MyDrive/mesozoic-labs/logs/`. Marine runs use its `marine/`
-folder. [docs/DRIVE_LAYOUT.md](docs/DRIVE_LAYOUT.md) describes storage for registered models.
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the first form, then select **Runtime → Run all**.
+The notebook installs dependencies, trains the model, displays the report and disconnects when results
+are safe on Drive. To reopen a saved run, use `MODE = "view"` and set `REPORT_DIR` to the absolute path of its run directory.
+
+Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
+The [SB3 training guide](docs/SB3_TRAINING.md) covers short tests, checkpoint reuse and interrupted runs.
 
 <!-- BEGIN GENERATED: NOTEBOOKS -->
 | Notebook | Description |

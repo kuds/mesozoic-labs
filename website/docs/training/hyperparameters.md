@@ -79,7 +79,7 @@ Every trained node records a `hyperparameters_sha256` in the `run` block of
 its `stage_config.json`: a digest over the stage's `[ppo]` or `[sac]` table
 plus its `warmup_` / `ramp_` shaping keys, independent of key order and
 untouched by env kwargs or gate thresholds. A `label` is recorded beside it
-when `--label TEXT` (`train` or `curriculum`) or the notebook's `RUN_LABEL` is
+when `--label TEXT` (`train` or `curriculum`) or the notebook's `run_label` is
 set. Both are copied into the run's `provenance.deliverables` records, which
 is how two variants of one node are told apart later.
 
@@ -501,7 +501,7 @@ For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.
 ### Experimenting on a node that already passes
 
 When a run is trunked (`curriculum --trunk-from`, or the notebook's
-`TRUNK_FROM`), whether an edited node is reused or retrained depends on which
+`trunk_from`), whether an edited node is reused or retrained depends on which
 block you edited. The task digest a verdict is bound to covers the effective
 `[env]` block, the `[commands]` table, the plant and the push schedule — not
 `[ppo]` / `[sac]`, the `timesteps` budget, or the gate thresholds.
@@ -509,7 +509,7 @@ block you edited. The task digest a verdict is bound to covers the effective
 1. **An algorithm-block edit** (`[ppo]`, `[sac]`, or a `warmup_` / `ramp_`
    shaping key) leaves the digest unchanged, so a trunked run reuses the old
    certified checkpoint unless the node is the run's target or
-   `--retrain-from <id>` / `RETRAIN_FROM` covers it. The reuse prints a warning
+   `--retrain-from <id>` / `retrain_from` covers it. The reuse prints a warning
    naming the differing dotted keys (`ppo.learning_rate`,
    `shaping.warmup_timesteps`) and pointing at the retrain knob; it is never a
    refusal.

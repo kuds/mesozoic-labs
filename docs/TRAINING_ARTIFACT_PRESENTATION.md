@@ -65,7 +65,7 @@ raised, such as a renderer error, and `crashed` or `timeout` for the child
 process the replays render in (it is stopped only when it renders no frame
 and writes no file for 10 minutes, so a slow CPU runtime finishes its
 replays). The run index warns of each; for `failed`, `crashed`, `timeout` or
-a step left `started`, the SB3 notebook's `REPAIR_MEDIA` cell records them
+a step left `started`, the [SB3 training workflow](SB3_TRAINING.md) with `"repair_media": True` records them
 again while the run's result bundle is not complete (a complete bundle is
 immutable, so a run whose target passed keeps the replays it has).
 An unpaired final checkpoint is skipped, just like an unpaired selected
@@ -757,7 +757,7 @@ rewritten after every evaluation (the cost below); a crash now loses the
 rows of the evaluations since the newest periodic checkpoint, the rows a
 same-stage resume from that checkpoint drops anyway. So does an interrupt
 in the notebook, which does not save one (`save_on_interrupt=False`): its
-RESUME cell drops those rows too, but a stage judged or backfilled from its
+resume step drops those rows too, but a stage judged or backfilled from its
 newest checkpoint instead of resumed lacks them in its training history.
 Mid-run, the file on Drive lags the evaluations by up to one checkpoint
 interval (100,000 steps on the notebook's cadence).

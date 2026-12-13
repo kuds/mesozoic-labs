@@ -74,11 +74,11 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 
 ## Train the preliminary control tasks
 
-1. Run section 1 in the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-2. In section 2, **Configuration**, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante`. Both swimmers use `EMBODIMENT = "anatomical"`. Choose a `BEHAVIOR` from the table below, check `SEED` and `USE_GOOGLE_DRIVE`, then run the configuration cell.
-3. Run the next two marine cells and stop at the reports. The launch cell defaults to `MARINE_MODE = "train"`. The results are experimental. Sections 3–9 cover the land curriculum.
+1. Open the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In the first form, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante` and `EMBODIMENT` to `anatomical`.
+2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train` and `ALGORITHM` on `ppo` for one update of 512 decisions. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers longer runs and checkpoint evaluation.
+3. Select **Runtime → Run all** to train and display the report. These results are experimental.
 
-To reopen a completed run, set `MARINE_MODE = "view"`, paste its absolute directory path into `MARINE_VIEW` and run both marine cells. The notebook displays saved results without training again.
+To reopen a completed run, set `MODE = "view"`, paste its absolute directory path into `REPORT_DIR` and select **Run all** again.
 
 | Behavior | What to inspect |
 | --- | --- |

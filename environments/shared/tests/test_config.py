@@ -32,8 +32,8 @@ from environments.shared.config import (
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 
-from .notebook_cells import first_code_cell
 from .reporting_helpers import make_plant_identity as _plant_identity
+from .sb3_sources import step_source
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -1210,7 +1210,7 @@ class TestSaveStageConfigLoadLineage:
         required keyword-only argument, and no position-keyed name anywhere.
         """
         repo_root = Path(__file__).resolve().parents[3]
-        cell = first_code_cell(repo_root / "notebooks" / "sb3_training.ipynb", "def train_stage(")
+        cell = step_source("prepare_trainer")
         train_src = (repo_root / "environments" / "shared" / "train_base.py").read_text(encoding="utf-8")
         save_call = train_src.index("    save_stage_config(\n        log_path,")
         call_text = train_src[save_call : train_src.index("\n    )\n", save_call)]

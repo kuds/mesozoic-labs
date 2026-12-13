@@ -72,6 +72,7 @@ from environments.shared.policy_loading import (
 )
 
 from .notebook_cells import code_cell_sources, code_cells, strip_magics
+from .sb3_sources import steps
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -635,7 +636,7 @@ def test_the_known_load_sites_call_the_loader():
     # load is the loader's (the evaluation loads in the library too).
     cells = code_cell_sources(REPO_ROOT / "notebooks/sb3_training.ipynb")
     assert sum(cell.count("load_sb3_model(") for cell in cells) == 0, "the notebook loads no archive itself"
-    assert sum(cell.count("sb3_archive_load_preflight(") for cell in cells) == 1, "the preflight cell"
+    assert sum(src.count("sb3_archive_load_preflight(") for src in [*cells, *steps().values()]) == 1
     assert len(_named_calls(_top_level_function(PREFLIGHT), "load_sb3_model")) == 1, "the preflight's one load"
 
 

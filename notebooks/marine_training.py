@@ -1,20 +1,93 @@
-"""Support the optional swimmer screen in sb3_training.ipynb, including a sparse Colab checkout."""
+"""Validate and launch a swimming run from the shared SB3 notebook."""
+
+from __future__ import annotations
 
 import os
 import signal
 import subprocess
 import sys
 import tempfile
+from dataclasses import fields
+from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from environments.shared.file_io import read_json_object
+if TYPE_CHECKING:
+    from notebooks.sb3_training import TrainingConfig
+
+# The examples module providing these choices is absent from a fresh sparse checkout.
+SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
+BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
+
+
+def validate(config: TrainingConfig) -> None:
+    """Reject unsupported models and training options before touching storage."""
+    if config.species not in SPECIES:
+        raise ValueError(f"Unknown marine species: {config.species}")
+    if config.embodiment != "anatomical":
+        raise ValueError(f"{config.species} has no {config.embodiment!r} embodiment. Choose anatomical.")
+    if config.behavior not in BEHAVIORS:
+        raise ValueError(f"Choose a behavior for {config.species} from {', '.join(BEHAVIORS)}.")
+    if config.mode == "view":
+        return
+    if config.mode != "train":
+        raise ValueError("Choose train or view.")
+    if config.algorithm.lower() != "ppo" or config.critic_phase:
+        raise ValueError("Marine training requires ALGORITHM = 'ppo' and CRITIC_PHASE = False.")
+
+    # Don't silently discard overrides that only the staged trainer understands.
+    staged_options = {
+        "n_envs",
+        "quick_test",
+        "verbose",
+        "trunk_from",
+        "retrain_from",
+        "run_label",
+        "run_id",
+        "run_kind",
+        "resume_stage",
+        "manual_node",
+        "manual_load_path",
+        "manual_vecnorm_path",
+        "manual_load_mode",
+        "manual_timesteps",
+        "repair_media",
+        "publish_run",
+    }
+    overrides = [
+        field.name.upper()
+        for field in fields(config)
+        if field.name in staged_options and getattr(config, field.name) != field.default
+    ]
+    if overrides:
+        raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
+
+    for name in ("decisions", "checkpoint_every", "workers", "seed"):
+        if type(getattr(config, name)) is not int:
+            raise ValueError(f"Set {name.upper()} to an integer.")
+    if not isinstance(config.record_forces, bool):
+        raise ValueError("Set RECORD_FORCES to True or False.")
+    if config.decisions < 0 or (config.decisions == 0 and not config.checkpoint.strip()):
+        raise ValueError("Set DECISIONS above zero or supply CHECKPOINT with DECISIONS = 0 for evaluation only.")
+    if config.checkpoint_every < 0:
+        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of decisions.")
+    if config.workers < 1:
+        raise ValueError("Set WORKERS to at least one.")
+    try:
+        seeds = [int(value) for value in config.eval_seeds.split()]
+    except ValueError as exc:
+        raise ValueError("Set EVAL_SEEDS to space-separated integers.") from exc
+    if config.seed < 0 or not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
+        raise ValueError("Use a nonnegative SEED and one or more distinct, nonnegative EVAL_SEEDS.")
+    if config.decisions and config.seed in seeds:
+        raise ValueError("Keep the training SEED separate from EVAL_SEEDS.")
 
 
 def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
     """Expand only a sparse Colab checkout. Never replace its cone or switch revisions."""
     swimmer = "examples/nanaimoteuthis_haggarti"
     shared = "examples/shared"
-    if species not in ("nanaimoteuthis_haggarti", "keuppia_levante"):
+    if species not in SPECIES:
         raise ValueError(f"Unknown marine species: {species}")
     folders = [swimmer, shared]
     required = [root / swimmer / "model.xml", root / shared / "train_marine.py", root / shared / "still_seawater.xml"]
@@ -33,6 +106,8 @@ def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
 
 def run_swimming(root: Path, output: Path, args: list[str]) -> None:
     """Use the kernel's interpreter, with fresh BLAS settings and importable worker functions."""
+    from environments.shared.file_io import read_json_object
+
     command = [
         sys.executable,
         "-m",
@@ -77,3 +152,33 @@ def run_swimming(root: Path, output: Path, args: list[str]) -> None:
             log.seek(0)
             raise RuntimeError(f"Marine training exited with {proc.returncode}.\n{log.read().decode(errors='replace')}")
     print(f"Screen complete. Reports saved in {output / 'reports'}")
+
+
+def train(root: Path, log_base: Path, config: TrainingConfig, *, in_colab: bool) -> Path:
+    """Start a new run or evaluate a checkpoint into a fresh output directory."""
+    validate(config)
+    if config.mode != "train":
+        raise ValueError("Viewing reports cannot start a training run.")
+    ensure_sources(root, in_colab=in_colab, species=config.species)
+    output = log_base / "marine" / config.species / config.behavior / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    args = [
+        config.species,
+        "--behavior",
+        config.behavior,
+        "--timesteps",
+        str(config.decisions),
+        "--checkpoint-every",
+        str(config.checkpoint_every),
+        "--seed",
+        str(config.seed),
+        "--workers",
+        str(config.workers),
+        "--eval-seeds",
+        *config.eval_seeds.split(),
+    ]
+    if checkpoint := config.checkpoint.strip():
+        args.extend(["--checkpoint", checkpoint])
+    if config.record_forces:
+        args.append("--record-forces")
+    run_swimming(root, output, args)
+    return output

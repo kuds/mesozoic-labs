@@ -17,7 +17,6 @@ rename (d847cc7), whose tables held none of these names.
 
 from __future__ import annotations
 
-import ast
 import contextlib
 import io
 import re
@@ -29,7 +28,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
-from .notebook_cells import REPO_ROOT, code_cell
+from .notebook_cells import REPO_ROOT
 
 MODEL_IDS = model_ids()
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -118,7 +117,7 @@ def _command_line_error(model_id: ModelId, argv: list[str]) -> str:
 
 class TestRetiredLabels:
     """Item 1: ``stance``, ``walk``, ``stand`` and ``hunt`` are refused with one-hop pointers wherever a behavior
-    is named: the manifest, ``curriculum --target``, the notebook's resolve cell and the species manifest."""
+    is named: the manifest, ``curriculum --target``, the notebook's training configuration and the species manifest."""
 
     @pytest.mark.parametrize("label", list(LABEL_POINTERS))
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_name)
@@ -141,31 +140,16 @@ class TestRetiredLabels:
 
     @pytest.mark.parametrize("label", list(LABEL_POINTERS))
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_name)
-    def test_the_notebook_resolve_cell_refuses_the_label(self, model_id, label):
-        from environments.shared.config import load_all_stages
+    def test_the_notebook_refuses_the_label_before_opening_a_run(self, model_id, label, tmp_path):
+        from notebooks.sb3_training import TrainingConfig, TrainingSession
 
-        notebook = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
-        tree = ast.parse(code_cell(notebook, "# ===== SPECIES SELECTION ====="))
-        values = {"SPECIES": model_id.species, "EMBODIMENT": model_id.embodiment, "BEHAVIOR": label}
-        assigned = set()
-        for statement in tree.body:
-            if (
-                isinstance(statement, ast.Assign)
-                and isinstance(statement.targets[0], ast.Name)
-                and statement.targets[0].id in values
-                and statement.targets[0].id not in assigned
-            ):
-                statement.value = ast.Constant(values[statement.targets[0].id])
-                assigned.add(statement.targets[0].id)
-        assert assigned == set(values)
-        namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(compile(ast.fix_missing_locations(tree), "sb3_training.ipynb", "exec"), namespace)
-        resolve_cell = code_cell(notebook, "EnvClass = SPECIES_CFG.env_class")
+        session = TrainingSession(tmp_path)
+        config = TrainingConfig(species=model_id.species, embodiment=model_id.embodiment, behavior=label)
         with pytest.raises(StageManifestError) as excinfo:
-            exec(compile(resolve_cell, "sb3_training.ipynb", "exec"), namespace)
+            session.configure(config)
         assert str(excinfo.value) == f"{model_id} has no behavior {label!r}: {LABEL_POINTERS[label]}"
-        # Refused before the chain is resolved or an environment is built.
-        assert "CHAIN" not in namespace and "env" not in namespace
+        assert session.config is None and session.run_dir is None
+        assert not (tmp_path / "logs").exists()
 
     @pytest.mark.parametrize("label", list(LABEL_POINTERS))
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_model_name)

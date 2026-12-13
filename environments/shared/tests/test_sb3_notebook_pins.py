@@ -14,7 +14,7 @@ consults the trunk, and its decision 4 (a) has the resolve cell record the
 trunk in ``RUN_DIR/trunk_run.json``, which the RESUME cell checks a resume
 against.
 
-These tests read the notebook JSON and pin its STRUCTURE — the order of calls
+These tests read the Colab form and the Python curriculum methods and pin their structure — the order of calls
 inside the ``for NODE in CHAIN:`` body, keyword presence, the absence of
 position-keyed names: a rewording of a print survives; a semantic regression (a node
 retrained over a failed verdict, a target reused from another run, the raise
@@ -34,11 +34,15 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
+from notebooks.sb3_training import TrainingConfig, TrainingSession
 
 from .notebook_cells import cell_index as _cell_index
 from .notebook_cells import cell_sources, code_cell, code_cell_sources, code_cells, exec_top_level_def
+from .sb3_sources import CURRICULUM, steps
+from .sb3_storage import execute_storage
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+GUIDE = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text()
 NOTEBOOK_PATH = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
 #: The Drive summary checks out ``REPO_REF`` with this notebook's Git block (cleanup CU-15), pinned here.
 DRIVE_SUMMARY_PATH = REPO_ROOT / "notebooks" / "google_drive_summary.ipynb"
@@ -70,7 +74,7 @@ MODELS_WITH_MANIFESTS = model_ids()
 
 
 def _code_cells() -> list[str]:
-    return code_cell_sources(NOTEBOOK_PATH)
+    return [*code_cell_sources(NOTEBOOK_PATH), *steps().values()]
 
 
 def _all_cell_sources() -> list[str]:
@@ -78,7 +82,30 @@ def _all_cell_sources() -> list[str]:
 
 
 def _cell(marker: str) -> str:
-    return code_cell(NOTEBOOK_PATH, marker)
+    sources = _code_cells()
+    return sources[_cell_index(sources, marker)]
+
+
+def _configure(source, namespace):
+    """Bind the real form and session to the isolated stage fixtures."""
+    from dataclasses import asdict
+
+    from environments.shared.stage_manifest import stage_display_name
+    from notebooks.sb3_training import TrainingConfig, TrainingSession
+
+    exec(source, namespace)
+    session = TrainingSession(REPO_ROOT)
+    settings = {k.lower(): v for k, v in namespace.items() if k.lower() in TrainingConfig.__dataclass_fields__}
+    session.configure(TrainingConfig(**settings))
+    namespace.update({k.upper(): v for k, v in asdict(session.config).items()})
+    namespace.update(
+        MODEL_ID=session.model_id,
+        SPECIES_CFG=session.species_config,
+        MODEL_DISPLAY_NAME=session.display_name,
+        stage_display_name=stage_display_name,
+    )
+    for name, value in (("RUN_DIR", None), ("AUTO_TRUNK", False), ("TRUNK_DIR", None), ("TRUNK_SELECTION", None)):
+        namespace.setdefault(name, value)
 
 
 def _branch_source(src: str, nodes: list[ast.stmt]) -> str:
@@ -323,7 +350,10 @@ class TestBehaviorKnob:
 
     def test_behavior_and_trunk_from_are_declared_in_the_config_cell(self):
         assigns = _top_level_assigns(_cell(CONFIG_CELL_MARKER))
-        for name in ("BEHAVIOR", "TRUNK_FROM", "RETRAIN_FROM", "RUN_LABEL", "RUN_ID"):
+        from notebooks.sb3_training import TrainingConfig
+
+        defaults = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
+        for name in ("BEHAVIOR",):
             assert name in assigns, f"the config cell must declare {name}"
             assert isinstance(assigns[name], ast.Constant) and isinstance(assigns[name].value, str), (
                 f"{name} is a plain string constant an operator edits"
@@ -332,9 +362,9 @@ class TestBehaviorKnob:
         # ancestors; the target still trains here, and RUN_ID = "" mints a fresh run
         # (consolidation PR-14a moved the knob here from the storage cell).
         for name in ("RETRAIN_FROM", "RUN_LABEL", "RUN_ID"):
-            assert assigns[name].value == "", f"{name} must default to the empty string (off)"
+            assert getattr(defaults, name.lower()) == "", f"{name} must default to the empty string (off)"
         # D-A25: the trunk is selected automatically unless a run is pinned or "" turns reuse off.
-        assert assigns["TRUNK_FROM"].value == "auto"
+        assert defaults.trunk_from == "auto"
         # Consolidation PR-4 took the certified-library knobs with the canonical publish wrapper; PR-5 took
         # SOURCE_SELECTION with the library itself.
         for name in (
@@ -777,7 +807,7 @@ class TestReuseRule:
 
         run_dir.mkdir(parents=True, exist_ok=True)
         namespace.update(load_all_stages=load_all_stages, load_stage_manifest=load_stage_manifest)
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         # RUN_DIR implies the storage cell ran, which binds LOG_BASE (the resolve cell records the trunk under it).
         namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=trunk_dir, BEHAVIOR=behavior)
         exec(_cell(RESOLVE_CELL_MARKER), namespace)
@@ -954,7 +984,7 @@ class TestStorageCellRerun:
         test could not tell)."""
         src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, identity = _storage_namespace(tmp_path, monkeypatch)
-        exec(compile(src, "sb3_storage", "exec"), namespace)
+        execute_storage(namespace)
         first = namespace["RUN_DIR"]
         assert first.name == "20260101_000001" and first.is_dir() and first.is_relative_to(tmp_path / "logs")
         assert namespace["TRUNK_DIR"] is None
@@ -965,7 +995,7 @@ class TestStorageCellRerun:
         assert provenance_calls[0][1]["run_id"] == first.name
         # Re-running the configuration cell resets the knob to ""; the memo keeps the run.
         namespace["RUN_ID"] = ""
-        exec(compile(src, "sb3_storage_rerun", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == first
         assert namespace["_ACTIVE_RUN_ID"] == first.name
         assert provenance_calls[1][1]["run_id"] == first.name, "never an empty run_id into the provenance"
@@ -974,13 +1004,12 @@ class TestStorageCellRerun:
         assert "CERTIFIED_LIBRARY" not in namespace and "CERTIFIED_LIBRARY" not in src
 
     def test_an_explicit_run_id_beats_the_memo_and_a_path_is_refused(self, tmp_path, monkeypatch, capsys):
-        src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch)
-        exec(compile(src, "sb3_storage", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["_ACTIVE_RUN_ID"] == "20260101_000001"
         # An explicit id beats the memo: the remedy every refusal names (a fresh RUN_ID) takes effect ...
         namespace["RUN_ID"] = "20260924_120000"
-        exec(compile(src, "sb3_storage_explicit", "exec"), namespace)
+        execute_storage(namespace)
         assert (
             namespace["RUN_DIR"] == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260924_120000"
         )
@@ -988,7 +1017,7 @@ class TestStorageCellRerun:
         assert "(new run: RUN_ID names no existing run)" in capsys.readouterr().out
         # ... and is memoised in turn (D-D15): RUN_ID = "" now re-enters it.
         namespace["RUN_ID"] = ""
-        exec(compile(src, "sb3_storage_after_explicit", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"].name == namespace["_ACTIVE_RUN_ID"] == "20260924_120000"
         assert [call[1]["run_id"] for call in provenance_calls] == [
             "20260101_000001",
@@ -999,7 +1028,7 @@ class TestStorageCellRerun:
         for bad in ("..", ".", "../20260101_000000", str(tmp_path / "elsewhere"), " 20260101_000000", "x "):
             namespace["RUN_ID"] = bad
             with pytest.raises(ValueError, match="is not a run id"):
-                exec(compile(src, "sb3_storage_bad", "exec"), namespace)
+                execute_storage(namespace)
         assert len(provenance_calls) == 3 and not (tmp_path / "elsewhere").exists()
         assert namespace["_ACTIVE_RUN_ID"] == "20260924_120000"
 
@@ -1014,17 +1043,16 @@ class TestStorageCellRerun:
         (stage_dir / "stage_config.json").write_text(
             json.dumps({"run": {"seed": 44, "n_envs": 4, "widened_from_run_id": "20260815_205206"}})
         )
-        src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch)
-        exec(compile(src, "sb3_storage_earlier_run", "exec"), namespace)  # this runtime's earlier run
+        execute_storage(namespace)  # this runtime's earlier run
         earlier = namespace["RUN_DIR"]
         namespace["RUN_ID"] = run_dir.name
         with pytest.raises(ResultBundleError, match="SEED = 42.*20260815_205206.*seed 44"):
-            exec(compile(src, "sb3_storage", "exec"), namespace)
+            execute_storage(namespace)
         assert len(provenance_calls) == 1 and sorted(p.name for p in run_dir.iterdir()) == ["01_hold"]
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         namespace["SEED"] = 44
-        exec(compile(src, "sb3_storage", "exec"), namespace)
+        execute_storage(namespace)
         assert provenance_calls[1][1]["seed"] == 44 and provenance_calls[1][1]["run_id"] == run_dir.name
         assert namespace["RUN_DIR"] == run_dir
 
@@ -1035,9 +1063,8 @@ class TestStorageCellRerun:
         from environments.shared import result_bundle
         from environments.shared.result_bundle import ResultBundleError
 
-        src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch)
-        exec(compile(src, "sb3_storage", "exec"), namespace)
+        execute_storage(namespace)
         earlier = namespace["RUN_DIR"]
         other = tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260815_205206"
         other.mkdir(parents=True)
@@ -1051,15 +1078,15 @@ class TestStorageCellRerun:
         monkeypatch.setattr(result_bundle, "initialize_result_bundle", initialize)
         namespace["RUN_ID"] = other.name
         with pytest.raises(ResultBundleError, match="belongs to a different run"):
-            exec(compile(src, "sb3_storage_refused", "exec"), namespace)
+            execute_storage(namespace)
         assert namespace["_ACTIVE_RUN_ID"] == earlier.name and namespace["RUN_DIR"] == earlier
         namespace["RUN_ID"] = ""
-        exec(compile(src, "sb3_storage_back", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == earlier and provenance_calls[-1][1]["run_id"] == earlier.name
         # RUN_ID and TRUNK_FROM both naming one run: the refusal names RUN_ID, the knob that was wrong.
         namespace.update(RUN_ID=earlier.name, TRUNK_FROM=earlier.name)
         with pytest.raises(RuntimeError, match=r"is the run RUN_ID resolved to .*set RUN_ID to a new id"):
-            exec(compile(src, "sb3_storage_own_trunk", "exec"), namespace)
+            execute_storage(namespace)
 
     def test_a_quick_test_run_lives_outside_the_tree_trunks_and_replicates_come_from(self, tmp_path, monkeypatch):
         """A 50k-step QUICK_TEST hold can pass a statue-level gate, so it must never be what ``TRUNK_FROM = "auto"``
@@ -1078,11 +1105,10 @@ class TestStorageCellRerun:
                 }
             )
         )
-        src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(
             tmp_path, monkeypatch, QUICK_TEST=True, TRUNK_FROM=real.name
         )
-        exec(compile(src, "sb3_storage_quick", "exec"), namespace)
+        execute_storage(namespace)
         quick = namespace["RUN_DIR"]
         assert (
             quick == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo_quick_test" / "20260101_000001"
@@ -1095,37 +1121,36 @@ class TestStorageCellRerun:
         ) == [real.name]
         # A real session writes into <algo>/ exactly as before, and the refusal names the tree RUN_ID lives in.
         namespace.update(QUICK_TEST=False, RUN_ID="20260924_120000", TRUNK_FROM="")
-        exec(compile(src, "sb3_storage_real", "exec"), namespace)
+        execute_storage(namespace)
         assert (
             namespace["RUN_DIR"] == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260924_120000"
         )
         namespace.update(QUICK_TEST=True, RUN_ID="../x")
         with pytest.raises(ValueError, match=r"names a run directory under .*ppo_quick_test"):
-            exec(compile(src, "sb3_storage_bad_quick", "exec"), namespace)
+            execute_storage(namespace)
 
     def test_the_memo_counts_only_in_the_tree_it_was_opened_in(self, tmp_path, monkeypatch, capsys):
         """With ``RUN_ID = ""`` the memo re-enters this runtime's run only in the tree SPECIES, EMBODIMENT,
         ALGORITHM and QUICK_TEST select: a quick test first and then the real session (the usual order in one runtime) gives the
         real run its own timestamp, instead of opening ``ppo/<the quick test's id>``; a rerun in one tree keeps its
         run as before."""
-        src = _cell(STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, QUICK_TEST=True)
-        exec(compile(src, "sb3_storage_quick", "exec"), namespace)
+        execute_storage(namespace)
         quick = namespace["RUN_DIR"]
         assert quick == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo_quick_test" / "20260101_000001"
         namespace.update(QUICK_TEST=False, RUN_ID="")
-        exec(compile(src, "sb3_storage_real", "exec"), namespace)
+        execute_storage(namespace)
         real = namespace["RUN_DIR"]
         assert real == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260101_000002", (
             "a fresh timestamp, not the memo's id"
         )
         assert namespace["_ACTIVE_RUN_ID"] == real.name and "(new run)" in capsys.readouterr().out
-        exec(compile(src, "sb3_storage_real_rerun", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == real, "a rerun in the same tree keeps the run"
         assert [call[1]["run_id"] for call in provenance_calls] == [quick.name, real.name, real.name]
         # The same for the other two knobs that pick the tree.
         namespace.update(ALGORITHM="sac")
-        exec(compile(src, "sb3_storage_sac", "exec"), namespace)
+        execute_storage(namespace)
         assert (
             namespace["RUN_DIR"] == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "sac" / "20260101_000003"
         )
@@ -1134,7 +1159,7 @@ class TestStorageCellRerun:
             EMBODIMENT="anatomical",
             MODEL_ID=ModelId("velociraptor_mongoliensis", "anatomical"),
         )
-        exec(compile(src, "sb3_storage_species", "exec"), namespace)
+        execute_storage(namespace)
         assert (
             namespace["RUN_DIR"]
             == tmp_path / "logs" / "velociraptor_mongoliensis" / "anatomical" / "sac" / "20260101_000004"
@@ -1212,7 +1237,7 @@ class TestAutoTrunk:
         assert storage_at < resolve_at < _cell_index(cells, CHAIN_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == 'globals().get("AUTO_TRUNK", False)', "selecting the trunk")
+        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK", "selecting the trunk")
         assert auto_if in tree.body, "the selection runs at the top level of the resolve cell"
         select = _call(auto_if, "select_trunk")
         assert ast.unparse(select.args[0]) == "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()", (
@@ -1239,10 +1264,10 @@ class TestAutoTrunk:
         and refuses a missing or foreign selection."""
         src, loop = _chain_loop()
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == 'globals().get("AUTO_TRUNK", False)', "re-deriving the trunk")
+        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK", "re-deriving the trunk")
         assert auto_if in tree.body and auto_if.lineno < loop.lineno, "before the loop, at the top level"
         body = _branch_source(src, auto_if.body)
-        assert 'globals().get("TRUNK_SELECTION")' in body
+        assert "TRUNK_SELECTION" in body
         assert "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()" in body, "a selection for another log directory is refused"
         assert "TRUNK_DIR = _selection.run_dir" in body
         assert len(_raises(auto_if, "RuntimeError")) == 1
@@ -1263,8 +1288,8 @@ class TestAutoTrunk:
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         src = cells[resolve_at]
         tree = ast.parse(src)
-        auto_if = _the_if(tree, src, lambda test: test == 'globals().get("AUTO_TRUNK", False)', "selecting the trunk")
-        guard = _the_if(tree, src, lambda test: test == 'globals().get("RUN_DIR") is not None', "on a bound RUN_DIR")
+        auto_if = _the_if(tree, src, lambda test: test == "AUTO_TRUNK", "selecting the trunk")
+        guard = _the_if(tree, src, lambda test: test == "RUN_DIR is not None", "on a bound RUN_DIR")
         assert guard is tree.body[-1] and guard.lineno > auto_if.end_lineno, "last, once TRUNK_DIR is final"
         complete = _call(guard, "refuse_complete_run_session")
         assert [ast.unparse(arg) for arg in complete.args] == ["RUN_DIR"]
@@ -1291,8 +1316,7 @@ class TestAutoTrunk:
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"
         ), "then the trunk record, printed, under the directory a TRUNK_FROM id resolves under"
         every = _all_cell_sources()
-        section = every[every.index(_cell(STORAGE_CELL_MARKER)) - 1]
-        assert section.startswith("## 3. ") and "records the trunk in the run's `trunk_run.json`" in section
+        assert "trunk_run.json" in GUIDE
         for index, cell in enumerate(every):
             assert "refuse_trunk_over_unjudged_widened_root" not in cell, f"cell {index} names D-C13's refusal"
         assert "refuse_trunk_over_unjudged_widened_root" in result_bundle.__all__, "it stays exported"
@@ -1314,7 +1338,7 @@ class TestAutoTrunk:
         (run_dir / DEFAULT_MANIFEST_NAME).write_text(json.dumps({"status": "complete"}))
         before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="hold")
         exec(_cell(RESOLVE_CELL_MARKER), namespace)  # hold is reused in place: nothing to refuse
         namespace["BEHAVIOR"] = "locomote"
@@ -1338,7 +1362,7 @@ class TestAutoTrunk:
         (run_dir / DEFAULT_MANIFEST_NAME).write_text(json.dumps({"status": "complete"}))
         before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="locomote")
         with pytest.raises(ResultBundleError) as excinfo:
             exec(_cell(RESOLVE_CELL_MARKER), namespace)
@@ -1378,7 +1402,7 @@ class TestTrunkRecord:
         trunk_dir = log_dir / trunk if isinstance(trunk, str) else trunk
         if namespace is None:
             namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-            exec(_cell(CONFIG_CELL_MARKER), namespace)
+            _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(LOG_BASE=tmp_path / "logs", RUN_DIR=run_dir, TRUNK_DIR=trunk_dir, BEHAVIOR="locomote")
         if auto:
             from environments.shared.plant_contract import current_plant_identity
@@ -1616,7 +1640,10 @@ class TestTrainStageRecordKeeping:
         call = _call(train_stage, "train")
         assert ast.unparse(call.func) == "train_base.train"
         assert [ast.unparse(arg) for arg in call.args] == ["SPECIES_CFG", "STAGE_CONFIGS", "stage", "timesteps"]
-        assert {keyword.arg: ast.get_source_segment(src, keyword.value) for keyword in call.keywords} == {
+        assert {
+            keyword.arg: " ".join((ast.get_source_segment(src, keyword.value) or "").split())
+            for keyword in call.keywords
+        } == {
             "n_envs": "N_ENVS",
             "seed": "SEED",
             "load_path": "load_path",
@@ -1660,7 +1687,10 @@ class TestJudgeBranch:
         """The evaluation tail is ``reporting.evaluate_stage_checkpoints`` (consolidation PR-14c; its internals are
         pinned in test_reporting_stage_artifacts.py), called with this session's species, plant and seeds."""
         src = _cell(INFRA_CELL_MARKER)
-        assert "from environments.shared.reporting import evaluate_stage_checkpoints, generate_stage_artifacts" in src
+        assert (
+            "from environments.shared.reporting import evaluate_stage_checkpoints, generate_stage_artifacts"
+            in CURRICULUM.read_text()
+        )
         assert "def evaluate_stage_checkpoints(" not in src
         for name in ("_eval_forward_vel", "save_evaluation_episodes", "load_sb3_model", "eval_policy"):
             assert name not in src, f"the infrastructure cell evaluates by itself ({name})"
@@ -1842,11 +1872,10 @@ class TestJudgeBranch:
         help_text = " ".join(capsys.readouterr().out.split())
         for phrase in (
             "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run",
-            "<stage_dirname(model_id, root)>",
-            "has not opened yet",
-            'RUN_ID = "<new run id>"',
-            "SEED = the parent's run seed",
-            'TRUNK_FROM = ""',
+            "id>/01_hold",
+            "unused timestamp ID",
+            'ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}',
+            "SEED to the parent seed",
             "YYYYMMDD_HHMMSS",
         ):
             assert phrase in help_text, phrase
@@ -1859,7 +1888,7 @@ class TestJudgeBranch:
             "D-C14",
             "YYYYMMDD_HHMMSS",
             'drive.mount("/content/drive")',
-            "never the storage cell",
+            "Leave the training step for after the checkpoint has been widened.",
             "/content/drive/MyDrive/mesozoic-labs/logs",
         ):
             assert phrase in doc, phrase
@@ -1937,14 +1966,9 @@ class TestChainLoop:
         src = _cell(CHAIN_CELL_MARKER)
         labels = re.findall(r"#\s+\((\d)\) (REUSE|JUDGE|TRAIN)\b", src)
         assert labels == [("1", "REUSE"), ("2", "JUDGE"), ("3", "TRAIN")] * 2, "the header, then the branches"
-        every = _all_cell_sources()
-        prose = every[every.index(src) - 1]
-        assert prose.startswith("## 6. ")
-        numbered = re.findall(r"^(\d)\. \*\*(\w+)\*\*", prose, re.MULTILINE)
+        numbered = re.findall(r"^(\d)\. \*\*(\w+)\*\*", GUIDE, re.MULTILINE)
         assert numbered == [("1", "Reuse"), ("2", "Judge"), ("3", "Train")]
-        judge = prose[prose.index("2. **Judge**") : prose.index("3. **Train**")]
-        assert "never replaced by a trunk's copy: the trunk is not consulted for it" in judge
-        assert "decision 6 (b)" in judge
+        assert "unjudged stage in this run before consulting the trunk" in GUIDE
 
     def test_a_reused_node_continues_without_training(self):
         src, loop = _chain_loop()
@@ -2046,7 +2070,7 @@ class TestChainLoop:
         prepare(run_dir)
         before = {path: path.read_bytes() for path in run_dir.rglob("*") if path.is_file()}
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(
             LOG_BASE=run_dir.parent / "logs",
             RUN_DIR=run_dir,
@@ -2103,7 +2127,7 @@ class TestChainLoop:
         elif broken == "missing sidecar":
             Path(f"{final}_vecnorm.pkl").unlink()
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(LOG_BASE=run_dir.parent / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="hold")
         exec(_cell(RESOLVE_CELL_MARKER), namespace)
 
@@ -2270,7 +2294,7 @@ class TestJudgeFirst:
             ancestors, "record_ancestor", lambda directory, ancestor: recorded.append(ancestor.stage_id)
         )
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         # RUN_DIR implies the storage cell ran, which binds LOG_BASE (the trunk lies under it, as TRUNK_FROM's id).
         namespace.update(
             LOG_BASE=tmp_path / "logs",
@@ -2713,17 +2737,14 @@ class TestPublication:
         cell's one import binds them, no cell rebinds one, and every call passes what the signatures take."""
         helpers = {"disconnect_runtime", "halt", "display_stage_videos"}
         cells = _code_cells()
-        infra = _cell_index(cells, INFRA_CELL_MARKER)
+        imports = [
+            node
+            for node in ast.parse(CURRICULUM.read_text()).body
+            if isinstance(node, ast.ImportFrom) and node.module == "environments.shared.notebook_runtime"
+        ]
+        assert len(imports) == 1 and {alias.name for alias in imports[0].names} == helpers - {"disconnect_runtime"}
         for index, src in enumerate(cells):
             tree = ast.parse(src)
-            if index == infra:
-                imports = [
-                    node
-                    for node in tree.body
-                    if isinstance(node, ast.ImportFrom) and node.module == "environments.shared.notebook_runtime"
-                ]
-                assert len(imports) == 1 and {alias.name for alias in imports[0].names} == helpers
-                tree.body.remove(imports[0])
             assert not _bound_names(tree) & helpers, f"cell {index} rebinds a helper"
             assert "unassign(" not in src and "import mediapy" not in src, f"cell {index}"
             for call in _calls(tree, "display_stage_videos"):
@@ -2801,11 +2822,10 @@ class TestEscapeHatch:
 
     def test_the_manual_cell_is_off_by_default_and_declares_its_load_mode(self):
         src = _cell(MANUAL_CELL_MARKER)
-        assigns = _top_level_assigns(src)
-        for name in ("MANUAL_NODE", "MANUAL_LOAD_PATH", "MANUAL_VECNORM_PATH", "MANUAL_TIMESTEPS"):
-            assert isinstance(assigns[name], ast.Constant) and assigns[name].value is None, f"{name} defaults to None"
-        assert isinstance(assigns["MANUAL_LOAD_MODE"], ast.Constant)
-        assert assigns["MANUAL_LOAD_MODE"].value == "initialize_next_stage"
+        defaults = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
+        for name in ("manual_node", "manual_load_path", "manual_vecnorm_path", "manual_timesteps"):
+            assert getattr(defaults, name) is None
+        assert defaults.manual_load_mode == "initialize_next_stage"
         top = ast.parse(src).body
         gates = [node for node in top if isinstance(node, ast.If)]
         assert len(gates) == 1 and ast.get_source_segment(src, gates[0].test) == "MANUAL_NODE is not None"
@@ -2881,23 +2901,23 @@ class TestEscapeHatch:
             if isinstance(node, (ast.AugAssign, ast.AnnAssign)):
                 assert "NODE_HANDOFF" not in ast.unparse(node.target)
 
-    def test_exactly_one_escape_hatch_after_the_chain_loop_and_resume_before_it(self):
-        """RESUME sits between the helpers that define ``train_stage`` and the chain loop, so "set ``RUN_ID`` and
-        ``RESUME_STAGE``, then Run all" finishes the interrupted node before the loop judges it; the manual node
-        follows the loop (decision D-D16)."""
+    def test_only_resume_chain_and_manual_train_stages(self):
+        """Run all first finishes an interrupted node, then judges it through the normal loop."""
+        import inspect
+
+        from notebooks.curriculum import Curriculum
+
+        launch = inspect.getsource(Curriculum.train)
+        assert (
+            launch.index("self.prepare_trainer()") < launch.index("self.resume()") < launch.index("self.train_chain()")
+        )
         cells = _code_cells()
-        infra_at = _cell_index(cells, INFRA_CELL_MARKER)
         chain_at = _cell_index(cells, CHAIN_CELL_MARKER)
         manual_at = _cell_index(cells, MANUAL_CELL_MARKER)
         resume_at = _cell_index(cells, RESUME_CELL_MARKER)
-        assert infra_at < resume_at < chain_at < manual_at
-        assert sum(cell.startswith("# ===== ") for cell in cells) == 6, (
-            "the six `# ===== ` cells: species selection, resume, chain loop, media repair (test_repair_media_cell.py), "
-            "publish (test_publish_cell.py), manual node"
-        )
         assert len([cell for cell in cells if "for NODE in CHAIN:" in cell]) == 1
         callers = [index for index, cell in enumerate(cells) if _calls(ast.parse(cell), "train_stage")]
-        assert callers == [resume_at, chain_at, manual_at], "no other cell trains a node"
+        assert set(callers) == {resume_at, chain_at, manual_at}, "no other method trains a node"
 
 
 class TestNodeBudget:
@@ -2945,8 +2965,7 @@ class TestResumeCell:
 
     def test_the_resume_cell_still_declares_resume_same_stage_and_never_infers(self):
         src = _cell(RESUME_CELL_MARKER)
-        assigns = _top_level_assigns(src)
-        assert isinstance(assigns["RESUME_STAGE"], ast.Constant) and assigns["RESUME_STAGE"].value is None
+        assert TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical").resume_stage is None
         tree = ast.parse(src)
         train = _call(tree, "train_stage")
         mode = next(kw.value for kw in train.keywords if kw.arg == "task_load_mode")
@@ -3075,7 +3094,10 @@ class TestResumeCell:
             "train_stage": train_stage,
         }
         _define_node_budget(namespace)
-        src = _cell(RESUME_CELL_MARKER).replace("RESUME_STAGE = None", f"RESUME_STAGE = {resume_stage!r}", 1)
+        src = _cell(RESUME_CELL_MARKER)
+        namespace["RESUME_STAGE"] = resume_stage
+        namespace.setdefault("RETRAIN_NODE", None)
+        namespace.setdefault("TRUNK_DIR", None)
         exec(compile(src, "sb3_resume", "exec"), namespace)
         return made
 
@@ -3108,7 +3130,7 @@ class TestResumeCell:
             self._run_resume_cell(
                 tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "recover", "recover"
             )
-        assert "BEHAVIOR" in str(refused.value) and "re-run sections 2-3" in str(refused.value)
+        assert "BEHAVIOR" in str(refused.value) and "select Run all" in str(refused.value)
 
     @pytest.mark.parametrize("steps", [100_000, None])
     @pytest.mark.parametrize("passed", [True, False])
@@ -3388,9 +3410,9 @@ class TestResumeCell:
             )
         message = str(refused.value)
         assert message.startswith("No periodic checkpoint stage2_*_steps.zip in ")
-        assert "RUN_ID in the configuration cell names the interrupted run" in message
-        assert "run the storage cell (section 3) after changing it" in message
-        assert "RESUME_STAGE names its node (it resolved to 'locomote'" in message
+        assert "run_id in ADVANCED names the interrupted run" in message
+        assert "QUICK_TEST as its session had them" in message
+        assert "resume_stage names its node (it resolved to 'locomote'" in message
         assert "not the resolve table's # or the NN_ prefix" in message
         assert calls == [] and "WARNING" not in capsys.readouterr().out
 
@@ -3417,7 +3439,7 @@ class TestResumeCell:
         assert skipped.startswith("stage2_2800000_steps.zip: bad/truncated checkpoint zip stage2_2800000_steps.zip (")
         assert skipped.endswith(
             "; stage2_2700000_steps.zip: missing matched VecNormalize sidecar stage2_vecnormalize_2700000_steps.pkl. "
-            "Deleting a corrupt newest pair by hand is no longer needed — this cell already fell back through every "
+            "Deleting a corrupt newest pair by hand is no longer needed — the trainer already fell back through every "
             "older step-point."
         )
         warnings = [line for line in capsys.readouterr().out.splitlines() if line.startswith("WARNING: skipping ")]
@@ -3471,7 +3493,7 @@ class TestResumeCell:
         second = spent.orelse[1]
         assert isinstance(second, ast.Expr) and second.value is recorded, "right after the complete-run guard"
         assert ast.unparse(recorded) == (
-            "refuse_trunk_other_than_recorded(RUN_DIR, trunk_dir=globals().get('TRUNK_DIR'), "
+            "refuse_trunk_other_than_recorded(RUN_DIR, trunk_dir=TRUNK_DIR, "
             "log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower(), what=f'Resuming {stage_res!r}', resumed=entry_res)"
         ), "the session's trunk, under the directory a TRUNK_FROM id resolves under, and the node to resume"
         assert recorded.lineno < _call(tree, "train_stage").lineno
@@ -3598,84 +3620,24 @@ class TestResumeCell:
         )
         assert "Nothing to resume" in capsys.readouterr().out
 
-    def test_the_resume_prose_routes_old_checkpoints_to_the_command_line_widen(self):
-        """The markdown right before the RESUME cell: ``RUN_ID`` is set in the configuration cell, never into a
-        complete run; an earlier run's certified nodes come in through ``TRUNK_FROM`` in a new run; a pre-bump
-        checkpoint is widened on the command line (D-C17's bound as the tool's flag) into a new run judged here
-        under the parent's seed (D-C14, D-D14), and since cleanup ROW-4/6 the chain loop judges it before it consults
-        any trunk (decision 6 (b)), where the resolve cell refused a trunk before. No copy of the old restart /
-        memo-reset remedy survives."""
-        every = _all_cell_sources()
-        prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
-        assert prose.startswith("## "), "a markdown section header sits right before the RESUME cell"
+    def test_the_guide_covers_resuming_and_widening(self):
+        section = GUIDE.split("### Resume an interrupted PPO stage")[1].split("###")[0]
         for phrase in (
-            "`RUN_ID` in the configuration cell",
-            "`complete`",
-            "`TRUNK_FROM`",
-            "environments.shared.scripts.widen_checkpoint",
+            "trunk_run.json",
+            "ancestor.json",
+            "retrain_from",
+            "run_label",
+            "resume_stage",
+            "run_id",
+            "newest intact periodic checkpoint",
+            "normalization sidecar",
+            "intact final pair",
+            "widen_checkpoint",
             "--max-revision-gap",
-            "--label",
-            "D-C17",
-            "D-C14",
-            "D-D14",
-            "`SEED`",
-            'TRUNK_FROM = ""',
-            "re-entering run",
-            "the chain loop judges the widened root before it consults any trunk",
+            "original seed",
+            "before consulting a trunk",
         ):
-            assert phrase in prose, f"the RESUME prose no longer names {phrase}"
-        assert "**new** `RUN_ID`" in prose and "never by pointing `RUN_ID` at the old run" in prose
-        for gone in (
-            "WIDEN_FROM",
-            "WIDEN_MAX_REVISION_GAP",
-            "restart the runtime",
-            "_ACTIVE_RUN_ID",
-            "stray",
-            "the resolve cell refuses a trunk",
-        ):
-            assert gone not in prose, f"the RESUME prose still names {gone!r}"
-
-    def test_the_resume_prose_keeps_the_trunk_recovery_and_d_d16_rules(self):
-        """The recipe tells the operator which trunk a resume must re-supply and states D-D16's rules; cleanup CU-5's
-        cut of the markdown kept them. Since cleanup ROW-4/6 the run's ``trunk_run.json`` records the trunk (decision
-        4 (a)) and is the route; the manual route (the trunk the resolve cell printed, or the nearest ancestor record)
-        is the fallback for a run opened before that file existed. The chain loop judges a node this run trained
-        before it consults any trunk (decision 6 (b)), so the recipe no longer routes such a node through
-        ``BEHAVIOR``, and a node the run holds as an ancestor record, beside its own checkpoints, is never resumed."""
-        every = _all_cell_sources()
-        prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
-        for phrase in (
-            # The run records its trunk (decision 4 (a)), and the resume takes TRUNK_FROM from that record ...
-            "`TRUNK_FROM` set to the value the run's `trunk_run.json` records",
-            "decision 4 (a)",
-            # ... and the RESUME cell refuses any other trunk once the run holds a record (decision 4 (a)'s reader);
-            # if those records came through a trunk the file does not name (cells run out of order), remove the file.
-            "this cell refuses a resume under any other trunk",
-            "remove the file and pin `TRUNK_FROM`",
-            "A run without `trunk_run.json`",
-            # ... and without that file, how to find the trunk, and the two ways a guess goes wrong (#559).
-            "nearest the interrupted node",
-            "not necessarily the trunk",
-            "may select a newer run",
-            "never follows this run's own ancestor records",
-            # D-D16 (a) and its amendment.
-            "is never retrained",
-            'Set `RETRAIN_FROM = ""`',
-            "within one checkpoint cadence",
-            "spent budget without an intact final pair",
-            "a new attempt, in a fresh `RUN_ID`",
-            "never resumed without its sidecar",
-            "`gate_verdict.json` or an intact final pair",
-            # A node trained here is judged before any trunk is consulted (decision 6 (b)).
-            "decision 6 (b)",
-            "is judged here too",
-            "A reused ancestor's record stays the node",
-            "holds as an `ancestors/` record is never resumed (this cell refuses it)",
-            # The widened root is judged here (D-C13 as amended by D-D14).
-            "D-C13",
-        ):
-            assert phrase in prose, f"the RESUME prose no longer says {phrase!r}"
-        assert "`BEHAVIOR` set to it" not in prose, "the BEHAVIOR route left with decision 6 (b)"
+            assert phrase in section, phrase
 
 
 def _preflight_cell() -> tuple[str, ast.Module]:
@@ -3705,10 +3667,12 @@ class TestArchiveLoadPreflightCell:
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         assert preflight_at == resolve_at + 1, "right after the RESOLVE cell (CHAIN and TRUNK_DIR exist)"
         assert preflight_at < _cell_index(cells, INFRA_CELL_MARKER) < _cell_index(cells, CHAIN_CELL_MARKER)
-        every = _all_cell_sources()
-        # Only the section-4 header sits between them (decision D-D16 regrouped the sections).
-        assert every.index(cells[preflight_at]) == every.index(cells[resolve_at]) + 2
-        assert every[every.index(cells[resolve_at]) + 1].startswith("## 4. Preflights")
+        import inspect
+
+        from notebooks.curriculum import Curriculum
+
+        launch = inspect.getsource(Curriculum.train)
+        assert launch.index("self.resolve()") < launch.index("self.preflight()") < launch.index("self.train_chain()")
         # The notebook-only PR-12 slice removed the direction/terrain guard: the marker is the raw first line.
         assert "COMMAND_TERRAIN_BEHAVIOR" not in src
 
@@ -3752,8 +3716,8 @@ class TestArchiveLoadPreflightCell:
         for name in ("NODE_HANDOFF", "NODE_RESULTS", "completed_stages", "RUN_DIR"):
             assert name not in _names(tree), f"the preflight cell touches {name}"
         bound = _bound_names(tree)
-        earlier: set[str] = set()
-        for marker in ("# Add repo root to path", CONFIG_CELL_MARKER, STORAGE_CELL_MARKER, RESOLVE_CELL_MARKER):
+        earlier: set[str] = {"MODEL_ID"}  # The session binds model_id before constructing Curriculum.
+        for marker in (STORAGE_CELL_MARKER, RESOLVE_CELL_MARKER):
             earlier |= _bound_names(ast.parse(_cell(marker)))
         # Parameters of any helper the cell defines are bound locally, not read (until cleanup CU-6 the cell defined
         # a handoff helper and a throwaway env class).
@@ -3951,11 +3915,17 @@ class TestDeliverableAwareCells:
         _top_level_for(completion, "entry", "CHAIN")
         assert "NODE_HANDOFF.get(entry.id)" in completion
         # The disconnect names the behavior and reads the knobs when it runs (consolidation PR-14b).
-        cells_after = cells[_cell_index(cells, COMPLETION_CELL_MARKER) + 1 :]
-        assert cells_after and "BEHAVIOR" in _names(ast.parse(cells_after[-1]))
-        disconnect = _call(ast.parse(cells_after[-1]), "disconnect_runtime")
-        for keyword, value in DISCONNECT_KNOBS:
-            assert _keyword_source(cells_after[-1], disconnect, keyword) == value, keyword
+        import inspect
+        import textwrap
+
+        finish = textwrap.dedent(inspect.getsource(TrainingSession.finish))
+        disconnect = _call(ast.parse(finish), "disconnect_runtime")
+        assert _keyword_source(finish, disconnect, "in_colab") == "self.in_colab"
+        assert _keyword_source(finish, disconnect, "auto") == "config.auto_disconnect"
+        assert "not self.runtime.vm_disk" in _keyword_source(finish, disconnect, "flush_drive")
+        assert "config.behavior" in finish
+        form = code_cell_sources(NOTEBOOK_PATH)
+        assert form[-2].endswith("session.report()") and form[-1].endswith("session.finish()")
 
     def test_the_curves_cell_writes_nothing_into_the_sealed_bundle(self, tmp_path):
         """The chain loop seals the bundle with each node's declared ``figures/`` set; the curves
@@ -4071,7 +4041,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         from environments.shared.config import load_all_stages
 
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         assert namespace["BEHAVIOR"] == "hold"
         assert (namespace["SPECIES"], namespace["EMBODIMENT"]) == ("velociraptor_mongoliensis", "anatomical")
         assert namespace["MODEL_ID"] == ModelId("velociraptor_mongoliensis", "anatomical")
@@ -4098,23 +4068,23 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert config.count('SPECIES = "velociraptor_mongoliensis"') == 1
         config = config.replace('SPECIES = "velociraptor_mongoliensis"', f"SPECIES = {model_id.species!r}")
         config = config.replace('EMBODIMENT = "anatomical"', f"EMBODIMENT = {model_id.embodiment!r}")
-        exec(config, namespace)
+        _configure(config, namespace)
         resolve = _cell("EnvClass = SPECIES_CFG.env_class")
         exec(resolve, namespace)
         assert namespace["BEHAVIOR"] == "hold"
         assert [node.id for node in namespace["CHAIN"]] == ["hold"]
         assert config.count('BEHAVIOR = "hold"') == 1, "the knob's default, edited below"
         walk = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "locomote"', 1), walk)
+        _configure(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "locomote"', 1), walk)
         exec(resolve, walk)
         assert walk["TARGET_NODE"].recipe == "locomote"
         assert [node.id for node in walk["CHAIN"]] == ["hold", "locomote"]
         auto = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         with pytest.raises(ValueError, match=r'BEHAVIOR = "auto" was removed .* one behavior'):
-            exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "auto"', 1), auto)
+            _configure(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "auto"', 1), auto)
         assert "RUN_DIR" not in auto
         fresh = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(config, fresh)
+        _configure(config, fresh)
         fresh["BEHAVIOR"] = "hunt"
         with pytest.raises(StageManifestError) as excinfo:
             exec(resolve, fresh)
@@ -4132,7 +4102,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
         config = _cell(CONFIG_CELL_MARKER)
         assert config.count('SPECIES = "velociraptor_mongoliensis"') == 1
-        exec(config.replace('SPECIES = "velociraptor_mongoliensis"', 'SPECIES = "tyrannosaurus_rex"'), namespace)
+        _configure(config.replace('SPECIES = "velociraptor_mongoliensis"', 'SPECIES = "tyrannosaurus_rex"'), namespace)
         return namespace
 
     @pytest.mark.parametrize(("behavior", "chain"), [("hold", ["hold"]), ("recover", ["hold", "recover"])])
@@ -4173,7 +4143,7 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         assert options == ["hold", "recover", "locomote", "follow_direction"]
         assert set(options) & set(self.PILOT_BEHAVIORS) == {"follow_direction"}
         with pytest.raises(ValueError, match="locomote for commanded headings on land"):
-            exec(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "follow_direction"'), {})
+            _configure(config.replace('BEHAVIOR = "hold"', 'BEHAVIOR = "follow_direction"'), {})
         assert json.loads(behavior_line.split("# @param ", 1)[1][trailing:].strip()) == {"allow-input": True}
         for source in (_cell("REPO_REF ="), config):
             for line in source.splitlines():
@@ -4188,21 +4158,8 @@ class TestNotebookWithoutTheDirectionTerrainMode:
         ramped in from a quarter over 2M steps, command_tracking/v1's walk profile)."""
         from environments.shared.config import load_all_stages
 
-        sources = _all_cell_sources()
-        guide = sources[_cell_index(sources, "- `BEHAVIOR`: the deliverable")]
-        walk_help = guide.split('`"locomote"` is hold → locomote', 1)[1].split('`"hunt"`', 1)[0]
-        for phrase in (
-            "the command-driven locomote stage (decision D-D62)",
-            "a forward cruise at 0.5-1 × the model's cruise speed on a heading within ±15° of the spawn's",
-            "on about 15% of episodes, an exactly zero command (stand still)",
-            "from a quarter of them over the first 2M steps",
-            "(`command_tracking/v1`, walk profile)",
-        ):
-            assert phrase in walk_help, phrase
-        knob = _cell(CONFIG_CELL_MARKER).split('#   "locomote"', 1)[1].split("BEHAVIOR =", 1)[0]
-        for phrase in ("follow a forward cruise command, keeping its heading", "about 15% of episodes (D-D62)"):
-            assert phrase in " ".join(line.lstrip("# ").strip() for line in knob.splitlines()), phrase
-        assert "(command_tracking/v1)" in knob
+        for phrase in ("heading and speed command", "0.5–1", "15%", "15°", "two million", "command_tracking/v1"):
+            assert phrase in GUIDE, phrase
         for model_id in MODELS_WITH_MANIFESTS:
             walk = load_all_stages(model_id)[2]
             command = walk["env_kwargs"]["command_config"]
@@ -4421,15 +4378,6 @@ def _colab_setup(path: Path) -> tuple[ast.Assign, list[ast.stmt]]:
     return in_colab, body[start : end + 1]
 
 
-def _sb3_colab_install_block() -> list[ast.stmt]:
-    """The package-install statements that follow the Git checkout block inside ``sb3_training.ipynb``."""
-    tree = ast.parse(code_cell(NOTEBOOK_PATH, "REPO_REF ="))
-    (colab_block,) = [node for node in tree.body if isinstance(node, ast.If) and ast.unparse(node.test) == "IN_COLAB"]
-    body = colab_block.body
-    git_end = next(i for i, node in enumerate(body) if "Repository ref: " in ast.unparse(node))
-    return body[git_end + 1 :]
-
-
 def test_the_drive_summary_checks_out_repo_ref_with_the_sb3_notebooks_git_block():
     """The Drive summary's setup cell runs the SB3 setup cell's Git block statement for statement (CU-15).
 
@@ -4450,68 +4398,6 @@ def test_the_drive_summary_checks_out_repo_ref_with_the_sb3_notebooks_git_block(
     assert ast.dump(drive_in_colab) == ast.dump(sb3_in_colab)
     for path in (NOTEBOOK_PATH, DRIVE_SUMMARY_PATH):
         assert 'REPO_REF = "main"  # @param {"type":"string"}' in code_cell(path, "REPO_REF =").splitlines()
-
-
-@pytest.mark.parametrize("checkout", ["installer", "requirements_file", "neither"])
-def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallback(
-    tmp_path, monkeypatch, capsys, checkout
-):
-    """After the checkout, setup runs the checked-out ``notebooks/colab_install.py`` (tested by
-    test_colab_install.py). A REPO_REF older than it gets the earlier installs: pip -r of its
-    ``notebooks/requirements-colab.txt``, else the fixed pin list, then the project without its dependencies."""
-    import importlib
-    import subprocess
-    import sys
-
-    notebooks = tmp_path / "notebooks"
-    notebooks.mkdir()
-    if checkout == "installer":
-        (notebooks / "colab_install.py").write_text("")
-    elif checkout == "requirements_file":
-        (notebooks / "requirements-colab.txt").write_text("mujoco==3.10.0\n")
-    commands = []
-    invalidated = []
-
-    def fake_run(command, **kwargs):
-        assert kwargs.get("check") is True
-        commands.append(command)
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    monkeypatch.setattr(importlib, "invalidate_caches", lambda: invalidated.append(True))
-    body = _sb3_colab_install_block()
-    ns = {"importlib": importlib, "subprocess": subprocess, "sys": sys, "repo_dir": tmp_path}
-    exec(compile(ast.fix_missing_locations(ast.Module(body=body, type_ignores=[])), "sb3_install", "exec"), ns)
-
-    pip = [sys.executable, "-m", "pip", "install", "-q"]
-    if checkout == "installer":
-        assert commands == [[sys.executable, str(notebooks / "colab_install.py")]]
-    else:
-        purge = [sys.executable, "-m", "pip", "uninstall", "-y", "-q", "gym", "gym-notices", "shimmy", "dopamine-rl"]
-        if checkout == "requirements_file":
-            dependencies = [*pip, "-r", str(notebooks / "requirements-colab.txt")]
-        else:
-            dependencies = [
-                *pip,
-                "mujoco==3.10.0",
-                "gymnasium==1.3.0",
-                "stable-baselines3[extra]==2.9.0",
-                "mediapy",
-                "matplotlib",
-                "imageio-ffmpeg",
-            ]
-        assert commands == [purge, dependencies, [*pip, "--no-deps", "-e", str(tmp_path)]]
-    assert invalidated, "setup must invalidate import caches after installing"
-    # The renderer is chosen (EGL on a GPU, else OSMesa) before the checkout and checked after the install, outside
-    # this block; the message claims neither (test_repair_media_cell.py runs both).
-    assert capsys.readouterr().out.rstrip().endswith("Colab setup complete.")
-
-
-def test_sb3_colab_install_checks_no_versions_itself():
-    """The version check is the installer's (with packaging, in colab_install.py), not a parser in the cell."""
-    source = ast.unparse(ast.Module(body=_sb3_colab_install_block(), type_ignores=[]))
-    for token in ("importlib.metadata", "_pin_mismatches", "_ver_tuple", "shutil.which"):
-        assert token not in source, f"the SB3 setup cell's install block still uses {token}"
-    assert len(source.splitlines()) <= 25, "the install block grew; the installer script is where steps belong"
 
 
 @pytest.mark.parametrize("path", [NOTEBOOK_PATH, DRIVE_SUMMARY_PATH], ids=["sb3", "drive_summary"])
@@ -4577,7 +4463,7 @@ class TestOneBehaviorASession:
         run_dir = tmp_path / "20261128_000000"
         run_dir.mkdir(parents=True, exist_ok=True)
         namespace: dict = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(_cell(CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(
             LOG_BASE=tmp_path / "logs",
             RUN_DIR=run_dir,
@@ -4852,8 +4738,13 @@ class TestRetiredStageFolders:
             "generate_stage_artifacts": generate_stage_artifacts,
         }
         src = _cell(MANUAL_CELL_MARKER)
-        assert src.count("MANUAL_NODE = None") == 1
-        src = src.replace("MANUAL_NODE = None", f"MANUAL_NODE = {manual_node!r}", 1)
+        namespace.update(
+            MANUAL_NODE=manual_node,
+            MANUAL_LOAD_PATH=None,
+            MANUAL_VECNORM_PATH=None,
+            MANUAL_TIMESTEPS=None,
+            MANUAL_LOAD_MODE="initialize_next_stage",
+        )
         exec(compile(src, "sb3_manual", "exec"), namespace)
 
     @pytest.mark.parametrize(
@@ -4888,7 +4779,7 @@ class TestRetiredStageFolders:
         """The executed tests above bind ``retired_stage_dir_note`` as the import cell does: the chain loop and the
         manual cell call it without importing it, so the import cell's ``stage_manifest`` import must bind it (a
         missing name would stop them on a NameError in Colab); the RESUME cell imports it itself."""
-        assert "retired_stage_dir_note" in _bound_names(ast.parse(_cell("# Add repo root to path")))
+        assert "retired_stage_dir_note" in _bound_names(ast.parse(CURRICULUM.read_text()))
         for marker in (CHAIN_CELL_MARKER, MANUAL_CELL_MARKER):
             tree = ast.parse(_cell(marker))
             assert "retired_stage_dir_note" in _loaded_names(tree), marker

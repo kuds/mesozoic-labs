@@ -76,7 +76,7 @@ compares the whole identity), so its page names no step that does either.
 Such a run, or a stranded one, whose manifest cannot be read gets one step:
 restoring the manifest, which re-enters nothing.  A judged run without a
 bundle that also holds a node trained and not judged gets that node's step
-(the chain loop's, or the RESUME cell's), not the publish cell, which
+(the chain loop's, or the resume step's), not the publisher, which
 refuses it until the node is judged.  Where the plant contract cannot be
 imported (MuJoCo is not installed), the current plant is unknown: the page
 says so and claims nothing either way.
@@ -211,13 +211,13 @@ _STAGE_N_DIRNAME = re.compile(r"stage[0-9]+")
 _COMMAND_LINE_JUDGED_BY = "train_base.train_curriculum/"
 #: The remedy a media step that did not finish names while the run's bundle is not complete.
 MEDIA_REPAIR_REMEDY = (
-    "the SB3 notebook's media repair cell, REPAIR_MEDIA, draws a judged stage's figures and replays again; "
-    "run it before the publish cell, since a bundle sealed complete can no longer take them"
+    'add `"repair_media": True` to `ADVANCED` in the SB3 notebook to draw missing figures and replays '
+    "before publishing. A completed bundle can no longer take them"
 )
 #: What a ``warned`` media step says: it finished, and drawing it again would repeat it.
 WARNED_MEDIA_NOTE = (
     "the step finished, without the replay it skipped: a pair with no matched observation statistics would be "
-    "skipped again, so the media repair cell does not draw it again"
+    "skipped again, so the media repair step does not draw it again"
 )
 #: What a stage judged by the SB3 notebook says when it holds no ``media_status.json`` and lacks its figures or
 #: replays: judged before the media record existed (2026-12-10), or the process ended between its verdict and its
@@ -230,45 +230,42 @@ CLOSED_RUN_MEDIA_NOTE = (
 )
 #: The media warning's note while the run's artifact_manifest.json cannot be read.
 UNREADABLE_BUNDLE_MEDIA_NOTE = (
-    "restore artifact_manifest.json first, as the Next line says: the media repair cell reads the bundle's status "
+    "restore artifact_manifest.json first, as the Next line says: the media repair step reads the bundle's status "
     "and refuses the run until then"
 )
 #: The media warning's note for a stage directory an ancestors/ record stands for: not published, not repaired.
 NOT_PUBLISHED_MEDIA_NOTE = (
-    "an ancestors/ record stands for this node, so this stage directory is not published and the media repair cell "
+    "an ancestors/ record stands for this node, so this stage directory is not published and the media repair step "
     "leaves it alone"
 )
 #: The Next line's opening for a run, not yet sealed complete, with a stage whose media step did not finish.
 MEDIA_FIRST_STEP = (
-    "Next: first the SB3 notebook's media repair cell (`REPAIR_MEDIA = True`) for {stages}, whose figures or "
-    "replays did not finish (Warnings, below), since once the run is sealed complete it can no longer take them; "
-    "then "
+    'Next: first use `"repair_media": True` in `ADVANCED` with `"run_id": "{run_id}"` to restore missing figures '
+    "or replays for {stages}. After repair, remove `repair_media`. Then "
 )
 #: What finishes a run in each unfinished state, for a run of a notebook tree (``{run_id}`` is its directory name).
 NEXT_STEPS = {
-    JUDGED_NO_BUNDLE: "Next: the SB3 notebook's publish cell (section 6, `PUBLISH_RUN = True`, with "
-    '`RUN_ID = "{run_id}"`) writes the training summary and the bundle from the verdicts the run holds, once every '
+    JUDGED_NO_BUNDLE: 'Next: set `"publish_run": True` and `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook '
+    "and select Run all. This writes the training summary and the bundle from the verdicts the run holds, once every "
     "node of `BEHAVIOR`'s chain down to its first failed verdict is judged here or reused (it refuses the run "
-    "otherwise); a chain loop that trains or judges a further node of this run writes them too",
-    POST_TRAINING_CUT: 'Next: re-enter the run (`RUN_ID = "{run_id}"`) and run the chain loop: it judges a node that '
-    "was trained but never gated (an intact final pair and no verdict), then saves the bundle",
-    TRAINING_CUT: 'Next: re-enter the run (`RUN_ID = "{run_id}"`): the chain loop judges a node whose final pair is '
-    "intact, and section 5's RESUME cell (`RESUME_STAGE`) first finishes one cut off before its final pair",
+    "otherwise). Training or judging a further node in this run also writes them",
+    POST_TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook and select Run all. '
+    "The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
+    TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook. To resume an interrupted '
+    "PPO stage, set `resume_stage` to its stage ID and `trunk_from` to the value in `trunk_run.json`. "
+    "Select Run all to finish training and judge the node. An interrupted SAC stage needs a new run",
     BUNDLE_UNREADABLE: "Next: nothing writes into this run while its bundle's status is unknown: the bundle writer, "
-    "and every cell that writes into a run, refuse a manifest they cannot read (`result_bundle.read_bundle_status`). "
+    "and every operation that writes into a run, refuse a manifest they cannot read (`result_bundle.read_bundle_status`). "
     "Restore `artifact_manifest.json` (Drive keeps a file's earlier versions), then rebuild this page",
 }
 #: The one step a page names for a run no notebook session re-enters (stranded, or its re-entry refused) whose
 #: manifest cannot be read: restoring the record, which re-enters nothing.
 RECORD_STEP = (
     "Next: restore `artifact_manifest.json` (Drive keeps a file's earlier versions) so the run's record reads again, "
-    "then rebuild this page; no cell writes into this run again either way (below)"
+    "then rebuild this page; no operation writes into this run again either way (below)"
 )
 #: Where a judged run without a bundle also holds a node trained and not judged: what the step adds.
-UNJUDGED_NOTE = (
-    "The run holds {nodes} trained and not judged, and the publish cell refuses a run while a node of its chain is not "
-    "judged"
-)
+UNJUDGED_NOTE = "The run holds {nodes} trained and not judged. Judge these nodes before publishing"
 #: The ``stance_gate_report.py`` options that roll each probe again, by its label (the values are the stage's own).
 _PROBE_OPTIONS = {
     "filtered action": "--filter-actions {values}",
@@ -323,7 +320,7 @@ UNCLASSIFIED = "unclassified"
 #: The first match wins.  Built from the writers, which the comments name; a name none of them writes is
 #: ``unclassified``, a warning in the report, never an error.
 ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
-    # Run level.  provenance.json: result_bundle/provenance.initialize_result_bundle (the storage cell, before
+    # Run level.  provenance.json: result_bundle/provenance.initialize_result_bundle (the training session, before
     # training) and update_provenance (the bundle writer).  trunk_run.json: result_bundle/trunk_record.
     ("run", "provenance.json", "provenance"),
     ("run", "trunk_run.json", "provenance"),
@@ -402,7 +399,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "k3_panel.prior_*", "report_only"),
     # The media steps' record (media_runtime.MediaStatus, written by stage_artifacts' figure and replay steps, from
     # generate_stage_artifacts and regenerate_stage_media): each step's start, host and outcome.  Read by
-    # build_run_index, which warns of a step that did not finish, and by the SB3 notebook's media repair cell.
+    # build_run_index, which warns of a step that did not finish, and by the SB3 notebook's media repair step.
     ("stage", "media_status.json", "media_status"),
     # reporting/text_summaries.write_stage_summary.
     ("stage", "stage_summary.txt", "summary_text"),
@@ -552,8 +549,8 @@ def classify(path: str, *, model_id: "ModelId | None" = None) -> tuple["str | No
 def is_run_dir(path: "str | Path") -> bool:
     """Whether *path* is a run directory, of any layout generation.
 
-    A run holds ``provenance.json`` (every notebook run, from the storage
-    cell on), ``artifact_manifest.json`` or ``collected_results.csv``, or a
+    A run holds ``provenance.json`` (every notebook run, once the training
+    session opens it), ``artifact_manifest.json`` or ``collected_results.csv``, or a
     child named like a stage directory (``NN_<stage_id>``, ``stage<N>`` or a
     bare reserved id) that holds a stage's records, as the Drive summary
     notebook recognises a run from before result bundles.  A child named with
@@ -698,7 +695,7 @@ def _unjudged(nodes: Sequence[Mapping[str, Any]], own: Mapping[str, Path]) -> li
     of its own (no ``ancestors/`` record stands for it) without a
     ``gate_verdict.json``, holding an evaluation CSV
     (:data:`POST_TRAINING_CUT`) or a checkpoint (:data:`TRAINING_CUT`).  The
-    publish cell refuses a run while a node of its chain is not judged, so
+    publisher refuses a run while a node of its chain is not judged, so
     the step that judges such a node comes first.
     """
     found = []
@@ -780,7 +777,7 @@ _COMPATIBILITY_FIELDS = (
     "observation_dim",
     "action_dim",
 )
-#: A key a recorded identity lacks, told apart from one it records as ``None`` (the storage cell compares dicts).
+#: A key a recorded identity lacks, told apart from one it records as ``None`` (the training session compares dicts).
 _ABSENT = object()
 
 
@@ -812,7 +809,7 @@ def _run_plant(
 ) -> "Mapping[str, Any] | None":
     """The plant identity the run recorded, or ``None`` when no record names one.
 
-    Its ``provenance.json``'s (the storage cell's, which a later session must
+    Its ``provenance.json``'s (the training session's, which a later session must
     match), else its ``plant_identity.json`` (the bundle writer's, or the
     command-line curriculum's), else the first stage directory's
     ``plant_identity.json`` (``config.save_stage_config``).
@@ -830,7 +827,7 @@ def _run_plant(
 def current_plant_record(model_id: "ModelId | None") -> "dict[str, Any] | None":
     """The plant identity a new run of *model_id* records, as a mapping; ``None`` when the current plant is unknown.
 
-    What the storage cell writes into a new run's ``provenance.json``
+    What the training session writes into a new run's ``provenance.json``
     (``plant_contract.current_plant_identity(model_id).to_dict()``), read
     from the committed generated plant manifest (:func:`_committed_plant`)
     without building an environment.  ``None`` too where the plant contract
@@ -889,7 +886,7 @@ def reentry_drift(recorded: "Mapping[str, Any] | None", model_id: "ModelId | Non
     """Why a notebook session refuses to re-enter a run whose ``provenance.json`` records the plant *recorded*, though
     its checkpoints still load on the current plant of *model_id*; ``None`` when nothing refuses it so.
 
-    The storage cell records the current plant's whole identity
+    The training session records the current plant's whole identity
     (:func:`current_plant_record`), and
     ``result_bundle.initialize_result_bundle`` refuses an existing run whose
     ``provenance.json`` records any other.  A change to the plant's
@@ -1473,7 +1470,7 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     )
     unjudged = _unjudged(nodes, dict(stage_dirs)) if detail and state == JUDGED_NO_BUNDLE else []
     # The run's own published stages whose figure or replay step did not finish, for the Next line (_next_step); a
-    # stage directory an ancestors/ record stands for is not published, and the repair cell skips it.
+    # stage directory an ancestors/ record stands for is not published, and the repair step skips it.
     not_published = {node["own_dir"] for node in nodes if node.get("own_dir")}
     judged_by = {node["dir"]: node.get("judged_by") for node in nodes if node.get("dir")}
     unfinished_media = (
@@ -1630,11 +1627,11 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     # that holds no media record and lacks its media: the step, how it ended and the remedy, so a run that lost its
     # media says so on its page rather than by what is missing.  The remedy writes into the run, so it holds only
     # for a run a notebook session re-enters whose bundle is readable and not complete (a complete bundle is
-    # immutable).  A `warned` step finished (a pair skipped for want of its statistics), and the repair cell does
+    # immutable).  A `warned` step finished (a pair skipped for want of its statistics), and the repair step does
     # not draw it again.
     if summary["manifest_status"] == "complete":
         remedy = (
-            "the run's bundle is complete, and a complete bundle is immutable, so the media repair cell refuses it "
+            "the run's bundle is complete, and a complete bundle is immutable, so the media repair step refuses it "
             "and the run keeps the media it has"
         )
     elif summary["stranded"] is not None or summary["reentry_refused"] is not None:
@@ -1747,10 +1744,10 @@ def _next_step(summary: Mapping[str, Any]) -> str:
 
     A judged run without a bundle that also holds a node trained and not
     judged (``summary["unjudged"]``) gets that node's step, the chain loop's
-    or the RESUME cell's, since the publish cell refuses it until the node is
+    or the resume step's, since the publisher refuses it until the node is
     judged; any other gets its state's :data:`NEXT_STEPS` entry.  A judged
     run without a bundle whose figures or replays did not finish somewhere
-    (``summary["unfinished_media"]``) is sent to the media repair cell first
+    (``summary["unfinished_media"]``) is sent to the media repair step first
     (:data:`MEDIA_FIRST_STEP`): the step after it can seal the run complete,
     and a complete bundle can no longer take them.
     """
@@ -1763,7 +1760,7 @@ def _next_step(summary: Mapping[str, Any]) -> str:
         text = NEXT_STEPS[step].format(run_id=summary["run_id"]) + ". " + UNJUDGED_NOTE.format(nodes=nodes)
     if summary["state"] == JUDGED_NO_BUNDLE and summary.get("unfinished_media"):
         stages = _listed([f"`{name}/`" for name in summary["unfinished_media"]])
-        text = MEDIA_FIRST_STEP.format(stages=stages) + text.removeprefix("Next: ")
+        text = MEDIA_FIRST_STEP.format(stages=stages, run_id=summary["run_id"]) + text.removeprefix("Next: ")
     return text
 
 
@@ -1839,7 +1836,7 @@ def render_run_report(
             f"**Re-entry refused:** {summary['reentry_refused']}. A checkpoint depends on none of these fields "
             "(`plant_contract.PlantIdentity.compatibility_errors`), so the run's checkpoints still load on the current "
             "plant and a later run can still reuse its passed nodes (`TRUNK_FROM`, under the reuse rule). But the "
-            "storage cell records the current plant's whole identity and refuses a run whose `provenance.json` records "
+            "training session records the current plant's whole identity and refuses a run whose `provenance.json` records "
             "another (`result_bundle.initialize_result_bundle`), so no notebook session re-enters, resumes or "
             "publishes this run: a new run that trunks from it finishes what it left unfinished."
         )

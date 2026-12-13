@@ -83,7 +83,7 @@ recover node) are each certified and published on their own. The hunt
 node that followed locomote (`behavior`, historical stage 3) was removed by
 decision D-D59, so every chain ends at locomote. `--trunk-from RUN_DIR`, `--retrain-from STAGE_ID` and
 `--label TEXT` work with `--algorithm sac` exactly as with PPO. Keep SAC
-trunks for SAC runs: the notebook refuses a `TRUNK_FROM` run of a different
+trunks for SAC runs: the notebook refuses a `trunk_from` run of a different
 model (species or embodiment), algorithm or backend outright, and the command line reuses a trunk
 node only where its recorded task and plant match this run's. See
 [Behavior Recipes](recipes.md).

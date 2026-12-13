@@ -10,7 +10,7 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.scripts.zero_action_baseline import gate_margin, score
 
-from .notebook_cells import code_cell
+from .sb3_sources import step_source
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -106,7 +106,7 @@ def _exec_preflight_cell(tmp_path, monkeypatch, run_dir):
     _stub_stage(monkeypatch, {BRACHIOSAURUS_ALTITHORAX: [100] * 40}, {BRACHIOSAURUS_ALTITHORAX: 100.0})
 
     notebook_path = Path(__file__).resolve().parents[3] / "notebooks" / "sb3_training.ipynb"
-    preflight_cell = code_cell(notebook_path, "Pre-flight: zero-action baseline")
+    preflight_cell = step_source("baseline")
 
     namespace = {
         "SPECIES": "brachiosaurus_altithorax",
