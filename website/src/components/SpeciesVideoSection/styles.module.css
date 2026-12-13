@@ -3,18 +3,20 @@
 }
 
 .subtitle {
-  color: var(--ifm-color-secondary-darkest);
+  color: var(--museum-muted);
   margin-bottom: 1.5rem;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
   gap: 1.5rem;
 }
 
 .card {
   position: relative;
+  min-width: 0;
+  overflow-wrap: anywhere;
   background: var(--ifm-background-surface-color, var(--ifm-background-color));
   padding: 1.25rem;
   border: 1px solid var(--ifm-color-emphasis-200);
@@ -52,7 +54,7 @@
   border: 1px solid var(--ifm-color-emphasis-300);
   border-radius: 999px;
   font-size: 0.7rem;
-  color: var(--ifm-color-emphasis-700);
+  color: var(--museum-muted);
 }
 
 .stageTitle {
@@ -61,9 +63,9 @@
   margin: 0 0 0.4rem 0;
 }
 
-.stageDescription {
+.stageDescription, .recording {
   font-size: 0.85rem;
-  color: var(--ifm-color-secondary-darkest);
+  color: var(--museum-muted);
   margin: 0 0 1rem 0;
   line-height: 1.5;
 }
@@ -71,9 +73,13 @@
 .videoProvenance {
   min-height: 3.4rem;
   margin: -0.35rem 0 1rem;
-  color: var(--ifm-color-emphasis-700);
+  color: var(--museum-muted);
   font-size: 0.72rem;
   line-height: 1.45;
+}
+
+.recording {
+  margin: 0;
 }
 
 .videoPlayer {
@@ -85,7 +91,7 @@
 
 @media (max-width: 968px) {
   .grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     max-width: 500px;
   }
 }

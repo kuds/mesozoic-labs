@@ -119,14 +119,15 @@ export default function Timeline() {
           </figure>
         </header>
         <section aria-labelledby="recorded">
-          <h2 id="recorded">Recorded milestones</h2>
-          <ol className={styles.entries}>
+          <h2 id="recorded" tabIndex={-1}>Recorded milestones</h2>
+          {/* Keep the list semantics in Safari when the timeline replaces list markers. */}
+          <ol className={styles.entries} role="list">
             {recorded.map(milestone => <TimelineEntry key={milestone.id} milestone={milestone} />)}
           </ol>
         </section>
         <section className={styles.plans} aria-labelledby="planned">
-          <h2 id="planned">Hardware plans</h2>
-          <ol className={styles.entries}>
+          <h2 id="planned" tabIndex={-1}>Hardware plans</h2>
+          <ol className={styles.entries} role="list">
             {planned.map(milestone => <TimelineEntry key={milestone.id} milestone={milestone} />)}
           </ol>
         </section>

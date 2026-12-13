@@ -3,6 +3,7 @@
   margin: 0 auto;
   padding: 1.375rem 0 2.375rem;
   color: var(--museum-ink);
+  overflow-wrap: anywhere;
 }
 
 .breadcrumb,
@@ -15,8 +16,11 @@
   color: var(--museum-muted);
 }
 
-.breadcrumb a { text-decoration: none; }
-.breadcrumb a:hover { text-decoration: underline; }
+.breadcrumb a {
+  display: inline-block;
+  min-height: 24px;
+  text-decoration: underline;
+}
 .breadcrumb span { padding-inline: .35rem; }
 
 .page h1,
@@ -121,9 +125,14 @@
   text-underline-offset: .2em;
 }
 
+.page p a,
 .caption a,
 .sectionHead a,
 .result a { text-decoration: underline; }
+
+.caption a,
+.sectionHead a,
+.result a { min-height: 24px; }
 
 .sectionHead {
   flex-wrap: wrap;
@@ -186,7 +195,7 @@
 
 .versions a {
   padding: .6rem .9rem;
-  border: 1px solid var(--museum-rule);
+  border: 1px solid var(--museum-muted);
   border-radius: .15rem;
   text-decoration: none;
 }
@@ -195,6 +204,7 @@
   background: var(--museum-green);
   color: var(--museum-paper);
   border-color: var(--museum-green);
+  font-weight: 700;
 }
 
 .versions a:hover { text-decoration: underline; }
@@ -245,4 +255,6 @@
 
 @media (max-width: 440px) {
   .specs { grid-template-columns: 1fr; }
+  .trialTable th, .trialTable td { padding-inline: .2rem; }
+  .trialTable td { overflow-wrap: normal; }
 }

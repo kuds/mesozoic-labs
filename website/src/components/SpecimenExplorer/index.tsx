@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import dimensions from '@site/src/data/modelDimensions.generated.json';
 import {LIFE_SIZE} from '@site/src/data/lifeSize';
-import type {SceneHandle} from './Scene';
+import type {ArrowMode, Direction, SceneHandle} from './viewport';
 import styles from './styles.module.css';
 
 type Props = {
@@ -15,13 +15,15 @@ type Props = {
   source?: string;
 };
 
-type IconName = 'model' | 'person' | 'close' | 'left' | 'right' | 'minus' | 'plus' | 'reset';
+type IconName = 'model' | 'person' | 'close' | Direction | 'minus' | 'plus' | 'reset';
 const iconPaths: Record<IconName, string> = {
   model: 'M12 2.5 21 7.4v9.2l-9 4.9-9-4.9V7.4L12 2.5Zm0 9.6 9-4.7M3 7.4l9 4.7v9.4',
   person: 'M14.5 4.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM5 9l7 1 7-1m-7 1v5m0 0-3.5 7m3.5-7 3.5 7',
   close: 'm6 6 12 12M18 6 6 18',
   left: 'm14 6-6 6 6 6',
   right: 'm10 6 6 6-6 6',
+  up: 'm6 15 6-6 6 6',
+  down: 'm6 9 6 6 6-6',
   minus: 'M5 12h14',
   plus: 'M5 12h14m-7-7v14',
   reset: 'M4 10a8 8 0 1 1 1 7M4 5v5h5',
@@ -59,13 +61,16 @@ function Reference({icon, name, size, checked, toggle}: {
 
 function ExplorerDialog({modelId, name, modelLabel, poster, alt, source, onClose}: Props & {onClose: () => void}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   const scene = useRef<SceneHandle>(null);
   const titleId = useId();
+  const instructionsId = useId();
   const src = useBaseUrl('/models/' + modelId + '.glb');
   const posterSrc = useBaseUrl(poster);
   const [Scene, setScene] = useState<typeof import('./Scene').default>();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
+  const [mode, setMode] = useState<ArrowMode>('Rotate');
   const [person, setPerson] = useState(false);
   const [cube, setCube] = useState(false);
   const [lifeSize, setLifeSize] = useState(false);
@@ -93,39 +98,50 @@ function ExplorerDialog({modelId, name, modelLabel, poster, alt, source, onClose
       onClick={event => { if (event.target === dialog.current) dialog.current.close(); }}>
       <div className={styles.sheet}>
         <header className={styles.heading}>
-          <div>
+          <div id={titleId}>
             <p className={styles.kicker}>3D explorer{modelLabel && <> / {modelLabel}</>}</p>
-            <h2 id={titleId}>{name}</h2>
+            <h2>{name}</h2>
           </div>
-          <button type="button" className={styles.close} aria-label="Close 3D explorer"
+          <button ref={closeButton} type="button" className={styles.close} aria-label="Close 3D explorer"
             title="Close" autoFocus onClick={() => dialog.current?.close()}><Icon name="close" /></button>
         </header>
         <div className={styles.workspace}>
           <div className={styles.stage}>
             {Scene && status !== 'error' && (
-              <Scene key={attempt} ref={scene} src={src} label={`${name} interactive 3D model`}
+              <Scene key={attempt} ref={scene} src={src} label={alt} instructionsId={instructionsId} mode={mode}
                 person={person} cube={cube} scale={scale} onStatus={setStatus} className={styles.canvas} />
             )}
-            {status !== 'ready' && (
-              <div className={styles.placeholder}>
-                <img src={posterSrc} alt={alt} />
-                <div role="status" className={styles.notice}>
-                  {status === 'error' ? <>
-                    <span>The 3D view couldn’t load.</span>
-                    <button type="button" onClick={() => { setStatus('loading'); setAttempt(n => n + 1); }}>Try again</button>
-                  </> : 'Loading model…'}
-                </div>
-              </div>
-            )}
+            {status !== 'ready' && <img className={styles.placeholder} src={posterSrc} alt={alt} />}
+            <div className={status === 'ready' ? 'sr-only' : styles.notice}>
+              <span role="status">
+                {status === 'ready' ? '3D model ready.' : status === 'error' ? 'The 3D view couldn’t load.' : 'Loading model…'}
+              </span>
+              {status === 'error' && (
+                <button type="button" onClick={() => {
+                  closeButton.current?.focus();
+                  setStatus('loading');
+                  setAttempt(n => n + 1);
+                }}>Try again</button>
+              )}
+            </div>
             {status === 'ready' && (
               <div className={styles.camera} role="group" aria-label="Camera controls">
-                <Tool icon="left" label="Rotate left" action={() => scene.current?.orbit(-15)} />
-                <Tool icon="right" label="Rotate right" action={() => scene.current?.orbit(15)} />
-                <span className={styles.divider} />
-                <Tool icon="minus" label="Zoom out" action={() => scene.current?.zoom(1 / 1.25)} />
-                <Tool icon="plus" label="Zoom in" action={() => scene.current?.zoom(1.25)} />
-                <span className={styles.divider} />
-                <Tool icon="reset" label="Reset view" action={() => scene.current?.reset()} />
+                <select aria-label="Arrow button and key action" value={mode}
+                  onChange={event => setMode(event.target.value as ArrowMode)}>
+                  <option>Rotate</option>
+                  <option>Pan</option>
+                </select>
+                <div>
+                  {(['left', 'right', 'up', 'down'] as const).map(direction => (
+                    <Tool key={direction} icon={direction} label={`${mode} ${direction}`}
+                      action={() => scene.current?.move(direction, mode)} />
+                  ))}
+                </div>
+                <div>
+                  <Tool icon="minus" label="Zoom out" action={() => scene.current?.zoom(1 / 1.25)} />
+                  <Tool icon="plus" label="Zoom in" action={() => scene.current?.zoom(1.25)} />
+                  <Tool icon="reset" label="Reset view" action={() => scene.current?.reset()} />
+                </div>
               </div>
             )}
           </div>
@@ -146,7 +162,7 @@ function ExplorerDialog({modelId, name, modelLabel, poster, alt, source, onClose
               <Reference name="Cube" size="1 m per side" icon="model" checked={cube} toggle={() => setCube(c => !c)} />
             </fieldset>
             {bounds && (
-              <div className={styles.group}>
+              <div className={styles.group} aria-live="polite" aria-atomic="true">
                 <h3>{lifeSize ? 'Estimated dimensions' : 'Model dimensions'}</h3>
                 <dl className={styles.dimensions}>
                   {(['length', 'height', 'width'] as const).map(axis => (
@@ -161,7 +177,11 @@ function ExplorerDialog({modelId, name, modelLabel, poster, alt, source, onClose
           </aside>
         </div>
         <footer className={styles.footer}>
-          {status === 'ready' && <span>Drag or use arrow keys to orbit. Scroll, pinch or use + and − to zoom.</span>}
+          {status === 'ready' && (
+            <span id={instructionsId}>
+              Drag to rotate. Use the arrow buttons or keys to {mode.toLowerCase()}. Scroll, pinch or use + and − to zoom. Press Home to reset.
+            </span>
+          )}
           {source && <a href={source}>Model source</a>}
         </footer>
       </div>
