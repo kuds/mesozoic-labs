@@ -1464,6 +1464,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
         if self.report_extensions:
             self._capture_term_split(terms, env_index, bool(locals_["done"]))
+            # SB3 dumps the evaluation logger before its _on_step returns. Record
+            # the panel here so even the final evaluation gets the right step.
+            if self.robot_health is not None and locals_["done"] and self._reward_term_episodes == self.n_eval_episodes:
+                self.robot_health.publish(self.num_timesteps, self.n_eval_episodes, self.logger)
 
     def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
@@ -1678,10 +1682,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_reward_terms_split()
                 self._publish_screen()
                 self._publish_ledger()
-                if self.robot_health is not None:
-                    self.robot_health.publish(self.num_timesteps, self.n_eval_episodes, self.logger)
-                    if not self.ledger_flush_every_calls:
-                        self.robot_health.ledger.write()
+                if self.robot_health is not None and not self.ledger_flush_every_calls:
+                    self.robot_health.ledger.write()
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
         flush_every = self.ledger_flush_every_calls

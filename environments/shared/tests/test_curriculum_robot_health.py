@@ -46,16 +46,20 @@ def test_advisory_repeats_by_drive_and_command_and_recovers(tmp_path):
         panel(3)
         assert len(health.progress_warnings) == 2
         assert scalars["robot_eval/longest_near_limit_ms"] == 1
+        # A new, shorter hit still names its drive alongside the persistent worst one.
+        trace.actuator_force_substep[0, 3, 2] = 10
+        assert panel(4)["worst"]["actuator"] == "fl_roll"
+        assert "fl_flexion" in health.progress_warnings[-1]["message"]
         info["desired_speed"] = 0.08
-        assert not panel(4)["recurring_drives"]
-        assert panel(5, None)["measured"] == 0
-        assert not panel(6)["recurring_drives"]
+        assert not panel(5)["recurring_drives"]
+        assert panel(6, None)["measured"] == 0
+        assert not panel(7)["recurring_drives"]
         trace.actuator_force_substep.fill(0)
-        assert panel(7)["affected"] == 0
+        assert panel(8)["affected"] == 0
         assert health.ledger.write()
     with (tmp_path / ROBOT_LEDGER_FILENAME).open() as file:
         rows = list(csv.DictReader(file))
-    assert len(rows) == 7 * 12
+    assert len(rows) == 8 * 12
     assert json.loads(rows[0]["event_nm_json"])[3] == 10
     assert rows[0]["settled_peak_nm"] == ""
     assert rows[0]["startup_peak_nm"] == "10.0"
@@ -69,6 +73,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("mujoco")
     import torch
+    from stable_baselines3.common.logger import Logger
 
     from environments.shared import train_base
     from environments.shared.config import load_all_stages
@@ -76,6 +81,16 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     from environments.shared.species_registry import get_species_config
 
     from .test_curriculum_balance_telemetry import _instrument
+
+    dumps = []
+    original_dump = Logger.dump
+
+    def capture_dump(self, step=0):
+        if "robot_eval/measured" in self.name_to_value:
+            dumps.append((step, self.name_to_value["robot_eval/measured"], "eval/mean_reward" in self.name_to_value))
+        return original_dump(self, step)
+
+    monkeypatch.setattr(Logger, "dump", capture_dump)
 
     def run(folder, enabled):
         with monkeypatch.context() as patch:
@@ -115,6 +130,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
         off = run(tmp_path / "plain", False)
     finally:
         torch.set_num_threads(threads)
+    assert dumps == [(32, 2, True), (64, 2, True)]
     assert full[0] == off[0]
     for a, b in zip(full[1:], off[1:]):
         np.testing.assert_array_equal(a, b)

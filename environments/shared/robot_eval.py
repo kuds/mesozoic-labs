@@ -196,6 +196,8 @@ class RobotEvaluation:
                     msg += f", command {worst['speed_mps']:.3f} m/s"
                 if worst["panel_seed"] is not None:
                     msg += f", panel seed {worst['panel_seed']}"
+            if alert:
+                msg += ", alerting drives: " + ", ".join(alert)
             if recurring:
                 msg += ", recurring: " + ", ".join(recurring)
             logger.warning("%s", msg)
