@@ -1176,6 +1176,9 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
                 result["command_follow_success_lcb"] = 0.75 if passed else 0.25
             return passed, [] if passed else ["failed turn"], result
 
+        # This test exercises the curriculum loop without the optional SB3 callbacks.
+        # The live ramp and its removal are covered by test_follow_direction_training.
+        monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
         monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
         record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target, write_csv=True)
         assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
