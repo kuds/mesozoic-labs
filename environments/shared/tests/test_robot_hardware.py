@@ -8,7 +8,7 @@ import pytest
 
 from environments.shared import robot_hardware as hw
 from environments.shared.model_id import ModelId
-from environments.shared.result_bundle.hashing import canonical_json_sha256
+from environments.shared.result_bundle import canonical_json_sha256
 from environments.shared.scripts.validate_robot_hardware import main
 
 TRIKE = ModelId("triceratops_horridus", "robot")

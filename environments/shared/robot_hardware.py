@@ -130,7 +130,7 @@ class HardwareProfile:
 
     @cached_property
     def digest(self) -> str:
-        from .result_bundle.hashing import canonical_json_sha256
+        from .result_bundle import canonical_json_sha256
 
         return canonical_json_sha256(self.record())
 
