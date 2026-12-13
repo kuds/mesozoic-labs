@@ -15,6 +15,7 @@ import numpy as np
 
 from .curriculum.command_evaluation import info_command_family
 from .episode_ledger import PanelLedger
+from .file_io import read_json_object
 from .gait.balance_telemetry import actuator_force_limits
 from .gait.robot_health import drive_names, evaluation_rows
 from .gait.robot_ratings import rating_metrics, rating_profile
@@ -384,12 +385,15 @@ class RobotEvaluation:
         # Preserve the provenance of old rows, even if a new bench is selected.
         archive = directory / ROBOT_CALIBRATION_FILENAME
         if archive.is_file():
+            profiles = (read_json_object(archive) or {}).get("profiles")
             try:
-                profiles = json.loads(archive.read_text(encoding="utf-8"))["profiles"]
-                if isinstance(profiles, dict):
-                    self._past_profiles = profiles
-            except (OSError, KeyError, TypeError, ValueError):
-                self._warn_once()
+                if not isinstance(profiles, dict):
+                    raise ValueError("missing profile map")
+                # A prior NaN must not block writing this stage's finite profile.
+                json.dumps(profiles, allow_nan=False)
+                self._past_profiles = profiles
+            except ValueError as exc:
+                logger.warning("Ignoring invalid robot calibration archive %s (%s).", archive, exc)
         for name, ledger in self._ledgers.items():
             ledger.seed_prior(directory / name, max_timesteps=max_timesteps)
 

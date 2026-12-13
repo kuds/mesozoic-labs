@@ -311,3 +311,17 @@ def test_live_temperature_warning_and_profile_provenance(tmp_path, monkeypatch):
     assert resumed.latest["power"]["status"] == "unavailable"
     assert resumed.write()
     assert json.loads((tmp_path / "resumed" / archive.name).read_text())["profiles"] == snapshots
+
+
+@pytest.mark.parametrize("damaged", ["{", "[]", '{"profiles":[]}', '{"profiles":{"old":NaN}}'])
+def test_bad_calibration_archive_preserves_prior_episode_evidence(tmp_path, caplog, damaged):
+    (tmp_path / ROBOT_CALIBRATION_FILENAME).write_text(damaged)
+    (tmp_path / ROBOT_POWER_FILENAME).write_text(
+        "timesteps,episode,env,power_status\n10,0,0,unavailable\n20,0,0,unavailable\n"
+    )
+    live = RobotEvaluation(TRIKE, "locomote", tmp_path, 2042)
+    live.seed_prior(tmp_path, 10)
+    assert "Ignoring invalid robot calibration archive" in caplog.text
+    assert live.write()
+    with (tmp_path / ROBOT_POWER_FILENAME).open() as file:
+        assert [r["timesteps"] for r in csv.DictReader(file)] == ["10"]
