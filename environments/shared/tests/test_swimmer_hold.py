@@ -1,7 +1,5 @@
 """The Hold pilot uses the study's four commands and judges the whole trajectory."""
 
-import sys
-
 import gymnasium as gym
 import mujoco
 import numpy as np
@@ -9,18 +7,16 @@ import pytest
 
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv, fin_targets
 
+from .swimmer_judge import check_with_judge, short_hold
+
 
 @pytest.mark.parametrize(("seed", "dt"), [(9004, 0.004), (8006, 0.001)])
-def test_short_hold_matches_frozen_judge(monkeypatch, seed, dt):
-    # The archived judge imports adjacent files by name.
-    monkeypatch.setattr(sys, "path", sys.path.copy())
-    from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
+def test_short_hold_matches_frozen_judge(seed, dt):
+    check_with_judge(_check_short_hold, seed, dt)
 
-    swimmer = recheck.Swimmer(dt, "hold", seed)
-    key = ("operational", recheck.NET_WEIGHT_FRACTION, dt)
-    monkeypatch.setitem(recheck.harness._P, key, swimmer)
-    controller = recheck.STUDY / "controllers" / (recheck.CONTROLLERS["hold"] + ".json")
-    row = recheck.harness.episode(*key[:2], str(controller), seed, T=0.3, dt=dt, keep=True)
+
+def _check_short_hold(recheck, _replay_targets, seed, dt):
+    swimmer, row = short_hold(recheck, seed, dt)
     env = FinHoldEnv(timestep_s=dt)
     _, info = env.reset(seed=seed)
     assert info["seed"] == seed and env.substeps == round(0.1 / dt)

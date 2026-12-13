@@ -2104,53 +2104,9 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
     assert committed.split(begin, 1)[1].split(end, 1)[0] == rendered
 
 
-def _markdown_anchors(path: Path) -> set[str]:
-    """The fragments a Markdown file serves: its ``<a id>`` anchors and GitHub's heading slugs."""
-    anchors: set[str] = set()
-    slugs: dict[str, int] = {}
-    fenced = False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-        if fenced:
-            continue
-        anchors.update(re.findall(r'<a id="([^"]+)"', line))
-        heading = re.match(r"#{1,6} +(.+?) *$", line)
-        if heading:
-            slug = re.sub(r"[^\w\- ]", "", heading.group(1).replace("`", "").lower()).replace(" ", "-")
-            anchors.add(f"{slug}-{slugs[slug]}" if slug in slugs else slug)
-            slugs[slug] = slugs.get(slug, 0) + 1
-    return anchors
-
-
-def test_catalog_page_is_generated_whole_and_its_links_resolve() -> None:
-    """docs/SPECIES_CATALOG.md is exactly the generator's output, and its links resolve (cleanup CU-17).
-
-    Every relative link on the page, and every link into it from the root
-    README, the species READMEs and docs/, reaches a file and, where it names
-    one, an anchor or heading on it: the page's ``../README.md#species`` and
-    the docs' ``SPECIES_CATALOG.md#training-results`` among them.
-    """
-    page = DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8")
-    assert page == render_catalog_page(build_catalog())
-    link = re.compile(r"\]\(([^)\s]+)\)")
-    outbound = [(DEFAULT_CATALOG_PAGE_PATH, target) for target in link.findall(page)]
-    sources = [DEFAULT_README_PATH, *REPOSITORY_ROOT.glob("environments/*/README.md")]
-    inbound = [
-        (source, target)
-        for source in [*sources, *REPOSITORY_ROOT.glob("docs/*.md")]
-        for target in link.findall(source.read_text(encoding="utf-8"))
-        if "SPECIES_CATALOG.md" in target
-    ]
-    assert outbound and inbound
-    for source, target in outbound + inbound:
-        if target.startswith(("http://", "https://")):
-            continue
-        path, _, fragment = target.partition("#")
-        resolved = (source.parent / path).resolve() if path else source
-        assert resolved.exists(), f"{source.name}: {target}"
-        if fragment and resolved.suffix == ".md":
-            assert fragment in _markdown_anchors(resolved), f"{source.name}: {target}"
+def test_catalog_page_is_generated_whole() -> None:
+    """The whole checked-in page comes from the generator. Living-docs tests cover incoming and outgoing links."""
+    assert DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8") == render_catalog_page(build_catalog())
 
 
 def test_catalog_page_blocks_differ_from_the_root_renderings_only_in_their_links() -> None:

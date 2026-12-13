@@ -387,6 +387,39 @@ class TestReportOutputStaysOutsideRuns:
                 refuse_output_inside_run(run / "01_hold", [source])
         refuse_output_inside_run(run / "sibling", [model, vecnorm])
 
+    @pytest.mark.parametrize("via_symlink", [False, True])
+    def test_plotters_refuse_a_different_run_before_rendering(self, tmp_path, via_symlink, capsys):
+        from environments.shared.scripts import plot_gate_progress, plot_training_history
+
+        _, model, _ = self._run(tmp_path / "source")
+        stage = model.parents[1]
+        (stage / "gate_progress.npz").write_bytes(b"must not be loaded")
+        other, _, _ = self._run(tmp_path / "destination")
+        (other / "graph.png").write_bytes(b"existing figure")
+        target = other
+        if via_symlink:
+            target = tmp_path / "link"
+            target.symlink_to(other, target_is_directory=True)
+        before = _digests(tmp_path)
+        for script, path in ((plot_gate_progress, target / "graph.png"), (plot_training_history, target / "report")):
+            assert script.main([str(stage), "--out", str(path)]) == 2
+            assert "inside the run directory" in capsys.readouterr().err
+        assert _digests(tmp_path) == before
+        assert not (other / "report").exists()
+
+    def test_plotters_protect_their_downloaded_inputs_without_provenance(self, tmp_path):
+        from environments.shared.scripts import plot_gate_progress, plot_training_history
+
+        first, _, _ = self._run(tmp_path / "a", provenance=False)
+        second, model, _ = self._run(tmp_path / "b", provenance=False)
+        stage = model.parents[1]
+        (stage / "gate_progress.npz").write_bytes(b"must not be loaded")
+        before = _digests(tmp_path)
+        assert plot_gate_progress.main([str(stage), "--out", str(stage / "graph.png")]) == 2
+        assert plot_training_history.main([str(first / "01_hold"), str(stage), "--out", str(second / "report")]) == 2
+        assert _digests(tmp_path) == before
+        assert not (second / "report").exists()
+
     def test_episode_trace_keeps_its_error_type(self, tmp_path):
         from environments.shared.reporting.episode_trace import EpisodeTraceError, refuse_run_directory_output
 

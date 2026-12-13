@@ -698,10 +698,11 @@ this figure only. To plot a run while it trains, from a copy of its stage
 directory (a Drive download): `python
 environments/shared/scripts/plot_gate_progress.py <stage_dir> [--out
 PNG]`. It reads the bars from the copy's `stage_config.json` and writes
-`gate_progress_<stage dir name>.png` in the current directory. It refuses
-an `--out` inside the run directory (the nearest ancestor holding
-`provenance.json`): a result bundle's manifest hashes every file there, and
-verification rejects a file it did not list.
+`gate_progress_<stage dir name>.png` in the current directory. Both the
+default path and `--out` must be outside the input stage and every run
+directory (a directory holding `provenance.json`), including other runs.
+The check follows symbolic links. A result bundle's manifest hashes every
+file there, and verification rejects a file it did not list.
 
 ### The command-tracking figures
 
@@ -1343,12 +1344,11 @@ Two flags make the rollout a probe, and the summary records them:
 The trace writes to `--out-dir` (default `episode_trace_<checkpoint stem>`
 in the current directory) and refuses one inside a run directory (the
 nearest ancestor holding `provenance.json`) or inside the stage directory of
-the checkpoint or its statistics (`result_bundle.refuse_output_inside_run`,
-which `stance_gate_report.py`, `warm_start_noise_scan.py` and
-`harnesses/recovery_offdist_panel.py` share; `plot_gate_progress.py` has
-its own, narrower guard: it refuses an `--out` inside the run of the stage
-directory it plots): a result bundle's
-manifest hashes every file under the run. It changes no gate, reward,
+the checkpoint or its statistics. The trace shares
+`result_bundle.refuse_output_inside_run` with `stance_gate_report.py`,
+`warm_start_noise_scan.py`, `harnesses/recovery_offdist_panel.py`,
+`plot_gate_progress.py` and `plot_training_history.py`. A result bundle's
+manifest hashes every file under the run. The trace changes no gate, reward,
 observation, action, task, checkpoint selection or plant, and the digest
 snapshot does not move. It traces the training heading only, not the
 certificate's turned headings.
@@ -1533,10 +1533,10 @@ embeds them (base64) beside tables of the values at the marked, best and
 last checkpoints, and `training_history.json`
 (`mesozoic.training-history/v1`: every reduced series, the declared bars,
 the band settings and the edges counted, the alarms, the checkpoints kept,
-the plant check and what was absent). An `--out` inside a run directory is
-refused, as `plot_gate_progress.py` refuses it; for a copy without
-`provenance.json` the run directory is the stage directory's parent. It
-reads the files and writes nothing else (`reporting/training_history.py`).
+the plant check and what was absent). Choose an `--out` outside every run
+directory. The script also protects the parent of each input stage so
+copies without `provenance.json` stay intact. It reads the files and writes
+nothing else (`reporting/training_history.py`).
 
 | Page | What it draws, against the training step |
 |---|---|
