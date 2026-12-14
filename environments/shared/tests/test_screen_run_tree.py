@@ -90,25 +90,24 @@ def _provenance_run(run_dir: Path) -> Path:
 
 # ---------------------------------------------------------------------------------------------- the library
 def test_the_tree_is_the_algorithm_then_the_kinds_suffix_and_a_quick_test_wins():
-    assert RUN_KINDS == (CERTIFY, SCREEN) == ("certify", "screen")
-    assert run_tree_name("PPO", run_kind=CERTIFY, quick_test=False) == "ppo"
-    assert run_tree_name("ppo", run_kind=SCREEN, quick_test=False) == "ppo_screen"
+    assert RUN_KINDS == (CERTIFY, SCREEN, QUICK_TEST) == ("certify", "screen", "quick_test")
+    assert run_tree_name("PPO", run_kind=CERTIFY) == "ppo"
+    assert run_tree_name("ppo", run_kind=SCREEN) == "ppo_screen"
     assert run_tree_name("SAC", run_kind=SCREEN, quick_test=False) == "sac_screen"
+    assert run_tree_name("PPO", run_kind=QUICK_TEST) == "ppo_quick_test"
     for kind in RUN_KINDS:
         assert run_tree_name("PPO", run_kind=kind, quick_test=True) == "ppo_quick_test"
     assert run_tree_names("PPO") == ("ppo", "ppo_screen", "ppo_quick_test")
     # Read back from a run directory in each tree, the kind is the one the tree was built for.
-    for kind, quick_test, expected in ((CERTIFY, False, CERTIFY), (SCREEN, False, SCREEN), (SCREEN, True, QUICK_TEST)):
-        tree = run_tree_name("PPO", run_kind=kind, quick_test=quick_test)
-        assert run_kind_of(Path("/logs/tyrannosaurus_rex/anatomical") / tree / "20260101_000000") == expected
+    for kind in RUN_KINDS:
+        tree = run_tree_name("PPO", run_kind=kind)
+        assert run_kind_of(Path("/logs/tyrannosaurus_rex/anatomical") / tree / "20260101_000000") == kind
 
 
-@pytest.mark.parametrize("run_kind", ["Screen", "pilot", "certification", "quick_test", ""])
+@pytest.mark.parametrize("run_kind", ["Screen", "pilot", "certification", "quick-test", ""])
 def test_an_unknown_run_kind_is_refused_under_quick_test_too(run_kind):
     for quick_test in (False, True):
-        with pytest.raises(
-            ValueError, match=r"is not a run kind: \"certify\" .* or \"screen\" .*A quick test is QUICK_TEST = True"
-        ):
+        with pytest.raises(ValueError, match=r'is not a run kind.*"certify", "screen" or "quick_test"'):
             run_tree_name("PPO", run_kind=run_kind, quick_test=quick_test)
 
 
@@ -176,9 +175,9 @@ def test_a_certification_run_may_pin_a_certification_run_or_no_trunk(tmp_path):
 @pytest.mark.parametrize(
     ("other_tree", "session_tree", "knobs"),
     [
-        ("ppo_screen", "ppo", 'RUN_KIND = "screen" and QUICK_TEST = False'),
-        ("ppo_quick_test", "ppo", "QUICK_TEST = True"),
-        ("ppo", "ppo_screen", 'RUN_KIND = "certify" and QUICK_TEST = False'),
+        ("ppo_screen", "ppo", 'RUN_KIND = "screen"'),
+        ("ppo_quick_test", "ppo", 'RUN_KIND = "quick_test"'),
+        ("ppo", "ppo_screen", 'RUN_KIND = "certify"'),
     ],
 )
 def test_a_run_id_of_another_tree_is_refused_naming_the_knobs_that_reach_it(tmp_path, other_tree, session_tree, knobs):
@@ -188,9 +187,9 @@ def test_a_run_id_of_another_tree_is_refused_naming_the_knobs_that_reach_it(tmp_
     with pytest.raises(
         ValueError,
         match=(
-            rf"RUN_ID='pilot4_walk_s42' names no run under .*{session_tree}, the tree RUN_KIND and QUICK_TEST select, "
+            rf"RUN_ID='pilot4_walk_s42' names no run under .*{session_tree}, the tree selected by RUN_KIND, "
             rf"but it names .*{other_tree}.pilot4_walk_s42 \(reached with {re.escape(knobs)}\)\. A fresh runtime "
-            r"resets RUN_KIND and QUICK_TEST .*Nothing has been written\."
+            r"resets RUN_KIND .*Nothing has been written\."
         ),
     ):
         refuse_run_id_of_another_tree("pilot4_walk_s42", algorithm="PPO", run_dir=run_dir)
@@ -332,7 +331,7 @@ class TestOpenRun:
             ValueError,
             match=(
                 r"RUN_ID='pilot4_walk_s42' names no run under .*ppo, .* names .*ppo_screen.pilot4_walk_s42 "
-                r"\(reached with RUN_KIND = \"screen\" and QUICK_TEST = False\).*Nothing has been written"
+                r"\(reached with RUN_KIND = \"screen\"\).*Nothing has been written"
             ),
         ):
             execute_storage(fresh)
@@ -341,16 +340,16 @@ class TestOpenRun:
         fresh["RUN_KIND"] = "screen"
         execute_storage(fresh)
         assert fresh["RUN_DIR"] == screen and provenance_calls[-1][0] == screen
-        # A certification run's id under RUN_KIND = "screen", and a quick test's id without QUICK_TEST.
+        # A certification run's id under RUN_KIND = "screen", and a quick test's id under certification.
         fresh.update(RUN_KIND="certify", RUN_ID="cert_s42")
         execute_storage(fresh)
         fresh.update(RUN_KIND="screen")
-        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"certify\" and QUICK_TEST = False"):
+        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"certify\""):
             execute_storage(fresh)
-        fresh.update(RUN_KIND="certify", QUICK_TEST=True, RUN_ID="pipeline_check")
+        fresh.update(RUN_KIND="quick_test", RUN_ID="pipeline_check")
         execute_storage(fresh)
-        fresh.update(QUICK_TEST=False)
-        with pytest.raises(ValueError, match=r"reached with QUICK_TEST = True"):
+        fresh.update(RUN_KIND="certify")
+        with pytest.raises(ValueError, match=r'reached with RUN_KIND = "quick_test"'):
             execute_storage(fresh)
         assert sorted(path.relative_to(model_dir).as_posix() for path in model_dir.glob("*/*")) == [
             "ppo/cert_s42",

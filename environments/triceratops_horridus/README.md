@@ -105,9 +105,9 @@ pytest environments/triceratops_horridus/tests
 
 See [the local hold and locomote trials](ROBOT_PILOT.md) for the measured results and limits.
 
-Open the [SB3 training notebook](../../notebooks/sb3_training.ipynb). In section 1 set
-`REPO_REF = "codex/triceratops-60cm-plant-v2"` **before running setup**. Save the printed commit ID and use
-it as `REPO_REF` in the later sessions so the controller, task settings and gate checks stay consistent.
+Open the [SB3 training notebook](../../notebooks/sb3_training.ipynb). In section 1 use the same revision
+for `REPO_REF` as the notebook. Save the printed commit ID and use it in later sessions so the
+controller, task settings and gate checks stay consistent.
 Locally the notebook uses the checkout. The registered 15.5 kg fore128 model uses 59 observations and
 12 leg actions. **Start a new hold on physics revision 2.** Checkpoints and normalization statistics from
 the 12.75 kg revision or the hardware study are incompatible. The policy uses simulation measurements
@@ -123,7 +123,6 @@ BEHAVIOR = "hold"
 N_ENVS = 4
 SEED = 42
 RUN_KIND = "certify"
-QUICK_TEST = False
 USE_GOOGLE_DRIVE = True
 RUN_ID = ""
 TRUNK_FROM = ""
@@ -178,22 +177,18 @@ Check for `hold -> locomote` and `Reusing certified hold` from the intended run.
 tracks cruise and stop commands. Check `02_locomote/gate_verdict.json` for a passed `command_tracking/v1`
 gate and verify the complete bundle. A failed gate stops the chain.
 
-If Colab interrupts training, reopen the same commit and settings with that run's `RUN_ID`. In section 5
-set `RESUME_STAGE` to the interrupted node (`"hold"` or `"locomote"`) and continue through section 6.
+If Colab interrupts training, reopen the same commit and settings with that run's `RUN_ID`. In section 2
+choose `MODE = "resume"`, set `STAGE_OVERRIDE` to the interrupted stage (`"hold"` or `"locomote"`)
+and select **Run all**.
 
 ### Optional exploratory runs with the pilot budgets
 
 To reproduce the short **training budgets** with normal checkpoint selection and gates, use the sessions
-above with fresh run IDs, `N_ENVS = 4`, `QUICK_TEST = False` and `RUN_LABEL = "fore128-pilot-8192-16384"`.
-Insert this cell immediately after section 3 in both training sessions. Rerun it each time section 3 runs.
+above with fresh run IDs, `N_ENVS = 4`, `RUN_KIND = "certify"` and `RUN_LABEL = "fore128-pilot-8192-16384"`.
+In section 2, set `TOTAL_TIMESTEPS` to `8192` for hold and `16384` for locomote.
 
-```python
-assert (SPECIES, EMBODIMENT, ALGORITHM) == ("triceratops_horridus", "robot", "ppo")
-STAGE_CONFIGS[1]["curriculum_kwargs"]["timesteps"] = 8_192
-STAGE_CONFIGS[2]["curriculum_kwargs"]["timesteps"] = 16_384
-```
-
-These budgets give two and four PPO rollouts respectively. Both finish before the first periodic backup.
+These budgets give two and four PPO rollouts respectively. Both finish before the first periodic backup
+at the default interval. Use `CHECKPOINT_EVERY` to request more frequent backups.
 Locomote stays in the 100,000-step warm-up and reaches only 25.375% of the final commanded speeds. Selection and
 certification still test the full 0.075–0.15 m/s cruise range. The pilot scripts score final checkpoints.
 The notebook can select another checkpoint in `models/handoff_choice.json`, so results can differ.
@@ -253,9 +248,9 @@ The CLI uses the same [stage definitions](../../configs/triceratops_horridus/rob
     episodes takes about 12 min on the sandbox (a robot episode takes about 1.7 times a T. rex's, whose grid takes
     about 7), so two or three grids take about 24-36 min there and, at the factors above, about 0.75-1.7 h on Colab:
     an estimate, from the episode times, not a timed choice.
-  - **If the session cap stops the hold run**, finish it in a second session with the notebook's resume (section 5,
-    "Resume an Interrupted Node": `RUN_ID` set to the run, `RESUME_STAGE = "hold"`). It continues from the newest
-    100,000-step checkpoint and then judges the hold. A cap that stops the session after the final save, during
+  - **If the session cap stops the hold run**, finish it in a second session. In section 2 set
+    `MODE = "resume"`, `RUN_ID` to the original run and `STAGE_OVERRIDE = "hold"`. Section 5 continues
+    from the newest intact periodic checkpoint. Section 6 then judges the hold. A cap that stops the session after the final save, during
     the handoff choice or the certificate, is finished by the same steps: the resume cell finds the intact final pair
     and trains nothing, and the chain loop judges the hold, making the choice first.
   - **Eight environments do not help in the notebook.** In one process they project to 8.3 h on the sandbox, the same

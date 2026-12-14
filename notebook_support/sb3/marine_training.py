@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from environments.shared.swimmer_config import hold_timesteps
+
 if TYPE_CHECKING:
     from environments.shared.live_progress import ProgressObserver
     from notebook_support.sb3.session import TrainingConfig
@@ -20,6 +22,17 @@ if TYPE_CHECKING:
 # The examples module providing these choices is absent from a fresh sparse checkout.
 SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
+DEFAULT_TIMESTEPS = 512
+DEFAULT_CHECKPOINT_EVERY = 16_384
+
+
+def timestep_budget(config: TrainingConfig) -> int:
+    """Use the species' full Hold budget or one rollout for other behaviors."""
+    if config.total_timesteps is not None:
+        return config.total_timesteps  # Zero evaluates a checkpoint.
+    if config.behavior == "hold" and config.species in SPECIES:
+        return hold_timesteps(config.species)
+    return DEFAULT_TIMESTEPS
 
 
 def validate(config: TrainingConfig) -> None:
@@ -61,27 +74,31 @@ def validate(config: TrainingConfig) -> None:
         for field in fields(config)
         if field.name in staged_options and getattr(config, field.name) != field.default
     ]
+    if "RUN_KIND" in overrides and "QUICK_TEST" in overrides:
+        overrides.remove("QUICK_TEST")
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
 
-    for name in ("decisions", "checkpoint_every", "workers", "seed"):
-        if type(getattr(config, name)) is not int:
-            raise ValueError(f"Set {name.upper()} to an integer.")
+    if type(config.seed) is not int:
+        raise ValueError("Set SEED to an integer.")
     if not isinstance(config.record_forces, bool):
         raise ValueError("Set RECORD_FORCES to True or False.")
-    if config.decisions < 0 or (config.decisions == 0 and not config.checkpoint.strip()):
-        raise ValueError("Set DECISIONS above zero or supply CHECKPOINT with DECISIONS = 0 for evaluation only.")
-    if config.checkpoint_every < 0:
-        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of decisions.")
-    if config.workers < 1:
-        raise ValueError("Set WORKERS to at least one.")
+    budget = timestep_budget(config)
+    if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint.strip()):
+        raise ValueError(
+            "Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT_PATH with zero to evaluate only."
+        )
+    if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
+        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of timesteps.")
+    if type(config.workers) is not int or config.workers < 1:
+        raise ValueError("Set EVAL_WORKERS to a positive integer.")
     try:
         seeds = [int(value) for value in config.eval_seeds.split()]
     except ValueError as exc:
         raise ValueError("Set EVAL_SEEDS to space-separated integers.") from exc
     if config.seed < 0 or not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
         raise ValueError("Use a nonnegative SEED and one or more distinct, nonnegative EVAL_SEEDS.")
-    if config.decisions and config.seed in seeds:
+    if budget and config.seed in seeds:
         raise ValueError("Keep the training SEED separate from EVAL_SEEDS.")
 
 
@@ -119,7 +136,7 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         if not path.is_file():
             path = Path(f"{path}.zip")
         if not path.is_file():
-            raise ValueError(f"CHECKPOINT does not name a file: {checkpoint!r} (relative paths start at {root}).")
+            raise ValueError(f"CHECKPOINT_PATH does not name a file: {checkpoint!r} (relative paths start at {root}).")
         archive = inspect_sb3_archive(path)
         print(f"Checkpoint metadata verified: {archive.path}")
 
@@ -196,7 +213,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
                     "state": row["state"],
                     "steps": row["total_decisions"],
                     "target": row["target_decisions"],
-                    "unit": "decisions",
+                    "unit": "timesteps",
                     "steps_per_second": row.get("decisions_per_second"),
                     "reward_mean": row.get("reward_mean"),
                     "latest_checkpoint": row.get("latest_checkpoint"),
@@ -204,7 +221,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
             )
         else:
             print(
-                f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} decisions"
+                f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} timesteps"
                 f" · latest checkpoint: {row['latest_checkpoint'] or 'none yet'}",
                 flush=True,
             )
@@ -252,9 +269,9 @@ def train(
         "--behavior",
         config.behavior,
         "--timesteps",
-        str(config.decisions),
+        str(timestep_budget(config)),
         "--checkpoint-every",
-        str(config.checkpoint_every),
+        str(config.checkpoint_interval),
         "--seed",
         str(config.seed),
         "--workers",

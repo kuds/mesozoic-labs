@@ -62,9 +62,34 @@ def _policy_recipe(session: TrainingSession) -> dict:
             "workers": min(config.workers, len(seeds)),
             "timesteps_ms": (4, 1),
             "record_forces": config.record_forces,
-            "checkpoint_interval_steps": config.checkpoint_every,
+            "checkpoint_interval_steps": config.checkpoint_interval,
         },
     }
+
+
+def evaluation_interval(recipe: dict, algorithm: str, n_envs: int, timesteps: int, frequency: int) -> int:
+    """Evaluate short stages once, accounting for PPO collecting a full rollout even for one step."""
+    if algorithm.lower() == "ppo":
+        timesteps = max(timesteps, recipe["ppo_kwargs"]["n_steps"] * n_envs)
+    return min(frequency, timesteps)
+
+
+def _vector_interval(frequency: int, n_envs: int) -> int:
+    """Convert an SB3 step request to the full vector steps the callback can count."""
+    return max(1, frequency // n_envs) * n_envs
+
+
+def recorded_checkpoint_interval(run: object) -> int:
+    """Use the interrupted session's cadence, independent of the next session's choices."""
+    record = run if isinstance(run, dict) else {}
+    sessions = record.get("resume_sessions")
+    latest = sessions[-1] if isinstance(sessions, list) and sessions and isinstance(sessions[-1], dict) else {}
+    # Earlier notebook sessions recorded n_envs at the top level and always saved every 100,000 steps.
+    frequency = latest.get("save_freq", record.get("save_freq", 100_000))
+    n_envs = latest.get("n_envs", record.get("n_envs", 1))
+    if type(frequency) is not int or frequency < 1 or type(n_envs) is not int or n_envs < 1:
+        raise ValueError("Invalid checkpoint frequency or environment count in stage_config.json.")
+    return _vector_interval(frequency, n_envs)
 
 
 def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
@@ -82,19 +107,23 @@ def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
     n_envs = config.n_envs
     if n_envs < 1:
         raise ValueError("N_ENVS must be positive.")
-    interval = DEFAULT_EVAL_FREQ if session.action == "resume" else min(stage.budget, DEFAULT_EVAL_FREQ)
+    interval = (
+        DEFAULT_EVAL_FREQ
+        if session.action == "resume"
+        else evaluation_interval(recipe, config.algorithm, n_envs, stage.budget, DEFAULT_EVAL_FREQ)
+    )
     return {
         "source": "Configured stage recipe if trained here",
         "hyperparameters": deepcopy(recipe[f"{config.algorithm.lower()}_kwargs"]),
         "n_envs": n_envs,
         "environment": deepcopy(env_kwargs_record(recipe["env_kwargs"])),
         "evaluation": {
-            "interval_steps": max(1, interval // n_envs) * n_envs,
+            "interval_steps": _vector_interval(interval, n_envs),
             "episodes": _eval_episodes_for_stage(recipe),
             "initial_seed": eval_env_seed(config.seed),
             "repeat_seed": in_training_evaluation_seed(recipe, config.seed),
             "publication_seed": driver.evaluation_seed,
-            "checkpoint_interval_steps": max(1, 100_000 // n_envs) * n_envs,
+            "checkpoint_interval_steps": _vector_interval(config.checkpoint_interval, n_envs),
         },
     }
 

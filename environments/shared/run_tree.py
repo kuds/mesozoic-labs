@@ -1,8 +1,7 @@
 """The SB3 notebook's run trees: which tree under a model's log directory a run lives in, and what that makes it.
 
 A notebook run lives at ``LOG_BASE/<species>/<embodiment>/<tree>/<run_id>/``, and its
-tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM``, ``RUN_KIND`` and
-``QUICK_TEST``):
+tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM`` and ``RUN_KIND``):
 
 * ``<algo>/``, the certification tree (``RUN_KIND = "certify"``, the default).
   ``ancestors.select_trunk`` scans it for ``TRUNK_FROM = "auto"``, a ``TRUNK_FROM``
@@ -17,7 +16,7 @@ tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM``, ``RUN_KIND`
   ``"auto"`` scans ``<algo>/`` whatever the session's kind.  A screen pins a screen
   trunk as ``../<algo>_screen/<id>`` or by its absolute path, since a bare id
   resolves in ``<algo>/``.
-* ``<algo>_quick_test/`` (``QUICK_TEST = True``, whatever ``RUN_KIND`` says): a
+* ``<algo>_quick_test/`` (``RUN_KIND = "quick_test"``): a
   50,000-step pipeline check, never a trunk or a replicate of a real run (decision
   D-D16 (b)).
 
@@ -27,7 +26,7 @@ reads it back from a run's path (the Drive summary notebook's ``run_kind`` colum
 and its strict promotion cell, which refuses a screen or a quick test), and the
 storage cell refuses, before anything is written, a ``RUN_ID`` that names a run in
 another tree of the model (:func:`refuse_run_id_of_another_tree`: a fresh runtime
-resets ``RUN_KIND`` and ``QUICK_TEST``) and a certification run's ``TRUNK_FROM``
+resets ``RUN_KIND``) and a certification run's ``TRUNK_FROM``
 that pins a screen or a quick test (:func:`refuse_uncertified_trunk`).  The storage cell's own
 ``RUN_ID`` rules (the maintainer's decisions of 2026-11-26: an id that names only another
 model's run, the characters of a new id, the banner an explicit id prints) are written in the
@@ -37,7 +36,7 @@ the cell (``tests/test_run_id_rules.py``).
 
 The tree guards those two scans and the pinned trunk only.  Nothing here refuses a
 certification run that loads, resumes or widens a screen's checkpoint (the manual
-node's ``MANUAL_LOAD_PATH``, ``widen_checkpoint``, a command-line ``--load``), so a
+node's ``CHECKPOINT_PATH``, ``widen_checkpoint``, a command-line ``--load``), so a
 certification run never trains from a screen's weights.  The screens trained before
 ``RUN_KIND`` existed sit in ``<algo>/``; :mod:`environments.shared.run_exclusions`
 keeps the nine r10 hold screens among them out of every count.  Standard library
@@ -53,34 +52,22 @@ from pathlib import Path
 CERTIFY = "certify"
 #: ``RUN_KIND`` for a branch screen, a pilot or another experiment: the ``<algo>_screen/`` tree.
 SCREEN = "screen"
-#: The ``RUN_KIND`` knob's values, the default first.
-RUN_KINDS = (CERTIFY, SCREEN)
-#: The kind of a run in a ``<algo>_quick_test/`` tree (set by ``QUICK_TEST``, not a ``RUN_KIND`` value).
+#: A 50,000-step check in its own directory.
 QUICK_TEST = "quick_test"
-#: Each kind's tree: the lowercase algorithm, then this suffix.
+#: The lowercase algorithm and one of these suffixes identify a run tree.
 TREE_SUFFIXES = {CERTIFY: "", SCREEN: "_screen", QUICK_TEST: "_quick_test"}
-#: The configuration-cell knobs that select each kind's tree, as the refusals name them.
-TREE_KNOBS = {
-    CERTIFY: f'RUN_KIND = "{CERTIFY}" and QUICK_TEST = False',
-    SCREEN: f'RUN_KIND = "{SCREEN}" and QUICK_TEST = False',
-    QUICK_TEST: "QUICK_TEST = True",
-}
+RUN_KINDS = tuple(TREE_SUFFIXES)
+TREE_KNOBS = {kind: f'RUN_KIND = "{kind}"' for kind in RUN_KINDS}
 
 
-def run_tree_name(algorithm: str, *, run_kind: str, quick_test: bool) -> str:
-    """The tree a notebook run lives in: ``<algo>``, ``<algo>_screen`` or ``<algo>_quick_test``.
+def run_tree_name(algorithm: str, *, run_kind: str, quick_test: bool = False) -> str:
+    """Choose the notebook run directory for the selected algorithm and run kind.
 
-    *quick_test* wins over *run_kind*: a quick test of a screen is a quick test,
-    under ``<algo>_quick_test``.  A *run_kind* that is not one of :data:`RUN_KINDS`
-    raises ``ValueError``, under *quick_test* too, so a misspelt knob never trains.
+    Older notebooks passed a separate *quick_test* flag. Preserve its precedence
+    while still refusing an unknown *run_kind* before creating any directories.
     """
     if run_kind not in RUN_KINDS:
-        raise ValueError(
-            f'RUN_KIND={run_kind!r} is not a run kind: "{CERTIFY}" for a run that may certify (under '
-            f'{algorithm.lower()}/) or "{SCREEN}" for a branch screen, a pilot or another experiment (under '
-            f"{algorithm.lower()}{TREE_SUFFIXES[SCREEN]}/). A quick test is QUICK_TEST = True, whatever RUN_KIND says "
-            f"(under {algorithm.lower()}{TREE_SUFFIXES[QUICK_TEST]}/)"
-        )
+        raise ValueError(f'RUN_KIND={run_kind!r} is not a run kind. Choose "{CERTIFY}", "{SCREEN}" or "{QUICK_TEST}".')
     return algorithm.lower() + TREE_SUFFIXES[QUICK_TEST if quick_test else run_kind]
 
 
@@ -111,11 +98,11 @@ def refuse_run_id_of_another_tree(run_id: str, *, algorithm: str, run_dir: "str 
 
     *run_dir* is this session's run directory, ``<model>/<tree>/<run_id>``, and the
     other trees are the model's :func:`run_tree_names` for *algorithm*.  A fresh
-    runtime resets ``RUN_KIND`` and ``QUICK_TEST`` to their defaults, so without this
+    runtime resets ``RUN_KIND`` to its default, so without this
     a screen resumed or re-entered with ``RUN_KIND`` left at ``"certify"`` would open
     a new certification run under the screen's id, and the chain loop would train the
     screen's recipe into the certification tree.  A run id therefore names one run of
-    a model, whatever its tree: re-entering a run takes the knobs that reach its tree,
+    a model, whatever its tree: re-entering a run takes the kind that reaches its tree,
     and a new run takes an id no tree of the model uses.  ``""`` (the memo, or a fresh
     timestamp) and a run that exists in this session's tree pass.  Raises
     ``ValueError``; it only checks which directories exist and writes nothing, so the
@@ -134,10 +121,10 @@ def refuse_run_id_of_another_tree(run_id: str, *, algorithm: str, run_dir: "str 
         return
     named = "; ".join(f"{path} (reached with {TREE_KNOBS[run_kind_of(path)]})" for path in found)
     raise ValueError(
-        f"RUN_ID={run_id!r} names no run under {run_dir.parent}, the tree RUN_KIND and QUICK_TEST select, but it "
-        f"names {named}. A fresh runtime resets RUN_KIND and QUICK_TEST to their defaults: to re-enter or resume "
-        "that run, set them as its session had them and run the storage cell again; to start a new run, choose a "
-        "RUN_ID that no tree of this model uses. Nothing has been written."
+        f"RUN_ID={run_id!r} names no run under {run_dir.parent}, the tree selected by RUN_KIND, but it "
+        f'names {named}. A fresh runtime resets RUN_KIND to "certify". To reopen '
+        "that run, restore its RUN_KIND and rerun the storage cell. To start a new run, choose a RUN_ID "
+        "that no tree of this model uses. Nothing has been written."
     )
 
 

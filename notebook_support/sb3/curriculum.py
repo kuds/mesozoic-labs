@@ -376,6 +376,7 @@ class Curriculum:
         ALGORITHM = self.config.algorithm
         AUTO_TRUNK = self.auto_trunk
         BEHAVIOR = self.config.behavior
+        MANUAL_NODE = self.config.manual_node
         CRITIC_PHASE = self.config.critic_phase
         LOG_BASE = self.log_base
         MODEL_DISPLAY_NAME = self.model_display_name
@@ -399,8 +400,10 @@ class Curriculum:
         # carrying it, an id to itself) and CHAIN is that node's ancestors root-first,
         # then the node. The chain loop walks CHAIN in this order.
         MANIFEST = load_stage_manifest(MODEL_ID)
-        TARGET_NODE = MANIFEST.resolve_behavior(BEHAVIOR)
-        CHAIN = MANIFEST.chain_for(TARGET_NODE.id)
+        # A manual run previews and trains only the selected stage, even if
+        # it is a prerequisite of the behavior in the main selector.
+        TARGET_NODE = MANIFEST.resolve(MANUAL_NODE) if MANUAL_NODE is not None else MANIFEST.resolve_behavior(BEHAVIOR)
+        CHAIN = (TARGET_NODE,) if MANUAL_NODE is not None else MANIFEST.chain_for(TARGET_NODE.id)
         # CRITIC_PHASE (configuration cell): [ppo] critic_phase = true on every node of the chain, before anything records or
         # trains a stage config. Off, STAGE_CONFIGS is the TOMLs' exactly.
         if CRITIC_PHASE:
@@ -426,9 +429,12 @@ class Curriculum:
         finally:
             env.close()
 
-        print(
-            f"\nBehavior {BEHAVIOR!r} -> deliverable {TARGET_NODE.id!r}; chain: {' -> '.join(node.id for node in CHAIN)}"
-        )
+        if MANUAL_NODE is not None:
+            print(f"\nManual stage {TARGET_NODE.id!r}")
+        else:
+            print(
+                f"\nBehavior {BEHAVIOR!r} -> deliverable {TARGET_NODE.id!r}; chain: {' -> '.join(node.id for node in CHAIN)}"
+            )
         if RETRAIN_NODE is not None:
             print(f"RETRAIN_FROM {RETRAIN_NODE.id!r}: it and every node below it train here (no reuse)")
         print(f"\n  {'#':>2}  {'id':<18} {'name':<30} {'parent':<12} {'recipe':<8} {'deliverable':<12} gate")
@@ -526,6 +532,8 @@ class Curriculum:
 
     def node_budget(self, stage) -> int:
         """Use the same budget for planning, training, judging and checkpoint resumes."""
+        if self.config.total_timesteps is not None:
+            return self.config.total_timesteps
         return 50_000 if self.config.quick_test else self.stage_configs[stage]["curriculum_kwargs"]["timesteps"]
 
     def preflight(self) -> dict:
@@ -591,6 +599,7 @@ class Curriculum:
 
     def prepare_trainer(self) -> None:
         ALGORITHM = self.config.algorithm
+        CHECKPOINT_EVERY = self.config.checkpoint_interval
         CHECKPOINT_SELECTION_SEED = self.checkpoint_selection_seed
         EVALUATION_SEED = self.evaluation_seed
         HARDWARE_LABEL = self.hardware_label
@@ -653,7 +662,7 @@ class Curriculum:
             parent_run_id=None,
             label=None,
             eval_freq=100_000,  # constants.DEFAULT_EVAL_FREQ (2026-11-28; 50,000 before); stage_config.json records it
-            save_freq=100_000,
+            save_freq=CHECKPOINT_EVERY,
             evaluate=True,
         ):
             """Train one node of the behavior chain with ``train_base.train``, the CLI's trainer, then evaluate it.
@@ -679,6 +688,7 @@ class Curriculum:
             evaluation, (model, None, final_model_path, stage_dir, None, None).
             """
             from environments.shared.stage_manifest import stage_display_name
+            from notebook_support.sb3.experiment import evaluation_interval
 
             NODE = MANIFEST.resolve(stage)
             if task_load_mode not in ("initialize_next_stage", "resume_same_stage"):
@@ -733,7 +743,7 @@ class Curriculum:
                 # A resume (a load of the node's own checkpoint) keeps the cadence: its first session evaluated already.
                 eval_freq=eval_freq
                 if (load_path and task_load_mode == "resume_same_stage")
-                else min(eval_freq, timesteps),
+                else evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq),
                 save_freq=save_freq,
                 verbose=VERBOSE,
                 algorithm=ALGORITHM.lower(),
@@ -915,8 +925,6 @@ class Curriculum:
         resume_info = None
 
         if RESUME_STAGE is not None:
-            import inspect
-
             from environments.shared.config import get_git_commit, read_recorded_stage_config
             from environments.shared.curriculum import checkpoint_pair_problem, newest_intact_periodic_pair
             from environments.shared.file_io import read_json_object
@@ -926,13 +934,14 @@ class Curriculum:
                 refuse_write_into_complete_run,
             )
             from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
+            from notebook_support.sb3.experiment import recorded_checkpoint_interval
 
             # An id or a number, as in the manual cell: STAGE_CONFIGS, the checkpoint
             # names and the chain loop use the stage's reference, its number when it has one.
             entry_res = MANIFEST.resolve(RESUME_STAGE)
             if entry_res not in CHAIN:
                 raise RuntimeError(
-                    f"RESUME_STAGE={RESUME_STAGE!r} is {entry_res.id!r}, which is not on the chain of behavior "
+                    f"STAGE_OVERRIDE={RESUME_STAGE!r} is {entry_res.id!r}, which is not on the chain of behavior "
                     f"{BEHAVIOR!r} ({[node.id for node in CHAIN]}): the chain loop would never judge it. Set SPECIES, "
                     "EMBODIMENT, BEHAVIOR and SEED as the interrupted session had them and select Run all."
                 )
@@ -943,7 +952,7 @@ class Curriculum:
                 entry_res == retrain_res or retrain_res in MANIFEST.ancestors(entry_res.id)
             ):
                 raise RuntimeError(
-                    f"RESUME_STAGE={RESUME_STAGE!r} is {entry_res.id!r}, which RETRAIN_FROM (it resolved to "
+                    f"STAGE_OVERRIDE={RESUME_STAGE!r} is {entry_res.id!r}, which RETRAIN_FROM (it resolved to "
                     f"{retrain_res.id!r}) covers: the chain loop would train it again from its parent instead of judging "
                     'the resumed node, and refuses its occupied directory. Set RETRAIN_FROM = "" and select Run all: '
                     "the loop then judges the resumed node before it consults any trunk."
@@ -955,7 +964,7 @@ class Curriculum:
             if not stage_dir_res.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, stage_res)
                 if _note is not None:
-                    raise RuntimeError(f"RESUME_STAGE={RESUME_STAGE!r}: {_note}. Start a new run (a fresh RUN_ID).")
+                    raise RuntimeError(f"STAGE_OVERRIDE={RESUME_STAGE!r}: {_note}. Start a new run (a fresh RUN_ID).")
             model_dir_res = stage_dir_res / "models"
 
             # A node that holds a verdict or an intact final pair has nothing to resume, whatever its
@@ -1002,7 +1011,16 @@ class Curriculum:
                         f"BEHAVIOR={BEHAVIOR!r} resolves to {target_res.key!r} ({target_res.id!r}): the chain loop after this "
                         f"resume would retarget the run. {keep_target_res}"
                     )
-                recorded_commit_res = (read_recorded_stage_config(stage_dir_res) or {}).get("git_commit")
+                record_res = read_recorded_stage_config(stage_dir_res) or {}
+                run_res = record_res.get("run")
+                recorded_budget_res = run_res.get("timesteps") if isinstance(run_res, dict) else None
+                if type(recorded_budget_res) is int and recorded_budget_res > 0 and recorded_budget_res != budget_res:
+                    raise ValueError(
+                        f"The interrupted stage was started with {recorded_budget_res:,} timesteps. "
+                        f"Restore the original settings (TOTAL_TIMESTEPS = {recorded_budget_res} for a custom budget) "
+                        "before resuming."
+                    )
+                recorded_commit_res = record_res.get("git_commit")
                 if isinstance(recorded_commit_res, str) and recorded_commit_res not in ("", "unknown"):
                     checkout_commit_res = get_git_commit()
                     if checkout_commit_res not in ("unknown", recorded_commit_res):
@@ -1025,9 +1043,8 @@ class Curriculum:
                 if pair_res is None and not skipped_res:
                     raise RuntimeError(
                         f"No periodic checkpoint {label_res}_*_steps.zip in {model_dir_res} — "
-                        "check that run_id in ADVANCED names the interrupted run (with RUN_KIND and "
-                        "QUICK_TEST as its session had them). Check "
-                        f"that resume_stage names its node (it resolved to "
+                        "check that RUN_ID names the interrupted run and RUN_KIND matches the original session. "
+                        f"Check that STAGE_OVERRIDE names its node (it resolved to "
                         f"{entry_res.id!r}: a number is the N of the stageN_* checkpoint names, not the resolve table's # "
                         "or the NN_ prefix)."
                     )
@@ -1051,7 +1068,7 @@ class Curriculum:
                 # of the budget that is a finished budget whose final save a reclaim cut short: the resume below
                 # trains what is left and its final save replaces the pair. Further short it was an early stop, and
                 # training such a node further is a new attempt (D-D16).
-                cadence_res = inspect.signature(train_stage).parameters["save_freq"].default
+                cadence_res = recorded_checkpoint_interval(run_res)
                 if final_problem_res is not None and remaining_res > cadence_res:
                     raise RuntimeError(
                         f"The final pair of {entry_res.id!r} is incomplete ({final_problem_res}), and its training ended "
@@ -1405,8 +1422,8 @@ class Curriculum:
             elif not covered and verdict is None and any(model_dir.glob("*.zip")):
                 raise RuntimeError(
                     f"{stage_dir} holds checkpoints but no completed stage "
-                    f"({final_problem or final_stem.name + '.zip is missing'}): an interrupted node. Set RESUME_STAGE = "
-                    f"{stage!r} (resume_stage in ADVANCED) and select Run all again: it finishes the budget (resuming over a "
+                    f"({final_problem or final_stem.name + '.zip is missing'}): an interrupted node. Set MODE to resume and STAGE_OVERRIDE = "
+                    f"{stage!r} in section 2 and select Run all again: it finishes the budget (resuming over a "
                     "final pair cut short at the end of it), then this loop judges the node (a budget its periodic checkpoints already spent "
                     "without an intact final pair is refused there: that node trains again in a fresh RUN_ID). It is never "
                     "retrained from scratch over them."
@@ -1779,8 +1796,8 @@ class Curriculum:
                 # The publish cell refuses a run with a node of the chain it cannot judge: the chain loop judges it first.
                 print(
                     f"Regenerated the media of {', '.join(_repair_done)}. {', '.join(_repair_unjudged)} is not judged in this "
-                    "run. Remove repair_media from ADVANCED. For interrupted PPO training, set resume_stage and "
-                    "restore trunk_from. Select Run all to finish judging and publish the run with the new files."
+                    "run. Remove repair_media from ADVANCED. For interrupted PPO training, select resume, set STAGE_OVERRIDE and "
+                    "restore TRUNK_FROM. Select Run all to finish judging and publish the run with the new files."
                 )
             elif _repair_done:
                 print(
@@ -1899,7 +1916,7 @@ class Curriculum:
                         f"run {_publish_run.name!r} (no {GATE_VERDICT_FILENAME} in {_publish_dir}), {_publish_why}. "
                         f"BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}. If the target is wrong, {_publish_again}. "
                         "Otherwise remove publish_run from ADVANCED and select Run all to judge or train this stage. "
-                        "For interrupted PPO training, also set resume_stage and restore trunk_from."
+                        "For interrupted PPO training, select resume, set STAGE_OVERRIDE and restore TRUNK_FROM."
                     )
                 if not isinstance(_publish_verdict.get("stage_result"), dict):
                     raise RuntimeError(
@@ -2094,7 +2111,7 @@ class Curriculum:
             if not _manual_dir.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, _manual_stage)
                 if _note is not None:
-                    raise RuntimeError(f"MANUAL_NODE={MANUAL_NODE!r}: {_note}. Start a new run (a fresh RUN_ID).")
+                    raise RuntimeError(f"STAGE_OVERRIDE={MANUAL_NODE!r}: {_note}. Start a new run (a fresh RUN_ID).")
             # Nor is a judged node trained further in place, under any MANUAL_LOAD_MODE (D-D16; D-A20 as amended
             # 2026-11-24): refused here, before the freeze or the training below writes anything. A same-stage resume
             # would rewrite its final pair, and generate_stage_artifacts below its verdict (a PASS can become a FAIL).

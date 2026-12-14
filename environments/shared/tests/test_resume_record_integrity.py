@@ -732,7 +732,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
                 1,
                 self.CONFIG,
                 "PPO",
-                extra={"seed": 42, "n_envs": 4, "timesteps": 300},
+                extra={"seed": 42, "n_envs": 2, "timesteps": 300, "save_freq": 384},
                 model_id=VELOCIRAPTOR_MONGOLIENSIS,
                 load_path=str(periodic),
                 load_mode="resume_same_stage",
@@ -740,6 +740,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         )
         assert [s["git_commit"] for s in saved["run"]["resume_sessions"]] == ["b" * 40]
         assert saved["git_commit"] == "a" * 40 and saved["run"]["timesteps"] == 1_000
+        assert saved["run"]["n_envs"] == 4 and "save_freq" not in saved["run"]
         with pytest.raises(FileNotFoundError, match="no readable stage_config.json"):
             record_resume_session(tmp_path / "nowhere", load_path=str(periodic), timesteps=1)
 
@@ -898,7 +899,7 @@ def _run_resume_cell(
     calls: list[dict] = []
     _run_resume_cell.calls = calls  # type: ignore[attr-defined]
 
-    def train_stage(stage, timesteps, *, save_freq=100_000, **kwargs):  # match the checkpoint cadence
+    def train_stage(stage, timesteps, **kwargs):
         calls.append(dict(stage=stage, timesteps=timesteps, **kwargs))
         return (None,) * 6
 
@@ -1081,7 +1082,7 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
             train_base.train(total_timesteps=512, load_path=str(checkpoint), **common)
     assert "resume_sessions" not in json.loads((out / "stage_config.json").read_text())["run"]
 
-    train_base.train(total_timesteps=512, load_path=str(checkpoint), **common)
+    train_base.train(total_timesteps=512, load_path=str(checkpoint), **{**common, "save_freq": 256})
 
     with np.load(out / "diagnostics.npz") as data:
         assert data["timesteps"].tolist() == [256, 512, 768, 1024]
@@ -1092,7 +1093,9 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     assert record["git_commit"] == "1" * 40
     run = record["run"]
     assert run["timesteps"] == 1024 and run["label"] == "first"
+    assert (run["save_freq"], run["n_envs"]) == (512, 1)
     [session] = run["resume_sessions"]
+    assert (session["save_freq"], session["n_envs"]) == (256, 1)
     assert session["git_commit"] == "2" * 40 and session["timesteps"] == 512
     assert session["resume_load_path"] == str(checkpoint)
     assert session["resume_checkpoint_sha256"] == sha256_file(checkpoint)

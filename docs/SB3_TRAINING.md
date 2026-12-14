@@ -3,8 +3,9 @@
 1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
    In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
 2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
-   Training a registered model uses its full stage budget by default. For a short
-   pipeline check, [set a quick test](#advanced-settings) before running.
+   A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**
+   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 512` for a swimmer
+   or choose `RUN_KIND = "quick_test"` with a blank budget for a land animal.
 3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
    the runtime, runs the selected task, displays the report and finishes the session.
    The same sequence works for every model.
@@ -132,32 +133,48 @@ that disk. Save those files elsewhere before ending the runtime.
 
 ## Advanced settings
 
-Section 2 exposes run IDs, budgets, checkpoints and evaluation settings.
-For example, to check the training pipeline on a registered model, turn on
-`QUICK_TEST` and select **Run all**.
+Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
+The Hold TOML for every species and embodiment specifies 11,000,000 steps.
+For other behaviors, registered models use each stage's configured
+budget and swimmers use 512 steps in Colab. On a registered model,
+`RUN_KIND = "quick_test"` with a blank budget runs 50,000 steps per stage.
 
-The Python examples below show the equivalent `ADVANCED` overrides for saved
-recipes and older instructions. To use one, leave `MODE = "train"`, show the
-code for **Choose a species, embodiment and behavior** in section 2 and
-replace `ADVANCED = {}` with the example.
-Keys are lowercase [TrainingConfig](../notebook_support/sb3/session.py) arguments.
-An override takes precedence over the corresponding section 2 field. Reset
-`ADVANCED` to `{}` when switching tasks.
+For a custom budget, enter a positive integer. A quick test has a fixed
+budget and rejects a custom value. The budget applies to each stage
+that trains and counts SB3 steps across all parallel environments combined.
+Reused stages consume no steps. PPO rounds up to a
+complete rollout. Section 4 shows the rollout size and rounded budget.
+For example, with four environments and 1,024 steps per environment, PPO
+rounds a request for 10,000 steps up to 12,288.
+
+Set `CHECKPOINT_EVERY` to a positive interval in training steps. Leave it blank
+for 100,000 steps on a staged run or 16,384 steps on a swimmer. For staged
+training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
+of one step per environment. Only swimmers accept zero to skip intermediate
+saves. Section 4 shows the interval in timesteps. Swimmers save after the
+PPO update that reaches or crosses each threshold. For example, with a
+512-step rollout and a 1,000-step interval, the first intermediate save
+occurs at 1,024 steps if training continues. The final policy is saved
+separately.
+
+For registered models, `RUN_KIND` selects the run directory. The default
+`certify` uses `<algorithm>/`, `screen` uses `<algorithm>_screen/` and
+`quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
+tests out of automatic checkpoint and replicate selection for certification.
+
+To use a saved recipe, show the code for **Choose a species, embodiment
+and behavior** in section 2 and replace `ADVANCED = {}` with one of the examples below.
+Use lowercase [setting names](../notebook_support/sb3/session.py). An override
+takes precedence over its form field. Reset `ADVANCED` to `{}` when switching tasks.
 
 ```python
-ADVANCED = {"quick_test": True}
+ADVANCED = {"run_kind": "quick_test"}
 ```
-
-This runs 50,000 steps per stage under `<algorithm>_quick_test/`. For a
-full-budget experiment outside certification, set `RUN_KIND = "screen"`,
-which writes to `<algorithm>_screen/`. Quick tests take precedence. Both
-directories stay separate from certification runs and their automatic
-checkpoint and replicate selection.
 
 | Option for a registered model | Default | Use |
 | --- | --- | --- |
 | `run_id` | `""` | Open a timestamped run or reuse the active run in the same runtime and run tree. Use a new ID for a new attempt. |
-| `run_kind` | `"certify"` | Choose the certification tree or `"screen"` for experiments. |
+| `run_kind` | `"certify"` | Choose `"certify"`, `"screen"` or `"quick_test"`. |
 | `run_label` | `""` | Record a free-text label alongside the recipe. |
 | `trunk_from` | `"auto"` | Choose an earlier run for certified ancestors. A run ID or absolute path pins one. An empty string disables cross-run reuse. |
 | `retrain_from` | `""` | Train this stage and all subsequent stages in the selected behavior's chain. |
@@ -167,13 +184,13 @@ checkpoint and replicate selection.
 
 A new explicit ID can contain letters, digits, underscores and hyphens.
 An existing ID reopens that run for the selected model, algorithm and run
-tree. Include the original `run_kind` or `quick_test` when reopening a screen
-or pipeline check. Use the [run ID rules](DRIVE_LAYOUT.md#run-ids) to diagnose
+tree. Restore the original `RUN_KIND` when reopening a screen or pipeline
+check. Use the [run ID rules](DRIVE_LAYOUT.md#run-ids) to diagnose
 a collision.
 
 ### Reuse or retrain a stage
 
-For registered models, the stage budgets and gates come from the files named in
+For registered models, the default stage budgets and gates come from the files named in
 `configs/<species>/<embodiment>/stages.toml`. The trainer checks archive loading
 and measures the zero-action baseline. This baseline checks only 0° for a hold
 whose certification requires six headings. Review the stage requirements,
@@ -232,13 +249,17 @@ repeated. If none exists, start a new run.
 Use a fresh runtime and select the original model, behavior, algorithm and
 seed. Choose `MODE = "resume"`, restore the original training options and
 set `RUN_ID` to the interrupted run. Copy `TRUNK_FROM` from its `trunk_run.json`.
-Leave `RETRAIN_FROM` and `RUN_LABEL` empty. In section 5, leave `RESUME_STAGE`
-blank to use the selected behavior or enter the interrupted stage's ID.
+Leave `RETRAIN_FROM`, `RUN_LABEL` and `CHECKPOINT_PATH` empty. In section 2,
+leave `STAGE_OVERRIDE` blank to resume the selected behavior. If training
+stopped during a prerequisite, enter that stage's ID or number instead.
 
-Keep `CRITIC_PHASE` and the optimizer settings unchanged. The trainer checks
-the recorded recipe digest (`hyperparameters_sha256`) and the task before writing.
-It keeps the original label and load lineage. Each successful load adds an entry
-to `run.resume_sessions`. Rewriting the diagnostics preserves the previous file
+Keep the original `RUN_KIND`, `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` settings.
+In-place resume subtracts the steps already saved in the checkpoint from the
+original stage budget. Keep `CRITIC_PHASE` and the optimizer settings unchanged.
+The trainer checks the recorded recipe digest (`hyperparameters_sha256`)
+and the task before writing. It keeps the original label and load lineage.
+Each successful load adds an entry to `run.resume_sessions`. Rewriting
+the diagnostics preserves the previous file
 as `diagnostics.prior_<UTC>.npz`.
 
 Check warnings in section 5. If `provenance.json` records a different target,
@@ -247,13 +268,14 @@ commit differs from `REPO_REF`, the remaining training uses the current checkout
 Only pin the original revision in section 1 if it supplies compatible notebook
 helpers. An older notebook may lack the checks that protect existing records.
 
-For a saved recipe, use `resume_stage` in `ADVANCED` and remove any
-`retrain_from` or `run_label` overrides.
+For a saved recipe, select `MODE = "resume"` on the form and use
+`stage_override` in `ADVANCED`. Older recipes using `resume_stage` still work.
+Remove any `retrain_from` or `run_label` overrides.
 
 ```python
 ADVANCED = {
     "run_id": "locomote_seed42",
-    "resume_stage": "locomote",
+    "stage_override": "locomote",
     "trunk_from": "20261211_150000",
 }
 ```
@@ -302,42 +324,48 @@ ADVANCED = {"run_id": "locomote_seed42", "publish_run": True}
 Publication rebuilds the training summary and [result bundle](RESULT_BUNDLES.md)
 from the run's records. It skips training and evaluation. Every stage through
 the first failed verdict must have a verdict or a recorded ancestor. Repair
-and publication both refuse a completed bundle. Use only one of `resume_stage`,
-`manual_node`, `repair_media` or `publish_run` at a time.
+and publication both refuse a completed bundle. Choose one action at a time
+and clear any overrides for a previous action.
 
 ### Train one stage manually
 
-For debugging, choose a fresh run and set `MODE = "manual"`. Section 7
-uses the selected behavior unless you set `MANUAL_NODE` to a stage ID.
-Leave `MANUAL_TIMESTEPS` at zero for the configured budget or enter a positive
-step count to override it. This example trains only hold and records its
-verdict without advancing the chain.
+For debugging, choose a fresh run and set `MODE = "manual"`. In section 2,
+set `TOTAL_TIMESTEPS`. Leave `STAGE_OVERRIDE` blank to train the selected
+behavior, or enter a stage ID or number. This example trains only hold and
+records its verdict without advancing the chain.
 
 ```python
 ADVANCED = {
     "run_id": "probe_hold",
     "run_kind": "screen",
-    "manual_node": "hold",
-    "manual_timesteps": 50_000,
+    "stage_override": "hold",
+    "total_timesteps": 50_000,
 }
 ```
 
-To load a trusted checkpoint, set `MANUAL_LOAD_PATH` to its stem without `.zip`
-and `MANUAL_VECNORM_PATH` to its matching normalization file. Set `MANUAL_LOAD_MODE`
-to `"initialize_next_stage"` for a parent handoff or `"resume_same_stage"`
+To load a trusted checkpoint, set `CHECKPOINT_PATH` in section 2 to the
+policy path with or without `.zip`. In section 7, set `MANUAL_VECNORM_PATH`
+to its matching normalization file. Set `MANUAL_LOAD_MODE` to
+`"initialize_next_stage"` for a parent handoff or `"resume_same_stage"`
 for the selected stage's own checkpoint. A stage with a recorded verdict
 requires a fresh attempt.
 
 ### Set the budget for an experimental PPO run
 
-The two swimmers use a 512-decision PPO update by default. They produce
-experimental evaluations and reports outside the certified curriculum.
-For a longer run, set `DECISIONS` in section 2. Use `CHECKPOINT_EVERY`
-to save progress along the way and `EVAL_SEEDS` to choose evaluation starts.
-To continue from a trusted policy, choose `MODE = "resume"`, set `CHECKPOINT`
-to its absolute path and enter a positive number of additional decisions.
-Leave `RESUME_STAGE` blank in section 5. The trainer writes a fresh run
-directory and preserves the source checkpoint.
+The two swimmers produce experimental reports outside the certified curriculum.
+Each SB3 step is one control decision. A new PPO policy updates every 512 steps.
+For a single update, set `TOTAL_TIMESTEPS = 512` in section 2. A full Hold run
+rounds up to 11,000,320 steps. At Colab's default interval of 16,384 steps,
+that means 671 intermediate checkpoints. Increase `CHECKPOINT_EVERY` to save
+space and spend less time evaluating checkpoints. Use `EVAL_SEEDS` to choose
+evaluation starts.
+
+To continue from a trusted policy, choose `MODE = "resume"` and set
+`CHECKPOINT_PATH` to the absolute policy path with or without `.zip`.
+Set `TOTAL_TIMESTEPS` to the number of **additional** steps to train.
+Leave `STAGE_OVERRIDE` blank. The trainer writes to a fresh run directory and
+preserves the source checkpoint. Reports count the earlier steps in
+`total_decisions`.
 
 For 3D swimming, choose `follow_direction`. The target has both bearing and
 elevation. Each 40-second episode requests one direction at half to full
@@ -346,22 +374,22 @@ checkpoints have incompatible commands.
 
 ```python
 ADVANCED = {
-    "decisions": 32_768,
+    "total_timesteps": 32_768,
     "checkpoint_every": 16_384,
     "eval_seeds": "9001 8006",
-    "workers": 2,
+    "eval_workers": 2,
     "record_forces": True,
 }
 ```
 
 Use distinct, nonnegative evaluation seeds, separate from the training seed.
-`workers` controls parallel evaluation starts. `record_forces` adds water force
-and actuator work measurements. Set `checkpoint_every` to zero to disable
-intermediate checkpoints. To evaluate a trusted checkpoint on fresh starts,
-keep `MODE = "train"`, supply its path in `CHECKPOINT` and set `DECISIONS` to zero.
+`EVAL_WORKERS` controls parallel evaluation starts. `RECORD_FORCES` adds
+water force and actuator work measurements. To evaluate a trusted checkpoint
+on fresh starts, keep `MODE = "train"`, supply its path in `CHECKPOINT_PATH`
+and set `TOTAL_TIMESTEPS` to zero. Reserve zero for checkpoint evaluation.
 
 ```python
-ADVANCED = {"checkpoint": "/absolute/path/to/policy.zip", "decisions": 0}
+ADVANCED = {"checkpoint_path": "/absolute/path/to/policy.zip", "total_timesteps": 0}
 ```
 
 ## Runtime troubleshooting

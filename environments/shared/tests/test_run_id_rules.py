@@ -67,8 +67,8 @@ BAR = "!" * 72
 RULE = "a new RUN_ID may use only letters (A-Z, a-z), digits (0-9), '_' and '-'"
 #: The trees of the sessions below (ALGORITHM = "ppo"), as the refusals name them.
 PPO_TREES = "ppo/, ppo_screen/ and ppo_quick_test/"
-CERTIFY_KNOBS = 'RUN_KIND = "certify" and QUICK_TEST = False'
-SCREEN_KNOBS = 'RUN_KIND = "screen" and QUICK_TEST = False'
+CERTIFY_KNOBS = 'RUN_KIND = "certify"'
+SCREEN_KNOBS = 'RUN_KIND = "screen"'
 
 
 def _reach(model_id: ModelId, algorithm: str = "ppo", knobs: str = CERTIFY_KNOBS) -> str:
@@ -170,7 +170,7 @@ class TestARunIdOfAnotherModel:
                 rf"{re.escape(PPO_TREES)} trees under .*velociraptor_mongoliensis.anatomical, but it names "
                 rf".*tyrannosaurus_rex.anatomical.ppo.{TYRANNOSAURUS_REX_RUN_ID}, "
                 r"a run of Tyrannosaurus rex \(Anatomical\) \(reached with SPECIES = 'tyrannosaurus_rex', "
-                r"EMBODIMENT = 'anatomical', ALGORITHM = 'ppo', RUN_KIND = \"certify\" and QUICK_TEST = False\)\. "
+                r"EMBODIMENT = 'anatomical', ALGORITHM = 'ppo', RUN_KIND = \"certify\"\)\. "
                 r"SPECIES and EMBODIMENT select the model, never RUN_ID: .*Nothing has been written\."
             ),
         ):
@@ -202,8 +202,8 @@ class TestARunIdOfAnotherModel:
     @pytest.mark.parametrize(
         ("tree", "knobs"),
         [
-            ("ppo_screen", 'RUN_KIND = "screen" and QUICK_TEST = False'),
-            ("ppo_quick_test", "QUICK_TEST = True"),
+            ("ppo_screen", 'RUN_KIND = "screen"'),
+            ("ppo_quick_test", 'RUN_KIND = "quick_test"'),
         ],
     )
     def test_another_models_screen_or_quick_test_is_named_with_the_knobs_that_reach_it(
@@ -250,9 +250,7 @@ class TestARunIdOfAnotherModel:
         )
         assert len(banner) == 3 and str(own) not in "\n".join(banner)
         namespace["RUN_KIND"] = "screen"
-        with pytest.raises(
-            ValueError, match=r"names no run under .*ppo_screen, the tree RUN_KIND and QUICK_TEST select"
-        ):
+        with pytest.raises(ValueError, match=r"names no run under .*ppo_screen, the tree selected by RUN_KIND"):
             _run_storage(namespace)
 
     def test_the_memo_a_new_id_and_another_algorithms_run_pass(self, tmp_path, monkeypatch):
@@ -401,7 +399,7 @@ class TestTheCharactersOfANewRunId:
         RUN_KIND left at its default."""
         _run(tmp_path, TYRANNOSAURUS_REX, "ppo_screen", LEGACY_RUN_ID)
         namespace, provenance_calls = _storage_namespace(tmp_path, monkeypatch, TYRANNOSAURUS_REX, RUN_ID=LEGACY_RUN_ID)
-        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"screen\" and QUICK_TEST = False") as refusal:
+        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"screen\"") as refusal:
             _run_storage(namespace)
         assert RULE not in str(refusal.value) and provenance_calls == []
         assert not (TYRANNOSAURUS_REX.path(tmp_path / "logs") / "ppo").exists()
@@ -435,7 +433,7 @@ class TestTheExplicitRunIdBanner:
         ("knobs", "tree"),
         [
             ({"RUN_KIND": "screen"}, "sac_screen/ (screen)"),
-            ({"QUICK_TEST": True}, "sac_quick_test/ (quick test)"),
+            ({"RUN_KIND": "quick_test"}, "sac_quick_test/ (quick test)"),
         ],
     )
     def test_the_robot_screens_and_quick_tests_name_their_tree(self, tmp_path, monkeypatch, capsys, knobs, tree):

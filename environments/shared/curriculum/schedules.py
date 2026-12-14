@@ -73,7 +73,9 @@ class LinearSchedule:
         self.final = float(final)
 
     def __call__(self, progress_remaining: float) -> float:
-        return self.final + progress_remaining * (self.initial - self.final)
+        # PPO completes its last rollout even if the requested budget ran out.
+        # SB3 then reports negative progress, which can make a linear rate negative.
+        return self.final + max(0.0, progress_remaining) * (self.initial - self.final)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.initial!r}, {self.final!r})"
@@ -95,7 +97,8 @@ class CosineSchedule:
     def __call__(self, progress_remaining: float) -> float:
         import math
 
-        # progress_remaining goes from 1.0 -> 0.0
+        # A final rollout past the requested budget must not restart the cosine.
+        progress_remaining = max(0.0, progress_remaining)
         cosine_decay = 0.5 * (1.0 + math.cos(math.pi * (1.0 - progress_remaining)))
         return self.final + cosine_decay * (self.initial - self.final)
 

@@ -2795,6 +2795,7 @@ def train(
             "n_envs": n_envs,
             "timesteps": total_timesteps,
             "eval_freq": eval_freq,
+            "save_freq": save_freq,
             "evaluation_seed": in_training_evaluation_seed(config, seed),
             **warm_start_record,
         },
@@ -2845,7 +2846,11 @@ def train(
         save_on_interrupt=save_on_interrupt,
         announce=True,
         before_learn=(
-            (lambda: record_resume_session(log_path, load_path=str(load_path), timesteps=total_timesteps))
+            (
+                lambda: record_resume_session(
+                    log_path, load_path=str(load_path), timesteps=total_timesteps, save_freq=save_freq, n_envs=n_envs
+                )
+            )
             if continues_record
             else None
         ),
@@ -3934,6 +3939,7 @@ def train_curriculum(
                 "n_envs": n_envs,
                 "timesteps": total_timesteps,
                 "eval_freq": eval_freq,
+                "save_freq": save_freq,
                 "evaluation_seed": in_training_evaluation_seed(config, seed),
                 **warm_start_record,
             },

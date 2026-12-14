@@ -17,6 +17,7 @@ from typing import TypedDict
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
 from environments.shared.sb3_runtime import configure_tensorboard
+from environments.shared.swimmer_config import hold_timesteps
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
@@ -27,6 +28,7 @@ from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
 CHECKPOINT_EVERY = 65_536
+NON_HOLD_TIMESTEPS = 4096
 
 
 class _PPOSettings(TypedDict):
@@ -298,7 +300,14 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--output", type=Path, help="Fresh swimming run directory")
     parser.add_argument("--motion-dir", type=Path, help="Trace directory for the historical fin heading pilot")
     parser.add_argument("--plot-failures", action="store_true", help="Draw failed heading pilot trials")
-    parser.add_argument("--timesteps", type=int, default=4096, help="Additional decisions, rounded up to a PPO rollout")
+    parser.add_argument(
+        "--timesteps",
+        type=int,
+        help=(
+            "Additional steps, rounded up to a PPO rollout. Defaults to the species TOML for Hold "
+            f"and {NON_HOLD_TIMESTEPS} otherwise. Use 0 with --checkpoint to evaluate only."
+        ),
+    )
     parser.add_argument("--seed", type=int, default=42, help="Training seed")
     parser.add_argument("--checkpoint", type=Path, help="Trusted swimming PPO archive to continue or screen")
     parser.add_argument(
@@ -319,11 +328,15 @@ def main(argv: list[str] | None = None) -> None:
             parser.error("The separate heading pilot requires the fin swimmer and uses --motion-dir")
         from examples.nanaimoteuthis_haggarti.heading_pilot import run
 
+        if args.timesteps is None:
+            args.timesteps = NON_HOLD_TIMESTEPS
         run(args, parser)
         return
     if args.motion_dir or args.plot_failures or not args.output:
         parser.error("Swimming requires --output instead of the heading pilot's --motion-dir and --plot-failures")
     task = Task(args.species, args.behavior or "hold")
+    if args.timesteps is None:
+        args.timesteps = hold_timesteps(task.species) if task.behavior == "hold" else NON_HOLD_TIMESTEPS
     if args.timesteps < 0 or (args.timesteps == 0 and not args.checkpoint):
         parser.error("Use positive --timesteps or supply --checkpoint with --timesteps 0 for evaluation only")
     if args.checkpoint_every < 0:

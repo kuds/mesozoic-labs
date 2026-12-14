@@ -1,0 +1,6 @@
+# Full Hold training budgets in environment timesteps. PPO completes its last rollout.
+[nanaimoteuthis_haggarti.hold]
+timesteps = 11_000_000
+
+[keuppia_levante.hold]
+timesteps = 11_000_000

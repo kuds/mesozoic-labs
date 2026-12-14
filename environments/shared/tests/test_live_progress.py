@@ -34,7 +34,7 @@ def test_background_updates_include_the_final_snapshot_once(tmp_path, monkeypatc
     """Even a run shorter than one poll interval leaves an observable result."""
     events = []
     config = TrainingConfig(
-        species=marine_training.SPECIES[0], embodiment="anatomical", checkpoint="hold.zip", decisions=512
+        species=marine_training.SPECIES[0], embodiment="anatomical", checkpoint="hold.zip", total_timesteps=512
     )
 
     def launch(command, **kwargs):
@@ -67,7 +67,7 @@ def test_background_updates_include_the_final_snapshot_once(tmp_path, monkeypatc
     assert [event["steps"] for event in events] == ([512, 1_024] if polls else [1_024])
     assert events[-1] == {
         "state": "complete",
-        "unit": "decisions",
+        "unit": "timesteps",
         "steps": 1_024,
         "target": 1_024,
         "reward_mean": 0.8,

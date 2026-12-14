@@ -159,7 +159,7 @@ on stdout. Add `--plot-failures` to draw a PNG for each miss. Omit both flags to
 
 ```bash
 python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior heading_pilot --seed 0 \
-    --motion-dir /tmp/swimmer-pilot --plot-failures > /tmp/swimmer-report.json
+    --timesteps 4096 --motion-dir /tmp/swimmer-pilot --plot-failures > /tmp/swimmer-report.json
 python -m examples.nanaimoteuthis_haggarti.replay_heading /tmp/swimmer-pilot/policy/0001.json \
     --output /tmp/heading-comparison
 ```
@@ -200,7 +200,9 @@ from a checkout with the project's `train` extra installed.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
 `SPECIES = "nanaimoteuthis_haggarti"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
-Select **Run all** to train and display the report.
+For one PPO update, set `TOTAL_TIMESTEPS = 512` and select **Run all**.
+Leaving the budget blank or omitting `--timesteps` from the Hold command below
+requests 11,000,000 steps and can take hours.
 The [shared swimming guide](../shared/SWIMMING.md) explains how to train either animal on
 cruise, directional and recovery commands. These experiments are outside the certified curriculum.
 
