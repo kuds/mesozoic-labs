@@ -15,9 +15,10 @@ Stock PPO is never told this. Every joint, foot and sensor is just another
 number to it, so nothing stops it from settling into a lopsided habit, such
 as leaning onto the edge of one foot or holding one ankle more bent than the
 other, and the T. rex hold runs of 2026 did exactly that. Mirror-symmetric
-training adds the missing knowledge. It is an option, **off by default**: no
-stage config turns it on, and with its keys absent training is stock PPO, bit
-for bit.
+training adds the missing knowledge. It is an option, **off by default**: only
+a stage config that writes its keys turns it on (today the T. rex and
+velociraptor Hold stages, and the T. rex Recover, which inherits its Hold's),
+and with its keys absent training is stock PPO, bit for bit.
 
 ## The mirror map
 
@@ -47,8 +48,9 @@ python -m environments.shared.symmetry --write --species tyrannosaurus_rex --emb
 python -m environments.shared.symmetry --check
 ```
 
-The anatomical T. rex and Allosaurus have committed maps. Only the T. rex Hold
-recipe enables the mirror loss by default. The shared tests pair noisy Hold
+The anatomical velociraptor, T. rex and Allosaurus have committed maps. The
+T. rex and velociraptor Hold recipes enable the mirror loss; the Locomote
+stages train stock PPO from those holds. The shared tests pair noisy Hold
 rollouts, stops and mirrored heading requests for every symmetric anatomical
 biped, including Velociraptor and Compsognathus. Generate a plant's own map
 before trying the loss. A matching rollout establishes physical symmetry.
@@ -196,3 +198,32 @@ as replicates (`environments/shared/run_exclusions.py`); two new seeds, 44
 and 43, certified it on `main` on 2026-11-08, each clean on all 40
 certificate seeds at every heading. The recover stage inherits the hold's
 `[env]` and `[ppo]` tables, so it trains with the options and mirror-KL too.
+
+## The committed velociraptor hold (2026-12-14)
+
+Since the maintainer's decision of 2026-12-14 the velociraptor hold stage
+turns on mirror-symmetric training as well, in
+`configs/velociraptor_mongoliensis/anatomical/hold.toml`, with all four keys
+above at the T. rex's values and the leg term at `leg_home_pose_weight` 1.0
+and `leg_home_pose_tolerance` 0.05 (0.5 and 0.20 before). The velociraptor
+env has none of the T. rex options (no lean term, settled leg target,
+stagger or centre-of-pressure band), so the port is the four keys and the
+leg term. Its committed map,
+`configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, is
+byte-identical to the one the screens trained with.
+
+Under stock PPO the velociraptor hold certified only near-statue checkpoints
+of 50k to 300k steps, and the 11M-step finals of the 2026-12-13 pair failed
+the certificate on all 40 seeds with the left MTP pad unloaded. Screen runs of
+this recipe with the critic's episode phase on certified late checkpoints,
+6.7M to 10.8M steps, just above the zero-action statue on all four of their
+seeds; the same leg term without the mirror loss did not. The screens trained
+on a branch and were judged on an older version of the gate, so only seeds
+trained on this config count. As on the T. rex, the critic phase stays a
+launch switch: launch each certification seed with `CRITIC_PHASE = True`, and
+both seeds the same way, because replication pairs runs by their recipe digest
+(`run.hyperparameters_sha256`). The locomote stage pays the hold's leg term on
+its stand episodes (decision D-D62) and trains stock PPO from the hold; launch
+it with `CRITIC_PHASE = False`, since the switch writes `critic_phase` into
+every node of the chain and the warm start would re-phase the critic under a
+recipe digest nobody committed.

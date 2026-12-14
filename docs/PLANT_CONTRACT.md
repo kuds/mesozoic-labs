@@ -90,8 +90,9 @@ After an intentional model or interface change:
    ```
 
 5. Regenerate the committed mirror map of every model you changed (`configs/<species>/<embodiment>/mirror_map.json`;
-   today the anatomical T. rex has one). A map records the plant's physics and policy-interface digests and refuses
-   to load for any other, so a stale one stops mirror-symmetric training. Then check them all:
+   today the anatomical velociraptor, T. rex and Allosaurus have one). A map records the plant's physics and
+   policy-interface digests and refuses to load for any other, so a stale one stops mirror-symmetric training. Then
+   check them all:
 
    ```bash
    python -m environments.shared.symmetry --write --species tyrannosaurus_rex --embodiment anatomical

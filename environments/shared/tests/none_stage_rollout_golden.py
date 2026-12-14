@@ -149,8 +149,15 @@ COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset"
 #: a lower impact threshold during settling. Reproduce the original single
 #: threshold for both the rollout and its task digest. The species reward
 #: tests compare the current recipe against this historical one directly.
+#: The mirror-KL recipe of 2026-12-14 then moved its leg home-pose term
+#: (weight 0.5 -> 1.0, tolerance 0.20 -> 0.05); the capture keeps the old
+#: term the same way.
 CAPTURE_OVERRIDES = {
-    (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"): {"floor_impact_settle_threshold_bw": None},
+    (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"): {
+        "floor_impact_settle_threshold_bw": None,
+        "leg_home_pose_weight": 0.5,
+        "leg_home_pose_tolerance": 0.2,
+    },
 }
 
 #: Every command-free stage of the manifest: each model's hold stage, and its recover stage where one is declared.
