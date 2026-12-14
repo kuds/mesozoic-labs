@@ -163,6 +163,31 @@ def test_the_recipe_digest_records_the_switch_when_a_table_writes_it():
     assert digests["on"] == "sha256:c64211e8f84782e97a38141d3d2b6a7cc8f0e455b1a0524a32afb6b4a137a954"
 
 
+VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
+#: The velociraptor hold's PPO recipe digests since its mirror-KL recipe (the maintainer's decision of 2026-12-14, the
+#: T. rex's r10 LTSB recipe ported): the committed table, and the same table with the notebook's CRITIC_PHASE = True
+#: written on, which is the run.hyperparameters_sha256 its certified screens B and B' recorded (commits 760d287 and
+#: 6239796).  Written out here, never read from a golden a later --write could move.
+VELOCIRAPTOR_MONGOLIENSIS_HOLD_PPO = {
+    "absent": "sha256:18fa72a2856a593958cd24bd2bd7eb622ee1c95ab73d311e94aabe891cb60855",
+    "on": "sha256:08ac74b787c2bdd1c1091e3e285177e56fb584ecfc892e1b1fde0125b19442db",
+}
+
+
+def test_the_velociraptor_mongoliensis_hold_with_the_switch_on_is_the_recipe_its_screens_recorded():
+    """The ported recipe adds no critic_phase key (the switch stays a launch choice): launched with it on, the
+    committed hold records the screens' recipe digest, and both certification seeds must launch the same way for
+    replication to pair them."""
+    import copy
+
+    stance = load_stage_config(VELOCIRAPTOR_MONGOLIENSIS, "hold")
+    assert CP.CRITIC_PHASE_KEY not in stance["ppo_kwargs"]
+    assert hyperparameters_sha256(stance, "PPO") == VELOCIRAPTOR_MONGOLIENSIS_HOLD_PPO["absent"]
+    written = copy.deepcopy(stance)
+    written["ppo_kwargs"][CP.CRITIC_PHASE_KEY] = True
+    assert hyperparameters_sha256(written, "PPO") == VELOCIRAPTOR_MONGOLIENSIS_HOLD_PPO["on"]
+
+
 def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
     """The same pre-LTSB hold settings identify distinct tasks on the archived and current plants."""
     import copy

@@ -502,7 +502,11 @@ def test_mirrored_residuals_and_commands_on_noisy_resets(model_id, mode):
 # ---------------------------------------------------------------------------------------------------- the T. rex map
 def test_the_committed_maps_are_current():
     # The CI form of `python -m environments.shared.symmetry --check`.
-    assert SY.committed_mirror_maps() == [TYRANNOSAURUS_REX, ModelId("allosaurus_fragilis", "anatomical")]
+    assert SY.committed_mirror_maps() == [
+        VELOCIRAPTOR_MONGOLIENSIS,
+        TYRANNOSAURUS_REX,
+        ModelId("allosaurus_fragilis", "anatomical"),
+    ]
     assert SY.stale_mirror_maps() == []
     assert SY.main(["--check"]) == 0
 

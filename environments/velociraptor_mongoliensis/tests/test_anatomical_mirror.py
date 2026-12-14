@@ -3,10 +3,11 @@ interface r15).
 
 ``environments/shared/symmetry.py`` derives a plant's mirror maps from the compiled model
 and its observation layout; the T-Rex's map is committed and its paired rollouts are pinned
-in ``environments/shared/tests/test_symmetry.py``.  The raptor commits no map (it trains
-with stock PPO), but the plant was rebuilt as the T-Rex's equivalent, the maintainer's
-decision of 2026-11-08, so a later mirror-KL recipe (the T-Rex's LTSB, a follow-up) can
-derive one: these pin that the derivation holds on the plant (exact r <-> l geometry,
+in ``environments/shared/tests/test_symmetry.py``.  The plant was rebuilt as the T-Rex's
+equivalent, the maintainer's decision of 2026-11-08, so the T-Rex's mirror-KL recipe (its
+LTSB) could follow; since 2026-12-14 the raptor's map is committed too
+(``configs/velociraptor_mongoliensis/anatomical/mirror_map.json``) and its hold trains with
+that recipe.  These pin that the derivation holds on the plant (exact r <-> l geometry,
 the six per-site foot channels swapping pad for pad, digit for digit) and that the
 simulator is mirror-equivariant on the hold config, its reward and info included.
 """

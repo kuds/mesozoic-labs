@@ -112,6 +112,15 @@ Species notes:
 
 - **Hold.** The hold passes on a hold-quality check of the floor forces under each foot, rolled at six headings
   after the stage ends, not on reward. The catalog entry lists its bars.
+- **Mirror-symmetric hold (2026-12-14).** The hold trains with mirror-symmetric PPO, the mirror-KL part of the T. rex's
+  hold recipe: the four `[ppo]` symmetry keys with the committed map
+  `configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, and the leg home-pose term at weight 1.0 and tolerance
+  0.05. Launch hold-certification seeds with the notebook's `CRITIC_PHASE = True`, the same on both seeds, and the
+  locomote session that follows with `CRITIC_PHASE = False` (the locomote recipe declares no critic phase, and the
+  switch would re-phase the critic on the warm start); the
+  [mirror-symmetry page](https://mesozoiclabs.com/docs/training/mirror-symmetry) has the evidence. Regenerate the map
+  after any change to the MJCF or the policy interface (`python -m environments.shared.symmetry --write --species
+  velociraptor_mongoliensis --embodiment anatomical`).
 - **Measured constants.** Several hold constants are measured on the zero-action model: the settled pitch that the
   posture term centers on (`natural_pitch`), the settled tail and neck poses, and the starting action noise.
   `log_std_init = -2.30` in `hold.toml` gives σ 0.10, the edge of what the standing model survives: it holds 40/40

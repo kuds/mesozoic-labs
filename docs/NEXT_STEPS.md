@@ -797,7 +797,8 @@ date (section 1's note of this date, and the note after D-D38's below).*
       both as `stranded`).
 2. **Velociraptor** (physics r6, policy interface r15;
    `hold_quality_heading/v1`, `certification_seeds = 2`; the hold rail
-   1950 on its r6 statue's 3241.7, note 24).
+   1950 on its r6 statue's 3241.7, note 24, kept when the mirror-KL recipe
+   moved the statue reference to 3728.4 on 2026-12-14).
    1. The hold certification on r6, by the procedure of section 1's notes
       of 2026-11-06 and 2026-11-09 (two seeds, each judged on its
       six-heading certificate and re-judged on 7042–7081, its final and
@@ -805,10 +806,12 @@ date (section 1's note of this date, and the note after D-D38's below).*
       traces), for 11M steps (D-D70). Note 24 measured r6's dynamics
       bit-identical to r5's, so the 2026-11-09 note's noise-cliff figures
       should carry (inferred, not re-rolled); every r5 checkpoint is
-      stranded all the same. Whether the port of the T. rex's LTSB hold
-      recipe comes first is the maintainer's (the 2026-11-09 note). Section 2
-      lists no r5 or r6 run; the model's `reports/INDEX.md`, once built
-      (above), lists any on Drive, with its state.
+      stranded all the same. The port of the mirror-KL part of the T. rex's
+      LTSB hold recipe came first, by the maintainer's decision of
+      2026-12-14 (the note after step 3), so both seeds launch with
+      `CRITIC_PHASE = True`. Section 2 lists no r5 or r6 run; the model's
+      `reports/INDEX.md`, once built (above), lists any on Drive, with its
+      state.
    2. The noise scan of the certified r6 hold before its first locomote run, as
       the T. rex's (`--species velociraptor_mongoliensis`), on the default
       grid; never the T. rex's −2.0 here, where the r5 statue stands 19/40
@@ -820,6 +823,38 @@ date (section 1's note of this date, and the note after D-D38's below).*
       seeds, the default seed 42 included (the D-D66 update of the
       `collapse_peak_floor` entry in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), and
       the run records name no such stop (its entry there of 2026-09-23).
+
+   *2026-12-14 (the maintainer's decision, after the review of the 2026-12
+   hold runs on Drive): the hold trains with the mirror-KL part of the
+   T. rex's r10 LTSB recipe, with its leg weight and tolerance; the
+   velociraptor env has none of LTSB's lean, settled-reference, stagger or
+   centre-of-pressure-band terms, so none is ported. Its `[ppo]` writes
+   mirror-KL PPO (kappa 0.3, sigma floor 0.01, mirrored critic) with the
+   committed map
+   `configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, and
+   `[env]`'s leg term is 1.0 / 0.05 (was 0.5 / 0.20). Every stock-PPO hold
+   since physics r5 handed off a 50k–300k near-statue checkpoint (the
+   2026-12-13 pair `20261213_231737` and `20261213_223108` at 100k, whose
+   11M finals fail the certificate on 0/40 with the left MTP pad unloaded);
+   screens B and B′ of this recipe (commits `760d287` and `6239796`, on a
+   branch and on the older `stance_quality_heading/v1` gate, so they count
+   for nothing) certified 6.7–10.8M checkpoints just above the statue on
+   4/4 seeds, and screen A, the same leg term on stock PPO, did not. The
+   hold's task digest moved (`1763b3df`; the 2026-12-13 pair no longer
+   matches the stage), the gate's did not (`091a95c2`), and the statue
+   reference is 3728.4 (floor 1677.8) with the rail kept at 1950. Launch
+   both seeds with `CRITIC_PHASE = True`, which records
+   `run.hyperparameters_sha256` `sha256:08ac74b7…` (`18fa72a2…` without
+   it); replication pairs runs only on equal digests. Then steps 1 and 2 as
+   written. The locomote stand block followed the leg term (D-D62 (2)), so
+   the locomote statue reference is 927.2 (floor 2225.3) and its task
+   digest moved; step 3's 84.7% re-derives unchanged (6 or fewer stands at
+   the matched reference walker's level), and the locomote stage still
+   trains stock PPO. The locomote session that follows the hold keeps
+   `CRITIC_PHASE = False`: the committed locomote recipe declares no `[ppo]
+   critic_phase`, and with the switch on the notebook writes it into every
+   chain node and the warm start re-phases the critic under a recipe digest
+   nobody committed (D-D79 (3)), as on the T. rex.*
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
    r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
