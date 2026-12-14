@@ -2684,7 +2684,7 @@ robustness, **LOW** = cosmetic / QoL.
   "hold_probe_filter_hz entry is not a number: None; ignoring it" at WARNING
   (:1050-1057) before it returns no cutoff. The probe is skipped, as it should
   be, under a warning that reads as a config error. Only the T. rex hold
-  sets the key (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172`), so
+  sets the key (`configs/tyrannosaurus_rex/anatomical/hold.toml:1176`), so
   the velociraptor, both Compsognathus models and the Allosaurus, whose
   hold stages write a hold report, log it on every artifact pass (the review saw
   it on the Allosaurus). The impulse and heading probes return early on a
@@ -3449,9 +3449,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   documentation, and their TOML derivations are stale (read from the code
   2026-11-26).** `configs/tyrannosaurus_rex/anatomical/hold.toml`, the only
   stage that declares them, turns on all four report-only probes the stage
-  artifacts roll after the gate report (`hold_probe_filter_hz`, :1172;
-  `hold_probe_hold_constant`, :1215; `hold_probe_release_ablation`, :1244;
-  `hold_probe_impulse_speeds`, :1262): about 350 episodes by the TOML's own
+  artifacts roll after the gate report (`hold_probe_filter_hz`, :1176;
+  `hold_probe_hold_constant`, :1219; `hold_probe_release_ablation`, :1248;
+  `hold_probe_impulse_speeds`, :1266): about 350 episodes by the TOML's own
   counts, in every session, `QUICK_TEST` included (the quick-test entry under
   Notebooks). Their `hold_gate_probe_*` reports are named in no artifact doc
   (`docs/TRAINING_ARTIFACT_PRESENTATION.md` and `website/docs/` do not mention
@@ -3530,7 +3530,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   hold stages and every recover stage get none. The filtered, constant-hold,
   release and impulse probe reports (`hold_gate_probe_*`) come only on
   the T. rex hold, the one hold TOML that enables
-  those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172-1262`);
+  those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1176-1266`);
   the per-frame `_stance.csv` and the extra camera views come only on hold
   and recover (:2451-2452); the locomote stage gets the command report, its panel CSV,
   `command_tracking_trace.csv`, `command_tracking.png` and
