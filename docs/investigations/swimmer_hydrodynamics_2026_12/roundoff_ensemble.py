@@ -50,11 +50,11 @@ def scaled_added_inertia(eps: float) -> Iterator[None]:
         return added * (1 + eps), bias
 
     if eps:
-        AddedMass._inertia_and_bias = scaled
+        AddedMass._inertia_and_bias = scaled  # type: ignore[method-assign]
     try:
         yield
     finally:
-        AddedMass._inertia_and_bias = original
+        AddedMass._inertia_and_bias = original  # type: ignore[method-assign]
 
 
 def hold(case: tuple[int, float, float]) -> str:
