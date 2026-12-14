@@ -19,6 +19,20 @@ def _restore_torch_threads():
     torch.set_num_threads(previous)
 
 
+@pytest.fixture
+def tiny_ppo(monkeypatch):
+    """Real PPO updates and dynamics on four-decision rollouts."""
+    import stable_baselines3 as sb3
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=4, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+
+
 @pytest.mark.parametrize("species", train_marine.SPECIES)
 @pytest.mark.parametrize("behavior", train_marine.BEHAVIORS)
 def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, species, behavior):
@@ -281,3 +295,20 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
     params = stage_settings(session, stage)["hyperparameters"]
     for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
         assert params[key] == signature(sb3.PPO).parameters[key].default
+
+
+def test_settings_record_the_net_weight_each_plant_applies(tmp_path, monkeypatch, tiny_ppo):
+    """Keuppia has its own constant. Its settings must follow it even when the two species' values part."""
+    from examples.keuppia_levante import swim
+    from examples.nanaimoteuthis_haggarti import physics
+
+    monkeypatch.setattr(swim, "NET_WEIGHT_FRACTION", 2 * physics.NET_WEIGHT_FRACTION)
+    for species in train_marine.SPECIES:
+        task = train_marine.Task(species)
+        output = tmp_path / species
+        output.mkdir()
+        train_marine.train(output, 4, 43, task=task, checkpoint_every=0)
+        recorded = json.loads((output / "settings.json").read_text())["net_weight_fraction"]
+        with task.factory() as env:
+            applied = 1 - env.model.body_gravcomp[1:]
+        assert applied == pytest.approx(recorded, rel=1e-9, abs=0)

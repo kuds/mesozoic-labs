@@ -23,7 +23,7 @@ from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summar
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
-from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
+from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
@@ -64,6 +64,15 @@ class Task:
         from examples.keuppia_levante.swim import ACTION_NAMES
 
         return ACTION_NAMES
+
+    @property
+    def net_weight_fraction(self) -> float:
+        """The species' own weight in water over weight in air, as its plant applies it."""
+        if self.species == FIN:
+            return FIN_NET_WEIGHT_FRACTION
+        from examples.keuppia_levante.swim import NET_WEIGHT_FRACTION
+
+        return NET_WEIGHT_FRACTION
 
     def report(self, root: Path, *, intermediate: Path | None = None):
         if self.fin_hold:
@@ -217,7 +226,7 @@ def train(
                 },
                 "decision_s": swimmer.decision_dt,
                 "timestep_s": float(swimmer.model.opt.timestep),
-                "net_weight_fraction": NET_WEIGHT_FRACTION,
+                "net_weight_fraction": task.net_weight_fraction,
             },
         )
         progress = SwimProgress(

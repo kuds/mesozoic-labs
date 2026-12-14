@@ -302,7 +302,7 @@ preserves the trainer's random generators.
 
 | File | How to use it |
 | --- | --- |
-| `settings.json` | Check the starting step, seed, parent checkpoint hash, PPO settings, timesteps and package versions, even before the first evaluation. |
+| `settings.json` | Check the starting step, seed, parent checkpoint hash, PPO settings, timesteps, the net weight fraction that species applies and package versions, even before the first evaluation. |
 | `progress.json` | Inspect the latest update, current state, decision counts, training throughput and latest archive. Throughput excludes checkpoint evaluation. |
 | `learning.csv` | Compare reward components, exploration by joint, PPO clipping, approximate KL divergence, explained variance and losses across updates. Saved on the first update, each checkpoint and training end. |
 | `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |
