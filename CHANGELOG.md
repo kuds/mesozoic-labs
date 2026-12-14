@@ -13,9 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `settings.json` and `screen.json` now record a fingerprint of the compiled
   4 ms plant: every `opt` field, masses, inertias, buoyancy, `geom_fluid`,
   actuator gains, biases and ranges, joint and DOF parameters, tendons and
-  sites, including *Keuppia*'s jet lines. Continuing, warm-starting or
+  sites, including *Keuppia*'s jet lines, plus digests of the added-mass
+  solver's code and the action-to-control maps. Continuing, warm-starting or
   screening a checkpoint trained on a different plant stops with
-  `PlantChangeError` and names the changed arrays; the notebook's preflight
+  `PlantChangeError` and names the changed arrays or code; the notebook's preflight
   checks the same. Pass `--allow-plant-change`, or add
   `"allow_plant_change": True` to `ADVANCED`, to accept a deliberate change.
   A checkpoint saved before fingerprints loads with a warning. See
@@ -28,10 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   screens copy them, also after a Colab resume and in a run that continues or
   evaluates the checkpoint. An entry is used only while everything that
   defines the rollout is unchanged, including the plant fingerprint, the
-  source files and the MuJoCo and NumPy versions. A warm two-seed screen of
-  the fin swimmer took 47 s instead of 92 s. Cached results are
-  byte-identical, and deleting `zero_cache/` is always safe. The training
-  recipe and checkpoint interval are unchanged. See
+  species' source files as the process imported them, the machine type and
+  the MuJoCo and NumPy versions. If the checkout is edited during a run, the
+  cache is off for the rest of that run. A warm two-seed screen of the fin
+  swimmer took 47 s instead of 92 s. On the same machine a cached pair is
+  byte-identical to a fresh one. On a different CPU, OpenBLAS can pick another
+  kernel and move the last bits (at most 2.3e-14 relative, with the same
+  verdicts, in the fin pairs measured). Deleting `zero_cache/` is always safe.
+  The training recipe and checkpoint interval are unchanged. See
   [swimming tasks](examples/shared/SWIMMING.md#run-a-screen).
 
 - **Follow direction on land and in water.** All nine registered models can
