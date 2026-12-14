@@ -148,8 +148,29 @@ def test_one_form_and_workflow_for_every_model():
     )
     config = code_cell(NOTEBOOK, CONFIG)
     params = [line.split()[0] for line in config.splitlines() if "# @param" in line]
-    assert len(re.findall(r"^TOTAL_TIMESTEPS = .*# @param", text, re.MULTILINE)) == 1
-    assert not re.search(r"^(?:DECISIONS|MANUAL_TIMESTEPS) =", text, re.MULTILINE)
+    fields = re.findall(r"^(\w+) = .*# @param", text, re.MULTILINE)
+    for name in (
+        "TOTAL_TIMESTEPS",
+        "STAGE_OVERRIDE",
+        "CHECKPOINT_PATH",
+        "CHECKPOINT_EVERY",
+        "EVAL_WORKERS",
+        "RUN_KIND",
+    ):
+        assert fields.count(name) == 1
+    assert set(fields).isdisjoint(
+        {
+            "QUICK_TEST",
+            "MANUAL_NODE",
+            "MANUAL_LOAD_PATH",
+            "RESUME_STAGE",
+            "DECISIONS",
+            "MANUAL_TIMESTEPS",
+            "WORKERS",
+            "CHECKPOINT",
+        }
+    )
+    assert 'RUN_KIND = "certify"  # @param ["certify", "screen", "quick_test"]' in text
     assert params[:3] == ["SPECIES", "EMBODIMENT", "BEHAVIOR"]
 
     def choices(name):
@@ -171,13 +192,14 @@ def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budge
     assert (stage.budget, stage.unit) == (expected, "timesteps")
     [(_, _, args)] = calls
     assert args[args.index("--timesteps") + 1] == str(expected)
+    assert args[args.index("--checkpoint-every") + 1] == "16384"
 
 
 @pytest.mark.parametrize(
     "settings",
     [{"TOTAL_TIMESTEPS": value} for value in ("-5", "0", "1.5", "nan", False, 1.5, -1)]
     + [
-        {"TOTAL_TIMESTEPS": "1", "QUICK_TEST": True},
+        {"TOTAL_TIMESTEPS": "1", "RUN_KIND": "quick_test"},
         {"SPECIES": SPECIES[0], "TOTAL_TIMESTEPS": "0"},
         {"SPECIES": SPECIES[0], "TOTAL_TIMESTEPS": "123", "ADVANCED": {"decisions": 512}},
         {"MODE": "manual", "TOTAL_TIMESTEPS": "123", "ADVANCED": {"manual_timesteps": 512}},
@@ -196,6 +218,84 @@ def test_saved_form_defaults_do_not_shorten_staged_training(notebook):
     assert session.config.total_timesteps is None
     session = _select(ns, ADVANCED={"total_timesteps": 65_536})
     assert session.config.total_timesteps == 65_536
+
+
+@pytest.mark.parametrize(
+    "settings,field",
+    [
+        ({"STAGE_OVERRIDE": "hold"}, "STAGE_OVERRIDE"),
+        ({"MODE": "manual", "STAGE_OVERRIDE": "missing"}, "STAGE_OVERRIDE"),
+        ({"MODE": "manual", "CHECKPOINT_PATH": ".zip"}, "CHECKPOINT_PATH"),
+        ({"MODE": "resume", "RUN_ID": "original", "STAGE_OVERRIDE": "locomote"}, "STAGE_OVERRIDE"),
+        (
+            {"SPECIES": SPECIES[0], "STAGE_OVERRIDE": "hold", "MODE": "resume", "CHECKPOINT_PATH": "hold.zip"},
+            "STAGE_OVERRIDE",
+        ),
+        ({"CHECKPOINT_PATH": "hold.zip"}, "CHECKPOINT_PATH"),
+        ({"CHECKPOINT_EVERY": "0"}, "CHECKPOINT_EVERY"),
+        ({"CHECKPOINT_EVERY": True}, "CHECKPOINT_EVERY"),
+        ({"CHECKPOINT_EVERY": "5.5"}, "CHECKPOINT_EVERY"),
+        ({"SPECIES": SPECIES[0], "CHECKPOINT_EVERY": -1}, "CHECKPOINT_EVERY"),
+        ({"SPECIES": SPECIES[0], "EVAL_WORKERS": 0}, "EVAL_WORKERS"),
+        ({"SPECIES": SPECIES[0], "RUN_KIND": "quick_test"}, "RUN_KIND"),
+        ({"RUN_KIND": "misspelled"}, "RUN_KIND"),
+    ],
+)
+def test_invalid_shared_controls_fail_before_drive(notebook, settings, field):
+    ns, calls = notebook
+    with pytest.raises(ValueError, match=field):
+        _select(ns, **settings)
+    assert ns["session"].config is None and not calls
+
+
+def test_run_kind_selects_isolated_quick_test_with_legacy_support(notebook):
+    from notebook_support.sb3.curriculum import Curriculum
+
+    ns, calls = notebook
+    for values in ({"RUN_KIND": "quick_test"}, {"ADVANCED": {"quick_test": True}}):
+        session = _select(ns, **values)
+        assert session.config.quick_test and session.config.run_kind == "quick_test"
+        assert Curriculum(session).node_budget(1) == 50_000
+        assert session.config.checkpoint_interval == 100_000
+    session = _select(ns, RUN_KIND="screen", CHECKPOINT_EVERY=" 16384 ")
+    assert not session.config.quick_test and session.config.run_kind == "screen"
+    assert session.config.checkpoint_interval == 16_384
+    assert not calls
+
+
+def test_consolidated_options_preserve_saved_recipes_and_old_notebooks(notebook):
+    ns, calls = notebook
+    session = _select(ns, SPECIES=SPECIES[0], ADVANCED={"checkpoint": "old.zip", "workers": 1})
+    assert session.config.checkpoint_path == "old.zip" and session.config.eval_workers == 1
+    session = _select(
+        ns, SPECIES=SPECIES[0], ADVANCED={"checkpoint_path": "new.zip", "eval_workers": 1, "checkpoint_every": 0}
+    )
+    assert session.config.checkpoint == "new.zip" and session.config.checkpoint_interval == 0
+    session = _select(
+        ns, ADVANCED={"manual_node": "hold", "manual_load_path": "policy", "manual_vecnorm_path": "stats.pkl"}
+    )
+    assert session.action == "manual" and session.config.checkpoint_path == "policy"
+    session.configure_form(
+        {},
+        species="compsognathus_longipes",
+        embodiment="robot",
+        quick_test=False,
+        checkpoint_every=16_384,
+        workers=2,
+        checkpoint="",
+    )
+    assert session.config.checkpoint_interval == 100_000
+    assert not calls
+
+
+@pytest.mark.parametrize("path", ["folder/my model.zip", "folder/my model"])
+def test_manual_stage_and_checkpoint_accept_stems_and_archive_paths(notebook, path):
+    ns, calls = notebook
+    session = _select(ns, MODE="manual", BEHAVIOR="locomote", STAGE_OVERRIDE=" 1 ", CHECKPOINT_PATH=path)
+    assert session.config.manual_node == 1
+    assert session.config.manual_load_path == "folder/my model"
+    assert session.config.checkpoint == ""
+    assert not calls
 
 
 @pytest.mark.parametrize("model", model_ids(), ids=str)
@@ -252,7 +352,7 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
         BEHAVIOR=behavior,
         USE_GOOGLE_DRIVE=False,
         SEED=123,
-        CHECKPOINT="/path with spaces/model.zip",
+        CHECKPOINT_PATH="/path with spaces/model.zip",
         **budget,
     )
     assert session.model_id == ModelId(species, "anatomical") and session.species_config is None
@@ -543,15 +643,14 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         N_ENVS=2,
         RUN_KIND="screen",
         TOTAL_TIMESTEPS="128" if mode == "manual" else "",
+        STAGE_OVERRIDE={"resume": "1", "manual": "hold"}.get(mode, ""),
+        CHECKPOINT_PATH="model.zip" if mode == "manual" else "",
     )
     _run(
         ns,
         OPEN,
         REPORT,
         FINISH,
-        RESUME_STAGE="1",
-        MANUAL_NODE="hold",
-        MANUAL_LOAD_PATH="model",
         MANUAL_VECNORM_PATH="norm.pkl",
         MANUAL_LOAD_MODE="resume_same_stage",
     )
@@ -583,10 +682,11 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
         ns,
         SPECIES=SPECIES[1],
         MODE="resume",
-        CHECKPOINT="/saved/policy.zip",
+        CHECKPOINT_PATH="/saved/policy.zip",
         TOTAL_TIMESTEPS="2048",
         EVAL_SEEDS="100 101",
-        WORKERS=1,
+        EVAL_WORKERS=1,
+        CHECKPOINT_EVERY="512",
         RECORD_FORCES=False,
         USE_GOOGLE_DRIVE=False,
     )
@@ -597,6 +697,8 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
     _, _, args = calls[0]
     assert args[args.index("--timesteps") + 1] == "2048"
     assert args[args.index("--checkpoint") + 1] == "/saved/policy.zip"
+    assert args[args.index("--checkpoint-every") + 1] == "512"
+    assert args[args.index("--workers") + 1] == "1"
     assert "--record-forces" not in args
     with pytest.raises(RuntimeError, match="preceding sections"):
         _run(ns, TRAIN)

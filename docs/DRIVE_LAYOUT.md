@@ -22,9 +22,9 @@ deletes with the runtime. The Drive summary notebook
 │   ├── runs_summary.csv                this model's rows
 │   ├── zero_action_baselines/          <stamp>.json per model scored, <stamp>.txt tables
 │   ├── reports/                        derived from the runs (run reports and index), never inside a run
-│   ├── <algo>/<run_id>/                the certification tree (run_kind = "certify")
-│   ├── <algo>_screen/<run_id>/         screens, pilots, experiments (run_kind = "screen")
-│   ├── <algo>_quick_test/<run_id>/     pipeline checks (quick_test = True)
+│   ├── <algo>/<run_id>/                the certification tree (RUN_KIND = "certify")
+│   ├── <algo>_screen/<run_id>/         screens, pilots, experiments (RUN_KIND = "screen")
+│   ├── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
 │   └── sweeps/sweeps_summary.csv       only for a legacy sweep found under the model
 └── <old id>/                           everything written before decision D-D33: not read
 ```
@@ -55,7 +55,7 @@ also shows the lowercase keys for `ADVANCED` overrides.
 | `zero_action_baselines/<stamp>.json` | The SB3 notebook's zero-action preflight (`environments/shared/scripts/zero_action_baseline.py`, `preflight`): one record per model scored (the selected model), written only when the baseline changed apart from its time; `<stamp>` is `YYYYmmdd_HHMMSS` | The same preflight, which compares the newest record before it writes; people. Training reads the run's copy (run level) |
 | `zero_action_baselines/<stamp>.txt` | The same preflight writes the table of every model scored, beside the trained model's records, written only when it changed | The same preflight (the newest table); people |
 | `reports/` | `environments/shared/scripts/run_report.py`, through `environments/shared/reporting/run_index.py` (next section). The SB3 notebook rebuilds a run's folder and the model's index after every `save_run_bundle` and in the verification step (`write_run_report_quietly`, best-effort), and the Drive summary notebook's section 9 rebuilds the tree of every model (`write_model_reports`); a file whose text is unchanged is not rewritten | People; the trainer prints the first lines of `INDEX.md`. The Drive summary's walker skips it |
-| `<algo>/`, `<algo>_screen/`, `<algo>_quick_test/` | The trainer creates the run directory in the tree `run_kind` and `quick_test` select (`run_tree.run_tree_name`) | `"trunk_from": "auto"` scans `<algo>/` only (`ancestors.select_trunk`); seed-replicate discovery scans a run's own siblings (`replication.discover_replicates`); the Drive summary walks the model directory and reads each run's tree into `run_kind` (`run_tree.run_kind_of`) |
+| `<algo>/`, `<algo>_screen/`, `<algo>_quick_test/` | The trainer creates the run directory in the tree selected by `RUN_KIND` (`run_tree.run_tree_name`) | `"trunk_from": "auto"` scans `<algo>/` only (`ancestors.select_trunk`); seed-replicate discovery scans a run's own siblings (`replication.discover_replicates`); the Drive summary walks the model directory and reads each run's tree into `run_kind` (`run_tree.run_kind_of`) |
 
 The three run trees are the only record of a run's kind: nothing in
 `provenance.json`, a stage record or a digest names it.
@@ -441,14 +441,14 @@ Screens and pilots trained before 2026-11-24 sit in `<algo>/`:
 
 ## Other trees
 
-- **Quick tests**, `<algo>_quick_test/` (`"quick_test": True`, whatever
-  `run_kind` says): 50,000 steps a node, the same run layout. Never a trunk
-  or a seed replicate of a real run; quick tests may count one another.
-- **Screens and pilots**, `<algo>_screen/` (`"run_kind": "screen"`): a branch
-  screen, a pilot or another experiment trained through the notebook, the
-  same run layout. Never a trunk or a seed replicate of a certification run;
-  screens may count one another, and a screen still reuses certified
-  ancestors from `<algo>/`.
+- **Quick tests** use `<algo>_quick_test/` when `RUN_KIND = "quick_test"`.
+  Each stage gets 50,000 steps and uses the same run layout. Quick tests can
+  count one another as replicates. Certification runs exclude them from
+  trunk and seed replicate selection.
+- **Screens and pilots** use `<algo>_screen/` when `RUN_KIND = "screen"`.
+  Screens can count one another as replicates and reuse certified ancestors
+  from `<algo>/`. Certification runs exclude screens from trunk and seed
+  replicate selection.
 - **Command-line behavior pilots** (`environments.shared.train_behaviors`)
   write only into their `--output`, which has no default and must be new or
   empty. Nothing refuses a path under `logs/`; the operator guide's example

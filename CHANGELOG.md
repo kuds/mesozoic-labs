@@ -4012,8 +4012,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The SB3 notebook uses `TOTAL_TIMESTEPS` for every animal, including manual
-  training. Set a budget per stage or leave it blank for the existing defaults.
+- The SB3 notebook uses `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` for every
+  animal. Leave either field blank to keep the model’s default. Section 2
+  combines the stage and policy controls into `STAGE_OVERRIDE` and
+  `CHECKPOINT_PATH`. Choose `quick_test` from `RUN_KIND` for a short staged
+  run. `EVAL_WORKERS` controls parallel evaluation where supported.
 
 - The two Colab notebooks keep their existing links. Their Python helpers
   now live in `notebook_support/colab/` for setup and `notebook_support/sb3/`

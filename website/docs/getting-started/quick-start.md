@@ -30,7 +30,7 @@ Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/m
 | Changing direction on land | `velociraptor_mongoliensis` | `anatomical` | `follow_direction` |
 | Turning and diving in water | `keuppia_levante` | `anatomical` | `follow_direction` |
 
-Leave `TOTAL_TIMESTEPS` blank for each stage's configured budget or one PPO update of 512 steps for a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks). To choose a budget, keep `QUICK_TEST` off and enter the number of steps for each stage that trains.
+Leave `TOTAL_TIMESTEPS` blank for each stage's configured budget or one PPO update of 512 steps for a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks). For a custom budget, enter the number of steps for each stage that trains. For a short pipeline check on a registered model, leave the budget blank and choose `RUN_KIND = "quick_test"`.
 
 For a land model, start with `hold`. In a later session, train `locomote` using the certified Hold checkpoint. Use a passed Locomote checkpoint for `follow_direction`. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
 

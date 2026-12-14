@@ -46,7 +46,7 @@ def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path
     assert hold["evaluation"]["episodes"] == 40
     assert hold["evaluation"]["repeat_seed"] == hold["evaluation"]["initial_seed"] == 1042
     assert hold["evaluation"]["interval_steps"] == (50_000 // 3) * 3
-    assert hold["evaluation"]["checkpoint_interval_steps"] == (DEFAULT_EVAL_FREQ // 3) * 3
+    assert hold["evaluation"]["checkpoint_interval_steps"] == 99_999
     assert hold["budget"] == 50_000 and hold["n_envs"] == 3
     if algorithm == "ppo":
         assert hold["rollout_steps"] == 3 * original[1]["ppo_kwargs"]["n_steps"]
@@ -72,6 +72,17 @@ def test_custom_timesteps_apply_per_stage_across_all_environments(tmp_path, monk
             assert recipe["evaluation"]["interval_steps"] == recipe["rollout_steps"] == recipe["rounded_budget"]
         else:
             assert recipe["evaluation"]["interval_steps"] == max(4, budget)
+
+
+@pytest.mark.parametrize(("requested", "actual"), [(16_384, 16_383), (1, 3)])
+def test_checkpoint_interval_is_independent_of_evaluation_and_counts_vector_steps(
+    tmp_path, monkeypatch, requested, actual
+):
+    session = _staged_session(tmp_path, monkeypatch, n_envs=3, checkpoint_every=requested)
+    for stage in session.plan:
+        settings = stage_settings(session, stage)["evaluation"]
+        assert settings["checkpoint_interval_steps"] == actual
+        assert settings["interval_steps"] == 99_999
 
 
 def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_budget(tmp_path, monkeypatch):
@@ -100,6 +111,7 @@ def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch
     settings = stage_settings(session, stage)
     assert PPO_KWARGS.items() <= settings["hyperparameters"].items()
     assert settings["environment"]["decision_s"] == 0.1 and settings["environment"]["timestep_s"] == 0.004
+    assert settings["evaluation"]["checkpoint_interval_steps"] == 16_384
     assert settings["evaluation"]["seeds"] == [9, 11] and settings["evaluation"]["workers"] == 2
     assert (settings["n_envs"], settings["rollout_steps"], settings["rounded_budget"]) == (1, 512, 1024)
     assert not list(tmp_path.iterdir())

@@ -456,7 +456,7 @@ revisit individual report cells. Section 9 handles automatic disconnection.
 
 The forms in section 2 expose the settings below. For example, `TRUNK_FROM`
 corresponds to `trunk_from`. The [SB3 training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
-also shows how to supply lowercase `TrainingConfig` arguments in `ADVANCED`.
+also shows how to supply lowercase settings in `ADVANCED`.
 
 | Keyword | Default | Purpose |
 | --- | --- | --- |
@@ -464,35 +464,35 @@ also shows how to supply lowercase `TrainingConfig` arguments in `ADVANCED`.
 | `retrain_from` | `""` | Name a node to train again along with every node after it in this chain. |
 | `run_label` | `""` | Record a free-text label beside each trained node’s hyperparameter digest. |
 | `run_id` | `""` | Reuse the current run in this runtime or open a timestamped run. An explicit ID starts or reopens that run. |
-| `run_kind` | `"certify"` | Use `"screen"` to keep an experiment separate from certification runs. |
-| `quick_test` | `False` | Run a 50,000-step check per node in a separate directory. |
+| `run_kind` | `"certify"` | Use `"screen"` for experiments or `"quick_test"` for a 50,000-step check per stage. |
+| `stage_override` | `""` | In resume or manual mode, choose a stage by ID or number. Leave blank to use the selected behavior. |
+| `checkpoint_every` | blank | Save every 100,000 steps by default on staged runs. Set a positive interval to change it. |
 
-`run_id` names the run directory under `<LOG_BASE>/<species>/<embodiment>/<algorithm>/`,
-the certification tree, or under the tree `run_kind` or `quick_test` moves it
-to: `<algorithm>_screen/` under `"run_kind": "screen"` (a branch screen, a
-pilot or another experiment), and `<algorithm>_quick_test/` when `quick_test`
-is on, whatever `run_kind` says. Trunk selection and seed-replicate discovery
-never reach either, so a 50,000-step quick test, or a screen whose task, gate,
-plant and recipe digests equal a landed recipe's, is never selected as a trunk
-or counted as a seed replicate of a certification run (the runs of one of
-those trees may count one another). The folder is the run's only record of
-its kind (`environments/shared/run_tree.py`), and the Drive summary notebook
-reads it into its `run_kind` column. A run id names one run of the model,
-whatever its tree: a fresh runtime resets `run_kind` and `quick_test`, so a
-screen is re-entered or resumed with `"run_kind": "screen"` set again, and the
-training session refuses, before anything is written, a `run_id` that names no run
-in the selected tree but a run in another. A screen pins a screen trunk as
+`run_id` names a directory under `<LOG_BASE>/<species>/<embodiment>/`.
+Choose `RUN_KIND` in section 2 to place the run in `<algorithm>/` for
+certification, `<algorithm>_screen/` for a screen or pilot, or
+`<algorithm>_quick_test/` for a quick test. Leave `TOTAL_TIMESTEPS` blank
+for a quick test. Automatic trunk selection and seed-replicate discovery
+for certification exclude both experimental directories, even when task,
+gate, plant and recipe digests match. Runs within an experimental directory
+may count one another as replicates.
+
+The folder is the run's only record of its kind (`environments/shared/run_tree.py`).
+The Drive summary notebook reads it into the `run_kind` column. Restore the
+original `RUN_KIND` before reopening a run in a fresh runtime. The notebook
+refuses a `run_id` found only in another run tree before writing anything.
+A screen pins a screen trunk as
 `../<algorithm>_screen/<id>` or by its absolute path, since a bare `trunk_from`
 id resolves in `<algorithm>/`. The trainer checks the tree during automatic trunk selection,
 replicate discovery and pinned trunk validation. Keep checkpoints from
-screens out of certification runs when using `manual_load_path`, the widen
+screens out of certification runs when using `CHECKPOINT_PATH`, the widen
 tool or a command-line `--load`. Those operations do not enforce this rule.
 Check that the run directory contains
 `<algorithm>_screen/` before training a screen, especially on branches cut
 before the screen tree was introduced on 2026-11-24.
 
 An empty `run_id` keeps the last run in this runtime when `SPECIES`, `EMBODIMENT`,
-`ALGORITHM`, `run_kind` and `quick_test` still select its tree. Otherwise the
+`ALGORITHM` and `RUN_KIND` still select its tree. Otherwise the
 trainer opens a timestamped run. Supply an existing ID to resume an interrupted
 stage or finish a partial run. Supply a new ID such as `"20260924_120000"` to
 start a fresh attempt. The trainer prints whether it opened a new run or
@@ -619,24 +619,26 @@ BEHAVIOR = "recover"
 
 The chain is `hold -> recover`. The hold is reused, certified in this run
 or through `trunk_from` (the chain loop stops at a hold it cannot reuse
-unless `"retrain_from": "hold"` or `quick_test`), then the recover gate's resolution
+unless `"retrain_from": "hold"` or `RUN_KIND = "quick_test"`), then the recover gate's resolution
 is frozen from the hold handoff, the recover node trains, the
 frozen panel is rolled, and the `recover_quality/v1` verdict is enforced
 exactly like any other node's. `BEHAVIOR = "hold"` trains the hold node
 alone, on these models as on every other. The old
 `RUN_RECOVERY_STAGE` switch no longer exists.
 
-**Manual training.** The `manual_node` option trains
-one node outside the chain and records its verdict without enforcing it; it
-never feeds the chain. It refuses, before it writes anything, a run whose
-bundle is `complete` and a node that already holds a gate verdict, whatever
-`manual_load_mode` says: a judged node is never trained further in place,
-so a new attempt is a fresh `run_id`.
+**Manual training.** Choose `MODE = "manual"` and set `STAGE_OVERRIDE` in
+section 2 to train a single stage outside the chain. A blank override uses
+the selected behavior. If loading a trusted policy, supply `CHECKPOINT_PATH`
+in section 2 and its matching `MANUAL_VECNORM_PATH` and `MANUAL_LOAD_MODE` in
+section 7. The notebook records the verdict without enforcing it. The manual
+stage never feeds the chain. A complete bundle or a stage with a recorded
+verdict requires a fresh `run_id`.
 
-**Resuming a run.** The `resume_stage` option
-continues an interrupted node from its newest intact periodic checkpoint under
-`resume_same_stage` and evaluates nothing (the loop's JUDGE branch evaluates
-the node from disk); the re-saved `stage_config.json` keeps the load lineage
+**Resuming a run.** Choose `MODE = "resume"` and set `RUN_ID` to the original
+run. Use `STAGE_OVERRIDE` if a prerequisite was interrupted. The trainer
+continues from the newest intact periodic checkpoint under `resume_same_stage`.
+The loop's JUDGE branch then evaluates the stage from disk. The re-saved
+`stage_config.json` keeps the load lineage
 the record holds (an entered node's edge, or a root's first load) and
 records the continued-from checkpoint under `resume_load_path` /
 `resume_checkpoint_sha256`, so a resumed-then-judged node still chains by
@@ -655,8 +657,8 @@ it). A node first trained at a commit from before 2026-11-24 resumes at
 `main` like any other: these checks compare it with its record, and the
 re-saved record keeps its first session. The trainer warns if the target
 or commit differs from the recorded one. The [resume guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#resume-an-interrupted-ppo-stage)
-shows how to restore the original `BEHAVIOR`, `run_id`, `resume_stage` and
-`trunk_from` settings before selecting **Run all**. The trainer judges a stage
+shows how to restore `BEHAVIOR`, `RUN_ID`, `STAGE_OVERRIDE` and `TRUNK_FROM`
+before selecting **Run all**. The trainer judges a stage
 trained here before consulting the trunk.
 Once the run holds an `ancestors/` record, the trainer refuses a resume
 under another trunk than `trunk_run.json` names, and a resume of a node the

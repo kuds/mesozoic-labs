@@ -163,7 +163,7 @@ class TestRepair:
         assert "locomote: no gate verdict in this run; skipped" in printed
         # The publisher refuses a run with a chain node it cannot judge: the cell names the chain loop instead.
         assert "locomote is not judged in this run. Remove repair_media from ADVANCED" in printed
-        assert "set resume_stage and restore trunk_from" in printed and "publish_run" not in printed
+        assert "set STAGE_OVERRIDE and restore TRUNK_FROM" in printed and "publish_run" not in printed
         with pytest.raises(RuntimeError, match="'locomote' is not judged in run"):
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs))
 

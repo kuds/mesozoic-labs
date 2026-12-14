@@ -427,14 +427,21 @@ class TestChainResolution:
         for model_id in MODELS_WITH_MANIFESTS:
             manifest = load_stage_manifest(model_id)
             # "auto" (the last deliverable) left on 2026-11-28: it is no recipe label, so the manifest refuses it too.
-            assert ast.unparse(assigns["TARGET_NODE"]) == "MANIFEST.resolve_behavior(BEHAVIOR)"
+            assert ast.unparse(assigns["TARGET_NODE"]) == (
+                "MANIFEST.resolve(MANUAL_NODE) if MANUAL_NODE is not None else MANIFEST.resolve_behavior(BEHAVIOR)"
+            )
+            for entry in manifest.stages:
+                assert eval(target_expression, {"MANIFEST": manifest, "MANUAL_NODE": entry.reference}) == entry
             with pytest.raises(StageManifestError, match="has no behavior 'auto'"):
-                eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": "auto"})
+                eval(target_expression, {"MANIFEST": manifest, "MANUAL_NODE": None, "BEHAVIOR": "auto"})
             for label in manifest.recipe_labels:
-                assert eval(target_expression, {"MANIFEST": manifest, "BEHAVIOR": label}) == manifest.resolve_behavior(
-                    label
-                )
-        assert ast.unparse(assigns["CHAIN"]) == "MANIFEST.chain_for(TARGET_NODE.id)"
+                assert eval(
+                    target_expression, {"MANIFEST": manifest, "MANUAL_NODE": None, "BEHAVIOR": label}
+                ) == manifest.resolve_behavior(label)
+        assert (
+            ast.unparse(assigns["CHAIN"])
+            == "(TARGET_NODE,) if MANUAL_NODE is not None else MANIFEST.chain_for(TARGET_NODE.id)"
+        )
         # D-A19: RETRAIN_FROM is resolved beside the chain and must lie on it.
         assert ast.unparse(assigns["RETRAIN_NODE"]) == "MANIFEST.resolve(RETRAIN_FROM) if RETRAIN_FROM else None"
         guard = _the_if(
@@ -1739,6 +1746,7 @@ class TestJudgeBranch:
 
         namespace = {
             "train_base": SimpleNamespace(train=train),
+            "CHECKPOINT_EVERY": 16_384,
             "progress_for": lambda stage_id: None,
             "evaluate_stage_checkpoints": evaluate_stage_checkpoints,
             "read_stage_duration": lambda stage_dir: 12.5,
@@ -1781,6 +1789,7 @@ class TestJudgeBranch:
         assert skipped == (model, None, str(stage_dir / "models" / f"{stage_label(2)}_final"), stage_dir, None, None)
         assert len(evaluated) == 1, "no evaluation without evaluate"
         assert len(trained) == 2 and trained[0] == trained[1], "the training itself is the same"
+        assert trained[0][1]["save_freq"] == 16_384
         assert capsys.readouterr().out == printed and "Final model saved to: " in printed
 
     def test_the_loop_judges_from_disk_with_the_recorded_duration(self):
@@ -2001,7 +2010,7 @@ class TestChainLoop:
         test = ast.get_source_segment(src, interrupted.test) or ""
         assert "verdict is None" in test and '.glob("*.zip")' in test
         assert len(interrupted.body) == 1 and isinstance(interrupted.body[0], ast.Raise)
-        assert "RESUME_STAGE" in ast.unparse(interrupted.body[0]), "the message names the RESUME cell's knob"
+        assert "STAGE_OVERRIDE" in ast.unparse(interrupted.body[0]), "the message names the stage selector"
 
     def test_a_write_into_a_complete_run_is_refused_before_it_happens(self):
         """A complete bundle is immutable (consolidation PR-14a). The resolve cell predicts from the directory alone;
@@ -2445,7 +2454,7 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
-        with pytest.raises(RuntimeError, match="an interrupted node. Set RESUME_STAGE"):
+        with pytest.raises(RuntimeError, match="an interrupted node. Set MODE to resume and STAGE_OVERRIDE"):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert asked == [(self.RUN_ID, "hold")]
         assert recorded == [] and judged == [] and trained == []
@@ -2570,7 +2579,7 @@ class TestJudgeFirst:
         namespace, asked, recorded, judged, trained = self._loop(
             tmp_path, monkeypatch, behavior="locomote", prepare=prepare
         )
-        with pytest.raises(RuntimeError, match="an interrupted node. Set RESUME_STAGE"):
+        with pytest.raises(RuntimeError, match="an interrupted node. Set MODE to resume and STAGE_OVERRIDE"):
             exec(_cell(CHAIN_CELL_MARKER), namespace)
         assert asked == [(self.RUN_ID, "hold")] and recorded == [] and judged == []
 
@@ -3078,7 +3087,7 @@ class TestResumeCell:
         manifest = load_stage_manifest(model_id)
         made: list[dict] = [] if calls is None else calls
 
-        def train_stage(save_freq=100_000, **kwargs):  # the notebook's default checkpoint cadence
+        def train_stage(**kwargs):
             made.append(kwargs)
             return (None,) * 6
 
@@ -3219,6 +3228,28 @@ class TestResumeCell:
             tmp_path, ModelId("compsognathus_longipes", "robot"), "locomote", "locomote", 2, steps=2_900_000
         )
         assert call["timesteps"] == 100_000 and call["load_path"].endswith("stage2_2900000_steps.zip")
+
+    @pytest.mark.parametrize(
+        ("run", "cadence"),
+        [
+            ({"n_envs": 3, "resume_sessions": [{"timesteps": 200_000}]}, 99_999),
+            ({"save_freq": 65_536, "n_envs": 3}, 65_535),
+            ({"save_freq": 5_000, "n_envs": 4, "resume_sessions": [{"save_freq": 160_000, "n_envs": 3}]}, 159_999),
+        ],
+    )
+    def test_a_broken_final_pair_uses_the_last_recorded_vector_cadence(self, tmp_path, run, cadence):
+        from environments.shared.stage_manifest import stage_dirname
+
+        model_id = ModelId("compsognathus_longipes", "robot")
+        stage_dir = tmp_path / stage_dirname(model_id, 2)
+        models = stage_dir / "models"
+        models.mkdir(parents=True)
+        (models / "stage2_final.zip").write_bytes(b"truncated")
+        (stage_dir / "stage_config.json").write_text(json.dumps({"run": run}))
+        with pytest.raises(RuntimeError, match=f"beyond the {cadence:,}-step checkpoint cadence"):
+            self._run_resume_cell(tmp_path, model_id, "locomote", 2, 2, steps=3_000_000 - cadence - 1)
+        [call] = self._run_resume_cell(tmp_path, model_id, "locomote", 2, 2, steps=3_000_000 - cadence)
+        assert call["timesteps"] == cadence
 
     @pytest.mark.parametrize("broken", ["zip", "sidecar"])
     def test_a_final_pair_cut_short_is_resumed_over(self, tmp_path, capsys, broken):
@@ -3431,9 +3462,9 @@ class TestResumeCell:
             )
         message = str(refused.value)
         assert message.startswith("No periodic checkpoint stage2_*_steps.zip in ")
-        assert "run_id in ADVANCED names the interrupted run" in message
-        assert "QUICK_TEST as its session had them" in message
-        assert "resume_stage names its node (it resolved to 'locomote'" in message
+        assert "RUN_ID names the interrupted run" in message
+        assert "RUN_KIND matches the original session" in message
+        assert "STAGE_OVERRIDE names its node (it resolved to 'locomote'" in message
         assert "not the resolve table's # or the NN_ prefix" in message
         assert calls == [] and "WARNING" not in capsys.readouterr().out
 
@@ -4706,7 +4737,7 @@ class TestRetiredStageFolders:
                 folder=old,
             )
         assert str(excinfo.value) == (
-            f"RESUME_STAGE={resume_stage!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
+            f"STAGE_OVERRIDE={resume_stage!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
         )
         assert calls == [], "refused before anything trains"
         assert sorted(path.name for path in tmp_path.iterdir()) == [old], "nothing is written beside the old folder"
@@ -4820,7 +4851,7 @@ class TestRetiredStageFolders:
         with pytest.raises(RuntimeError) as excinfo:
             self._run_manual_cell(tmp_path, manual_node, made)
         assert str(excinfo.value) == (
-            f"MANUAL_NODE={manual_node!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
+            f"STAGE_OVERRIDE={manual_node!r}: {self.NOTES[old]}. Start a new run (a fresh RUN_ID)."
         )
         assert made == [], "nothing is frozen, trained or judged for a node of a pre-rename run"
         assert self._files(tmp_path) == before

@@ -62,7 +62,7 @@ when results are safe on Drive.
 
 - To try standing balance, choose `velociraptor_mongoliensis`, `anatomical` and `hold`.
   For a short check in a separate run directory, leave `TOTAL_TIMESTEPS` blank
-  and set `QUICK_TEST = True`.
+  and choose `RUN_KIND = "quick_test"`.
 - For a [swimmer](#marine-animal-examples), choose `anatomical`. The default
   budget is one PPO update of 512 steps.
 

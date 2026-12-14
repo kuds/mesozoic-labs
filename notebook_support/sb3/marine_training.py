@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
 DEFAULT_TIMESTEPS = 512
+DEFAULT_CHECKPOINT_EVERY = 16_384
 
 
 def timestep_budget(config: TrainingConfig) -> int:
@@ -67,21 +68,24 @@ def validate(config: TrainingConfig) -> None:
         for field in fields(config)
         if field.name in staged_options and getattr(config, field.name) != field.default
     ]
+    if "RUN_KIND" in overrides and "QUICK_TEST" in overrides:
+        overrides.remove("QUICK_TEST")
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
 
-    for name in ("checkpoint_every", "workers", "seed"):
-        if type(getattr(config, name)) is not int:
-            raise ValueError(f"Set {name.upper()} to an integer.")
+    if type(config.seed) is not int:
+        raise ValueError("Set SEED to an integer.")
     if not isinstance(config.record_forces, bool):
         raise ValueError("Set RECORD_FORCES to True or False.")
     budget = timestep_budget(config)
     if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint.strip()):
-        raise ValueError("Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT with zero to evaluate only.")
-    if config.checkpoint_every < 0:
+        raise ValueError(
+            "Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT_PATH with zero to evaluate only."
+        )
+    if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
         raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of timesteps.")
-    if config.workers < 1:
-        raise ValueError("Set WORKERS to at least one.")
+    if type(config.workers) is not int or config.workers < 1:
+        raise ValueError("Set EVAL_WORKERS to a positive integer.")
     try:
         seeds = [int(value) for value in config.eval_seeds.split()]
     except ValueError as exc:
@@ -126,7 +130,7 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         if not path.is_file():
             path = Path(f"{path}.zip")
         if not path.is_file():
-            raise ValueError(f"CHECKPOINT does not name a file: {checkpoint!r} (relative paths start at {root}).")
+            raise ValueError(f"CHECKPOINT_PATH does not name a file: {checkpoint!r} (relative paths start at {root}).")
         archive = inspect_sb3_archive(path)
         print(f"Checkpoint metadata verified: {archive.path}")
 
@@ -261,7 +265,7 @@ def train(
         "--timesteps",
         str(timestep_budget(config)),
         "--checkpoint-every",
-        str(config.checkpoint_every),
+        str(config.checkpoint_interval),
         "--seed",
         str(config.seed),
         "--workers",
