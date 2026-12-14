@@ -149,7 +149,11 @@ Set `CHECKPOINT_EVERY` to a positive interval in training steps. Leave it blank
 for 100,000 steps on a staged run or 16,384 steps on a swimmer. For staged
 training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
 of one step per environment. Only swimmers accept zero to skip intermediate
-saves. Section 4 shows the effective interval.
+saves. Section 4 shows the interval in timesteps. Swimmers save after the
+PPO update that reaches or crosses each threshold. For example, with a
+512-step rollout and a 1,000-step interval, the first intermediate save
+occurs at 1,024 steps if training continues. The final policy is saved
+separately.
 
 For registered models, `RUN_KIND` selects the run directory. The default
 `certify` uses `<algorithm>/`, `screen` uses `<algorithm>_screen/` and
