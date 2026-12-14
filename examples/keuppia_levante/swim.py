@@ -6,11 +6,13 @@ from xml.etree import ElementTree as ET
 import mujoco
 import numpy as np
 
-from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION
-
 ACTION_NAMES = ("jet_forward", "jet_lateral", "jet_vertical", "arm_bend")
 JET_N = 0.015
 TENDON_N = 0.16
+# Weight in water over weight in air. An unsourced assumption, not a density: it gives
+# the controller a sinking tendency well within the jet's hover ceiling, JET_N / (m g),
+# about 0.64%. Independent of the fin swimmer's value. See OPEN_WATER.md.
+NET_WEIGHT_FRACTION = 0.0005
 _HERE = Path(__file__).parent
 
 

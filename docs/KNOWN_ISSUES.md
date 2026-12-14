@@ -3399,7 +3399,13 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
   three force components with different lines of action. This can produce turning moments
   beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
-  achievable thrust, turn rate or station keeping in water.
+  achievable thrust, turn rate or station keeping in water. The 0.05% net weight (1.17 mN,
+  `NET_WEIGHT_FRACTION` in [`swim.py`](../examples/keuppia_levante/swim.py)) is an unsourced
+  enabling assumption, set separately from *Nanaimoteuthis*'s lift-limited value. The
+  [literature survey](investigations/swimmer_hold_2026_12/LITERATURE.md) found no measured
+  octopus density (I1), and muscular coleoids that swim to stay up are 2–4% heavier than
+  seawater (answer 3). The jet can hover at most 15 mN / (0.23856 kg × 9.81 m/s²) = 0.64% of
+  the weight in air. Re-screen Hold whenever the value changes. (2026-12-14)
 - **HIGH** — **the historical tabletop reference creeps and its passive arms interpenetrate.** Default soft
   friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the

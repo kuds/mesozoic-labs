@@ -1,12 +1,16 @@
 """Free-body, force-limited swimming and timestep checks on the articulated octopus."""
 
+import importlib
+
 import mujoco
 import numpy as np
 import pytest
 
-from examples.keuppia_levante.swim import ACTION_NAMES, JET_N, TENDON_N, apply_action, load_swimmer
+from examples.keuppia_levante import swim
+from examples.keuppia_levante.swim import ACTION_NAMES, JET_N, NET_WEIGHT_FRACTION, TENDON_N, apply_action, load_swimmer
+from examples.nanaimoteuthis_haggarti import physics
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
-from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION, AddedMass
+from examples.nanaimoteuthis_haggarti.physics import AddedMass
 
 
 @pytest.fixture(scope="module")
@@ -25,6 +29,22 @@ def test_open_water_keeps_all_arm_joints_without_a_mount(animal):
     assert animal.opt.density == 1025 and animal.opt.viscosity == pytest.approx(0.00105)
     assert 0.23 < mujoco.mj_getTotalmass(animal) < 0.25
     np.testing.assert_allclose(animal.body_gravcomp[1:], 1 - NET_WEIGHT_FRACTION)
+
+
+def test_net_weight_is_its_own_assumption_below_the_hover_ceiling(animal, monkeypatch):
+    """The fin swimmer's lift-limited weight can change without moving this animal's."""
+    # Unsourced (OPEN_WATER.md). Re-screen Hold before changing it.
+    assert NET_WEIGHT_FRACTION == 0.0005
+    weight = -animal.opt.gravity[2] * mujoco.mj_getTotalmass(animal)
+    assert JET_N / weight == pytest.approx(0.0064, rel=0.01)
+    assert NET_WEIGHT_FRACTION < JET_N / weight
+    monkeypatch.setattr(physics, "NET_WEIGHT_FRACTION", 2 * physics.NET_WEIGHT_FRACTION)
+    try:
+        importlib.reload(swim)
+        np.testing.assert_allclose(swim.load_swimmer().body_gravcomp[1:], 1 - NET_WEIGHT_FRACTION)
+    finally:
+        monkeypatch.undo()
+        importlib.reload(swim)
 
 
 def test_commands_only_change_tension_and_share_one_jet_budget(animal):
