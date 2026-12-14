@@ -50,7 +50,10 @@ adds a right dive and seed 2 a left climb.
 Supply a trusted `--checkpoint` and set `--timesteps 0` to evaluate the same
 behavior without training. For additional training, supply a positive number
 of new decisions.
-A Hold checkpoint can initialize another behavior of the same animal. Older
+A Hold checkpoint can initialize another behavior of the same animal. Hold never
+varied its three command inputs, so for `locomote` and `follow_direction` the
+warm start zeroes the weights and optimizer moments that read them. The new
+policy starts with Hold's actions under every command. Older
 horizontal-only `follow_direction` checkpoints used a different command layout.
 Start a new 3D run from Hold or from scratch. Training uses 4 ms physics steps.
 Every screen reloads a checkpoint and compares its deterministic actions with

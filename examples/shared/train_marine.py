@@ -108,9 +108,9 @@ def _load_policy(archive: bytes, task: Task, **kwargs):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
     if source.behavior == "follow_direction" and getattr(model, "marine_command_schema", None) != FOLLOW_COMMAND_SCHEMA:
         raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
-    if source.behavior == "hold" and task.behavior == "follow_direction":
+    if source.behavior == "hold" and task.behavior in ("locomote", "follow_direction"):
         # Hold's three command inputs never varied. Do not turn random initial
-        # columns or stale Adam moments into a response to the first dive.
+        # columns or stale Adam moments into a response to the first turn or dive.
         neutralize_command_columns(model, observation_dim=model.observation_space.shape[0])
     return model
 

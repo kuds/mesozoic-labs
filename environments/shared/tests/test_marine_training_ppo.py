@@ -127,10 +127,12 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
         path = train_marine.train(fresh, 4, 43, source, task=target)
         assert train_marine._load_policy(path.read_bytes(), target).num_timesteps == 12
 
-        follow = train_marine.Task(species, "follow_direction")
-        with follow.factory() as swimmer:
-            policy = train_marine._load_policy(source.read_bytes(), follow, env=swimmer).policy
-            hold = train_marine._load_policy(source.read_bytes(), task).policy
+        hold = train_marine._load_policy(source.read_bytes(), task).policy
+        for behavior in ("locomote", "follow_direction"):
+            # Both moving tasks read live commands. Hold's command weights never received a gradient.
+            moving = train_marine.Task(species, behavior)
+            with moving.factory() as swimmer:
+                policy = train_marine._load_policy(source.read_bytes(), moving, env=swimmer).policy
             for branch in ("policy_net", "value_net"):
                 name = f"mlp_extractor.{branch}.0"
                 weight = policy.get_submodule(name).weight
@@ -140,7 +142,7 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
                     assert not torch.count_nonzero(policy.optimizer.state[weight][moment][:, -3:])
             # Activation of the new commands is a training operation only.
             with pytest.raises(ValueError, match="Checkpoint"):
-                train_marine._load_policy(source.read_bytes(), follow)
+                train_marine._load_policy(source.read_bytes(), moving)
 
 
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
