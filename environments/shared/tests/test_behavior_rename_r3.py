@@ -29,6 +29,9 @@ import ast
 import copy
 import json
 import logging
+import re
+import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +41,7 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import load_stage_manifest
 
-from .notebook_cells import code_cell_sources
+from .notebook_cells import REPO_ROOT, code_cell_sources
 from .stance_v1_helpers import legacy_hold_curriculum
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -83,6 +86,14 @@ RENAMED_FILES = {
     "stance_panel_selected.csv": "hold_panel_selected.csv",
     "stance_heading_panel_selected.csv": "hold_heading_panel_selected.csv",
 }
+#: Each gate kind decision D-D82's second change renamed and its new name (``test_behavior_rename_r2``'s table, pinned
+#: here too), which the stage loader refuses with the keys (:class:`TestRenamedNamesAtLoad`).
+RENAMED_KINDS = {
+    "stance_quality/v1": "hold_quality/v1",
+    "stance_quality/v2": "hold_quality/v2",
+    "stance_quality_heading/v1": "hold_quality_heading/v1",
+    "recovery_quality/v1": "recover_quality/v1",
+}
 #: A value for a renamed key the T. rex hold block does not set; never read, the key is refused or explained by name.
 UNSET_VALUES: dict[str, Any] = {"stance_report_episodes": 40, "stance_probe_spawn_yaw_deg": [90.0, 180.0]}
 #: The lead every refusal and warning of this change shares (decision 2: it names R3).
@@ -103,6 +114,26 @@ def _with_old_key(block: dict[str, Any], old: str) -> dict[str, Any]:
     record = {key: value for key, value in block.items() if key != new}
     record[old] = block[new] if new in block else UNSET_VALUES[old]
     return record
+
+
+def _stage_toml(directory: Path, *, old_kind: str | None = None, old_keys: tuple[str, ...] = ()) -> Path:
+    """A copy of the T. rex's committed ``hold.toml`` in *directory*, declaring *old_kind* and setting *old_keys*, as
+    a stage TOML written before the change does: each old key in place of its replacement, or added to
+    ``[curriculum]``."""
+    text = (REPO_ROOT / "configs" / "tyrannosaurus_rex" / "anatomical" / "hold.toml").read_text(encoding="utf-8")
+    if old_kind is not None:
+        text, count = re.subn(r'^gate_kind = "[^"]+"', f'gate_kind = "{old_kind}"', text, count=1, flags=re.M)
+        assert count == 1
+    for old in old_keys:
+        text, count = re.subn(rf"^{RENAMED_KEYS[old]}(?= *=)", old, text, flags=re.M)
+        if count == 0:
+            added = f"{old} = {json.dumps(UNSET_VALUES[old])}\n"
+            text, count = re.subn(r"^\[curriculum\][^\n]*\n", lambda header: header.group(0) + added, text, flags=re.M)
+        assert count == 1
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "hold.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def _under_old_names(block: dict[str, Any]) -> dict[str, Any]:
@@ -204,8 +235,9 @@ each_renamed_key = pytest.mark.parametrize(("old", "new"), list(RENAMED_KEYS.ite
 
 
 class TestRenamedCurriculumKeys:
-    """Item 1: a renamed ``[curriculum]`` key is refused by the stage loader and refused or explained by every reader
-    of a recorded ``stage_config.json``, naming its replacement."""
+    """Item 1: a renamed ``[curriculum]`` key is refused by the gate schema and the stage loader
+    (:class:`TestRenamedNamesAtLoad`) and refused or explained by every reader of a recorded ``stage_config.json``,
+    naming its replacement."""
 
     @each_renamed_key
     def test_the_table_is_the_committed_one(self, old, new):
@@ -215,7 +247,7 @@ class TestRenamedCurriculumKeys:
         assert RENAMED_CURRICULUM_KEYS == {key: (replacement, DECISION) for key, replacement in RENAMED_KEYS.items()}
 
     @each_renamed_key
-    def test_the_stage_loader_refuses_the_key(self, old, new):
+    def test_the_gate_schema_refuses_the_key(self, old, new):
         from environments.shared.curriculum.gate_schema import (
             GateSchemaError,
             renamed_curriculum_key_message,
@@ -319,6 +351,75 @@ class TestRenamedCurriculumKeys:
             "'min_clean_hold_lcb' (no reader accepts both names, so a frozen record setting the old one cannot be "
             "re-judged: retrain the stage)"
         )
+
+
+class TestRenamedNamesAtLoad:
+    """A stage TOML that declares a renamed gate kind or sets a renamed ``[curriculum]`` key is refused by
+    ``load_stage_config`` itself, naming each replacement, as it refuses ``[curriculum.jax]``: every path that reads a
+    stage TOML stops on it before anything runs (the maintainer's answer of 2026-12-11 on R3), the hold report
+    script's ``--config`` among them, which before rolled a whole panel under an old kind and refused it only when
+    rendering.  The text is ``train()``'s (``gate_schema.retired_gate_declarations``)."""
+
+    @each_renamed_key
+    def test_the_loader_refuses_a_renamed_key(self, old, new, tmp_path):
+        from environments.shared.config import load_stage_config
+        from environments.shared.curriculum.gate_schema import GateSchemaError, renamed_curriculum_key_message
+
+        path = _stage_toml(tmp_path / "old", old_keys=(old,))
+        with pytest.raises(GateSchemaError) as excinfo:
+            load_stage_config(TYRANNOSAURUS_REX, "hold", config_path=str(path))
+        assert str(excinfo.value) == f"{path}: {renamed_curriculum_key_message(old)}."
+        # The same copy under the new names loads.
+        clean = _stage_toml(tmp_path / "new")
+        assert load_stage_config(TYRANNOSAURUS_REX, "hold", config_path=str(clean))["curriculum_kwargs"]
+
+    @pytest.mark.parametrize(("old", "new"), list(RENAMED_KINDS.items()))
+    def test_the_loader_refuses_a_renamed_kind(self, old, new, tmp_path):
+        from environments.shared.config import load_stage_config
+        from environments.shared.curriculum.gate_schema import (
+            RENAMED_GATE_KINDS,
+            GateSchemaError,
+            renamed_gate_kind_message,
+        )
+
+        assert RENAMED_GATE_KINDS[old] == (new, DECISION)
+        assert RENAMED_GATE_KINDS == {kind: (replacement, DECISION) for kind, replacement in RENAMED_KINDS.items()}
+        path = _stage_toml(tmp_path, old_kind=old)
+        with pytest.raises(GateSchemaError) as excinfo:
+            load_stage_config(TYRANNOSAURUS_REX, "hold", config_path=str(path))
+        assert str(excinfo.value) == f"{path}: {renamed_gate_kind_message(old)}."
+
+    def test_the_text_is_train_s_the_kind_first_then_the_keys_sorted(self, tmp_path):
+        from environments.shared.config import load_stage_config
+        from environments.shared.curriculum.gate_schema import GateSchemaError, retired_gate_declarations
+
+        path = _stage_toml(
+            tmp_path,
+            old_kind="stance_quality_heading/v1",
+            old_keys=("stance_probe_release_ablation", "min_clean_stance_lcb", "stance_report_episodes"),
+        )
+        curriculum = tomllib.loads(path.read_text(encoding="utf-8"))["curriculum"]
+        declarations = retired_gate_declarations(curriculum)
+        assert len(declarations) == 4 and declarations[0].startswith("gate_kind 'stance_quality_heading/v1'")
+        with pytest.raises(GateSchemaError) as excinfo:
+            load_stage_config(TYRANNOSAURUS_REX, "hold", config_path=str(path))
+        assert str(excinfo.value) == f"{path}: " + "; ".join(declarations) + "."
+
+    def test_the_report_script_stops_before_any_rollout(self, tmp_path, monkeypatch):
+        from environments.shared.curriculum.gate_schema import GateSchemaError, renamed_gate_kind_message
+        from environments.shared.scripts import stance_gate_report
+
+        def rolled(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("a panel was rolled under a renamed gate kind")
+
+        monkeypatch.setattr(stance_gate_report, "build_stance_gate_report", rolled)
+        monkeypatch.setattr(stance_gate_report, "build_stance_heading_report", rolled)
+        path = _stage_toml(tmp_path, old_kind="stance_quality/v2")
+        argv = ["stance_gate_report.py", "--species", "tyrannosaurus_rex", "--embodiment", "anatomical"]
+        monkeypatch.setattr(sys, "argv", [*argv, "--zero-action", "--config", str(path)])
+        with pytest.raises(GateSchemaError) as excinfo:
+            stance_gate_report.main()
+        assert str(excinfo.value) == f"{path}: {renamed_gate_kind_message('stance_quality/v2')}."
 
 
 def test_the_judged_under_warning_folds_only_the_renamed_threshold(tmp_path, caplog):

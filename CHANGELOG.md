@@ -3320,8 +3320,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     panels, `stance_gate_probe_*`, `stance_heading_probe.*`) and the keys their `stage_config.json` records
     (`min_clean_stance_lcb`, `stance_report_episodes`, `stance_probe_*`) are named in the refusal; nothing on Drive is
     migrated.
-  - In a stage TOML, write `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`; the old keys are refused
-    at load naming the new ones.
+  - In a stage TOML, write `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`; the old keys, and R2's
+    old gate kinds, are refused at load naming the new ones.
   - Digest lines moved: 9 gate (the hold stages declaring `min_clean_hold_lcb`) and 18 `stage_config_view`. No task,
     recipe, hyperparameter, calibration or plant digest moved.
 
@@ -4043,7 +4043,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `hold_quality/v1` judge, the report renderer, the panel writer and `--hold-from-report` refuse a report under an
     old id; any other id is read as before. A changed-gate line names a renamed key as a rename, and reuse refuses a
     candidate recorded under one before comparing gates. The run index lists an old file under the new role
-    `renamed` and says why once per stage.
+    `renamed` and says why once per stage. `load_stage_config` refuses a stage TOML that declares a renamed gate
+    kind (R2's) or sets a renamed key, as it refuses `[curriculum.jax]`, so every path that reads one stops before
+    anything runs; until now the hold report script's `--config` rolled a panel under an old kind first.
   - **Kept.** The recovery calibration ids and file (the measured event), the probe payload schemas, the K3 judge
     ids, `stance_diagnostics.png`, `*_stance.csv`, the posture-sense `[env]` keys, and the `stage_result` and CSV
     field names of other records (listed in D-D82's amendment for a later decision). `collected_results.csv`'s

@@ -477,6 +477,11 @@ def load_stage_config(
         StageManifestError: If *stage* is a retired stage id
             (``stage_manifest.RETIRED_STAGE_IDS``), with or without
             *config_path*; the message names its replacement.
+        GateSchemaError: If ``[curriculum]`` declares a gate kind or sets a
+            key renamed since (``gate_schema.RENAMED_GATE_KINDS``,
+            ``gate_schema.RENAMED_CURRICULUM_KEYS``, decision D-D82); the
+            message names each replacement.  A ``ValueError``, like the
+            refusals below.
         ValueError: If the file declares a top-level table outside
             :data:`_STAGE_CONFIG_TABLES` (the retired ``[jax]`` among them),
             one of those tables written as something other than a table, the
@@ -527,6 +532,19 @@ def load_stage_config(
             "thresholds for the JAX/MJX trainer, which D-D17 retired, so nothing would enforce it. Remove the "
             "table; the shared [curriculum] thresholds are the stage's only bar."
         )
+    # A gate kind or [curriculum] key renamed since (decision D-D82) is refused here, naming its replacement, so
+    # every path that reads a stage TOML stops on it before anything runs, as it stops on [curriculum.jax]: until
+    # this, only the readers that check the gate schema refused one, and the hold report script rolled a whole
+    # panel under an old kind before its renderer refused it.  The messages are train()'s
+    # (gate_schema.retired_gate_declarations), the kind first, then the keys in sorted order.
+    from .curriculum.gate_schema import GateSchemaError, renamed_curriculum_key_message, renamed_gate_kind_message
+
+    renamed = [
+        renamed_gate_kind_message(curriculum_raw.get("gate_kind")),
+        *(renamed_curriculum_key_message(key) for key in sorted(curriculum_raw)),
+    ]
+    if renamed_names := [message for message in renamed if message is not None]:
+        raise GateSchemaError(f"{path}: " + "; ".join(renamed_names) + ".")
     if not raw.get("env"):
         _logger.warning(
             "%s declares no [env] table (or an empty one): the stage will train on the environment "
