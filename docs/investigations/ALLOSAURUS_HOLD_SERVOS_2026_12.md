@@ -188,7 +188,8 @@ The T. rex starts at −1.5 on a linear schedule. The raptor's entropy bonus
 (`ent_coef` 0.005, decayed to 0 by 7M) is left out, so `ent_coef` stays
 SB3's 0, the recipe the screens of §6 ran. Without it the policy's std
 falls from 0.10 to about 0.06 by 1.3M steps and to 0.052 (smallest 0.033) by
-3M on both P1 seeds.
+3M on both P1 seeds. The raptor's hold also trains with mirror-KL PPO since
+2026-12-14 (#766); that part is deferred here (§7).
 
 The rails follow the raptor's and are anchored on the r3 statue:
 

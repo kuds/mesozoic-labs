@@ -22,9 +22,9 @@ spin_penalty_weight = 0.1
 [ppo]
 # After the Velociraptor's hold recipe: learning rate 3e-5 on a cosine schedule to 5e-6, gamma 0.98, target_kl 0.03,
 # a [512, 256] network and log std -2.3 (the T. rex starts at -1.5 on a linear schedule).  The raptor's entropy bonus
-# (ent_coef 0.005 to 0 by 7M) is left out: ent_coef stays SB3's 0, the recipe the r3 screens ran.  Exploration starts
-# at sigma 0.10, inside the r3 statue's noise tolerance: under white action noise it reaches the horizon on 20/20 seeds
-# at sigma 0.10, 16/20 at 0.15 and 3/20 at 0.20 (clean on 20/20 at 0.05).  The r2 runs trained at SB3's sigma 1.0.
+# (ent_coef 0.005 to 0 by 7M) and its mirror-KL (since 2026-12-14) are left out, as the r3 screens ran.  Exploration
+# starts at sigma 0.10, inside the r3 statue's noise tolerance: under white action noise it reaches the horizon on
+# 20/20 seeds at sigma 0.10, 16/20 at 0.15 and 3/20 at 0.20 (clean on 20/20 at 0.05).  The r2 runs used sigma 1.0.
 learning_rate = 3.0e-5
 learning_rate_end = 5.0e-6
 lr_schedule = "cosine"
