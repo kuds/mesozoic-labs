@@ -46,12 +46,15 @@ class AddedMass:
 
     Construct once after setting the geometry and fluid coefficients. Pose,
     velocity and water density are read every step, so resets, replay and dry
-    controls need no history. Optional reaction recording retains only the last
-    solved force for inspection and never feeds it back to the integrator.
+    controls need no history. While opt.density > 0, construction and every step
+    or refresh refuse a current (nonzero opt.wind). Optional reaction recording
+    retains only the last solved force for inspection and never feeds it back to
+    the integrator.
     """
 
     def __init__(self, model: mujoco.MjModel, *, record_forces: bool = False):
         self.model = model
+        self._require_still_water()
         fluid = model.geom_fluid
         self.geoms = np.flatnonzero((fluid[:, 0] > 0) & (model.body_mass[model.geom_bodyid] > 0))
         bodies = model.geom_bodyid[self.geoms]
@@ -112,6 +115,16 @@ class AddedMass:
             raise ValueError("Call step with force recording enabled immediately before reading the reaction")
         return self._reaction[2]
 
+    def _require_still_water(self) -> None:
+        # MuJoCo subtracts opt.wind before its own fluid terms, but the bias below
+        # projects absolute qvel. tolist() keeps this check cheap enough for every step.
+        opt = self.model.opt
+        if opt.density > 0 and any(opt.wind.tolist()):
+            raise ValueError(
+                "Added mass requires still water (opt.wind = 0 while density > 0): a current needs the "
+                "water-relative velocity in the bias, and a varying one also the (rho V + Lambda) dw/dt force"
+            )
+
     def _inertia_and_bias(self, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
         # cdof and cdof_dot use world axes about the root's subtree COM.
         # Shift the twist to the geom centre and rotate into local axes.
@@ -151,6 +164,7 @@ class AddedMass:
         self._reaction = None
         if data.model is not model:
             raise ValueError("AddedMass must use data from its own model")
+        self._require_still_water()
         if not model.opt.density or not self.slots.size:
             if advance:
                 mujoco.mj_step(model, data)

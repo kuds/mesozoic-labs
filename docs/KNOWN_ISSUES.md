@@ -3420,6 +3420,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
   disturbance that keeps acting through the scored second, such as a fluctuating current, with
   the controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
+  *Update (2026-12-14):* the added-mass solver now refuses a current (a nonzero `opt.wind`
+  in water). It would first need the water-relative velocity in its bias and, for a varying
+  current, the (ρV + Λ)·dw/dt force, which MuJoCo does not supply either.
 
 ## Configs, docs & website
 

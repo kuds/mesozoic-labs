@@ -98,6 +98,9 @@ python -m examples.nanaimoteuthis_haggarti.build_surfaces
 Use the same model and solver for integration and for reading acceleration at a decision boundary.
 Plain XML loading and native MuJoCo stepping alone omit the water acceleration reaction. The
 `home` keyframe and the mantle gyro, accelerometer and orientation support reset and diagnostics.
+The solver is for still water. While the density is positive it refuses a nonzero `opt.wind`,
+since a current would need the water-relative velocity and, if it varies, the (ρV + Λ)·dw/dt
+force on the displaced and added water mass.
 
 ```python
 import mujoco

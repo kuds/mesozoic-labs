@@ -64,6 +64,31 @@ def test_rejects_rk4_before_advancing_the_swimmer():
     assert data.time == 0
 
 
+def test_refuses_a_current_in_water_but_not_in_the_native_fallback():
+    # MuJoCo's fluid terms use velocity relative to opt.wind, but the solver's bias uses
+    # absolute velocity. opt is mutable, so the refusal must hold after construction too.
+    model = load_swimmer()
+    model.opt.wind[:] = (0.1, 0, 0)
+    with pytest.raises(ValueError, match="still water"):
+        AddedMass(model)
+    model.opt.wind[:] = 0
+    solver = AddedMass(model)
+    data = mujoco.MjData(model)
+    model.opt.wind[2] = -0.05
+    for solve in (solver.step, solver.forward):
+        with pytest.raises(ValueError, match="still water"):
+            solve(data)
+    assert data.time == 0 and not data.qacc.any()
+    # Without water the solver steps natively, and MuJoCo applies the wind itself.
+    model.opt.density = 0
+    native = mujoco.MjData(model)
+    for _ in range(5):
+        solver.step(data)
+        mujoco.mj_step(model, native)
+    np.testing.assert_array_equal(data.qpos, native.qpos)
+    np.testing.assert_array_equal(data.qvel, native.qvel)
+
+
 def _local_velocities(model, initial, acceleration, dt):
     """Sample the moving geom frames along a path with the given instantaneous acceleration."""
     probe = mujoco.MjData(model)
