@@ -84,9 +84,13 @@ screen stores each start's pair and its traces in `zero_cache/` in the run
 directory, and later screens copy them. A run that continues or evaluates a
 checkpoint also reads the cache of the run that saved it. An entry is used only
 while the species, behavior, start, timesteps, decision interval, command
-schema, force recording, plant fingerprint, MuJoCo and NumPy versions, CPU
-architecture, Python and C library versions and the bytes of every source file
-that defines the rollout are unchanged. Otherwise the pair is simulated again.
+schema, force recording, plant fingerprint, MuJoCo and NumPy versions, machine
+type, Python and C library versions and the bytes of every source file that
+defines the rollout are unchanged. Otherwise the pair is simulated again. The
+key omits the BLAS kernel OpenBLAS selects for each CPU, which can move the last
+bits. After a Colab session resumes on a different CPU, a copied pair can differ
+from a fresh one: by at most 2.3e-14 relative, with the same verdicts, in the
+fin swimmer's pairs measured.
 The key records those files as the screening process imported them. If the
 checkout changes during a run, its later screens simulate the neutral pairs
 again and store none. Deleting `zero_cache/` is always safe.

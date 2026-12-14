@@ -1,14 +1,19 @@
 """Reuse each start's neutral-control pair across a run's checkpoint screens. See SWIMMING.md.
 
-Every screen repeats the zero-action pair for each start, at 4 ms and 1 ms, and
-those rollouts come out bit for bit the same each time. The first screen of a run
-stores each pair and its two traces in the run directory. Later screens, and runs
-that continue one of its checkpoints, copy them while every input that defines the
-rollout is unchanged: species, behavior, seed, timesteps, decision interval,
-command metadata, force recording, the plant fingerprint, the source files below,
-the MuJoCo and NumPy versions, and the CPU architecture, Python and C library. The
-key names the sources as this process imported them. If the checkout changes under a
-running process, its pairs are simulated again and never stored.
+Every screen repeats the zero-action pair for each start, at 4 ms and 1 ms, and on
+one machine those rollouts come out bit for bit the same each time. The first
+screen of a run stores each pair and its two traces in the run directory. Later
+screens, and runs that continue one of its checkpoints, copy them while every input
+that defines the rollout is unchanged: species, behavior, seed, timesteps, decision
+interval, command metadata, force recording, the plant fingerprint, the source files
+below, the MuJoCo and NumPy versions, and the machine type, Python and C library.
+The key names the sources as this process imported them. If the checkout changes
+under a running process, its pairs are simulated again and never stored.
+
+The key omits the BLAS kernel that OpenBLAS selects for each CPU, which can move
+the last bits. After a Colab session resumes on a different CPU, a copied pair can
+differ from a fresh one: by at most 2.3e-14 relative, with the same verdicts, in the
+fin swimmer's pairs measured.
 """
 
 import hashlib

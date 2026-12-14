@@ -157,13 +157,15 @@ or predict what happens at other starts.
 
 ## Roundoff and the timestep (2026-12-14)
 
-Appended on 14 December 2026 with MuJoCo 3.10.0, Python 3.13 and NumPy 2.5.3. The sections above
-are unchanged. [roundoff_ensemble.py](roundoff_ensemble.py) repeats two hold starts with the
-solver's added inertia multiplied by 1 + ε and the moving-frame bias unchanged. A relative change
-of 1e-15 to 1e-14 is a few units in the last place, about the size of a difference between BLAS
-kernels or platforms. ε = 0 is the [panel.jsonl](panel.jsonl) replay, with the same values to the
-printed precision. Passing cells give the largest horizontal drift. Failing cells give the limit
-exceeded. Six of the eight tilt failures also drifted beyond 5 m.
+Appended on 14 December 2026 with MuJoCo 3.10.0, Python 3.13 and NumPy 2.5.3 on an Intel Xeon with
+AVX-512, where NumPy's OpenBLAS 0.3.34 selects its SkylakeX kernel. The sections above are unchanged.
+[roundoff_ensemble.py](roundoff_ensemble.py) repeats two hold starts with the solver's added inertia
+multiplied by 1 + ε and the moving-frame bias unchanged. A relative change of 1e-15 to 1e-14 is a
+few units in the last place, about the size of a difference between BLAS kernels or platforms.
+ε = 0 is the [panel.jsonl](panel.jsonl) replay, with the same values to the printed precision. That
+column is itself one roundoff draw and depends on the kernel: with `OPENBLAS_CORETYPE=Haswell`, 9004
+at 4 ms and ε = 0 passes with 1.143 m. Passing cells give the largest horizontal drift. Failing
+cells give the limit exceeded. Six of the eight tilt failures also drifted beyond 5 m.
 
 | Start | Step | ε = 0 | 1e-15 | −1e-15 | 3e-15 | 1e-14 | −1e-14 | Passed |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
