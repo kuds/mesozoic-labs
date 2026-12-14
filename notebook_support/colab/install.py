@@ -3,7 +3,7 @@
 ``notebooks/sb3_training.ipynb`` runs it on Google Colab right after checking out ``REPO_REF``, so the
 install steps always match the checked-out code:
 
-    python notebooks/colab_install.py [--repo DIR] [--extras train,viz] [--constraints PATH] [--dry-run]
+    python notebook_support/colab/install.py [--repo DIR] [--extras train,viz] [--constraints PATH] [--dry-run]
 
 1. Validate the requested extras against the checkout, then uninstall any conflicting legacy packages.
 2. Install the project editable with its extras and the repository's ``constraints.txt`` in one resolver
@@ -245,7 +245,7 @@ def version_summary() -> str:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
-    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[1], help="repository root")
+    parser.add_argument("--repo", type=Path, default=Path(__file__).resolve().parents[2], help="repository root")
     parser.add_argument(
         "--extras", default=",".join(DEFAULT_EXTRAS), help="comma-separated extras (default: %(default)s)"
     )

@@ -81,7 +81,7 @@ from environments.shared.result_bundle import (
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
-from notebooks.sb3_session import TrainingConfig, TrainingSession
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 from .notebook_cells import exec_top_level_def
 from .reporting_helpers import make_plant_identity
@@ -461,7 +461,7 @@ BUNDLE_FILES = ("summary.json", "collected_results.csv", "artifact_manifest.json
 def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, options, expected):
     """Run the actual session and curriculum dispatch without touching a model or mounting Drive."""
     from environments.shared import notebook_runtime
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     calls = []
 

@@ -8,10 +8,10 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from notebooks import marine_training, saved_reports
+from notebook_support.sb3 import marine_training, saved_reports
 
 if TYPE_CHECKING:
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -235,7 +235,7 @@ class TrainingSession:
             self._log_base = log_directory(self.repo_root, in_colab=self.in_colab, use_drive=config.use_google_drive)
             print(f"Log root: {self._log_base}")
         else:
-            from notebooks.curriculum import Curriculum
+            from notebook_support.sb3.curriculum import Curriculum
 
             self._curriculum = Curriculum(self)
             self._curriculum.open_run()

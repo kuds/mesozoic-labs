@@ -13,7 +13,8 @@ from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest
 from examples.shared.swimming import BEHAVIORS, SPECIES
-from notebooks import marine_training, saved_reports, sb3_session
+from notebook_support.sb3 import marine_training, saved_reports
+from notebook_support.sb3 import session as sb3_session
 
 from .notebook_cells import REPO_ROOT, cell_sources, code_cell, code_cell_sources
 
@@ -303,7 +304,7 @@ def test_failed_rerun_invalidates_the_previous_report(notebook, monkeypatch):
 
 
 def test_switching_to_robot_curriculum_keeps_earlier_local_results(notebook, monkeypatch):
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
     _stub_saved_report(monkeypatch, calls)
@@ -375,7 +376,7 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
     notebook, monkeypatch, report_error
 ):
     """Run the default cells and both dispatch methods, substituting only the expensive stages."""
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
 
@@ -455,7 +456,7 @@ def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verific
 )
 def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expected):
     """Run all action cells in order with the form values an operator would select."""
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
     captured = {}
@@ -574,7 +575,7 @@ def test_advanced_settings_cannot_override_the_selected_action_or_drive(notebook
 
 
 def test_stage_loop_keeps_real_order_and_does_not_finish_after_a_partial_run(notebook, monkeypatch):
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
     monkeypatch.setattr(Curriculum, "open_run", lambda driver: setattr(driver, "run_dir", driver.repo_root / "run"))
@@ -705,7 +706,7 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
 
 
 def test_existing_directories_are_only_candidates_and_evaluation_is_configurable(notebook, monkeypatch):
-    from notebooks.curriculum import Curriculum
+    from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
     current = ns["repo_root"] / "experiment"

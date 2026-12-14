@@ -28,7 +28,7 @@ def _violations(source: str, package: str) -> list[str]:
             continue
         for name in names:
             parts = name.split(".")
-            if parts[0] in {"docs", "examples", "notebooks", "tests"} or (
+            if parts[0] in {"docs", "examples", "notebook_support", "notebooks", "tests"} or (
                 parts[0] == "environments" and "tests" in parts
             ):
                 issues.append(f"{node.lineno}: {name} is unavailable in the wheel")
@@ -53,11 +53,13 @@ from ..result_bundle.hashing import sha256_file as digest
 from .. import tests
 def load():
     import examples.shared as shared
+    from notebook_support.sb3 import session
 """
     assert _violations(source, "environments.shared.reporting") == [
         "1: import sha256_file from environments.shared.result_bundle",
         "2: environments.shared.tests is unavailable in the wheel",
         "4: examples.shared is unavailable in the wheel",
+        "5: notebook_support.sb3.session is unavailable in the wheel",
     ]
     assert not _violations("from .hashing import sha256_file", "environments.shared.result_bundle")
     assert not _violations("from ..result_bundle import sha256_file", "environments.shared.reporting")

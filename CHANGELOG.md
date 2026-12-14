@@ -4012,6 +4012,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The two Colab notebooks keep their existing links. Their Python helpers
+  now live in `notebook_support/colab/` for setup and `notebook_support/sb3/`
+  for training and reports.
+
 - **The development version is `0.4.1.dev0`.** New runs record this version in
   their stage configuration and provenance. Existing run records keep the
   version they were created with.
@@ -8328,6 +8332,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- CPU Colab sessions using OSMesa keep TensorBoard logging without
+  loading TensorFlow's second copy of LLVM. Setup now tests the MuJoCo and
+  SB3 imports in a child process before they can take down the notebook.
 
 - The curriculum CLI now lists the stages that `--retrain-from` accepts for
   the selected target, including `follow_direction` for `--target follow`.

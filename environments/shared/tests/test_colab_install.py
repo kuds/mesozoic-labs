@@ -1,4 +1,4 @@
-"""``notebooks/colab_install.py``, the installer the SB3 notebook runs on Colab after its checkout.
+"""``notebook_support/colab/install.py``, the installer the SB3 notebook runs on Colab after its checkout.
 
 The script is imported by path and run with its subprocess calls, ``uv`` lookup and installed versions faked:
 the legacy purge touches only what is present, the install is one resolver pass (uv first, pip when uv is
@@ -24,7 +24,7 @@ import pytest
 
 from environments.shared.paths import REPOSITORY_ROOT
 
-SCRIPT = REPOSITORY_ROOT / "notebooks" / "colab_install.py"
+SCRIPT = REPOSITORY_ROOT / "notebook_support" / "colab" / "install.py"
 
 #: The installed project's requirement strings, in importlib.metadata.requires' form.
 PROJECT_REQUIRES = [

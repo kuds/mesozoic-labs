@@ -11,7 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CURRICULUM = ROOT / "notebooks" / "curriculum.py"
+CURRICULUM = ROOT / "notebook_support" / "sb3" / "curriculum.py"
 
 
 @lru_cache

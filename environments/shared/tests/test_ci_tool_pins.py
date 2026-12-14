@@ -8,9 +8,10 @@ release turns an unrelated pull request red. The versions CI and Colab must
 share are pinned once, in constraints.txt (mujoco as the plant contract and
 pyproject.toml pin it, stable-baselines3 as the release MirrorKLPPO was copied
 from, gymnasium as Colab trains with; never torch or numpy, which Colab
-supplies): every CI install of the project and the SB3 notebook's installer,
-notebooks/colab_install.py, take it. Every file read here is in both of the workflow's path filters, so a PR
-that edits only one of them still runs these checks. Pre-commit's hooks never
+supplies). Every CI install of the project and the SB3 notebook's installer
+(``notebook_support/colab/install.py``) use that file. Both workflow path filters
+include every file read here, so a PR that edits just one of them still runs
+these checks. Pre-commit's hooks never
 touch the digest data files (the MJCF plant sources and meshes the plant
 manifest records, the recipe TOMLs, the plant manifests, plant_versions.toml,
 the recovery calibrations), and they still see every Python file: no digest
@@ -50,8 +51,8 @@ PRE_COMMIT_CONFIG = REPOSITORY_ROOT / ".pre-commit-config.yaml"
 PYPROJECT = REPOSITORY_ROOT / "pyproject.toml"
 SB3_NOTEBOOK = REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"
 CONSTRAINTS = REPOSITORY_ROOT / "constraints.txt"
-COLAB_SETUP = REPOSITORY_ROOT / "notebooks" / "colab_setup.py"
-COLAB_INSTALL = REPOSITORY_ROOT / "notebooks" / "colab_install.py"
+COLAB_SETUP = REPOSITORY_ROOT / "notebook_support" / "colab" / "setup.py"
+COLAB_INSTALL = REPOSITORY_ROOT / "notebook_support" / "colab" / "install.py"
 PLANT_VERSIONS = REPOSITORY_ROOT / "configs" / "plant_versions.toml"
 MIRROR_KL_PPO = REPOSITORY_ROOT / "environments" / "shared" / "mirror_kl_ppo.py"
 COMPSOGNATHUS_LONGIPES_TRAINING = (
@@ -123,11 +124,13 @@ def test_mypy_hook_uses_the_same_gymnasium_as_ci() -> None:
     assert "gymnasium numpy packaging -c constraints.txt" in job_block("lint")
 
 
-def test_pre_commit_ruff_hooks_cover_only_what_ci_checks() -> None:
-    sources = "environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py"
+def test_pre_commit_hooks_cover_the_same_sources_as_ci() -> None:
+    # Only Ruff reads the .ipynb files. Both tools check their Python helpers.
+    sources = "environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py"
+    python_sources = " ".join(path for path in sources.split() if path != "notebooks/")
     assert f"ruff check {sources}" in ci_text()
     assert f"ruff format --check {sources}" in ci_text()
-    assert ci_text().count(f"mypy {sources} --ignore-missing-imports") == 2
+    assert ci_text().count(f"mypy {python_sources} --ignore-missing-imports") == 2
     with PYPROJECT.open("rb") as handle:
         assert tomllib.load(handle)["tool"]["ruff"]["format"]["exclude"] == ["*.ipynb"]
 
@@ -141,7 +144,7 @@ def test_pre_commit_ruff_hooks_cover_only_what_ci_checks() -> None:
             assert "types_or: [python, pyi]" in hook
         else:
             assert "types_or:" not in hook
-    assert f"entry: mypy {sources}" in _pre_commit_block("mypy")
+    assert f"entry: mypy {python_sources}" in _pre_commit_block("mypy")
 
 
 def test_dev_extra_pins_the_ci_versions() -> None:
@@ -221,14 +224,15 @@ def test_every_ci_install_of_the_project_takes_the_constraints() -> None:
 
 def test_the_sb3_notebook_and_ci_run_the_colab_installer() -> None:
     code = "".join(code_cell_sources(SB3_NOTEBOOK))
-    assert "from notebooks.colab_setup import setup" in code
+    assert "from notebook_support.colab.setup import setup" in code
     assert "setup(repo_root, in_colab=IN_COLAB)" in code
     code = COLAB_SETUP.read_text(encoding="utf-8")
-    assert 'install_script = repo_dir / "notebooks" / "colab_install.py"' in code
+    assert 'install_script = repo_dir / "notebook_support" / "colab" / "install.py"' in code
     assert "subprocess.run([sys.executable, str(install_script)], check=True)" in code
     job = job_block("colab-install")
     assert "\n    needs: lint\n" in job, job
-    assert "\n        run: python notebooks/colab_install.py\n" in job, job
+    assert "notebook_support" in {line.strip() for line in job.splitlines()}
+    assert "\n        run: python notebook_support/colab/install.py\n" in job, job
     assert '"gym==0.25.2"' in job and '"torch==2.13.0"' in job, job
     assert "current_plant_identity(model_id).model_id == model_id" in job, job
 
@@ -248,6 +252,7 @@ def test_every_file_these_checks_read_triggers_the_workflow() -> None:
         CONSTRAINTS,
         COLAB_INSTALL,
         COLAB_SETUP,
+        REPOSITORY_ROOT / "notebook_support" / "sb3" / "session.py",
         PLANT_VERSIONS,
         MIRROR_KL_PPO,
         COMPSOGNATHUS_LONGIPES_TRAINING,

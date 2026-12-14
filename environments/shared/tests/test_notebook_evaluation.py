@@ -8,8 +8,8 @@ import pytest
 from environments.shared.evaluation import DEFAULT_EVAL_SEED
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import load_stage_manifest
-from notebooks import curriculum, saved_reports
-from notebooks.sb3_session import TrainingConfig, TrainingSession
+from notebook_support.sb3 import curriculum, saved_reports
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 ROBOT = ModelId("compsognathus_longipes", "robot")
 

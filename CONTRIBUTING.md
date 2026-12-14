@@ -22,7 +22,10 @@ mesozoic-labs/
 ├── configs/              # species_manifest.toml, the plant-contract, certification and digest
 │                         # files, and configs/<species>/<embodiment>/ per model with its
 │                         # stages.toml, stage TOMLs and behavior recipes
-├── notebooks/            # the training and Drive summary notebooks
+├── notebooks/            # Jupyter and Colab notebooks (.ipynb only)
+├── notebook_support/     # Python helpers for notebooks run from a source checkout
+│   ├── colab/            # runtime setup and dependency installation
+│   └── sb3/              # training sessions, curricula and saved reports
 ├── results/              # curated run summaries and GIFs (see results/README.md)
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
@@ -55,12 +58,12 @@ pre-commit install
 
 Run the same checks as CI from the repository root. Ruff lints notebook
 cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
-check the Python helpers in `notebooks/`.
+check the Python helpers in `notebook_support/`.
 
 ```bash
-ruff check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
-ruff format --check environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py
-mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
+ruff check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+ruff format --check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
@@ -72,7 +75,7 @@ CPU build of PyTorch before the development dependencies.
 ```bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
 python -m pip install -c constraints.txt -e ".[all]"
-mypy environments/ examples/ website/scripts/ notebooks/ .github/scripts/ conftest.py --ignore-missing-imports
+mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.

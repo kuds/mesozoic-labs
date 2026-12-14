@@ -52,8 +52,8 @@ The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozo
 
 The setup cell checks out `REPO_REF` (a branch, tag or commit) into
 `/content/mesozoic-labs`. It fetches the root files and the `environments`,
-`configs`, `notebooks` and `results` directories. The installer in
-`notebooks/colab_install.py` adds the `train` and `viz` extras, keeps Colab's
+`configs`, `notebook_support`, `notebooks` and `results` directories. The installer in
+`notebook_support/colab/install.py` adds the `train` and `viz` extras, keeps Colab's
 PyTorch installation and checks the pinned dependency versions.
 
 Setup renders a test frame with EGL on a GPU runtime or OSMesa on a CPU.

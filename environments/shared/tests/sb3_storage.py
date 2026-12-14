@@ -5,8 +5,8 @@ from datetime import datetime
 from typing import Any
 from unittest.mock import patch
 
-from notebooks.curriculum import Curriculum
-from notebooks.sb3_session import Runtime, TrainingConfig, TrainingSession
+from notebook_support.sb3.curriculum import Curriculum
+from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 
 def execute_storage(namespace: dict[str, Any]) -> Curriculum:
@@ -21,7 +21,7 @@ def execute_storage(namespace: dict[str, Any]) -> Curriculum:
     session.configure(TrainingConfig(**options))
     assert session.model_id == namespace["MODEL_ID"]
     steps = Curriculum(session)
-    with patch("notebooks.curriculum.datetime", namespace.get("datetime", datetime)):
+    with patch("notebook_support.sb3.curriculum.datetime", namespace.get("datetime", datetime)):
         try:
             steps.open_run()
         finally:

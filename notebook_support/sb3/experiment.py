@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from notebooks.sb3_session import Stage, TrainingSession
+    from notebook_support.sb3.session import Stage, TrainingSession
 
 
 def _checkpoint_parameters(path: Path) -> dict[str, Any]:
