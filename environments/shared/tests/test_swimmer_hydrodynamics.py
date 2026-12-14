@@ -4,6 +4,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from examples.keuppia_levante.swim import load_swimmer as load_keuppia
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
 
@@ -122,6 +123,36 @@ def test_refuses_stale_added_mass_inputs_but_follows_other_model_edits():
         fresh.step(other)
     np.testing.assert_array_equal(data.qpos, other.qpos)
     np.testing.assert_array_equal(data.qvel, other.qvel)
+
+
+@pytest.mark.parametrize("load", [load_swimmer, load_keuppia], ids=["nanaimoteuthis", "keuppia"])
+def test_legacy_inertia_is_mujocos_own_scatter_of_the_wet_inertia(load):
+    # MuJoCo 3.10 solves with the CSR M and fills the legacy qM for readers as
+    # qM[mapM2M] = M. The solver keeps that relation after adding water inertia,
+    # bit for bit as the row-wise lexsort it replaced.
+    model = load()
+    solver = AddedMass(model)
+    rows = np.repeat(np.arange(model.nv), model.M_rownnz)
+    lexsort = np.lexsort((-model.M_colind, rows))
+    data = mujoco.MjData(model)
+    rng = np.random.default_rng(3)
+    for _ in range(4):
+        mujoco.mj_resetData(model, data)
+        data.qvel[:] = rng.uniform(-0.4, 0.4, model.nv)
+        mujoco.mj_integratePos(model, data.qpos, data.qvel, 0.2)
+        mujoco.mj_forward(model, data)
+        dry = data.qM.copy()
+        np.testing.assert_array_equal(dry[model.mapM2M], data.M)
+        solver.forward(data)
+        assert not np.array_equal(data.qM, dry)
+        np.testing.assert_array_equal(data.qM[model.mapM2M], data.M)
+        np.testing.assert_array_equal(data.qM, data.M[lexsort])
+    # The solver follows the engine's map instead of assuming its layout.
+    shuffled = rng.permutation(model.nC)
+    model.mapM2M[:] = shuffled
+    solver = AddedMass(model)
+    solver.forward(data)
+    np.testing.assert_array_equal(data.qM[shuffled], data.M)
 
 
 def _local_velocities(model, initial, acceleration, dt):

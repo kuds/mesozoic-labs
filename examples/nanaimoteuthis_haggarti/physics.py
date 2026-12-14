@@ -86,19 +86,22 @@ class AddedMass:
             self.dofs[g, : len(chain)] = chain
             self.active[g, : len(chain)] = True
 
-        # MuJoCo 3.10 maintains CSR M and legacy qM in different orders. Each
-        # chain contributes to their lower triangles, including off-diagonal coupling.
+        # Each chain contributes to the lower triangle of the CSR M, including
+        # off-diagonal coupling.
         rows = np.repeat(np.arange(model.nv), model.M_rownnz)
-        cols = model.M_colind
         csr = np.full((model.nv, model.nv), -1, dtype=int)
-        csr[rows, cols] = np.arange(model.nC)
-        self.legacy_order = np.lexsort((-cols, rows))
+        csr[rows, model.M_colind] = np.arange(model.nC)
         valid = self.active[:, :, None] & self.active[:, None, :]
         geom_indices, i, j = np.nonzero(np.tril(valid))
         self.entries = (geom_indices, i, j)
         self.slots = csr[self.dofs[geom_indices, i], self.dofs[geom_indices, j]]
         if (self.slots < 0).any() or model.nM != model.nC:
             raise ValueError("Unsupported MuJoCo inertia layout for the swimmer")
+        # MuJoCo 3.10 solves with the CSR M and fills the legacy qM for readers
+        # with its own scatter, qM[mapM2M] = M. Invert that map once, so each step
+        # updates qM with a gather.
+        self.legacy_order = np.empty(model.nC, dtype=int)
+        self.legacy_order[model.mapM2M] = np.arange(model.nC)
 
         self._translation_slots = None
         self._reaction: tuple[int, float, np.ndarray] | None = None
