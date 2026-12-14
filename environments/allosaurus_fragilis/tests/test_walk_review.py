@@ -9,13 +9,12 @@ import pytest
 from environments.allosaurus_fragilis.scripts.review_walk import (
     MODEL,
     _reference,
-    _roll,
     _stage,
     _startup,
     _write,
     roll_scripted,
 )
-from environments.shared.command_tracking_panel import CommandPanelPlan
+from environments.shared.command_tracking_panel import CommandPanelPlan, roll_command_panel
 from environments.shared.metrics import LocomotionMetrics
 from environments.shared.species_registry import env_class
 
@@ -23,12 +22,16 @@ from environments.shared.species_registry import env_class
 def test_report_compares_stand_rules_without_replacing_the_active_verdict(tmp_path):
     stage = _stage("zero")
     stage["curriculum_kwargs"].update(min_cruise_episodes=1, min_stand_episodes=1)
-    _write(tmp_path, stage, "zero", _roll(stage, "zero"), compare_original_stand=True)
-    report = json.loads((tmp_path / "zero.json").read_text())
+    # Action zero stands since physics r3 (configs/plant_versions.toml note 28);
+    # a constant +1 drives every servo to its upper joint limit and falls.
+    collapse = np.ones(10, dtype=np.float32)
+    rollout = roll_command_panel(MODEL, stage, predict=lambda obs: collapse, keep_steps=True)
+    _write(tmp_path, stage, "collapse", rollout, compare_original_stand=True)
+    report = json.loads((tmp_path / "collapse.json").read_text())
     active, original = report["gate"], report["original_stand_comparison"]
     assert not active["passed"] and not original["passed"]
     assert active["families"][0] == original["families"][0]
-    # The zero control falls before floor metrics can be measured.
+    # The collapsing control falls before floor metrics can be measured.
     assert active["families"][1]["criterion_failures"]["max_stand_displacement_m"] == 1
     assert "max_stand_displacement_m" not in original["families"][1]["criterion_failures"]
     # The summary must use the same stop measurements as the active verdict.
@@ -82,15 +85,18 @@ def test_supported_live_crossing_counts_once_and_cannot_mask_later_fall():
             metrics.record_step(info, reward)
             assert not terminated and not truncated
             assert info["course_complete"] == expected
-        # Let the same noisy zero-residual trajectory actually fall.
+        # Now make it fall: action zero stands since physics r3
+        # (configs/plant_versions.toml note 28), and a constant +1 drives every
+        # servo to its upper joint limit.
+        collapse = np.ones(env.model.nu, np.float32)
         for _ in range(200):
-            _, reward, terminated, truncated, info = env.step(zero)
+            _, reward, terminated, truncated, info = env.step(collapse)
             metrics.record_step(info, reward)
             assert info["course_complete"] == 0
             if terminated:
                 break
         assert terminated and not truncated
-        assert info["termination_reason"] in {"fallen", "body_contact"}
+        assert info["termination_reason"] in {"fallen", "excessive_tilt", "body_contact"}
         assert not info["is_success"] and reward < 0
         report = metrics.compute()
         assert report["total_successes"] == 1

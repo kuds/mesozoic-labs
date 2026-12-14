@@ -99,15 +99,12 @@ WILD_ACTION_SCALES: dict[type, float] = {BrachiosaurusAltithoraxAnatomicalEnv: 5
 TURNS_DEG = (-179.9, -90.0, -45.0, 17.0, 90.0, 180.0, 359.0)
 #: The shared legs' paired-rollout window (about 5 s per species for both policies).
 PAIRED_STEPS = 250
-#: Episodes that end inside the paired window, by (model, policy): the steps they last and how they end.  The
-#: Allosaurus's statue does not stand (its actions are offsets from the home torques, and only a controller holds
-#: the pose): seed 3042 falls at step 91 under the zero action and at step 154 under the linear policy, the same at
-#: every heading, so its comparison covers the fall and the terminal state (``assert_paired`` compares the ends;
-#: joint state agreed to 3.4e-12).  Every other model stands the whole window under both policies.
-PAIRED_ENDS = {
-    (ModelId("allosaurus_fragilis", "anatomical"), "zero"): (91, (True, False, "fallen")),
-    (ModelId("allosaurus_fragilis", "anatomical"), "linear"): (154, (True, False, "fallen")),
-}
+#: Episodes that end inside the paired window, by (model, policy): the steps they last and how they end.  None does:
+#: every model stands the whole window under both policies.  On the torque plant (physics r2) the Allosaurus's seed
+#: 3042 fell at step 91 under the zero action and at step 154 under the linear policy, the same at every heading, and
+#: its comparison covered the fall and the terminal state (``assert_paired`` compares the ends; joint state agreed to
+#: 3.4e-12).  On its position servos (physics r3, ``configs/plant_versions.toml`` note 28) it stands as the others do.
+PAIRED_ENDS: dict[tuple[ModelId, str], tuple[int, tuple[bool, bool, str]]] = {}
 
 
 def _stance_env(env_class, model_id: ModelId):

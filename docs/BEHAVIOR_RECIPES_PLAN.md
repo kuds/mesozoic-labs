@@ -1036,7 +1036,7 @@ per-model values, with the zero-action statue on the committed walk (seeds
 | dibothrosuchus | 0.9, [0.45, 0.9] | 1.25 / 1.25 / 0.6 | 10 s | 0.27 (0.308 m) | quadruped, lead swaps 1.0 | 10 | 2.8M, 3.26 x 516.0 = 1682.2 | 154.0 / 4977.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | Compsognathus | 0.08, [0.04, 0.08] | 0.12 / 0.12 / 0.6 | 20 s | 0.003 (0.240 m) | biped, flight cap 0.05 | 16 | none | 1302.5 / 7058.6 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | the robot | 0.04, [0.02, 0.04] | 0.06 / 0.06 / 0.6 | 20 s | 0.0008 (0.214 m) | biped, flight cap 0.05 | 6 | none | 1302.2 / 5476.7 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
-| Allosaurus | 0.35, [0.175, 0.35] | 0.5 / 0.5 / 0.6 | 30 s | 0.007 (1.900 m) | biped, flight cap 0.05 | 1 (drift) | none | 108.0 / 263.8 (it falls) | FAIL: cruise 0/20 survive; stand 5 falls |
+| Allosaurus | 0.35, [0.175, 0.35] | 0.5 / 0.5 / 0.6 | 30 s | 0.007 (1.900 m) | biped, flight cap 0.05 | 8 | none | 6003.6 / 16450.0 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 
 The Brachiosaurus and Dibothrosuchus rows reflect the 2026-12-12 removal
 of the diagonal bonus. Their direction and terrain recipes inherit the same
@@ -1048,7 +1048,10 @@ walk keeps its own `natural_pitch`), plus the tracking of a held stop. No in-tra
 or plateau signal of a walk is satisfiable by the statue on cruise episodes:
 the in-training manager refuses the kind, the walks declare no plateau key,
 and the collapse backstop only stops a run. The open risks the measurements
-left are decision D-D62 (16).
+left are decision D-D62 (16). The Allosaurus row is its physics r3 plant's
+(position servos, measured 2026-12-14): on the torque plant of r2 its stand
+block paid the drift term alone and its statue fell, 108.0 / 263.8, cruise
+0/20 survive and 5 stand falls on the gate.
 
 *Since D-D64 (2026-11-26):* each walk's `[commands]` declares
 `tracking_window_s`, the stride at 0.5 x cruise (velociraptor 0.70 s, T. rex

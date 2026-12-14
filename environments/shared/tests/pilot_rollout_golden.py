@@ -57,6 +57,14 @@ The fixture describes the source commit, before the move.  Schema v2 (the
 copied in (``git archive 769a657``, then the command above with
 ``--source-commit 769a657`` and ``PYTHONPATH`` the export); every v1 field
 came back unchanged.
+
+A pilot whose plant later moved on purpose keeps its capture in the fixture,
+as the record of the tree before the move, and is replayed from a fixture of
+its own captured on the tree of the change that moved it
+(:data:`SUPERSEDED_PILOTS`).  The first is the Allosaurus pilot, whose physics
+r3 stands it on position servos::
+
+    PYTHONPATH=. python environments/shared/tests/pilot_rollout_golden.py --allosaurus --source-commit <parent>
 """
 
 from __future__ import annotations
@@ -146,6 +154,17 @@ PILOT_SPECS: tuple[tuple[str, str, str, int, float, int], ...] = (
 def pilot_key(species: str, embodiment: str, recipe: str) -> str:
     """The fixture's name for one pilot capture."""
     return f"{species}/{embodiment}/{recipe}"
+
+
+#: The Allosaurus pilot on its physics r3 plant (position servos, ``configs/plant_versions.toml`` note 28), captured
+#: on the tree of the change that moved it (``--allosaurus``).
+ALLOSAURUS_FIXTURE_PATH = FIXTURE_PATH.with_name("phase_d_pilot_rollout_golden_allosaurus_anatomical.json")
+ALLOSAURUS_PILOT_SPECS: tuple[tuple[str, str, str, int, float, int], ...] = tuple(
+    spec for spec in PILOT_SPECS if spec[:2] == ("allosaurus_fragilis", "anatomical")
+)
+#: Pilots whose plant later moved on purpose, by key, with the fixture each is replayed from: the first fixture keeps
+#: the capture taken before the move of decision D-D60 as its record.
+SUPERSEDED_PILOTS: dict[str, Path] = {pilot_key(*spec[:3]): ALLOSAURUS_FIXTURE_PATH for spec in ALLOSAURUS_PILOT_SPECS}
 
 
 def numerics_environment() -> dict[str, Any]:
@@ -399,8 +418,10 @@ def _source_commit() -> str:
         return "unknown"
 
 
-def build_fixture(*, source_commit: str | None = None) -> dict[str, Any]:
-    """The complete fixture document."""
+def build_fixture(
+    *, source_commit: str | None = None, specs: tuple[tuple[str, str, str, int, float, int], ...] = PILOT_SPECS
+) -> dict[str, Any]:
+    """The complete fixture document of *specs* (the first fixture's by default)."""
     return {
         "schema": FIXTURE_SCHEMA,
         "source_commit": _source_commit() if source_commit is None else source_commit,
@@ -408,7 +429,7 @@ def build_fixture(*, source_commit: str | None = None) -> dict[str, Any]:
         "reset_seed": RESET_SEED,
         "action_seed": ACTION_SEED,
         "portable_columns": list(PORTABLE_COLUMNS),
-        "captures": {pilot_key(*spec[:3]): capture_pilot(*spec) for spec in PILOT_SPECS},
+        "captures": {pilot_key(*spec[:3]): capture_pilot(*spec) for spec in specs},
     }
 
 
@@ -432,10 +453,15 @@ def load_fixture(path: Path = FIXTURE_PATH) -> dict[str, Any]:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--out", type=Path, default=FIXTURE_PATH)
+    parser.add_argument("--out", type=Path, default=None, help="default: the selected fixture's path")
     parser.add_argument("--source-commit", default=None)
+    parser.add_argument(
+        "--allosaurus", action="store_true", help="the Allosaurus pilot's own fixture, captured on its physics r3 plant"
+    )
     args = parser.parse_args(argv)
-    fixture = build_fixture(source_commit=args.source_commit)
+    specs, out = (ALLOSAURUS_PILOT_SPECS, ALLOSAURUS_FIXTURE_PATH) if args.allosaurus else (PILOT_SPECS, FIXTURE_PATH)
+    args.out = args.out or out
+    fixture = build_fixture(source_commit=args.source_commit, specs=specs)
     args.out.write_text(dumps(fixture) + "\n")
     print(f"wrote {args.out} ({len(fixture['captures'])} pilots)")
     return 0

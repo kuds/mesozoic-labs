@@ -843,11 +843,17 @@ date (section 1's note of this date, and the note after D-D38's below).*
    locomotion. Run the usual noise scan first. The earlier Brachiosaurus
    training pause pending `gait-r1` (session 5, GQ-3) still applies.
 
-   **Allosaurus** (physics r2, policy interface r2) now uses
-   `hold_quality_heading/v1`. Its zero-action control falls. Check the
-   [scripted balance control](investigations/BIPED_HOLD_2026_12.md) before
-   training and qualify the selected policy independently. Its 3000-step
-   locomote episodes make the default noise scan about three times as expensive as the T. rex's.
+   **Allosaurus** (physics r3, policy interface r3, since 2026-12-14) stands
+   on position servos: its zero action passes `hold_quality_heading/v1` on
+   40 of 40 seeds at all six headings, and its hold trains on the low-noise
+   recipe of the [servo hold investigation](investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md),
+   clean at every evaluation of two 3M-step screens, whose final policies
+   pass the six-heading report on 40 of 40 seeds. Train the full 11M hold
+   on two seeds and qualify the selected policy on its six-heading report.
+   Train from scratch: every r2 checkpoint is refused. Its spawn basin is
+   narrow (§7 there), and its locomote `[ppo]` waits for its own screen. Its
+   3000-step locomote episodes make the default noise scan about three times
+   as expensive as the T. rex's.
 5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
    interface r1; `hold_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).

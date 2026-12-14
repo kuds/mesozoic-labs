@@ -12,17 +12,23 @@ from environments.shared.model_id import ModelId
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 
 
-def test_allosaurus_gym_home_and_torque_endpoints():
+def test_allosaurus_gym_home_and_target_endpoints():
+    """Action zero commands the home keyframe's preloaded servo targets and +-1 the joint limits; in between the
+    soft-cubic residual (home-keyframe-residual-softcubic/v1) moves the target by ``s*a + (1 - s)*a**3`` of the span
+    on each side of home."""
     with gym.make(MODEL.gym_id, reset_noise_scale=0) as wrapped:
         env = wrapped.unwrapped
         observation, _ = wrapped.reset(seed=42)
         assert wrapped.observation_space.contains(observation)
-        for level, torque in (
-            (-1.0, env.model.actuator_ctrlrange[:, 0]),
-            (0.0, env.model.key("home").ctrl),
-            (1.0, env.model.actuator_ctrlrange[:, 1]),
-        ):
-            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), torque, atol=1e-8)
+        low, high = env.model.actuator_ctrlrange.T
+        home = env.model.key("home").ctrl
+        assert env.action_mapping == "home-keyframe-residual-softcubic/v1"
+        for level, target in ((-1.0, low), (0.0, home), (1.0, high)):
+            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), target, atol=1e-8)
+        slope = env.residual_linear_slope
+        for level, span in ((-0.5, home - low), (0.5, high - home)):
+            shaped = slope * level + (1.0 - slope) * level**3
+            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), home + shaped * span, atol=1e-8)
         observation, reward, terminated, truncated, info = wrapped.step(np.zeros(env.model.nu, dtype=np.float32))
         assert wrapped.observation_space.contains(observation)
         assert not terminated and not truncated

@@ -488,12 +488,13 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
         not read that wording, so for those stage rows this assertion holds
         by the species-level exemption alone (follow-up: a maintainer config
         decision to add the pair or the hold TOMLs' unarmed statement there
-        would let the exemption narrow to per-stage statements). The new
-        Allosaurus hold and locomote stages each record the decision in their
-        own TOML pending learned-policy runs, as do the adult Triceratops's
-        hold and locomote stages, and so does the Triceratops robot's locomote
-        stage (its hold stage declares a floor), so for those three models the
-        exemption is per stage, on the TOML's own statement. Each model's
+        would let the exemption narrow to per-stage statements). The
+        Allosaurus's locomote stage records the decision in its own TOML
+        pending learned-policy runs (its hold stage declares a floor since
+        physics r3), as do the adult Triceratops's hold and locomote stages,
+        and so does the Triceratops robot's locomote stage (its hold stage
+        declares a floor), so for those three models the exemption is per
+        stage, on the TOML's own statement. Each model's
         follow_direction stage must record its own decision pending a
         measured learning curve for its changing commands.
         """

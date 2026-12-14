@@ -1197,9 +1197,49 @@ policy_interface_revision = 4
 visual_revision = 2
 observation_schema = "bipedal-heading-free/v1"
 
+# 28. The Allosaurus stands on position servos (2026-12-14; docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md).
+#     On physics r2 its ten leg actuators were torque motors around the home keyframe's gravity torques, so the
+#     plant had no passive basin: zero action fell within a second (86-91 steps), and at SB3's std 1.0 none of
+#     821 quick-test PPO training rollouts reached the horizon.  The two stock hold runs at 3056c98
+#     (20261214_150654, seed 43, ~5.9M steps; 20261214_150845, seed 42, ~7.7M) were clean on 0 of 40 at all 136
+#     of their evaluations, standing on a splayed, locked A-frame and stepping in place under bang-bang
+#     actuation.  The Velociraptor and the T. rex, whose holds certify, stand on position servos.
+#
+#     a) Each leg <motor> becomes a <position> servo (build_anatomy.py, SERVO_SATURATION_RAD = 0.1): kp is the
+#        joint's torque limit over 0.1 rad (95,000 / 125,000 / 110,000 / 85,000 / 40,000 N.m/rad at hip roll, hip
+#        pitch, knee, ankle and mtp), so a servo reaches its old limit after 0.1 rad of error, against a whole-body
+#        gravity stiffness mgh of about 27 kN.m/rad; kv damps each joint critically on the free-root mass matrix's
+#        diagonal at home (6,390 / 7,510 / 2,970 / 964 / 313 N.m.s/rad); forcerange keeps the old torque limits
+#        and ctrlrange is the joint's range.
+#     b) The home keyframe's ctrl is the gravity preload, each target offset from its home angle by the home
+#        torque over kp (hip roll +-0.0047, hip pitch 0.0080, knee -0.0082, ankle 0.0174 and mtp 0.0164 rad), so
+#        action zero holds the standing torques: a statue.
+#     c) The action map is home-keyframe-residual-softcubic/v1 with residual_linear_slope 0.05 (the anatomical
+#        Compsognathus map, D-D26, at half its slope): b = 0.05 a + 0.95 a^3 of the span from the home target to
+#        each joint limit.  On the linear map a stiff servo turned PPO-scale noise into torque noise: the statue's
+#        hold was clean on 0 of 6 seeds at white action noise sigma 0.02.
+#     d) The reference walk (scripts/reference_walk.py) solves for the same joint torques and commands the target
+#        whose servo force averages to them over the 0.01 s control step, with the joint's acceleration:
+#        0.344 m/s, feet alternating on 13 of 13 steps, swing clearance 0.049 m (0.062 m on r2), slip 0.010 m/s.
+#
+#     Measured on r3 (2026-12-14), zero action with the hold's [env]: the hold certificate passes, 40 of 40 seeds
+#     clean at all six headings (LCB95 0.928), 2995.3 +/- 1.5 at every heading of a 3,000-point ceiling,
+#     settle peak floor force 1.021 BW at worst (stance_gate_report.py --zero-action); zero_action_baseline.py,
+#     40 episodes from seed 3042: 2995.27 +/- 1.47, 40/40 full horizon.  Under white action noise (20 seeds,
+#     heading 0) the hold is clean on 20/20 at sigma 0.05 and reaches the horizon on 20/20 at 0.10 (clean on
+#     0/20: the settle peak, 2.0 BW), 16/20 at 0.15 and 3/20 at 0.20.  On the locomote stage the statue stands
+#     every episode to the 3000-step horizon and walks none (40 episodes from seed 3042: 6784.91 +/- 2743.77,
+#     every cruise failing the speed and tracking bars).
+#
+#     PHYSICS moves (actuator types, gains, forcerange and ctrlrange, and the key ctrl).  The POLICY INTERFACE
+#     moves (the action map and what an action commands; the 41 observations and 10 actions keep their order).
+#     VISUAL is unchanged.  Every Allosaurus checkpoint is invalidated, the two runs above included: none
+#     certified, and a torque policy's actions mean nothing to a servo.  The task digest of every Allosaurus
+#     stage and behavior recipe moves with the plant, and the hold stage's [env] and [ppo] move with it
+#     (hold.toml).
 [plants.allosaurus_fragilis.anatomical]
-physics_revision = 2
-policy_interface_revision = 2
+physics_revision = 3
+policy_interface_revision = 3
 visual_revision = 2
 observation_schema = "bipedal-heading-free/v1"
 

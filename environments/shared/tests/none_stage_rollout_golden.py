@@ -86,6 +86,16 @@ or modifies at capture (each new file at least intent-to-added, ``git add
 The full-size Triceratops hold stage is captured separately on its committed training plant::
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --adult-triceratops --write
+
+A stage of the first fixture whose plant later moved on purpose keeps its
+capture there, as the record of the D-D61 tree, and is replayed from a fixture
+of its own (:data:`SUPERSEDED_CAPTURE_SPECS`), captured on the tree of the
+change that moved it on the second fixture's rules.  The first is the
+Allosaurus hold stage, whose physics r3 (``configs/plant_versions.toml`` note
+28) stands it on position servos::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --allosaurus
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --allosaurus --write
 """
 
 from __future__ import annotations
@@ -160,6 +170,17 @@ CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
 #: the 60 cm Triceratops robot's hold stage (its design record, §8.9).
 ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
 TRICERATOPS_CAPTURE_SPECS = ((ModelId("triceratops_horridus", "anatomical"), "hold"),)
+#: The Allosaurus hold stage on its physics r3 plant (position servos, plant_versions note 28), captured into
+#: :data:`ALLOSAURUS_FIXTURE_PATH` on the tree of the change that moved it.
+ALLOSAURUS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_allosaurus_anatomical.json")
+ALLOSAURUS_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("allosaurus_fragilis", "anatomical"), "hold"),)
+#: Stages of the first fixture whose plant later moved on purpose: their D-D61 captures stay in it as the record of
+#: that tree, and each is replayed from its own fixture instead.
+SUPERSEDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ALLOSAURUS_CAPTURE_SPECS
+#: The stages of the first fixture that it still replays.
+REPLAYED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = tuple(
+    spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS
+)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:
@@ -482,7 +503,7 @@ def portable_mismatch(fixture: dict[str, Any]) -> list[str]:
     return sorted(key for key in recorded if recorded[key] != running[key])
 
 
-def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = CAPTURE_SPECS) -> list[str]:
+def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = REPLAYED_CAPTURE_SPECS) -> list[str]:
     """Every difference between the current tree's captures of *specs* and *fixture*'s, exact where the numerics
     match."""
     exact = not numerics_mismatch(fixture)
@@ -506,6 +527,9 @@ def main(argv: list[str] | None = None) -> int:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
     selection.add_argument(
+        "--allosaurus", action="store_true", help="the Allosaurus hold fixture, captured on its physics r3 plant"
+    )
+    selection.add_argument(
         "--added", action="store_true", help="the second fixture, of the models added after decision D-D62"
     )
     parser.add_argument("--out", type=Path, default=None, help="the fixture to check or write")
@@ -516,6 +540,8 @@ def main(argv: list[str] | None = None) -> int:
         specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
     elif args.adult_triceratops:
         specs, default_path = TRICERATOPS_CAPTURE_SPECS, TRICERATOPS_FIXTURE_PATH
+    elif args.allosaurus:
+        specs, default_path = ALLOSAURUS_CAPTURE_SPECS, ALLOSAURUS_FIXTURE_PATH
     out = args.out or default_path
     if args.write:
         fixture = build_fixture(source_commit=args.source_commit, specs=specs, excluded=out)
@@ -525,6 +551,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     fixture = load_fixture(out)
     mode = "exact" if not numerics_mismatch(fixture) else f"portable (numerics differ in {numerics_mismatch(fixture)})"
+    if specs is CAPTURE_SPECS:
+        specs = REPLAYED_CAPTURE_SPECS
     differences = check(fixture, specs)
     for line in differences:
         print(line)

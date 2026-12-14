@@ -20,6 +20,9 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
   change that last moved one of its stages on purpose (first the change that
   added the model, then revised its hold controller and hardware layout), so it names the parent commit and files the
   change adds or modifies. The adult Triceratops has its own fixture from its committed training plant.
+* A stage of the first fixture whose plant later moved on purpose keeps its D-D61 capture there, as the record of
+  that tree, and is replayed from a fixture of its own captured on the second fixture's rules: the Allosaurus hold
+  stage on its physics r3 plant (``fixtures/none_stage_rollout_golden_allosaurus_anatomical.json``).
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -45,19 +48,89 @@ GOLDEN = golden.load_fixture()
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
 TRICERATOPS = golden.load_fixture(golden.TRICERATOPS_FIXTURE_PATH)
-#: Each capture with the fixture that holds it.
+#: The Allosaurus hold stage on its physics r3 plant, which supersedes its D-D61 capture.
+ALLOSAURUS = golden.load_fixture(golden.ALLOSAURUS_FIXTURE_PATH)
+#: Each replayed capture with the fixture that holds it.
 FIXTURE_OF = {
-    **{spec: GOLDEN for spec in golden.CAPTURE_SPECS},
+    **{spec: GOLDEN for spec in golden.REPLAYED_CAPTURE_SPECS},
     **{spec: ADDED for spec in golden.ADDED_CAPTURE_SPECS},
     **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS},
+    **{spec: ALLOSAURUS for spec in golden.ALLOSAURUS_CAPTURE_SPECS},
 }
-ALL_SPECS = (*golden.CAPTURE_SPECS, *golden.ADDED_CAPTURE_SPECS, *golden.TRICERATOPS_CAPTURE_SPECS)
+ALL_SPECS = (
+    *golden.REPLAYED_CAPTURE_SPECS,
+    *golden.ADDED_CAPTURE_SPECS,
+    *golden.TRICERATOPS_CAPTURE_SPECS,
+    *golden.ALLOSAURUS_CAPTURE_SPECS,
+)
 CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
-#: The cheapest stage to roll (25 info keys, about 0.3 s a rollout).  Its zero-action statue falls on its 97th step at
-#: seed 42, so the tampered step 130 below lies in the episode after a fall and a reset.
-PROBE = (ModelId("allosaurus_fragilis", "anatomical"), "hold")
+#: A cheap stage to roll (35 info keys) and the rollout the digest probe tampers with: its seed-42 random rollout falls
+#: on steps 51, 74, 99 and 115, so the tampered step 130 below lies in an episode after four falls and resets.  (The
+#: probe was the Allosaurus hold's statue until physics r3 stood it up.)
+PROBE = (ModelId("compsognathus_longipes", "robot"), "hold")
+PROBE_ACTION = "random"
 #: The commit of decision D-D61 the fixture was captured on.
 SOURCE_COMMIT = "857b6dd"
+#: The parent of the change that stood the Allosaurus on position servos (physics r3, plant_versions note 28).
+ALLOSAURUS_SOURCE_COMMIT = "3056c98"
+#: Files the capture tool recorded on that change's tree (the fixture itself excepted).
+ALLOSAURUS_SOURCE_MODIFIED_FILES: list[str] = [
+    "CHANGELOG.md",
+    "configs/allosaurus_fragilis/anatomical/hold.toml",
+    "configs/allosaurus_fragilis/anatomical/locomote.toml",
+    "configs/allosaurus_fragilis/anatomical/mirror_map.json",
+    "configs/compsognathus_longipes/anatomical/locomote.toml",
+    "configs/compsognathus_longipes/robot/locomote.toml",
+    "configs/digest_snapshot.generated.txt",
+    "configs/plant_manifest.generated.json",
+    "configs/plant_versions.toml",
+    "configs/tyrannosaurus_rex/anatomical/locomote.toml",
+    "configs/velociraptor_mongoliensis/anatomical/locomote.toml",
+    "docs/BEHAVIOR_RECIPES_PLAN.md",
+    "docs/KNOWN_ISSUES.md",
+    "docs/NEXT_STEPS.md",
+    "docs/README.md",
+    "docs/SPECIES_CATALOG.md",
+    "docs/TRAINING_ARTIFACT_PRESENTATION.md",
+    "docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md",
+    "docs/investigations/BIPED_HOLD_2026_12.md",
+    "environments/allosaurus_fragilis/README.md",
+    "environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml",
+    "environments/allosaurus_fragilis/anatomical/env.py",
+    "environments/allosaurus_fragilis/base_env.py",
+    "environments/allosaurus_fragilis/scripts/audit_hold.py",
+    "environments/allosaurus_fragilis/scripts/build_anatomy.py",
+    "environments/allosaurus_fragilis/scripts/compare_hold.py",
+    "environments/allosaurus_fragilis/scripts/reference_walk.py",
+    "environments/allosaurus_fragilis/tests/test_command_incentives.py",
+    "environments/allosaurus_fragilis/tests/test_environment.py",
+    "environments/allosaurus_fragilis/tests/test_hold_audit.py",
+    "environments/allosaurus_fragilis/tests/test_hold_review.py",
+    "environments/allosaurus_fragilis/tests/test_locomotion_walk.py",
+    "environments/allosaurus_fragilis/tests/test_policy_probes.py",
+    "environments/allosaurus_fragilis/tests/test_reward_accounting.py",
+    "environments/allosaurus_fragilis/tests/test_walk_review.py",
+    "environments/shared/curriculum/command_tracking_gate.py",
+    "environments/shared/data/plant_manifest.generated.json",
+    "environments/shared/reporting/stance_report.py",
+    "environments/shared/scripts/zero_action_baseline.py",
+    "environments/shared/tests/fixtures/phase_d_pilot_rollout_golden_allosaurus_anatomical.json",
+    "environments/shared/tests/none_stage_rollout_golden.py",
+    "environments/shared/tests/pilot_rollout_golden.py",
+    "environments/shared/tests/test_curriculum_early_stopping.py",
+    "environments/shared/tests/test_curriculum_policy_probe.py",
+    "environments/shared/tests/test_episode_physics.py",
+    "environments/shared/tests/test_eval_diagnostics.py",
+    "environments/shared/tests/test_gait_pad_telemetry.py",
+    "environments/shared/tests/test_gait_recorder.py",
+    "environments/shared/tests/test_heading_free_observation.py",
+    "environments/shared/tests/test_none_stage_rollout_golden.py",
+    "environments/shared/tests/test_phase_d_command_plumbing.py",
+    "environments/shared/tests/test_species_catalog.py",
+    "environments/shared/tests/test_zero_action_baseline.py",
+    "website/docs/models/allosaurus_fragilis/anatomical.mdx",
+    "website/src/data/species.generated.json",
+]
 #: The registered robot now holds the 15.5 kg build at its new powered home pose.
 #: The recorded diff identifies the source changes relative to main.
 ADDED_SOURCE_COMMIT = "64e46da"
@@ -183,7 +256,7 @@ def test_the_golden_was_captured_on_the_committed_tree_of_decision_d_d61():
     assert GOLDEN["source_commit"] == SOURCE_COMMIT and GOLDEN["source_modified_files"] == []
     blocks = math.ceil(golden.STEPS / golden.BLOCK_STEPS)
     for model_id, stage in golden.CAPTURE_SPECS:
-        stored = _stored(model_id, stage)
+        stored = golden.stored_capture(GOLDEN, model_id, stage)
         assert (stored["species"], stored["embodiment"], stored["stage"]) == (
             model_id.species,
             model_id.embodiment,
@@ -201,7 +274,7 @@ def test_the_golden_was_captured_on_the_committed_tree_of_decision_d_d61():
                 assert {episode["ended_by"] for episode in record["episodes"][:-1]} <= {"terminated", "truncated"}
     episodes = [
         episode
-        for model_id, stage in golden.CAPTURE_SPECS
+        for model_id, stage in golden.REPLAYED_CAPTURE_SPECS
         for by_seed in _stored(model_id, stage)["rollouts"].values()
         for record in by_seed.values()
         for episode in record["episodes"]
@@ -209,8 +282,32 @@ def test_the_golden_was_captured_on_the_committed_tree_of_decision_d_d61():
     assert any(episode["ended_by"] == "terminated" for episode in episodes), "no rollout covers a fall and its reset"
 
 
+def test_the_allosaurus_golden_was_captured_on_the_tree_that_moved_its_plant():
+    """The Allosaurus hold stage's own fixture names the parent of the change that stood it on position servos
+    (physics r3) and that change's files, among them the plant, its stage config and its version note; its D-D61
+    capture stays in the first fixture, which no longer replays it."""
+    _assert_fixture_layout(ALLOSAURUS, golden.ALLOSAURUS_CAPTURE_SPECS)
+    assert ALLOSAURUS["source_commit"] == ALLOSAURUS_SOURCE_COMMIT
+    assert ALLOSAURUS["source_modified_files"] == ALLOSAURUS_SOURCE_MODIFIED_FILES
+    assert (
+        golden.ALLOSAURUS_FIXTURE_PATH.relative_to(REPOSITORY_ROOT).as_posix() not in ALLOSAURUS_SOURCE_MODIFIED_FILES
+    )
+    for path in (
+        "configs/plant_versions.toml",
+        "configs/allosaurus_fragilis/anatomical/hold.toml",
+        "environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml",
+    ):
+        assert path in ALLOSAURUS_SOURCE_MODIFIED_FILES, path
+    for spec in golden.SUPERSEDED_CAPTURE_SPECS:
+        assert spec in golden.CAPTURE_SPECS and spec not in golden.REPLAYED_CAPTURE_SPECS
+        assert golden.stored_capture(GOLDEN, *spec) is not None, spec
+        stored = _stored(*spec)
+        assert set(stored["rollouts"]) == set(golden.ACTION_KINDS) and stored["command_mode"] == "none"
+
+
 def _probe_rollout(monkeypatch: pytest.MonkeyPatch, tamper=None) -> dict[str, Any]:
-    """The probe stage's zero-action seed-42 rollout, as a one-rollout capture, with *tamper* applied to each step."""
+    """The probe stage's seed-42 :data:`PROBE_ACTION` rollout, as a one-rollout capture, with *tamper* applied to each
+    step."""
 
     def build(model_id: ModelId, stage: str, **overrides: Any) -> Any:
         env = BUILD_ENV(model_id, stage, **overrides)
@@ -224,10 +321,10 @@ def _probe_rollout(monkeypatch: pytest.MonkeyPatch, tamper=None) -> dict[str, An
         return env
 
     monkeypatch.setattr(config, "build_env", build)
-    record = golden.rollout(*PROBE, golden.SEEDS[0], "zero")
+    record = golden.rollout(*PROBE, golden.SEEDS[0], PROBE_ACTION)
     record.pop("info_keys")
     record.pop("command_mode")
-    return {"rollouts": {"zero": {str(golden.SEEDS[0]): record}}}
+    return {"rollouts": {PROBE_ACTION: {str(golden.SEEDS[0]): record}}}
 
 
 def test_the_digests_name_what_moved_and_where(monkeypatch):
@@ -253,7 +350,7 @@ def test_the_digests_name_what_moved_and_where(monkeypatch):
         return observation, reward, terminated, truncated, info
 
     moved = golden.exact_differences(baseline, _probe_rollout(monkeypatch, retype_info))
-    assert moved == [f"zero seed {golden.SEEDS[0]}: info moved, first in block 0 (steps 0-24)"], moved
+    assert moved == [f"{PROBE_ACTION} seed {golden.SEEDS[0]}: info moved, first in block 0 (steps 0-24)"], moved
 
 
 def test_the_portable_comparison_tolerates_the_last_bits_and_nothing_more():
