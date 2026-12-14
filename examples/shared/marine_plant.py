@@ -31,16 +31,20 @@ _SHOWN = 8
 # Rounding alone cannot absorb a residue such as 6.9e-17 where another platform
 # computes 0. Entries this small next to their array's largest count as zero.
 _RESIDUE = 1e-12
+# Each geom_fluid column is its own quantity. Keuppia's arm virtual inertias, about
+# 1e-12 m^5, are real next to the order-one coefficients, so scale by column there.
+_BY_COLUMN = {"dynamics_geoms.geom_fluid"}
 
 
 class PlantChangeError(ValueError):
     """A checkpoint was trained on a different plant and the change was not allowed."""
 
 
-def _portable(value):
+def _portable(value, *, by_column: bool = False):
     if not isinstance(value, np.ndarray) or value.dtype.kind != "f" or not value.size:
         return value
-    scale = np.abs(value[np.isfinite(value)]).max(initial=0.0)
+    magnitude = np.where(np.isfinite(value), np.abs(value), 0.0)
+    scale = magnitude.max(axis=0) if by_column else magnitude.max()
     return np.where(np.abs(value) <= _RESIDUE * scale, 0.0, value)
 
 
@@ -52,7 +56,9 @@ def _components(model: mujoco.MjModel) -> dict:
     components = {}
     for group, fields in payload.items():
         if isinstance(fields, dict):
-            components.update({f"{group}.{name}": _portable(value) for name, value in fields.items()})
+            for name, value in fields.items():
+                key = f"{group}.{name}"
+                components[key] = _portable(value, by_column=key in _BY_COLUMN)
         else:
             components[group] = fields
     return components

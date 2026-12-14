@@ -144,6 +144,18 @@ def test_last_ulp_differences_do_not_change_the_digest():
     assert _change(SPECIES[1], roundoff) == []
 
 
+def test_small_real_fluid_parameters_are_not_residues():
+    """Keuppia's arm virtual inertias, about 1e-12 m^5, share geom_fluid with coefficients of order one."""
+
+    def arm_virtual_inertia(model):
+        inertia = model.geom_fluid[:, 9:12]
+        small = (inertia > 0) & (inertia < 1.5e-12)
+        assert np.count_nonzero(small) >= 30
+        inertia[small] = 0.0
+
+    assert _change(SPECIES[1], arm_virtual_inertia) == ["dynamics_geoms.geom_fluid"]
+
+
 def test_a_changed_plant_is_refused_by_name_unless_allowed():
     current = current_plant(FIN)
     recorded = dict(current, sha256="0" * 64, components=dict(current["components"]))

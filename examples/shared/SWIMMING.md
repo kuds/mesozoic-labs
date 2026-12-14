@@ -66,7 +66,9 @@ compiled 4 ms operating arrays: every `opt` field, masses, inertias, buoyancy,
 `geom_fluid`, actuator gains, biases and ranges, joint and DOF parameters,
 tendons and sites, including *Keuppia*'s jet lines. Each float is rounded to 12
 significant digits, and roundoff residues below 1e-12 of an array's largest
-entry count as zero, so Colab and a local machine agree. It also digests the
+entry count as zero, so Colab and a local machine agree. For `geom_fluid` the
+largest entry is taken per column, so *Keuppia*'s arm virtual inertias of about
+1e-12 m⁵ still count beside coefficients of order one. It also digests the
 code outside the compiled model: the added-mass solver, the map from an action
 to the controls and that map's constants. The code is compared token by token,
 so a change to comments, docstrings or formatting does not count. Continuing,
