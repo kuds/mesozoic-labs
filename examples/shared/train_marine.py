@@ -25,6 +25,7 @@ from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 
+from .marine_plant import check_plant, current_plant, plant_fingerprint, plant_sha256, recorded_plant
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 
 CHECKPOINT_EVERY = 65_536
@@ -86,8 +87,11 @@ class Task:
         return swim_report(root)
 
 
-def _load_policy(archive: bytes, task: Task, **kwargs):
-    """Inspect and load the same frozen bytes the screen hashes, even on mounted storage."""
+def _load_policy(archive: bytes, task: Task, *, allow_plant_change: bool = False, **kwargs):
+    """Inspect and load the same frozen bytes the screen hashes, even on mounted storage.
+
+    Refuse a checkpoint trained on a different plant unless the change is allowed.
+    """
     from environments.shared.policy_loading import load_sb3_model, neutralize_command_columns
 
     with TemporaryDirectory() as tmp:
@@ -108,6 +112,7 @@ def _load_policy(archive: bytes, task: Task, **kwargs):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
     if source.behavior == "follow_direction" and getattr(model, "marine_command_schema", None) != FOLLOW_COMMAND_SCHEMA:
         raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
+    check_plant(getattr(model, "marine_plant", None), current_plant(task.species), allow=allow_plant_change)
     if source.behavior == "hold" and task.behavior in ("locomote", "follow_direction"):
         # Hold's three command inputs never varied. Do not turn random initial
         # columns or stale Adam moments into a response to the first turn or dive.
@@ -124,6 +129,7 @@ def train(
     task: Task = Task(),
     checkpoint_every: int = CHECKPOINT_EVERY,
     on_checkpoint: Callable[[Path, int], None] | None = None,
+    allow_plant_change: bool = False,
 ) -> Path:
     """Log every completed training episode, including those without a saved failure trace."""
     configure_tensorboard()
@@ -186,16 +192,21 @@ def train(
             "peak_vertical_error_m",
         )
     swimmer = task.factory(on_episode=record)
+    plant = plant_fingerprint(swimmer.model)
     with Monitor(swimmer, filename=str(output / "episodes"), info_keywords=keys) as env:
         if checkpoint:
             archive = checkpoint.read_bytes()
-            model = _load_policy(archive, task, env=env, seed=seed)
+            model = _load_policy(archive, task, env=env, seed=seed, allow_plant_change=allow_plant_change)
             parent_digest = hashlib.sha256(archive).hexdigest()
+            parent_plant = plant_sha256(getattr(model, "marine_plant", None))
         else:
             parent_digest = None
+            parent_plant = None
             model = PPO("MlpPolicy", env, device="cpu", seed=seed, **PPO_KWARGS)
         model.marine_species = task.species
         model.marine_behavior = task.behavior
+        # Every checkpoint of this run, and its screens, carry the plant it trains on.
+        model.marine_plant = plant
         if task.behavior == "follow_direction":
             model.marine_command_schema = FOLLOW_COMMAND_SCHEMA
         before = completed = model.num_timesteps
@@ -212,6 +223,7 @@ def train(
                 "requested_decisions": timesteps,
                 "checkpoint_every": checkpoint_every,
                 "parent_checkpoint_sha256": parent_digest,
+                "parent_plant_sha256": parent_plant,
                 "python": platform.python_version(),
                 "packages": {
                     name: version(name) for name in ("mujoco", "gymnasium", "numpy", "torch", "stable-baselines3")
@@ -227,6 +239,7 @@ def train(
                 "decision_s": swimmer.decision_dt,
                 "timestep_s": float(swimmer.model.opt.timestep),
                 "net_weight_fraction": task.net_weight_fraction,
+                "plant": plant,
             },
         )
         progress = SwimProgress(
@@ -255,13 +268,19 @@ def train(
 
 
 def screen_start(
-    archive: bytes, seed: int, output: Path, *, task: Task, record_forces: bool = False
+    archive: bytes,
+    seed: int,
+    output: Path,
+    *,
+    task: Task,
+    record_forces: bool = False,
+    allow_plant_change: bool = False,
 ) -> tuple[int, list[dict]]:
     configure_tensorboard()
     import torch
 
     torch.set_num_threads(1)
-    model = _load_policy(archive, task)
+    model = _load_policy(archive, task, allow_plant_change=allow_plant_change)
 
     def predict(obs):
         return model.predict(obs, deterministic=True)[0]
@@ -273,11 +292,27 @@ def screen_start(
     return model.num_timesteps, pairs
 
 
-def screen(path: Path, output: Path, seeds: list[int], workers: int, record_forces: bool, task: Task = Task()) -> dict:
+def screen(
+    path: Path,
+    output: Path,
+    seeds: list[int],
+    workers: int,
+    record_forces: bool,
+    task: Task = Task(),
+    *,
+    allow_plant_change: bool = False,
+) -> dict:
     """Evaluate a frozen archive independently in each worker. Publish the screen last."""
     # Hash the exact bytes each worker evaluates, even if a checkpoint file is replaced later.
     archive = path.read_bytes()
-    evaluate = partial(screen_start, archive, task=task, output=output / "evaluation", record_forces=record_forces)
+    evaluate = partial(
+        screen_start,
+        archive,
+        task=task,
+        output=output / "evaluation",
+        record_forces=record_forces,
+        allow_plant_change=allow_plant_change,
+    )
     if workers == 1:
         results = [evaluate(seed) for seed in seeds]
     else:
@@ -296,6 +331,9 @@ def screen(path: Path, output: Path, seeds: list[int], workers: int, record_forc
         total_decisions=counts.pop(),
         record_forces=record_forces,
         checkpoint_sha256=hashlib.sha256(archive).hexdigest(),
+        # The plant screened, and the one the checkpoint recorded (None before fingerprints).
+        plant=current_plant(task.species),
+        checkpoint_plant_sha256=plant_sha256(recorded_plant(archive)),
         **task.command_metadata,
     )
     atomic_write_json(output / "screen.json", report, allow_nan=False)
@@ -329,6 +367,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--workers", type=int, default=1, help="Parallel evaluation starts")
     parser.add_argument(
         "--record-forces", action="store_true", help="Measure water forces and actuator work in evaluations"
+    )
+    parser.add_argument(
+        "--allow-plant-change",
+        action="store_true",
+        help="Continue or screen a --checkpoint whose recorded plant fingerprint differs from this checkout's",
     )
     args = parser.parse_args(argv)
     # The older heading pilot accepted --motion-dir before there was a behavior switch.
@@ -366,7 +409,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.output.exists() and any(args.output.iterdir()):
         parser.error("Choose a fresh output directory")
     args.output.mkdir(parents=True, exist_ok=True)
-    evaluate = partial(screen, task=task, seeds=args.eval_seeds, workers=args.workers, record_forces=args.record_forces)
+    evaluate = partial(
+        screen,
+        task=task,
+        seeds=args.eval_seeds,
+        workers=args.workers,
+        record_forces=args.record_forces,
+        allow_plant_change=args.allow_plant_change,
+    )
 
     def intermediate(path: Path, decisions: int) -> None:
         result = evaluate(path, path.with_suffix(""))
@@ -385,6 +435,7 @@ def main(argv: list[str] | None = None) -> None:
             task=task,
             checkpoint_every=args.checkpoint_every,
             on_checkpoint=intermediate,
+            allow_plant_change=args.allow_plant_change,
         )
         atomic_write_json(
             progress, {**(read_json_object(progress) or {}), "state": "screening", "latest_checkpoint": path.name}

@@ -60,6 +60,20 @@ Every screen reloads a checkpoint and compares its deterministic actions with
 neutral controls on matched starts at 4 ms and 1 ms.
 The observations and subsequent policy actions depend on each integration.
 
+Each checkpoint records the fingerprint of the plant it trained on, and
+`settings.json` and `screen.json` record it too. The fingerprint digests the
+compiled 4 ms operating arrays: every `opt` field, masses, inertias, buoyancy,
+`geom_fluid`, actuator gains, biases and ranges, joint and DOF parameters,
+tendons and sites, including *Keuppia*'s jet lines. Each float is rounded to 12
+significant digits, and roundoff residues below 1e-12 of an array's largest
+entry count as zero, so Colab and a local machine agree. Continuing,
+warm-starting or screening a checkpoint whose fingerprint differs stops with
+the names of the changed arrays. Pass `--allow-plant-change`, or set
+`ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
+`screen.json` then records both fingerprints. A checkpoint saved before
+fingerprints loads with a warning that its physics cannot be checked. The
+`physics.py` hash and git commit in the record are provenance only.
+
 ## What counts as success
 
 Limits apply to the whole animal's center of mass and the tilt of the mantle.

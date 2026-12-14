@@ -83,6 +83,8 @@ def validate(config: TrainingConfig) -> None:
         raise ValueError("Set SEED to an integer.")
     if not isinstance(config.record_forces, bool):
         raise ValueError("Set RECORD_FORCES to True or False.")
+    if not isinstance(config.allow_plant_change, bool):
+        raise ValueError("Set ALLOW_PLANT_CHANGE to True or False.")
     budget = timestep_budget(config)
     if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint.strip()):
         raise ValueError(
@@ -141,8 +143,14 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         print(f"Checkpoint metadata verified: {archive.path}")
 
     # The examples package becomes available only after expanding the sparse checkout.
+    from examples.shared.marine_plant import check_plant, current_plant, recorded_plant
     from examples.shared.train_marine import Task
 
+    if archive is not None:
+        # The trainer refuses the same change. Report it before launching.
+        current = current_plant(config.species)
+        check_plant(recorded_plant(archive.path.read_bytes()), current, allow=config.allow_plant_change)
+        print(f"Checkpoint plant checked against this checkout's plant {current['sha256'][:12]}")
     task = Task(config.species, config.behavior)
     with closing(task.factory()) as env:
         if env.action_space.shape != (len(task.actions),):
@@ -283,6 +291,8 @@ def train(
         args.extend(["--checkpoint", checkpoint])
     if config.record_forces:
         args.append("--record-forces")
+    if config.allow_plant_change:
+        args.append("--allow-plant-change")
     if on_progress is None:
         run_swimming(root, output, args)
     else:

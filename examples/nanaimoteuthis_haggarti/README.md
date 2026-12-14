@@ -295,14 +295,16 @@ Use `--checkpoint-every 0` for a final screen only. Each scheduled save follows 
 first completed PPO update at or beyond that point. If it coincides with the final
 update, only the final model is saved. Intermediate archives are named
 `checkpoints/hold-<total decisions>.zip` and their screens live in the matching
-directory without the extension. Each screen records the archive's SHA-256.
+directory without the extension. Each screen records the archive's SHA-256
+and the [plant fingerprint](../shared/SWIMMING.md#run-a-screen). A checkpoint
+trained on a different plant is refused unless you pass `--allow-plant-change`.
 To resume after interruption, use the latest complete archive with `--checkpoint`,
 a fresh output directory and an additional training budget. Checkpoint evaluation
 preserves the trainer's random generators.
 
 | File | How to use it |
 | --- | --- |
-| `settings.json` | Check the starting step, seed, parent checkpoint hash, PPO settings, timesteps, the net weight fraction that species applies and package versions, even before the first evaluation. |
+| `settings.json` | Check the starting step, seed, parent checkpoint and plant hashes, PPO settings, timesteps, the net weight fraction that species applies, the plant fingerprint and package versions, even before the first evaluation. |
 | `progress.json` | Inspect the latest update, current state, decision counts, training throughput and latest archive. Throughput excludes checkpoint evaluation. |
 | `learning.csv` | Compare reward components, exploration by joint, PPO clipping, approximate KL divergence, explained variance and losses across updates. Saved on the first update, each checkpoint and training end. |
 | `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |

@@ -251,6 +251,7 @@ def test_saved_form_defaults_do_not_shorten_staged_training(notebook):
         ({"SPECIES": SPECIES[0], "EVAL_WORKERS": 0}, "EVAL_WORKERS"),
         ({"SPECIES": SPECIES[0], "RUN_KIND": "quick_test"}, "RUN_KIND"),
         ({"RUN_KIND": "misspelled"}, "RUN_KIND"),
+        ({"ADVANCED": {"allow_plant_change": True}}, "ALLOW_PLANT_CHANGE"),
     ],
 )
 def test_invalid_shared_controls_fail_before_drive(notebook, settings, field):
@@ -377,6 +378,16 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
     assert args[args.index("--checkpoint") + 1] == "/path with spaces/model.zip"
     assert session.runtime.vm_disk
     assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("allow", [False, True])
+def test_plant_change_override_reaches_the_swimming_trainer_only_when_set(notebook, allow):
+    ns, calls = notebook
+    advanced = {"allow_plant_change": True} if allow else {}
+    _select(ns, SPECIES=SPECIES[1], CHECKPOINT_PATH="/saved/policy.zip", USE_GOOGLE_DRIVE=False, ADVANCED=advanced)
+    _run(ns, OPEN)
+    [(_, _, args)] = calls
+    assert ("--allow-plant-change" in args) is allow
 
 
 def _save_screen(root, species, behavior):

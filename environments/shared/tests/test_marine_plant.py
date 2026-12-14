@@ -1,0 +1,149 @@
+"""The plant fingerprint a marine checkpoint records, and the check that guards its reuse."""
+
+import numpy as np
+import pytest
+
+from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+from examples.shared import marine_plant
+from examples.shared.marine_plant import (
+    PlantChangeError,
+    check_plant,
+    current_plant,
+    plant_changes,
+    plant_fingerprint,
+)
+from examples.shared.swimming import BEHAVIORS, FIN, SPECIES, SwimmingEnv
+from examples.shared.train_marine import Task
+
+
+def _gated(fingerprint):
+    return {key: fingerprint[key] for key in ("schema", "sha256", "components")}
+
+
+@pytest.mark.parametrize("species", SPECIES)
+def test_every_environment_of_a_species_compiles_the_same_plant(species):
+    first, second = (_gated(plant_fingerprint(SwimmingEnv(species, "hold").model)) for _ in range(2))
+    assert first == second == _gated(current_plant(species))
+    for behavior in BEHAVIORS:
+        with Task(species, behavior).factory() as env:
+            assert _gated(plant_fingerprint(env.model)) == first
+    components = first["components"]
+    for name in (
+        "options.timestep",
+        "options.density",
+        "options.wind",
+        "options.integrator",
+        "dynamics_geoms.geom_fluid",
+        "bodies.body_gravcomp",
+        "actuators.actuator_gainprm",
+        "dofs.dof_damping",
+        "joints.jnt_range",
+        "sites.site_pos",
+    ):
+        assert len(components[name]) == 16
+    assert ("tendons.tendon_range" in components) == (species != FIN)
+    assert len(first["sha256"]) == 64
+
+
+def test_provenance_is_recorded_but_never_compared():
+    plant = current_plant(FIN)
+    assert len(plant["physics_py_sha256"]) == 64
+    assert plant["git_commit"] is None or len(plant["git_commit"]) == 40
+    other = dict(plant, physics_py_sha256="0" * 64, git_commit="1" * 40)
+    assert plant_changes(other, plant) == []
+    check_plant(other, plant, allow=False)
+
+
+def _change(species, edit):
+    with SwimmingEnv(species, "hold") as env:
+        before = plant_fingerprint(env.model)
+        edit(env.model)
+        return plant_changes(before, plant_fingerprint(env.model))
+
+
+def test_each_operating_array_names_itself_when_it_changes():
+    def blade_drag(model):
+        model.geom_fluid[model.geom("left_blade").id, 1] *= 1.1
+
+    def flap_gain(model):
+        model.actuator("left_flap_target").gainprm[0] *= 1.1
+
+    def jet_line(model):
+        model.site("jet_forward").pos[2] += 1e-3
+
+    assert _change(FIN, blade_drag) == ["dynamics_geoms.geom_fluid"]
+    assert _change(FIN, flap_gain) == ["actuators.actuator_gainprm"]
+    assert _change(SPECIES[1], jet_line) == ["sites.site_pos"]
+    assert _change(FIN, lambda model: setattr(model.opt, "timestep", 0.001)) == ["options.timestep"]
+
+
+def test_last_ulp_differences_do_not_change_the_digest():
+    """Compiler roundoff between platforms, including a residue where another computes zero."""
+
+    def roundoff(model):
+        for array in (model.body_inertia, model.body_ipos, model.geom_fluid, model.actuator_gainprm):
+            array[:] = np.nextafter(array, np.inf)
+        for array in (model.body_pos, model.body_quat):
+            array[np.abs(array) < 1e-15] = 0.0
+
+    # The fin swimmer's replicated arms leave residues such as 6.9e-17 in their frames.
+    residues = np.abs(SwimmingEnv(FIN, "hold").model.body_pos)
+    assert np.count_nonzero((residues > 0) & (residues < 1e-15))
+    assert _change(FIN, roundoff) == []
+    assert _change(SPECIES[1], roundoff) == []
+
+
+def test_a_changed_plant_is_refused_by_name_unless_allowed():
+    current = current_plant(FIN)
+    recorded = dict(current, sha256="0" * 64, components=dict(current["components"]))
+    recorded["components"]["actuators.actuator_gainprm"] = "0" * 16
+    recorded["components"]["dynamics_geoms.geom_fluid"] = "0" * 16
+    with pytest.raises(PlantChangeError, match=r"actuators\.actuator_gainprm, dynamics_geoms\.geom_fluid changed"):
+        check_plant(recorded, current, allow=False)
+    with pytest.warns(UserWarning, match="plant change is allowed"):
+        check_plant(recorded, current, allow=True)
+    # A record in another schema, or none that can be read, differs as a whole.
+    for unreadable in (dict(current, schema="marine.plant/v0"), {"sha256": current["sha256"]}, "digest"):
+        with pytest.raises(PlantChangeError, match="schema changed"):
+            check_plant(unreadable, current, allow=False)
+
+
+def test_many_changes_are_summarized():
+    current = current_plant(FIN)
+    recorded = dict(current, sha256="0" * 64, components={name: "0" * 16 for name in current["components"]})
+    with pytest.raises(PlantChangeError, match=rf"and {len(current['components']) - 8} more changed"):
+        check_plant(recorded, current, allow=False)
+
+
+def test_a_checkpoint_from_before_fingerprints_loads_with_a_warning():
+    with pytest.warns(UserWarning, match="no plant fingerprint"):
+        check_plant(None, current_plant(FIN), allow=False)
+
+
+def test_the_current_plant_is_computed_once_per_process(monkeypatch):
+    calls = []
+    original = marine_plant.plant_fingerprint
+    monkeypatch.setattr(marine_plant, "plant_fingerprint", lambda model: calls.append(1) or original(model))
+    marine_plant._current_plant.cache_clear()
+    try:
+        assert current_plant(FIN) == current_plant(FIN)
+        assert len(calls) == 1
+        # Callers may edit their copy without changing the cached plant.
+        current_plant(FIN)["components"].clear()
+        assert current_plant(FIN)["components"]
+    finally:
+        marine_plant._current_plant.cache_clear()
+
+
+@pytest.mark.parametrize("species", SPECIES)
+def test_a_spawned_screen_worker_computes_the_same_plant(species):
+    from concurrent.futures import ProcessPoolExecutor
+    from multiprocessing import get_context
+
+    with ProcessPoolExecutor(1, mp_context=get_context("spawn")) as pool:
+        assert _gated(pool.submit(current_plant, species).result()) == _gated(current_plant(species))
+
+
+def test_fin_hold_environment_trains_on_the_shared_plant():
+    with FinHoldEnv() as env:
+        assert _gated(plant_fingerprint(env.model)) == _gated(current_plant(FIN))

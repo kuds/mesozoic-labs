@@ -387,6 +387,10 @@ Use distinct, nonnegative evaluation seeds, separate from the training seed.
 water force and actuator work measurements. To evaluate a trusted checkpoint
 on fresh starts, keep `MODE = "train"`, supply its path in `CHECKPOINT_PATH`
 and set `TOTAL_TIMESTEPS` to zero. Reserve zero for checkpoint evaluation.
+Preflight and the trainer refuse a swimmer checkpoint trained on a different
+plant and name the changed arrays. Add `"allow_plant_change": True` to
+`ADVANCED` only to accept that change deliberately. See
+[the plant fingerprint](../examples/shared/SWIMMING.md#run-a-screen).
 
 ```python
 ADVANCED = {"checkpoint_path": "/absolute/path/to/policy.zip", "total_timesteps": 0}
