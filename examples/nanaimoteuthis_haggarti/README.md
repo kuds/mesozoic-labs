@@ -144,9 +144,13 @@ swimmer with a different body or stroke program.
 ### Diagnose motion and replay a failure
 
 Run these commands from a checkout. The [hold and cruise study](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md)
-has a small replay panel with a passing control and three timestep-sensitive cases. Each run uses
-the same starting state and controller at 4 ms and 1 ms. The controller reacts to each trajectory
-independently. Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
+has a small replay panel with a passing control and three cases whose verdicts differ between
+4 ms and 1 ms. Each run uses the same starting state and controller at 4 ms and 1 ms. The
+controller reacts to each trajectory independently. One pair of runs cannot tell a timestep
+effect from the closed loop's sensitivity to roundoff. A
+[perturbed ensemble](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)
+found hold 9004's difference to be roundoff and hold 8006's to be a real timestep difference.
+Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
 fixed, [replay each recorded fin target](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
 at both timesteps with feedback disabled.
 

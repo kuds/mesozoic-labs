@@ -142,7 +142,7 @@ a note names, to run what such a note describes.
 | [TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md](investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md) | 2026-10-17 | Stance symmetry and foot contact. [Experiment data](investigations/stance_2026_10/README.md) |
 | [TREX_TAIL_SATURATION_HABIT_2026_10.md](investigations/TREX_TAIL_SATURATION_HABIT_2026_10.md) | 2026-10-29 | Tail saturation, interventions and [supporting evidence](investigations/stance_2026_10/README.md) |
 | [swimmer_hold_2026_12/](investigations/swimmer_hold_2026_12/README.md) | 2026-12-08 | Station keeping with added water mass. See the [marine plan](MARINE_TRAINING_PLAN_2026_12.md). |
-| [swimmer_hydrodynamics_2026_12/](investigations/swimmer_hydrodynamics_2026_12/README.md) | 2026-12-12 | Water inertia, timestep sensitivity and controller replays |
+| [swimmer_hydrodynamics_2026_12/](investigations/swimmer_hydrodynamics_2026_12/README.md) | 2026-12-12 | Water inertia, timestep sensitivity and controller replays. Roundoff ensemble added 2026-12-14 |
 
 ## Code & repo reviews
 

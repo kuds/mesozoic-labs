@@ -154,3 +154,46 @@ For this start the mean speed changed by at most 0.0021 m/s across a row, compar
 the speed band and both replays of the second went above it. This makes the controller's response
 to small state differences worth investigating. It does not establish the origin of those differences
 or predict what happens at other starts.
+
+## Roundoff and the timestep (2026-12-14)
+
+Appended on 14 December 2026 with MuJoCo 3.10.0, Python 3.13 and NumPy 2.5.3. The sections above
+are unchanged. [roundoff_ensemble.py](roundoff_ensemble.py) repeats two hold starts with the
+solver's added inertia multiplied by 1 + ε and the moving-frame bias unchanged. A relative change
+of 1e-15 to 1e-14 is a few units in the last place, about the size of a difference between BLAS
+kernels or platforms. ε = 0 is the [panel.jsonl](panel.jsonl) replay, with the same values to the
+printed precision. Passing cells give the largest horizontal drift. Failing cells give the limit
+exceeded. Six of the eight tilt failures also drifted beyond 5 m.
+
+| Start | Step | ε = 0 | 1e-15 | −1e-15 | 3e-15 | 1e-14 | −1e-14 | Passed |
+| --- | --- | --- | --- | --- | --- | --- | --- | ---: |
+| 9004 | 4 ms | Drift 7.997 m | 1.867 m | 1.575 m | 1.121 m | 1.152 m | 1.402 m | 5/6 |
+| 9004 | 1 ms | 1.537 m | 1.630 m | 1.473 m | 1.463 m | 1.154 m | 1.025 m | 6/6 |
+| 8006 | 4 ms | 2.637 m | 1.980 m | Tilt 28.08° | 2.251 m | 2.929 m | Tilt 21.89° | 4/6 |
+| 8006 | 1 ms | Tilt 20.57° | Tilt 20.55° | Tilt 20.58° | Tilt 20.55° | Tilt 20.54° | Tilt 20.54° | 0/6 |
+
+Seed 9004 fails only in the unperturbed 4 ms run. Its 8.00 m drift, set against 1.54 m at 1 ms in
+the sections above, is a roundoff outlier, not a timestep effect. Seed 8006 differs consistently
+between the steps: every 1 ms run tilts past 15°, while four of six 4 ms runs pass. With
+`--open-loop`, the same perturbations change the 12 s open-loop validation metrics by at most
+9.1e-13 relative. That largest change is 5.6e-17 m in the locked trial's 61 µm second-half
+displacement, and every other metric changes by less than 1e-13. The sensitivity belongs to the
+closed loop, not to the solver.
+
+The panel's hold totals, 13/14 at each step and 12/14 at both, are therefore single draws. One run
+per start and timestep cannot separate a timestep effect from roundoff. Pass fractions over a few
+perturbed replicates per start can. A difference that persists across replicates, as for 8006,
+still justifies re-running gates at 1 ms. For hold, this follows up the question the cruise 8005
+replays left open: the controller's response to small state differences is large enough to
+change verdicts. These runs use one archived controller. Learned policies may be more or less
+sensitive.
+
+The 24 hold episodes take about 10 CPU minutes, or 4 minutes with four workers. The open-loop
+trials take about 5 s per value of ε. Put negative values of ε after `--`.
+
+```bash
+export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+D=docs/investigations/swimmer_hydrodynamics_2026_12
+python "$D/roundoff_ensemble.py" --workers 4 > /tmp/roundoff.txt
+python "$D/roundoff_ensemble.py" --open-loop --workers 4 -- 1e-15 -1e-15 3e-15 1e-14 -1e-14
+```
