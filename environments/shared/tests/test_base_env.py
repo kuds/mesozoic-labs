@@ -41,7 +41,7 @@ def test_base_env_lifecycle():
         frame = env.render()
         assert frame is not None
         assert isinstance(frame, np.ndarray)
-    except Exception:
+    except Exception:  # noqa: BLE001
         # Rendering requires a valid OpenGL context which may not be
         # available in CI or headless environments.
         pass
@@ -251,7 +251,7 @@ class TestTruncation:
     def test_truncates_at_max_steps(self):
         env = VelociraptorMongoliensisAnatomicalEnv(max_episode_steps=5)
         env.reset(seed=42)
-        for i in range(5):
+        for _ in range(5):
             action = np.zeros(env.action_space.shape, dtype=np.float32)
             _, _, terminated, truncated, _ = env.step(action)
             if terminated:

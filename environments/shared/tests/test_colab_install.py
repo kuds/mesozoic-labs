@@ -1,4 +1,4 @@
-"""``notebooks/colab_install.py``, the installer the SB3 notebook runs on Colab after its checkout.
+"""``notebook_support/colab/install.py``, the installer the SB3 notebook runs on Colab after its checkout.
 
 The script is imported by path and run with its subprocess calls, ``uv`` lookup and installed versions faked:
 the legacy purge touches only what is present, the install is one resolver pass (uv first, pip when uv is
@@ -16,6 +16,7 @@ import importlib.util
 import shutil
 import subprocess
 import sys
+from email.message import Message
 from pathlib import Path
 from types import ModuleType
 
@@ -23,21 +24,22 @@ import pytest
 
 from environments.shared.paths import REPOSITORY_ROOT
 
-SCRIPT = REPOSITORY_ROOT / "notebooks" / "colab_install.py"
+SCRIPT = REPOSITORY_ROOT / "notebook_support" / "colab" / "install.py"
 
 #: The installed project's requirement strings, in importlib.metadata.requires' form.
 PROJECT_REQUIRES = [
     "mujoco==3.10.0",
-    "gymnasium>=0.29.0",
+    "gymnasium>=1.0.0",
     "numpy>=1.24.0",
-    'torch>=2.6; extra == "train"',
+    'torch>=2.8,<3.0; extra == "train"',
     'stable-baselines3>=2.9.0; extra == "train"',
     'mediapy>=1.1.0; extra == "viz"',
     'pytest>=7.0; extra == "test"',
     'mesozoic-labs[test]; extra == "dev"',
-    'mypy==2.3.1; extra == "dev"',
+    'mypy==2.4.1; extra == "dev"',
     'mesozoic-labs[dev,train,viz]; extra == "all"',
 ]
+SB3_REQUIRES = ["gymnasium>=0.29.1,<2.0", "torch>=2.8,<3.0"]
 #: An environment that satisfies PROJECT_REQUIRES for every extra and the repository's constraints.
 SATISFIED = {
     "mujoco": "3.10.0",
@@ -47,7 +49,7 @@ SATISFIED = {
     "stable-baselines3": "2.9.0",
     "mediapy": "1.2.2",
     "pytest": "8.3.0",
-    "mypy": "2.3.1",
+    "mypy": "2.4.1",
 }
 
 
@@ -74,17 +76,25 @@ class FakeRuntime:
         self.commands: list[list[str]] = []
         self.failing: set[str] = set()  # command[0] basenames whose run fails
         self.on_install: dict[str, str] = {}  # what a successful install leaves installed
-        self.project_requires: list[str] | None = list(PROJECT_REQUIRES)
+        self.requires: dict[str, list[str] | None] = {
+            "mesozoic-labs": list(PROJECT_REQUIRES),
+            "stable-baselines3": list(SB3_REQUIRES),
+        }
+        metadata = Message()
+        for extra in ("train", "viz", "dev", "test", "all"):
+            metadata["Provides-Extra"] = extra
+        monkeypatch.setattr(importlib.metadata, "metadata", lambda name: metadata)
         monkeypatch.setattr(module, "installed_version", self.installed.get)
         monkeypatch.setattr(module, "importable", lambda name: name in self.importable)
-        monkeypatch.setattr(module, "project_requirements", self._requires)
+        monkeypatch.setattr(importlib.metadata, "requires", self._requires)
         monkeypatch.setattr(shutil, "which", lambda name: self.uv if name == "uv" else None)
         monkeypatch.setattr(subprocess, "run", self._run)
 
-    def _requires(self) -> list[str] | None:
-        if self.project_requires is None:
-            raise importlib.metadata.PackageNotFoundError("mesozoic-labs")
-        return self.project_requires
+    def _requires(self, name: str) -> list[str]:
+        requires = self.requires[name]
+        if requires is None:
+            raise importlib.metadata.PackageNotFoundError(name)
+        return requires
 
     def _run(self, command: list[str], **kwargs: object) -> None:
         assert kwargs.get("check") is True
@@ -153,9 +163,27 @@ def test_read_constraints_rejects_options_and_malformed_lines(ci, tmp_path, line
 
 def test_parse_extras(ci):
     assert ci.parse_extras(" train, viz ,,") == ("train", "viz")
+    assert ci.parse_extras("Train,train,Test_Extra") == ("train", "test-extra")
     assert ci.parse_extras("") == ()
     with pytest.raises(ci.InstallError, match="invalid extra"):
         ci.parse_extras("train,viz]")
+
+
+def test_unknown_extra_is_rejected_before_any_uninstall(ci, runtime, capsys):
+    assert ci.main(["--extras", "viz,trainn"]) == 1
+    assert "unknown extra 'trainn'" in capsys.readouterr().err
+    assert runtime.commands == []
+
+
+def test_nested_extras_are_validated_against_the_selected_checkout(ci, runtime, tmp_path, capsys):
+    (tmp_path / "pyproject.toml").write_text(
+        "[project.optional-dependencies]\n"
+        'Custom_Group = ["mesozoic-labs[child]"]\n'
+        'child = ["mesozoic-labs[custom-group,missing]"]\n'
+    )
+    assert ci.main(["--repo", str(tmp_path), "--extras", "custom.group"]) == 1
+    assert "unknown extra 'missing'" in capsys.readouterr().err
+    assert runtime.commands == []
 
 
 # --- the install -----------------------------------------------------------------------------------------------
@@ -245,7 +273,7 @@ def test_an_interpreter_without_wheel_builds_in_isolation(ci, runtime):
 
 def test_dry_run_runs_nothing_and_verifies_nothing(ci, runtime, monkeypatch, capsys):
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("--dry-run ran a command"))
-    runtime.project_requires = None  # verification would fail
+    runtime.requires["mesozoic-labs"] = None  # verification would fail
     assert ci.main(["--dry-run"]) == 0
     out = capsys.readouterr().out
     assert "$ " + " ".join(_uninstall("gym", "dopamine-rl")) in out
@@ -265,16 +293,11 @@ def test_a_missing_constraints_file_or_repository_exits_non_zero(ci, runtime, tm
 # --- verification ----------------------------------------------------------------------------------------------
 
 
-def _verify(ci, monkeypatch, installed, *, extras=("train", "viz"), requires=PROJECT_REQUIRES, constraints=None):
-    def project_requirements():
-        if requires is None:
-            raise importlib.metadata.PackageNotFoundError("mesozoic-labs")
-        return list(requires)
-
-    monkeypatch.setattr(ci, "installed_version", installed.get)
-    monkeypatch.setattr(ci, "project_requirements", project_requirements)
-    if constraints is None:
-        constraints = ci.read_constraints(REPOSITORY_ROOT / "constraints.txt")
+def _verify(ci, monkeypatch, installed, *, extras=("train", "viz"), requires=PROJECT_REQUIRES, sb3=SB3_REQUIRES):
+    runtime = FakeRuntime(monkeypatch, ci, installed)
+    runtime.requires["mesozoic-labs"] = requires
+    runtime.requires["stable-baselines3"] = sb3
+    constraints = ci.read_constraints(REPOSITORY_ROOT / "constraints.txt")
     return ci.verification_errors(extras, constraints)
 
 
@@ -282,6 +305,33 @@ def test_verification_passes_on_a_satisfied_environment(ci, monkeypatch):
     assert _verify(ci, monkeypatch, SATISFIED) == []
     # A local build label satisfies a public pin (PEP 440), as Colab's +cuXXX torch does.
     assert _verify(ci, monkeypatch, {**SATISFIED, "mujoco": "3.10.0+local"}) == []
+
+
+@pytest.mark.parametrize("torch", ["2.8.0+cu126", "2.13.0+cpu"])
+def test_verification_uses_only_active_sb3_torch_requirements(ci, monkeypatch, torch):
+    sb3 = [*SB3_REQUIRES, 'torch>=99; extra == "tests"', 'torch<1; python_version < "3"']
+    assert _verify(ci, monkeypatch, {**SATISFIED, "torch": torch}, sb3=sb3) == []
+
+
+@pytest.mark.parametrize("torch", ["2.6.0", "3.0.0"])
+def test_sb3_bounds_apply_even_if_project_bounds_are_looser(ci, monkeypatch, torch):
+    requires = [req for req in PROJECT_REQUIRES if not req.startswith("torch")]
+    errors = _verify(ci, monkeypatch, {**SATISFIED, "torch": torch}, extras=("all",), requires=requires)
+    assert errors == [f"stable-baselines3: torch {torch} is installed; required: torch<3.0,>=2.8"]
+
+
+@pytest.mark.parametrize("missing", ["torch", "stable-baselines3"])
+def test_verification_reports_missing_training_dependencies(ci, monkeypatch, missing):
+    installed = {name: version for name, version in SATISFIED.items() if name != missing}
+    errors = _verify(ci, monkeypatch, installed, extras=("train",))
+    assert any(f"{missing} is not installed" in error for error in errors)
+
+
+def test_selected_sb3_distribution_can_have_a_stricter_torch_floor(ci, monkeypatch):
+    assert _verify(ci, monkeypatch, SATISFIED, sb3=["torch>=2.9"]) == [
+        "stable-baselines3: torch 2.8.0+cu126 is installed; required: torch>=2.9"
+    ]
+    assert _verify(ci, monkeypatch, SATISFIED, sb3=[]) == ["stable-baselines3 declares no active torch requirement"]
 
 
 def test_verification_ignores_pins_and_extras_not_installed_or_selected(ci, monkeypatch):
@@ -312,6 +362,13 @@ def test_verification_follows_extras_named_through_the_project(ci, monkeypatch):
     del installed["pytest"]
     errors = _verify(ci, monkeypatch, installed, extras=("all",))
     assert errors == ['mesozoic-labs: pytest is not installed (required: pytest>=7.0; extra == "test")']
+
+
+def test_verification_refuses_extras_missing_from_the_installed_distribution(ci, monkeypatch):
+    requires = [*PROJECT_REQUIRES, 'mesozoic-labs[missing]; extra == "dev"']
+    assert _verify(ci, monkeypatch, SATISFIED, extras=("all",), requires=requires) == [
+        "mesozoic-labs: installed distribution does not provide extra 'missing'"
+    ]
 
 
 def test_verification_fails_when_the_project_is_not_installed(ci, monkeypatch):

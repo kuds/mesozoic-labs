@@ -5,6 +5,9 @@ import dataclasses
 import json
 import logging
 import math
+import pickle
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import ANY, MagicMock, patch
@@ -44,7 +47,116 @@ VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 
+
+@pytest.mark.parametrize("first", ["curriculum.manager", "reporting.formatting", "result_bundle.hashing"])
+def test_readers_and_registry_do_not_load_training(first):
+    """Check both the base matrix and the SB3 job, before other imports can mask side effects."""
+    code = """
+import importlib.util
+import logging
+import sys
+
+logger = logging.getLogger("tensorboardX")
+logger.setLevel(logging.INFO)
+importlib.import_module("environments.shared." + sys.argv[1])
+from environments.shared import curriculum, reporting, result_bundle
+from environments.shared.reporting import runs_summary
+from environments.shared.species_names import model_ids
+from environments.shared.species_registry import get_species_config
+
+for model in model_ids():
+    assert get_species_config(model).model_id == model
+for package in (curriculum, reporting, result_bundle):
+    assert set(package.__all__) <= set(dir(package))
+for module in ("stable_baselines3", "torch", "environments.shared.train_base", "environments.shared.curriculum.sb3_compat"):
+    assert module not in sys.modules, module
+assert logger.level == logging.INFO
+
+from environments.shared.curriculum import CurriculumCallback, sb3_compat
+from environments.shared.curriculum import advancement
+from environments.shared.reporting import generate_stage_artifacts, stage_artifacts
+from environments.shared import train_base
+
+assert CurriculumCallback is advancement.CurriculumCallback
+assert generate_stage_artifacts is stage_artifacts.generate_stage_artifacts
+assert sb3_compat._SB3_AVAILABLE == (importlib.util.find_spec("stable_baselines3") is not None)
+assert logger.level == logging.INFO
+for package in (curriculum, reporting, result_bundle):
+    for name in package.__all__:
+        assert getattr(package, name) is vars(package)[name], name
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", code, first],
+        cwd=Path(__file__).resolve().parents[3],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_old_species_config_pickle_reference_resolves_to_the_registry_type():
+    from environments.shared.species_config import SpeciesConfig as RegistryConfig
+
+    assert SpeciesConfig is RegistryConfig
+    # A protocol-0 GLOBAL reference to the class at its old location.
+    assert pickle.loads(b"cenvironments.shared.train_base\nSpeciesConfig\n.") is RegistryConfig
+
+
+@pytest.mark.parametrize("curriculum", [False, True], ids=["stage", "curriculum"])
+@pytest.mark.parametrize(
+    ("options", "explicit"),
+    [({}, None), ({"log_dir": "custom"}, "custom"), ({"log_dir": "custom", "output_dir": "chosen"}, "chosen")],
+)
+def test_installed_training_directory(tmp_path, monkeypatch, curriculum, options, explicit):
+    """Exercise both launch paths up to their first artifact write with a read-only package root."""
+    from environments.shared import config, paths, plant_contract, task_fingerprint, train_base
+
+    model_id = VELOCIRAPTOR_MONGOLIENSIS
+    species = SimpleNamespace(model_id=model_id, env_class=object)
+    stages = config.load_all_stages(model_id)
+    package_root = tmp_path / "site-packages"
+    package_root.mkdir(mode=0o555)
+    monkeypatch.setattr(paths, "REPOSITORY_ROOT", package_root)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
+    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
+    monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
+
+    class DirectoryReady(Exception):
+        pass
+
+    writer = MagicMock(side_effect=DirectoryReady)
+    with pytest.raises(DirectoryReady):
+        if curriculum:
+            monkeypatch.setattr(plant_contract, "write_plant_identity", writer)
+            train_base.train_curriculum(species, stages, **options)
+        else:
+            monkeypatch.setattr(config, "save_stage_config", writer)
+            train_base.train(species, stages, 1, total_timesteps=1, **options)
+
+    path = writer.call_args.args[0]
+    directory = path.parent if curriculum else path
+    assert directory.is_dir()
+    assert not list(package_root.iterdir())
+    if explicit:
+        assert directory == Path(explicit)
+        assert not (tmp_path / "logs").exists()
+    else:
+        assert directory.parent == model_id.path(tmp_path / "logs")
+        assert directory.name.startswith("curriculum_" if curriculum else "01_hold_")
+
+
 # ── linear_schedule ──────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("factory", [linear_schedule, cosine_schedule])
+def test_final_rollout_past_requested_timesteps_keeps_the_schedule_endpoint(factory):
+    schedule = factory(3e-4, 1e-5)
+    for requested in (1, 50_000):
+        rollout = 4 * 1024
+        trained = ((requested + rollout - 1) // rollout) * rollout
+        assert schedule(1.0 - trained / requested) == pytest.approx(1e-5)
 
 
 class TestLinearSchedule:
@@ -451,6 +563,40 @@ class TestPrepareAlgKwargs:
         assert callable(kwargs["clip_range"])
         assert kwargs["clip_range"](1.0) == pytest.approx(0.2)
         assert kwargs["clip_range"](0.0) == pytest.approx(0.05)
+
+    @pytest.mark.parametrize("missing,other", [("learning_rate", "clip_range"), ("clip_range", "learning_rate")])
+    def test_a_missing_start_is_rejected_for_training_but_skipped_in_an_archive(self, tmp_path, missing, other):
+        from environments.shared.curriculum.schedules import schedule_members_from_hyperparameters
+
+        config = self._make_config(learning_rate_end=0.0, clip_range_end=0.0)
+        block = config["ppo_kwargs"]
+        del block[missing]
+        with pytest.raises(ValueError, match=rf"{missing}_end requires a starting {missing}"):
+            _prepare_alg_kwargs(config, "ppo", 1, tmp_path, False)
+        restored = schedule_members_from_hyperparameters("ppo", block)
+        assert missing not in restored
+        assert restored[other](1) == pytest.approx(block[other])
+        assert restored[other](0) == 0.0
+
+    def test_cosine_learning_rate_keeps_linear_clipping_in_training_and_reconstruction(self, tmp_path):
+        from environments.shared.curriculum.schedules import schedule_members_from_hyperparameters
+
+        config = self._make_config(
+            learning_rate_end=1e-5, lr_schedule="cosine", clip_range_end=0.05, clip_range_vf=0.3, ent_coef_end=0.001
+        )
+        prepared, _, _ = _prepare_alg_kwargs(config, "ppo", 1, tmp_path, False)
+        assert set(prepared) == {"learning_rate", "clip_range", "clip_range_vf", "verbose", "batch_size"}
+        restored = schedule_members_from_hyperparameters("ppo", config["ppo_kwargs"])
+        for kwargs in (prepared, restored):
+            assert kwargs["learning_rate"](0.25) == pytest.approx(cosine_schedule(3e-4, 1e-5)(0.25))
+            assert kwargs["clip_range"](0.25) == pytest.approx(linear_schedule(0.2, 0.05)(0.25))
+            assert kwargs["clip_range_vf"] == 0.3
+
+    def test_existing_schedule_without_an_end_is_passed_through(self, tmp_path):
+        schedule = linear_schedule(3e-4, 1e-5)
+        config = self._make_config(learning_rate=schedule)
+        prepared, _, _ = _prepare_alg_kwargs(config, "ppo", 1, tmp_path, False)
+        assert prepared["learning_rate"] is schedule
 
     def test_tb_disabled(self, tmp_path):
         config = self._make_config()
@@ -957,8 +1103,7 @@ class TestPrepareAlgKwargsWarnsOnAnEmptyTable:
 
 #: A velociraptor hold block as recorded before the maintainer's decision of 2026-11-06, under the kind's D-D82 name:
 #: ``hold_quality/v2`` with the report-only heading probe declared (the maintainer's decision of 2026-10-11), the
-#: shape the probe-warning tests need now that no committed biped hold but the compsognathus robot's declares the
-#: probe.
+#: shape the probe-warning tests need now that D-D74 has replaced all biped yaw probes with certificates.
 _PRE_2026_11_06_PROBED_STANCE = {
     "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "hold_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
 }
@@ -975,24 +1120,8 @@ def _write_heading_probe(stage_dir: Path, *, yaw_deg: float, policy_fraction: fl
     (stage_dir / "hold_heading_probe.json").write_text(json.dumps(probe), encoding="utf-8")
 
 
-class TestTrainCurriculumWalksTheManifest:
-    """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
-
-    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
-    skipped trex's recover stage without a log line.  Every heavyweight
-    collaborator is replaced so the loop's ORDER, its skip, and its handoff
-    are the only things exercised.
-
-    Every committed ladder ends at locomote since decision D-D59 removed the
-    hunt nodes, so these walks run on the three-stage fixture ladder
-    (``ladder_helpers``): the committed configs plus a third advancing node,
-    ``behavior`` (legacy 3, labelled ``sprint``, a copy of locomote's
-    config), so a run has an ancestor between its root and its target.
-    """
-
-    @pytest.fixture(autouse=True)
-    def _three_stage_ladder(self, tmp_path_factory, monkeypatch):
-        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
+class _MockCurriculum:
+    """Walk the real curriculum with training, file writes and expensive evaluation stubbed out."""
 
     def _run(
         self,
@@ -1012,6 +1141,7 @@ class TestTrainCurriculumWalksTheManifest:
         target=None,
         eval_panel=None,
         stage_configs=None,
+        write_csv=False,
     ):
         """*stage_configs*, when given, is the run's in-memory stage configuration (otherwise the committed
         one, freshly loaded).  *task_sha256* and *plant*, when given, are what every node derives as its task digest and
@@ -1122,7 +1252,8 @@ class TestTrainCurriculumWalksTheManifest:
             lambda model, train_env, model_dir, stage, *rest: model_dir / f"{stage_label(stage)}_final",
         )
         monkeypatch.setattr(train_base, "_select_handoff_checkpoint", lambda model_dir: None)
-        monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
+        if not write_csv:
+            monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
         monkeypatch.setattr(config_module, "record_stage_duration", record_duration)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", lambda **kwargs: MagicMock(ready_to_advance=True))
@@ -1172,6 +1303,70 @@ class TestTrainCurriculumWalksTheManifest:
                 target=target,
             )
         return record
+
+
+class TestFollowDirectionCurriculum(_MockCurriculum):
+    @pytest.mark.parametrize(("target", "follow_passed"), [(None, None), ("follow", True), ("follow_direction", False)])
+    def test_optional_command_stage_uses_locomote_and_its_own_panel_verdict(
+        self, tmp_path, monkeypatch, caplog, target, follow_passed
+    ):
+        import csv
+
+        from environments.shared import train_base
+
+        def command_verdict(model_id, stage, config, **kwargs):
+            profile = config["curriculum_kwargs"]["profile"]
+            passed = True if stage == 2 else follow_passed
+            result = {"stage": stage, "command_profile": profile}
+            if profile == "follow":
+                result["command_follow_success_lcb"] = 0.75 if passed else 0.25
+            return passed, [] if passed else ["failed turn"], result
+
+        # This test exercises the curriculum loop without the optional SB3 callbacks.
+        # The live ramp and its removal are covered by test_follow_direction_training.
+        monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
+        monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
+        record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target, write_csv=True)
+        assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
+        verdicts = record["verdicts"]
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        assert [row["stage"] for row in rows] == [str(verdict["stage"]) for verdict in verdicts]
+        assert rows[1]["command_profile"] == "walk"
+        if target is None:
+            assert [v["stage_id"] for v in verdicts] == ["hold", "locomote"]
+            return
+
+        assert [v["stage_id"] for v in verdicts] == ["hold", "locomote", "follow_direction"]
+        assert record["parents"] == [None, "hold", "locomote"]
+        assert record["loads"][-1] == str(tmp_path / "02_locomote" / "models" / "stage2_final")
+        follow = verdicts[-1]
+        assert follow["stage"] == "follow_direction"
+        assert follow["stage_dir"] == tmp_path / "03_follow_direction"
+        assert follow["gate_kind"] == "command_tracking/v1"
+        assert follow["judged_by"] == train_base.COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
+        assert follow["stage_result"]["command_profile"] == "follow"
+        assert follow["passed"] is follow_passed
+        assert follow["failures"] == ([] if follow_passed else ["failed turn"])
+        assert rows[-1]["stage_passed"] == str(follow_passed)
+        assert rows[-1]["command_profile"] == "follow"
+        assert rows[-1]["command_follow_success_lcb"] == ("0.75" if follow_passed else "0.25")
+        assert rows[1]["command_follow_success_lcb"] == ""
+
+
+class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
+    """Review TC7/OP6: the curriculum iterates the manifest, not ``range(1, 4)``.
+
+    Indexed into ``load_all_stages``' ``[1, "recover", 2, 3]`` the range
+    skipped trex's recover stage without a log line. The three-stage fixture
+    ladder (``ladder_helpers``) substitutes an advancing node for the optional
+    follow_direction stage, so a run has an ancestor between its root and
+    its target and can advance the manager three times.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _three_stage_ladder(self, tmp_path_factory, monkeypatch):
+        install_three_stage_ladder(tmp_path_factory.mktemp("ladder_configs"), monkeypatch)
 
     @staticmethod
     def _certified_ancestor(
@@ -3192,7 +3387,9 @@ class TestOneStageBody:
     def test_an_interrupt_propagates_or_is_returned_as_the_caller_asks(self, tmp_path, monkeypatch):
         with pytest.raises(KeyboardInterrupt):
             self._train(tmp_path / "notebook", monkeypatch, interrupt=True, save_on_interrupt=False)
-        assert self.record["events"] == ["learn"], "nothing saved, reported or closed"
+        assert self.record["events"] == ["learn", ("close", 1), ("close", 4)], (
+            "nothing saved or reported, and both open environments are closed on abort"
+        )
         self._train(tmp_path / "cli", monkeypatch, interrupt=True)
         assert self.record["events"] == ["learn", "final save", "report", ("close", 4), ("close", 1)]
         # The curriculum saves the interrupted node, records no verdict for it, and stops.
@@ -3833,3 +4030,141 @@ class TestCreateVecEnvMarksTrainingRollouts:
                 assert [base.training_rollouts for base in bases] == [training] * n_envs
             finally:
                 vec.close()
+
+
+class TestRecordStageResultAndCleanupRegressions:
+    """Regressions for _record_stage_result and _train_stage_body resource cleanup."""
+
+    def test_record_stage_result_handles_semantic_stage_uppercase_sac_and_empty_evals(self, tmp_path):
+        import csv
+        from types import SimpleNamespace
+
+        import numpy as np
+
+        from environments.shared.train_base import _record_stage_result
+
+        stage_dir = tmp_path / "02_recover"
+        stage_dir.mkdir()
+        np.savez(
+            stage_dir / "evaluations.npz",
+            timesteps=np.zeros((0,), dtype=np.int64),
+            results=np.zeros((0, 5), dtype=np.float64),
+            ep_lengths=np.zeros((0, 5), dtype=np.float64),
+        )
+        config = {
+            "name": "recover",
+            "sac_kwargs": {"learning_rate": 3e-4, "batch_size": 256, "gamma": 0.99},
+            "env_kwargs": {"alive_bonus": 1.0},
+        }
+        _record_stage_result(
+            VELOCIRAPTOR_MONGOLIENSIS,
+            "SAC",
+            "20261211_120000",
+            tmp_path,
+            "recover",
+            config,
+            {"gate_kind": "none/v1"},
+            SimpleNamespace(best_mean_reward=12.5),
+            stage_dir,
+            42,
+            4,
+            1000,
+            SimpleNamespace(ready_to_advance=False),
+            training_duration_seconds=5.0,
+        )
+        with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == 1
+        assert rows[0]["stage"] == "recover"
+        assert rows[0]["algorithm"] == "SAC"
+        assert rows[0]["sac_learning_rate"] == "0.0003"
+        assert rows[0]["best_mean_reward"] == "12.5"
+        assert rows[0]["last_mean_reward"] == ""
+
+    def test_train_stage_body_closes_envs_and_removes_scratch_dirs_on_error(self, tmp_path, monkeypatch):
+        from types import SimpleNamespace
+
+        from environments.shared import train_base
+
+        created_envs: list = []
+
+        class _TrackedEnv:
+            def __init__(self) -> None:
+                self.closed = 0
+
+            def env_method(self, name: str):
+                if name == "command_manifest":
+                    return [None]
+                return []
+
+            def close(self) -> None:
+                self.closed += 1
+
+        def fake_create_vec_env(*args, **kwargs):
+            env = _TrackedEnv()
+            created_envs.append(env)
+            return env
+
+        scratch = tmp_path / "scratch_eval_dir"
+        scratch.mkdir()
+
+        def fake_build_core_callbacks(*args, scratch_dirs=None, **kwargs):
+            if scratch_dirs is not None:
+                scratch_dirs.append(scratch)
+            return [], SimpleNamespace(best_mean_reward=0.0), None
+
+        tb_logger = logging.getLogger("tensorboardX")
+        original_level = tb_logger.level
+
+        class _FailingModel:
+            policy = "MlpPolicy"
+            learning_rate = 3e-4
+            num_timesteps = 0
+
+            def learn(self, **kwargs):
+                assert tb_logger.getEffectiveLevel() >= logging.ERROR
+                raise RuntimeError("learn boom")
+
+        monkeypatch.setattr(train_base, "create_vec_env", fake_create_vec_env)
+        monkeypatch.setattr(train_base, "_load_vecnorm_into_envs", lambda *a, **k: None)
+        monkeypatch.setattr(train_base, "_prepare_alg_kwargs", lambda *a, **k: ({}, None, None))
+        monkeypatch.setattr(train_base, "_create_or_load_model", lambda *a, **k: _FailingModel())
+        monkeypatch.setattr(train_base, "_build_core_callbacks", fake_build_core_callbacks)
+
+        stage_dir = tmp_path / "01_hold"
+        model_dir = stage_dir / "models"
+        model_dir.mkdir(parents=True)
+        stage_configs = {1: {"name": "hold", "env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {}}}
+        species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object)
+
+        with pytest.raises(RuntimeError, match="learn boom"):
+            train_base._train_stage_body(
+                sb3={"CallbackList": lambda cbs: cbs},
+                species_cfg=species_cfg,
+                stage_configs=stage_configs,
+                stage=1,
+                algorithm="ppo",
+                n_envs=1,
+                seed=42,
+                total_timesteps=100,
+                eval_freq=50,
+                save_freq=50,
+                verbose=0,
+                use_subproc=False,
+                use_tensorboard=False,
+                log_path=stage_dir,
+                model_dir=model_dir,
+                plant_identity=_plant_identity(),
+                task_fingerprint={"task_sha256": "sha256:" + "0" * 64},
+                parent_id=None,
+                load_path=None,
+                task_load_mode="resume_same_stage",
+                vecnorm_load_path=None,
+                allow_fresh_vecnorm=False,
+                save_on_interrupt=False,
+                announce=False,
+            )
+        assert tb_logger.level == original_level
+        assert len(created_envs) == 2
+        assert [env.closed for env in created_envs] == [1, 1]
+        assert not scratch.exists()

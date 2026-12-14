@@ -1,4 +1,7 @@
 <mujoco model="Nanaimoteuthis haggarti (8 m reference)">
+  <!-- Neutral geometry and reference gains retained for the archived experiments.
+       The operating swimmer uses physics.load_swimmer and AddedMass.step for S7 fins,
+       scaled servos, a 0.05% net weight and the water acceleration reaction. -->
   <compiler angle="degree" autolimits="true" />
   <include file="../shared/still_seawater.xml" />
   <option timestep=".004" integrator="implicitfast" />
@@ -31,6 +34,7 @@
     <geom name="seabed" type="plane" size="0 0 .5" pos="0 0 -7" material="ocean_floor" />
     <body name="mantle" gravcomp="1">
       <freejoint name="root" />
+      <site name="imu" pos="0 0 0" />
       <!-- Swim heading +X (mantle first); +Y is left, +Z is up.
            gravcomp=1 on every moving body assumes matched mass and buoyancy centers. -->
       <geom class="hydro" name="mantle_hull" pos=".96 0 .01" size=".99 .57 .51" />
@@ -101,4 +105,9 @@
     <position name="right_flap_target" joint="right_flap" kp="5200" kv="220" ctrlrange="-1 1" forcerange="-1800 1800" />
     <position name="right_pitch_target" joint="right_pitch" kp="1700" kv="80" ctrlrange="-1 1" forcerange="-1800 1800" />
   </actuator>
+  <sensor>
+    <gyro name="mantle_gyro" site="imu" />
+    <accelerometer name="mantle_accel" site="imu" />
+    <framequat name="mantle_orientation" objtype="site" objname="imu" />
+  </sensor>
 </mujoco>

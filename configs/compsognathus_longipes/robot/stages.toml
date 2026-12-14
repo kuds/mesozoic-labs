@@ -7,7 +7,7 @@
 # recover and locomote both start from hold) so that hold, recover and
 # locomote publish as deliverables instead of only the behavior leaf. The behavior
 # leaf, the target_reach hunt (id "behavior", legacy number 3, recipe "hunt"),
-# was removed with every hunt node (decision D-D59), so the chain ends at
+# was removed with every hunt node (decision D-D59). Follow starts from
 # locomote. Recipe labels follow the shared convention: the recover node is
 # labelled "recover" (decision D-D35) and the hold node "hold", its own id
 # (decision D-D82; it was "stance", and "stand" before D-D38, both refused naming "hold"), so
@@ -21,7 +21,7 @@ id = "hold"
 config = "hold.toml"
 legacy_number = 1
 recipe = "hold"
-deliverable = true               # hold_quality/v1
+deliverable = true               # hold_quality_heading/v1
 
 [[stages]]                       # balance under pushes
 id = "recover"
@@ -36,4 +36,11 @@ config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "hold"         # the previous advancing entry, as the v1 reader derived
 recipe = "locomote"
+deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
 deliverable = true

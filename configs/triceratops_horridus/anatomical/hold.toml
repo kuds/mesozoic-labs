@@ -46,19 +46,15 @@ net_arch = [256, 256]
 [curriculum]
 # Deliberately omit a collapse floor until adult policy training has established a learning curve.
 gate_schema_version = 1
-gate_kind = "hold_quality/v2"
-# A zero-action adult on seeds 3042–3081 reached all 40 ten-second horizons.
-# After 0.75 seconds all feet remained loaded, with zero further touchdowns.
-# The least-loaded foot carried at least 22.0% of weight; worst drift was 10.4 mm.
-# After the 0.1 s spawn grace the peak floor force was 1.123 times body weight.
-# Independent seeds 3082–3121 also passed 40/40, with a lower 95% clean bound of 0.9278.
-# Reproduce with python -m environments.shared.scripts.stance_gate_report
-# --species triceratops_horridus --embodiment anatomical --zero-action --seed 3042
+gate_kind = "hold_quality_heading/v1"
+# Keep the adult's 100 Hz limits at each of six headings. Its pyramidal friction
+# cone makes a 45 degree rotation physically different even under zero torque.
+# See docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md for the panels and commands.
 timesteps = 11000000
-min_eval_episodes = 40
-min_clean_hold_lcb = 0.80
+min_eval_episodes = 40  # The same reset seeds at every heading.
+min_clean_hold_lcb = 0.80  # At least 37 of 40 seeds clean at all six headings.
 min_full_horizon_fraction = 0.95
-settle_steps = 75
+settle_steps = 75  # 0.75 s settling and 9.25 s scored hold.
 min_all_feet_support = 0.98
 max_touchdown_rate = 0.25
 max_actuator_saturation_fraction = 0.10
@@ -66,6 +62,14 @@ max_settle_airborne_substeps = 0
 max_settle_peak_floor_force_bw = 1.4
 max_window_displacement_m = 0.025
 min_foot_load_share = 0.16
+# Each foot has three ellipsoid pads. Require an average of 1.2 loaded pads
+# per foot. A particular pad can stay unloaded even in a stable zero-torque hold.
+min_support_geom_coverage = 0.40
+
+# The same contact and turning limits as the other three quadrupeds.
+max_foot_contact_fraction = 0.02
+max_phantom_support_fraction = 0.05
 max_nonfoot_load_fraction = 0.02
+max_episode_yaw_change_deg = 25.0
 min_avg_reward = 900.0 # 60% of the measured 1499.1 return, rounded to ten
-required_consecutive = 3
+required_consecutive = 3  # Retained for compatibility. The post-stage report decides promotion.

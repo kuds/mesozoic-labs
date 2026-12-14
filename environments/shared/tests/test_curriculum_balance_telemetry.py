@@ -96,6 +96,8 @@ BASE_GATE_PROGRESS_KEYS = frozenset(
 )
 BASE_DIAGNOSTICS_KEYS = frozenset(
     """
+    alternation_ratio all_feet_support_duty fr_foot_contact_duty fl_foot_contact_duty
+    rr_foot_contact_duty rl_foot_contact_duty fr_foot_load_share fl_foot_load_share rr_foot_load_share rl_foot_load_share
     abs_speed action_abs_mean action_delta action_jerk action_saturation action_std
     backward_vel bilateral_support_duty contact_asymmetry distance_traveled drift_distance
     foot_load_asymmetry foot_load_balance foot_load_imbalance forward_vel forward_z
@@ -117,6 +119,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
 #: counts aside (derived from the base's ``term_`` keys and the stage's declared criteria below).
 ADDED_GATE_PROGRESS_KEYS = frozenset(
     """
+    floor_load_imbalance r_floor_load_share l_floor_load_share r_floor_duty l_floor_duty
     actuator_force_frac_max actuator_force_frac_per_actuator actuator_force_limited_fraction com_fore_aft_mean_m
     fall_xcom_toe_lead_s hof_cop_term_mean_mps2 hof_counter_rotation_mean_mps2 hof_counter_rotation_rms_mps2
     l_ankle_moment_arm_m l_cone_use_max l_cone_use_mean l_shear_over_normal leg_dc_l_r_mean_ankle_deg
@@ -210,6 +213,7 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
 
     monkeypatch.setattr(train_base, "_report_hpt_metrics", lambda *a, **k: None)
     monkeypatch.setattr(train_base, "_eval_episodes_for_stage", lambda config: EPISODES)
+    # Exclude the newer terminal residual from both sides of this historical record comparison.
     # The three hold-option reward keys joined DiagnosticsCallback.REWARD_KEYS with the LTSB recipe (the
     # stance-landing decision of 2026-11-06); the hold trained here pays none of them (above), so neither run records
     # them, as before they were listed.  The same holds for the velociraptor's neck term, which no T. rex env emits.
@@ -219,7 +223,7 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
         [
             key
             for key in DiagnosticsCallback.REWARD_KEYS
-            if key not in LTSB_REWARD_KEYS and key != NECK_HOME_POSE_REWARD_KEY
+            if key not in LTSB_REWARD_KEYS and key not in (NECK_HOME_POSE_REWARD_KEY, "reward_termination")
         ],
     )
     if not additions:
@@ -376,7 +380,8 @@ def test_the_plain_run_writes_the_bases_artifacts(trained):
     assert not (plain / "policy_probe.npz").exists()
     gate = _keys(plain / "gate_progress.npz")
     diagnostics = _keys(plain / "diagnostics.npz")
-    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS
+    # Raw terminal residuals now accompany the historically logged totals in both runs.
+    assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS | {"term_termination"}
     assert {key for key in diagnostics if not key.startswith("term_") or key == "term_timesteps"} == (
         BASE_DIAGNOSTICS_KEYS
     )
@@ -442,6 +447,11 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     record = json.loads((full / "progress.json").read_text(encoding="utf-8"))
     assert {"balance", "forces"} <= set(record) and "leg_q_deg" in record["posture"]
     assert "screen_v2" in record["evaluation"]
+    for foot in ("r", "l"):
+        for field in ("floor_load_share", "floor_duty"):
+            assert field in record["forces"]["per_foot"][foot]
+            assert f"{foot}_{field}" in rows[0]
+    assert "floor_load_imbalance" in record["forces"] and "floor_load_imbalance" in rows[0]
     with open(full / "train_episodes.csv", newline="", encoding="utf-8") as handle:
         train_rows = list(csv.DictReader(handle))
     # One env: each episode ends at the step count of the one before it plus its own length.

@@ -319,7 +319,7 @@ class TestBytesUnchanged:
     def test_stance_probes_keep_their_text_and_sorted_strict_json(self, tmp_path, monkeypatch, writer):
         stem = _write_probe(monkeypatch, tmp_path, writer)
         assert (tmp_path / f"{stem}.txt").read_bytes() == "probe — text".encode("utf-8"), "no newline is added"
-        expected = json.dumps(stance_report._json_safe(PROBE_PAYLOAD), indent=2, sort_keys=True, allow_nan=False)
+        expected = json.dumps({**PROBE_PAYLOAD, "zeta": [1.0, None]}, indent=2, sort_keys=True, allow_nan=False)
         assert (tmp_path / f"{stem}.json").read_bytes() == (expected + "\n").encode("utf-8")
 
     def test_the_filter_sweep_keeps_its_text_and_sorted_strict_json(self, tmp_path):

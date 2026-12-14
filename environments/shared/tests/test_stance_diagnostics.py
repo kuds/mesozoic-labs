@@ -1,4 +1,4 @@
-"""Tests for reporting-only T. rex stance diagnostics."""
+"""Tests for reporting-only stance diagnostics across body plans."""
 
 import csv
 import math
@@ -7,14 +7,16 @@ import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
-from environments.shared.species_names import model_ids
+from environments.shared.species_names import model_entry, model_ids
 from environments.shared.stance_diagnostics import (
     POLICY_COMMAND_SUFFIXES,
+    STANCE_INFO_KEYS,
     ActuatorLayout,
     actuator_layout,
     capture_stance_snapshot,
     capture_tyrannosaurus_rex_stance_snapshot,
     derive_stance_info,
+    has_stance_diagnostics,
     policy_command_columns,
     policy_raw_mean,
     write_stance_diagnostics_csv,
@@ -24,6 +26,18 @@ from environments.shared.stance_diagnostics import (
 def test_derive_stance_info_reports_duty_load_share_and_asymmetry():
     result = derive_stance_info({"r_foot_contact": 75.0, "l_foot_contact": 25.0})
 
+    assert tuple(result) == (
+        "r_foot_contact_duty",
+        "l_foot_contact_duty",
+        "bilateral_support_duty",
+        "single_support_duty",
+        "unsupported_duty",
+        "r_foot_load_share",
+        "l_foot_load_share",
+        "foot_load_imbalance",
+        "foot_load_asymmetry",
+        "foot_load_balance",
+    )
     assert result["r_foot_contact_duty"] == 1.0
     assert result["l_foot_contact_duty"] == 1.0
     assert result["bilateral_support_duty"] == 1.0
@@ -43,6 +57,57 @@ def test_derive_stance_info_distinguishes_single_and_unsupported_contact():
     assert single["bilateral_support_duty"] == 0.0
     assert unsupported["unsupported_duty"] == 1.0
     assert unsupported["foot_load_balance"] == 0.0
+
+
+def _four_feet(fr, fl, rr, rl):
+    return {"r_foot_contact": fr, "l_foot_contact": fl, "rr_foot_contact": rr, "rl_foot_contact": rl}
+
+
+@pytest.mark.parametrize(
+    "loads, sides, all_down",
+    [
+        ((0, 0, 0, 0), 0, False),
+        ((0.1, 0, 0.1, 0), 0, False),  # Apply the threshold to each foot independently.
+        ((0, 0, 0, 30), 1, False),
+        ((10, 0, 20, 0), 1, False),
+        ((0, 0, 10, 20), 2, False),
+        ((10, 20, 0, 0), 2, False),
+        ((10, 0, 0, 20), 2, False),
+        ((10, 20, 30, 0), 2, False),
+        ((10, 20, 30, 40), 2, True),
+    ],
+)
+def test_four_foot_duties_count_loaded_sides_and_individual_feet(loads, sides, all_down):
+    info = _four_feet(*loads)
+    assert has_stance_diagnostics(info)
+    result = derive_stance_info(info)
+    assert result.keys() <= set(STANCE_INFO_KEYS)
+    assert result["unsupported_duty"] == float(sides == 0)
+    assert result["single_support_duty"] == float(sides == 1)
+    assert result["bilateral_support_duty"] == float(sides == 2)
+    assert result["all_feet_support_duty"] == float(all_down)
+    assert "r_foot_load_share" not in result and "l_foot_contact_duty" not in result
+    for label, load in zip(("fr", "fl", "rr", "rl"), loads):
+        assert result[f"{label}_foot_contact_duty"] == float(load > 0.1)
+        assert result[f"{label}_foot_load_share"] == pytest.approx(load / sum(loads) if sides else 0)
+    fr, fl, rr, rl = loads
+    imbalance = abs(fr + rr - fl - rl) / sum(loads) if sides else 1.0
+    assert result["foot_load_imbalance"] == pytest.approx(imbalance)
+    assert result["foot_load_balance"] == pytest.approx(1 - imbalance)
+
+
+@pytest.mark.parametrize("missing", tuple(_four_feet(0, 0, 0, 0)))
+def test_partial_quadruped_contacts_never_fall_back_to_a_biped(missing):
+    info = _four_feet(1, 2, 3, 4)
+    del info[missing]
+    assert not has_stance_diagnostics(info)
+    assert derive_stance_info(info) == {}
+    assert "unsupported_duty" not in capture_stance_snapshot(object(), info, 1)
+
+
+@pytest.mark.parametrize("invalid", [None, float("nan"), float("inf"), "unmeasured"])
+def test_invalid_rear_touch_reading_leaves_support_unmeasured(invalid):
+    assert derive_stance_info(_four_feet(1, 2, invalid, 4)) == {}
 
 
 def test_snapshot_gracefully_records_info_without_mujoco_environment():
@@ -88,9 +153,9 @@ def test_snapshot_records_geometry_without_mutating_simulation_state():
 
         assert [row[f"r_foot_{axis}"] for axis in "xyz"] == pytest.approx(right_foot)
         assert [row[f"l_foot_{axis}"] for axis in "xyz"] == pytest.approx(left_foot)
-        assert row["stance_width"] == pytest.approx(abs(right_foot[1] - left_foot[1]))
-        assert row["foot_fore_aft_offset"] == pytest.approx(right_foot[0] - left_foot[0])
-        assert row["foot_fore_aft_separation"] == pytest.approx(abs(right_foot[0] - left_foot[0]))
+        assert row["stance_width"] == pytest.approx(env._stance_width(env.data))
+        assert row["foot_fore_aft_offset"] == pytest.approx(env._foot_stagger())
+        assert row["foot_fore_aft_separation"] == pytest.approx(abs(env._foot_stagger()))
         assert [row[f"support_midpoint_{axis}"] for axis in "xyz"] == pytest.approx(support_midpoint)
         assert [row[f"pelvis_support_offset_{axis}"] for axis in "xyz"] == pytest.approx(pelvis_support_offset)
         assert row["pelvis_support_offset_xy"] == pytest.approx(np.linalg.norm(pelvis_support_offset[:2]))
@@ -145,9 +210,12 @@ def test_shared_replay_snapshot_preserves_each_model_state_and_measured_support(
         assert row["step"] == 1
         assert [row[f"root_{axis}"] for axis in "xyz"] == pytest.approx(env.data.xpos[env._root_body_id])
         assert all(np.isfinite(value) for value in row.values())
-        if model_id.species in ("brachiosaurus_altithorax", "dibothrosuchus_elaphros"):
-            assert "unsupported_duty" not in info and "unsupported_duty" not in row
-            assert "bilateral_support_duty" not in row
+        if model_entry(model_id)["gait"] == "Quadrupedal":
+            assert "unsupported_duty" not in info
+            assert "all_feet_support_duty" in row
+            assert derive_stance_info(info).items() <= row.items()
+            assert "stance_width" not in row and "r_foot_x" not in row
+            assert "r_foot_contact_duty" not in row
         if model_id == ModelId("tyrannosaurus_rex", "anatomical"):
             legacy = capture_tyrannosaurus_rex_stance_snapshot(env, info, 1)
             assert {key: row[key] for key in legacy} == legacy
@@ -160,12 +228,7 @@ def test_shared_replay_snapshot_preserves_each_model_state_and_measured_support(
 
 @pytest.mark.parametrize(
     "model_id",
-    [
-        ModelId("tyrannosaurus_rex", "anatomical"),
-        ModelId("velociraptor_mongoliensis", "anatomical"),
-        ModelId("compsognathus_longipes", "anatomical"),
-        ModelId("compsognathus_longipes", "robot"),
-    ],
+    [model for model in model_ids() if model_entry(model)["gait"] == "Bipedal"],
     ids=lambda m: f"{m.species}-{m.embodiment}",
 )
 def test_shared_replay_snapshot_measures_each_biped_at_its_own_feet_and_leg_joints(model_id):
@@ -204,13 +267,29 @@ def test_shared_replay_snapshot_measures_each_biped_at_its_own_feet_and_leg_join
             assert row[f"{side}_knee_home_error_rad"] == pytest.approx(
                 abs(env.data.qpos[knee] - env.model.key_qpos[home, knee])
             )
-        assert row["stance_width"] == pytest.approx(abs(row["r_foot_y"] - row["l_foot_y"]))
-        # An env's own stance width (the planar distance its reward reads, at
-        # the same sites) is recoverable from the replaced column.
+        dx, dy = (row[f"r_foot_{axis}"] - row[f"l_foot_{axis}"] for axis in "xy")
+        assert row["stance_width"] == pytest.approx(math.hypot(dx, dy))
+        assert math.hypot(row["stance_lateral_width"], row["foot_fore_aft_offset"]) == pytest.approx(
+            row["stance_width"]
+        )
         if "stance_width" in info:
-            assert math.hypot(row["stance_width"], row["foot_fore_aft_offset"]) == pytest.approx(info["stance_width"])
-        # The robot's env has no leg-home-pose term; its CSV does not invent one.
-        assert ("leg_home_pose_error" in row) == (model_id.embodiment != "robot")
+            assert row["stance_width"] == pytest.approx(info["stance_width"])
+        assert ("leg_home_pose_error" in row) == ("leg_home_pose_error" in info)
+
+        # Recompute site positions at the integrated qpos before comparing
+        # it to the same pose turned 90 degrees about the vertical axis.
+        mujoco.mj_forward(env.model, env.data)
+        row = capture_stance_snapshot(env, info, 1, model_id=model_id)
+        dx, dy = (row[f"r_foot_{axis}"] - row[f"l_foot_{axis}"] for axis in "xy")
+        half = math.sqrt(0.5)
+        yaw = np.array([half, 0.0, 0.0, half])
+        mujoco.mju_mulQuat(env.data.qpos[3:7], yaw, env.data.qpos[3:7].copy())
+        mujoco.mj_forward(env.model, env.data)
+        turned = capture_stance_snapshot(env, info, 1, model_id=model_id)
+        assert turned["r_foot_x"] - turned["l_foot_x"] == pytest.approx(-dy)
+        assert turned["r_foot_y"] - turned["l_foot_y"] == pytest.approx(dx)
+        for key in ("stance_width", "stance_lateral_width", "foot_fore_aft_offset", "foot_fore_aft_separation"):
+            assert turned[key] == pytest.approx(row[key])
     finally:
         env.close()
 

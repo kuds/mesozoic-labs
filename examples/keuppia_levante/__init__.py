@@ -1,1 +1,1 @@
-"""Life-size Keuppia levante tabletop robot reference."""
+"""Keuppia levante in open water and the historical tabletop arm reference."""

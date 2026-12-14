@@ -36,10 +36,10 @@ class _StubModel:
     """Stands in for a loaded PPO so the tests exercise the vecnorm branch."""
 
     @classmethod
-    def load(cls, path, device=None, **kwargs):  # noqa: ARG003 - signature matches PPO.load (custom_objects included)
+    def load(cls, path, device=None, **kwargs):
         return cls()
 
-    def predict(self, obs, deterministic=True):  # noqa: ARG002
+    def predict(self, obs, deterministic=True):
         return obs, None
 
 
@@ -330,6 +330,8 @@ class TestTrainingPipelineHook:
         text = (tmp_path / "hold_gate_report.txt").read_text()
         assert "GATE: FAIL" in text
         assert "bilateral support" in text
+        assert "statue 0.998" not in text and "statue 0.002" not in text
+        assert text.count("touch sensors, diagnostic only") == 2
         payload = _json.loads((tmp_path / "hold_gate_report.json").read_text())
         assert payload["metrics"]["mean_unsupported_duty"] == pytest.approx(0.1877)
 
@@ -1511,6 +1513,75 @@ class TestConstantHoldExtraction:
         plain = tmp_path / "hold_gate_report.json"
         plain.write_text(json.dumps(report["headings"][2]), encoding="utf-8")
         assert hold_source_report(plain) == json.loads(plain.read_text(encoding="utf-8"))
+
+    def test_hold_from_report_requires_hold_constant_and_skips_measurement_panel(self, tmp_path, monkeypatch):
+        """Regression (B15): --hold-from-report errors without --hold-constant and skips the initial measurement panel."""
+        import json
+        import sys
+
+        from environments.shared.scripts import stance_gate_report as script
+
+        source_path = tmp_path / "source.json"
+        source = _minimal_stance_report()
+        source["horizon"] = 1000
+        source["settle_steps"] = 200
+        source["action"] = {"per_actuator": [{"index": 0, "joint": "a", "dc": 0.25, "ac_rms": 0.0}]}
+        source_path.write_text(json.dumps(source), encoding="utf-8")
+
+        # Without --hold-constant, argparse rejects --hold-from-report.
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "stance_gate_report.py",
+                "--species",
+                "tyrannosaurus_rex",
+                "--embodiment",
+                "anatomical",
+                "--model",
+                "m.zip",
+                "--hold-from-report",
+                str(source_path),
+            ],
+        )
+        with pytest.raises(SystemExit):
+            script.main()
+
+        # With --hold-constant --hold-from-report, only hold_constant probe variants are rolled (no initial panel).
+        calls: list[dict[str, object]] = []
+
+        def fake_build(*args, **kwargs):
+            calls.append(kwargs)
+            assert kwargs.get("hold_constant") is not None, "must not roll an unheld measurement panel"
+            variant = kwargs["hold_constant"]
+            return _held_report(variant.label, holds=variant.holds, handoff=variant.handoff_steps)
+
+        monkeypatch.setattr(script, "build_stance_gate_report", fake_build)
+        monkeypatch.setattr(
+            script,
+            "build_stance_heading_report",
+            lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not roll a heading measurement panel")),
+        )
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "stance_gate_report.py",
+                "--species",
+                "tyrannosaurus_rex",
+                "--embodiment",
+                "anatomical",
+                "--model",
+                "m.zip",
+                "--hold-constant",
+                "--hold-from-report",
+                str(source_path),
+                "--hold-episodes",
+                "2",
+            ],
+        )
+        assert script.main() == 0
+        assert len(calls) == 5
 
 
 class TestConstantHoldVariants:
@@ -3193,16 +3264,20 @@ class TestAllProbesAreWiredIntoTrainingArtifacts:
         for call in (
             "_write_stance_gate_report(",
             "_apply_stage_gate(",
-            "_write_training_history(",
+            "_render_stage_figures(",
+            "_record_stage_replays_step(",
             "_run_stance_probes(",
         ):
             assert call in source, f"generate_stage_artifacts no longer calls {call.rstrip('(')}"
         assert (
             source.index("_apply_stage_gate(")
             < source.index("write_stage_summary(")
-            < source.index("_write_training_history(")
+            < source.index("_render_stage_figures(")
+            < source.index("_record_stage_replays_step(")
             < source.index("_run_stance_probes(")
-        ), "probes must run after the verdict is recorded, the summary written and the training history drawn"
+        ), "probes must run after the verdict is recorded, the summary written and the figures and replays drawn"
+        # The training history is drawn with the figures.
+        assert "_write_training_history(" in inspect.getsource(self._artifacts()._render_stage_figures)
 
     def test_every_probe_config_key_is_reachable_from_a_toml(self):
         """Unregistered keys are rejected fail-closed, making them unsettable."""

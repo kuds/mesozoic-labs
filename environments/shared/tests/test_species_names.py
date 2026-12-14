@@ -5,7 +5,6 @@ manifest IDs.  The refusal of every retired ID, alias and display-name form
 lives in ``test_retired_species_identifiers.py``.
 """
 
-import ast
 import json
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from environments.shared.species_names import (
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
 
-from .notebook_cells import cell_sources, first_code_cell
+from .notebook_cells import cell_sources
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SPECIES_DISPLAY_NAMES = {
@@ -48,44 +47,27 @@ MODEL_DISPLAY_NAMES = {
 }
 
 
-def _notebook_cell(marker):
-    return first_code_cell(REPO_ROOT / "notebooks/sb3_training.ipynb", marker)
-
-
-def _selection_code(model_id):
-    """The selection cell with ``SPECIES`` and ``EMBODIMENT`` set to *model_id*'s IDs through the AST."""
-    tree = ast.parse(_notebook_cell("# ===== SPECIES SELECTION ====="))
-    values = {"SPECIES": model_id.species, "EMBODIMENT": model_id.embodiment}
-    if model_id.species == "allosaurus_fragilis":
-        values["BEHAVIOR"] = "locomote"
-    assigned = set()
-    for statement in tree.body:
-        if (
-            isinstance(statement, ast.Assign)
-            and isinstance(statement.targets[0], ast.Name)
-            and statement.targets[0].id in values
-            and statement.targets[0].id not in assigned
-        ):
-            statement.value = ast.Constant(values[statement.targets[0].id])
-            assigned.add(statement.targets[0].id)
-    assert assigned == set(values), f"the selection cell assigns {sorted(assigned)}, not SPECIES and EMBODIMENT"
-    return compile(ast.fix_missing_locations(tree), "sb3_training.ipynb", "exec")
-
-
 @pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_the_notebook_selection_runs_the_model_and_its_environment(model_id, capsys):
-    # The environment cell also resolves BEHAVIOR's chain through the manifest
-    # (Phase A WS5); the setup cell that imports load_stage_manifest is not
-    # executed here, so it is supplied like load_all_stages.
-    namespace = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-    exec(_selection_code(model_id), namespace)
-    exec(compile(_notebook_cell("EnvClass = SPECIES_CFG.env_class"), "sb3_training.ipynb", "exec"), namespace)
+@pytest.mark.usefixtures("stable_provenance")
+def test_the_notebook_selection_runs_the_model_and_its_environment(model_id, capsys, tmp_path):
+    from notebook_support.sb3.curriculum import Curriculum
+    from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-    assert namespace["MODEL_ID"] == model_id
-    assert namespace["STAGE_CONFIGS"] == load_all_stages(model_id)
-    assert namespace["SPECIES_CFG"].success_keys == get_species_config(model_id).success_keys
-    assert model_display_name(model_id) in capsys.readouterr().out
-    env = namespace["EnvClass"]()
+    behavior = "locomote" if model_id.species == "allosaurus_fragilis" else "hold"
+    session = TrainingSession(tmp_path)
+    session.runtime = Runtime()
+    session.configure(TrainingConfig(species=model_id.species, embodiment=model_id.embodiment, behavior=behavior))
+    curriculum = Curriculum(session)
+    curriculum.open_run()
+    curriculum.resolve()
+
+    assert session.model_id == model_id
+    assert curriculum.stage_configs == load_all_stages(model_id)
+    assert curriculum.chain[-1] == load_stage_manifest(model_id).resolve_behavior(behavior)
+    assert session.species_config.success_keys == get_species_config(model_id).success_keys
+    assert session.display_name == model_display_name(model_id)
+    assert session.display_name in capsys.readouterr().out
+    env = session.species_config.env_class()
     try:
         obs, _ = env.reset(seed=42)
         assert env.observation_space.contains(obs)
@@ -129,12 +111,14 @@ def _selector_options(source, name):
     return None
 
 
-def test_colab_model_selectors_match_the_manifest():
-    """The notebook selects a model with two dropdowns: the species IDs and the embodiments."""
+def test_colab_model_selectors_cover_the_manifest_and_the_experimental_swimmers():
+    """One pair of selectors covers both training routes."""
+    from examples.shared.swimming import SPECIES as swimmers
+
     for source in cell_sources(REPO_ROOT / "notebooks" / "sb3_training.ipynb"):
         species = _selector_options(source, "SPECIES")
         if species is not None:
-            assert species == list(species_ids())
+            assert species == [*species_ids(), *swimmers]
             assert _selector_options(source, "EMBODIMENT") == list(EMBODIMENTS)
             break
     else:

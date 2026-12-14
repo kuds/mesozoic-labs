@@ -19,14 +19,265 @@ def _restore_torch_threads():
     torch.set_num_threads(previous)
 
 
-def test_train_marine_prints_a_complete_report(monkeypatch, capsys):
-    # One requested decision trains one whole 2048-decision rollout, which the report must say.
-    monkeypatch.setattr(sys, "argv", ["train_marine", "keuppia_levante", "--timesteps", "1", "--seed", "0"])
-    train_marine.main()
-    report = json.loads(capsys.readouterr().out)
-    assert report["task"] == "keuppia_levante" and report["seed"] == 0
-    assert report["requested_timesteps"] == 1 and report["timesteps"] == 2048
-    episodes = len(train_marine.evaluation_options(train_marine.TASKS["keuppia_levante"]()))
-    assert len(report["policy"]) == len(report["scripted"]) == episodes
-    assert report["scripted_successes"] == episodes
-    assert report["policy_successes"] == sum(row["is_success"] for row in report["policy"])
+@pytest.mark.parametrize("species", train_marine.SPECIES)
+@pytest.mark.parametrize("behavior", train_marine.BEHAVIORS)
+def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, species, behavior):
+    """Use real PPO updates and dynamics. Inject a warning to stop each trial after two decisions."""
+    import stable_baselines3 as sb3
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
+    from examples.shared import swim_report
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=4, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    task = train_marine.Task(species, behavior)
+    env_type = train_marine.FinHoldEnv if task.fin_hold else train_marine.SwimmingEnv
+    original_step = env_type.step
+
+    def early_fault(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original_step(env, action)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+    monkeypatch.setattr(env_type, "step", early_fault)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    for plot in ("_overview", "_motion", "plot_learning"):
+        monkeypatch.setattr(swim_report, plot, lambda *args, **kwargs: None)
+    train_marine.main(
+        [
+            species,
+            "--behavior",
+            behavior,
+            "--timesteps",
+            "8",
+            "--checkpoint-every",
+            "4",
+            "--eval-seeds",
+            "9001",
+            "--output",
+            str(tmp_path),
+            "--record-forces",
+        ]
+    )
+    result = json.loads(capsys.readouterr().out)
+    assert result["species"] == species and result["behavior"] == behavior
+    assert result["policy"]["passed_both"] == 0 and result["total_decisions"] == 8
+    assert (tmp_path / f"{behavior}.zip").is_file()
+    assert (tmp_path / "checkpoints" / f"{behavior}-4.zip").is_file()
+    assert (tmp_path / "reports" / "summary.md").is_file()
+    assert json.loads((tmp_path / "reports/summary.json").read_text())["selected"] is None
+    assert all(f"{name}_std" in (tmp_path / "learning.csv").read_text() for name in task.actions)
+    if behavior == "follow_direction":
+        # This archive has the same widths as the old planar task. Only the
+        # versioned model may continue training or be judged as a 3D swimmer.
+        assert result["command_schema"] == train_marine.FOLLOW_COMMAND_SCHEMA
+        assert json.loads((tmp_path / "settings.json").read_text())["command_schema"] == result["command_schema"]
+        headers = (tmp_path / "episodes.monitor.csv").read_text().splitlines()[1].split(",")
+        assert {"target_elevation_deg", "target_vertical_speed_m_s", "peak_vertical_error_m"} <= set(headers)
+        source = tmp_path / "follow_direction.zip"
+        resumed = tmp_path / "resumed"
+        resumed.mkdir()
+        path = train_marine.train(resumed, 4, 43, source, task=task)
+        model = train_marine._load_policy(path.read_bytes(), task)
+        assert model.num_timesteps == 12
+        del model.marine_command_schema
+        legacy = tmp_path / "planar.zip"
+        model.save(legacy)
+        with pytest.raises(ValueError, match="3D follow_direction"):
+            train_marine._load_policy(legacy.read_bytes(), task)
+        with task.factory() as follow, pytest.raises(ValueError, match="3D follow_direction"):
+            train_marine._load_policy(legacy.read_bytes(), task, env=follow)
+    for kind in ("policy", "zero"):
+        for ms in (1, 4):
+            row = result[kind]["pairs"][0][f"{ms}ms"]
+            assert row["physics_failure"] and not row["is_success"]
+            trace = json.loads((tmp_path / f"evaluation/{kind}-9001-{ms}ms.json").read_text())
+            assert "water_vertical_N" in trace["samples"][1]
+    if behavior == "hold":
+        # Hold initializes a new behavior for the same species, without changing the source.
+        source = tmp_path / "hold.zip"
+        target = train_marine.Task(species, "locomote")
+        with pytest.raises(ValueError, match="Checkpoint"):
+            train_marine._load_policy(source.read_bytes(), target)
+        other = next(s for s in train_marine.SPECIES if s != species)
+        with pytest.raises(ValueError, match="Checkpoint"):
+            train_marine._load_policy(source.read_bytes(), train_marine.Task(other))
+        fresh = tmp_path / "locomote"
+        fresh.mkdir()
+        path = train_marine.train(fresh, 4, 43, source, task=target)
+        assert train_marine._load_policy(path.read_bytes(), target).num_timesteps == 12
+
+        follow = train_marine.Task(species, "follow_direction")
+        with follow.factory() as swimmer:
+            policy = train_marine._load_policy(source.read_bytes(), follow, env=swimmer).policy
+            hold = train_marine._load_policy(source.read_bytes(), task).policy
+            for branch in ("policy_net", "value_net"):
+                name = f"mlp_extractor.{branch}.0"
+                weight = policy.get_submodule(name).weight
+                torch.testing.assert_close(weight[:, :-3], hold.get_submodule(name).weight[:, :-3])
+                assert not torch.count_nonzero(weight[:, -3:])
+                for moment in ("exp_avg", "exp_avg_sq"):
+                    assert not torch.count_nonzero(policy.optimizer.state[weight][moment][:, -3:])
+            # Activation of the new commands is a training operation only.
+            with pytest.raises(ValueError, match="Checkpoint"):
+                train_marine._load_policy(source.read_bytes(), follow)
+
+
+def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
+    from stable_baselines3 import PPO
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, train_hold
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    # Exercise one real PPO rollout. End only the held-out evaluation trials early.
+    original = FinHoldEnv.step
+
+    def short_screen(env, action):
+        if env.seed_used == 9001 and env.steps == 2:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    monkeypatch.setattr(FinHoldEnv, "step", short_screen)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda traces, path: None)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["train_hold", "--output", str(tmp_path), "--timesteps", "1", "--seed", "42", "--eval-seeds", "9001"],
+    )
+    train_hold.main()
+    screen = json.loads(capsys.readouterr().out)
+    assert screen["screen_only"] and screen["policy"]["passed_both"] == 0
+    training = json.loads((tmp_path / "training.json").read_text())
+    assert training["requested_decisions"] == 1
+    policy = PPO.load(tmp_path / "hold.zip", device="cpu")
+    assert policy.num_timesteps == training["trained_decisions"] == 512
+    assert all(torch.isfinite(p).all() for p in policy.policy.parameters())
+    for ms in (4, 1):
+        result = screen["policy"]["pairs"][0][f"{ms}ms"]
+        assert result["physics_failure"] and result["decisions"] == 3
+        trace = json.loads((tmp_path / "evaluation" / f"policy-9001-{ms}ms.json").read_text())
+        with FinHoldEnv(timestep_s=ms / 1000) as env:
+            obs, _ = env.reset(seed=9001)
+            assert policy.predict(obs, deterministic=True)[0].tolist() == trace["actions"][0]
+
+
+def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeypatch, capsys):
+    import csv
+
+    import stable_baselines3 as sb3
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot, train_hold
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=8, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    # Keep real updates, checkpointing, optimizer state and reporting. Limit physics to short prefixes.
+    original = FinHoldEnv.step
+
+    def short(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+    monkeypatch.setattr(FinHoldEnv, "step", short)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    first = tmp_path / "first"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "train_hold",
+            "--timesteps",
+            "16",
+            "--checkpoint-every",
+            "8",
+            "--output",
+            str(first),
+            "--eval-seeds",
+            "9001",
+            "--record-forces",
+        ],
+    )
+    train_hold.main()
+    final = json.loads(capsys.readouterr().out)
+    progress = json.loads((first / "progress.json").read_text())
+    settings = json.loads((first / "settings.json").read_text())
+    assert settings["ppo"]["n_steps"] == 8 and settings["seed"] == 42
+    assert settings["decision_s"] == 0.1 and settings["timestep_s"] == 0.004
+    assert progress["state"] == "complete" and progress["total_decisions"] == 16
+    assert progress["completed_episodes"] == 8 and progress["selected"] is None
+    assert final["total_decisions"] == 16 and final["record_forces"]
+    for filename, n in [
+        ("training.csv", 8),
+        ("learning.csv", 2),
+        ("reports/checkpoints.csv", 2),
+        ("reports/episodes.csv", 16),
+        ("reports/strokes.csv", 8),
+        ("reports/pairs.csv", 4),
+    ]:
+        with (first / filename).open() as f:
+            assert len(list(csv.DictReader(f))) == n
+    middle = first / "checkpoints/hold-8"
+    assert json.loads((middle / "screen.json").read_text())["total_decisions"] == 8
+    assert (first / "reports/summary.md").read_text().startswith("# Swimmer")
+    with (first / "reports/episodes.csv").open() as handle:
+        row = next(r for r in csv.DictReader(handle) if r["phase"] == "policy")
+    assert row["positive_actuator_work_J"] and row["physics_failure"] == "True"
+    assert float(row["return"]) == pytest.approx(sum(float(v) for k, v in row.items() if k.startswith("reward_")))
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "train_hold",
+            "--timesteps",
+            "0",
+            "--checkpoint",
+            str(middle),
+            "--output",
+            str(tmp_path / "rescreen"),
+            "--eval-seeds",
+            "9001",
+        ],
+    )
+    train_hold.main()
+    assert json.loads(capsys.readouterr().out)["total_decisions"] == 8
+    # A fresh run can resume a periodic archive, with a distinct evaluation-only path above.
+    resumed = tmp_path / "resume"
+    resumed.mkdir()
+    train_hold.train(resumed, 8, 43, middle.with_suffix(".zip"))
+    metadata = json.loads((resumed / "settings.json").read_text())
+    assert metadata["parent_checkpoint_sha256"] == json.loads((middle / "screen.json").read_text())["checkpoint_sha256"]
+    assert metadata["initial_decisions"] == 8
+    assert json.loads((resumed / "training.json").read_text())["total_decisions"] == 16
+
+
+def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
+    from inspect import signature
+
+    import stable_baselines3 as sb3
+
+    from notebook_support.sb3 import marine_training
+    from notebook_support.sb3.experiment import stage_settings
+    from notebook_support.sb3.session import TrainingConfig, TrainingSession
+
+    monkeypatch.setattr(marine_training, "preflight", lambda *args, **kwargs: {})
+    session = TrainingSession(tmp_path)
+    session.configure(TrainingConfig(species="keuppia_levante", embodiment="anatomical"))
+    session.open_run()
+    (stage,) = session.resolve()
+    session.preflight()
+    params = stage_settings(session, stage)["hyperparameters"]
+    for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
+        assert params[key] == signature(sb3.PPO).parameters[key].default

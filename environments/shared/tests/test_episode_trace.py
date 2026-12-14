@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -28,9 +29,9 @@ from .episode_trace_helpers import (
 pytest.importorskip("mujoco")
 pytest.importorskip("stable_baselines3")
 
-from environments.shared.gait.constants import SATURATION_ABS  # noqa: E402
-from environments.shared.reporting import episode_trace  # noqa: E402
-from environments.shared.reporting.episode_trace import (  # noqa: E402
+from environments.shared.gait.constants import SATURATION_ABS
+from environments.shared.reporting import episode_trace
+from environments.shared.reporting.episode_trace import (
     TRACE_SCHEMA,
     TRACE_SUMMARY_JSON,
     ActuatorHold,
@@ -134,6 +135,29 @@ def test_the_columns_are_the_raw_mean_the_clipped_command_and_the_plants_respons
         side = np.where(force >= 0.0, limits[tail, 1], -limits[tail, 0])
         np.testing.assert_allclose(values["force_frac"][:, tail], np.abs(force) / side)
         assert np.all(np.isfinite(values["joint_pos"])) and np.all(np.isfinite(values["joint_vel"]))
+
+
+def test_trace_reads_the_model_limits_and_data_selected_by_reset():
+    def plant(limit):
+        model = SimpleNamespace(nu=1, actuator_forcerange=np.array([[-limit, 10.0]]), actuator_forcelimited=[True])
+        data = SimpleNamespace(actuator_force=np.array([-limit]), ctrl=np.zeros(1), qpos=np.zeros(1), qvel=np.zeros(1))
+        return SimpleNamespace(model=model, data=data)
+
+    def reset(*, seed):
+        env.unwrapped = plant(8.5)
+        return np.zeros(1), {}
+
+    env = SimpleNamespace(
+        unwrapped=plant(10.0),
+        action_space=SimpleNamespace(low=[-1.0], high=[1.0]),
+        reset=reset,
+        step=lambda action: (np.zeros(1), 0.0, False, True, {}),
+    )
+    policy = episode_trace.TracePolicy(SimpleNamespace(predict=lambda obs, deterministic: (np.zeros(1), None)), {})
+    layout = episode_trace.ActuatorLayout(("motor",), (0,), (0,))
+    trace = episode_trace.trace_episode(env, policy, seed=3042, layout=layout)
+    np.testing.assert_array_equal(trace.values["force"], [[-8.5]])
+    np.testing.assert_array_equal(trace.values["force_frac"], [[1.0]])
 
 
 def test_the_summary_reads_the_gates_window_and_saturation(deterministic):

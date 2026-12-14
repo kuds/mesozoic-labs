@@ -10,6 +10,10 @@ from environments.compsognathus_longipes.anatomical.env import CompsognathusLong
 from environments.compsognathus_longipes.base_env import CompsognathusLongipesEnv
 from environments.compsognathus_longipes.robot.env import CompsognathusLongipesRobotEnv
 from environments.shared.config import load_all_stages, load_stage_config
+from environments.shared.curriculum.stance_gate_v2 import StanceV2Thresholds, classify_stance_episode, reason_key
+from environments.shared.gait.morphology import Morphology
+from environments.shared.gait.recorder import SubstepContactRecorder
+from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.metrics import LocomotionMetrics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract.manifest import _load_environment
@@ -222,6 +226,19 @@ def test_the_forward_reference_is_the_spawn_heading(env):
     assert along["heading_alignment"] == pytest.approx(0.0, abs=1e-3)
 
 
+def _stack_robot_soles(model, data):
+    # The right leg rolled inward, hip and ankle roll together so the sole stays level, and lifted onto the left
+    # sole; every joint stays inside its range.
+    for joint, delta in (
+        ("right_hip_roll", -0.25),
+        ("right_ankle_roll", -0.25),
+        ("right_knee", -0.275),
+        ("right_hip_pitch", 0.1375),
+        ("right_ankle", 0.1375),
+    ):
+        data.qpos[model.jnt_qposadr[model.joint(joint).id]] += delta
+
+
 def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_foot():
     """The robot's two foot channels are each sole's normal force against the floor (FOOT_OBSERVATION_FLOOR_GEOMS,
     policy interface r4).  Posed with its right sole on the left sole, the right channel reads nothing and the left
@@ -231,16 +248,7 @@ def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_
         env.reset(seed=0)
         model, data = env.model, env.data
         assert env._foot_observation_floor_geoms == ((model.geom("right_sole").id,), (model.geom("left_sole").id,))
-        # The right leg rolled inward, hip and ankle roll together so the sole stays level, and lifted onto the left
-        # sole; every joint stays inside its range.
-        for joint, delta in (
-            ("right_hip_roll", -0.25),
-            ("right_ankle_roll", -0.25),
-            ("right_knee", -0.275),
-            ("right_hip_pitch", 0.1375),
-            ("right_ankle", 0.1375),
-        ):
-            data.qpos[model.jnt_qposadr[model.joint(joint).id]] += delta
+        _stack_robot_soles(model, data)
         mujoco.mj_forward(model, data)
         pairs = {
             tuple(sorted((model.geom(int(contact.geom1)).name, model.geom(int(contact.geom2)).name)))
@@ -253,6 +261,68 @@ def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_
         assert channels[0] == 0.0 and touch[0] > 1.0
         assert 1.0 < channels[1] < touch[1]
         assert touch[1] == pytest.approx(channels[1] + touch[0], rel=1e-5)
+
+
+def test_stacked_robot_soles_can_earn_alive_reward_without_any_ground_support():
+    """A constructed airborne step exercises both touch sensors and the real floor recorder."""
+    stage = load_stage_config(COMPSOGNATHUS_LONGIPES_ROBOT, "hold")
+    with CompsognathusLongipesRobotEnv(**{**stage["env_kwargs"], "reset_noise_scale": 0.0}) as env:
+        env.reset(seed=0)
+        model, data = env.model, env.data
+        _stack_robot_soles(model, data)
+        data.qpos[2] += 0.01  # Lift the pair clear of the floor.
+        mujoco.mj_forward(model, data)
+        target = data.qpos.copy()
+        for joint, delta in (("right_hip_pitch", -0.01), ("right_knee", 0.02), ("right_ankle", -0.01)):
+            target[model.jnt_qposadr[model.joint(joint).id]] += delta
+        residual = target[env._actuated_qpos] - env._home_ctrl
+        lo, hi = model.actuator_ctrlrange.T
+        action = residual / np.where(residual < 0, env._home_ctrl - lo, hi - env._home_ctrl)
+        assert np.max(np.abs(action)) <= 1
+        with SubstepContactRecorder(env, Morphology.from_env(env, COMPSOGNATHUS_LONGIPES_ROBOT)) as recorder:
+            _, reward, _, _, info = env.step(action)
+            recorder.end_step(action, reward)
+            trace = recorder.end_episode()
+    assert trace.total_floor_max[0] == 0 and np.all(trace.touch[0] > 1.0)
+    assert info["reward_alive"] == info["bilateral_support_duty"] == 1.0
+    # Classify the recorded step in isolation and check specific causes independent of the short horizon.
+    row = episode_stance_metrics(trace, settle_steps=0)
+    assert row.phantom_support_fraction == row.foot_on_foot_fraction == 1.0
+    thresholds = StanceV2Thresholds.from_curriculum(stage["curriculum_kwargs"])
+    reasons = classify_stance_episode(row, thresholds, horizon=stage["env_kwargs"]["max_episode_steps"])
+    assert {reason_key(reason) for reason in reasons} >= {
+        "max_foot_contact_fraction",
+        "max_phantom_support_fraction",
+        "max_window_airborne_substeps",
+    }
+
+
+def test_quiet_robot_can_finish_with_both_feet_down_and_an_uneven_load():
+    stage = load_stage_config(COMPSOGNATHUS_LONGIPES_ROBOT, "hold")
+    thresholds = StanceV2Thresholds.from_curriculum(stage["curriculum_kwargs"])
+    with CompsognathusLongipesRobotEnv(**stage["env_kwargs"]) as env:
+        for roll in (0.0, -0.08):
+            env.reset(seed=3042)
+            action = np.zeros(env.action_space.shape)
+            action[env.model.actuator("left_hip_roll_act").id] = roll
+            with SubstepContactRecorder(env, Morphology.from_env(env, COMPSOGNATHUS_LONGIPES_ROBOT)) as recorder:
+                while True:
+                    _, reward, terminated, truncated, _ = env.step(action)
+                    recorder.end_step(action, reward)
+                    if terminated or truncated:
+                        break
+                trace = recorder.end_episode(terminated=terminated, truncated=truncated)
+            row = episode_stance_metrics(trace, settle_steps=thresholds.settle_steps)
+            assert row.length == 1000 and row.reward > 2990
+            assert row.all_feet_support == 1.0 and row.touchdown_rate == 0.0
+            reasons = classify_stance_episode(row, thresholds, horizon=1000)
+            if roll == 0:
+                assert not reasons
+            else:
+                assert {reason_key(reason) for reason in reasons} == {
+                    "min_foot_load_share",
+                    "min_foot_load_share_windowed",
+                }
 
 
 def test_on_the_statue_the_robot_floor_channels_are_its_touch_readings():

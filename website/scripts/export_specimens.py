@@ -16,7 +16,10 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-from render_turntables import ROOT, studio, subjects
+if __package__:
+    from .render_turntables import ROOT, studio, subjects
+else:
+    from render_turntables import ROOT, studio, subjects
 
 OUTPUT = ROOT / "website/static/models"
 DIMENSIONS = ROOT / "website/src/data/modelDimensions.generated.json"
@@ -156,6 +159,7 @@ def export(name, path, temp, packer):
     dimension = dict(zip(("length", "height", "width"), np.round(high - low, 6).tolist(), strict=True))
     result.apply_translation([-(low[0] + high[0]) / 2, -low[1], -(low[2] + high[2]) / 2])
     raw, packed = temp / "raw.glb", temp / f"{name}.glb"
+
     def set_ramp_sampling(gltf):
         # Narrow lookup textures encode colors rather than surface detail. Mipmapping them
         # blends unrelated shades according to triangle size, breaking up the dorsal stripes.
@@ -168,7 +172,9 @@ def export(name, path, temp, packer):
                 if lookup and material.get("name") in ramp_materials:
                     gltf["textures"][lookup["index"]]["sampler"] = sampler
 
-    raw.write_bytes(trimesh.exchange.gltf.export_glb(result, include_normals=True, tree_postprocessor=set_ramp_sampling))
+    raw.write_bytes(
+        trimesh.exchange.gltf.export_glb(result, include_normals=True, tree_postprocessor=set_ramp_sampling)
+    )
     # Preserve shape within gltfpack's surface error bound while reducing dense CAD and sucker meshes.
     sampling = ["-si", "0.7"]
     if name == "compsognathus_longipes-robot":

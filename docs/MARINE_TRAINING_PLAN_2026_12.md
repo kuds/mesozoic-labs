@@ -1,6 +1,6 @@
 # Marine training in the SB3 notebook — plan
 
-**Date**: 2026-12-07; decisions 43–56 added 2026-12-08. **Status**: adopted; nothing in it is built yet. **Baselined
+**Date**: 2026-12-07; decisions 43–56 added 2026-12-08. **Status**: adopted, implementation in progress. **Baselined
 on**: `main` @ 7074709. **Decisions**: D-D81 (this plan) and D-D82 (the behaviour rename, §3), in
 [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §6.2; §2 lists the maintainer's answers they record.
 **Companions**: `docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md` (the marine physics review; its item ids S1–S11,
@@ -29,7 +29,25 @@ schema ids are `mesozoic.hold-gate-report/v7` (`hold_quality/v1` and every probe
 `hold_heading_probe.*`; the `[curriculum]` keys `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`, values
 unchanged. Where this record names the old ones it records the names of its date; the old names are refused naming the
 new ones. D-D82's amendment of this date records what R3 renamed and measured, and cites
-`curriculum/gate_schema.py:581-587` at `f35389a` for §3.1's `:494-498`.
+`curriculum/gate_schema.py:581-587` at `3056c98` for §3.1's `:494-498`.
+
+*Physics update, 2026-12-12.* The standalone swimmer and steering pilot now use the added-mass
+solver, revised fin coefficients, scaled servos and fixed net weight in §5. The
+[recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) repeats the hold and cruise
+measurements with the operating model at both timesteps. The original measurements below describe the baseline.
+
+**Training update, 2026-12-12.** Both species now train as free swimmers. This supersedes the fixed-base
+`reach` proposal for *Keuppia* in §7 and the order of experimental training in §8. The dry arm trial
+remains a scripted reference. The [SB3 notebook](../notebooks/sb3_training.ipynb) offers `hold`,
+`locomote`, `follow_direction` and `recover` for both animals. The same
+[swimming tasks](../examples/shared/SWIMMING.md) run from `examples.shared.train_marine`, which now
+accepts `--output` for checkpoints and reports. These runs are experimental. The manifest, plant
+contracts and certification gates remain separate work. The following sections preserve the original
+decisions and proposed sequence.
+
+**Notebook update, 2026-12-13.** Both swimmers use the `anatomical` embodiment.
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the
+[shared training workflow](SB3_TRAINING.md) and select **Run all** for training and reports.
 
 ## 1. The question and the answer
 

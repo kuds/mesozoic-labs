@@ -1,68 +1,55 @@
 # Direction following and randomized terrain
 
-**Status (2026-09-23): pilot pipeline, command line only, evaluation-only
-outputs.** The behaviors below train through a separate runner
-(`python -m environments.shared.train_behaviors`) beside the canonical chain
-loop; their bundles are not certified deliverables and are not reused as
-training parents (decision D-D9). The SB3 training notebook has no
-direction/terrain path since the consolidation's notebook-only PR-12 slice
-(decision D-D13): its `BEHAVIOR` takes `hold`, `recover`, `locomote` or a stage id (`hunt`, removed
-by decision D-D59, is refused naming `locomote`), and
-its `BEHAVIOR_*` knobs are gone. The final goal (every model
-follows a direction on difficult terrain) is reached by re-homing
-`follow_direction` and `follow_direction_difficult_terrain` as manifest nodes
-under `locomote`, trained by `train_base` and judged by a registered gate kind
-([CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md) PR-9..PR-13;
-goal decisions G1-G4 in [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md)
-§6.2). Until then this page is the operator guide for the pilots; every pilot
-session, in every load mode and for evaluation, takes an explicit pair (the
-certified library left with consolidation PR-5), so give explicit
-`--checkpoint` / `--vecnormalize` paths (for a certified walker, the handoff
-pair that its node's `gate_verdict.json` names in its `checkpoint` and
-`normalization` fields, under that node's `models/`). The walkers certified
-before decision D-D33, such as the T-Rex walker `20260914_123816`, no longer
-load: that decision moved every plant's policy-interface revision.
+## Follow direction on flat ground
 
-Direction following and difficult-terrain training are supported SB3/PPO behaviors
-for all six registered models: the anatomical Velociraptor, Tyrannosaurus rex,
-Brachiosaurus, Dibothrosuchus and Compsognathus, and the Compsognathus robot.
-Every model has the same eleven behavior recipes, a complete set of TOML files
-under `configs/<species>/<embodiment>/behaviors/`.
+All nine registered land models share the chain `hold → locomote → follow_direction`.
+In [the SB3 notebook](../notebooks/sb3_training.ipynb), set `BEHAVIOR = "follow_direction"`
+in section 2. The notebook normally trains one stage per session. First train
+hold, then locomote, and reuse their passed checkpoints for follow. On the
+command line, the curriculum can train the whole chain in one run.
 
-These recipes activate the existing three command inputs while preserving the
-model's observation and action dimensions. Terrain scenes retain the animal's
-model and replace its floor. A trained locomote checkpoint and its matched
-normalization file provide the starting gait. Supported training does not mean a
-new policy has already learned the behavior: saved evaluations report measured
-performance, separately from canonical locomote certification.
+```bash
+python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
+    curriculum --algorithm ppo --target follow
+```
 
-## Terrain and the training notebook (status 2026-10-05)
+Choose the desired species and embodiment. The default CLI target remains
+`locomote`. Add `--trunk-from auto` to look for compatible, passed ancestors
+in sibling runs. The chain stops if a parent fails. The optional recover
+branch is independent. Follow has no numeric alias.
 
-On 2026-10-04 the maintainer deferred terrain work until the walking gait is
-fixed. Every curriculum stage trains on the MuJoCo plane, and no stage TOML
-sets terrain; only the behavior recipes do (see the status above).
-On 2026-10-05 the maintainer paused the consolidation after PR-10: PR-11
-onward waits until one or two species walk well (the consolidation plan's
-status table).
+Locomote draws one command per episode. Follow draws another every 5–7 seconds
+during a 25-second episode. It requests turns up to 30° in either direction
+in the horizontal plane, straight segments, half to full cruise speeds,
+stops and restarts. The simulated body keeps its full physics. The task
+commands no vertical motion. The new stage retains the parent's command scales,
+learned command weights and observation statistics, with no new cruise ramp.
+Each model's `follow_direction.toml` beside `locomote.toml` sets a 3M-step budget.
 
-The node order is `hold` (also the notebook's label), `locomote` (also the
-notebook's label), `follow_direction`, then `follow_direction_difficult_terrain`
-(decision G1 in [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §6.2). On
-the T-Rex and the two Compsognathus models, the notebook's `recover` trains
-`recover` after hold (decision D-D35; `hold` is the hold alone on every model,
-its label `stance` until decision D-D82 and `stand` until decision D-D38), a
-side branch that `locomote` does not use. It is second in their manifests, so their walker is node
-`03_locomote` (`02_locomote` elsewhere).
-`difficult_terrain` is an optional diagnostic sibling, not a step. The
-sequence under "Follow directions on difficult terrain" is advice for
-command-line pilots, not this chain.
+Read `command_tracking_report.json` and `command_tracking_panel_selected.csv`
+for the chosen checkpoint. The `command_tracking/v1` follow profile checks
+survival, tracking, event settling, stop and turn coverage and gait.
+The thresholds are provisional. See `figures/command_tracking.png` for a trace,
+`figures/command_gate_progress.png` for gate progress and
+[the run layout](DRIVE_LAYOUT.md) for the verdict and checkpoint files.
 
-PR-11 will add the last two nodes, which `BEHAVIOR = "follow"` will select
-with no new cell. Their gate will be `none/v1`, which always refuses, and the
-chain loop halts at a refused gate. So the chain will stop after
-`follow_direction` until PR-13 registers `terrain_command/v1` (D-D6). The
-cleanup plan's decision 12 (recommended, not taken) would land it right after
-PR-11.
+## Follow direction in open water
+
+Both experimental swimmers use `BEHAVIOR = "follow_direction"` in
+the same form. Choose a swimmer, keep `anatomical` and select **Runtime → Run all**.
+A command specifies one world-fixed 3D
+direction and speed per episode. The vertical component sets a rising or
+falling reference. [Swimming runs](../examples/shared/SWIMMING.md) have their
+own checkpoints, reports and paired numerical checks. Start from scratch
+or a matching Hold checkpoint when moving from the old planar task.
+
+## Legacy terrain and direction pilots
+
+The remaining sections document the earlier `train_behaviors` experiments.
+They are historical reference. The pilot loader requires a command-free
+parent and refuses current locomote checkpoints. Use the curriculum above
+for follow training. Randomized terrain remains outside this chain.
+See the [known issues](KNOWN_ISSUES.md) for the parent and contact limitations.
 
 The blocker is heightfield contact. On 2026-09-25 three certified walkers
 (T-Rex, velociraptor, compsognathus) finished every plane episode. On a flat
@@ -73,40 +60,6 @@ The cleanup plan's decisions 11 (investigate heightfield contact first) and 13
 (re-derive recipe speeds and map sizes from each walker) are recommended, not
 taken. Until both are decided, no terrain pilot should start
 ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §2 and §5.1, item 6).
-
-From Colab today, a scratch cell run after the setup cell can evaluate a
-certified walker. The paths in its node's `gate_verdict.json` are relative to
-the node. `--species` and `--embodiment` are required and must match the
-recipe's `[behavior]` table. `OUT` must
-be new or empty; the run writes only there, never under `logs/`, and its
-output is evaluation-only. Dropping `--eval-only` trains a pilot, which the
-blocker above says to hold.
-
-```python
-import json, sys
-from pathlib import Path
-from google.colab import drive
-drive.mount("/content/drive")
-WALKER = Path("/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical/ppo/<run_id>/03_locomote")
-verdict = json.loads((WALKER / "gate_verdict.json").read_text())
-assert verdict["passed"], "not a certified walker"
-CKPT, NORM = WALKER / verdict["checkpoint"], WALKER / verdict["normalization"]
-RECIPE = "/content/tyrannosaurus_rex_gentle_contact.toml"  # any recipe file, such as the one below
-OUT = "/content/drive/MyDrive/mesozoic-labs/behavior_pilots/tyrannosaurus_rex_gentle_1"
-!cd /content/mesozoic-labs && {sys.executable} -m environments.shared.train_behaviors --species tyrannosaurus_rex --embodiment anatomical --recipe "{RECIPE}" --checkpoint "{CKPT}" --vecnormalize "{NORM}" --output "{OUT}" --eval-only --eval-episodes 25 --seed 1
-```
-
-For a gentle start once terrain resumes, begin with `terrain_contact`, as
-"Follow directions on difficult terrain" advises. Copy the T-Rex's
-`terrain_contact.toml` recipe outside `configs/`: CI checks every recipe there
-against a committed digest, and the setup cell refuses to change `REPO_REF` on
-a checkout with local edits. In its `[terrain_sampler]`, set `flat = 3` and
-`terrain_contact = 1`, leaving the other four at 0. Each shuffled block of
-four then has three plane episodes and one on the flat heightfield. Evaluation
-alternates the two families whatever their weights, so 25 episodes score 13 on
-the plane and 12 on the heightfield. For a little shaped ground next, do the
-same with `bumps_terrain.toml` (`flat = 3`, `bumps = 1`; optionally
-`feature_height = 0.01` in `[terrain]`, half the bump height).
 
 ## The eleven behaviors
 
@@ -139,9 +92,10 @@ one training run.
 
 Each filename ends in `.toml`; for example,
 [`configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml`](../configs/compsognathus_longipes/anatomical/behaviors/follow_direction_difficult_terrain.toml).
-None of these names is a notebook `BEHAVIOR` value: the notebook's `hold`,
-`recover`, `locomote` and stage-ID selections are the canonical curriculum only, until
-PR-11 adds the direction and terrain nodes to the models' stage manifests.
+The notebook selects the current curriculum. In particular,
+`BEHAVIOR = "follow_direction"` trains the [flat-ground stage](#follow-direction-on-flat-ground)
+for land models. The older recipe with the same name runs only through
+`train_behaviors`. The notebook has no terrain selection.
 
 ## Model-specific recipe settings
 
@@ -248,15 +202,14 @@ locomote stage trains on a live command, so a recipe starts only from a command-
 walker on the current plant interface, and no committed path produces one:
 that interface is this unreleased series' own (`configs/plant_versions.toml`
 note 24), every committed locomote stage declares `[commands]`, and
-`--override commands.*` is refused. Until a follow or terrain node with a
-command exists, or a command-free locomote config is added (a `locomote.toml`
-without `[commands]`, under a gate the in-training manager runs), the terrain
-recipes have no parent a user can produce. The refusal is right: a
-command-trained walker under a command-free recipe sees a zero command, on
-which its locomote stage was trained to stand still. The `follow_direction` pilots are
-superseded by the follow nodes planned to continue the locomote stage
-([BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) section 4.6). The
-normalization file is a plain SB3 `VecNormalize`. A bundle trained before
+`--override commands.*` is refused. The current `follow_direction` stage retains
+the command inputs learned in `locomote`, so it also cannot supply a command-free
+parent for the terrain pilots. A walker trained on live commands would interpret
+the pilot's zero command as a request to stand still. See the
+[original design](BEHAVIOR_RECIPES_PLAN.md#46-follow-direction) for the earlier
+assumptions about the parent policy.
+
+The normalization file is a plain SB3 `VecNormalize`. A bundle trained before
 consolidation PR-8 neither resumes nor adapts: `--resume` and `--adapt`
 refuse it, and its normalization file, which names
 the deleted `BehaviorVecNormalize` class, is refused wherever a behavior
@@ -275,11 +228,10 @@ another task.
 
 ## Follow directions on difficult terrain
 
-A practical sequence is locomote → `follow_direction` →
+The historical pilot sequence was a command-free walker → `follow_direction` →
 `follow_direction_speed` → `terrain_contact` → `difficult_terrain` →
-`follow_direction_difficult_terrain`. Check performance at each step; this
-sequence is a training recommendation, not an automatic promotion rule. Use the
-individual template presets when diagnosing a particular kind of ground.
+`follow_direction_difficult_terrain`. The examples below assume a compatible
+pilot checkpoint. Current curriculum checkpoints are ineligible.
 
 Start terrain work with `terrain_contact`. Even a zero-height heightfield changes
 foot contacts compared with the original plane. Every terrain recipe sets its

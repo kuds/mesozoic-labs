@@ -15,30 +15,25 @@ This kind judges the same v2 episode classification on a fixed grid of
 whole-scene turns (protocol :data:`HEADING_PROTOCOL`, grid
 :data:`HEADING_GRID_DEG`): every reset seed of the certification panel is
 rolled at every heading, with the episode's reference heading turned
-about the root with the animal, so a heading-invariant
-controller faces the same task at each one (every plant declares the
-elliptic friction cone since D-D29 and D-D30, so the physics is identical
-too).  The three hold stages that declare it (the T. rex and the anatomical
-Compsognathus since D-D32, the velociraptor since the maintainer's decision
-of 2026-11-06) observe no world heading either (T. rex policy interface r14
-and anatomical Compsognathus r4, D-D31; velociraptor r13,
-``configs/plant_versions.toml`` note 21), so a
-seed's headings feed the policy the same observation and differ only by
-floating-point rounding, which an unstable closed loop can amplify into a
-different outcome: the certificate judges each heading's outcome and never
-assumes the headings replicate.  The grid is fixed here, not in the TOML:
-a list-valued threshold would defeat ``gate_schema.same_threshold``, and
-another grid is another protocol revision.
+about the root with the animal. The legged models omit world heading
+from the observation. Their controllers can still amplify small numerical
+differences. The adult Triceratops also retains a pyramidal friction cone
+whose contact forces can change at diagonal headings. Measure every turn
+separately, even when the same action is repeated.
+
+The grid is fixed here. A list-valued threshold in the TOML would defeat
+``gate_schema.same_threshold``, and a different grid needs a new protocol
+revision.
 
 The statistic
 -------------
 The certificate **passes** when both hold:
 
 * the full v2 decision (:func:`~.stance_gate_v2.evaluate_stance_v2_gate`)
-  passes at EVERY heading, each against the statue panel rolled at that
-  heading (:func:`statue_references`) -- the bound on that heading's
-  clean episodes, its full-horizon rail, its reward rails and T. rex's
-  hop-or-fall rail, none of which a grouped count implies;
+  passes at EVERY heading, including that heading's clean-episode bound,
+  full-horizon and reward requirements and any hop-or-fall limit. When a
+  criterion uses a zero-action reference, the comparison uses the statue
+  panel rolled at that same heading (:func:`statue_references`).
 * a seed is **clean** only when its episode is clean at every heading, and
   :func:`~.recovery_gate.binomial_lcb` of ``k`` clean seed groups of ``n``
   clears ``min_clean_hold_lcb`` at ``n >= min_eval_episodes``.
@@ -61,8 +56,8 @@ heading.
 
 Evidence
 --------
-The certificate records one row per (seed, heading) for the policy and for
-the statue, and the grid must be complete and unique
+The certificate records one row per (seed, heading) for the policy and,
+when required, for the statue. Each grid must be complete and unique
 (:func:`grid_refusals`): a missing heading or a duplicated pair fails the
 certificate, and a failed rollout can never fall back to the yaw-zero
 result.  :data:`STANCE_HEADING_PANEL_FIELDNAMES` is the per-row CSV

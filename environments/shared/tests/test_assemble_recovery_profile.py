@@ -50,7 +50,13 @@ EDITED_SINCE_MEASUREMENT = {
     # golden replays, every digest is unchanged, the --exact capture is byte-identical, and reset() is untouched.
     # 2026-12-10: decision D-D82 (R2) reworded comments and docstrings (the hold, recover and locomote stages); the
     # executable tokens are identical (tokenize compare, comments and docstrings masked).
-    "environments/shared/base_env.py": "c261ebef4f8ac139acc8a167cb8e4a40c2b2538e0a4097d49d54a79dbf2c9801",
+    # PR #737 adds opt-in progress scoring for moving commands. The T. rex review extracts its quality
+    # calculation for species that use a different velocity metric. Neither Compsognathus recover stage
+    # enables commands or progress. Both return before this calculation, reset and push draws are unchanged,
+    # and the committed recovery profiles still reassemble byte for byte.
+    # The shared validator now rejects array-valued reward settings. Both measured
+    # models still receive the scalar default 0.0 for the optional progress fraction.
+    "environments/shared/base_env.py": "1f5b855451694bd6ad7c735f879bfd5372b737dfa9fdd1a28a516cc1b3dd7d59",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",
@@ -81,11 +87,14 @@ EDITED_SINCE_MEASUREMENT = {
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
     # identical, so the measured task is unchanged.  Comments reworded.  2026-12-10, decision D-D82 (R3): the
-    # anatomical file's min_clean_stance_lcb and the robot file's stance_probe_spawn_yaw_deg are min_clean_hold_lcb and
-    # hold_probe_spawn_yaw_deg, values unchanged; [env], [ppo] and every other [curriculum] value are identical (parsed
-    # TOML compared), so the measured task is unchanged.  Comments reworded.
+    # anatomical file's min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every other
+    # [curriculum] value are identical (parsed TOML compared), so the measured task is unchanged.  Comments reworded.
     "configs/compsognathus_longipes/anatomical/hold.toml": "58560eaebd393d684d095f7852632fb53867764ebe483ba80c1dc2d15410a3cb",
-    "configs/compsognathus_longipes/robot/hold.toml": "adfc787ae8d27d7a1df5d6bc5f809285c29da961d50c38c6d3d523cc850bb099",
+    # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
+    # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.  2026-12-10,
+    # decision D-D82 (R3): its min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every
+    # other [curriculum] value are identical (parsed TOML compared), so the measured task is unchanged.
+    "configs/compsognathus_longipes/robot/hold.toml": "daca1e6a2f5b817df3e9ac742ffde737b418b01906ea48ba9ac4461641ec5972",
 }
 #: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
 #: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).

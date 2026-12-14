@@ -23,7 +23,7 @@ from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantIdentity, validate_environment_plant
 from environments.shared.policy_loading import load_sb3_checkpoint
-from environments.shared.result_bundle.hashing import sha256_file
+from environments.shared.result_bundle import sha256_file
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.tyrannosaurus_rex.scripts.audit_motion import run
 

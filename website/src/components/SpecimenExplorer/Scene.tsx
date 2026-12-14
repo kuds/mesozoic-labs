@@ -1,11 +1,13 @@
 import React, {forwardRef, useEffect, useImperativeHandle, useRef} from 'react';
-import {createViewport, type SceneHandle, type SceneStatus} from './viewport';
+import {createViewport, type ArrowMode, type SceneHandle, type SceneStatus} from './viewport';
 
 export type {SceneHandle, SceneStatus} from './viewport';
 
 interface Props {
   src: string;
   label: string;
+  instructionsId: string;
+  mode: ArrowMode;
   person: boolean;
   cube: boolean;
   scale?: number;
@@ -14,7 +16,7 @@ interface Props {
 }
 
 const Scene = forwardRef<SceneHandle, Props>(function Scene({
-  src, label, person, cube, scale = 1, onStatus, className,
+  src, label, instructionsId, mode, person, cube, scale = 1, onStatus, className,
 }, ref) {
   const host = useRef<HTMLDivElement>(null);
   const viewport = useRef<ReturnType<typeof createViewport> | undefined>(undefined);
@@ -22,7 +24,7 @@ const Scene = forwardRef<SceneHandle, Props>(function Scene({
   useEffect(() => { notify.current = onStatus; }, [onStatus]);
 
   useImperativeHandle(ref, () => ({
-    orbit: (horizontal, vertical) => viewport.current?.orbit(horizontal, vertical),
+    move: (direction, mode) => viewport.current?.move(direction, mode),
     zoom: factor => viewport.current?.zoom(factor),
     reset: () => viewport.current?.reset(),
   }), []);
@@ -42,9 +44,9 @@ const Scene = forwardRef<SceneHandle, Props>(function Scene({
   }, [src]);
 
   useEffect(() => {
-    viewport.current?.canvas.setAttribute('aria-label',
-      `${label}. Use arrow keys to rotate, plus and minus to zoom, and Home to reset.`);
-  }, [src, label]);
+    viewport.current?.canvas.setAttribute('aria-label', label);
+    viewport.current?.canvas.setAttribute('aria-describedby', instructionsId);
+  }, [src, label, instructionsId]);
 
   useEffect(() => {
     viewport.current?.configure({person, cube, scale});
@@ -54,10 +56,10 @@ const Scene = forwardRef<SceneHandle, Props>(function Scene({
     const view = viewport.current;
     if (!view || event.altKey || event.ctrlKey || event.metaKey) return;
     switch (event.key) {
-      case 'ArrowLeft': view.orbit(-15); break;
-      case 'ArrowRight': view.orbit(15); break;
-      case 'ArrowUp': view.orbit(0, 12); break;
-      case 'ArrowDown': view.orbit(0, -12); break;
+      case 'ArrowLeft': view.move('left', mode); break;
+      case 'ArrowRight': view.move('right', mode); break;
+      case 'ArrowUp': view.move('up', mode); break;
+      case 'ArrowDown': view.move('down', mode); break;
       case '+': case '=': view.zoom(1.25); break;
       case '-': view.zoom(1 / 1.25); break;
       case 'Home': view.reset(); break;
@@ -66,7 +68,7 @@ const Scene = forwardRef<SceneHandle, Props>(function Scene({
     event.preventDefault();
   }
 
-  return <div ref={host} className={className} style={{width: '100%', height: '100%'}} onKeyDown={handleKey} />;
+  return <div ref={host} className={className} onKeyDown={handleKey} />;
 });
 
 export default Scene;

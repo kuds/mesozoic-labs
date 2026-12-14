@@ -40,7 +40,6 @@ from __future__ import annotations
 
 import math
 from dataclasses import asdict, dataclass, fields
-from itertools import combinations
 from typing import TYPE_CHECKING, Any, Mapping, NamedTuple
 
 import numpy as np
@@ -56,11 +55,10 @@ from .constants import (
     SPAWN_GRACE_S,
     SUPPORT_GEOM_DOWN_FRACTION,
 )
+from .reductions import NAN, check_settle, finite_column_means, finite_max, pair_distances
 
 if TYPE_CHECKING:
     from .recorder import EpisodeTrace
-
-NAN = float("nan")
 
 
 def spawn_grace_steps(dt: float) -> int:
@@ -315,21 +313,6 @@ def _mean(values: Any) -> float:
     return float(array.mean()) if array.size else NAN
 
 
-def _finite_column_means(values: np.ndarray) -> np.ndarray:
-    """Per-column means over the finite entries; NaN (without a warning) for a column with none."""
-    values = np.asarray(values, dtype=np.float64)
-    finite = np.isfinite(values)
-    count = finite.sum(axis=0)
-    total = np.where(finite, values, 0.0).sum(axis=0)
-    return np.where(count > 0, total / np.maximum(count, 1), np.nan)
-
-
-def _max_finite(values: np.ndarray) -> float:
-    values = np.asarray(values, dtype=np.float64)
-    finite = values[np.isfinite(values)]
-    return float(finite.max()) if finite.size else NAN
-
-
 def _yaw(quat: np.ndarray) -> np.ndarray:
     """Heading of (w, x, y, z) quaternions, radians."""
     w, x, y, z = quat[..., 0], quat[..., 1], quat[..., 2], quat[..., 3]
@@ -337,23 +320,13 @@ def _yaw(quat: np.ndarray) -> np.ndarray:
     return heading
 
 
-def _pair_distances(positions: np.ndarray) -> np.ndarray:
-    """(..., F, 3) -> (..., P): the horizontal distance of every foot pair (P = 0 with one foot)."""
-    pairs = list(combinations(range(positions.shape[-2]), 2))
-    if not pairs:
-        return np.zeros((*positions.shape[:-2], 0))
-    return np.stack([np.linalg.norm(positions[..., i, :2] - positions[..., j, :2], axis=-1) for i, j in pairs], axis=-1)
-
-
 def episode_stance_metrics(trace: "EpisodeTrace", *, settle_steps: int) -> StanceEpisodeMetrics:
     """The stance metrics of one recorded episode, with the window starting at ``settle_steps``."""
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
+    settle = check_settle(settle_steps)
     steps, n_feet = trace.leg_floor_mean.shape
     if steps == 0:
         raise ValueError("the trace has no steps")
     dt, body_weight = float(trace.dt), float(trace.body_weight_n)
-    settle = int(settle_steps)
     window = slice(settle, steps)
     window_steps = max(steps - settle, 0)
     down = events.down_mask(trace.leg_down_frac)
@@ -454,8 +427,8 @@ def episode_stance_metrics(trace: "EpisodeTrace", *, settle_steps: int) -> Stanc
         )
     else:
         settle_touchdowns = NAN
-    spawn_pairs = _pair_distances(trace.spawn_foot_pos[None])[0]
-    step_pairs = _pair_distances(trace.foot_pos)
+    spawn_pairs = pair_distances(trace.spawn_foot_pos[None])[0]
+    step_pairs = pair_distances(trace.foot_pos)
     if 1 <= settle <= steps and spawn_pairs.size:
         settle_width_change = float(np.max(np.abs(step_pairs[settle - 1] - spawn_pairs)))
     else:
@@ -489,20 +462,16 @@ def episode_stance_metrics(trace: "EpisodeTrace", *, settle_steps: int) -> Stanc
         foot_load_share=_floats(foot_load_share),
         support_geom_duty=_floats(geom_duty),
         support_geom_share=_floats(geom_share),
-        mean_sole_tilt_deg=_floats(_window_column_means(sole_tilt, n_feet)),
-        mean_sole_roll_deg=_floats(_window_column_means(trace.sole_roll_deg[window], n_feet)),
-        mean_sole_pitch_deg=_floats(_window_column_means(trace.sole_pitch_deg[window], n_feet)),
-        mean_sole_corner_lift_m=_floats(_window_column_means(trace.sole_corner_lift[window], n_feet)),
+        mean_sole_tilt_deg=_floats(finite_column_means(sole_tilt)),
+        mean_sole_roll_deg=_floats(finite_column_means(trace.sole_roll_deg[window])),
+        mean_sole_pitch_deg=_floats(finite_column_means(trace.sole_pitch_deg[window])),
+        mean_sole_corner_lift_m=_floats(finite_column_means(trace.sole_corner_lift[window])),
         **window_values,
     )
 
 
 def _floats(values: Any) -> tuple[float, ...]:
     return tuple(float(value) for value in np.asarray(values, dtype=np.float64))
-
-
-def _window_column_means(values: np.ndarray, n_feet: int) -> np.ndarray:
-    return _finite_column_means(values) if values.shape[0] else np.full(n_feet, NAN)
 
 
 def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
@@ -528,9 +497,9 @@ def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
         }
     home = trace.home_sole_tilt_deg[has_sole]
     mean_tilt = tilt[:, has_sole].mean(axis=0)
-    mean_roll = _finite_column_means(trace.sole_roll_deg[window][:, has_sole])
-    mean_lift = _finite_column_means(trace.sole_corner_lift[window][:, has_sole])
-    mean_cop_outer = _finite_column_means(np.abs(trace.sole_cop[window][:, has_sole, 1]))
+    mean_roll = finite_column_means(trace.sole_roll_deg[window][:, has_sole])
+    mean_lift = finite_column_means(trace.sole_corner_lift[window][:, has_sole])
+    mean_cop_outer = finite_column_means(np.abs(trace.sole_cop[window][:, has_sole, 1]))
     box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
     # A step with no loaded sole contact counts as on the edge: one with no floor force at all has no CoP (NaN),
     # and one that only grazes the floor (every contact under CONTACT_THRESHOLD_N) has an unloaded pad's.
@@ -540,11 +509,11 @@ def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
     return {
         "max_sole_tilt_deg": float(mean_tilt.max()),
         "max_sole_tilt_excess_deg": float((mean_tilt - home).max()),
-        "max_sole_abs_roll_deg": _max_finite(np.abs(mean_roll)),
+        "max_sole_abs_roll_deg": finite_max(np.abs(mean_roll)),
         "sole_rolled_fraction": _mean(np.any(tilt[:, has_sole] - home > SOLE_ROLLED_DEG, axis=1)),
-        "max_sole_corner_lift_m": _max_finite(mean_lift),
+        "max_sole_corner_lift_m": finite_max(mean_lift),
         "min_sole_contacts": float(trace.sole_contacts_mean[window][:, has_sole].mean(axis=0).min()),
-        "max_sole_cop_outer": _max_finite(mean_cop_outer),
+        "max_sole_cop_outer": finite_max(mean_cop_outer),
         "max_sole_cop_fore_aft": float(mean_cop_fore.max()) if box.any() else NAN,
     }
 
@@ -641,9 +610,8 @@ def saturated_actuator(trace: "EpisodeTrace", *, settle_steps: int) -> Saturated
     SATURATION_ABS``) and NaN rule as :func:`episode_stance_metrics`, through
     the same reduction (:func:`_saturated_steps`).  It reads the trace only.
     """
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
-    actions = np.asarray(trace.action, dtype=np.float64)[int(settle_steps) :]
+    settle = check_settle(settle_steps)
+    actions = np.asarray(trace.action, dtype=np.float64)[settle:]
     saturated = _saturated_steps(actions)
     if saturated is None:
         return SaturatedActuator(None, NAN, NAN, NAN, NAN)

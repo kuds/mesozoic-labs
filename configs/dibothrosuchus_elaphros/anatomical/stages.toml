@@ -4,14 +4,14 @@
 # are refused) with their legacy numbers, and makes their edges explicit so
 # both publish as deliverables. The third historical stage, the snap hunt
 # (id "behavior", legacy number 3, recipe "hunt"), was removed with every
-# hunt node (decision D-D59), so the chain ends at locomote. Each stage file is
+# hunt node (decision D-D59). Follow starts from locomote. Each stage file is
 # named by its stage, with no number (decision D-D33). The hold
 # node's label is "hold", its own id (decision D-D82; it was "stance",
 # and "stand" before decision D-D38, both now refused naming "hold").
 
 schema = "mesozoic.stage-manifest/v2"
 
-[[stages]]                       # quiet stance; gate reward-cleared by the statue (plan §4.8)
+[[stages]]                       # quiet stance, judged on four-leg support at six headings (D-D74)
 id = "hold"
 config = "hold.toml"
 legacy_number = 1
@@ -24,4 +24,11 @@ config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "hold"
 recipe = "locomote"
+deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
 deliverable = true

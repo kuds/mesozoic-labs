@@ -33,9 +33,9 @@ _logger = logging.getLogger(__name__)
 #: verifier ignore these, so opening a bundle in a file browser can neither
 #: fail its save nor turn a complete bundle into canonical-conflict.  Every
 #: OTHER dot-file is content: declared and hashed when the bundle is built,
-#: undeclared if it appears later — except the ``.<name>.tmp`` temporaries of
-#: an interrupted atomic write, which the writer discards before hashing and
-#: the verifier rejects.
+#: undeclared if it appears later — except hidden temporary files.
+#: The verifier rejects these. Only the legacy fixed-name JSON temporaries
+#: can safely be identified as leftovers from an older writer.
 _IGNORED_LITTER_NAMES = (".DS_Store", "._*", ".nfs*", "Thumbs.db", ".directory")
 _IGNORED_LITTER_DIRECTORIES = (".ipynb_checkpoints",)
 _STALE_TEMPORARY_NAME = ".*.tmp"
@@ -47,24 +47,6 @@ def _is_ignored_litter(path: Path, run_path: Path) -> bool:
     if any(part in _IGNORED_LITTER_DIRECTORIES for part in relative.parts[:-1]):
         return True
     return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in _IGNORED_LITTER_NAMES)
-
-
-def _discard_stale_temporaries(run_path: Path) -> list[Path]:
-    """Remove ``.<name>.tmp`` leftovers from interrupted :func:`hashing._write_json` calls.
-
-    A runtime that dies between the temporary write and the rename leaves the
-    ``.tmp`` beside the artifact it was replacing.  Verification rejects it as
-    an undeclared file, so it is cleared here — before hashing — rather than
-    failing every later audit of an otherwise sound bundle.
-    """
-    removed: list[Path] = []
-    for path in sorted(run_path.rglob(_STALE_TEMPORARY_NAME)):
-        if not path.is_file():
-            continue
-        path.unlink()
-        removed.append(path)
-        _logger.warning("discarded stale temporary file from an interrupted write: %s", path)
-    return removed
 
 
 def read_bundle_status(run_dir: str | Path, *, manifest_name: str = DEFAULT_MANIFEST_NAME) -> str | None:
@@ -104,8 +86,13 @@ def run_directory(path: str | Path) -> Path | None:
     return None
 
 
-def refuse_output_inside_run(out_dir: str | Path, inputs: Sequence[str | Path | None] = ()) -> None:
-    """Refuse a report tool's *out_dir* inside a run directory, or inside the stage directory of any of *inputs*.
+def refuse_output_inside_run(
+    out_dir: str | Path,
+    inputs: Sequence[str | Path | None] = (),
+    *,
+    protected_dirs: Sequence[str | Path] = (),
+) -> None:
+    """Refuse an output path inside any run, a checkpoint's stage or a protected copy.
 
     The manifest hashes every file under a run directory (:func:`run_directory`)
     and verification rejects a file it did not list, so a report written into a
@@ -114,7 +101,8 @@ def refuse_output_inside_run(out_dir: str | Path, inputs: Sequence[str | Path | 
     also protects that directory's stage directory, by the layout, for a run
     without ``provenance.json``: a report there can replace the stage's own
     evidence (``hold_gate_report.json`` is what the gate judge and
-    ``backfill_gate_verdict.py`` read).  Reads only; raises
+    ``backfill_gate_verdict.py`` read). Plotters can also supply *protected_dirs*
+    for downloaded stages or runs that lack provenance. Reads only. Raises
     :class:`ResultBundleError`.
     """
     target = Path(out_dir).resolve()
@@ -125,6 +113,13 @@ def refuse_output_inside_run(out_dir: str | Path, inputs: Sequence[str | Path | 
             "(result_bundle/manifest.py) hashes every file there, and verification rejects a file it did not "
             "list. Pass an output directory outside the run."
         )
+    for directory in protected_dirs:
+        protected = Path(directory).resolve()
+        if target.is_relative_to(protected):
+            raise ResultBundleError(
+                f"refusing to write {target} inside the protected input directory {protected}. "
+                "Choose an output path outside the copy."
+            )
     for source in inputs:
         if source is None:
             continue
@@ -145,21 +140,29 @@ def build_artifact_manifest(
 ) -> dict[str, Any]:
     """Hash every file in a run into a manifest mapping without writing it.
 
-    Every file is listed except the manifest itself and the
-    :data:`_IGNORED_LITTER_NAMES` litter; the writer's own stale ``.*.tmp``
-    temporaries are cleared first rather than hashed, so
-    :func:`verify_artifact_manifest` rejects any that appear later.
+    Call only after all writers have finished. A unique temporary file
+    could belong to another process or a remote writer. Never delete it
+    or declare it as part of a completed bundle.
     """
     if status not in {"partial", "failed", "complete"}:
         raise ResultBundleError(f"invalid bundle status: {status!r}")
     run_path = Path(run_dir).resolve()
     provenance = load_provenance(run_path)
     manifest_path = run_path / manifest_name
-    _discard_stale_temporaries(run_path)
     entries: list[dict[str, Any]] = []
     for path in sorted(run_path.rglob("*")):
         if not path.is_file() or path == manifest_path or _is_ignored_litter(path, run_path):
             continue
+        if fnmatch.fnmatchcase(path.name, ".*.json.tmp"):
+            # Before unique staging names, _write_json left e.g. .summary.json.tmp.
+            path.unlink()
+            _logger.warning("discarded stale temporary file from an interrupted write: %s", path)
+            continue
+        if fnmatch.fnmatchcase(path.name, _STALE_TEMPORARY_NAME):
+            raise ResultBundleError(
+                f"cannot finalize the bundle while {path} exists. Wait for writers to finish "
+                "and retry. Remove the temporary only if its writer has stopped."
+            )
         relative = path.relative_to(run_path).as_posix()
         entries.append(
             {
@@ -196,9 +199,8 @@ def manifest_disagreements(
     """Relative paths on which *manifest* and the run directory disagree, mutating neither.
 
     Declared artifacts that are missing or differ in size or hash, plus files
-    the manifest does not declare — ignoring the litter and the stale
-    ``.*.tmp`` temporaries exactly as :func:`build_artifact_manifest` and
-    :func:`verify_artifact_manifest` do — so the result is what a rebuild
+    the manifest does not declare. Ignore litter and ``.*.tmp`` temporaries
+    here (a rebuild checks for unfinished writes separately), so the result is what a rebuild
     would have to re-hash.  The bundle writer uses it to decide whether a
     complete manifest that no longer verifies may be rebuilt over (only its
     own regenerated artifacts disagree) or certifies a changed artifact.

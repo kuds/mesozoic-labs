@@ -260,10 +260,8 @@ def test_the_statue_and_a_flat_forward_loaded_pad_clear_the_cop_bar(curriculum, 
     assert _reasons(curriculum, max_sole_cop_fore_aft=value) == set()
 
 
-def test_only_the_tyrannosaurus_rex_and_compsognathus_longipes_stances_declare_the_cop_bar():
-    """An undeclared key is not in a stage's gate view, so no other stage's gate digest moves (recover extends the
-    hold stage's [env], not its [curriculum]).  The compsognathus declares its own bar on its r2 statue (D-D26 after
-    D-D28; ``test_compsognathus_longipes_stance_gate_config.py``)."""
+def test_fore_aft_cop_is_declared_only_on_calibrated_box_pads():
+    """Each calibrated box sole has a fore-aft centre-of-pressure limit."""
     from environments.shared.curriculum.gate_schema import gate_config_view
     from environments.shared.species_names import model_ids
     from environments.shared.stage_manifest import load_stage_manifest
@@ -276,5 +274,7 @@ def test_only_the_tyrannosaurus_rex_and_compsognathus_longipes_stances_declare_t
                 declaring.append((model_id, entry.id))
     assert declaring == [
         (ModelId("tyrannosaurus_rex", "anatomical"), "hold"),
+        (ModelId("dibothrosuchus_elaphros", "anatomical"), "hold"),
         (ModelId("compsognathus_longipes", "anatomical"), "hold"),
+        (ModelId("compsognathus_longipes", "robot"), "hold"),
     ]

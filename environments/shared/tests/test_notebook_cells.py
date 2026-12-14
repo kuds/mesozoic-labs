@@ -1,9 +1,9 @@
-"""Static checks of the notebooks' code cells: nothing is executed or imported.
+"""Check notebook imports, helper imports and startup in a clean Python process.
 
-Every ``environments`` import in a notebook code cell must resolve: the module
+Each project import in a code cell or its Python helpers must resolve: the module
 is a file or package directory of this repository, and each imported name is a
-submodule or is bound at the module's top level (for a package, in its
-``__init__.py``). A library rename a notebook still imports otherwise surfaces
+submodule, a runtime binding or a deferred package export with a real
+binding in its source module. A library rename a notebook still imports otherwise surfaces
 only in a Colab session. The check reads source, so it needs neither the
 package's dependencies nor an import of the package.
 
@@ -25,15 +25,31 @@ import pytest
 from . import notebook_cells
 from .notebook_cells import REPO_ROOT, code_cells, strip_magics
 
-NOTEBOOKS = [REPO_ROOT / "notebooks" / "sb3_training.ipynb", REPO_ROOT / "notebooks" / "google_drive_summary.ipynb"]
+NOTEBOOK_DIR = REPO_ROOT / "notebooks"
+REQUIRED_NOTEBOOKS = {"sb3_training.ipynb", "google_drive_summary.ipynb"}
+NOTEBOOKS = sorted(NOTEBOOK_DIR.glob("*.ipynb"))
+HELPERS = sorted((REPO_ROOT / "notebook_support").rglob("*.py"))
 NOTEBOOK_CELLS_PY = Path(__file__).with_name("notebook_cells.py")
 
 
-def _environments_imports(path: Path) -> list[tuple[int, str, str | None]]:
-    """``(cell index, module, name)`` for each ``environments`` import in *path*; name is None for ``import module``."""
+def test_notebooks_directory_contains_only_notebooks():
+    assert REQUIRED_NOTEBOOKS <= {path.name for path in NOTEBOOKS}
+    unexpected = [
+        path.name
+        for path in NOTEBOOK_DIR.iterdir()
+        if path.name not in {"__pycache__", ".ipynb_checkpoints"} and not (path.is_file() and path.suffix == ".ipynb")
+    ]
+    assert not unexpected, f"Keep Python helpers in notebook_support/. Unexpected entries in notebooks/: {unexpected}"
+
+
+def _project_imports(path: Path) -> list[tuple[int, str, str | None]]:
+    """Cell index (zero for modules), project module and name for each absolute project import."""
     imports: list[tuple[int, str, str | None]] = []
-    for index, source in code_cells(path):
-        for node in ast.walk(ast.parse(strip_magics(source))):
+    sources = code_cells(path) if path.suffix == ".ipynb" else [(0, path.read_text(encoding="utf-8"))]
+    for index, source in sources:
+        if path.suffix == ".ipynb":
+            source = strip_magics(source)
+        for node in ast.walk(ast.parse(source)):
             pairs: list[tuple[str, str | None]]
             if isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 pairs = [(node.module, alias.name) for alias in node.names]
@@ -41,7 +57,11 @@ def _environments_imports(path: Path) -> list[tuple[int, str, str | None]]:
                 pairs = [(alias.name, None) for alias in node.names]
             else:
                 continue
-            imports.extend((index, module, name) for module, name in pairs if module.split(".")[0] == "environments")
+            imports.extend(
+                (index, module, name)
+                for module, name in pairs
+                if module.split(".")[0] in {"environments", "notebook_support", "notebooks", "examples"}
+            )
     return imports
 
 
@@ -79,11 +99,37 @@ def _bound_names(body: list[ast.stmt]) -> set[str]:
 
 @functools.cache
 def _module_names(source: Path) -> frozenset[str]:
-    return frozenset(_bound_names(ast.parse(source.read_text(encoding="utf-8")).body))
+    tree = ast.parse(source.read_text(encoding="utf-8"))
+    names = _bound_names(tree.body)
+    # Lazy packages resolve named exports through _lazy_exports.resolve_export.
+    # Neither a TYPE_CHECKING import nor an __all__ entry proves that the
+    # implementation still exists. Check the target module without loading it.
+    if source.name == "__init__.py" and {"__getattr__", "_DEFERRED"} <= names:
+        for node in ast.walk(tree):
+            if isinstance(node, ast.AnnAssign) and node.value and ast.unparse(node.target) == "_DEFERRED":
+                for module, exports in ast.literal_eval(node.value).items():
+                    target = source.with_name(f"{module}.py")
+                    if target.is_file():
+                        names.update(_module_names(target).intersection(exports))
+    return frozenset(names)
+
+
+def test_deferred_names_need_both_a_mapping_and_a_runtime_definition(tmp_path):
+    package = tmp_path / "__init__.py"
+    package.write_text(
+        "if TYPE_CHECKING:\n    from .tools import renamed\n"
+        'else:\n    _DEFERRED: dict = {"tools": ("kept", "renamed"), "missing": ("gone",)}\n'
+        "    def __getattr__(name): return resolve_export(globals(), _DEFERRED, name)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "tools.py").write_text("kept = 1\nprivate = 2\n", encoding="utf-8")
+    assert _module_names(package).intersection({"kept", "renamed", "gone", "private"}) == {"kept"}
 
 
 def _unresolved(module: str, name: str | None) -> str | None:
     """Why ``from module import name`` (``import module`` when name is None) would fail; None when it resolves."""
+    if module.split(".")[0] == "notebooks":
+        return f"replace the legacy import from {module} with notebook_support"
     target = REPO_ROOT.joinpath(*module.split("."))
     source: Path | None
     if (target / "__init__.py").is_file():
@@ -103,12 +149,31 @@ def _unresolved(module: str, name: str | None) -> str | None:
     return f"{module} defines no {name}"
 
 
-@pytest.mark.parametrize("path", NOTEBOOKS, ids=["sb3", "drive_summary"])
-def test_every_environments_import_in_a_notebook_resolves(path):
-    imports = _environments_imports(path)
-    assert imports, f"{path.name} imports nothing from environments; the check has nothing to check"
+@pytest.mark.parametrize("path", [*NOTEBOOKS, *HELPERS], ids=lambda p: str(p.relative_to(REPO_ROOT)))
+def test_every_project_import_in_the_notebooks_and_helpers_resolves(path):
+    imports = _project_imports(path)
+    if path.name in REQUIRED_NOTEBOOKS:
+        assert imports, f"{path.name} has no project imports to check"
     problems = [f"cell {index}: {problem}" for index, module, name in imports if (problem := _unresolved(module, name))]
     assert not problems, f"{path.name} imports what the library does not define:\n" + "\n".join(problems)
+
+
+def test_the_setup_helper_imports_before_any_third_party_packages_are_installed(tmp_path):
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-S",
+            "-c",
+            "import sys; sys.path.insert(0, sys.argv[1]); from notebook_support.colab.setup import setup",
+            str(REPO_ROOT),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_the_ci_notebook_check_names_a_repository_notebook_from_the_repository_root(tmp_path, monkeypatch, capsys):

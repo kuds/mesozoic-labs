@@ -235,6 +235,29 @@ def test_evaluation_fall_does_not_lose_scheduled_events_to_auto_reset(tmp_path):
     assert report["settled_event_count"] == 0
 
 
+def test_robot_load_context_uses_command_at_start_of_physics_interval():
+    from environments.shared.behavior_evaluation import _drive_context
+
+    rows = _rows(n=2, dt=0.02)
+    rows[1].update(command_event_id=1, desired_speed=0.0, l_foot_contact=3.0)
+    assert _drive_context(rows, None, 0.02) is None
+    assert _drive_context(rows, 0.019, 0.02)["command_event_id"] == 0
+    assert _drive_context(rows, 0.020, 0.02) == {
+        "step": 2,
+        "command_event_id": 1,
+        "desired_speed": 0.0,
+        "desired_heading": 0.0,
+        "foot_min_n": {"l_foot_contact": 3.0},
+    }
+
+
+def test_robot_diagnostic_write_failure_is_advisory(tmp_path, caplog):
+    from environments.shared.behavior_evaluation import write_robot_health
+
+    write_robot_health(tmp_path, {"episodes": []})  # A directory cannot be replaced by the JSON file.
+    assert "Could not write robot diagnostics" in caplog.text
+
+
 def test_normalization_flags_are_restored_when_inference_raises(tmp_path):
     class BrokenModel:
         def predict(self, *args, **kwargs):

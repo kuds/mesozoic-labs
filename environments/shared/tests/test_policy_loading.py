@@ -72,6 +72,7 @@ from environments.shared.policy_loading import (
 )
 
 from .notebook_cells import code_cell_sources, code_cells, strip_magics
+from .sb3_sources import steps
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -635,7 +636,7 @@ def test_the_known_load_sites_call_the_loader():
     # load is the loader's (the evaluation loads in the library too).
     cells = code_cell_sources(REPO_ROOT / "notebooks/sb3_training.ipynb")
     assert sum(cell.count("load_sb3_model(") for cell in cells) == 0, "the notebook loads no archive itself"
-    assert sum(cell.count("sb3_archive_load_preflight(") for cell in cells) == 1, "the preflight cell"
+    assert sum(src.count("sb3_archive_load_preflight(") for src in [*cells, *steps().values()]) == 1
     assert len(_named_calls(_top_level_function(PREFLIGHT), "load_sb3_model")) == 1, "the preflight's one load"
 
 
@@ -652,7 +653,8 @@ def test_the_known_load_sites_call_the_loader():
 MOVED_NAMES = ("_ensure_sb3", "_resolve_vecnorm_sidecar", "_PERIODIC_CHECKPOINT_RE")
 POLICY_LOADING = "environments/shared/policy_loading.py"
 PERIODIC_PATTERN = r"(.+)_(\d+)_steps$"
-SB3_MISSING_MESSAGE = "stable-baselines3 not installed. Install with: pip install stable-baselines3[extra]"
+SB3_MISSING_MESSAGE = "stable-baselines3 is not installed."
+TRAIN_INSTALL_HINT = 'From the repository root, run python -m pip install -c constraints.txt -e ".[train]"'
 SB3_NAMES = {
     "PPO",
     "SAC",
@@ -1063,14 +1065,59 @@ def test_one_patch_of_the_resolver_reaches_every_caller(caller, monkeypatch, tmp
 
 
 def test_ensure_sb3_without_sb3_logs_the_install_hint_and_exits_1(monkeypatch, caplog):
-    """A pure move: the same log line and ``sys.exit(1)``, not an exception the artifact guards would swallow."""
+    """Exit with a checkout-specific hint, even inside a stage-artifact guard."""
     monkeypatch.setitem(sys.modules, "stable_baselines3", None)
     with caplog.at_level(logging.ERROR, logger=policy_loading.__name__), pytest.raises(SystemExit) as excinfo:
         policy_loading._ensure_sb3()
     assert excinfo.value.code == 1
+    assert isinstance(excinfo.value.__cause__, ModuleNotFoundError)
     assert [record.getMessage() for record in caplog.records if record.name == policy_loading.__name__] == [
-        SB3_MISSING_MESSAGE
+        f"{SB3_MISSING_MESSAGE} {TRAIN_INSTALL_HINT}"
     ]
+
+
+def test_wheel_install_hint_does_not_assume_project_files(monkeypatch, tmp_path):
+    from environments.shared import training_dependencies
+
+    monkeypatch.setattr(training_dependencies, "REPOSITORY_ROOT", tmp_path)
+    hint = training_dependencies.training_install_hint()
+    assert "mesozoic-labs" in hint and "[train]" in hint
+    assert "constraints.txt" not in hint and "-e " not in hint
+
+
+@pytest.mark.parametrize(
+    ("failure", "detail"),
+    [
+        ("raise ModuleNotFoundError('missing torch', name='torch')", "missing torch"),
+        ("raise ImportError('incompatible API', name='stable_baselines3')", "incompatible API"),
+    ],
+)
+def test_broken_sb3_is_distinct_from_an_absent_training_extra(tmp_path, failure, detail):
+    """Emulate a failing installed SB3 before either import path can cache the package."""
+    (tmp_path / "stable_baselines3.py").write_text(failure, encoding="utf-8")
+    code = f"""
+import sys
+sys.path[:0] = [{str(tmp_path)!r}, {str(REPO_ROOT)!r}]
+from environments.shared import policy_loading
+
+try:
+    import environments.shared.curriculum.sb3_compat
+except ImportError as exc:
+    assert str(exc) == {detail!r}
+else:
+    raise AssertionError("the shim concealed a broken installation")
+
+try:
+    policy_loading._ensure_sb3()
+except SystemExit as exc:
+    assert isinstance(exc.__cause__, ImportError)
+    assert str(exc.__cause__) == {detail!r}
+    raise
+"""
+    result = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1
+    assert detail in result.stderr and TRAIN_INSTALL_HINT in result.stderr
+    assert SB3_MISSING_MESSAGE not in result.stderr and "Traceback" not in result.stderr
 
 
 def test_ensure_sb3_returns_the_ten_sb3_names():
@@ -1132,7 +1179,7 @@ policy_loading._ensure_sb3()
     )
     assert "resolved without SB3, torch or train_base" in result.stdout, result.stderr
     assert result.returncode == 1, result.stderr
-    assert SB3_MISSING_MESSAGE in result.stderr
+    assert f"{SB3_MISSING_MESSAGE} {TRAIN_INSTALL_HINT}" in result.stderr
     assert "Traceback" not in result.stderr
 
 

@@ -87,8 +87,8 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "forward_vel_max": _FORWARD_ONLY,
         "nosedive_termination_threshold": _TERMINATION,
         "action_penalty_source": (
-            "selects the action the energy, smoothness, jerk and saturation terms read on every step: the hold "
-            "stage's raw action would move the energy and smoothness terms the locomote stage keeps on cruise steps"
+            "selects the action for smoothness, jerk and saturation. Hold uses the clipped raw action, which "
+            "would change cruise smoothness. Energy always reads the filtered action"
         ),
         "height_target_tolerance": (
             "shapes the height term the locomote stage keeps on cruise steps (height_weight 0.3): the hold stage's "
@@ -121,7 +121,16 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "max_episode_steps": "the locomote stage's horizon, 30 s, which the eight-metre course needs"
     },
     TRICERATOPS_HORRIDUS_ANATOMICAL: {},
-    TRICERATOPS_HORRIDUS_ROBOT: {},
+    TRICERATOPS_HORRIDUS_ROBOT: {
+        "build_reference": (
+            "enables bounded corrections around home for the command-free hold. The locomote stage enables "
+            "the same correction limits through reference_drive on a zero command"
+        ),
+        "reference_drive": (
+            "requires a live command. On a zero command the common pitch produces no stride and only the "
+            "differential pitch trims reach the hold guide"
+        ),
+    },
 }
 
 #: A locomote.toml line that cites the hold.toml line it copies: ``key = value  # hold.toml:N ...``.

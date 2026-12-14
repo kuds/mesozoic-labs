@@ -1,0 +1,142 @@
+"""The notebook can check a swimmer configuration before Colab fetches its assets."""
+
+import pytest
+
+from examples.shared import swimming
+from notebook_support.sb3 import marine_training
+from notebook_support.sb3.session import TrainingConfig
+
+
+def test_sparse_checkout_choices_match_trainer():
+    assert marine_training.SPECIES == swimming.SPECIES
+    assert marine_training.BEHAVIORS == swimming.BEHAVIORS
+
+
+@pytest.mark.parametrize(
+    ("changes", "setting"),
+    [
+        ({"n_envs": 8}, "N_ENVS"),
+        ({"quick_test": True}, "QUICK_TEST"),
+        ({"run_id": "repeat"}, "RUN_ID"),
+        ({"trunk_from": "other-run"}, "TRUNK_FROM"),
+        ({"manual_timesteps": 200}, "MANUAL_TIMESTEPS"),
+        ({"total_timesteps": 0, "checkpoint": " "}, "CHECKPOINT"),
+        ({"total_timesteps": -1}, "TOTAL_TIMESTEPS"),
+        ({"total_timesteps": 1.5}, "TOTAL_TIMESTEPS"),
+        ({"checkpoint_every": -1}, "CHECKPOINT_EVERY"),
+        ({"workers": 0}, "WORKERS"),
+        ({"record_forces": "false"}, "RECORD_FORCES"),
+        ({"seed": -1}, "SEED"),
+        ({"eval_seeds": ""}, "EVAL_SEEDS"),
+        ({"eval_seeds": "1 -2"}, "EVAL_SEEDS"),
+        ({"eval_seeds": "1 01"}, "EVAL_SEEDS"),
+        ({"eval_seeds": "3,4"}, "EVAL_SEEDS"),
+        ({"eval_seeds": "3 4", "seed": 4}, "EVAL_SEEDS"),
+        ({"mode": "view"}, "Viewing reports"),
+    ],
+)
+def test_invalid_launch_fails_before_sparse_checkout(tmp_path, changes, setting):
+    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", behavior="hold", **changes)
+    with pytest.raises(ValueError, match=setting):
+        marine_training.train(tmp_path, tmp_path / "logs", config, in_colab=False)
+    assert not list(tmp_path.iterdir())
+
+
+def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
+    config = TrainingConfig(
+        species=swimming.SPECIES[1],
+        embodiment="anatomical",
+        behavior="follow_direction",
+        seed=123,
+        auto_disconnect=False,
+        total_timesteps=0,
+        checkpoint=" /saved run/model.zip ",
+        checkpoint_every=0,
+        workers=1,
+        eval_seeds="123   456",
+        record_forces=False,
+    )
+    calls = []
+    monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    monkeypatch.setattr(marine_training, "run_swimming", lambda *args: calls.append(args))
+    output = marine_training.train(tmp_path, tmp_path / "logs", config, in_colab=False)
+
+    [(root, result, args)] = calls
+    assert root == tmp_path and result == output
+    assert output.parent == tmp_path / "logs" / "marine" / config.species / config.behavior
+    assert args[args.index("--timesteps") + 1] == "0"
+    assert args[args.index("--checkpoint") + 1] == "/saved run/model.zip"
+    assert args[args.index("--checkpoint-every") + 1] == "0"
+    assert args[args.index("--workers") + 1] == "1"
+    i = args.index("--eval-seeds")
+    assert args[i + 1 : i + 3] == ["123", "456"]
+    assert "--record-forces" not in args
+
+
+@pytest.mark.parametrize("species", swimming.SPECIES)
+@pytest.mark.parametrize("behavior", swimming.BEHAVIORS)
+def test_preflight_and_baseline_use_the_selected_model(species, behavior, capsys, monkeypatch):
+    from pathlib import Path
+
+    from examples.shared.train_marine import Task
+
+    config = TrainingConfig(species=species, embodiment="anatomical", behavior=behavior, seed=17)
+    monkeypatch.setattr(marine_training, "run_swimming", lambda *_: pytest.fail("preflight launched a job"))
+    checks = marine_training.preflight(Path(__file__).resolve().parents[3], config, in_colab=False)
+    assert checks["archive"] is None
+    assert checks["observation_shape"][0] > 0
+    assert checks["controls"] == Task(species, behavior).actions
+    assert ", ".join(Task(species, behavior).actions) in capsys.readouterr().out
+    metrics = marine_training.baseline(config)
+    first = capsys.readouterr().out
+    assert metrics["seed"] == 17 and metrics["steps"] == 1
+    assert metrics["info"] and "seed 17" in first and f"reward {metrics['reward']:.4f}" in first
+    assert marine_training.baseline(config)["reward"] == metrics["reward"]
+    assert capsys.readouterr().out == first
+
+
+@pytest.mark.parametrize("name", ["saved model", "saved model.zip"])
+def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name, monkeypatch, capsys):
+    from zipfile import ZipFile
+
+    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint=name)
+    monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    archive = tmp_path / "saved model.zip"
+    with ZipFile(archive, "w") as z:
+        z.writestr("data", '{"clip_range": 0.2, "n_epochs": 2}')
+        z.writestr("policy.pth", b"not a policy")
+    checks = marine_training.preflight(tmp_path, config, in_colab=False)
+    assert checks["archive"].path == archive
+    assert not checks["archive"].bytecode_members
+    assert str(archive) in capsys.readouterr().out
+    assert list(tmp_path.iterdir()) == [archive]
+
+
+def test_preflight_refuses_missing_or_corrupt_checkpoint(tmp_path, monkeypatch):
+    from environments.shared.policy_loading import PolicyLoadError
+
+    monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint="missing")
+    with pytest.raises(ValueError, match="CHECKPOINT"):
+        marine_training.preflight(tmp_path, config, in_colab=False)
+    assert not list(tmp_path.iterdir())
+    (tmp_path / "missing.zip").write_text("invalid archive")
+    with pytest.raises(PolicyLoadError, match="checkpoint metadata"):
+        marine_training.preflight(tmp_path, config, in_colab=False)
+
+
+def test_baseline_rejects_a_masked_physics_failure_and_closes_the_env(monkeypatch):
+    import numpy as np
+
+    closed = []
+
+    def failed_step(env, action):
+        assert np.array_equal(action, np.zeros_like(action))
+        return env.last_obs, -10.0, True, False, {"physics_failure": True, "first_failure": "bad_state"}
+
+    monkeypatch.setattr(swimming.SwimmingEnv, "step", failed_step)
+    monkeypatch.setattr(swimming.SwimmingEnv, "close", lambda env: closed.append(env))
+    config = TrainingConfig(species=swimming.SPECIES[1], embodiment="anatomical", behavior="hold")
+    with pytest.raises(RuntimeError, match="bad_state"):
+        marine_training.baseline(config)
+    assert len(closed) == 1

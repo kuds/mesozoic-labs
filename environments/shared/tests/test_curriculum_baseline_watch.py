@@ -177,7 +177,7 @@ class TestBuilder:
         )
         assert live is None
 
-    def test_the_committed_walks_skip_the_watch_and_the_stances_keep_it(self, tmp_path, monkeypatch):
+    def test_the_live_command_stages_skip_the_watch_and_the_stances_keep_it(self, tmp_path, monkeypatch):
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
         from environments.shared.stage_manifest import resolve_stage_key
@@ -189,8 +189,8 @@ class TestBuilder:
                 built = build_baseline_progress_callback(
                     MagicMock(), run_dir=tmp_path, model_id=model_id, stage_config=config
                 )
-                walk = resolve_stage_key(model_id, stage).id == "locomote"
-                assert (built is None) == walk, (model_id, stage)
+                live = resolve_stage_key(model_id, stage).id in {"locomote", "follow_direction"}
+                assert (built is None) == live, (model_id, stage)
 
     def test_progress_json_reports_no_zero_action_reward_on_a_live_command_stage(self, tmp_path):
         """progress.json's ``zero_action_reward`` reads the same hold statue the watch skips on a live stage."""

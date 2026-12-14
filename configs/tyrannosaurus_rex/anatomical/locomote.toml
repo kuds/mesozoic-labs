@@ -19,8 +19,8 @@ tail_stability_weight = 0.05           # Reduce from 0.08 to match the velocirap
 posture_weight = 0.2                   # Reduce from 0.5 to match the velociraptor: allow dynamic forward lean for running
 nosedive_weight = 0.5                  # Reduce from 1.0 (the velociraptor uses 0.3): allow head-forward running posture
                                        # Keep slightly above the velociraptor since head_contact is major termination cause
-height_weight = 0.3                    # Reduce from 1.0: pelvis already at 0.932m (above 0.90 target),
-                                       # this was wasting reward budget; the velociraptor doesn't use height at all
+height_weight = 0.3                    # One-sided height credit saturates at the settled pelvis height, 0.926 m.
+                                       # The stand block changes its weight but keeps this shape.
 gait_symmetry_weight = 0.0            # Kept at 0.0: the alternation formula is fixed (base_env.py) but untested and
                                       # unswept for the T-Rex; brachiosaurus/dibothrosuchus train stage 2 on it
 smoothness_weight = 0.05              # Reduce from 0.1 to match the velociraptor: less penalty for dynamic motion
@@ -162,11 +162,10 @@ gamma = 0.99                     # Keep at 0.99 — replay staleness at high gam
                                  # high gamma risky; the buffer naturally handles temporal credit assignment
 tau = 0.005
 ent_coef = "auto"                # Auto-entropy handles Stage 1→2 transition exploration naturally
-buffer_size = 1_000_000          # Large buffer retains Stage 1 balance transitions — key advantage over PPO
-                                 # for mitigating catastrophic forgetting (PPO's biggest pain point for T-Rex)
+buffer_size = 1_000_000          # New buffer for Locomote. SAC checkpoints carry no Hold replay transitions.
 learning_starts = 10_000
-train_freq = 16                  # Collect 16 env steps before training — matches proven raptor SAC config
-gradient_steps = 8               # 2:1 data-to-update ratio — matches raptor; reduces overfitting risk on replay buffer
+train_freq = 16                  # Collect 16 vector steps (16 × n_envs transitions) per update block.
+gradient_steps = 8
 
 [sac.policy_kwargs]
 net_arch = [512, 256]            # Match raptor width; T-Rex obs is 59 (heading-free since policy interface r14; arms/distal tail welded, plus the Phase C command segment, less the 4 prey channels removed with the prey, D-D59)
@@ -190,6 +189,13 @@ min_cruise_speed_ratio = 0.50           # minimum_course_fraction = 0.50, as spe
 min_stand_hold_fraction = 0.60          # minimum_tracking_fraction = 0.60, the stop criterion at a zero command
 min_stand_success_fraction = 0.60       # minimum_stop_settle_fraction = 0.60
 max_stand_falls = 0                     # The locomote design (D-D61): a stand episode does not fall
+# Stop speed alone admits slow drift and repeated steps. On r12 a single corrective
+# re-seat stays inside Hold's displacement and support bounds. Allow two landings
+# over the nine scored seconds (two feet), below the intermittent stepping control.
+# See docs/investigations/trex_rl/stands.md.
+max_stand_displacement_m = 0.10
+min_stand_all_limb_support_fraction = 0.98
+max_stand_touchdown_rate = 0.125
 # The biped gait clause: PROVISIONAL_BIPED_GAIT_THRESHOLDS (GAIT_QUALITY_PLAN_2026_09.md §4.3 A, GQ-8 (a)),
 # PROVISIONAL, each with the per-episode ranges it separates on the 2026-09-28 replays.
 gait_limbs = 2

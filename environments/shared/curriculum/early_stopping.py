@@ -343,6 +343,32 @@ def collapse_settings_from_config(curriculum_kwargs: dict[str, Any]) -> dict[str
     }
 
 
+def cruise_drop_peak(timesteps: list[int], values: list[float], settings: dict[str, Any]) -> float | None:
+    """Return the earlier cruise peak if a sustained drop deserves an advisory.
+
+    A stand can dominate pooled return. Compare each cruise metric against
+    its own best post-warmup median before the latest patience window.
+    The pooled reward floor has no meaning on a tracking or survival rate.
+    Missing evaluations break a streak and cannot help establish the peak.
+    This signal deliberately has no authority to end a training run.
+    """
+    width = max(1, settings["smoothing_window"])
+    patience = max(1, settings["patience"])
+    if len(values) < max(settings["min_evals"], width + patience):
+        return None
+    samples = np.asarray(values, dtype=float)
+    samples[np.asarray(timesteps) < settings["peak_warmup_timesteps"]] = np.nan
+    baseline = np.lib.stride_tricks.sliding_window_view(samples[:-patience], width)
+    baseline = baseline[np.isfinite(baseline).all(axis=1)]
+    if not baseline.size:
+        return None
+    peak = float(np.median(baseline, axis=1).max())
+    recent = samples[-patience:]
+    if peak > 0 and np.isfinite(recent).all() and np.all(recent < (1 - settings["drop_fraction"]) * peak):
+        return peak
+    return None
+
+
 def build_eval_collapse_early_stop_callback(
     eval_callback: Any,
     curriculum_kwargs: dict[str, Any],

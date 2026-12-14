@@ -23,6 +23,10 @@ function formatPercent(value: number | null): string {
   return value === null ? '—' : `${(value * 100).toFixed(1)}%`;
 }
 
+function resultLabel(result: PublishedResult): string {
+  return `${result.algorithm} · ${backendLabel(result.backend)} · ${result.date}`;
+}
+
 function provenanceLabel(result: PublishedResult): string {
   const model = result.provenance.modelRevisionStatus === 'historical' ? 'Historical model' : 'Current model';
   const verification = result.provenance.verificationStatus === 'verified' ? 'verified' : 'unverified';
@@ -47,15 +51,7 @@ function formatVerdict(stage: ResultStage): string {
 }
 
 function requireCriterion(gate: AdvancementGate, value: number | null, key: string): number {
-  // The Python renderer indexes a kind's own threshold directly and fails
-  // on a missing one; a recover_quality/v1 or floor-truth hold gate without
-  // its thresholds is a catalog bug, not a row to render with blanks.
-  if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
-  return value;
-}
-
-function requireCommandBar(gate: AdvancementGate, value: number | null, key: string): number {
-  // As requireCriterion: the Python renderer indexes the profile's own bars directly and fails on a missing one.
+  // Match the Python renderer. A missing required threshold is a catalog error.
   if (value === null) throw new Error(`${gate.gateKind} gate is missing ${key}`);
   return value;
 }
@@ -66,7 +62,7 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
   // phrases on both sides.
   const command = gate.commandTracking;
   if (command === null) throw new Error(`${gate.gateKind} gate is missing its command-tracking bars`);
-  const bar = (value: number | null, key: string) => requireCommandBar(gate, value, key);
+  const bar = (value: number | null, key: string) => requireCriterion(gate, value, key);
   let criteria: string[];
   if (command.profile === 'follow') {
     criteria = [
@@ -88,6 +84,17 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
       `a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + |error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) and holds it 1 s, stays in tolerance on ≥ ${formatPercent(bar(command.minCruiseTrackingFraction, 'min_cruise_tracking_fraction'))} of its steps after the settle (its velocity and yaw-rate errors read on that window's means), makes ≥ ${bar(command.minCruiseSpeedRatio, 'min_cruise_speed_ratio').toLocaleString()} × the commanded speed along the heading after 2 s and passes the gait clause`,
       `stand episodes (an exactly zero command) over ≥ ${bar(command.minStandEpisodes, 'min_stand_episodes').toLocaleString()}: ≥ ${formatPercent(bar(command.minStandSuccessFraction, 'min_stand_success_fraction'))} hold the stop (it settles, and holds on ≥ ${formatPercent(bar(command.minStandHoldFraction, 'min_stand_hold_fraction'))} of the steps after 1 s) and ≤ ${bar(command.maxStandFalls, 'max_stand_falls').toLocaleString()} fall`,
     ];
+    if (command.maxStandDisplacementM !== null) {
+      criteria.push(`stand displacement after 1 s ≤ ${command.maxStandDisplacementM.toLocaleString()} m`);
+    }
+    if (command.minStandAllLimbSupportFraction !== null) {
+      criteria.push(
+        `all feet supporting after 1 s on ≥ ${formatPercent(command.minStandAllLimbSupportFraction)} of stand steps`,
+      );
+    }
+    if (command.maxStandTouchdownRate !== null) {
+      criteria.push(`stand touchdowns after 1 s ≤ ${command.maxStandTouchdownRate.toLocaleString()} per foot per second`);
+    }
   }
   const bars = command.gaitCriteria.map(
     ({key, bar: value}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${value.toLocaleString()}`,
@@ -101,6 +108,13 @@ function formatCommandTrackingGate(gate: AdvancementGate): string {
     'handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)',
   );
   return criteria.join('; ');
+}
+
+function formatHoldCriteria(gate: AdvancementGate): string {
+  // Use the exact configured values. Locale formatting rounds the robot's 0.0008 m limit to 0.001 m.
+  return gate.stanceEpisodeCriteria.map(
+    ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar}`,
+  ).join(', ');
 }
 
 function formatGate(gate: AdvancementGate): string {
@@ -149,10 +163,7 @@ function formatGate(gate: AdvancementGate): string {
     const stanceCriteria = [
       `clean hold episodes LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} episodes (settle ${settle} steps)`,
     ];
-    const perEpisode = gate.stanceEpisodeCriteria.map(
-      ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
-    );
-    stanceCriteria.push(`an episode is clean when it reaches the horizon with ${perEpisode.join(', ')}`);
+    stanceCriteria.push(`an episode is clean when it reaches the horizon with ${formatHoldCriteria(gate)}`);
     if (gate.minFullHorizonFraction !== null) {
       stanceCriteria.push(`full-horizon episodes ≥ ${formatPercent(gate.minFullHorizonFraction)}`);
     }
@@ -181,10 +192,7 @@ function formatGate(gate: AdvancementGate): string {
       `seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ${lcb} over ≥ ${gate.minEvaluationEpisodes} seeds (settle ${settle} steps)`,
       `at every heading, clean hold episodes LCB95 ≥ ${lcb} over the same seeds`,
     ];
-    const perEpisode = gate.stanceEpisodeCriteria.map(
-      ({key, bar}) => `${key} ${key.startsWith('min_') ? '≥' : '≤'} ${bar.toLocaleString()}`,
-    );
-    headingCriteria.push(`an episode is clean when it reaches the horizon with ${perEpisode.join(', ')}`);
+    headingCriteria.push(`an episode is clean when it reaches the horizon with ${formatHoldCriteria(gate)}`);
     if (gate.minFullHorizonFraction !== null) {
       headingCriteria.push(`full-horizon episodes ≥ ${formatPercent(gate.minFullHorizonFraction)} at every heading`);
     }
@@ -283,21 +291,21 @@ export function SpeciesSpecifications({species}: {species: Species}): React.JSX.
         These values are generated from the environment and compiled MJCF model. “Dynamic mass” is a simulator
         property, not an anatomical weight estimate.
       </p>
-      <table>
+      <table aria-label="Generated specifications">
         <tbody>
-          <tr><th>Gait</th><td>{species.gait}</td></tr>
-          <tr><th>Observation dimension</th><td>{species.observationDim}</td></tr>
-          <tr><th>Action dimension / actuators</th><td>{species.actionDim}</td></tr>
-          <tr><th>Generalized coordinates (nq)</th><td>{species.model.nq}</td></tr>
-          <tr><th>Generalized velocities (nv)</th><td>{species.model.nv}</td></tr>
-          <tr><th>Compiled dynamic model mass</th><td>{species.model.dynamicMassKg.toFixed(1)} kg</td></tr>
+          <tr><th scope="row">Gait</th><td>{species.gait}</td></tr>
+          <tr><th scope="row">Observation dimension</th><td>{species.observationDim}</td></tr>
+          <tr><th scope="row">Action dimension / actuators</th><td>{species.actionDim}</td></tr>
+          <tr><th scope="row">Generalized coordinates (nq)</th><td>{species.model.nq}</td></tr>
+          <tr><th scope="row">Generalized velocities (nv)</th><td>{species.model.nv}</td></tr>
+          <tr><th scope="row">Compiled dynamic model mass</th><td>{species.model.dynamicMassKg.toFixed(1)} kg</td></tr>
           <tr>
-            <th>Plant contract revisions</th>
+            <th scope="row">Plant contract revisions</th>
             <td>
               Policy r{plant.policyInterface.revision} · physics r{plant.physics.revision} · visual r{plant.visual.revision}
             </td>
           </tr>
-          <tr><th>Model</th><td><code>{species.model.path}</code></td></tr>
+          <tr><th scope="row">Model</th><td><code>{species.model.path}</code></td></tr>
         </tbody>
       </table>
     </>
@@ -315,17 +323,21 @@ export function SpeciesStages({species}: {species: Species}): React.JSX.Element 
         behavior a stage belongs to and whether its checkpoint is a published deliverable; the warm-start column names
         the stage it starts from.
       </p>
-      <table>
+      <table aria-label="Current curriculum configuration">
         <thead>
           <tr>
-            <th>Stage</th><th>Recipe</th><th>Warm-start from</th><th>Objective</th>
-            <th>SB3 configured budget</th><th>SB3 early-advancement gate</th>
+            <th scope="col">Stage</th>
+            <th scope="col">Recipe</th>
+            <th scope="col">Warm-start from</th>
+            <th scope="col">Objective</th>
+            <th scope="col">SB3 configured budget</th>
+            <th scope="col">SB3 early-advancement gate</th>
           </tr>
         </thead>
         <tbody>
           {species.stages.map((stage) => (
             <tr key={stage.id}>
-              <td>{stageHeading(stage)}</td>
+              <th scope="row">{stageHeading(stage)}</th>
               <td>{formatRecipe(stage)}</td>
               <td>{formatWarmStart(stage, headings)}</td>
               <td>{stage.description}</td>
@@ -371,19 +383,23 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
       {species.historicalResults.length === 0 && <p>No run summary has been published for this model.</p>}
       {species.historicalResults.map((result) => (
         <section key={result.summaryPath}>
-          <h3>{result.algorithm} · {backendLabel(result.backend)} · {result.date}</h3>
+          <h3>{resultLabel(result)}</h3>
           <p><strong>Provenance:</strong> {provenanceLabel(result)}</p>
-          <table>
+          <table aria-label={`Stage results for ${resultLabel(result)}`}>
             <thead>
               <tr>
-                <th>Stage</th><th>Trained steps</th><th>Best eval reward</th>
-                <th>Avg. forward velocity</th><th>Task success ({backendLabel(result.backend)})</th><th>Passed</th>
+                <th scope="col">Stage</th>
+                <th scope="col">Trained steps</th>
+                <th scope="col">Best eval reward</th>
+                <th scope="col">Avg. forward velocity</th>
+                <th scope="col">Task success ({backendLabel(result.backend)})</th>
+                <th scope="col">Passed</th>
               </tr>
             </thead>
             <tbody>
               {result.stages.map((stage) => (
                 <tr key={stage.id}>
-                  <td>{stage.label} — {stage.id === 'hold' ? 'Hold' : stage.name.replace('_', ' ')}</td>
+                  <th scope="row">{stage.label} — {stage.id === 'hold' ? 'Hold' : stage.name.replace('_', ' ')}</th>
                   <td>{formatMillions(stage.timesteps)}</td>
                   <td>{formatNumber(stage.bestEvalReward)}</td>
                   <td>{stage.averageForwardVelocity === null ? '—' : `${stage.averageForwardVelocity.toFixed(2)} m/s`}</td>
@@ -399,16 +415,21 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
           {result.deliverables.length > 0 && (
             <>
               <h4>Deliverables</h4>
-              <table>
+              <table aria-label={`Deliverables for ${resultLabel(result)}`}>
                 <thead>
                   <tr>
-                    <th>Deliverable</th><th>Behavior</th><th>Status</th><th>Gate</th><th>Runs</th><th>Headline</th>
+                    <th scope="col">Deliverable</th>
+                    <th scope="col">Behavior</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Gate</th>
+                    <th scope="col">Runs</th>
+                    <th scope="col">Headline</th>
                   </tr>
                 </thead>
                 <tbody>
                   {result.deliverables.map((deliverable) => (
                     <tr key={deliverable.stageId}>
-                      <td>{deliverable.label} — {deliverable.stageId}</td>
+                      <th scope="row">{deliverable.label} — {deliverable.stageId}</th>
                       <td>{deliverable.recipe ?? deliverable.stageId}</td>
                       <td>{formatCertification(deliverable, deliverable.stageKey === result.primaryDeliverable)}</td>
                       <td>{deliverable.gateKind ?? 'not recorded'}</td>

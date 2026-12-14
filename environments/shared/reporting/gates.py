@@ -90,6 +90,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
+from ..curriculum.gate_schema import positive_gate_count
 from ..curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from ..file_io import read_json_object
 
@@ -115,6 +116,10 @@ def evaluate_recorded_gate(
     judged on, and judging it on the thresholds it has left would prove a
     pass of a gate nobody declared.
 
+    A ``hold_quality/v1`` evaluation must record how many full-horizon
+    episodes supplied the duty bound. The total episode count includes
+    falls and episodes with no measurable duty.
+
     A ``hold_quality/v2`` history is read from each evaluation's
     ``stance_clean_count`` / ``n_stance_samples`` through the exact binomial
     bound the gate certifies with — and since
@@ -134,40 +139,69 @@ def evaluate_recorded_gate(
     without the gait recorder, so no recorded scalar can stand for it.
     """
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-    from environments.shared.curriculum.gate_schema import retired_gate_declarations
+    from environments.shared.curriculum.gate_schema import finite_gate_metric, retired_gate_declarations
+    from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
+    from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
     from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
     from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 
     if retired_gate_declarations(curriculum):
         return None
-    if curriculum.get("gate_kind") == STANCE_GATE_V2_KIND:
+    gate_kind = curriculum.get("gate_kind")
+    if gate_kind == STANCE_GATE_KIND:
+        return _recorded_stance_gate(curriculum, evaluations)
+    if gate_kind == STANCE_GATE_V2_KIND:
         return _recorded_stance_v2_gate(curriculum, evaluations)
-    if curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
+    if gate_kind in {STANCE_HEADING_GATE_KIND, COMMAND_TRACKING_GATE_KIND, RECOVERY_GATE_KIND, "none/v1"}:
         return None
-    if curriculum.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+    if gate_kind is not None and gate_kind != "reward_and_length/v1":
         return None
     criteria: list[tuple[str, float]] = []
     ceilings: list[tuple[str, float]] = []
-    if curriculum.get("min_avg_reward") is not None:
-        criteria.append(("mean_reward", float(curriculum["min_avg_reward"])))
-    if curriculum.get("min_avg_episode_length") is not None:
-        criteria.append(("mean_episode_length", float(curriculum["min_avg_episode_length"])))
-    if float(curriculum.get("min_avg_forward_vel") or 0.0) > 0.0:
-        criteria.append(("mean_forward_vel", float(curriculum["min_avg_forward_vel"])))
-    # hold_quality/v1. Without these a hold-gated stage would be reported
-    # as gated on its reward RAIL alone -- which is the claim that gate exists
-    # to refute, since the statue clears the rail by 68%.
-    if curriculum.get("min_full_horizon_fraction") is not None:
-        criteria.append(("full_horizon_fraction", float(curriculum["min_full_horizon_fraction"])))
-    if curriculum.get("max_unsupported_duty") is not None:
-        ceilings.append(("mean_unsupported_duty", float(curriculum["max_unsupported_duty"])))
-    if curriculum.get("max_unsupported_duty_ucb") is not None:
-        ceilings.append(("unsupported_duty_ucb", float(curriculum["max_unsupported_duty_ucb"])))
+    for cfg_key, metric_key in (
+        ("min_avg_reward", "mean_reward"),
+        ("min_avg_episode_length", "mean_episode_length"),
+        # Older histories without a declared gate kind can carry duty criteria.
+        ("min_full_horizon_fraction", "full_horizon_fraction"),
+    ):
+        if curriculum.get(cfg_key) is not None:
+            bar = finite_gate_metric(curriculum[cfg_key])
+            if bar is None:
+                return None
+            criteria.append((metric_key, bar))
+    if curriculum.get("min_avg_forward_vel") is not None:
+        fwd_bar = finite_gate_metric(curriculum["min_avg_forward_vel"])
+        if fwd_bar is None:
+            return None
+        if fwd_bar > 0.0:
+            criteria.append(("mean_forward_vel", fwd_bar))
+    for cfg_key, metric_key in (
+        ("max_unsupported_duty", "mean_unsupported_duty"),
+        ("max_unsupported_duty_ucb", "unsupported_duty_ucb"),
+    ):
+        if curriculum.get(cfg_key) is not None:
+            bar = finite_gate_metric(curriculum[cfg_key])
+            if bar is None:
+                return None
+            ceilings.append((metric_key, bar))
     if not (criteria or ceilings) or not evaluations:
         return None
 
-    min_eval_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES))
-    required_consecutive = int(curriculum.get("required_consecutive", 3))
+    raw_min_ep = curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES)
+    raw_req_consec = curriculum.get("required_consecutive", 3)
+    min_ep_num = finite_gate_metric(raw_min_ep)
+    req_consec_num = finite_gate_metric(raw_req_consec)
+    if (
+        min_ep_num is None
+        or req_consec_num is None
+        or int(min_ep_num) != min_ep_num
+        or int(req_consec_num) != req_consec_num
+        or int(min_ep_num) < 1
+        or int(req_consec_num) < 1
+    ):
+        return None
+    min_eval_episodes = int(min_ep_num)
+    required_consecutive = int(req_consec_num)
     consecutive = 0
     incomplete = False
     for evaluation in evaluations:
@@ -178,15 +212,76 @@ def evaluate_recorded_gate(
             consecutive = 0
             continue
 
+        n_ep_val = finite_gate_metric(n_episodes)
+        criteria_vals = [finite_gate_metric(evaluation[key]) for key, _ in criteria]
+        ceiling_vals = [finite_gate_metric(evaluation[key]) for key, _ in ceilings]
         passes = (
-            int(n_episodes) >= min_eval_episodes
-            and all(float(evaluation[key]) >= threshold for key, threshold in criteria)
-            and all(float(evaluation[key]) <= ceiling for key, ceiling in ceilings)
+            n_ep_val is not None
+            and n_ep_val >= min_eval_episodes
+            and all(val is not None and val >= threshold for val, (_, threshold) in zip(criteria_vals, criteria))
+            and all(val is not None and val <= ceiling for val, (_, ceiling) in zip(ceiling_vals, ceilings))
         )
         consecutive = consecutive + 1 if passes else 0
         if consecutive >= required_consecutive:
             return True
 
+    return None if incomplete else False
+
+
+def _recorded_stance_gate(curriculum: Mapping[str, Any], evaluations: list[dict[str, Any]]) -> bool | None:
+    """Replay the in-training screen on the manager's recorded panel summaries."""
+    from dataclasses import fields
+
+    from environments.shared.curriculum.gate_schema import finite_gate_metric
+    from environments.shared.curriculum.stance_gate import StanceGateThresholds, StancePanel, evaluate_stance_gate
+
+    if not evaluations:
+        return None
+    for field in fields(StanceGateThresholds):
+        if field.name in curriculum:
+            value = curriculum[field.name]
+            if isinstance(value, bool) or finite_gate_metric(value) is None:
+                return None
+    for key in ("min_eval_episodes", "required_consecutive"):
+        if key in curriculum and positive_gate_count(curriculum[key]) is None:
+            return None
+    # Replay the manager's defaults for stages that predate an explicit
+    # evaluation count. The post-training report has its own panel size.
+    try:
+        thresholds = StanceGateThresholds.from_curriculum(
+            {"min_eval_episodes": DEFAULT_MIN_EVAL_EPISODES, **curriculum}
+        )
+    except (KeyError, ValueError, TypeError):
+        return None
+
+    consecutive = 0
+    incomplete = False
+    for evaluation in evaluations:
+        values = [evaluation.get(field.name) for field in fields(StancePanel)]
+        if any(value is None for value in values):
+            incomplete = True
+            consecutive = 0
+            continue
+        if any(isinstance(value, bool) or finite_gate_metric(value) is None for value in values):
+            consecutive = 0
+            continue
+        n = positive_gate_count(evaluation["n_episodes"])
+        measured = positive_gate_count(evaluation["n_duty_episodes"])
+        if n is None or measured is None or measured > n:
+            consecutive = 0
+            continue
+        panel = StancePanel(
+            n_episodes=n,
+            n_duty_episodes=measured,
+            mean_reward=float(evaluation["mean_reward"]),
+            full_horizon_fraction=float(evaluation["full_horizon_fraction"]),
+            mean_unsupported_duty=float(evaluation["mean_unsupported_duty"]),
+            unsupported_duty_ucb=float(evaluation["unsupported_duty_ucb"]),
+        )
+        passed, _ = evaluate_stance_gate(panel, thresholds)
+        consecutive = consecutive + 1 if passed else 0
+        if consecutive >= thresholds.required_consecutive:
+            return True
     return None if incomplete else False
 
 
@@ -298,18 +393,20 @@ def _stance_stage_gate(
     is refused naming its replacement (decision D-D82); any other schema, or
     none, is judged as before.
     """
+    from environments.shared.reporting.stance_report import probe_stem
+
     if stance_report is None:
         return False, [
             f"stage {stage} declares {gate_kind} but no hold panel was measured, so its "
-            "duty criteria are unproven. The gate does not fall back to the reward rail: "
-            "the zero-action statue clears that rail by 68%, which is what this gate kind "
-            "exists to reject."
+            "duty criteria are unproven. Reward alone cannot establish support."
         ]
     from environments.shared.curriculum.gate_schema import renamed_report_schema_message
 
     renamed_schema = renamed_report_schema_message(stance_report.get("schema"))
     if renamed_schema is not None:
         return False, [f"stage {stage} hold report: {renamed_schema}"]
+    if probe := probe_stem(stance_report):
+        return False, [f"stage {stage} hold report is a probe ({probe}), which never certifies"]
     reported_kind = stance_report.get("gate_kind")
     if reported_kind != gate_kind:
         renamed = _renamed_scored_kind(reported_kind, gate_kind)
@@ -321,6 +418,10 @@ def _stance_stage_gate(
             f"stage {stage} declares {gate_kind} but the hold report scored "
             f"{reported_kind!r}; a verdict for a different gate cannot certify this one"
         ]
+    # Older reports carry just the declared kind. A report that identifies
+    # the scorer separately must agree with the gate it claims to certify.
+    if stance_report.get("scored_gate_kind", gate_kind) != gate_kind:
+        return False, [f"stage {stage} hold report was scored by a different gate"]
     passed = stance_report.get("passed")
     if not isinstance(passed, bool):
         return False, [
@@ -666,7 +767,7 @@ def _stance_report_stage_refusals(
     the stage records none.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     refusals: list[str] = []
     horizon: int | None = None
@@ -721,13 +822,14 @@ def _stance_report_stage_refusals(
             refusals.append(f"{missing}, so the horizon and control step the stage ran are unknown")
         else:
             value = env.get("max_episode_steps")
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
+            horizon_val = positive_gate_count(value)
+            if horizon_val is None:
                 refusals.append(
-                    f"{root / STAGE_CONFIG_FILENAME} records no integer max_episode_steps ({value!r}), so which "
-                    "episodes reached the horizon is unknown"
+                    f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r}), so "
+                    "which episodes reached the horizon is unknown"
                 )
             else:
-                horizon = int(value)
+                horizon = horizon_val
                 if report.get("horizon") != horizon:
                     refusals.append(
                         f"stage {stage} hold report scored a {report.get('horizon')!r}-step horizon, but "
@@ -1077,7 +1179,7 @@ def _chosen_handoff_refusals(
     *refuse_missing_pair*: the hold caller refuses those itself.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     if stage_dir is None:
         return []
@@ -1524,7 +1626,7 @@ def _command_report_stage_refusals(
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, command_config_from
-    from environments.shared.result_bundle.hashing import sha256_file
+    from environments.shared.result_bundle import sha256_file
 
     from ..config import env_kwargs_record, read_recorded_stage_config
 
@@ -1587,14 +1689,15 @@ def _command_report_stage_refusals(
         refusals.append(f"{missing}, so the horizon, control step and command the stage ran are unknown")
     else:
         value = env.get("max_episode_steps")
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            refusals.append(f"{root / STAGE_CONFIG_FILENAME} records no integer max_episode_steps ({value!r})")
+        horizon_val = positive_gate_count(value)
+        if horizon_val is None:
+            refusals.append(f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r})")
         else:
-            binding["horizon"] = int(value)
-            if report.get("horizon") != int(value):
+            binding["horizon"] = horizon_val
+            if report.get("horizon") != horizon_val:
                 refusals.append(
                     f"stage {stage} report scored a {report.get('horizon')!r}-step horizon, but the stage ran "
-                    f"{int(value)} steps (stage_config.json)"
+                    f"{horizon_val} steps (stage_config.json)"
                 )
         try:
             control_dt = float(env.get("timestep", 0.002)) * int(env.get("frame_skip", 5))
@@ -1871,14 +1974,17 @@ def _reward_rail(
     target = curriculum.get("min_avg_reward")
     if target is None:
         return []
+    target_val = float(target)
+    if isinstance(target, bool) or not math.isfinite(target_val):
+        return [f"stage {stage} declares non-finite or boolean min_avg_reward {target!r} as a {kind_label} rail"]
     reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
     if reward is None:
         return [
-            f"stage {stage} declares min_avg_reward {float(target):.2f} as a {kind_label} rail, "
+            f"stage {stage} declares min_avg_reward {target_val:.2f} as a {kind_label} rail, "
             "but no reward measurement is available to check it"
         ]
-    if reward < float(target):
-        return [f"stage {stage} best model reward {reward:.2f} < {kind_label} rail {float(target):.2f}"]
+    if reward < target_val:
+        return [f"stage {stage} best model reward {reward:.2f} < {kind_label} rail {target_val:.2f}"]
     return []
 
 
@@ -2024,33 +2130,46 @@ def _reward_and_length_stage_gate(
     target_reward = curriculum.get("min_avg_reward")
     if target_reward is not None:
         checked += 1
-        reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
-        if reward is None:
-            failures.append(f"no reward measurement available to check min_avg_reward {float(target_reward):.2f}")
-        elif reward < float(target_reward):
-            failures.append(f"best model reward {reward:.2f} < {float(target_reward):.2f}")
+        target_reward_val = float(target_reward)
+        if isinstance(target_reward, bool) or not math.isfinite(target_reward_val):
+            failures.append(f"non-finite or boolean min_avg_reward threshold {target_reward!r}")
+        else:
+            reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
+            if reward is None:
+                failures.append(f"no reward measurement available to check min_avg_reward {target_reward_val:.2f}")
+            elif reward < target_reward_val:
+                failures.append(f"best model reward {reward:.2f} < {target_reward_val:.2f}")
 
     target_length = curriculum.get("min_avg_episode_length")
     if target_length is not None:
         checked += 1
-        length = _gate_metric(stage_results, "best_model_length", "best_eval_length", "mean_episode_length")
-        if length is None:
-            failures.append(
-                f"no episode-length measurement available to check min_avg_episode_length {float(target_length):.1f}"
-            )
-        elif length < float(target_length):
-            failures.append(f"best model episode length {length:.1f} < {float(target_length):.1f}")
+        target_length_val = float(target_length)
+        if isinstance(target_length, bool) or not math.isfinite(target_length_val):
+            failures.append(f"non-finite or boolean min_avg_episode_length threshold {target_length!r}")
+        else:
+            length = _gate_metric(stage_results, "best_model_length", "best_eval_length", "mean_episode_length")
+            if length is None:
+                failures.append(
+                    f"no episode-length measurement available to check min_avg_episode_length {target_length_val:.1f}"
+                )
+            elif length < target_length_val:
+                failures.append(f"best model episode length {length:.1f} < {target_length_val:.1f}")
 
-    target_fwd_vel = float(curriculum.get("min_avg_forward_vel") or 0.0)
-    if target_fwd_vel > 0.0:
-        checked += 1
-        fwd_vel = _gate_metric(stage_results, "best_model_fwd_vel", "mean_forward_vel")
-        if fwd_vel is None:
-            failures.append(
-                f"no forward-velocity measurement available to check min_avg_forward_vel {target_fwd_vel:.2f}"
-            )
-        elif fwd_vel < target_fwd_vel:
-            failures.append(f"best model forward vel {fwd_vel:.2f} m/s < {target_fwd_vel:.2f} m/s")
+    raw_fwd_vel = curriculum.get("min_avg_forward_vel")
+    if raw_fwd_vel is not None:
+        target_fwd_vel = float(raw_fwd_vel)
+        if isinstance(raw_fwd_vel, bool) or not math.isfinite(target_fwd_vel):
+            checked += 1
+            failures.append(f"non-finite or boolean min_avg_forward_vel threshold {raw_fwd_vel!r}")
+        elif target_fwd_vel > 0.0:
+            checked += 1
+            fwd_vel = _gate_metric(stage_results, "best_model_fwd_vel", "mean_forward_vel")
+            if fwd_vel is None:
+                failures.append(
+                    f"no forward-velocity measurement available to check min_avg_forward_vel {target_fwd_vel:.2f}"
+                )
+            elif fwd_vel < target_fwd_vel:
+                failures.append(f"best model forward vel {fwd_vel:.2f} m/s < {target_fwd_vel:.2f} m/s")
 
     if not checked:
         return False, [

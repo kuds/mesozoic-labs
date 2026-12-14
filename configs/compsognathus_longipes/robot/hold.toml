@@ -71,44 +71,41 @@ net_arch = [128, 128]
 
 [curriculum]
 gate_schema_version = 1
-gate_kind = "hold_quality/v1"
-# Shared PPO/SAC ceiling, chosen from Tyrannosaurus Rex PPO evidence; neither
-# Compsognathus algorithm has a measured convergence budget yet.
+gate_kind = "hold_quality_heading/v1"   # Six whole-scene headings per seed (D-D74).
 timesteps = 11000000
-# 60% of the shared 3,000-point hold ceiling. Uses the anatomical embodiment's
-# baseline-relative target; the robot's baseline and learned performance must
-# still be evaluated separately. Foot support and survival remain required.
-min_avg_reward = 1800.0
-# Mechanical hold criteria follow configs/tyrannosaurus_rex/anatomical/hold.toml. The reward rail
-# above remains species-specific because the reward functions differ.
-min_full_horizon_fraction = 0.95
-max_unsupported_duty = 0.02
-max_unsupported_duty_ucb = 0.02
-# Same 20% settling prefix as T-Rex: 200 of 1,000 steps. At 50 Hz this is
-# 4 seconds, leaving 16 seconds of duty measurement in the 20-second episode.
-settle_steps = 200
-min_eval_episodes = 40
-required_consecutive = 3
-# Deliberately omit a collapse floor: the shared detector stays unarmed until
-# this plant has a learning history to calibrate it. Baseline reporting is advisory.
+min_avg_reward = 1800.0                 # 60% of this robot's 3,000-point ceiling.
 
-# REPORT ONLY (D-D27). After the gate report, re-roll the policy and the
-# zero-action statue on 8 seeds with the spawn turned about vertical by each
-# offset -- the animal alone, and with the episode's reference heading turned
-# too -- beside an unturned control, and write
-# hold_heading_probe.{txt,json}. The hold stage always spawns facing +x.
-# Until policy interface r4 the observation carried heading through the
-# world-frame pelvis quaternion, pelvis velocity and target direction, so no
-# criterion saw a hold policy that read its heading; since r4 it is heading-free
-# (bipedal-heading-free/v1), and the probe measures what a turn still
-# changes: the contacts, and the lateral term on the animal-only rows, which
-# keep the unturned reference heading. The handoff tooling reads the probe: a
-# whole-scene row whose full-horizon fraction is below 0.95 is warned of,
-# without blocking, where the probe is written and wherever the hold is
-# handed on or reused, and a hold with none (a command-line curriculum run
-# rolls none) as unmeasured. Turned on by the maintainer's decision of
-# 2026-10-11, as configs/tyrannosaurus_rex/anatomical/hold.toml did until the six-heading
-# certificate replaced its probe (D-D32). The statue stands 8/8 on
-# every row, on each whole-scene row at the unturned control's reward
-# (2997.8, measured 2026-10-11). 18 panels of 8 episodes.
-hold_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0, 90.0]
+# Calibration and failure controls in docs/investigations/BIPED_HOLD_2026_12.md.
+# Each heading must pass on its own. Only a seed clean at all six counts toward the bound.
+min_eval_episodes = 40
+min_full_horizon_fraction = 0.95        # At least 38/40 reach step 1,000 at each heading.
+min_clean_hold_lcb = 0.80             # A one-sided 95% bound requires 37/40 clean seeds.
+required_consecutive = 3                # Retained for compatibility. Promotion uses the post-stage report.
+settle_steps = 200                      # 4 s settling, 16 s hold at 50 Hz.
+
+# Bilateral floor loads and substep contact checks shared with the other bipeds.
+min_all_feet_support = 0.98
+min_foot_load_share = 0.40              # Lighter leg's share of total leg load across the hold.
+min_foot_load_share_windowed = 0.35     # Check one-second blocks for a sustained weight shift.
+max_touchdown_rate = 0.25               # Debounced touchdowns per foot per second.
+max_actuator_saturation_fraction = 0.10
+max_settle_airborne_substeps = 0        # After the 0.1 s spawn grace.
+max_window_airborne_substeps = 0
+max_settle_touchdowns = 2
+max_foot_contact_fraction = 0.02        # Direct foot-on-foot contacts.
+max_phantom_support_fraction = 0.05     # Touch without ground load.
+max_nonfoot_load_fraction = 0.01
+max_episode_yaw_change_deg = 25.0
+
+# Physics r2. The zero-action robot stands with both 100 mm box soles loaded.
+# Allow a quarter sole length of drift and a tenth of a length in settling width change.
+max_window_displacement_m = 0.025
+max_settle_stance_width_change_m = 0.010
+max_settle_peak_floor_force_bw = 1.4
+min_support_geom_coverage = 0.98        # One registered support shape per foot.
+max_sole_tilt_deg = 2.0
+max_sole_corner_lift_m = 0.003
+min_sole_contacts = 1.5
+max_sole_cop_fore_aft = 0.70            # Mean absolute pressure offset in sole half-lengths.
+
+# Deliberately omit a collapse floor until learned runs establish a baseline.

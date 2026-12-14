@@ -55,12 +55,11 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
-from environments.shared.constants import PUBLICATION_SEED_START  # noqa: E402
-from environments.shared.species_names import add_model_arguments, parsed_model_id  # noqa: E402
+from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.species_names import add_model_arguments, parsed_model_id
 
 
 def _seeds(parser: argparse.ArgumentParser, args: argparse.Namespace) -> list[int]:

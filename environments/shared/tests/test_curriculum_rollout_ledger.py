@@ -83,6 +83,7 @@ def _direct_reads(unwrapped, layout):
         "pitch": math.degrees(math.asin(max(-1.0, min(1.0, rotation[2, 0])))),
         "touch": np.array(data.sensordata[layout.touch_addresses]),
         "force": np.array(data.actuator_force),
+        "limits": unwrapped.model.actuator_forcerange.copy(),
     }
 
 
@@ -209,9 +210,7 @@ class TestTheRows:
     def test_the_limited_force_fraction_is_the_evaluation_keys_definition(self, scripted):
         from environments.shared.gait.balance_telemetry import FORCE_LIMIT_FRACTION
 
-        callback, finished, rows = scripted
-        limits = callback._layouts[0].force_limits
-        assert np.isfinite(limits).all()  # every T. rex actuator is force-limited
+        _callback_, finished, rows = scripted
         checked = 0
         for env, episodes in enumerate(finished):
             for row, (reads, _info) in zip(_rows_of(rows, env), episodes):
@@ -221,11 +220,39 @@ class TestTheRows:
                 at_limit = []
                 for read in window:
                     force = read["force"]
+                    limits = read["limits"]
                     limit = np.where(force >= 0.0, limits[:, 1], -limits[:, 0])
                     at_limit.append(bool(np.any(np.abs(force) / limit >= FORCE_LIMIT_FRACTION)))
                 assert float(row["actuator_force_limited_fraction"]) == np.mean(at_limit)
                 checked += 1
         assert checked >= 4
+
+    def test_each_episode_uses_its_own_limits_and_skips_the_reset_state(self):
+        vec = _vec_env(n_envs=1)
+        try:
+            env = vec.venv.envs[0].unwrapped
+            callback, model = _callback(vec, settle=0)
+            callback.on_training_start({}, {})
+
+            def sample(done):
+                model.num_timesteps += 1
+                callback.update_locals({"dones": [done], "infos": [{}]})
+                assert callback.on_step()
+
+            env.data.actuator_force[:] = 0
+            env.data.actuator_force[0] = 8.5
+            env.model.actuator_forcerange[0] = (-7.0, 8.5)
+            sample(False)
+            env.model.actuator_forcerange[0] = (-10.0, 10.0)  # auto-reset before the previous episode closes
+            sample(True)
+            sample(False)
+            env.model.actuator_forcerange[0] = (-7.0, 8.5)
+            sample(True)
+            sample(True)  # no nonterminal reading
+            limited = callback.ledger.column("actuator_force_limited_fraction")
+            assert limited[:2] == [1.0, 0.0] and math.isnan(limited[2])
+        finally:
+            vec.close()
 
     def test_the_helper_counts_the_samples_at_either_limit(self):
         """``actuator_limited_fraction`` on synthetic forces (the scripted push falls before any limit binds)."""

@@ -47,7 +47,15 @@ python -m environments.shared.symmetry --write --species tyrannosaurus_rex --emb
 python -m environments.shared.symmetry --check
 ```
 
-The anatomical T. rex has a committed map. The full-size Triceratops uses ordinary
+The anatomical T. rex and Allosaurus have committed maps. Only the T. rex Hold
+recipe enables the mirror loss by default. The shared tests pair noisy Hold
+rollouts, stops and mirrored heading requests for every symmetric anatomical
+biped, including Velociraptor and Compsognathus. Generate a plant's own map
+before trying the loss. A matching rollout establishes physical symmetry.
+Compare learned balance and tracking on independent starts before adopting
+a training setting.
+
+The full-size Triceratops uses ordinary
 PPO or SAC. Its 26 controls and physical contact surfaces mirror left to right, while
 the vertex distribution of its rendered face prevents an exact full-scene map.
 The two robot models also have physical asymmetries.

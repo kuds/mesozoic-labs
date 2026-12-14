@@ -789,3 +789,40 @@ def test_without_torch_the_torch_values_are_none_and_torch_is_not_imported(monke
     imported_before = "torch" in sys.modules
     assert result_bundle_provenance._accelerator_versions() == {"cuda_runtime": None, "cudnn": None, "gpu_driver": None}
     assert ("torch" in sys.modules) is imported_before
+
+
+def test_repository_state_handles_binary_diff_and_whitespace_untracked_filenames(tmp_path: Path) -> None:
+    """_repository_state hashes binary git diffs without UnicodeDecodeError and preserves whitespace in untracked names."""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+
+    tracked = repo / "blob.bin"
+    tracked.write_bytes(b"\x00\x01\x02initial")
+    subprocess.run(["git", "add", "blob.bin"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+    # Modify tracked binary file with non-UTF-8 bytes and add untracked file with leading/trailing spaces.
+    tracked.write_bytes(b"\xff\xfe\xfd\x00modified")
+    spaced = repo / " spaced file .txt"
+    spaced.write_bytes(b"untracked content")
+
+    state = result_bundle_provenance._repository_state(repo)
+    assert state["repository_dirty"] is True
+    assert state["repository_patch_sha256"] is not None
+    assert state["repository_patch_sha256"].startswith("sha256:")
+
+
+def test_initialize_result_bundle_raises_result_bundle_error_on_corrupt_provenance(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    """Corrupt existing provenance.json must raise ResultBundleError (via load_provenance), not raw JSONDecodeError."""
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "provenance.json").write_text("{corrupt json", encoding="utf-8")
+
+    with pytest.raises(ResultBundleError):
+        initialize_result_bundle(run_dir, **_resume_run_kwargs())

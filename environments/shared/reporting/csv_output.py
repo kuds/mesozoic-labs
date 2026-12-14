@@ -114,9 +114,9 @@ def _compute_fieldnames(
     """
     if fixed_columns is None:
         fixed_columns = []
-    eval_cols: list[str] = sorted({k for row in rows for k in row if k.startswith("eval_")})
+    eval_cols: list[str] = sorted({k for row in rows for k in row if isinstance(k, str) and k.startswith("eval_")})
     all_known = set(fixed_columns) | set(CSV_METRIC_COLUMNS) | set(eval_cols)
-    hparam_cols: list[str] = sorted({k for row in rows for k in row if k not in all_known})
+    hparam_cols: list[str] = sorted({k for row in rows for k in row if isinstance(k, str) and k not in all_known})
     return fixed_columns + hparam_cols + CSV_METRIC_COLUMNS + eval_cols
 
 
@@ -196,18 +196,23 @@ def write_results_csv(
             with open(local_path, "r", newline="", encoding="utf-8") as f:
                 existing_text = f.read()
             reader = _csv.DictReader(io.StringIO(existing_text, newline=""))
-            existing_fieldnames: list[str] = list(reader.fieldnames or [])
-            existing_rows = list(reader)
+            existing_fieldnames: list[str] = [k for k in (reader.fieldnames or []) if isinstance(k, str)]
+            existing_rows = [{k: v for k, v in row.items() if isinstance(k, str)} for row in reader]
 
-            new_keys = [k for row in rows for k in row if k not in existing_fieldnames]
-            if new_keys:
+            new_keys = [k for row in rows for k in row if isinstance(k, str) and k not in existing_fieldnames]
+            if new_keys or not existing_fieldnames:
                 # Rewrite with canonical column ordering so new keys land
                 # in the correct position.
                 all_rows = existing_rows + list(rows)
                 text = _csv_text(_compute_fieldnames(all_rows, fixed_columns), all_rows)
             else:
-                # The old bytes, then the new rows: what an append wrote.
-                text = existing_text + _csv_text(existing_fieldnames, rows, header=False)
+                # Ensure the existing bytes end on a line boundary before
+                # appending so a file lacking a trailing newline never joins
+                # the first new row onto the last existing cell.
+                prefix = existing_text
+                if prefix and not prefix.endswith(("\n", "\r")):
+                    prefix += "\r\n" if "\r\n" in prefix else "\n"
+                text = prefix + _csv_text(existing_fieldnames, rows, header=False)
         atomic_write_text(local_path, text, newline="")
 
         logger.info("Results CSV updated: %s", local_path)

@@ -7,7 +7,6 @@ Artifacts are self-contained behavior bundles, separate from canonical gates.
 from __future__ import annotations
 
 import argparse
-import hashlib
 import inspect
 import json
 import platform
@@ -25,6 +24,7 @@ import numpy as np
 from environments.shared.behavior_env import get_behavior_env_class
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.episode_start import mark_training_rollouts
+from environments.shared.file_io import atomic_write_json, sha256_file, sha256_hex
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.species_names import add_model_arguments, model_ids, parsed_model_id
@@ -37,14 +37,8 @@ from environments.shared.terrain_sampling import TerrainSamplerConfig
 BUNDLE_SCHEMA = "mesozoic.behavior-bundle/v2"
 
 
-def _sha(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def _write(path: Path, value: dict[str, Any]) -> None:
-    temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
-    temporary.replace(path)
+    atomic_write_json(path, value, allow_nan=False)
 
 
 def read_recipe(
@@ -207,7 +201,7 @@ def _verify_bundle(model: Path, normalizer: Path, recipe: dict[str, Any] | None 
             "fingerprint identity is evaluation-only (decision D-D9); evaluate it at the commit that trained it "
             "(run.json's git_commit)"
         )
-    if manifest.get("model_sha256") != _sha(model) or manifest.get("normalizer_sha256") != _sha(normalizer):
+    if manifest.get("model_sha256") != sha256_hex(model) or manifest.get("normalizer_sha256") != sha256_hex(normalizer):
         raise ValueError("Checkpoint or normalization file does not match the saved bundle hashes")
     if recipe is not None and manifest.get("training_recipe") != recipe:
         raise ValueError("Exact resume requires the saved training recipe, including PPO settings and stage budget")
@@ -224,8 +218,8 @@ def _save_bundle(model: Any, normalizer: Any, output: Path, task: dict, recipe: 
             "schema": BUNDLE_SCHEMA,
             "model": model_path.name,
             "normalizer": norm_path.name,
-            "model_sha256": _sha(model_path),
-            "normalizer_sha256": _sha(norm_path),
+            "model_sha256": sha256_hex(model_path),
+            "normalizer_sha256": sha256_hex(norm_path),
             "task_fingerprint": task,
             "training_recipe": recipe,
             "num_timesteps": model.num_timesteps,
@@ -306,7 +300,7 @@ def main(argv: list[str] | None = None) -> None:
         load_behavior_checkpoint,
         prepare_behavior_checkpoint,
     )
-    from environments.shared.behavior_evaluation import evaluate_behavior
+    from environments.shared.behavior_evaluation import evaluate_behavior, write_robot_health
     from environments.shared.curriculum.advancement import StageWarmupCallback
 
     torch.set_num_threads(1)
@@ -325,7 +319,15 @@ def main(argv: list[str] | None = None) -> None:
             env.close()
             raise
     task_fingerprint = env.task_fingerprint
-    wrapped: gym.Env = Monitor(EpisodeManifestRecorder(env, args.output / "training_episodes.jsonl"))
+    monitored: gym.Env = env
+    robot_callback = None
+    if model_id.embodiment == "robot":
+        from environments.shared.robot_rollout import RobotRolloutCallback, RobotRolloutMonitor, monitor_rollouts
+
+        monitored = RobotRolloutMonitor(env)
+        if not args.eval_only and steps and monitor_rollouts():
+            robot_callback = RobotRolloutCallback(verbose=1)
+    wrapped: gym.Env = Monitor(EpisodeManifestRecorder(monitored, args.output / "training_episodes.jsonl"))
     learning_rate = float(recipe.get("ppo", {}).get("learning_rate", 5e-5))
     loader = (
         adapt_behavior_checkpoint
@@ -355,8 +357,8 @@ def main(argv: list[str] | None = None) -> None:
     if not args.resume:
         setattr(model, "mesozoic_behavior_training_seed", run_seed)
         setattr(model, "mesozoic_behavior_training_run_id", args.output.name)
-        setattr(model, "mesozoic_behavior_training_parent_sha256", "sha256:" + _sha(args.checkpoint))
-        setattr(model, "mesozoic_behavior_training_parent_normalization_sha256", "sha256:" + _sha(args.vecnormalize))
+        setattr(model, "mesozoic_behavior_training_parent_sha256", sha256_file(args.checkpoint))
+        setattr(model, "mesozoic_behavior_training_parent_normalization_sha256", sha256_file(args.vecnormalize))
     certification_training_seed = getattr(model, "mesozoic_behavior_training_seed", None)
     certification_training_parent = getattr(model, "mesozoic_behavior_training_parent_sha256", None)
     certification_training_parent_normalization = getattr(
@@ -397,7 +399,7 @@ def main(argv: list[str] | None = None) -> None:
         "status": "running",
         "run_seed": run_seed,
         "recipe": recipe,
-        "recipe_sha256": _sha(args.config),
+        "recipe_sha256": sha256_hex(args.config),
         "task_fingerprint": task_fingerprint,
         "preparation": preparation,
         "git_commit": git.stdout.strip() if git.returncode == 0 else None,
@@ -439,6 +441,19 @@ def main(argv: list[str] | None = None) -> None:
     interrupted = False
     bundle_saved = False
 
+    def publish_robot_rollouts() -> None:
+        if robot_callback is not None:
+            write_robot_health(
+                args.output / "behavior_train_robot_health.json",
+                {
+                    **model_id.record(),
+                    "run_seed": run_seed,
+                    "timesteps": model.num_timesteps,
+                    "training_rollouts": robot_callback.summary(),
+                    "warnings": robot_callback.progress_warnings,
+                },
+            )
+
     class SaveCompletedRollout(BaseCallback):
         """Save matched periodic bundles after completed optimizer updates."""
 
@@ -461,16 +476,20 @@ def main(argv: list[str] | None = None) -> None:
                 {"directory": str(directory), "num_timesteps": self.model.num_timesteps},
             )
             self.last_saved = self.model.num_timesteps
+            publish_robot_rollouts()
 
     try:
         if not args.eval_only and steps:
             try:
                 callbacks: list[BaseCallback] = [SaveCompletedRollout()]
+                if robot_callback is not None:
+                    callbacks.append(robot_callback)
                 if callback is not None:
                     callbacks.insert(0, callback)
                 model.learn(total_timesteps=steps, reset_num_timesteps=False, callback=callbacks)
             except KeyboardInterrupt:
                 interrupted = True
+            publish_robot_rollouts()
         _save_bundle(model, normalizer, args.output, task_fingerprint, recipe)
         bundle_saved = True
         manifest["training"]["actual_additional_steps"] = model.num_timesteps - start_steps
@@ -486,11 +505,12 @@ def main(argv: list[str] | None = None) -> None:
                 normalizer,
                 episode_seeds=seeds,
                 output_dir=args.output,
+                robot_health=model_id.embodiment == "robot",
                 record_video=args.record_video,
                 video_fps=args.video_fps,
                 replay_context={
-                    "model_sha256": "sha256:" + _sha(args.output / "model.zip"),
-                    "normalizer_sha256": "sha256:" + _sha(args.output / "vecnormalize.pkl"),
+                    "model_sha256": sha256_file(args.output / "model.zip"),
+                    "normalizer_sha256": sha256_file(args.output / "vecnormalize.pkl"),
                     "task_fingerprint": task_fingerprint,
                 },
             )

@@ -3,11 +3,9 @@
 // and run against a minimal fake browser in a node:vm context.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import ts from 'typescript';
+import {load} from './load-typescript.mjs';
 
-const SRC = new URL('../src/', import.meta.url);
 const ID = 'G-TEST123';
 const KEY = 'mesozoic_cookie_consent';
 const DENY_ALL = {
@@ -17,23 +15,8 @@ const DENY_ALL = {
   analytics_storage: 'denied',
 };
 
-/** Transpiles src/<path> to CommonJS and runs it in `context`. */
-function load(path, context, modules = {}) {
-  const source = readFileSync(new URL(path, SRC), 'utf8');
-  const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-  });
-  const exports = {};
-  const run = vm.runInContext(`(function (exports, require) {${outputText}\n})`, context);
-  run(exports, (name) => {
-    assert.ok(name in modules, `unexpected import ${name}`);
-    return modules[name];
-  });
-  return exports;
-}
-
-const buildTime = load('components/CookieConsent/headScript.ts', vm.createContext({}), {
-  './consent': load('components/CookieConsent/consent.ts', vm.createContext({})),
+const buildTime = load('components/CookieConsent/headScript.ts', {
+  './consent': load('components/CookieConsent/consent.ts'),
 });
 
 /**
@@ -96,7 +79,7 @@ function browser({analytics = true, stored, storageThrows = false, hostname = 'w
   if (analytics) {
     vm.runInContext(buildTime.consentHeadScript(ID), context);
   }
-  const consent = load('components/CookieConsent/consent.ts', context);
+  const consent = load('components/CookieConsent/consent.ts', {}, context);
   const commands = () => JSON.parse(JSON.stringify((window.dataLayer ?? []).map((args) => Array.from(args))));
   return {window, context, consent, store, jar, cookieWrites, scripts, frames, tick, commands};
 }
@@ -213,6 +196,10 @@ test('a build without analytics: no banner, decline and reset are harmless', () 
   assert.ok(page.cookieWrites.every((w) => !/domain=/i.test(w)));
 });
 
+function loadGtag(page) {
+  return load('clientModules/gtag.ts', {'@site/src/components/CookieConsent/consent': page.consent}, page.context);
+}
+
 test('SPA page_view waits for the new title and needs consent', () => {
   // As react-helmet-async does while the new route renders: the title is
   // committed in an animation frame requested before onRouteDidUpdate runs.
@@ -225,8 +212,6 @@ test('SPA page_view waits for the new title and needs consent', () => {
       previousLocation: {pathname: '/', search: '', hash: ''},
     });
   };
-  const loadGtag = (page) =>
-    load('clientModules/gtag.ts', page.context, {'@site/src/components/CookieConsent/consent': page.consent});
 
   const accepted = browser({stored: 'granted'});
   const gtag = loadGtag(accepted);
@@ -248,4 +233,51 @@ test('SPA page_view waits for the new title and needs consent', () => {
   const first = browser({stored: 'granted'});
   loadGtag(first).default.onRouteDidUpdate({location: {pathname: '/', search: '', hash: ''}, previousLocation: null});
   assert.equal(first.frames.length, 0);
+});
+
+test('re-granting after reset clears ga-disable before pushing consent update', () => {
+  const page = browser({stored: 'granted'});
+  page.consent.resetConsent();
+  assert.equal(page.window[`ga-disable-${ID}`], true);
+
+  let disableFlagAtUpdate = null;
+  const origPush = page.window.dataLayer.push.bind(page.window.dataLayer);
+  page.window.dataLayer.push = (...args) => {
+    disableFlagAtUpdate = page.window[`ga-disable-${ID}`];
+    return origPush(...args);
+  };
+
+  page.consent.acceptAnalytics();
+  assert.equal(disableFlagAtUpdate, false, 'ga-disable must be cleared before gtag consent update runs');
+  assert.equal(page.window[`ga-disable-${ID}`], false);
+  assert.equal(page.scripts.length, 1);
+  assert.deepEqual(page.commands().at(-1), ['consent', 'update', {analytics_storage: 'granted'}]);
+});
+
+test('rapid SPA navigations drop superseded page_view callbacks', () => {
+  const page = browser({stored: 'granted'});
+  const gtag = loadGtag(page);
+  const before = page.commands().length;
+
+  page.window.requestAnimationFrame(() => {
+    page.window.document.title = 'Animals';
+  });
+  gtag.default.onRouteDidUpdate({
+    location: {pathname: '/animals', search: '', hash: ''},
+    previousLocation: {pathname: '/', search: '', hash: ''},
+  });
+
+  page.window.requestAnimationFrame(() => {
+    page.window.document.title = 'Triceratops';
+  });
+  gtag.default.onRouteDidUpdate({
+    location: {pathname: '/animals/triceratops', search: '', hash: ''},
+    previousLocation: {pathname: '/animals', search: '', hash: ''},
+  });
+
+  page.tick();
+  assert.deepEqual(page.commands().slice(before), [
+    ['set', 'page_path', '/animals/triceratops'],
+    ['event', 'page_view', {page_title: 'Triceratops'}],
+  ]);
 });

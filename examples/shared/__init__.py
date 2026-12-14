@@ -1,1 +1,1 @@
-"""Ground courses and contact measurements for standalone MuJoCo examples."""
+"""Walking courses, swimming tasks and measurements for standalone MuJoCo examples."""

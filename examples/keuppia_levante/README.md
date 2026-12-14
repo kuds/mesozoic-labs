@@ -1,4 +1,32 @@
-# Keuppia levante tabletop robot
+# Keuppia levante
+
+## Train in open water
+
+*Keuppia* swims freely in still seawater. A simulated mantle jet provides thrust, and three tendons
+bend the forward arm. The other seven arms remain flexible. The [open-water model](OPEN_WATER.md)
+describes the hydrodynamics and the assumptions behind the propulsion system.
+
+In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
+`SPECIES = "keuppia_levante"` and `EMBODIMENT = "anatomical"`. Choose `hold`, `locomote`,
+`follow_direction` or `recover` for `BEHAVIOR`. For a short check, set
+`TOTAL_TIMESTEPS = 512` and select **Run all**. A blank budget for Hold
+requests 11,000,000 steps and can take hours.
+To reopen a saved run, set `MODE = "view"`, paste its absolute directory path into
+`REPORT_DIR` and select **Run all** again.
+
+To try one PPO update from the command line, run these commands in the repository root with
+a fresh output directory.
+
+```bash
+python -m pip install -c constraints.txt -e ".[train]"
+python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 512 --output /tmp/keuppia-hold
+```
+
+Read `reports/summary.md` in the run directory to compare the trained policy with neutral controls
+at 4 ms and 1 ms. The [shared swimming tasks](../shared/SWIMMING.md) describe what each behavior
+measures. These experimental runs do not certify a policy.
+
+## Historical tabletop arm trial
 
 This dry, fixed-base reference models a life-size *Keuppia levante* with eight flexible arms.
 Three pull-only spatial tendons actuate the forward arm. The other seven bend passively at
@@ -9,7 +37,7 @@ across the deck, followed by an opposing tendon pull and release.
 
 ![Scripted tabletop arm trial](arm.gif)
 
-## Reproduce the trial
+### Reproduce the trial
 
 From the repository root with the project dependencies installed, run:
 
@@ -25,7 +53,7 @@ host with EGL. The third opens the standalone model with MuJoCo's actuator
 sliders. Increasing a slider applies tension in newtons to one line. Use
 `python -m examples.keuppia_levante.build` to regenerate the self-contained MJCF.
 
-## Body and mechanism
+### Body and mechanism
 
 Fuchs, Bracchi and Weis measured a 112 × 63 mm mantle, approximately 202 mm arms, and
 a 10 mm thickness at the arms' bases. The forward arm lies along the model's x-axis
@@ -60,7 +88,7 @@ MuJoCo viewer for a close view of the eye and crown.
 
 ![Earlier and revised MuJoCo surfaces, including the crown and paired suckers viewed from below](../../docs/media/keuppia_levante-comparison.webp)
 
-## Measured result
+### Measured result
 
 The 0.32 N pull on line A displaces the tip **107.4 mm** from its settled location
 and shortens the line by **2.23 mm**. Lines B and C each apply up to 0.15 N during
@@ -68,8 +96,7 @@ return. Once all lines are released, the tip ends **1.26 mm** from its starting
 position. The arm rests on the tabletop throughout the main maneuver. The simple
 checks require 50 mm of displacement, 0.5 mm of line shortening, a final error under
 10 mm, and a finite state with zero MuJoCo warnings. These thresholds describe this
-unloaded demonstration. Grasping, locomotion, and performance of a fabricated arm
-remain untested. [Full trial output](validation.json)
+unloaded demonstration. [Full trial output](validation.json)
 
 The trial uses MuJoCo's default soft contacts, which let a loaded arm creep across the deck at
 a speed proportional to its load. The return error is therefore the 6 s value of a tip that is
@@ -77,7 +104,6 @@ still moving about 1 mm/s. It grows to 4.6 mm by 20 s. With near-rigid Coulomb f
 (`impratio` 1000) the arm stops about 3.2 mm from its start and stays there; the displacement and
 shortening change by less than 2%. With that friction, a tip slowly released from a 0.22 N pull
 rests about 28 mm from neutral, so no single tension maps to one position. The deck holds the
-inner joints still, and the curl happens in the outer ones. The tendon reach task in
-[training.py](training.py) uses the stiffer friction and knocks the animal to a new place partway
-through each episode.
+inner joints still, and the curl happens in the outer ones. These deck contact measurements apply
+only to the dry trial.
 [Physics review](../../docs/reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md)

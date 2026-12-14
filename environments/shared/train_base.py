@@ -16,13 +16,14 @@ maintainability:
   and plateau diagnostics
 - :mod:`~environments.shared.evaluation` -- ``eval_policy`` and the other
   policy-evaluation and replay-recording helpers
+- :mod:`~environments.shared.species_config` -- ``SpeciesConfig``
 - :mod:`~environments.shared.cli` -- ``main``, ``_apply_overrides``,
   ``_cast_value``
 - :mod:`~environments.shared.tb_sync` -- ``_is_gcs_path``,
   ``_make_local_tb_dir``, ``_sync_tb_to_gcs``
 
 Only a few names are still re-exported here for backward compatibility --
-``main``, ``_apply_overrides``, ``_cast_value``, ``eval_policy``,
+``SpeciesConfig``, ``main``, ``_apply_overrides``, ``_cast_value``, ``eval_policy``,
 ``_select_handoff_checkpoint`` (now
 :func:`~environments.shared.curriculum.checkpoints.select_handoff_checkpoint`),
 ``_ensure_sb3``, ``_resolve_vecnorm_sidecar`` and ``_PERIODIC_CHECKPOINT_RE``
@@ -37,9 +38,12 @@ the name here reaches none of it.
 
 from __future__ import annotations
 
+import contextvars
 import dataclasses
+import functools
 import logging
 import math
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
@@ -55,7 +59,7 @@ from .constants import (
 from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
 from .curriculum.checkpoints import select_handoff_checkpoint as _select_handoff_checkpoint  # re-exported (docstring)
-from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, FOLLOW_PROFILE
 from .curriculum.gate_schema import (
     FLOOR_TRUTH_STANCE_GATE_KINDS,
     WARM_START_LOG_STD_KEY,
@@ -63,12 +67,13 @@ from .curriculum.gate_schema import (
     declared_warm_start_log_std,
     retired_gate_declarations,
 )
-from .curriculum.schedules import CosineSchedule, LinearSchedule
+from .curriculum.schedules import CosineSchedule, LinearSchedule, ppo_decay_schedules
 from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
+from .live_progress import LiveProgressCallback, ProgressObserver
 from .model_id import ModelId
-from .paths import REPOSITORY_ROOT
+from .paths import training_logs_root
 from .plant_contract import (
     MODEL_IDENTITY_ATTRIBUTE,
     PlantIdentity,
@@ -79,10 +84,11 @@ from .plant_contract import (
     validate_recorded_identity,
 )
 from .policy_loading import load_sb3_model
+from .species_config import SpeciesConfig as SpeciesConfig
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
-from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imports them from here)
+from .tb_sync import (
     _is_gcs_path,
     _make_local_tb_dir,
     _mirror_remote_run_dirs,
@@ -90,39 +96,6 @@ from .tb_sync import (  # noqa: F401  (used internally; test_train_base also imp
 )
 
 logger = logging.getLogger(__name__)
-
-# Suppress noisy tensorboardX NaN/Inf warnings (handled by _sanitize in diagnostics.py)
-logging.getLogger("tensorboardX").setLevel(logging.ERROR)
-
-
-@dataclasses.dataclass
-class SpeciesConfig:
-    """The per-model parameters the trainers read.
-
-    Built for each manifest model by
-    :func:`environments.shared.species_registry.get_species_config`
-    (decision D-D33).
-    """
-
-    model_id: ModelId
-    """The model, used for config lookup and directory names
-    (``configs/<species>/<embodiment>/``, ``logs/<species>/<embodiment>/``)."""
-
-    env_class: type
-    """The Gymnasium environment class (e.g. ``VelociraptorMongoliensisAnatomicalEnv``)."""
-
-    stage_descriptions: str
-    """Short stage legend for ``--stage`` argparse help
-    (e.g. ``"1=hold, 2=locomote"``)."""
-
-    height_label: str
-    """Label used in evaluation log output (``"Pelvis height"`` or ``"Torso height"``)."""
-
-    success_keys: list
-    """Info-dict keys that signal a successful episode (``["course_complete"]``
-    on the Allosaurus); empty for a model with no success event, whose
-    evaluations then record no success rate rather than a zero."""
-
 
 # ── Utility helpers ──────────────────────────────────────────────────────
 
@@ -370,6 +343,52 @@ def _load_crosses_edge(task_load_mode: str, parent_id: str | None, load_path: st
     return task_load_mode == "initialize_next_stage" and parent_id is not None and bool(load_path)
 
 
+def initialize_ppo_action_bias(
+    model: Any,
+    env_class: type,
+    env_kwargs: Mapping[str, Any],
+    *,
+    algorithm: str,
+    task_load_mode: str,
+    parent_id: str | None,
+    load_path: str | None,
+) -> list[float] | None:
+    """Add a task's optional output bias once, on a fresh policy or a transition from its parent.
+
+    Apply after command preparation. A continuation already carries the bias in its learned weights.
+    The noise scan uses the same initialization on its in-memory copy and records the increment.
+    """
+    if algorithm != "ppo" or (load_path and not _load_crosses_edge(task_load_mode, parent_id, load_path)):
+        return None
+    # Locomote already trained the live action mapping. Adding its startup
+    # offsets again would change the learned policy on entry to follow.
+    if load_path and parent_id == "locomote":
+        return None
+    initializer = getattr(env_class, "initial_action_bias", None)
+    if initializer is None:
+        return None
+    bias = initializer(dict(env_kwargs))
+    if bias is None:
+        return None
+
+    import torch
+    from stable_baselines3 import PPO
+
+    if not isinstance(model, PPO):
+        raise ValueError("The initial action bias requires PPO")
+    head = getattr(getattr(model.policy, "action_net", None), "bias", None)
+    if not isinstance(head, torch.nn.Parameter) or head.ndim != 1 or head.shape != model.action_space.shape:
+        raise ValueError("The PPO actor needs one output bias per action")
+    increment = head.new_tensor(bias)
+    if increment.shape != head.shape or not torch.isfinite(increment).all():
+        raise ValueError("The initial action bias needs one finite offset per action")
+    with torch.no_grad():
+        head.add_(increment)
+    offsets = [float(x) for x in increment.cpu().tolist()]
+    logger.info("Initialized PPO action bias with offsets %s", offsets)
+    return offsets
+
+
 def _critic_phase_drop_record(
     stage_config: dict[str, Any],
     *,
@@ -578,6 +597,11 @@ def make_env(
             )
         if training:
             mark_training_rollouts(env, True)
+            if species_cfg.model_id.embodiment == "robot":
+                from .robot_rollout import RobotRolloutMonitor, monitor_rollouts
+
+                if monitor_rollouts():
+                    env = RobotRolloutMonitor(env)
         env = sb3["Monitor"](env)
         env.reset(seed=seed + rank)
         return env
@@ -601,12 +625,12 @@ def create_vec_env(
 ):
     """Create vectorized environment with observation/reward normalization.
 
-    ``norm_reward`` is forced off for off-policy SAC: its replay buffer stores
-    rewards at write-time, but VecNormalize's running return statistics keep
-    drifting during training, so old buffer samples end up with an
-    inconsistent reward scale relative to new samples — which also destabilises
-    SAC's auto entropy coefficient. PPO (on-policy) is unaffected and keeps
-    reward normalization on.
+    SAC uses raw rewards throughout training. SB3 stores the original
+    rewards in its replay buffer and applies VecNormalize when sampling
+    a batch. Keeping ``norm_reward`` off prevents changes in the running
+    return statistics from rescaling the same transition across updates.
+    PPO keeps reward normalization on for its on-policy rollouts. Both
+    algorithms evaluate on raw returns.
 
     ``gamma`` is forwarded to ``VecNormalize`` so its discounted-return
     statistics match the algorithm's discount factor; otherwise it silently
@@ -696,6 +720,16 @@ def _prepare_alg_kwargs(
         )
     alg_kwargs["verbose"] = verbose
 
+    if algorithm == "ppo":
+        schedules = ppo_decay_schedules(alg_kwargs)
+        # Decay settings and callback controls stay in the original config.
+        # SB3 takes the resulting schedules and the initial entropy value.
+        for key in ("learning_rate_end", "lr_schedule", "clip_range_end", "ent_coef_end", "ent_coef_decay_timesteps"):
+            alg_kwargs.pop(key, None)
+        for name, schedule in schedules.items():
+            alg_kwargs[name] = schedule
+            logger.info("Using %s schedule: %r", name, schedule)
+
     # TensorBoard buffering
     local_tb_dir = None
     gcs_tb_path = log_path / "tensorboard"
@@ -723,29 +757,6 @@ def _prepare_alg_kwargs(
             alg_kwargs["tensorboard_log"] = str(gcs_tb_path)
     else:
         logger.info("TensorBoard logging disabled")
-
-    # PPO-specific schedule setup
-    if algorithm == "ppo":
-        # Callback-driven schedule keys — not PPO constructor kwargs.
-        # Callers read them from config["ppo_kwargs"] to build
-        # EntCoefDecayCallback (see _maybe_ent_coef_decay_callback).
-        alg_kwargs.pop("ent_coef_end", None)
-        alg_kwargs.pop("ent_coef_decay_timesteps", None)
-        lr_end = alg_kwargs.pop("learning_rate_end", None)
-        lr_schedule_type = alg_kwargs.pop("lr_schedule", "linear")
-        if lr_end is not None:
-            lr_start = alg_kwargs["learning_rate"]
-            if lr_schedule_type == "cosine":
-                alg_kwargs["learning_rate"] = cosine_schedule(lr_start, lr_end)
-            else:
-                alg_kwargs["learning_rate"] = linear_schedule(lr_start, lr_end)
-            logger.info("Using %s LR schedule: %s -> %s", lr_schedule_type, lr_start, lr_end)
-
-        clip_range_end = alg_kwargs.pop("clip_range_end", None)
-        if clip_range_end is not None:
-            clip_start = alg_kwargs["clip_range"]
-            alg_kwargs["clip_range"] = linear_schedule(clip_start, clip_range_end)
-            logger.info("Using clip_range schedule: %s -> %s", clip_start, clip_range_end)
 
     return alg_kwargs, local_tb_dir, gcs_tb_path
 
@@ -801,11 +812,12 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     """
     from .eval_diagnostics import EVAL_LEDGER_FILENAME
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
+    from .robot_eval import ROBOT_FILES
     from .rollout_ledger import TRAIN_LEDGER_FILENAME
 
     found = [
         name
-        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME)
+        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, *ROBOT_FILES)
         if (stage_dir / name).is_file()
     ]
     models = stage_dir / "models"
@@ -1278,6 +1290,7 @@ def _build_core_callbacks(
     total_timesteps: int | None = None,
     seed: int | None = None,
     policy_probe_env_factory: Callable[[int], Any] | None = None,
+    scratch_dirs: list[Path] | None = None,
 ) -> tuple[list, Any, Any]:
     """Build the standard callback set shared by train() and train_curriculum().
 
@@ -1348,6 +1361,8 @@ def _build_core_callbacks(
     handoff_staging_dir: Path | None = None
     if _is_remote_mount_path(model_dir):
         handoff_staging_dir = Path(_tempfile.mkdtemp(prefix=f"handoff_{stage_label(stage)}_"))
+        if scratch_dirs is not None:
+            scratch_dirs.append(handoff_staging_dir)
         logger.info("Handoff pairs staged locally at %s and published to %s", handoff_staging_dir, model_dir)
     save_vecnorm_cb = SaveVecNormalizeCallback(
         save_path=str((handoff_staging_dir or model_dir) / "best_model_vecnorm.pkl"),
@@ -1392,6 +1407,8 @@ def _build_core_callbacks(
                 len(command_evaluation.families),
             )
     local_eval_dir = _tempfile.mkdtemp(prefix=f"eval_{stage_label(stage)}_")
+    if scratch_dirs is not None:
+        scratch_dirs.append(Path(local_eval_dir))
     eval_callback, plateau_callback = build_stage_evaluation_callbacks(
         eval_env,
         stage=stage,
@@ -1441,6 +1458,8 @@ def _build_core_callbacks(
     checkpoint_save_dir = model_dir
     if _is_remote_mount_path(model_dir):
         checkpoint_save_dir = Path(_tempfile.mkdtemp(prefix=f"ckpt_{stage_label(stage)}_"))
+        if scratch_dirs is not None:
+            scratch_dirs.append(checkpoint_save_dir)
         logger.info(
             "Periodic checkpoints staged locally at %s and published atomically to %s",
             checkpoint_save_dir,
@@ -1602,6 +1621,14 @@ def _build_core_callbacks(
     if posture_trend_cb is not None:
         callbacks.append(posture_trend_cb)
 
+    robot_rollout = None
+    if model_id is not None and model_id.embodiment == "robot":
+        from .robot_rollout import RobotRolloutCallback, monitor_rollouts
+
+        if monitor_rollouts():
+            robot_rollout = RobotRolloutCallback(verbose=verbose)
+            callbacks.append(robot_rollout)
+
     # Report-only: progress.json in the stage directory, rewritten atomically
     # at the start, after every evaluation and at the end, from what the
     # callbacks above recorded (after all of them, so it reads this step's
@@ -1616,7 +1643,16 @@ def _build_core_callbacks(
         seed=seed,
         total_timesteps=total_timesteps,
         stage_config=stage_config,
-        warning_sources=[plateau_callback, baseline_cb, hop_watch_cb, posture_cb, posture_trend_cb],
+        warning_sources=[
+            plateau_callback,
+            baseline_cb,
+            hop_watch_cb,
+            posture_cb,
+            posture_trend_cb,
+            getattr(eval_callback, "robot_health", None),
+            robot_rollout,
+        ],
+        robot_rollout=robot_rollout,
         robust_callback=robust_callback,
         # The training side: the probe's latest update and the ledger's recent episodes (None: no block).
         policy_probe=policy_probe_cb,
@@ -1863,6 +1899,59 @@ class _TrainedStage:
     interrupted: bool
 
 
+class _StageResources:
+    """Tracks envs (closed on error) and scratch dirs (always removed) for one ``_train_stage_body`` call."""
+
+    def __init__(self) -> None:
+        self.envs: list[Any] = []
+        self.scratch_dirs: list[Path] = []
+
+    def close_envs(self) -> None:
+        for env in reversed(self.envs):
+            try:
+                env.close()
+            except Exception:
+                logger.debug("Failed closing env during stage cleanup", exc_info=True)
+
+    def remove_scratch_dirs(self) -> None:
+        for scratch in self.scratch_dirs:
+            shutil.rmtree(scratch, ignore_errors=True)
+
+
+_ACTIVE_STAGE_RESOURCES: contextvars.ContextVar[_StageResources | None] = contextvars.ContextVar(
+    "_ACTIVE_STAGE_RESOURCES", default=None
+)
+
+
+def _track_stage_env(env: Any) -> None:
+    resources = _ACTIVE_STAGE_RESOURCES.get()
+    if resources is not None:
+        resources.envs.append(env)
+
+
+def _active_stage_scratch_dirs() -> list[Path] | None:
+    resources = _ACTIVE_STAGE_RESOURCES.get()
+    return resources.scratch_dirs if resources is not None else None
+
+
+def _with_stage_cleanup(fn: Callable[..., _TrainedStage]) -> Callable[..., _TrainedStage]:
+    @functools.wraps(fn)
+    def _wrapped(*args: Any, **kwargs: Any) -> _TrainedStage:
+        resources = _StageResources()
+        token = _ACTIVE_STAGE_RESOURCES.set(resources)
+        try:
+            return fn(*args, **kwargs)
+        except BaseException:
+            resources.close_envs()
+            raise
+        finally:
+            resources.remove_scratch_dirs()
+            _ACTIVE_STAGE_RESOURCES.reset(token)
+
+    return _wrapped
+
+
+@_with_stage_cleanup
 def _train_stage_body(
     sb3: dict,
     species_cfg: SpeciesConfig,
@@ -1962,6 +2051,7 @@ def _train_stage_body(
         critic_phase_gamma=(0.99 if alg_gamma is None else alg_gamma) if critic_phase_on else None,
         training=True,
     )
+    _track_stage_env(train_env)
     # The task fingerprint's command section was derived from the stage's
     # [commands] before any environment existed (stage_task_fingerprint); the
     # environments must report that same controller manifest (decision D-D60).
@@ -1985,6 +2075,7 @@ def _train_stage_body(
         gamma=alg_gamma,
         plant_identity=plant_identity,
     )
+    _track_stage_env(eval_env)
 
     _load_vecnorm_into_envs(
         vecnorm_load_path,
@@ -2055,6 +2146,16 @@ def _train_stage_body(
     )
     if warm_start_log_std is not None:
         _apply_warm_start_log_std(model, warm_start_log_std)
+
+    initialize_ppo_action_bias(
+        model,
+        species_cfg.env_class,
+        config["env_kwargs"],
+        algorithm=algorithm,
+        task_load_mode=task_load_mode,
+        parent_id=parent_id,
+        load_path=load_path,
+    )
 
     if announce:
         logger.info("Model architecture:")
@@ -2128,6 +2229,7 @@ def _train_stage_body(
         policy_probe_env_factory=lambda horizon: species_cfg.env_class(
             **bank_env_kwargs(config["env_kwargs"], horizon)
         ),
+        scratch_dirs=_active_stage_scratch_dirs(),
     )
 
     if resuming:
@@ -2195,6 +2297,12 @@ def _train_stage_body(
     if cruise_ramp is not None:
         callbacks.append(cruise_ramp)
         cruise_ramp.prime(train_env)
+    elif _load_crosses_edge(task_load_mode, parent_id, load_path):
+        # SB3 restores custom attributes from the parent. A child without
+        # a ramp must not publish the parent's progress as its own.
+        from .curriculum.cruise_ramp import MODEL_CRUISE_RAMP_ATTRIBUTE
+
+        vars(model).pop(MODEL_CRUISE_RAMP_ATTRIBUTE, None)
 
     callback_list = sb3["CallbackList"](callbacks)
     if before_learn is not None:
@@ -2206,8 +2314,14 @@ def _train_stage_body(
         logger.info("-" * 60)
 
     interrupted = False
+    # Diagnostics already sanitize non-finite values. Quiet tensorboardX
+    # warnings during learning and restore the caller's level even on failure.
+    tb_logger = logging.getLogger("tensorboardX")
+    previous_level = tb_logger.level
     learn_start = time.monotonic()
     try:
+        if tb_logger.getEffectiveLevel() < logging.ERROR:
+            tb_logger.setLevel(logging.ERROR)
         model.learn(
             total_timesteps=total_timesteps,
             callback=callback_list,
@@ -2224,6 +2338,8 @@ def _train_stage_body(
             raise
         logger.warning("Training interrupted by user.")
         interrupted = True
+    finally:
+        tb_logger.setLevel(previous_level)
     learn_seconds = time.monotonic() - learn_start
 
     # Actual CUMULATIVE steps trained — differs from the target when a
@@ -2330,7 +2446,7 @@ def _flush_report_records(callbacks: "list[Any]") -> None:
                 "the final checkpoint pair is saved."
             )
             return
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning("A report record could not be rewritten after the interrupt.", exc_info=True)
 
 
@@ -2349,13 +2465,32 @@ def _warn_on_heading_probe_handoff(parent_stage_dir: "str | Path", *, stage: "in
         from .reporting.stance_report import stage_heading_probe_warnings
 
         messages = stage_heading_probe_warnings(parent_stage_dir)
-    except Exception:  # noqa: BLE001 - a warning must never stop a handoff
+    except Exception:
         logger.warning("Stage %s: the heading probe of %s could not be checked", stage, parent_stage_dir, exc_info=True)
         return
     for message in messages:
         logger.warning(
             "Stage %s enters on the handoff of %s, whose heading probe warns: %s", stage, parent_stage_dir, message
         )
+
+
+def _training_directory(
+    model_id: ModelId,
+    timestamp: str,
+    *,
+    output_dir: str | None,
+    log_dir: str | None,
+    stage: int | str | None = None,
+) -> Path:
+    """Honor explicit run directories before choosing a timestamped stage or curriculum directory."""
+    from .stage_manifest import stage_dirname
+
+    if output_dir is not None:
+        return Path(output_dir)
+    if log_dir is not None:
+        return Path(log_dir)
+    name = "curriculum" if stage is None else stage_dirname(model_id, stage)
+    return model_id.path(training_logs_root()) / f"{name}_{timestamp}"
 
 
 def train(
@@ -2383,8 +2518,13 @@ def train(
     vecnorm_path: str | None = None,
     report_metrics: bool = True,
     save_on_interrupt: bool = True,
+    on_progress: ProgressObserver | None = None,
 ):
     """Train a single stage of the curriculum.
+
+    ``on_progress`` receives small snapshots of cumulative training progress at
+    startup, at most every ten seconds during learning and after saving. It
+    has no control over training or the stage verdict.
 
     ``post_eval_episodes`` sizes the post-training evaluation panels
     written to ``metrics.json`` (see :func:`_report_hpt_metrics`): ``None``
@@ -2586,17 +2726,8 @@ def train(
     logger.info("Description: %s", config["description"])
     logger.info("=" * 60)
 
-    # Setup directories
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    log_path: Path
-    if output_dir is not None:
-        log_path = Path(output_dir)
-    elif log_dir is None:
-        from .stage_manifest import stage_dirname
-
-        log_path = model_id.path(REPOSITORY_ROOT / "logs") / f"{stage_dirname(model_id, stage)}_{timestamp}"
-    else:
-        log_path = Path(log_dir)
+    log_path = _training_directory(model_id, timestamp, stage=stage, output_dir=output_dir, log_dir=log_dir)
 
     # D-A20: a directory that already records a stage is written into only
     # by a same-stage resume of it, and never once it holds gate_verdict.json
@@ -2681,6 +2812,7 @@ def train(
             "n_envs": n_envs,
             "timesteps": total_timesteps,
             "eval_freq": eval_freq,
+            "save_freq": save_freq,
             "evaluation_seed": in_training_evaluation_seed(config, seed),
             **warm_start_record,
         },
@@ -2700,6 +2832,7 @@ def train(
         # Keep the earlier sessions' sum on disk: this session may stop before its final save.
         record_stage_duration(log_path, prior_duration)
 
+    progress = LiveProgressCallback(on_progress) if on_progress is not None else None
     trained = _train_stage_body(
         sb3,
         species_cfg,
@@ -2726,38 +2859,49 @@ def train(
         vecnorm_path=vecnorm_path,
         allow_fresh_vecnorm=allow_fresh_vecnorm,
         allow_legacy_plant=allow_legacy_plant,
+        stage_callback=(lambda **_: progress) if progress is not None else None,
         save_on_interrupt=save_on_interrupt,
         announce=True,
         before_learn=(
-            (lambda: record_resume_session(log_path, load_path=str(load_path), timesteps=total_timesteps))
+            (
+                lambda: record_resume_session(
+                    log_path, load_path=str(load_path), timesteps=total_timesteps, save_freq=save_freq, n_envs=n_envs
+                )
+            )
             if continues_record
             else None
         ),
     )
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path
-    record_stage_duration(log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start))
+    try:
+        record_stage_duration(log_path, (prior_duration or 0.0) + (time.monotonic() - stage_start))
 
-    if report_metrics:
-        # Write metrics.json (the CLI train subcommand's panel record)
-        _report_hpt_metrics(
-            species_cfg,
-            model,
-            eval_env,
-            trained.eval_callback,
-            log_path,
-            model_dir,
-            stage,
-            trained.actual_timesteps,
-            algorithm,
-            training_duration_seconds=trained.learn_seconds,
-            stage_config=config,
-            seed=seed,
-            plant_identity=plant_identity,
-            post_eval_episodes=post_eval_episodes,
-        )
+        if progress is not None:
+            progress.finish(trained.actual_timesteps, trained.learn_seconds, f"{final_path}.zip", trained.interrupted)
 
-    train_env.close()
-    eval_env.close()
+        if report_metrics:
+            # Write metrics.json (the CLI train subcommand's panel record)
+            _report_hpt_metrics(
+                species_cfg,
+                model,
+                eval_env,
+                trained.eval_callback,
+                log_path,
+                model_dir,
+                stage,
+                trained.actual_timesteps,
+                algorithm,
+                training_duration_seconds=trained.learn_seconds,
+                stage_config=config,
+                seed=seed,
+                plant_identity=plant_identity,
+                post_eval_episodes=post_eval_episodes,
+            )
+    finally:
+        try:
+            train_env.close()
+        finally:
+            eval_env.close()
 
     logger.info("=" * 60)
     logger.info("Training complete!")
@@ -2838,28 +2982,29 @@ def _report_hpt_metrics(
 
     eval_npz_path = Path(log_path) / "evaluations.npz"
     if eval_npz_path.exists():
-        eval_data = _np.load(str(eval_npz_path))
-        eval_rewards = eval_data["results"]
-        eval_lengths = eval_data["ep_lengths"]
-        mean_rewards_per_eval = eval_rewards.mean(axis=1)
+        with _np.load(str(eval_npz_path)) as eval_data:
+            eval_rewards = eval_data["results"]
+            eval_lengths = eval_data["ep_lengths"]
+        if eval_rewards.shape[0] > 0:
+            mean_rewards_per_eval = eval_rewards.mean(axis=1)
 
-        best_eval_idx = int(mean_rewards_per_eval.argmax())
-        best_mean_ep_length = float(eval_lengths[best_eval_idx].mean())
-        aux_metrics["best_mean_episode_length"] = best_mean_ep_length
-        logger.info(
-            "Recorded metric: best_mean_episode_length=%.1f",
-            best_mean_ep_length,
-        )
+            best_eval_idx = int(mean_rewards_per_eval.argmax())
+            best_mean_ep_length = float(eval_lengths[best_eval_idx].mean())
+            aux_metrics["best_mean_episode_length"] = best_mean_ep_length
+            logger.info(
+                "Recorded metric: best_mean_episode_length=%.1f",
+                best_mean_ep_length,
+            )
 
-        last_mean_reward = float(mean_rewards_per_eval[-1])
-        last_mean_ep_length = float(eval_lengths[-1].mean())
-        aux_metrics["last_mean_reward"] = last_mean_reward
-        aux_metrics["last_mean_episode_length"] = last_mean_ep_length
-        logger.info(
-            "Recorded metric: last_mean_reward=%.4f, last_mean_episode_length=%.1f",
-            last_mean_reward,
-            last_mean_ep_length,
-        )
+            last_mean_reward = float(mean_rewards_per_eval[-1])
+            last_mean_ep_length = float(eval_lengths[-1].mean())
+            aux_metrics["last_mean_reward"] = last_mean_reward
+            aux_metrics["last_mean_episode_length"] = last_mean_ep_length
+            logger.info(
+                "Recorded metric: last_mean_reward=%.4f, last_mean_episode_length=%.1f",
+                last_mean_reward,
+                last_mean_ep_length,
+            )
 
     # ── Post-training evaluation panels (all stages) ───────────────────
     # Run evaluation rollouts with LocomotionMetrics to collect spinning
@@ -3157,7 +3302,7 @@ def _post_training_stance_verdict(
     )
     try:
         passed, failures = evaluate_stage_gate(curriculum, {}, stage=stage, stance_report=report, stage_dir=stage_dir)
-    except Exception as exc:  # noqa: BLE001 - a verdict that cannot be formed is a FAIL, never a crash mid-curriculum
+    except Exception as exc:
         logger.warning("Stage %s %s verdict could not be formed", stage, kind, exc_info=True)
         passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
     admitted = (
@@ -3223,7 +3368,7 @@ def _post_training_command_verdict(
         passed, failures = evaluate_stage_gate(
             curriculum, {}, stage=stage, stage_dir=stage_dir, command_tracking_report=report
         )
-    except Exception as exc:  # noqa: BLE001 - a verdict that cannot be formed is a FAIL, never a crash mid-curriculum
+    except Exception as exc:
         logger.warning("Stage %s %s verdict could not be formed", stage, COMMAND_TRACKING_GATE_KIND, exc_info=True)
         passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
     stage_result: dict[str, Any] = {
@@ -3255,7 +3400,7 @@ def _post_training_command_verdict(
                 report=report,
                 verdict=passed,
             )
-    except Exception:  # noqa: BLE001 - staging that cannot be set up costs the figures, never the verdict
+    except Exception:
         logger.warning("Stage %s's command figures could not be staged", stage, exc_info=True)
     return passed, failures, stage_result
 
@@ -3288,28 +3433,12 @@ def _resolve_curriculum_target(
 ) -> "tuple[StageEntry, tuple[StageEntry, ...]]":
     """Resolve ``target`` (decision D-A24) to the node the run certifies and the chain it walks.
 
-    ``None`` is the last advancing stage and the walk is the WHOLE advancing
-    ladder — the walk before D-A24, bit for bit, and on every committed
-    manifest exactly that stage's chain.  It is not validated as a chain: a
-    ladder node whose declared parent is off the ladder stops the run with
-    the warning naming the ancestor, as it always has.  An explicit target
-    is a string — a recipe label or a deliverable's stage id
-    (``StageManifest.resolve_behavior``, the notebook's ``BEHAVIOR``
-    vocabulary) — or an int, a legacy number (``StageManifest.resolve``, the
-    ``--stage`` vocabulary); its walk is ``chain_for(target)``, root first,
-    and every node on it must be advancing AND the chain must be a prefix
-    of the advancing ladder (``advancing[:len(chain)]``): the command-line
-    curriculum judges with the integer-keyed ``CurriculumManager`` (decision
-    D-A7), advanced once per node walked, so a chain through a non-advancing
-    node (``"recover"`` on T-Rex and Compsognathus runs through recover) or
-    one that skips a ladder node (a manifest whose ``behavior`` edge points
-    at ``hold``, leaving ``locomote`` out — the loader pins legacy
-    numbers to ids, not the edges between them) would have the manager
-    judge a node against another stage's thresholds; both are refused
-    naming the offending node(s) and the notebook's ``BEHAVIOR`` knob, which
-    walks any chain.  Raises ``ValueError`` before any directory is
-    written; *flag* is how the message names the knob (the CLI passes
-    ``"--target"``).
+    The default walks the numbered ladder. Explicit targets accept a recipe,
+    deliverable id or legacy number. The chain must be a prefix of that
+    ladder because CurriculumManager judges stages by position. Follow
+    may extend the complete ladder by one unnumbered terminal node. Its
+    command panel judges it after training, outside the integer manager.
+    Reject gaps and other unnumbered nodes before writing a run directory.
     """
     from .stage_manifest import StageManifestError
 
@@ -3322,6 +3451,8 @@ def _resolve_curriculum_target(
     except StageManifestError as exc:
         raise ValueError(f"{flag} {target!r} does not name a behavior of {manifest.model_id}: {exc}") from exc
     chain = manifest.chain_for(entry.id)
+    if entry.id == "follow_direction" and entry.warm_start_from == "locomote" and chain[:-1] == advancing:
+        return entry, chain
     non_advancing = [node.id for node in chain if node not in advancing]
     if non_advancing:
         behavior = target if isinstance(target, str) else entry.id
@@ -3359,32 +3490,25 @@ def _resolve_retrain_from(
 ) -> "StageEntry":
     """Resolve ``retrain_from`` (decision D-A19) to a node of the walked *chain*.
 
-    A stage id or legacy number, like ``--stage``.  Raises ``ValueError``
-    naming the advancing ids for an unknown or non-advancing node and
-    naming the chain for an advancing node off it (one after a locomote-only
-    target; decision D-A24) — before any directory is written.  *flag* is
-    how the message names the knob (the CLI passes ``"--retrain-from"``).
+    Accept a stage id or legacy number, like ``--stage``. The target's chain
+    determines which stages can be retrained, including follow_direction
+    when requested. The CLI passes ``"--retrain-from"`` as *flag*.
     """
     from .stage_manifest import StageManifestError
 
-    advancing = manifest.advancing_stages
-    advancing_ids = [entry.id for entry in advancing]
+    chain_ids = [node.id for node in chain]
     try:
         entry = manifest.resolve(retrain_from)
     except StageManifestError as exc:
         raise ValueError(
             f"{flag} {retrain_from!r} is not a stage of {manifest.model_id}: {exc}. "
-            f"It must name one of the advancing stages: {advancing_ids}"
+            f"Choose a stage on the target chain {chain_ids}"
         ) from exc
-    if entry not in advancing:
-        raise ValueError(
-            f"{flag} {retrain_from!r} names the non-advancing stage {entry.id!r}; "
-            f"the curriculum trains only the advancing stages, so it must be one of {advancing_ids}"
-        )
     if entry not in chain:
+        label = "the non-advancing stage " if entry not in manifest.advancing_stages else ""
         raise ValueError(
-            f"{flag} {retrain_from!r} names {entry.id!r}, which is not on the chain this run walks to its target "
-            f"{chain[-1].id!r}: {[node.id for node in chain]}; it must name one of those"
+            f"{flag} {retrain_from!r} names {label}{entry.id!r}, which is not on the chain this run walks to its target "
+            f"{chain[-1].id!r}: {chain_ids}; it must name one of those"
         )
     return entry
 
@@ -3421,34 +3545,17 @@ def train_curriculum(
     recorded.  A node whose declared parent has no certified checkpoint —
     the parent failed its gate, or is a non-advancing node the in-training
     manager cannot judge — stops the curriculum with a warning naming the
-    ancestor; nothing is ever trained from scratch silently.  Stages the
-    manifest marks non-advancing (no legacy number — recover) are still
-    skipped with an explicit log line in Phase A (the manager is
-    integer-keyed; decision D-A7); run one on its own with
-    ``train --stage <id>``.
+    ancestor. The independent recover node remains available via the
+    notebook or ``train --stage recover``.
 
     ``target`` (``--target``; decision D-A24) names the behavior the run
     exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
     (``"locomote"``) or a legacy number (``2``), resolved once through
     :func:`_resolve_curriculum_target` before any directory is written.  The
-    walk is the target's chain — ``manifest.chain_for(target)``, root first
-    — and every node on it must be advancing and the chain a prefix of the
-    advancing ladder, so a chain through a non-advancing node (``"recover"``
-    on T-Rex runs through recover) or one that skips a ladder node is a
-    ``ValueError`` naming the notebook's ``BEHAVIOR`` knob.  ``None`` is the
-    last advancing stage and walks the WHOLE advancing ladder — the walk
-    before D-A24, bit for bit, and on every committed manifest exactly that
-    stage's chain — without chain validation, so a ladder node whose
-    declared parent is off the ladder still stops the run with the warning
-    naming the ancestor.  Advancing nodes off an explicit target's chain
-    (those after a locomote-only target) are skipped with a log line, as
-    non-advancing ones are.  The ``CurriculumManager`` stays
-    integer-keyed over the FULL advancing ladder (``total_stages`` is its
-    length) and is advanced once per node that passed or was reused, so it
-    sits at each node's legacy number while the node is judged; it is never
-    advanced past the target, whose pass leaves it mid-ladder for a
-    locomote-only run (``is_final_stage`` False, one more ``advance()`` legal,
-    a second one a ``RuntimeError`` — pinned).
+    walk is the target's chain, root first. With no target the curriculum
+    still ends at locomote. An explicit ``follow`` or ``follow_direction``
+    continues the certified locomote parent into the unnumbered follow
+    stage. Only the numbered stages use the in-training manager.
 
     ``trunk_from`` names an earlier run directory — or is the literal
     ``"auto"`` (:data:`~environments.shared.ancestors.AUTO_TRUNK`, decision
@@ -3547,8 +3654,14 @@ def train_curriculum(
     # D-A24 / D-A19: the target and the retrain-from node resolve once,
     # before any directory exists, so a typo is refused before the run has
     # a footprint.  ``chain`` is the walk: the target's ancestors root-first
-    # then the target, every one of them advancing.
+    # then the target.
     target_entry, chain = _resolve_curriculum_target(manifest, target)
+    if target_entry not in advancing:
+        gate = stage_configs[target_entry.reference]["curriculum_kwargs"]
+        if gate.get("gate_kind") != COMMAND_TRACKING_GATE_KIND or gate.get("profile") != FOLLOW_PROFILE:
+            raise ValueError(
+                "follow_direction requires the command_tracking/v1 follow profile for post-training evaluation"
+            )
     retrain_entry = None
     if retrain_from is not None:
         retrain_entry = _resolve_retrain_from(manifest, retrain_from, chain)
@@ -3582,12 +3695,7 @@ def train_curriculum(
     manager = CurriculumManager(model_id=model_id, stage_thresholds=thresholds, total_stages=len(advancing))
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    if output_dir is not None:
-        base_dir = Path(output_dir)
-    elif log_dir is None:
-        base_dir = model_id.path(REPOSITORY_ROOT / "logs") / f"curriculum_{timestamp}"
-    else:
-        base_dir = Path(log_dir)
+    base_dir = _training_directory(model_id, timestamp, output_dir=output_dir, log_dir=log_dir)
     base_dir.mkdir(parents=True, exist_ok=True)
 
     from .plant_contract import write_plant_identity
@@ -3643,6 +3751,9 @@ def train_curriculum(
                 target_entry.id,
                 " -> ".join(node.id for node in chain),
             )
+            continue
+        if entry not in chain and entry.id == "follow_direction":
+            logger.info("Skipping optional follow_direction stage. Select it with --target follow.")
             continue
         if entry not in chain:
             gate_kind = stage_configs.get(entry.reference, {}).get("curriculum_kwargs", {}).get("gate_kind")
@@ -3845,6 +3956,7 @@ def train_curriculum(
                 "n_envs": n_envs,
                 "timesteps": total_timesteps,
                 "eval_freq": eval_freq,
+                "save_freq": save_freq,
                 "evaluation_seed": in_training_evaluation_seed(config, seed),
                 **warm_start_record,
             },
@@ -3904,7 +4016,10 @@ def train_curriculum(
             # Called by the body with its eval_env and EvalCallback, after the
             # entropy decay and before the shaping: this node's arguments are
             # evaluated there, where the inline body evaluated them.
-            stage_callback=lambda eval_env, eval_callback: CurriculumCallback(
+            # An unnumbered follow stage is judged solely by its command panel.
+            stage_callback=None
+            if entry not in advancing
+            else lambda eval_env, eval_callback: CurriculumCallback(
                 curriculum_manager=manager,
                 eval_env=eval_env,
                 eval_freq=eval_freq,
@@ -3925,103 +4040,106 @@ def train_curriculum(
         actual_timesteps = trained.actual_timesteps
         # learn() alone: curriculum_results.csv's training_duration_seconds.
         stage_duration = trained.learn_seconds
-        # The node's whole time, recorded at its final save as train() records it (D-A15).
-        record_stage_duration(stage_dir, time.monotonic() - node_start)
+        try:
+            # The node's whole time, recorded at its final save as train() records it (D-A15).
+            record_stage_duration(stage_dir, time.monotonic() - node_start)
 
-        # Prefer loading the risk-adjusted robust_best_model (highest
-        # mean - std eval, saved by RobustBestModelCallback), then SB3's
-        # mean-reward best_model, then the final checkpoint — each with
-        # its matched VecNormalize so obs normalization matches the
-        # policy weights.
-        handoff_stem = str(final_path)
-        handoff_vecnorm = str(final_path) + "_vecnorm.pkl"
-        handoff = _select_handoff_checkpoint(model_dir)
-        if handoff is not None:
-            candidate, handoff_stem, handoff_vecnorm = handoff
-            logger.info(
-                "Next stage will load %s (%s) with VecNormalize: %s",
-                candidate,
-                handoff_stem,
-                handoff_vecnorm,
-            )
-
-        # The per-node verdict record (decision D-A5): the manager's
-        # in-training decision, hash-bound to the handoff pair, which is
-        # what lets this run serve as a later run's --trunk-from.  Never
-        # raises: a lost verdict file must not cost the run its results
-        # (the node can be re-judged by generate_stage_artifacts).
-        #
-        # An INTERRUPTED node gets no verdict at all: a Ctrl-C partway
-        # through the budget is not a gate failure, and a FAILED record
-        # would read as one to every later --trunk-from.  Absence never
-        # reads as a pass, so the node stays exactly what it is — unjudged
-        # until it is resumed or re-judged.
-        passed = bool(curriculum_cb.ready_to_advance) and not interrupted
-        verdict_failures = [] if passed else ["stage budget exhausted without meeting advancement thresholds"]
-        verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
-        verdict_stage_result: "dict[str, Any] | None" = None
-        if not interrupted and cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
-            # The manager refuses hold_quality/v2 and the six-heading
-            # certificate in-training, so the node is judged here instead,
-            # after its budget: the floor-truth report (the certificate's six
-            # panels for the heading kind) on the handoff pair, judged by
-            # evaluate_stage_gate (D-D23, D-D32).
-            passed, verdict_failures, verdict_stage_result = _post_training_stance_verdict(
-                model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
-            )
-            verdict_judged_by = (
-                STANCE_HEADING_POST_TRAINING_JUDGED_BY
-                if cur_kwargs.get("gate_kind") == STANCE_HEADING_GATE_KIND
-                else STANCE_V2_POST_TRAINING_JUDGED_BY
-            )
-        if not interrupted and cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
-            # The manager refuses command_tracking/v1 in-training too (D-D61):
-            # the command panel on the handoff the gated statistic chose,
-            # judged by evaluate_stage_gate.  Its own statement, not an elif
-            # of the hold branch: the kinds are disjoint.
-            passed, verdict_failures, verdict_stage_result = _post_training_command_verdict(
-                model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
-            )
-            verdict_judged_by = COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
-        if interrupted:
-            logger.warning(
-                "Stage %s was interrupted before its budget ran out; no gate verdict recorded "
-                "(resume it, or re-judge it with generate_stage_artifacts, before reusing it).",
-                stage,
-            )
-        else:
-            try:
-                write_gate_verdict(
-                    stage_dir,
-                    model_id=model_id,
-                    stage=stage,
-                    stage_id=entry.id,
-                    gate_kind=cur_kwargs.get("gate_kind"),
-                    gate_schema_version=cur_kwargs.get("gate_schema_version"),
-                    passed=passed,
-                    failures=verdict_failures,
-                    task_sha256=task_fingerprint.get("task_sha256"),
-                    judged_by=verdict_judged_by,
-                    checkpoint=Path(handoff_stem + ".zip"),
-                    normalization=Path(handoff_vecnorm),
-                    # D-A22: the manager judged under this run's block.
-                    gate_config=gate_config_view(cur_kwargs),
-                    stage_result=verdict_stage_result,
+            # Prefer loading the risk-adjusted robust_best_model (highest
+            # mean - std eval, saved by RobustBestModelCallback), then SB3's
+            # mean-reward best_model, then the final checkpoint — each with
+            # its matched VecNormalize so obs normalization matches the
+            # policy weights.
+            handoff_stem = str(final_path)
+            handoff_vecnorm = str(final_path) + "_vecnorm.pkl"
+            handoff = _select_handoff_checkpoint(model_dir)
+            if handoff is not None:
+                candidate, handoff_stem, handoff_vecnorm = handoff
+                logger.info(
+                    "Next stage will load %s (%s) with VecNormalize: %s",
+                    candidate,
+                    handoff_stem,
+                    handoff_vecnorm,
                 )
-            except Exception:  # noqa: BLE001 - the verdict file must never sink the run
-                logger.warning("Stage %s gate verdict could not be recorded", stage, exc_info=True)
-        # Only a node that passed feeds anything forward (the 2026-08-23
-        # lineage rule): a failed node's children find no parent and stop.
-        if passed:
-            resolved[entry.id] = _ResolvedNode(
-                model_stem=handoff_stem,
-                vecnorm_path=handoff_vecnorm,
-                stage_dir=stage_dir,
-                run_id=None,
-            )
 
-        train_env.close()
-        eval_env.close()
+            # The per-node verdict record (decision D-A5): the manager's
+            # in-training decision, hash-bound to the handoff pair, which is
+            # what lets this run serve as a later run's --trunk-from.  Never
+            # raises: a lost verdict file must not cost the run its results
+            # (the node can be re-judged by generate_stage_artifacts).
+            #
+            # An INTERRUPTED node gets no verdict at all: a Ctrl-C partway
+            # through the budget is not a gate failure, and a FAILED record
+            # would read as one to every later --trunk-from.  Absence never
+            # reads as a pass, so the node stays exactly what it is — unjudged
+            # until it is resumed or re-judged.
+            passed = curriculum_cb is not None and bool(curriculum_cb.ready_to_advance) and not interrupted
+            verdict_failures = [] if passed else ["stage budget exhausted without meeting advancement thresholds"]
+            verdict_judged_by = CURRICULUM_MANAGER_JUDGED_BY
+            verdict_stage_result: "dict[str, Any] | None" = None
+            if not interrupted and cur_kwargs.get("gate_kind") in FLOOR_TRUTH_STANCE_GATE_KINDS:
+                # The manager refuses hold_quality/v2 and the six-heading
+                # certificate in-training, so the node is judged here instead,
+                # after its budget: the floor-truth report (the certificate's six
+                # panels for the heading kind) on the handoff pair, judged by
+                # evaluate_stage_gate (D-D23, D-D32).
+                passed, verdict_failures, verdict_stage_result = _post_training_stance_verdict(
+                    model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
+                )
+                verdict_judged_by = (
+                    STANCE_HEADING_POST_TRAINING_JUDGED_BY
+                    if cur_kwargs.get("gate_kind") == STANCE_HEADING_GATE_KIND
+                    else STANCE_V2_POST_TRAINING_JUDGED_BY
+                )
+            if not interrupted and cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+                # The manager refuses command_tracking/v1 in-training too (D-D61):
+                # the command panel on the handoff the gated statistic chose,
+                # judged by evaluate_stage_gate.  Its own statement, not an elif
+                # of the hold branch: the kinds are disjoint.
+                passed, verdict_failures, verdict_stage_result = _post_training_command_verdict(
+                    model_id, stage, config, stage_dir=stage_dir, model_dir=model_dir
+                )
+                verdict_judged_by = COMMAND_TRACKING_POST_TRAINING_JUDGED_BY
+            if interrupted:
+                logger.warning(
+                    "Stage %s was interrupted before its budget ran out; no gate verdict recorded "
+                    "(resume it, or re-judge it with generate_stage_artifacts, before reusing it).",
+                    stage,
+                )
+            else:
+                try:
+                    write_gate_verdict(
+                        stage_dir,
+                        model_id=model_id,
+                        stage=stage,
+                        stage_id=entry.id,
+                        gate_kind=cur_kwargs.get("gate_kind"),
+                        gate_schema_version=cur_kwargs.get("gate_schema_version"),
+                        passed=passed,
+                        failures=verdict_failures,
+                        task_sha256=task_fingerprint.get("task_sha256"),
+                        judged_by=verdict_judged_by,
+                        checkpoint=Path(handoff_stem + ".zip"),
+                        normalization=Path(handoff_vecnorm),
+                        # D-A22: the manager judged under this run's block.
+                        gate_config=gate_config_view(cur_kwargs),
+                        stage_result=verdict_stage_result,
+                    )
+                except Exception:
+                    logger.warning("Stage %s gate verdict could not be recorded", stage, exc_info=True)
+            # Only a node that passed feeds anything forward (the 2026-08-23
+            # lineage rule): a failed node's children find no parent and stop.
+            if passed:
+                resolved[entry.id] = _ResolvedNode(
+                    model_stem=handoff_stem,
+                    vecnorm_path=handoff_vecnorm,
+                    stage_dir=stage_dir,
+                    run_id=None,
+                )
+        finally:
+            try:
+                train_env.close()
+            finally:
+                eval_env.close()
 
         # Record stage result to CSV
         _record_stage_result(
@@ -4107,7 +4225,7 @@ def _record_stage_result(
 
     from .config import append_stage_result_csv
 
-    algo_prefix = "sac" if algorithm == "sac" else "ppo"
+    algo_prefix = "sac" if str(algorithm).lower() == "sac" else "ppo"
     algo_key = f"{algo_prefix}_kwargs"
     algo_kwargs = config[algo_key]
     env_kwargs = config["env_kwargs"]
@@ -4118,16 +4236,17 @@ def _record_stage_result(
     last_mean_episode_length: float | str = ""
     eval_npz = stage_dir / "evaluations.npz"
     if eval_npz.exists():
-        eval_data = _np.load(str(eval_npz))
-        eval_rewards = eval_data["results"]
-        eval_lengths = eval_data["ep_lengths"]
-        mean_rewards_per_eval = eval_rewards.mean(axis=1)
-        best_idx = int(mean_rewards_per_eval.argmax())
-        best_mean_reward = round(float(mean_rewards_per_eval[best_idx]), 2)
-        best_mean_episode_length = round(float(eval_lengths[best_idx].mean()), 1)
-        # Last eval as "final" metrics
-        last_mean_reward = round(float(mean_rewards_per_eval[-1]), 2)
-        last_mean_episode_length = round(float(eval_lengths[-1].mean()), 1)
+        with _np.load(str(eval_npz)) as eval_data:
+            eval_rewards = eval_data["results"]
+            eval_lengths = eval_data["ep_lengths"]
+        if eval_rewards.shape[0] > 0:
+            mean_rewards_per_eval = eval_rewards.mean(axis=1)
+            best_idx = int(mean_rewards_per_eval.argmax())
+            best_mean_reward = round(float(mean_rewards_per_eval[best_idx]), 2)
+            best_mean_episode_length = round(float(eval_lengths[best_idx].mean()), 1)
+            # Last eval as "final" metrics
+            last_mean_reward = round(float(mean_rewards_per_eval[-1]), 2)
+            last_mean_episode_length = round(float(eval_lengths[-1].mean()), 1)
 
     net_arch_val = algo_kwargs.get("policy_kwargs", {}).get("net_arch", "")
     if isinstance(net_arch_val, (list, tuple)):
@@ -4213,7 +4332,7 @@ def _record_stage_result(
         result_row.update({f"plant_{key}": value for key, value in plant_identity.to_dict().items()})
     append_stage_result_csv(base_dir / "curriculum_results.csv", result_row)
     logger.info(
-        "Stage %d result appended to: %s",
+        "Stage %s result appended to: %s",
         stage,
         base_dir / "curriculum_results.csv",
     )

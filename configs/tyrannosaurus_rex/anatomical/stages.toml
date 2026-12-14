@@ -5,8 +5,8 @@
 # integer references resolve through it, which is why locomote stays
 # "stage 2" to history at position 3 here. recover has no legacy_number and
 # is addressed by id everywhere. The bite hunt, legacy stage 3 (id "behavior",
-# recipe "hunt"), was removed with every hunt node (decision D-D59), so the
-# chain ends at locomote; legacy number 3 resolves to no stage.
+# recipe "hunt"), was removed with every hunt node (decision D-D59). Follow
+# starts from locomote and has no legacy number. Number 3 remains unused.
 #
 # v2 adds the recipe DAG on top of the same ids, numbers and config files:
 #   warm_start_from  the EARLIER entry this node initialises from
@@ -48,4 +48,11 @@ config = "locomote.toml"
 legacy_number = 2
 warm_start_from = "hold"         # the 2026-08-23 lineage rule, now declared;
 recipe = "locomote"              # flips to "recover" once a recover run passes (plan A2)
+deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
 deliverable = true

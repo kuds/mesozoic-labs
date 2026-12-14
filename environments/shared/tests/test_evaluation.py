@@ -12,6 +12,7 @@ import pytest
 from environments.shared.evaluation import eval_policy, eval_policy_quality, evaluate, record_stage_video
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError, attach_plant_identity
+from environments.shared.species_names import model_ids
 
 from .reporting_helpers import make_plant_identity as _plant_identity
 
@@ -105,6 +106,21 @@ class TestEvalPolicy:
 
         assert successes[0] == 1.0
 
+    def test_course_crossing_does_not_mask_a_later_fall(self):
+        model = MagicMock()
+        model.predict.return_value = (np.array([0.0]), None)
+        env = MagicMock()
+        env.step.side_effect = [
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [-49.0], [True], [{"course_complete": 0.0, "is_success": False, "termination_reason": "fallen"}]),
+            (None, [1.0], [False], [{"course_complete": 1.0}]),
+            (None, [1.0], [True], [{"course_complete": 0.0, "is_success": True, "TimeLimit.truncated": True}]),
+        ]
+        rewards, lengths, _, successes, _ = eval_policy(model, env, ["course_complete"], n_episodes=2)
+        assert rewards == [-48.0, 2.0]
+        assert lengths == [2, 2]
+        assert successes == [0.0, 1.0]
+
     def test_no_success_keys_record_no_success_flags(self):
         """A model that declares no success keys records no flag, so no success rate (never a zero)."""
         env = self._make_mock_env(2, steps_per_ep=3)
@@ -187,6 +203,25 @@ class TestEvalPolicyQuality:
 
         assert "eval_mean_bilateral_support_duty" not in result
         assert "eval_mean_r_foot_load_share" not in result
+
+    def test_quadruped_alternation_and_load_imbalance_are_distinct(self):
+        env = MagicMock()
+        info = {
+            "alternation_ratio": 0.75,
+            "r_foot_contact": 10.0,
+            "l_foot_contact": 20.0,
+            "rr_foot_contact": 50.0,
+            "rl_foot_contact": 20.0,
+        }
+        env.step.return_value = (None, [1.0], [True], [info])
+        model = MagicMock()
+        model.predict.return_value = (None, None)
+
+        result = eval_policy_quality(model, env, n_episodes=1)
+
+        assert result["eval_mean_alternation_ratio"] == 0.75
+        assert result["eval_mean_foot_load_imbalance"] == 0.20
+        assert result["eval_mean_rr_foot_load_share"] == 0.50
 
 
 class TestReplaySeed:
@@ -350,7 +385,7 @@ class TestRecordStageVideo:
 
 
 class TestStanceCsvPadColumns:
-    """The replay's per-frame stance CSV carries each box pad's signed fore-aft CoP and digit share."""
+    """Every limb has floor readings. Box soles also have pad measurements."""
 
     @staticmethod
     def _replay(tmp_path, model_id, steps):
@@ -361,6 +396,9 @@ class TestStanceCsvPadColumns:
 
         os.environ.setdefault("OMP_NUM_THREADS", "1")
         from environments.shared.config import load_stage_config
+        from environments.shared.evaluation import replay_seed
+        from environments.shared.gait.morphology import Morphology
+        from environments.shared.gait.recorder import SubstepContactRecorder
         from environments.shared.species_registry import env_class
 
         class Unrendered(env_class(model_id)):  # type: ignore[misc,valid-type]
@@ -368,9 +406,16 @@ class TestStanceCsvPadColumns:
                 return np.zeros((4, 4, 3), dtype=np.uint8)
 
         env_kwargs = load_stage_config(model_id, "hold")["env_kwargs"]
-        probe = Unrendered(**env_kwargs)
-        nu = probe.action_space.shape[0]
-        probe.close()
+        # Record the same actions independently for comparison with the CSV.
+        with Unrendered(**env_kwargs) as probe:
+            nu = probe.action_space.shape[0]
+            morphology = Morphology.from_env(probe, model_id)
+            with SubstepContactRecorder(probe, morphology) as recorder:
+                probe.reset(seed=replay_seed(42, 1))
+                for _ in range(steps):
+                    probe.step(np.zeros(nu, dtype=np.float32))
+                    recorder.end_step()
+                trace = recorder.end_episode(truncated=True)
         model = MagicMock()
         model.predict.side_effect = lambda obs, deterministic=True: (np.zeros(nu, dtype=np.float32), None)
         import builtins
@@ -397,6 +442,7 @@ class TestStanceCsvPadColumns:
                 stage=1,
                 stage_dir=str(tmp_path),
                 model_id=model_id,
+                plant_identity=_plant_identity(species=model_id.species, embodiment=model_id.embodiment),
                 label="selected",
                 max_steps=steps,
                 collect_stance_diagnostics=True,
@@ -404,16 +450,43 @@ class TestStanceCsvPadColumns:
         (path,) = tmp_path.glob("*_selected_stance.csv")
         with path.open(newline="") as handle:
             rows = list(csv.DictReader(handle))
-        return rows, Unrendered, env_kwargs
+        return rows, trace, morphology
+
+    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    def test_floor_columns_match_every_step_and_limb(self, tmp_path, model_id):
+        from environments.shared.gait.events import down_mask
+
+        rows, trace, _ = self._replay(tmp_path, model_id, 12)
+        assert len(rows) == trace.length == 12
+        for suffix, values in (("floor_force_n", trace.leg_floor_mean), ("floor_down", down_mask(trace.leg_down_frac))):
+            names = [f"{label}_{suffix}" for label in trace.labels]
+            assert {key for key in rows[0] if key.endswith(f"_{suffix}")} == set(names)
+            np.testing.assert_array_equal([[float(row[key]) for key in names] for row in rows], values)
+
+    def test_unmeasured_floor_readings_are_blank_and_measured_zeroes_are_kept(self):
+        from environments.shared.evaluation import _merge_pad_columns
+        from environments.shared.gait.pad_telemetry import PadLayout
+
+        recorder = MagicMock()
+        recorder.end_episode.return_value = SimpleNamespace(
+            labels=("r", "l"),
+            length=2,
+            leg_floor_mean=np.array([[np.nan, 0.0], [4.0, np.inf]]),
+            leg_down_frac=np.array([[np.nan, 0.0], [0.5, np.inf]]),
+        )
+        rows = [{}, {}]
+        _merge_pad_columns((recorder, PadLayout(feet=())), rows, terminated=False, truncated=True)
+        assert rows == [
+            {"l_floor_force_n": 0.0, "l_floor_down": 0.0},
+            {"r_floor_force_n": 4.0, "r_floor_down": 1.0},
+        ]
+        recorder.detach.assert_called_once()
 
     def test_the_tyrannosaurus_rex_csv_has_each_pads_columns_and_they_are_the_recorders(self, tmp_path):
-        from environments.shared.evaluation import replay_seed
-        from environments.shared.gait.morphology import Morphology
         from environments.shared.gait.pad_telemetry import PadLayout, pad_step_columns
-        from environments.shared.gait.recorder import SubstepContactRecorder
 
         steps = 60
-        rows, env_class, env_kwargs = self._replay(tmp_path, TYRANNOSAURUS_REX, steps)
+        rows, trace, morphology = self._replay(tmp_path, TYRANNOSAURUS_REX, steps)
         assert len(rows) == steps
         whole_foot = ("foot_cop_fore_aft", "toe_margin_nm", "heel_margin_nm")
         digits = tuple(f"toe_{digit}_{field}" for digit in ("d2", "d3", "d4") for field in ("load_share", "load_pos"))
@@ -423,18 +496,6 @@ class TestStanceCsvPadColumns:
         # Every column of the layout (a value missing from a step is left out of its row, as the CSV does; a
         # digit that carries nothing in these 60 steps has no load position on any of them).
         assert {name for name in names if not name.endswith("_load_pos")} <= {name for row in rows for name in row}
-        # The same episode, recorded on its own: the CSV holds the recorder's per-step values, step for step.
-        env = env_class(**env_kwargs)
-        try:
-            morphology = Morphology.from_env(env, TYRANNOSAURUS_REX)
-            with SubstepContactRecorder(env, morphology) as recorder:
-                env.reset(seed=replay_seed(42, 1))
-                for _ in range(steps):
-                    env.step(np.zeros(env.action_space.shape, dtype=np.float32))
-                    recorder.end_step()
-                trace = recorder.end_episode(truncated=True)
-        finally:
-            env.close()
         expected = pad_step_columns(trace, PadLayout.from_morphology(morphology))
         assert set(expected) == set(names)
         for step, row in enumerate(rows):
@@ -449,7 +510,7 @@ class TestStanceCsvPadColumns:
         assert all(float(row["l_toe_margin_nm"]) > 0 and float(row["l_heel_margin_nm"]) > 0 for row in rows[20:])
 
     def test_a_model_without_a_box_sole_gets_no_pad_column(self, tmp_path):
-        rows, _env_class, _env_kwargs = self._replay(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, 10)
+        rows, _, _ = self._replay(tmp_path, VELOCIRAPTOR_MONGOLIENSIS, 10)
         assert len(rows) == 10
         pad_column = re.compile(
             r"^[a-z]+_(sole_cop_fore_aft|digit_share|foot_cop_fore_aft|toe_margin_nm|heel_margin_nm|"
@@ -602,7 +663,7 @@ class TestEvaluateFunction:
             patch("environments.shared.policy_loading._ensure_sb3", return_value=mock_sb3),
             patch("environments.shared.plant_contract.current_plant_identity", return_value=identity),
         ):
-            evaluate(
+            result = evaluate(
                 species_cfg=mock_species_cfg,
                 stage_configs=stage_configs,
                 model_path="/tmp/stage1_model.zip",
@@ -613,6 +674,9 @@ class TestEvaluateFunction:
             )
 
         mock_vec_env.close.assert_called_once()
+        assert result["mean_total_reward"] == 2.0
+        assert result["n_episodes"] == 2
+        assert result["termination_counts"] == {"truncated": 1, "fallen": 1}
 
     def test_untagged_model_fails_closed_and_closes_environment(self):
         mock_sb3 = {
@@ -1262,12 +1326,13 @@ class TestDetectStageFromPath:
         # Species-free, an NN_<word> directory cannot claim a stage (D-A12).
         assert detect_stage_from_path(path) == 1
 
-    def test_species_filter_rejects_an_undeclared_id(self, tmp_path, monkeypatch):
+    def test_species_filter_accepts_follow_and_rejects_an_undeclared_id(self):
         from environments.shared.evaluation import detect_stage_from_path
 
-        self._declare_pilot_model(tmp_path, monkeypatch)
-        path = "/runs/x/05_follow_direction/models/best_model.zip"
-        assert detect_stage_from_path(path, model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
+        path = "/runs/x/03_follow_direction/models/best_model.zip"
+        assert detect_stage_from_path(path, model_id=VELOCIRAPTOR_MONGOLIENSIS) == "follow_direction"
+        unknown = "/runs/x/05_sprint/models/best_model.zip"
+        assert detect_stage_from_path(unknown, model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
         # A reserved id the species does not declare is filtered the same way.
         assert (
             detect_stage_from_path("/runs/x/02_recover/models/best_model.zip", model_id=VELOCIRAPTOR_MONGOLIENSIS) == 1
@@ -1422,3 +1487,30 @@ class TestEvaluateRefusesARetiredStageFolder:
             "unknown stage 'stance' for this model: 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
         )
         assert "unknown stage 'stnce' for this model; available: [" in self._refusal("/tmp/model.zip", stage="stnce")
+
+
+def test_log_eval_results_logs_heading_alignment_from_aggregated_key(caplog):
+    import logging
+
+    from environments.shared.evaluation import _log_eval_results
+
+    species_cfg = SimpleNamespace(height_label="Pelvis height")
+    with caplog.at_level(logging.INFO, logger="environments.shared.evaluation"):
+        _log_eval_results(species_cfg, {"mean_mean_heading_alignment": 0.912}, 3)
+    assert "Heading align:  0.912" in caplog.text
+
+
+def test_quality_panel_keeps_tracking_and_conditional_terms_additive():
+    """One quiet stand and one failed cruise. Both episodes count for every component."""
+    env = MagicMock()
+    env.step.side_effect = [
+        (None, [3.0], [True], [{"reward_total": 3.0, "reward_tracking": 2.0, "reward_lateral_lean": 1.0}]),
+        (None, [-149.0], [True], [{"reward_total": -149.0, "reward_tracking": 1.0, "termination_reason": "fallen"}]),
+    ]
+    model = MagicMock()
+    model.predict.return_value = (None, None)
+    metrics = eval_policy_quality(model, env, n_episodes=2)
+    assert metrics["eval_reward_tracking"] == 1.5
+    assert metrics["eval_reward_lateral_lean"] == 0.5
+    assert metrics["eval_reward_termination"] == -75.0
+    assert metrics["eval_reward_total"] == metrics["eval_mean_total_reward"] == -73.0

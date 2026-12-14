@@ -145,9 +145,10 @@ command, which asks the animal to stand still. The command is the observation's 
 pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
 which the locomote stage sets to 0, and the terms that read a forward direction measure along the commanded heading.
 On a zero command a stand block (`[commands.stand_weights]`, 26 weights; the standing lean, foot stagger and
-center-of-pressure terms are paid through it) pays the hold stage's reward weights, so zero means stand still, not
-march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M training
-steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's survival
+center-of-pressure terms are paid through it) pays the Hold weights. Locomote still uses filtered action costs,
+one-sided height credit and its own fall penalty. The commanded speeds ramp from 25% to 100% of their
+target values over the first 2M training steps.
+After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's survival
 and success bounds, the stand family's hold and the biped gait clause with its flight cap (Froude 0.12 at cruise). The
 bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). The reference walk
 sways within its stride, so the tracking term and the gate score a moving command on the trailing mean of the last
@@ -156,6 +157,12 @@ reference walk then reads tracking quality 0.84 (0.13 a step on its own), clears
 speed ratio, and fails `heading_settle` on 20 of 20, on its scripted start: a centred stride mean of its speed reaches
 the speed tolerance at about 1.95 s, so the gate's trailing window first reads in tolerance at about 2.5 s, after the
 2.12 s allowance. A quicker start passes every episode.
+
+In Hold, both feet leaving the ground for even one physics substep after settling fails that episode.
+For a Locomote stop, the gate also checks displacement (≤0.10 m), bilateral support (≥98%) and
+touchdowns (≤0.125 per foot per second) after the first second. The
+[T. rex RL review](../../docs/investigations/trex_rl/README.md) gives the matched controls,
+reward scales and an optional moving-command experiment. The default tracking reward stays Gaussian.
 
 The observation reads no world heading: it uses projected gravity and the root velocity in a gravity-aligned heading
 frame, beside the joint state, the pelvis gyro and accelerometer, one load channel per foot (pad and toes) and the

@@ -115,7 +115,7 @@ def get_library_version() -> str:
         from importlib.metadata import version
 
         return version(DISTRIBUTION_NAME)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return "unknown"
 
 
@@ -141,7 +141,7 @@ def get_git_commit() -> str:
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
     return os.environ.get("GITHUB_SHA", "unknown")
 
@@ -170,7 +170,7 @@ def _detect_gpu_info() -> dict[str, Any]:
                 "gpu_memory_gb": round(props.total_memory / 1e9, 1),
                 "cuda_version": torch.version.cuda or "",
             }
-    except Exception:
+    except Exception:  # noqa: BLE001
         pass
 
     # Fallback: query nvidia-smi directly (works without torch).
@@ -210,7 +210,7 @@ def _detect_gpu_info_nvidia_smi() -> dict[str, Any]:
             "gpu_memory_gb": round(float(memory_mb) / 1024, 1),
             "driver_version": driver_version,
         }
-    except Exception:
+    except Exception:  # noqa: BLE001
         return {}
 
 
@@ -613,7 +613,7 @@ def build_env(model_id: ModelId, stage: "int | str", **env_overrides: Any) -> An
     that need a deliberately different plant state -- the foot-sensor
     cross-check zeroes ``reset_noise_scale`` so the plant settles
     deterministically.  The registry import is deferred because
-    ``species_registry`` imports ``train_base``, which imports this module.
+    ``species_registry`` reads stage configurations through this module.
 
     The built environment's compiled physics is compared with the current
     plant (``validate_compiled_plant``): the per-process identity cache does
@@ -751,14 +751,22 @@ def record_run_entry(stage_dir: str | Path, key: str, value: Any) -> Path:
     return path
 
 
-def record_resume_session(stage_dir: str | Path, *, load_path: str, timesteps: int | None) -> Path:
+def record_resume_session(
+    stage_dir: str | Path,
+    *,
+    load_path: str,
+    timesteps: int | None,
+    save_freq: int | None = None,
+    n_envs: int | None = None,
+) -> Path:
     """Append this session to ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`) in ``stage_config.json``.
 
     ``train_base.train`` calls it for a ``resume_same_stage`` load into a directory whose record the session
     continues (:func:`save_stage_config` kept that record's identity and its earlier sessions), once the model
     has loaded and just before ``learn()``: a resume refused or failed before it trains leaves no entry.  The
     entry records this checkout's ``git_commit`` and ``library_version``, *timesteps* (the steps the session was
-    set to train; one stopped early trained fewer), the checkpoint it continued from as
+    set to train; one stopped early trained fewer), the checkpoint frequency and environment count,
+    the checkpoint it continued from as
     ``resume_load_path`` and ``resume_checkpoint_sha256`` (the path and digest a load records) and
     ``resumed_at``, the UTC time.  Atomic, like :func:`record_stage_duration`; a directory without a
     readable ``stage_config.json`` object (:func:`read_recorded_stage_config`) is an error.
@@ -780,6 +788,7 @@ def record_resume_session(stage_dir: str | Path, *, load_path: str, timesteps: i
             "git_commit": get_git_commit(),
             "library_version": get_library_version(),
             "timesteps": timesteps,
+            **({"save_freq": save_freq, "n_envs": n_envs} if save_freq is not None and n_envs is not None else {}),
             "resume_load_path": lineage["load_path"],
             "resume_checkpoint_sha256": lineage["parent_checkpoint_sha256"],
             "resumed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -989,7 +998,7 @@ def hyperparameters_sha256(stage_config: dict[str, Any], algorithm: str) -> str:
     thresholds and everything else in the config leave it unchanged: the
     task fingerprint owns the task, this owns how it was trained.
     """
-    from .result_bundle.hashing import canonical_json_sha256
+    from .result_bundle import canonical_json_sha256
 
     view = _hyperparameter_view(
         algorithm,
@@ -1322,7 +1331,7 @@ def save_stage_config(
     A ``resume_same_stage`` load into a directory whose ``stage_config.json``
     is readable also keeps that record's identity: the top-level
     ``git_commit`` and ``library_version``, and the run block's
-    ``timesteps`` (the first session's budget) and ``label`` (a resume
+    ``timesteps`` (the first session's budget), ``save_freq``, ``n_envs`` and ``label`` (a resume
     without a *label* inherits it; ``train_base.train`` refuses another one
     first, :func:`refuse_resume_recipe_change`), and carries over its
     ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`).  This session is
@@ -1416,6 +1425,13 @@ def save_stage_config(
         for key in ("timesteps", "label"):
             if key in recorded_run:
                 run_block[key] = recorded_run[key]
+        # Don't overwrite the last known checkpoint cadence if this load fails
+        # before learn(). A successful resume records its own settings below.
+        for key in ("save_freq", "n_envs"):
+            if key in recorded_run:
+                run_block[key] = recorded_run[key]
+            else:
+                run_block.pop(key, None)
         prior_sessions = recorded_run.get(RESUME_SESSIONS_KEY)
         if isinstance(prior_sessions, list):
             run_block[RESUME_SESSIONS_KEY] = list(prior_sessions)

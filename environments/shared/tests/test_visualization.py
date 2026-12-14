@@ -180,6 +180,31 @@ class TestPlotDiagnosticsGraphs:
         # The hunt's prey-distance and strike-success row left with the hunt (decision D-D59)
         assert len(fig2.axes) == 3
 
+    @pytest.mark.parametrize("stage", ["hold", "locomote"])
+    def test_reward_decomposition_includes_implicit_allosaurus_terms(self, tmp_path, stage):
+        """Allosaurus has a fixed posture term and uses constructor defaults for several Hold weights."""
+        matplotlib.use("Agg")
+
+        from environments.shared.config import load_stage_config
+        from environments.shared.visualization import plot_diagnostics_graphs
+
+        model = ModelId("allosaurus_fragilis", "anatomical")
+        config = load_stage_config(model, stage)
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[1000, 2000],
+            reward_alive=[0.95, 0.98],
+            reward_posture=[0.79, 0.88],
+            reward_energy=[-0.01, -0.02],
+            reward_termination=[0.0, -0.05],
+            reward_drift=[-0.10, -0.03],
+            reward_neck_home_pose=[np.nan, np.nan],
+            reward_tail=[0.0, 0.0],
+        )
+        health, _ = plot_diagnostics_graphs([(stage, tmp_path)], {stage: config}, model, "ppo", show=False)
+        labels = {line.get_label() for line in _panels(health)["Reward Decomposition"].get_lines()}
+        assert labels == {f"S{stage} {term}" for term in ("alive", "posture", "energy", "termination", "drift")}
+
     def test_the_reward_decomposition_shows_a_live_stages_stand_block_terms(self, tmp_path):
         """A term the locomote stage's ``[env]`` leaves at 0 is paid on its stand episodes when the stand block names
         its weight (decision D-D62), so the decomposition draws it; a term neither pays stays hidden."""
@@ -573,6 +598,7 @@ class TestPlotStanceDiagnostics:
             bilateral_support_duty=np.array([0.5, 0.9]),
             single_support_duty=np.array([0.5, 0.1]),
             foot_load_imbalance=np.array([0.3, 0.1]),
+            r_foot_load_share=np.array([0.65, 0.55]),
             head_tip_z=np.array([0.6, 0.7]),
             pelvis_height=np.array([0.8, 0.9]),
             drift_distance=np.array([0.2, 0.1]),
@@ -617,7 +643,30 @@ class TestPlotStanceDiagnostics:
         assert result is None
         assert not (tmp_path / "stance_diagnostics.png").exists()
 
-    def test_returns_none_for_other_species_even_with_support_fields(self, tmp_path):
+    def test_four_foot_stance_ignores_unavailable_biped_fields(self, tmp_path):
+        from environments.shared.visualization import plot_stance_diagnostics
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[10, 20],
+            **{f"{foot}_foot_load_share": [0.25, 0.25] for foot in ("fr", "fl", "rr", "rl")},
+            r_foot_load_share=[np.nan, np.nan],
+            alternation_ratio=[0.8, 1.0],
+            foot_load_imbalance=[0.1, 0.0],
+        )
+        fig = plot_stance_diagnostics(
+            [(1, tmp_path)],
+            {1: {"name": "Hold"}},
+            model_id=ModelId("brachiosaurus_altithorax", "anatomical"),
+            algorithm="ppo",
+            show=False,
+        )
+        panels = _panels(fig)
+        assert len(panels["Touch load share per foot"].lines) == 4
+        assert _drawn(panels["Left/right load"])
+        assert _drawn(panels["Touchdown alternation"])
+
+    def test_returns_none_for_legacy_front_pair_without_per_foot_support(self, tmp_path):
         matplotlib.use("Agg")
 
         from environments.shared.visualization import plot_stance_diagnostics
@@ -625,8 +674,8 @@ class TestPlotStanceDiagnostics:
         np.savez(
             str(tmp_path / "diagnostics.npz"),
             timesteps=np.array([50000, 100000]),
-            bilateral_support_duty=np.array([0.5, 0.9]),
-            foot_load_imbalance=np.array([0.3, 0.1]),
+            r_foot_contact=np.array([1.0, 1.0]),
+            l_foot_contact=np.array([2.0, 2.0]),
         )
         result = plot_stance_diagnostics(
             [(1, tmp_path)],
@@ -733,3 +782,39 @@ class TestPlotGateProgress:
             assert "result_bundle/manifest.py" in capsys.readouterr().err
         assert sorted(path.relative_to(run) for path in run.rglob("*")) == before  # nothing written into the run
         assert script.main([str(tmp_path / "missing")]) == 1
+
+    def test_plot_gate_progress_closes_figure_when_savefig_fails(self, tmp_path, monkeypatch):
+        matplotlib = pytest.importorskip("matplotlib")
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from matplotlib.figure import Figure
+
+        from environments.shared.visualization import plot_gate_progress
+
+        plt.close("all")
+        stage_dir = _gate_progress(tmp_path / "fail_save", every_group=False)
+        monkeypatch.setattr(Figure, "savefig", lambda *a, **k: (_ for _ in ()).throw(OSError("disk full")))
+
+        with pytest.raises(OSError, match="disk full"):
+            plot_gate_progress(stage_dir, save_path=tmp_path / "out.png", show=True)
+        assert plt.get_fignums() == []
+
+    def test_plot_command_tracking_handles_empty_episode_rows_without_index_error(self, tmp_path, monkeypatch):
+        matplotlib = pytest.importorskip("matplotlib")
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        from environments.shared.reporting import command_tracking_trace
+        from environments.shared.visualization import plot_command_tracking
+
+        plt.close("all")
+        stage_dir = tmp_path / "02_locomote"
+        stage_dir.mkdir()
+        monkeypatch.setattr(command_tracking_trace, "read_command_tracking_trace", lambda _path: [])
+        monkeypatch.setattr(command_tracking_trace, "trace_rows_of", lambda _trace, _report: [])
+        monkeypatch.setattr(command_tracking_trace, "trace_episodes", lambda _rows: [(3042, "cruise", [])])
+
+        fig = plot_command_tracking(stage_dir, show=False)
+        assert fig is not None
+        assert "commanded n/a" in fig.axes[0].get_title()
+        assert plt.get_fignums() == []

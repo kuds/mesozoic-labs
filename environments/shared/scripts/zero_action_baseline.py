@@ -1,7 +1,7 @@
-"""Score the do-nothing policy on a stage, as the floor every run must clear.
+"""Measure zero action on a stage as a reference for training and evaluation.
 
-Residual actions are centred on each model's home keyframe, so ``action = 0``
-commands exactly the nominal stance.  On a passively stable plant that is a
+Zero action sends the model's home control values, which can include
+nonzero motor torques. On a passively stable plant that is a
 real policy, and on a balance stage it can be a *strong* one: the T-Rex
 stage-1 zero-action score beat both trained policies from the 2026-07-23/24
 runs on reward, on mean-minus-std, and on full-horizon survival.  Six million
@@ -9,9 +9,9 @@ PPO steps produced something worse than ``np.zeros(21)`` and nothing in the
 pipeline noticed, because no run was ever compared against this floor.
 
 Run it before and after any plant or task change: the baseline re-anchors
-automatically, so it stays a valid comparison across model revisions.  A
-trained stage-1 policy that does not beat it on all three of reward,
-mean-minus-std, and full-horizon share has not learned to balance.
+automatically. A passive controller may already stand for a full episode,
+or it may fall before the hold window opens. The stage's configured
+criteria determine whether a trained checkpoint qualifies.
 
 It is also how the stage-1 reset noise gets calibrated.  Too little and the
 plant survives on its own, leaving nothing for a policy to earn (T-Rex at
@@ -35,8 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.config import build_env, env_kwargs_record, load_stage_config
@@ -203,34 +202,59 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
         print(f"  episode length     {result['length_mean']:.1f} of {result['horizon']}")
         print(f"  full-horizon share {result['full_horizon_share']:.0%}")
         print(f"  terminations       {result['terminations']}")
-        print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
-        print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
+        kind = load_stage_config(model_id, stage)["curriculum_kwargs"].get("gate_kind")
+        if kind == STANCE_HEADING_GATE_KIND:
+            print("  Zero action was measured at 0° only. Certification checks floor support at all six headings.")
+        elif kind in STANCE_GATE_KINDS:
+            print("  Compare support and completion against the configured hold criteria.")
+        else:
+            print("  a trained policy must beat all three of reward, mean-std, and full-horizon share")
+            print("  and 'reward standing' is what it must beat to have learned more than 'do not fall'")
     finally:
         env.close()
+
+
+def _standing_summary(report: dict) -> str:
+    """Describe completed holds using the recorder's foot order and the gate's reference population."""
+    from environments.shared.curriculum.stance_gate_v2 import statue_reference
+    from environments.shared.gait.stance_metrics import StanceEpisodeMetrics
+    from environments.shared.reporting.stance_report import render_hold_extremes
+
+    rows = report["episode_evidence"]
+    standing = [row for row in rows if row["reached_horizon"]]
+    summary = f"{len(standing)}/{len(rows)} reached the horizon, {report['result']['n_clean']}/{len(rows)} clean"
+    if not standing:
+        return f"{summary}\n  Foot loads, floor support, pad/toe coverage and drift  n/a (no completed holds)"
+
+    reference = statue_reference((StanceEpisodeMetrics.from_row(row) for row in standing), horizon=report["horizon"])
+    labels = [foot["label"].upper() for foot in report["measurement"]["feet"]]
+    shares = reference.foot_load_share
+    loads = "n/a"
+    if labels and len(labels) == len(shares) and all(np.isfinite(shares)):
+        loads = "   ".join(f"{label} {share:.2%}" for label, share in zip(labels, shares))
+    return "\n".join(
+        [
+            summary,
+            "  Post-settle measurements for full-horizon episodes",
+            f"  {'Mean foot load shares':<28} {loads}",
+            render_hold_extremes(standing),
+        ]
+    )
 
 
 def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, episodes: int, seed: int) -> dict:
     """The hold gate's verdict on the statue, for a stage that declares a hold kind.
 
-    A hold gate is the opposite of a reward gate here: the statue is the
-    quality ceiling a hold policy must MATCH, not a floor to beat
-    (``curriculum/stance_gate.py``), so the check is that the statue PASSES
-    the gate as configured -- the acceptance check every hold TOML needs,
-    and for ``hold_quality/v2`` the >= 37/40-clean check on its declared
-    bars.  The verdict is ``reporting.stance_report.build_stance_gate_report``
-    with ``zero_action=True`` on the same seeds, so it is the one the
-    pipeline would reach: the floor-truth panel for v2, the touch-duty panel
-    for v1.
+    Use the same seeds and the stage's own contact criteria. When zero
+    action falls before the scored window (as on Allosaurus), keep the
+    diagnostic failures and check feasibility with an active controller.
 
     A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
-    D-D32) is judged at its 0 degree cell only -- v2's decision on the statue
-    under the same keys and bars, the maintainer's decision of 2026-10-11:
-    the plant's heading invariance is covered by the tests (every plant
-    declares the elliptic friction cone, and the turned statue repeats the
-    unturned one to solver tolerance), so the notebook session does not pay
-    the five other headings (about 6 minutes on the T. rex, 10 on the
-    compsognathus); the full grid runs at certification.  The record names
-    the cell it scored (``headings_deg``).
+    D-D32) is preflighted at 0 degrees only to keep notebook startup short.
+    The record names that cell (``headings_deg``). Certification runs all
+    six headings because the other outcomes cannot be inferred from this
+    one. In particular, the adult Triceratops's pyramidal friction cone can
+    change floor forces at diagonal headings.
     """
     from environments.shared.reporting.stance_report import build_stance_gate_report
 
@@ -253,6 +277,8 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     }
     if kind == STANCE_HEADING_GATE_KIND:
         record["headings_deg"] = [0.0]
+    if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND and "episode_evidence" in report:
+        record["standing_summary"] = _standing_summary(report)
     if "result" in report:
         record.update(
             {
@@ -264,8 +290,12 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     return record
 
 
-def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: ModelId, log_base, run_dir) -> None:
+def preflight(
+    model_ids, *, stage: int, episodes: int, seed: int, model_id: ModelId, log_base, run_dir
+) -> dict[ModelId, dict]:
     """The notebook's pre-flight: judge each model's stage gate against its zero-action floor and print the table.
+
+    Return the metrics keyed by model even if saving is disabled or the run is sealed.
 
     Saves one record per model of *model_ids* under ``<log_base>/<species>/<embodiment>/zero_action_baselines/``
     and the table beside the record of *model_id* (the model the notebook trains), whose record is also copied
@@ -282,6 +312,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
     gate" for every hold stage while saying nothing about the hold criteria.
     """
     results: dict[ModelId, dict] = {}
+    summaries: dict[ModelId, str] = {}
     for name in model_ids:
         env = build_env(name, stage)
         try:
@@ -295,15 +326,21 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
         if stage_cfg["curriculum_kwargs"].get("gate_kind") in STANCE_GATE_KINDS:
             stance_gate = statue_stance_verdict(name, stage, stage_cfg, episodes=episodes, seed=seed)
 
-        # A gate only means something if it sits above the floor a statue reaches.
         if stance_gate is not None:
-            # ...except a hold gate, which the statue must PASS: it is the
-            # quality ceiling, and a gate that refuses it is miscalibrated.
-            verdict = (
-                "OK — the statue passes the hold gate"
-                if stance_gate["passed"]
-                else "CHECK GATE — the hold gate refuses the statue"
-            )
+            # Keep display text in the table only. A formatting change must not rewrite a run's baseline JSON.
+            summaries[name] = stance_gate.pop("standing_summary", "")
+            # A passive fall gives no standing reference. Keep the underlying decision and reasons.
+            if result["n_standing"] == 0:
+                verdict = "NO STANDING BASELINE — zero action never finished. Test an active balance controller."
+            elif stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND:
+                outcome = "passed" if stance_gate["passed"] else "failed"
+                verdict = f"Zero action {outcome} the 0° hold check. Certification requires all six headings."
+            else:
+                verdict = (
+                    "OK — the statue passes the hold gate"
+                    if stance_gate["passed"]
+                    else "CHECK GATE — the hold gate refuses the statue"
+                )
         elif gate is None:
             verdict = "NO GATE"
         elif gate <= result["reward_mean"]:
@@ -350,28 +387,30 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
             f"{standing_text:>10}{r['full_horizon_share']:>8.0%}"
             f"{gate_text:>9}  {r['verdict']}"
         )
-    refused = [
-        (name, r["stance_gate"]) for name, r in results.items() if r.get("stance_gate", {}).get("passed") is False
-    ]
-    for name, stance_gate in refused:
-        lines += ["", f"{model_display_name(name)}: the {stance_gate['gate_kind']} gate refuses the statue:"]
+    for name, summary in summaries.items():
+        stance_gate = results[name]["stance_gate"]
+        if summary:
+            lines.extend(["", f"{model_display_name(name)} — zero action at 0°", f"  {summary}"])
+        if stance_gate["passed"]:
+            continue
+        check = "0° hold check" if stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND else stance_gate["gate_kind"]
+        lines.extend(["", f"{model_display_name(name)} failed the {check} under zero action."])
         lines += [f"  - {failure}" for failure in stance_gate["failures"]]
-    lines += [
-        "",
-        "A trained stage-1 policy must beat 'reward', 'mean-std' AND 'full-hz' to have",
-        "learned to balance at all, and 'standing' to have learned more than 'do not fall'.",
-    ]
-    if any("stance_gate" in r for r in results.values()):
-        lines.append(
-            "A hold-gated stage is the exception: the statue is its quality ceiling and must PASS the hold gate."
-        )
+    if summaries:
+        lines.extend(["", "For hold stages, compare floor support and completion against the stage criteria."])
+    else:
+        lines += [
+            "",
+            "A trained stage-1 policy must beat 'reward', 'mean-std' AND 'full-hz' to have",
+            "learned to balance at all, and 'standing' to have learned more than 'do not fall'.",
+        ]
     report_text = "\n".join(lines)
     print(report_text)
 
     # ---- save to the log directory --------------------------------------------
     if log_base is None:
         print("\nLOG_BASE not defined — run the storage-configuration cell to save results.")
-        return
+        return results
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     captured_at = datetime.now().isoformat()
 
@@ -430,6 +469,7 @@ def preflight(model_ids, *, stage: int, episodes: int, seed: int, model_id: Mode
         else:
             atomic_write_json(run_copy, payload, indent=2, sort_keys=True, allow_nan=False, trailing_newline=False)
             print(f"Copied to run: {run_copy}")
+    return results
 
 
 def main(argv: list[str]) -> None:

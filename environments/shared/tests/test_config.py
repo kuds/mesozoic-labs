@@ -32,8 +32,8 @@ from environments.shared.config import (
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_ids
 
-from .notebook_cells import first_code_cell
 from .reporting_helpers import make_plant_identity as _plant_identity
+from .sb3_sources import step_source
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -194,13 +194,10 @@ class TestLoadAllStages:
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_returns_every_manifest_stage(self, model_id):
         stages = load_all_stages(model_id)
-        # The legacy numbers are present for every species; a species whose
-        # manifest declares semantic-only stages (trex: recover) carries
-        # them under their IDs without moving the integers. Legacy 3, the
-        # hunt, left every manifest with decision D-D59.
-        assert {1, 2} <= set(stages.keys())
+        # Follow and recovery use semantic IDs. Legacy 3 was the retired hunt.
+        assert {1, 2, "follow_direction"} <= set(stages)
         assert 3 not in stages
-        extra = set(stages.keys()) - {1, 2}
+        extra = set(stages) - {1, 2, "follow_direction"}
         assert extra == ({"recover"} if model_id == TYRANNOSAURUS_REX else set())
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
@@ -1210,7 +1207,7 @@ class TestSaveStageConfigLoadLineage:
         required keyword-only argument, and no position-keyed name anywhere.
         """
         repo_root = Path(__file__).resolve().parents[3]
-        cell = first_code_cell(repo_root / "notebooks" / "sb3_training.ipynb", "def train_stage(")
+        cell = step_source("prepare_trainer")
         train_src = (repo_root / "environments" / "shared" / "train_base.py").read_text(encoding="utf-8")
         save_call = train_src.index("    save_stage_config(\n        log_path,")
         call_text = train_src[save_call : train_src.index("\n    )\n", save_call)]

@@ -800,3 +800,25 @@ def test_the_additions_change_no_evaluation_and_no_checkpoint(trained):
         ours, theirs = _policy_tensors(with_additions / "models" / name), _policy_tensors(without / "models" / name)
         assert ours.keys() == theirs.keys()
         assert all(np.array_equal(ours[key], theirs[key]) for key in ours), name
+
+
+def test_visible_command_families_report_the_actual_recorded_eval(tmp_path):
+    callback = _callback(tmp_path)
+    row = {
+        "timesteps": 300,
+        "cruise_episodes": 3.0,
+        "cruise_mean_reward": 499.76,
+        "cruise_tracking_fraction": 0.1,
+        "cruise_tracking_fraction_drop": 1.0,
+        "stand_episodes": 1.0,
+        "stand_mean_reward": 5709.2,
+    }
+    result = callback._latest_evaluation(row)
+    assert result["cruise"] == {
+        "episodes": 3,
+        "mean_reward": 499.76,
+        "tracking_fraction": 0.1,
+        "tracking_fraction_drop": 1,
+    }
+    assert result["stand"] == {"episodes": 1, "mean_reward": 5709.2}
+    assert "cruise" not in callback._latest_evaluation({**row, "timesteps": 200})

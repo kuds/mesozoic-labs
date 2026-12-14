@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import contextlib
 import inspect
+import math
 from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Callable, Collection, Iterator, Mapping
@@ -309,6 +310,13 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     _camera_elevation: float = -20
     _camera_track_body: str | None = None  # Body name to track, or None for fixed
 
+    @staticmethod
+    def _reward_scalar(value: float, name: str) -> float:
+        """Reject arrays before a one-element weight can turn the step reward into an array."""
+        if isinstance(value, bool) or not isinstance(value, (int, float, np.integer, np.floating)):
+            raise ValueError(f"{name} must be a real numeric scalar")
+        return float(value)
+
     def __init__(
         self,
         model_path: str,
@@ -339,8 +347,16 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         randomize_payload_kg: tuple[float, float] | None = None,
         observation_noise_std: Mapping[str, float] | None = None,
         observation_noise_eval: bool = False,
+        tracking_progress_fraction: float = 0.0,
     ):
         super().__init__()
+
+        tracking_progress_fraction = self._reward_scalar(tracking_progress_fraction, "tracking_progress_fraction")
+        if not 0.0 <= tracking_progress_fraction < 1.0:
+            raise ValueError("tracking_progress_fraction must be in [0, 1) to retain yaw and velocity tracking")
+        if tracking_progress_fraction and command_config is None:
+            raise ValueError("tracking_progress_fraction requires live direction commands")
+        self.tracking_progress_fraction = tracking_progress_fraction
 
         # Load MuJoCo model
         self.model = mujoco.MjModel.from_xml_path(model_path)
@@ -482,6 +498,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             window_steps = tracking_window_steps(command_config.tracking_window_s, self.dt)
             if window_steps:
                 self._tracking_window = TrackingWindow(window_steps)
+        # Only species exposing the opt-in constructor kwarg can reserve part
+        # of the tracking budget for progress along the requested world heading.
+        self._progress_speeds: deque[float] | None = None
+        if tracking_progress_fraction:
+            self._progress_speeds = deque(maxlen=self._tracking_window.size if self._tracking_window is not None else 1)
         # The command stream's bookkeeping (_command_rng): the reset generator
         # the episode index counts from, and that index.
         self._command_stream_source: np.random.Generator | None = None
@@ -549,12 +570,10 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if command_config is not None and command_config.stand_weights:
             self._stand_weights = self._check_stand_weights(command_config.stand_weight_map())
 
-    #: The stand block may name a constructor parameter that is a reward
-    #: weight: one named ``*_weight``, the alive bonus, or the alive bonus's
-    #: support-conditioned fraction (a hold term on three species).  Every
-    #: one is read inside step(), where the block holds; a parameter read at
-    #: construction or at reset (the reset noise, the push schedule, a
-    #: horizon) could not be swapped per step.
+    #: The stand block can swap reward parameters read inside step(), including
+    #: ``*_weight``, the alive bonus and its support-conditioned fraction.
+    #: Parameters read at construction or reset, such as reset noise, push
+    #: schedules and episode horizons, cannot be swapped per step.
     _STAND_WEIGHT_NAMES = frozenset({"alive_bonus", "support_conditioned_alive_fraction"})
 
     def _check_stand_weights(self, weights: dict[str, float]) -> dict[str, float]:
@@ -1477,6 +1496,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         self._command_metrics = {}
         if self._tracking_window is not None:
             self._tracking_window.clear()
+        if self._progress_speeds is not None:
+            self._progress_speeds.clear()
         self._command_state = self.direction_controller.reset(self._command_rng(), self._heading())
         # The episode's first request, and the drift anchor of its event: the spawn (decision D-D62).
         self._reset_command_state = self._command_state
@@ -1525,6 +1546,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if self._command_state.event_id != self._command_anchor_event:
             self._command_anchor_2d = self.data.qpos[0:2].copy()
             self._command_anchor_event = self._command_state.event_id
+            if self._progress_speeds is not None:
+                self._progress_speeds.clear()
         return self._command_state.normalized.copy()
 
     def _heading(self) -> float:
@@ -1552,6 +1575,19 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             obs = self._noisy_observation(obs)
         return obs
 
+    def _progress_quality(
+        self, state: DirectionCommandState, metrics: dict[str, Any], means: np.ndarray | None
+    ) -> float:
+        """Optional moving credit. Species may specialize the error while sharing the tracking budget."""
+        assert self._progress_speeds is not None
+        # Average signed velocity *before* scoring. A sideways sway or
+        # back-and-forth motion should earn no net progress. Unlike the
+        # tracking window this history starts afresh on every event.
+        direction = (math.cos(state.desired_heading), math.sin(state.desired_heading))
+        self._progress_speeds.append(float(np.dot(self.data.qvel[:2], direction)))
+        speed = sum(self._progress_speeds) / len(self._progress_speeds)
+        return max(0.0, 1.0 - abs(speed - state.desired_speed) / state.desired_speed)
+
     def _reward_with_command_tracking(self, action: np.ndarray) -> tuple[float, dict[str, Any]]:
         """The species reward and, while a command is live, its tracking term, metrics and dwell.
 
@@ -1565,6 +1601,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         (:func:`~environments.shared.direction_commands.tracking_metrics`, the
         command state's ``as_info`` and ``heading_error_rad``) are kept for the
         step's info, and the dwell grows by ``dt`` while in tolerance.
+
+        On moving requests a positive ``tracking_progress_fraction`` reserves
+        that share of the tracking weight for :meth:`_progress_quality`.
+        The budget stays fixed and the metrics and dwell keep their original
+        definitions. Stops always use the full Gaussian reward.
 
         With a tracking window (``tracking_window_s > 0``, decision D-D64)
         every step's sample enters the window (a stop's too; it is emptied
@@ -1606,6 +1647,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             state, self.data.qvel[:2], yaw_rate, current_heading=heading, **self.tracking_tolerances
         )
         command_info = state.as_info()
+        means = None
         if self._tracking_window is not None:
             means = self._tracking_window.push(tracking_window_sample({**command_info, **metrics}))
             metrics = windowed_tracking_metrics(metrics, means, **self.tracking_tolerances)
@@ -1621,6 +1663,12 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         )
         reward += self.tracking_weight * tracking
         info["reward_tracking"] = self.tracking_weight * tracking
+        if self._progress_speeds is not None and state.desired_speed > 0.0:
+            quality = self._progress_quality(state, metrics, means)
+            delta = self.tracking_progress_fraction * (self.tracking_weight * quality - info["reward_tracking"])
+            info["tracking_progress_quality"] = quality
+            info["reward_tracking"] += delta
+            reward += delta
         self._tracking_dwell_s = self._tracking_dwell_s + self.dt if metrics["tracking_in_tolerance"] else 0.0
         info["reward_total"] = reward
         return reward, info

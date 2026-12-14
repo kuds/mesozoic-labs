@@ -37,14 +37,11 @@ The normal force is decoded from ``efc_force`` exactly as ``mj_contactForce``
 returns ``force[0]``: ``efc_force[efc_address]`` for an elliptic cone or a
 condim-1 contact, the sum of the contact's ``2 * (condim - 1)`` pyramid edge
 forces for a pyramidal one, and 0 for ``efc_address == -1``.  When every geom
-shares one condim and the model declares no explicit ``<pair>`` (true of all
-six species: condim 3) one gather serves every contact.  Measured against a
-per-contact ``mj_contactForce`` loop on all six species, under the pyramidal
-cone (the trex until its physics r9, velociraptor, dibothrosuchus and
-brachiosaurus until D-D30) and the elliptic one (every species since)
-alike, the per-foot and per-geom forces agree EXACTLY (max |diff| 0.0).  No
-plant declares the pyramidal cone now; test_gait_recorder.py keeps its
-decode covered on dibothrosuchus with the cone switched in memory.
+shares one condim and the model declares no explicit ``<pair>``, one gather
+serves every contact. The adult Triceratops uses a pyramidal cone. The
+other legged models use elliptic cones. ``test_gait_recorder.py`` checks
+both decoders against a per-contact ``mj_contactForce`` loop on the models
+as built and on Dibothrosuchus with its cone switched in memory.
 
 The whole-foot centre of pressure
 ---------------------------------
@@ -185,6 +182,8 @@ from ..floor_contact.reduction import (
     whole_foot_cop_steps,
 )
 from ..model_id import ModelId
+from ..robot_hardware import UNSET, HardwareProfile, Unset, current_hardware
+from .balance_telemetry import actuator_force_limits
 from .constants import CONTACT_THRESHOLD_N
 from .morphology import Morphology
 
@@ -356,6 +355,12 @@ class EpisodeTrace:
     #: substep; (K,) the bodies' names.
     body_angvel: np.ndarray | None = None
     angvel_body_names: tuple[str, ...] = ()
+    #: With balance or actuator capture, the signed (nu, 2) limits active at the first physics substep.
+    #: Rows without a force limit are NaN. A later automatic reset cannot change these values.
+    actuator_force_limits: np.ndarray | None = None
+    #: Robot evaluation only. Episode-local probe buffers and floor load in N at the same (T,S,F) samples.
+    robot_loads: dict[str, Any] | None = None
+    leg_floor_substep: np.ndarray | None = None
 
     @property
     def length(self) -> int:
@@ -447,6 +452,7 @@ class SubstepContactRecorder:
         self._balance = bool(balance)
         self._balance_failed = False
         self._warned_balance = False
+        self._warned_limits = False
         if self._balance:
             self._setup_balance(model, morphology)
         # record_sites() only: the sites copied at each boundary substep, and their names.
@@ -454,6 +460,9 @@ class SubstepContactRecorder:
         self._site_names: tuple[str, ...] = ()
         # The body-dynamics captures (record_actuators() ... record_body_velocity()): each off until asked for.
         self._capture_actuators = False
+        self._capture_robot = False
+        self._hardware: HardwareProfile | None = None
+        self._warned_robot: set[str] = set()
         self._capture_slip = False
         self._capture_momentum = False
         # The root's subtree (the animal; any other body is another tree), a contiguous run of body ids in MuJoCo's
@@ -500,7 +509,7 @@ class SubstepContactRecorder:
             self._forward_axis = np.array([foot.sole_forward_axis for foot in feet], dtype=np.int64)
             self._forward_sign = np.array([foot.sole_forward_sign for foot in feet], dtype=np.float64)
             self._nonleg_foot = len(feet)
-        except Exception as exc:  # noqa: BLE001 - reported as the recorder's own refusal
+        except Exception as exc:
             raise RecorderError(f"the balance capture cannot be set up for this model: {exc!r}") from exc
 
     # ------------------------------------------------------------------ attachment
@@ -541,6 +550,19 @@ class SubstepContactRecorder:
         self._refuse_attached("record_actuators")
         self._capture_actuators = bool(enabled)
         return self
+
+    def record_robot_loads(self, *, hardware: HardwareProfile | None | Unset = UNSET) -> "SubstepContactRecorder":
+        """Collect engineering diagnostics on this robot, including the delivered loads and foot slip."""
+        self._refuse_attached("record_robot_loads")
+        if self._morphology.model_id.embodiment != "robot":
+            raise RecorderError("Robot load measurements require a robot model")
+        if isinstance(hardware, Unset):
+            hardware = current_hardware(self._morphology.model_id)
+        if hardware is not None and hardware.model_id != self._morphology.model_id:
+            raise RecorderError("Hardware profile belongs to a different robot")
+        self._hardware = hardware
+        self._capture_robot = True
+        return self.record_actuators().record_slip()
 
     def record_slip(self, enabled: bool = True) -> "SubstepContactRecorder":
         """Also copy each substep's contact rows of ``efc_vel`` (``EpisodeTrace.leg_slip_speed``); before attach."""
@@ -664,6 +686,8 @@ class SubstepContactRecorder:
         self._actions: list[np.ndarray] = []  # per closed step
         self._rewards: list[float] = []
         self._spawn: np.ndarray | None = None
+        self._force_limits: np.ndarray | None = None
+        self._robot: dict[str, Any] = {}
         # balance=True only: per step at the boundary substep, and the spawn sample.
         self._bal_spawn_com: np.ndarray | None = None
         self._bal_com: list[np.ndarray] = []
@@ -719,6 +743,16 @@ class SubstepContactRecorder:
             self._reset_episode_buffers()
             self._in_episode = True
             self._spawn = self._geometry_row(data)
+            if self._balance or self._capture_actuators:
+                # Randomization changes the same model in place, possibly again before end_episode().
+                try:
+                    self._force_limits = actuator_force_limits(env.model)
+                except Exception:
+                    # An unreadable snapshot must not fall back to potentially stale layout limits.
+                    self._force_limits = np.full((self._nu, 2), np.nan)
+                    if not self._warned_limits:
+                        self._warned_limits = True
+                        logger.warning("Could not read episode actuator force limits.", exc_info=True)
         if env.model is not self._decoded_model:
             self._configure_decode(env.model)
         ncon = int(data.ncon)
@@ -760,6 +794,38 @@ class SubstepContactRecorder:
             except Exception:  # noqa: BLE001 - the hook runs inside mj_step's loop: a failure costs these fields
                 self._body_failed = True
                 self._warn_body("the body-dynamics capture failed in the substep hook")
+        if self._capture_robot:
+            if self._n_sub == 1 and int(env._step_count) == 0:
+                self._start_robot_capture()
+            for name, probe in self._robot.items():
+                if probe is not None:
+                    try:
+                        probe.sample(env)
+                    except Exception:  # noqa: BLE001 - discard partial measurements, keep other probes
+                        self._disable_robot_probe(name)
+
+    def _start_robot_capture(self) -> None:
+        # Resolve gains and joint indices after randomization. No buffer crosses a reset.
+        from .robot_demand import DemandCapture
+        from .robot_joints import JointCapture
+        from .robot_parts import PartCapture
+
+        limbs = self._hardware.limbs if self._hardware is not None else None
+        for name, factory in (
+            ("demand", lambda: DemandCapture(self._env, limbs=limbs)),
+            ("joints", lambda: JointCapture(self._env)),
+            ("parts", lambda: PartCapture(self._env, hardware=self._hardware)),
+        ):
+            try:
+                self._robot[name] = factory()
+            except Exception:  # noqa: BLE001 - a missing channel must not disable the contact recorder
+                self._disable_robot_probe(name)
+
+    def _disable_robot_probe(self, name: str) -> None:
+        self._robot[name] = None
+        if name not in self._warned_robot:
+            self._warned_robot.add(name)
+            logger.warning("Robot %s measurements unavailable for this episode.", name, exc_info=True)
 
     def _body_capture(self, data: Any, contact: Any) -> None:
         """Copy the body-dynamics rows of this substep (read-only): per substep, then at the boundary substep.
@@ -915,6 +981,11 @@ class SubstepContactRecorder:
             row = np.clip(np.asarray(action, dtype=np.float64).ravel(), -1.0, 1.0)
             if row.size != self._nu:
                 raise RecorderError(f"the action has {row.size} entries; the env has {self._nu} actuators")
+        if self._capture_robot and (demand := self._robot.get("demand")) is not None:
+            try:
+                demand.end_step(action)
+            except Exception:  # noqa: BLE001 - do not misalign the action series after a missing sample
+                self._disable_robot_probe("demand")
         self._n_sub = 0
         self._actions.append(row)
         self._rewards.append(float(reward))
@@ -1138,6 +1209,9 @@ class SubstepContactRecorder:
             geom_floor_names=geom_floor_names,
             site_pos=sites,
             site_names=self._site_names if sites is not None else (),
+            actuator_force_limits=self._force_limits if balance or self._capture_actuators else None,
+            robot_loads=self._robot if self._capture_robot else None,
+            leg_floor_substep=leg if self._capture_robot else None,
             **balance,
             **body,
         )

@@ -1,6 +1,9 @@
 # Next steps and program state (2026-10-05)
 
-**Status**: living reference — updated 2026-10-05. Landing status is not kept here (section 1).
+**December 13, 2026 update.** The [flat-ground Follow stage](TRAIN_DIRECTION_AND_TERRAIN.md#follow-direction-on-flat-ground)
+is available for all registered land models. The dated notes below record earlier
+plans and runs. The [catalog](SPECIES_CATALOG.md) lists current stages, gates and
+published results. The legacy terrain pilots still require a command-free parent.
 
 Read this first when starting a new session on the behavior-recipes program: what
 is certified on Drive, which training sessions to run next, what the consolidation
@@ -83,7 +86,7 @@ is migrated or renamed. No session started after the second change was still
 running when this change was made (the maintainer, <answer date>). Where
 sections 2 and 3 and the dated notes name `stance_gate_report.*`,
 `stance_heading_report.*`, `stance_gate_probe_*` or the old keys, they give
-them as they were then. The T. rex hold gate digest moved to `b46ecaa1`
+them as they were then. The T. rex hold gate digest moved to `6ebb324c`
 (section 3's notes on decision D-D82's third change).*
 
 The gait audit of 2026-09-28
@@ -607,10 +610,8 @@ came at r1 (#681). So the sessions and runs below ran on plants the plant
 contract now refuses, the T. rex physics-r11 stances of 2026-11-21
 included, section 2 lists no run on a current plant, and every model's next
 session is a fresh stance on its current plant, 11M steps (D-D70), under
-the gate its `stance.toml` declares then: the T. rex, the Velociraptor and
-the anatomical Compsognathus can train now, and the Compsognathus robot, the
-Brachiosaurus, the Dibothrosuchus and the Allosaurus have no stance session
-until their D-D74 gate revisions are on `main` (items 3 and 4). The
+the gate its `hold.toml` declares. Items 3 and 4 describe the D-D74
+six-heading checks required for the next training sessions. The
 revisions named below are those of `configs/plant_versions.toml` on `main`
 after #703. Each model's `reports/INDEX.md` lists its runs on Drive by
 state (#705, [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a run on
@@ -626,11 +627,11 @@ date (section 1's note of this date, and the note after D-D38's below).*
 
 *2026-12-10 (decision D-D82's third change): `min_clean_stance_lcb` is
 `min_clean_hold_lcb`, its value unchanged, so the T. rex hold gate is
-`b46ecaa1` (was `0c960901`); the steps below use it. Its task `2624c86a` and
+`6ebb324c` (was `1a2fa8ca`); the steps below use it. Its task `2624c86a` and
 recipe `c64211e8` are unchanged.*
 
 1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
-   `certification_seeds = 2`; hold task `2624c86a`, gate `b46ecaa1`, recipe
+   `certification_seeds = 2`; hold task `2624c86a`, gate `6ebb324c`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).
    1. The hold certification on physics r12: two fresh runs in the
       certification tree, one Colab L4 session each, for 11M steps (D-D70;
@@ -715,15 +716,15 @@ recipe `c64211e8` are unchanged.*
       tool rolls it as the locomote stage's training starts: the locomote stage's `[commands]` at
       the cruise ramp's start (its `cruise_speed` and `speed_range` at
       `cruise_ramp_start_fraction`, 0.25), each episode's command the one the
-      locomote stage's own command stream draws for its reset seed (a stand on seeds
-      3052, 3060 and 3074 of the default 3042–3081), and the parent prepared
+      locomote stage's own command stream draws for its reset seed (ten stands on
+      the default panel of 40 calibration seeds), and the parent prepared
       as the locomote stage's warm start prepares it (its critic-phase inputs dropped,
       since the locomote stage declares no `[ppo] critic_phase`, and its command
       columns zeroed and proven blind); it counts the stands per command
       family. The default grid has two passes (7 values in steps of 0.25,
       from 0.5 below the parent's largest learned `log_std`, rounded to
       0.125, to 1.0 above it, then one value 0.125 above the largest that
-      stood every episode), each value on seeds 3042–3081 in three noise
+      stood every episode), each value on seeds 12042–12081 in three noise
       streams to the locomote stage's 1000-step episode; the tool's docstring gives its
       cost, about 26 minutes of one CPU where it was measured, and a Colab
       CPU's rate is not measured. Walking pilot 3's −2.0 was measured on a
@@ -847,14 +848,11 @@ recipe `c64211e8` are unchanged.*
       the run records name no such stop (its entry there of 2026-09-23).
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
-   r4; `hold_quality/v1`). The anatomical model can train now, on the gate
-   it declares. The robot has no hold session until its D-D74 gate
-   revision, `hold_quality_heading/v1` with bars measured on its own
-   statue panel, is on `main` (no config has changed for it yet; its
-   website page already says its check is due to be replaced). Since #703
-   its observation is heading-free, as the anatomical model's is, and its
-   two foot channels read each sole's floor contact, not its touch sensors
-   (note 24). Each embodiment's chain is then as before: a fresh `hold`
+   r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
+   The robot's [load and sole checks](investigations/BIPED_HOLD_2026_12.md)
+   measure support against the floor. Its reward still reads touch.
+   Check the per-foot loads and sole-on-sole contacts before reusing a hold.
+   Each embodiment starts with a fresh `hold`
    (the anatomical model's on at least two seeds, each with the lift-off and
    root-height checks of the 2026-10-07 compsognathus status below), then
    `recover` and `locomote`, both from the certified hold (both recovery
@@ -862,20 +860,20 @@ recipe `c64211e8` are unchanged.*
    scan before each embodiment's first locomote run, on that embodiment's own
    parent, since a value measured on one plant does not carry to the other
    (section 7's eighth question).
-4. **Brachiosaurus** (physics r7, policy interface r12;
-   `reward_and_length/v1`), **Dibothrosuchus** (physics r4, policy interface
-   r11; `reward_and_length/v1`) and **Allosaurus** (physics r2, policy
-   interface r2; `hold_quality/v1`). None of the three has a hold
-   session until its D-D74 gate revision, `hold_quality_heading/v1` with
-   bars measured on its own statue panel, is on `main`: no config has
-   changed for D-D74 yet, and #703 kept each on its gate kind (it
-   re-measured the Dibothrosuchus's rail, 1560 → 1500). Since #703 none of
-   these models observes the world heading. Then a fresh hold of 11M
-   steps and the locomote stage, with the noise scan before each first locomote run. The
-   Allosaurus locomote episode is 3000 steps, so its default scan costs about three
-   times the T. rex's (section 7's ninth question). The gait plan's
-   advice to pause the Brachiosaurus until its task revision `gait-r1`
-   (session 5's row, GQ-3, open) stands.
+4. **Brachiosaurus** (physics r7, policy interface r12) and
+   **Dibothrosuchus** (physics r4, policy interface r11) now declare
+   `hold_quality_heading/v1` under D-D74. Use the new gate for the
+   next 11M-step hold. The [calibration and controls](investigations/QUADRUPED_HOLD_2026_12.md)
+   test the gate. A trained checkpoint still has to qualify. Check the
+   per-leg loads and the six-heading report before using a hold for
+   locomotion. Run the usual noise scan first. The earlier Brachiosaurus
+   training pause pending `gait-r1` (session 5, GQ-3) still applies.
+
+   **Allosaurus** (physics r2, policy interface r2) now uses
+   `hold_quality_heading/v1`. Its zero-action control falls. Check the
+   [scripted balance control](investigations/BIPED_HOLD_2026_12.md) before
+   training and qualify the selected policy independently. Its 3000-step
+   locomote episodes make the default noise scan about three times as expensive as the T. rex's.
 5. **Triceratops robot** (`triceratops_horridus/robot`, physics r1, policy
    interface r1; `hold_quality_heading/v1`), the 60 cm robot the build
    adopted (its decision D41; [its README](../environments/triceratops_horridus/README.md)).
@@ -1500,16 +1498,15 @@ digest moved; the steps of the 2026-11-27 note above use the new digests.*
 
 *Note 2026-12-10 (decision D-D82's third change): the digests that moved
 with the key rename (`configs/digest_snapshot.generated.txt` against its
-copy at `f35389a`): the gate digests of the five hold stages declaring
-`min_clean_hold_lcb` (was `min_clean_stance_lcb`): the T. rex `0c960901` →
-`b46ecaa1`, Compsognathus anatomical `a6f38946` → `dc3acaf4`, Triceratops
-anatomical `73eef1ea` → `f5c1d56f`, Triceratops robot `7a128e9f` →
-`54b2e377` and Velociraptor `091a95c2` → `d42e5d56`; and the
-`stage_config_view` digests (PPO and SAC) of those five and of the two hold
-stages declaring the heading probe (`hold_probe_spawn_yaw_deg`), the
-Allosaurus and the Compsognathus robot, 14 in all. No task, recipe,
-hyperparameter, calibration or plant digest moved; the Allosaurus and
-Compsognathus robot gates did not, since the probe key is not a threshold.*
+copy at `3056c98`): the gate digests of the nine hold stages, every one
+declaring `min_clean_hold_lcb` (was `min_clean_stance_lcb`): the T. rex
+`1a2fa8ca` → `6ebb324c`, Allosaurus `d164e6ac` → `8219348c`, Brachiosaurus
+`904dc20e` → `276a21f7`, Compsognathus anatomical `a6f38946` → `dc3acaf4`,
+Compsognathus robot `f490c5ff` → `7299e5d5`, Dibothrosuchus `90f18ce7` →
+`d1f50a4d`, Triceratops anatomical `32d571d4` → `60aaa3b8`, Triceratops
+robot `7a128e9f` → `54b2e377` and Velociraptor `091a95c2` → `d42e5d56`; and
+the `stage_config_view` digests (PPO and SAC) of those nine, 18 in all. No
+task, recipe, hyperparameter, calibration or plant digest moved.*
 
 Notes:
 
@@ -1940,13 +1937,13 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
   (session 3, `20260922_125248`, 2026-09-22) is the first data since: PASS
   under `reward_and_length/v1` with a thin length margin (section 2). The
   Commit B validation itself is still unrecorded.
-- Dibothrosuchus and brachiosaurus walkers (2026-09-23): the locomotion reward
-  pays a motionless statue about 2200, mostly gait symmetry (KNOWN_ISSUES), and
-  the first dibothrosuchus locomotion node settled on standing before the
-  backstop cut it. Whether a gait emerges within the 12M / 16M budgets is open;
-  the session 4 re-run answers it for dibothrosuchus, and the reward fix belongs
-  with the planned plant and reward work on both species. At 4.3M the re-run
-  moves by a three-legged skid that its gate would pass (section 3, session 4).
+- **Dibothrosuchus and Brachiosaurus walks.** On 2026-12-12 the two
+  locomote configurations stopped paying the persistent diagonal touchdown
+  history. Both walks and their direction and terrain tasks have new task
+  fingerprints. Use fresh training for those tasks. Inspect actual footfalls
+  and command tracking, including the three-legged skid seen in the old
+  Dibothrosuchus re-run (section 3, session 4). Whether a gait emerges
+  within the 12M and 16M step budgets remains open.
 - A gait gate without reward changes (2026-09-28): today's rewards pay the
   hoppers (T-Rex's walk reward pays forward speed and an unconditional alive
   bonus while airborne, and nothing pays alternation; the audit's §5), so the

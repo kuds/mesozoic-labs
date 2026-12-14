@@ -19,7 +19,7 @@ expected refusal is the library's own text (each class's ``test_one_full_text`` 
 one full text of its form: a ``[curriculum]`` key, a report schema id and a file
 name).  The cases are parametrized over this file's copies of the tables, which
 ``test_the_table_is_the_committed_one`` pins to the real ones, so that each case
-runs.  Each test fails on the tree before the change (f35389a), whose tables held
+runs.  Each test fails on the tree before the change (3056c98), whose tables held
 none of these names.
 """
 
@@ -38,7 +38,8 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import load_stage_manifest
 
-from .notebook_cells import REPO_ROOT, code_cell, code_cell_sources
+from .notebook_cells import code_cell_sources
+from .stance_v1_helpers import legacy_hold_curriculum
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -323,7 +324,8 @@ class TestRenamedCurriculumKeys:
 def test_the_judged_under_warning_folds_only_the_renamed_threshold(tmp_path, caplog):
     """``_warn_if_judged_under_another_gate`` on the committed T. rex hold block under the old names logs one
     warning whose only difference is the folded ``min_clean_stance_lcb`` line (the probe keys are not the gate); on
-    the Allosaurus hold block, whose only old name is a probe key, it logs nothing."""
+    the Allosaurus's last ``hold_quality/v1`` block (committed until decision D-D74 moved every legged hold to the
+    six-heading certificate), whose only old name is a probe key, it logs nothing."""
     from environments.shared.curriculum.gate_schema import gate_config_differences
     from environments.shared.reporting.stage_artifacts import _warn_if_judged_under_another_gate
 
@@ -354,7 +356,7 @@ def test_the_judged_under_warning_folds_only_the_renamed_threshold(tmp_path, cap
     assert f"recorded ({folded}): the verdict" in warned[0]
     assert "probe" not in warned[0].split("recorded (", 1)[1].split("): the verdict", 1)[0]
     caplog.clear()
-    allosaurus = _hold_block(ALLOSAURUS_FRAGILIS)
+    allosaurus = legacy_hold_curriculum(ALLOSAURUS_FRAGILIS)
     recorded = _under_old_names(allosaurus)
     assert {key for key in recorded if key in RENAMED_KEYS} == {"stance_probe_spawn_yaw_deg"}
     stage_dir = _stage_record(tmp_path / "allosaurus" / "01_hold", recorded, ALLOSAURUS_FRAGILIS)
@@ -555,8 +557,9 @@ class TestRenamedReportSchemas:
         assert f"use {new!r}" in message
         report = _v1_report(old)
         stage_results = {"best_model_reward": 1e9, "best_model_length": 1000.0, "best_model_success_rate": 1.0}
-        # The v1 judge, on a committed hold_quality/v1 stage: refused, where the live id is judged.
-        v1_block = _hold_block(ALLOSAURUS_FRAGILIS)
+        # The v1 judge, on the Allosaurus's last hold_quality/v1 block (committed until decision D-D74): refused,
+        # where the live id is judged.
+        v1_block = legacy_hold_curriculum(ALLOSAURUS_FRAGILIS)
         assert v1_block["gate_kind"] == "hold_quality/v1"
         assert evaluate_stage_gate(v1_block, stage_results, stage=1, stance_report=report) == (
             False,
@@ -599,40 +602,56 @@ class TestRenamedReportSchemas:
             f"the heading probe: {message}; heading robustness is unmeasured"
         ]
 
-    def test_the_cli_exits_on_the_refusal(self):
-        """``main`` rolls a checkpoint before it reads ``--hold-from-report``, so it is read, not run: the one
-        ``hold_source_report(...)`` call lies inside a ``try`` whose ``except StanceGateReportError as exc`` raises
-        ``SystemExit(str(exc))``, so the refusal ends the process with its text on stderr and status 1."""
-        from environments.shared.scripts import stance_gate_report
+    @pytest.mark.parametrize("old", list(RENAMED_SCHEMAS))
+    def test_the_cli_exits_on_the_refusal(self, old, tmp_path, monkeypatch, capsys):
+        """``main`` reads ``--hold-from-report`` before it rolls anything (and then rolls no measurement panel), so it
+        is run: a report under a renamed id ends the process through ``SystemExit`` carrying the refusal text, which
+        Python prints on stderr with exit status 1, and nothing is built, rendered or written.  The call it runs
+        through is ``main``'s only ``hold_source_report(...)`` call, so no other path reads the report unguarded."""
+        import sys
 
-        tree = ast.parse(Path(stance_gate_report.__file__).read_text(encoding="utf-8"))
+        from environments.shared.scripts import stance_gate_report as script
+
+        tree = ast.parse(Path(script.__file__).read_text(encoding="utf-8"))
         main = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main")
-
-        def calls(node: ast.AST) -> list[ast.Call]:
-            return [
-                call
-                for call in ast.walk(node)
-                if isinstance(call, ast.Call)
-                and isinstance(call.func, ast.Name)
-                and call.func.id == "hold_source_report"
-            ]
-
-        assert len(calls(main)) == 1
-        guarded = [
-            node
-            for node in ast.walk(main)
-            if isinstance(node, ast.Try) and any(calls(statement) for statement in node.body)
+        calls = [
+            call
+            for call in ast.walk(main)
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "hold_source_report"
         ]
-        assert len(guarded) == 1
-        handlers = [
-            handler
-            for handler in guarded[0].handlers
-            if handler.type is not None and ast.unparse(handler.type) == "StanceGateReportError"
-        ]
-        assert len(handlers) == 1 and handlers[0].name is not None
-        raised = [statement for statement in handlers[0].body if isinstance(statement, ast.Raise)]
-        assert len(raised) == 1 and raised[0].exc is not None
-        assert ast.unparse(raised[0].exc) == f"SystemExit(str({handlers[0].name}))"
+        assert len(calls) == 1
+
+        def forbidden(*args: Any, **kwargs: Any) -> None:
+            raise AssertionError("a refused --hold-from-report must stop before anything is rolled")
+
+        monkeypatch.setattr(script, "build_stance_gate_report", forbidden)
+        monkeypatch.setattr(script, "build_stance_heading_report", forbidden)
+        source = tmp_path / "source.json"
+        source.write_text(json.dumps({"schema": old}), encoding="utf-8")
+        out_dir = tmp_path / "out"
+        monkeypatch.setattr(
+            sys,
+            "argv",
+            [
+                "stance_gate_report.py",
+                "--species",
+                TYRANNOSAURUS_REX.species,
+                "--embodiment",
+                TYRANNOSAURUS_REX.embodiment,
+                "--model",
+                str(tmp_path / "m.zip"),
+                "--hold-constant",
+                "--hold-from-report",
+                str(source),
+                "--out-dir",
+                str(out_dir),
+            ],
+        )
+        with pytest.raises(SystemExit) as excinfo:
+            script.main()
+        assert excinfo.value.code == f"cannot read --hold-from-report {source}: {source}: {self._message(old)}"
+        assert capsys.readouterr().out == ""
+        assert not out_dir.exists()
 
     def test_one_full_text(self):
         assert self._message("mesozoic.stance-gate-report/v4") == (
@@ -871,17 +890,17 @@ class TestPreReportRenameRuns:
         refuse_pre_report_rename_run(current, model_id=TYRANNOSAURUS_REX, chain=chain)
 
     def test_the_notebook_resolve_cell_calls_it_before_anything_is_written(self, tmp_path):
-        """sb3_training.ipynb's resolve cell calls the refusal right after R2's and before the complete-run refusal
-        and the trunk record; executed on such a run (complete besides), it refuses and nothing is written."""
+        """The SB3 notebook's resolve step (``notebook_support/sb3/curriculum.py``, ``Curriculum.resolve``) calls the
+        refusal right after R2's and before the complete-run refusal and the trunk record; executed on such a run
+        (complete besides), it refuses and nothing is written."""
         from environments.shared.config import load_all_stages
         from environments.shared.result_bundle import DEFAULT_MANIFEST_NAME, ResultBundleError
 
-        from .test_sb3_notebook_pins import CONFIG_CELL_MARKER, RESOLVE_CELL_MARKER
+        from .test_sb3_notebook_pins import CONFIG_CELL_MARKER, RESOLVE_CELL_MARKER, _cell, _configure
 
-        notebook = REPO_ROOT / "notebooks" / "sb3_training.ipynb"
-        resolve_cell = code_cell(notebook, RESOLVE_CELL_MARKER)
+        resolve_cell = _cell(RESOLVE_CELL_MARKER)
         guard = ast.parse(resolve_cell).body[-1]
-        assert isinstance(guard, ast.If) and ast.unparse(guard.test) == "globals().get('RUN_DIR') is not None"
+        assert isinstance(guard, ast.If) and ast.unparse(guard.test) == "RUN_DIR is not None"
         called = [
             ast.unparse(statement.value.func)
             for statement in guard.body
@@ -893,11 +912,11 @@ class TestPreReportRenameRuns:
         (run_dir / DEFAULT_MANIFEST_NAME).write_text(json.dumps({"status": "complete"}), encoding="utf-8")
         before = _files(run_dir)
         namespace: dict[str, Any] = {"load_all_stages": load_all_stages, "load_stage_manifest": load_stage_manifest}
-        exec(code_cell(notebook, CONFIG_CELL_MARKER), namespace)
+        _configure(_cell(CONFIG_CELL_MARKER), namespace)
         namespace.update(LOG_BASE=tmp_path / "logs", RUN_DIR=run_dir, TRUNK_DIR=None, BEHAVIOR="locomote")
         assert namespace["MODEL_ID"] == VELOCIRAPTOR_MONGOLIENSIS
         with pytest.raises(ResultBundleError) as excinfo:
-            exec(compile(resolve_cell, "sb3_training.ipynb", "exec"), namespace)
+            exec(compile(resolve_cell, "notebook_support/sb3/curriculum.py", "exec"), namespace)
         assert str(excinfo.value) == _pre_report_rename_refusal(
             run_dir,
             [

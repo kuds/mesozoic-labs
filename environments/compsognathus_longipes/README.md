@@ -125,8 +125,10 @@ Species notes:
   six headings after the stage ends, not on reward. Its bars still admit a soft two-foot bounce, a foot lifted for
   less than half a control step and a fast weight shuttle, so count a trained hold's lift-offs by hand before using
   it ([KNOWN_ISSUES](../../docs/KNOWN_ISSUES.md); the amendment in
-  [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot's hold passes on full-horizon and
-  unsupported-duty bars.
+  [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot uses the same six-heading protocol with limits for
+  its box soles. Both models require at least 40% of the leg load on each foot across the hold and 35% per
+  one-second block. The robot's reward still reads touch, so inspect the floor loads and sole-on-sole contacts
+  in the [hold report](../../docs/investigations/BIPED_HOLD_2026_12.md).
 - **Exploration noise.** Keep the anatomical hold recipe's `log_std_init` at `-2.0`: the standing model survives that
   initial noise but falls under noise not far above it
   ([`tests/test_anatomical_noise_tolerance.py`](tests/test_anatomical_noise_tolerance.py)). Re-measure after any

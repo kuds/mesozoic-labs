@@ -1,6 +1,7 @@
 """Tests for atomic file-write helpers."""
 
 import csv
+import hashlib
 import json
 import os
 import stat
@@ -11,10 +12,26 @@ import pytest
 from environments.shared.file_io import (
     atomic_copy,
     atomic_savez,
+    atomic_write_bytes,
     atomic_write_csv,
     atomic_write_json,
     atomic_write_text,
+    default_dir_mode,
+    sha256_file,
+    sha256_hex,
 )
+
+
+@pytest.mark.parametrize("size", [0, 100, 1 << 20, (1 << 20) + 1])
+def test_file_hashes_preserve_both_record_formats(tmp_path, size):
+    from environments.shared import result_bundle
+
+    content = b"x" * size
+    path = tmp_path / "checkpoint"
+    path.write_bytes(content)
+    digest = hashlib.sha256(content).hexdigest()
+    assert sha256_hex(path) == digest
+    assert result_bundle.sha256_file(path) == sha256_file(str(path)) == f"sha256:{digest}"
 
 
 class TestAtomicCopy:
@@ -235,3 +252,25 @@ class TestPublishedFileMode:
 
         assert dst.read_text(encoding="utf-8") == "new"
         assert self._mode(dst) == 0o666 & ~umask
+
+    def test_atomic_write_bytes_and_default_dir_mode_respect_umask(self, tmp_path, umask):
+        dst = tmp_path / "payload.bin"
+        atomic_write_bytes(dst, b"\x00\x01binary")
+
+        assert dst.read_bytes() == b"\x00\x01binary"
+        assert self._mode(dst) == 0o666 & ~umask
+        assert default_dir_mode() == 0o777 & ~umask
+
+    def test_atomic_writes_work_without_os_fchmod(self, tmp_path, umask, monkeypatch):
+        """Regression (B11): Windows lacks os.fchmod; fallback chmod after close preserves permissions."""
+        monkeypatch.delattr(os, "fchmod", raising=False)
+        text_dst = tmp_path / "no_fchmod.txt"
+        bytes_dst = tmp_path / "no_fchmod.bin"
+
+        atomic_write_text(text_dst, "hello")
+        atomic_write_bytes(bytes_dst, b"world")
+
+        assert text_dst.read_text(encoding="utf-8") == "hello"
+        assert bytes_dst.read_bytes() == b"world"
+        assert self._mode(text_dst) == 0o666 & ~umask
+        assert self._mode(bytes_dst) == 0o666 & ~umask

@@ -160,6 +160,31 @@ class TestWriteResultsCsv:
         path = write_results_csv(rows, tmp_path / "out.csv")
         assert path.exists()
 
+    def test_append_to_file_without_trailing_newline_keeps_rows_separate(self, tmp_path):
+        csv_path = tmp_path / "out.csv"
+        csv_path.write_text("stage,best_mean_reward\n1,10.0", encoding="utf-8")
+
+        write_results_csv([{"stage": 2, "best_mean_reward": 20.0}], csv_path, append=True)
+
+        with open(csv_path, newline="", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        assert len(rows) == 2
+        assert rows[0]["stage"] == "1" and rows[0]["best_mean_reward"] == "10.0"
+        assert rows[1]["stage"] == "2" and rows[1]["best_mean_reward"] == "20.0"
+
+    def test_append_ignores_ragged_extra_columns_in_existing_csv(self, tmp_path):
+        csv_path = tmp_path / "out.csv"
+        csv_path.write_text("stage,best_mean_reward\n1,10.0,stray_extra_cell\n", encoding="utf-8")
+
+        write_results_csv([{"stage": 2, "best_mean_reward": 20.0, "ppo_lr": 0.001}], csv_path, append=True)
+
+        with open(csv_path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            assert None not in (reader.fieldnames or [])
+            rows = list(reader)
+        assert len(rows) == 2
+        assert rows[0]["stage"] == "1" and rows[1]["ppo_lr"] == "0.001"
+
 
 class TestSaveEvaluationEpisodesBindings:
     """The evidence names the checkpoint AND the VecNormalize sidecar it ran under."""

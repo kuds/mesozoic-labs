@@ -114,6 +114,9 @@ export interface CommandTrackingGate {
   minStandHoldFraction: number | null;
   minStandSuccessFraction: number | null;
   maxStandFalls: number | null;
+  maxStandDisplacementM: number | null;
+  minStandAllLimbSupportFraction: number | null;
+  maxStandTouchdownRate: number | null;
   minFollowEpisodes: number | null;
   minFollowCommandEpisodes: number | null;
   minFollowHorizonS: number | null;
@@ -376,10 +379,8 @@ interface RawStage {
     recovery_dwell_steps: number | null;
     min_eval_episodes: number;
     required_consecutive: number;
-    // hold_quality/v2 (species_catalog._STANCE_V2_EXPORTED_KEYS): exported
-    // on a stage that declares the kind or the six-heading certificate
-    // (hold_quality_heading/v1, which declares the same keys) and on no
-    // other, so optional here.
+    // hold_quality/v2 and hold_quality_heading/v1 share these keys.
+    // Command tracking also uses the two contact thresholds noted below.
     min_clean_hold_lcb?: number | null;
     settle_steps?: number | null;
     min_avg_reward_statue_ratio?: number | null;
@@ -422,6 +423,9 @@ interface RawStage {
     min_stand_hold_fraction?: number | null;
     min_stand_success_fraction?: number | null;
     max_stand_falls?: number | null;
+    max_stand_displacement_m?: number | null;
+    min_stand_all_limb_support_fraction?: number | null;
+    max_stand_touchdown_rate?: number | null;
     min_follow_episodes?: number | null;
     min_follow_command_episodes?: number | null;
     min_follow_horizon_s?: number | null;
@@ -628,15 +632,23 @@ function adaptDeliverableMetric(metric: RawDeliverableMetric): DeliverableMetric
   };
 }
 
-/** The hold_quality/v2 criteria a stage declares (v2 or the six-heading certificate), in gate order; empty on
- * a stage of any other kind. */
-function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
-  const criteria: StanceEpisodeCriterion[] = [];
-  for (const key of STANCE_V2_EPISODE_CRITERIA) {
+/** Read a gate's declared thresholds in scoring order, preserving zero limits. */
+function declaredCriteria<K extends StanceEpisodeCriterionKey | CommandGaitCriterionKey>(
+  gate: RawStage['advancement_gate'],
+  keys: readonly K[],
+): {key: K; bar: number}[] {
+  const criteria: {key: K; bar: number}[] = [];
+  for (const key of keys) {
     const bar = gate[key];
     if (bar !== undefined && bar !== null) criteria.push({key, bar});
   }
   return criteria;
+}
+
+function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
+  // The contact thresholds also occur on command stages as part of the gait clause.
+  if (gate.gate_kind !== 'hold_quality/v2' && gate.gate_kind !== 'hold_quality_heading/v1') return [];
+  return declaredCriteria(gate, STANCE_V2_EPISODE_CRITERIA);
 }
 
 /** A command_tracking/v1 stage's declared bars, the gait clause and the overrides in gate order; null on a stage of
@@ -645,11 +657,6 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
   if (gate.gate_kind !== 'command_tracking/v1') return null;
   if (gate.profile === undefined || gate.profile === null) {
     throw new Error('Generated catalog has a command_tracking/v1 gate without its profile');
-  }
-  const gaitCriteria: CommandGaitCriterion[] = [];
-  for (const key of COMMAND_GAIT_CRITERIA) {
-    const bar = gate[key];
-    if (bar !== undefined && bar !== null) gaitCriteria.push({key, bar});
   }
   const toleranceOverrides: CommandToleranceOverride[] = [];
   for (const key of COMMAND_TOLERANCE_OVERRIDES) {
@@ -667,6 +674,9 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
     minStandHoldFraction: gate.min_stand_hold_fraction ?? null,
     minStandSuccessFraction: gate.min_stand_success_fraction ?? null,
     maxStandFalls: gate.max_stand_falls ?? null,
+    maxStandDisplacementM: gate.max_stand_displacement_m ?? null,
+    minStandAllLimbSupportFraction: gate.min_stand_all_limb_support_fraction ?? null,
+    maxStandTouchdownRate: gate.max_stand_touchdown_rate ?? null,
     minFollowEpisodes: gate.min_follow_episodes ?? null,
     minFollowCommandEpisodes: gate.min_follow_command_episodes ?? null,
     minFollowHorizonS: gate.min_follow_horizon_s ?? null,
@@ -680,7 +690,7 @@ function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTr
     followCourseDistanceM: gate.follow_course_distance_m ?? null,
     minFollowReferenceDeltaLcb: gate.min_follow_reference_delta_lcb ?? null,
     gaitLimbs: gate.gait_limbs ?? null,
-    gaitCriteria,
+    gaitCriteria: declaredCriteria(gate, COMMAND_GAIT_CRITERIA),
     toleranceOverrides,
   };
 }
@@ -914,9 +924,6 @@ export function headlineFor(result: PublishedResult): {label: string; value: str
   return {label, value: `${formatHeadlineValue(metric)}${provisional}`};
 }
 
-export const PROJECT_CAPABILITIES = catalog.project_capabilities;
-export const PUBLIC_NOTEBOOKS = catalog.notebooks;
-export const PLANT_MANIFEST = catalog.plant_manifest;
 /** Every model of the catalog, in manifest order (species display order, then embodiment). */
 export const ALL_MODELS: Species[] = catalog.models.map(adaptSpecies);
 
@@ -926,10 +933,3 @@ export function requireModel(species: string, embodiment: string): Species {
   if (!model) throw new Error(`Generated catalog is missing model: ${species}/${embodiment}`);
   return model;
 }
-
-/** Sum of current actuator/action dimensions across implemented models. */
-export const TOTAL_ACTUATORS = ALL_MODELS.reduce((total, model) => total + model.actionDim, 0);
-
-/** Total environment steps across every published historical run. */
-export const TOTAL_TRAINED_STEPS = ALL_MODELS.flatMap((model) => model.historicalResults)
-  .reduce((total, result) => total + result.totalTimesteps, 0);

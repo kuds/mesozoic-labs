@@ -43,7 +43,7 @@ republished) and a locomote-only run writes a valid bundle. The **primary delive
 certified, else the deepest certified deliverable in manifest order; it is
 always a certified deliverable, never a failed leaf.
 
-`require_complete=True` (the notebook's completion cell) demands
+`require_complete=True` (the notebook's verification step) demands
 `bundle_status == "complete"`, audited as `canonical-valid`;
 `require_publishable=True` (the audit, the bundle writer, the species
 catalog, the notebook's gate-failure branch) also accepts a partial bundle
@@ -77,7 +77,7 @@ that trained its hold:
 ├── provenance.json
 ├── plant_identity.json
 ├── trunk_run.json               # the trunk the notebook session resolved (mesozoic.trunk-run/v1)
-├── zero_action_baseline.json    # the zero-action cell's copy of this model's statue baseline
+├── zero_action_baseline.json    # the zero-action preflight's copy of this model's statue baseline
 ├── collected_results.csv
 ├── summary.json                 # written whenever >= 1 deliverable is certified
 ├── training_summary.txt
@@ -128,7 +128,7 @@ directory root beside `stage_config.json` and records the node's verdict with
 the SHA-256 of the handoff checkpoint and its VecNormalize sidecar; it is what
 makes a node reusable as an ancestor by a later run. Pre-Phase-A bundles have
 none, and the audit does not require it. A run judged before Phase A
-therefore cannot serve as a `--trunk-from` / `TRUNK_FROM` trunk until its
+therefore cannot serve as a `--trunk-from` / `trunk_from` trunk until its
 stage directories are re-judged — by `generate_stage_artifacts`, or by
 `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`,
 which re-derives a `hold_quality/v1` or `reward_and_length/v1` verdict
@@ -258,27 +258,26 @@ or periodic checkpoints — the widened node is re-paneled before it certifies.
 
 Completed bundles are immutable. Start a new run ID rather than replacing a
 checkpoint, stage result, seed role, or other captured experiment setting. The
-SB3 notebook enforces this before training: a session whose `RUN_ID` names a
+SB3 notebook enforces this before training: a session whose `run_id` names a
 run with a `complete` bundle and which would judge or train a node there is
-refused at the end of the resolve cell, before anything is written, with the
-remedy (a fresh `RUN_ID` whose `TRUNK_FROM` names that run); the chain loop
-refuses, before the write, what the resolve cell cannot predict without the
+refused at the end of the chain resolver, before anything is written, with the
+remedy (a fresh `run_id` whose `trunk_from` names that run); the chain loop
+refuses, before the write, what the chain resolver cannot predict without the
 reuse rule (a node held only as an `ancestors/` record that the trunk no
 longer certifies, or a trunk's copy recorded into a run that lacks the
-record), and the manual and resume cells refuse the same write
+record), and manual training and resume refuse the same write
 (`environments.shared.result_bundle.reentry`);
-the zero-action cell leaves such a run's `zero_action_baseline.json` as sealed.
-The resolve cell also records the trunk run the session resolved in the run's
+the zero-action preflight leaves such a run's `zero_action_baseline.json` as sealed.
+The chain resolver also records the trunk run the session resolved in the run's
 `trunk_run.json` (`mesozoic.trunk-run/v1`: `{"schema", "trunk_from"}`, the
-`TRUNK_FROM` value that reproduces it: `""`, a run id or an absolute run
+`trunk_from` value that reproduces it: `""`, a run id or an absolute run
 directory; no timestamp, so a session on the same trunk writes nothing;
 `environments.shared.result_bundle.trunk_record`). It never writes it into a
 `complete` run, and never over the trunk the run's `ancestors/` records came
-through, when the resolve cell ran before the chain loop that recorded them (a
-chain loop run after a `TRUNK_FROM` change without the resolve cell can record
-from another trunk; [KNOWN_ISSUES.md](KNOWN_ISSUES.md)): once the run holds
-such a record the file is fixed, a session under another trunk is warned, and
-the resume cell refuses to resume under it (cleanup ROW-4/6, decision 4 (a)).
+through. Once the run holds an ancestor record the file is fixed, a session
+under another trunk is warned, and the resume step refuses to resume under it
+(cleanup ROW-4/6, decision 4 (a)). For a legacy record with an inconsistent
+trunk see [KNOWN_ISSUES.md](KNOWN_ISSUES.md).
 It is a plain run file, declared and hashed by the next bundle write like any
 other.
 Repeating an identical export is a write-free no-op, so a transient Drive
@@ -389,7 +388,7 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   distinct training seeds, THIS run first, then its replicates — the sibling
   runs under the same `LOG_BASE/<species>/<embodiment>/<algo>/` directory that certified
   the SAME recipe on another seed (decision D-B16; plan §4.5; a screen the SB3
-  notebook trains with `RUN_KIND = "screen"` sits in `<algo>_screen/` and a
+  notebook trains with `"run_kind": "screen"` sits in `<algo>_screen/` and a
   quick test in `<algo>_quick_test/`, so neither is a sibling of a certification
   run, though the runs of one of those trees may count one another): a sibling
   counts when its stage directory for the node holds a passed, reusable
@@ -423,13 +422,11 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   changed — every certified artifact and every other result of a complete
   bundle stays immutable, and a re-run that would change anything else is
   still refused.  In the SB3 notebook a session that reuses every node
-  writes no bundle, so a `partial` run is written again by its publish cell
-  (`PUBLISH_RUN = True`, [Colab workflow](#colab-workflow)), a chain stopped
-  at a failed node included; that cell refuses a `complete` run, so a
-  complete bundle's replication record is regenerated only by a hand-typed
-  `save_run_bundle(chain_results(), model_id=MODEL_ID)` call once the chain
-  loop has re-entered the run, in a session run up to the chain loop rather
-  than Run all, which ends in the notebook's auto-disconnect.  A key naming
+  writes no bundle. Rebuild a `partial` run with `MODE = "publish"` in
+  section 2 ([Colab workflow](#colab-workflow)). This also works for a chain
+  stopped at a failed node. For a `complete` bundle, `save_result_bundle`
+  can refresh just the replication record as described above. The notebook's
+  publish option refuses completed bundles. A key naming
   a deliverable the run holds outside the
   published chain is dropped (its node has no record in this bundle); a
   key naming no deliverable of the model is refused.
@@ -447,8 +444,8 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   `null` when nothing is certified), with `selected_model_path` /
   `model_hash` pointing at the primary.
 
-These are finalization fields, not identity: re-running the notebook's setup
-cell under the same run ID with a different `BEHAVIOR` is not a rejected run.
+The exporter sets these fields at finalization. A change in `BEHAVIOR` alone
+does not prevent opening a run again under the same ID.
 
 Dirty source trees remain auditable as partial or failed runs, but cannot be
 promoted. Commit the intended source state and start a new run ID.
@@ -465,24 +462,22 @@ node the chain loop trains or judges, growing from `partial` to `complete`
 when the target certifies.
 
 A node the chain loop reuses from the run's own records writes nothing, so a
-session that reuses every node writes no bundle. The notebook's publish cell,
-after the chain loop (section 6, `PUBLISH_RUN = True`; the maintainer's
-decision of 2026-11-26), writes the training summary and the bundle from the
-run's own records with the chain loop's two calls, then validates the bundle
-and prints its status and what it certified. It is for a run cut off after
+session that reuses every node writes no bundle. The [SB3 training guide](SB3_TRAINING.md)
+covers publishing from the run's own records. The publisher uses the chain loop's
+summary and bundle writers, validates the bundle and prints its status
+and what it certified. It is for a run cut off after
 its last verdict but before its bundle (a hold node's probes run last and
 are report only, so a runtime lost during them leaves the verdict, the stage
 summary, figures and replays, and no `summary.json`, `collected_results.csv`
 or `artifact_manifest.json`), and for a `partial` run re-entered to count a
-replicate that certified later. A `partial` run usually holds a failed node,
-on which the chain loop raises, so the cell is run without it: every cell
-above section 5, then the publish cell, with `BEHAVIOR` and the other knobs
-as the run's session had them, and last the auto-disconnect cell (section
-9), which in Colab flushes Drive's buffered writes before it releases the
-runtime (with `AUTO_DISCONNECT = False`, `drive.flush_and_unmount()` does
-the flush by hand).
+replicate that certified later. In section 2, select the original
+`BEHAVIOR`, model, algorithm and seed. Set `RUN_ID` to the
+existing run, restore its options and choose `MODE = "publish"`. Select
+**Run all** to publish without starting the training loop. The publication
+step leaves Colab connected. Flush any pending Drive writes before manually
+disconnecting the runtime.
 
-It trains, judges and probes nothing and changes no stage file. It walks the
+The publisher preserves stage files and skips training, judging and probes. It walks the
 chain as the chain loop does: root first, an ancestor's `ancestors/<id>/`
 record standing for it (the target never, D-A18), and stopping after the
 first failed verdict, where the chain loop halted after its write. Every
@@ -490,14 +485,12 @@ other node it meets on the chain must hold a `gate_verdict.json` in its stage
 directory (found as the reuse rule finds one, `stage_dir_candidates`), whose
 `stage_result` re-enters the bundle, as the chain loop's reuse of a node of
 this run does. Before it writes anything it refuses a `complete` run (it is
-published and immutable; the cell's message says how a late replicate is
+published and immutable; the refusal message says how a late replicate is
 counted into one), a `BEHAVIOR` whose target differs from the
 `target_deliverable` the run's `provenance.json` records (it would retarget
 the run, and a shallower target seals it `complete` without the nodes below),
-a run that holds no node of the model, neither a stage directory nor an
-`ancestors/` record (usually `RUN_ID = ""` in a fresh runtime, where the
-storage cell opens a new run), a node on the chain that is neither judged nor
-recorded (the chain loop judges
+a run without a stage directory or an `ancestors/` record for the model,
+a node on the chain that is neither judged nor recorded (the chain loop judges
 or trains it first), a node judged in the run that the bundle would leave
 out (off the chain, or below the failed node), and a node whose verdict
 passed but whose stage directory no longer hands on the pair the verdict
@@ -507,16 +500,16 @@ its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
 D-D80). The locomote node
 re-enters from its `command_tracking/v1` verdict, and the writer re-derives
 its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
-bundle records no target, so for it the cell trusts `BEHAVIOR`. A missing
+bundle records no target, so for it the publisher trusts `BEHAVIOR`. A missing
 report-only file, such as a probe the cut-off skipped, does not block it. A
 stage result recorded under another root (a run copied off Drive) is found
 again from its verdict's stage-directory-relative, hash-bound pair, and each
 node's control step, which a verdict does not record, comes from a bare env of
 its task, so the summary's sim time is right for the Compsognathus pair (0.02
 s). A bundle write the writer refuses puts the summary back. In a new
-runtime the storage cell appends its session to a `partial` run's
-`provenance.json`, which the verify cell then refuses
-([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publish cell rebuilds the bundle
+runtime the trainer appends its session to a `partial` run's
+`provenance.json`, which verification then refuses
+([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publisher rebuilds the bundle
 over it.
 
 `publication_gate_passed` is the promotion decision recomputed from the fixed
@@ -567,9 +560,8 @@ undeclared files. If artifacts are added manually, regenerate the manifest
 before promotion. The SB3 notebook flushes Google Drive before an automatic
 runtime disconnect, and in Colab without Drive (`USE_GOOGLE_DRIVE = False`,
 whose runs live only on the VM's disk) it never disconnects automatically
-(`notebook_runtime.disconnect_runtime`): the release reads the storage
-cell's `RUNS_ON_DRIVE`, which stays False for the runtime once a run went to
-the VM's disk, never the knob. The report tools refuse an output directory
+(`notebook_runtime.disconnect_runtime`). The session remembers whether any
+run used the VM's disk, even after Drive is enabled again. The report tools refuse an output directory
 inside a run (`result_bundle.refuse_output_inside_run`:
 `stance_gate_report.py --out-dir`, `episode_trace_report.py --out-dir`,
 `warm_start_noise_scan.py --out-dir`,

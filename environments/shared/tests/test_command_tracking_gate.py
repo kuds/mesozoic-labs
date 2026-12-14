@@ -255,19 +255,19 @@ class TestRegistration:
         assert not COMMAND_TRACKING_THRESHOLD_KEYS & gate_schema.NON_THRESHOLD_CURRICULUM_KEYS
 
     def test_registration_moves_no_committed_stage_gate_view(self):
-        """Only the locomote stage declares the kind, since decision D-D62, and each other stage's view is its own
-        kind's projection, unchanged by the registration."""
+        """Each live stage uses its own profile. Other gates keep their own threshold projection."""
         from environments.shared.config import load_all_stages
         from environments.shared.species_names import model_ids
 
+        profiles = {"locomote": "walk", "follow_direction": "follow"}
         others = frozenset().union(*(keys for kind, keys in GATE_KINDS.items() if kind != COMMAND_TRACKING_GATE_KIND))
         assert model_ids()
         for model_id in model_ids():
             for stage, cfg in load_all_stages(model_id).items():
                 curriculum = cfg["curriculum_kwargs"]
-                if cfg["name"] == "locomote":
+                if cfg["name"] in profiles:
                     assert curriculum["gate_kind"] == COMMAND_TRACKING_GATE_KIND, (model_id, stage)
-                    assert curriculum["profile"] == "walk", (model_id, stage)
+                    assert curriculum["profile"] == profiles[cfg["name"]], (model_id, stage)
                     continue
                 assert curriculum.get("gate_kind") != COMMAND_TRACKING_GATE_KIND, (model_id, stage)
                 assert not set(curriculum) & (COMMAND_TRACKING_THRESHOLD_KEYS - others), (model_id, stage)
@@ -603,6 +603,9 @@ def _rows(
     return rows
 
 
+_DEFAULT_GAIT = object()
+
+
 def _reduce(
     rows,
     events,
@@ -611,9 +614,10 @@ def _reduce(
     seed: int = 3042,
     measurement=WALK_MEASUREMENT,
     initial_heading=0.0,
-    gait_metrics=dict(WALKING_GAIT),
+    gait_metrics=_DEFAULT_GAIT,
 ):
     """The reduction with a walking gait by default, so a clause under test is the one that decides."""
+    resolved_gait = dict(WALKING_GAIT) if gait_metrics is _DEFAULT_GAIT else gait_metrics
     return reduce_command_episode(
         rows,
         episode=0,
@@ -623,7 +627,7 @@ def _reduce(
         planned_events=events,
         initial_heading=initial_heading,
         measurement=measurement,
-        gait_metrics=gait_metrics,
+        gait_metrics=resolved_gait,
     )
 
 
@@ -732,6 +736,88 @@ class TestReduction:
 
 
 # ── the walk profile ─────────────────────────────────────────────────────────
+
+
+class TestStandCriteria:
+    limits = {
+        "max_stand_displacement_m": 0.10,
+        "min_stand_all_limb_support_fraction": 0.98,
+        "max_stand_touchdown_rate": 0.25,
+    }
+    boundary = {
+        "limbs": 2.0,
+        "window_displacement_m": 0.10,
+        "all_limb_support_fraction": 0.98,
+        "touchdown_rate": 0.25,
+    }
+
+    @pytest.mark.parametrize(
+        "key, metric, outside",
+        [
+            ("max_stand_displacement_m", "window_displacement_m", 0.101),
+            ("min_stand_all_limb_support_fraction", "all_limb_support_fraction", 0.979),
+            ("max_stand_touchdown_rate", "touchdown_rate", 0.251),
+        ],
+    )
+    def test_each_limit_is_optional_inclusive_and_fails_closed(self, key, metric, outside):
+        block = _block(WALK_BLOCK, **{key: self.limits[key]})
+        thresholds = _walk_thresholds(block)
+        view = gate_config_view(block)
+        assert view["thresholds"] == thresholds.declared()
+        assert gate_config_sha256(view) != gate_config_sha256(gate_config_view(_block(WALK_BLOCK)))
+        assert classify_stand_episode(_stand(gait_metrics=tuple(self.boundary.items())), thresholds) == ()
+        assert classify_cruise_episode(_cruise(), thresholds) == ()
+        invalid = 1.01 if metric == "all_limb_support_fraction" else -0.01
+        for value in (outside, invalid, math.nan, math.inf, None):
+            gait = dict(self.boundary)
+            if value is None:
+                del gait[metric]
+            else:
+                gait[metric] = value
+            row = _stand(gait_metrics=tuple(gait.items()))
+            assert [reason_key(r) for r in classify_stand_episode(row, thresholds)] == [key]
+            assert classify_stand_episode(row, WALK) == ()
+        with pytest.raises(ValueError, match=key):
+            thresholds_from_curriculum({**FOLLOW_BLOCK, key: self.limits[key]})
+
+    @pytest.mark.parametrize(
+        "key, invalid",
+        [
+            ("max_stand_displacement_m", -0.01),
+            ("max_stand_touchdown_rate", -1),
+            ("max_stand_touchdown_rate", False),
+            ("max_stand_displacement_m", math.inf),
+            ("min_stand_all_limb_support_fraction", 0),
+            ("min_stand_all_limb_support_fraction", 1.01),
+        ],
+    )
+    def test_invalid_limits_rejected(self, key, invalid):
+        with pytest.raises(GateSchemaError, match=key):
+            validate_gate_config("locomote", _block(WALK_BLOCK, **{key: invalid}))
+
+    def test_a_march_in_place_can_match_the_stop_speed_and_still_fail_the_stand_family(self):
+        thresholds = _walk_thresholds({**WALK_BLOCK, **self.limits})
+        panel = [_cruise(3042 + i) for i in range(20)]
+        panel.extend(_stand(3100 + i, gait_metrics=tuple(self.boundary.items())) for i in range(5))
+        assert _judge_walk(panel, thresholds).passed
+        march = dict(self.boundary, window_displacement_m=0.0, all_limb_support_fraction=0.2, touchdown_rate=1.4)
+        for i in (-1, -2, -3):
+            panel[i] = replace(panel[i], gait_metrics=tuple(march.items()))
+        assert _judge_walk(panel).passed
+        result = _judge_walk(panel, thresholds)
+        assert not result.passed
+        assert dict(result.family(STAND_FAMILY).criterion_failures) == {
+            "min_stand_all_limb_support_fraction": 3,
+            "max_stand_touchdown_rate": 3,
+        }
+
+    def test_zero_touchdown_cap_needs_valid_limb_measurement(self):
+        thresholds = _walk_thresholds({**WALK_BLOCK, "max_stand_touchdown_rate": 0.0})
+        gait = (("touchdown_rate", 0.0),)
+        assert classify_stand_episode(_stand(gait_metrics=(*gait, ("limbs", 2.0))), thresholds) == ()
+        for malformed in (gait, (*gait, ("limbs", 4.0))):
+            reasons = classify_stand_episode(_stand(gait_metrics=malformed), thresholds)
+            assert [reason_key(reason) for reason in reasons] == ["gait_limbs"]
 
 
 class TestWalkProfile:
@@ -918,6 +1004,18 @@ class TestFollowProfile:
         assert not result.passed
         assert result.family("follow").success_lcb == pytest.approx(0.5990, abs=5e-5)
         assert dict(result.family("follow").criterion_failures) == {key: 4}
+
+    def test_nan_course_progress_fails_min_follow_course_fraction(self):
+        """Regression (B1): ``min(1.0, math.nan)`` returns ``1.0`` in Python; NaN progress must fail closed."""
+        from environments.shared.curriculum.command_tracking_gate import classify_follow_episode
+
+        reasons = classify_follow_episode(
+            replace(_follow(), max_course_progress_m=math.nan),
+            FOLLOW,
+            require_stop=True,
+            require_turn=True,
+        )
+        assert any(reason.startswith("min_follow_course_fraction:") for reason in reasons), reasons
 
     def test_survival_is_bounded(self):
         panel = _follow_panel()

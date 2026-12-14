@@ -170,6 +170,30 @@ def test_a_walk_run_with_no_named_target_aims_at_walk(
     assert validate_result_bundle(run_dir, require_complete=True)["status"] == "canonical-valid"
 
 
+def test_follow_target_stays_partial_until_follow_is_certified(
+    tmp_path: Path,
+    stable_provenance: None,
+) -> None:
+    run_dir = tmp_path / "follow"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2))
+    paths = _save(run_dir, results, configs, target_deliverable="follow_direction")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    assert summary["bundle_status"] == "partial"
+    assert summary["provenance"]["target_deliverable"] == "follow_direction"
+    assert summary["provenance"]["primary_deliverable"] == "2"
+    assert audit_result_bundle(run_dir)["status"] == "canonical-partial"
+
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1, 2, "follow_direction"))
+    paths = _save(run_dir, results, configs, target_deliverable="follow_direction")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    assert summary["bundle_status"] == "complete"
+    assert summary["provenance"]["primary_deliverable"] == "follow_direction"
+    assert summary["provenance"]["deliverables"]["follow_direction"]["certified"] is True
+    assert summary["final_avg_reward"] == summary["stages"]["follow_direction"]["final_eval_reward"]
+    assert compare_summary_to_csv(summary, paths["collected_results_csv"]) == []
+    assert validate_result_bundle(run_dir, require_complete=True)["status"] == "canonical-valid"
+
+
 def test_a_growing_run_saves_partial_then_complete_without_tripping_immutability(
     tmp_path: Path,
     stable_provenance: None,

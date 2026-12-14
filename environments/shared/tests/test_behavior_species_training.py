@@ -139,6 +139,25 @@ def test_real_model_prepare_resume_and_combined_terrain_adaptation(walker, tmp_p
         "depressions",
         "mixed",
     }
+    health_path = adapted / "behavior_eval_robot_health.json"
+    train_path = adapted / "behavior_train_robot_health.json"
+    if model_id.embodiment == "robot":
+        training = json.loads(train_path.read_text())
+        assert training["training_rollouts"]["measured_episodes"] == 2
+        health = json.loads(health_path.read_text())
+        assert model_id.matches(health)
+        assert health["evaluation"]["measured_episodes"] == 5
+        assert health["evaluation"]["coverage"] == 1
+        for measured, episode in zip(health["episodes"], scored["episodes"], strict=True):
+            assert measured["episode_seed"] == episode["episode_seed"]
+            assert measured["terrain_family"] == episode["terrain_family"]
+            assert len(measured["drives"]) == 12
+            for drive in measured["drives"]:
+                assert drive["duration_s"] == pytest.approx(episode["duration_s"])
+                assert drive["peak_context"]["foot_min_n"]
+                assert drive["peak_context"]["command_event_id"] == episode["events"][0]["event_id"]
+    else:
+        assert not health_path.exists() and not train_path.exists()
     assert source_bytes == (checkpoint.read_bytes(), stats.read_bytes())
     panel_hashes = sha256_file(adapted / "model.zip"), sha256_file(adapted / "vecnormalize.pkl")
     panel = evaluate_saved_panel(
@@ -183,6 +202,70 @@ def test_real_model_prepare_resume_and_combined_terrain_adaptation(walker, tmp_p
         assert np.isfinite(raw).all()
     finally:
         normalizer.close()
+
+
+def test_robot_eval_only_links_multiple_commands_to_one_drive_record_per_episode(walker, tmp_path):
+    model_id, checkpoint, stats = walker
+    if model_id.embodiment != "robot":
+        pytest.skip("Robot-specific diagnostic")
+    recipe = model_id.path(REPO_ROOT / "configs") / "behaviors" / "follow_direction.toml"
+    short_recipe = tmp_path / "short.toml"
+    short_recipe.write_text(
+        re.sub(r"max_episode_steps = \d+", "max_episode_steps = 8", recipe.read_text())
+        .replace("switch_interval_s = 6.0", "switch_interval_s = 0.04")
+        .replace("switch_jitter_s = 1.0", "switch_jitter_s = 0.0")
+    )
+    output = tmp_path / "eval"
+    args = _args(short_recipe, checkpoint, stats, output, model_id)
+    args[args.index("--eval-episodes") + 1] = "1"
+    main(args + ["--eval-only"])
+    assert not (output / "behavior_train_robot_health.json").exists()
+    (episode,) = json.loads((output / "behavior_eval_robot_health.json").read_text())["episodes"]
+    assert episode["terrain_family"] == "flat"
+    assert episode["observed_commands"] == 4
+    assert len(episode["drives"]) == 12
+    for drive in episode["drives"]:
+        peak = drive["peak_context"]
+        assert peak["command_event_id"] == (peak["step"] - 1) // 2
+
+
+@pytest.mark.parametrize(
+    "model_id",
+    [m for m in model_ids(backend="stable-baselines3") if m.embodiment == "robot"],
+    ids=lambda m: f"{m.species}-{m.embodiment}",
+)
+def test_terrain_model_swap_preserves_scored_trajectory_and_prior_probe(model_id, tmp_path):
+    from environments.shared.behavior_evaluation import evaluate_behavior
+    from environments.shared.robot_rollout import RobotRolloutMonitor
+
+    recipe = model_id.path(REPO_ROOT / "configs") / "behaviors" / "follow_direction_difficult_terrain.toml"
+    _, commands, terrain, kwargs = read_recipe(recipe, model_id)
+    kwargs["max_episode_steps"] = 4
+
+    class FixedPolicy:
+        def predict(self, observation, deterministic):
+            return np.zeros((1, 12)), None
+
+    def run(path, monitored):
+        env = create_behavior_env(model_id, commands=commands, terrain=terrain, run_seed=17, **kwargs)
+        surfaces = []
+
+        def probe():
+            surfaces.append(env.model is env._plane_model)
+
+        env._substep_probe_hook = probe
+        vec = VecNormalize(DummyVecEnv([lambda: RobotRolloutMonitor(env) if monitored else env]))
+        try:
+            report = evaluate_behavior(
+                FixedPolicy(), vec, episode_seeds=[12, 13], output_dir=path, robot_health=monitored
+            )
+            assert env._substep_probe_hook is probe
+        finally:
+            vec.close()
+        assert set(surfaces) == {True, False}
+        return report["episodes"], surfaces, [p.read_bytes() for p in sorted((path / "episodes").glob("*"))]
+
+    assert run(tmp_path / "plain", False) == run(tmp_path / "monitored", True)
 
 
 def test_explicit_model_cannot_disagree_with_behavior_parent(walker):

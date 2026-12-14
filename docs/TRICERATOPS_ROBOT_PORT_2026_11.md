@@ -1,5 +1,10 @@
 # Triceratops robot port to the main pipeline (design record, 2026-11-27)
 
+> **December 13, 2026 update.** The [simulated robot](SPECIES_CATALOG.md#triceratops_horridus-robot)
+> is registered for Hold, Locomote and Follow. The status and commit references below
+> describe the original design period. See [the training guide](TRAIN_DIRECTION_AND_TERRAIN.md)
+> for current instructions.
+
 Status: this record alone is on `main` (commit 71ffe746); commits 2-5 continue on the same branch,
 `claude/trike60-main-pipeline`, in a follow-up PR, merged with `main` a232da31 and then 02d5551e (§3). Base: `main` at
 2c1039f4; every `file:line` is at 2c1039f4 unless it names the build or a merge, except in §8, which was revised on

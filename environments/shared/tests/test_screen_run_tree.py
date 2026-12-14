@@ -14,9 +14,8 @@ a fresh runtime, ``RUN_KIND`` back at its default), before anything is written; 
 the Drive summary labels every run with the kind its tree (or the ledger) gives it and
 refuses to promote a screen.
 
-The storage-cell tests run the cell as ``test_sb3_notebook_pins.py``'s quick-test tests
-do, with its namespace builder; the summary tests run the Drive summary's cells as
-``test_drive_summary_notebook.py`` does.
+The storage tests open sessions through Curriculum.open_run. Drive summary tests
+run the summary notebook cells as ``test_drive_summary_notebook.py`` does.
 """
 
 from __future__ import annotations
@@ -52,11 +51,10 @@ from environments.shared.stage_manifest import stage_dirname
 from .ancestors_helpers import build_trunk_run, trunk_plant
 from .notebook_cells import cell_index, code_cell, code_cell_sources
 from .result_bundle_helpers import _complete_bundle
+from .sb3_sources import step_source, steps
+from .sb3_storage import execute_storage
 from .test_drive_summary_notebook import DRIVE_SUMMARY_PATH, READER_CELL_MARKERS, _legacy_run, _legacy_sweep
 from .test_sb3_notebook_pins import (
-    CONFIG_CELL_MARKER,
-    NOTEBOOK_PATH,
-    STORAGE_CELL_MARKER,
     _bound_names,
     _loaded_names,
     _storage_namespace,
@@ -65,7 +63,7 @@ from .test_sb3_notebook_pins import (
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-#: The certification tree a TRUNK_FROM id resolves under, as every cell spells it.
+#: The certification tree a TRUNK_FROM id resolves under, as every step spells it.
 CERTIFICATION_TREE = "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()"
 
 
@@ -74,7 +72,7 @@ def _model_dir(tmp_path: Path, model_id: ModelId = TYRANNOSAURUS_REX) -> Path:
 
 
 def _provenance_run(run_dir: Path) -> Path:
-    """A run directory holding the provenance fields the storage cell's TRUNK_FROM identity check reads."""
+    """A run directory holding the provenance fields the storage step's TRUNK_FROM identity check reads."""
     run_dir.mkdir(parents=True)
     (run_dir / "provenance.json").write_text(
         json.dumps(
@@ -92,25 +90,24 @@ def _provenance_run(run_dir: Path) -> Path:
 
 # ---------------------------------------------------------------------------------------------- the library
 def test_the_tree_is_the_algorithm_then_the_kinds_suffix_and_a_quick_test_wins():
-    assert RUN_KINDS == (CERTIFY, SCREEN) == ("certify", "screen")
-    assert run_tree_name("PPO", run_kind=CERTIFY, quick_test=False) == "ppo"
-    assert run_tree_name("ppo", run_kind=SCREEN, quick_test=False) == "ppo_screen"
+    assert RUN_KINDS == (CERTIFY, SCREEN, QUICK_TEST) == ("certify", "screen", "quick_test")
+    assert run_tree_name("PPO", run_kind=CERTIFY) == "ppo"
+    assert run_tree_name("ppo", run_kind=SCREEN) == "ppo_screen"
     assert run_tree_name("SAC", run_kind=SCREEN, quick_test=False) == "sac_screen"
+    assert run_tree_name("PPO", run_kind=QUICK_TEST) == "ppo_quick_test"
     for kind in RUN_KINDS:
         assert run_tree_name("PPO", run_kind=kind, quick_test=True) == "ppo_quick_test"
     assert run_tree_names("PPO") == ("ppo", "ppo_screen", "ppo_quick_test")
     # Read back from a run directory in each tree, the kind is the one the tree was built for.
-    for kind, quick_test, expected in ((CERTIFY, False, CERTIFY), (SCREEN, False, SCREEN), (SCREEN, True, QUICK_TEST)):
-        tree = run_tree_name("PPO", run_kind=kind, quick_test=quick_test)
-        assert run_kind_of(Path("/logs/tyrannosaurus_rex/anatomical") / tree / "20260101_000000") == expected
+    for kind in RUN_KINDS:
+        tree = run_tree_name("PPO", run_kind=kind)
+        assert run_kind_of(Path("/logs/tyrannosaurus_rex/anatomical") / tree / "20260101_000000") == kind
 
 
-@pytest.mark.parametrize("run_kind", ["Screen", "pilot", "certification", "quick_test", ""])
+@pytest.mark.parametrize("run_kind", ["Screen", "pilot", "certification", "quick-test", ""])
 def test_an_unknown_run_kind_is_refused_under_quick_test_too(run_kind):
     for quick_test in (False, True):
-        with pytest.raises(
-            ValueError, match=r"is not a run kind: \"certify\" .* or \"screen\" .*A quick test is QUICK_TEST = True"
-        ):
+        with pytest.raises(ValueError, match=r'is not a run kind.*"certify", "screen" or "quick_test"'):
             run_tree_name("PPO", run_kind=run_kind, quick_test=quick_test)
 
 
@@ -178,9 +175,9 @@ def test_a_certification_run_may_pin_a_certification_run_or_no_trunk(tmp_path):
 @pytest.mark.parametrize(
     ("other_tree", "session_tree", "knobs"),
     [
-        ("ppo_screen", "ppo", 'RUN_KIND = "screen" and QUICK_TEST = False'),
-        ("ppo_quick_test", "ppo", "QUICK_TEST = True"),
-        ("ppo", "ppo_screen", 'RUN_KIND = "certify" and QUICK_TEST = False'),
+        ("ppo_screen", "ppo", 'RUN_KIND = "screen"'),
+        ("ppo_quick_test", "ppo", 'RUN_KIND = "quick_test"'),
+        ("ppo", "ppo_screen", 'RUN_KIND = "certify"'),
     ],
 )
 def test_a_run_id_of_another_tree_is_refused_naming_the_knobs_that_reach_it(tmp_path, other_tree, session_tree, knobs):
@@ -190,9 +187,9 @@ def test_a_run_id_of_another_tree_is_refused_naming_the_knobs_that_reach_it(tmp_
     with pytest.raises(
         ValueError,
         match=(
-            rf"RUN_ID='pilot4_walk_s42' names no run under .*{session_tree}, the tree RUN_KIND and QUICK_TEST select, "
+            rf"RUN_ID='pilot4_walk_s42' names no run under .*{session_tree}, the tree selected by RUN_KIND, "
             rf"but it names .*{other_tree}.pilot4_walk_s42 \(reached with {re.escape(knobs)}\)\. A fresh runtime "
-            r"resets RUN_KIND and QUICK_TEST .*Nothing has been written\."
+            r"resets RUN_KIND .*Nothing has been written\."
         ),
     ):
         refuse_run_id_of_another_tree("pilot4_walk_s42", algorithm="PPO", run_dir=run_dir)
@@ -217,7 +214,7 @@ def test_a_run_id_new_to_the_model_or_held_in_this_tree_passes(tmp_path):
 
 
 def test_a_bare_trunk_id_that_only_a_screen_holds_gets_a_hint_naming_how_to_pin_it(tmp_path):
-    """A ``TRUNK_FROM`` id resolves in ``<algo>/``; when the id is a screen's (or a quick test's), the storage cell's
+    """A ``TRUNK_FROM`` id resolves in ``<algo>/``; when the id is a screen's (or a quick test's), the storage step's
     refusal says so and, for a screen or a quick test, how to pin it. Anything else adds nothing."""
     model_dir = _model_dir(tmp_path)
     log_dir = model_dir / "ppo"
@@ -234,19 +231,18 @@ def test_a_bare_trunk_id_that_only_a_screen_holds_gets_a_hint_naming_how_to_pin_
         assert trunk_id_hint(trunk_from, log_dir=log_dir, run_dir=model_dir / "ppo_screen" / "20260924_120000") == ""
 
 
-# ---------------------------------------------------------------------------------------------- the storage cell
-class TestStorageCell:
+# ---------------------------------------------------------------------------------------------- the storage step
+class TestOpenRun:
     def test_a_screen_lives_under_the_screen_tree_and_still_pins_a_certified_trunk(self, tmp_path, monkeypatch):
         """``RUN_KIND = "screen"`` opens ``<algo>_screen/<run_id>/``, outside the ``<algo>/`` tree trunk selection
         and replicate discovery scan, while a pinned run id still resolves in ``<algo>/``; a quick test of a screen
         is a quick test."""
         model_dir = _model_dir(tmp_path)
         real = _provenance_run(model_dir / "ppo" / "20260101_000000")
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(
             tmp_path, monkeypatch, RUN_KIND="screen", TRUNK_FROM=real.name
         )
-        exec(compile(src, "sb3_storage_screen", "exec"), namespace)
+        execute_storage(namespace)
         screen = namespace["RUN_DIR"]
         assert screen == model_dir / "ppo_screen" / "20260101_000001" and screen.is_dir()
         assert provenance_calls[-1][0] == screen and provenance_calls[-1][1]["run_id"] == screen.name
@@ -254,29 +250,28 @@ class TestStorageCell:
         assert sorted(path.name for path in (model_dir / "ppo").iterdir()) == [real.name]
         # QUICK_TEST wins over RUN_KIND.
         namespace.update(QUICK_TEST=True, RUN_ID="")
-        exec(compile(src, "sb3_storage_screen_quick", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == model_dir / "ppo_quick_test" / "20260101_000002"
         # The refusal of a bad RUN_ID names the tree RUN_KIND selects.
         namespace.update(QUICK_TEST=False, RUN_ID="../x")
         with pytest.raises(ValueError, match=r"names a run directory under .*ppo_screen"):
-            exec(compile(src, "sb3_storage_bad_screen", "exec"), namespace)
+            execute_storage(namespace)
 
     def test_the_memo_counts_only_in_the_tree_run_kind_selects(self, tmp_path, monkeypatch, capsys):
         """A screen first and then a certification session (or back) in one runtime gives each its own timestamp,
         never the other tree's run id; a rerun in one tree keeps its run."""
         model_dir = _model_dir(tmp_path)
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_KIND="screen")
-        exec(compile(src, "sb3_storage_screen", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == model_dir / "ppo_screen" / "20260101_000001"
         namespace.update(RUN_KIND="certify", RUN_ID="")
-        exec(compile(src, "sb3_storage_certify", "exec"), namespace)
+        execute_storage(namespace)
         certify = namespace["RUN_DIR"]
         assert certify == model_dir / "ppo" / "20260101_000002" and "(new run)" in capsys.readouterr().out
-        exec(compile(src, "sb3_storage_certify_rerun", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == certify, "a rerun in the same tree keeps the run"
         namespace.update(RUN_KIND="screen")
-        exec(compile(src, "sb3_storage_screen_again", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["RUN_DIR"] == model_dir / "ppo_screen" / "20260101_000003"
         assert [call[1]["run_id"] for call in provenance_calls] == [
             "20260101_000001",
@@ -287,10 +282,9 @@ class TestStorageCell:
 
     @pytest.mark.parametrize("run_kind", ["screens", "Certify", "pilot"])
     def test_a_misspelt_run_kind_is_refused_before_anything_is_written(self, tmp_path, monkeypatch, run_kind):
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_KIND=run_kind)
         with pytest.raises(ValueError, match=rf"RUN_KIND={run_kind!r} is not a run kind"):
-            exec(compile(src, "sb3_storage_bad_kind", "exec"), namespace)
+            execute_storage(namespace)
         assert provenance_calls == [] and "RUN_DIR" not in namespace
         assert not _model_dir(tmp_path).exists()
 
@@ -304,13 +298,12 @@ class TestStorageCell:
         model_dir = _model_dir(tmp_path)
         screen = _provenance_run(model_dir / "ppo_screen" / "pilot3_walk_s42")
         trunk_from = str(screen) if spelling == "absolute" else f"../ppo_screen/{screen.name}"
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch)
-        exec(compile(src, "sb3_storage_earlier_run", "exec"), namespace)  # this runtime's earlier run
+        execute_storage(namespace)  # this runtime's earlier run
         earlier = namespace["RUN_DIR"]
         namespace.update(RUN_ID="20260924_120000", TRUNK_FROM=trunk_from)
         with pytest.raises(ValueError, match=r"a screen run .*a certification run .*Nothing has been written"):
-            exec(compile(src, "sb3_storage_screen_trunk", "exec"), namespace)
+            execute_storage(namespace)
         assert len(provenance_calls) == 1 and not (model_dir / "ppo" / "20260924_120000").exists()
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         for run_id, knobs, tree in (
@@ -318,47 +311,46 @@ class TestStorageCell:
             ("20260924_120002", {"QUICK_TEST": True}, "ppo_quick_test"),
         ):
             namespace.update({"RUN_KIND": "certify", "QUICK_TEST": False, "RUN_ID": run_id, **knobs})
-            exec(compile(src, f"sb3_storage_{tree}_pins_a_screen", "exec"), namespace)
+            execute_storage(namespace)
             assert namespace["RUN_DIR"] == model_dir / tree / run_id
             assert namespace["TRUNK_DIR"].resolve() == screen
 
     def test_a_screen_resumed_in_a_fresh_runtime_with_the_default_kind_is_refused(self, tmp_path, monkeypatch):
         """A fresh runtime resets RUN_KIND to "certify". An explicit RUN_ID that names a screen and no certification run
         is refused before anything is written, naming the knob that reaches the screen, instead of opening
-        ``<algo>/<the screen's id>`` (and training the screen's recipe there); with the knob set again the cell re-enters
+        ``<algo>/<the screen's id>`` (and training the screen's recipe there); with the knob set again the trainer re-enters
         the screen. The same holds for a certification run's id under RUN_KIND = "screen" and a quick test's id."""
         model_dir = _model_dir(tmp_path)
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         first, _, _ = _storage_namespace(tmp_path, monkeypatch, RUN_KIND="screen", RUN_ID="pilot4_walk_s42")
-        exec(compile(src, "sb3_storage_screen", "exec"), first)
+        execute_storage(first)
         screen = first["RUN_DIR"]
         assert screen == model_dir / "ppo_screen" / "pilot4_walk_s42"
-        # A fresh runtime: the configuration cell's defaults and the screen's id, as section 5 sets it.
+        # A fresh runtime: the configuration cell's defaults and the screen's id.
         fresh, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_ID=screen.name)
         with pytest.raises(
             ValueError,
             match=(
                 r"RUN_ID='pilot4_walk_s42' names no run under .*ppo, .* names .*ppo_screen.pilot4_walk_s42 "
-                r"\(reached with RUN_KIND = \"screen\" and QUICK_TEST = False\).*Nothing has been written"
+                r"\(reached with RUN_KIND = \"screen\"\).*Nothing has been written"
             ),
         ):
-            exec(compile(src, "sb3_storage_resume_default_kind", "exec"), fresh)
+            execute_storage(fresh)
         assert provenance_calls == [] and "RUN_DIR" not in fresh
         assert not (model_dir / "ppo").exists(), "no certification run under the screen's id"
         fresh["RUN_KIND"] = "screen"
-        exec(compile(src, "sb3_storage_resume_screen", "exec"), fresh)
+        execute_storage(fresh)
         assert fresh["RUN_DIR"] == screen and provenance_calls[-1][0] == screen
-        # A certification run's id under RUN_KIND = "screen", and a quick test's id without QUICK_TEST.
+        # A certification run's id under RUN_KIND = "screen", and a quick test's id under certification.
         fresh.update(RUN_KIND="certify", RUN_ID="cert_s42")
-        exec(compile(src, "sb3_storage_certify", "exec"), fresh)
+        execute_storage(fresh)
         fresh.update(RUN_KIND="screen")
-        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"certify\" and QUICK_TEST = False"):
-            exec(compile(src, "sb3_storage_certify_as_screen", "exec"), fresh)
-        fresh.update(RUN_KIND="certify", QUICK_TEST=True, RUN_ID="pipeline_check")
-        exec(compile(src, "sb3_storage_quick", "exec"), fresh)
-        fresh.update(QUICK_TEST=False)
-        with pytest.raises(ValueError, match=r"reached with QUICK_TEST = True"):
-            exec(compile(src, "sb3_storage_quick_as_certify", "exec"), fresh)
+        with pytest.raises(ValueError, match=r"reached with RUN_KIND = \"certify\""):
+            execute_storage(fresh)
+        fresh.update(RUN_KIND="quick_test", RUN_ID="pipeline_check")
+        execute_storage(fresh)
+        fresh.update(RUN_KIND="certify")
+        with pytest.raises(ValueError, match=r'reached with RUN_KIND = "quick_test"'):
+            execute_storage(fresh)
         assert sorted(path.relative_to(model_dir).as_posix() for path in model_dir.glob("*/*")) == [
             "ppo/cert_s42",
             "ppo_quick_test/pipeline_check",
@@ -372,7 +364,6 @@ class TestStorageCell:
         so it works while the model has no ``<algo>/`` directory (here it has none)."""
         model_dir = _model_dir(tmp_path)
         trunk = _provenance_run(model_dir / "ppo_screen" / "pilot3_walk_s42")
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
         namespace, _, _ = _storage_namespace(tmp_path, monkeypatch, RUN_KIND="screen", TRUNK_FROM=trunk.name)
         with pytest.raises(
             RuntimeError,
@@ -382,17 +373,16 @@ class TestStorageCell:
                 r"TRUNK_FROM = '\.\./ppo_screen/pilot3_walk_s42' or by its absolute path"
             ),
         ):
-            exec(compile(src, "sb3_storage_bare_screen_trunk", "exec"), namespace)
+            execute_storage(namespace)
         namespace["TRUNK_FROM"] = f"../ppo_screen/{trunk.name}"
         assert not (model_dir / "ppo").exists()
-        exec(compile(src, "sb3_storage_screen_trunk_path", "exec"), namespace)
+        execute_storage(namespace)
         assert namespace["TRUNK_DIR"] == trunk
 
     def test_the_refusal_comes_before_the_first_write(self):
-        """In the cell's order: the tree is chosen from RUN_KIND, then the run-id and trunk refusals run on
+        """In open_run: the tree is chosen from RUN_KIND, then the run-id and trunk refusals run on
         ``_run_dir``, before the seed check, the directory and the provenance."""
-        src = code_cell(NOTEBOOK_PATH, STORAGE_CELL_MARKER)
-        tree = ast.parse(src)
+        tree = ast.parse(step_source("open_run"))
         lines = {
             name: min(
                 node.lineno
@@ -427,9 +417,9 @@ class TestStorageCell:
         )
 
 
-# ---------------------------------------------------------------------------------------------- every cell
+# ---------------------------------------------------------------------------------------------- every step
 #: The trunk helpers whose ``log_dir`` is the certification tree a ``TRUNK_FROM`` id resolves under: the storage
-#: cell's refusal and hint, the resolve cell's trunk record and the RESUME cell's trunk check.
+#: step's refusal and hint, the resolution step's trunk record and the resume step's trunk check.
 TRUNK_HELPERS = ("refuse_uncertified_trunk", "trunk_id_hint", "record_trunk_run", "refuse_trunk_other_than_recorded")
 
 
@@ -468,35 +458,32 @@ def _leftmost(node: ast.expr) -> str:
     return ast.unparse(node)
 
 
-def test_every_cell_reads_the_run_tree_the_storage_cell_resolved():
-    """Only the storage cell builds a run's tree from ``RUN_KIND`` and ``QUICK_TEST`` (once, as ``_runs_root``) and
-    binds ``RUN_DIR``; every other algorithm tree a cell derives from the model's log directory is the certification
-    tree a ``TRUNK_FROM`` id resolves under and ``select_trunk`` scans: the storage cell's id resolution, refusal and
-    hint, the resolve cell's selection and trunk record, the RESUME cell's trunk check and the chain loop's selection
-    check. No cell builds a path from a screen or quick-test tree's name."""
-    cells = code_cell_sources(NOTEBOOK_PATH)
-    config_at = cell_index(cells, CONFIG_CELL_MARKER)
-    storage_at = cell_index(cells, STORAGE_CELL_MARKER)
+def test_every_step_reads_the_run_tree_open_run_resolved():
+    """Only open_run builds a run's tree from ``RUN_KIND`` and ``QUICK_TEST`` (once, as ``_runs_root``) and
+    binds ``RUN_DIR``; every other algorithm tree a step derives from the model's log directory is the certification
+    tree a ``TRUNK_FROM`` id resolves under and ``select_trunk`` scans: the storage step's id resolution, refusal and
+    hint, the resolution step's selection and trunk record, the resume step's trunk check and the chain loop's selection
+    check. No step builds a path from a screen or quick-test tree's name."""
+    sources = steps()
     runs_root = "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
-    trees: dict[int, list[str]] = {}
-    for index, src in enumerate(cells):
+    trees: dict[str, list[str]] = {}
+    for method, src in sources.items():
         tree = ast.parse(src)
-        if index != storage_at:
-            assert not {"RUN_DIR", "_runs_root", "_run_dir"} & _bound_names(tree), f"code cell {index} binds the run"
-        if index not in (config_at, storage_at):
-            assert "RUN_KIND" not in _loaded_names(tree), f"code cell {index} re-derives the tree from RUN_KIND"
+        if method != "open_run":
+            assert not {"RUN_DIR", "_runs_root", "_run_dir"} & _bound_names(tree), f"{method} binds the run"
+            assert "RUN_KIND" not in _loaded_names(tree), f"{method} re-derives the tree from RUN_KIND"
         for value in _path_strings(tree):
-            assert "_screen" not in value and "_quick_test" not in value, (index, value)
+            assert "_screen" not in value and "_quick_test" not in value, (method, value)
         if _model_trees(src):
-            trees[index] = _model_trees(src)
-    assert ast.unparse(_top_level_assigns(cells[storage_at])["_runs_root"]) == runs_root
+            trees[method] = _model_trees(src)
+    assert ast.unparse(_top_level_assigns(sources["open_run"])["_runs_root"]) == runs_root
     every = [expression for found in trees.values() for expression in found]
-    assert every.count(runs_root) == 1 and runs_root in trees[storage_at]
+    assert every.count(runs_root) == 1 and runs_root in trees["open_run"]
     others = [expression for expression in every if expression != runs_root]
     assert set(others) == {CERTIFICATION_TREE, f"{CERTIFICATION_TREE} / TRUNK_FROM"}, sorted(set(others))
     # Each log_dir= a trunk helper takes is that tree (the chain loop compares the selection's own log_dir with it).
     log_dirs: dict[str, set[str]] = {}
-    for src in cells:
+    for src in sources.values():
         for node in ast.walk(ast.parse(src)):
             name = ast.unparse(node.func).split(".")[-1] if isinstance(node, ast.Call) else ""
             if name in TRUNK_HELPERS:

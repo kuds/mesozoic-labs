@@ -700,6 +700,188 @@ class TestRolloutShares:
         assert "rollout_shares" in document["rules"] and document["errors"] == []
 
 
+def test_robot_history_uses_all_episodes_and_shows_missing_panels(tmp_path):
+    stage = _stage(tmp_path, saturated=[0, 0])
+    (stage / th.STAGE_CONFIG_FILENAME).write_text(
+        json.dumps({"species": "triceratops_horridus", "embodiment": "robot"}), encoding="utf-8"
+    )
+    legacy = th.load_run_history(stage, read_std=False)
+    assert "robot_health" not in th.run_record(legacy, [])
+    # Only the failed episode of the first panel was measured. Two drives share that episode.
+    row = dict(
+        timesteps=STEP,
+        episode=9,
+        env=0,
+        outcome="failed",
+        coverage="measured",
+        duration_s=8,
+        family="cruise",
+        speed_band="slow",
+        actuator="pitch<front>",
+        peak_nm=21,
+        peak_fraction=1.0,
+        rms_nm=2,
+        near_limit_ms=17,
+        longest_near_limit_ms=3,
+        first_near_limit_s=1.4,
+        any_near_limit_ms=17,
+    )
+    _write_csv(
+        stage / "eval_robot_health.csv",
+        [
+            row,
+            dict(row, actuator="knee", peak_fraction=0.9, rms_nm=5, near_limit_ms=0, longest_near_limit_ms=0),
+        ],
+    )
+    run = th.load_run_history(stage, read_std=False)
+    document = th.summary([run], title="robot", marks=[], smooth=5)
+    first, missing = document["runs"][0]["robot_health"]
+    assert (first["timesteps"], first["measured"], first["affected"], first["episodes"]) == (STEP, 1, 1, 10)
+    assert first["worst"]["actuator"] == "pitch<front>" and first["rms_actuator"] == "knee"
+    assert missing["timesteps"] == 2 * STEP and missing["measured"] == 0
+    text = th.render_html(document, [])
+    assert "pitch&lt;front&gt;" in text and "1 / 10" in text and "unavailable" in text
+    assert "failed" in text and "knee" in text and "Robot drive loads" in text
+    assert "Drive and part margins" not in text and "Power and temperature" not in text
+    json.dumps(document, allow_nan=False)
+
+
+def test_robot_load_history_matches_optional_ledgers_by_evaluation(tmp_path):
+    from environments.shared.robot_eval import ROBOT_JOINT_FILENAME, ROBOT_LEDGER_FILENAME, ROBOT_PART_FILENAME
+
+    _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [_episode(i, 0) for i in range(3)])
+    episode = dict(schema="mesozoic.robot-health/v2", timesteps=2 * STEP, episode=0, outcome="completed", env=0)
+    drive = dict(
+        episode,
+        coverage="measured",
+        actuator="pitch",
+        peak_fraction=1.0,
+        rms_nm=3,
+        near_limit_ms=12,
+        longest_near_limit_ms=5,
+        simulation_headroom=-0.125,
+        rolling_5s_headroom=0.25,
+        rating_status="provisional",
+    )
+    # A resumed run has a v1 drive panel, then joint and part measurements at different evaluations.
+    old = dict(drive, timesteps=STEP, schema="mesozoic.robot-health/v1", simulation_headroom="", rolling_5s_headroom="")
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [old, drive, dict(drive, timesteps=3 * STEP)])
+    _write_csv(
+        tmp_path / ROBOT_JOINT_FILENAME,
+        [dict(episode, joint="ankle<left>", min_travel_deg=-1.25, peak_stop_nm=0.0)],
+    )
+    _write_csv(
+        tmp_path / ROBOT_PART_FILENAME,
+        [dict(episode, timesteps=3 * STEP, part="bearing", coverage="estimated", peak_load=75, margin="")],
+    )
+    run = th.load_run_history(tmp_path, read_std=False)
+    document = th.summary([run], title="robot", marks=[], smooth=5)
+    first, second, third = document["runs"][0]["robot_health"]
+    assert "loads" not in first
+    assert second["loads"]["min_travel_deg"]["value"] == -1.25
+    assert second["loads"]["peak_stop_nm"]["value"] == 0.0
+    assert second["loads"]["parts_measured"] == 0
+    assert third["loads"]["min_travel_deg"] is None
+    assert third["loads"]["parts_measured"] == 1 and third["loads"]["part_headroom"] is None
+    report = th.render_html(document, [])
+    assert "power" not in second and "Power and temperature" not in report and "Vendor datasheet" not in report
+    text = report.split("<h4>Drive and part margins</h4>")[1].split("</table>")[0]
+    assert "ankle&lt;left&gt;" in text and "unknown" in text and "0 / 1" in text
+    assert "-12.5%" in text and "25%" in text and "provisional" in text
+    json.dumps(document, allow_nan=False)
+
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [dict(drive, rms_nm="")])
+    broken = th.load_run_history(tmp_path, read_std=False)
+    affected = next(panel for panel in broken.robot_health if panel["timesteps"] == 2 * STEP)
+    assert broken.errors and affected["measured"] == 0
+    assert affected["loads"]["min_travel_deg"]["value"] == -1.25
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [old, drive, dict(drive, timesteps=3 * STEP)])
+    _write_csv(tmp_path / ROBOT_JOINT_FILENAME, [dict(episode, min_travel_deg=-1.25)])
+    run = th.load_run_history(tmp_path, read_std=False)
+    assert run.errors[0].startswith(ROBOT_JOINT_FILENAME)
+    assert run.robot_health[1]["measured"] == 1 and run.robot_health[2]["loads"]["parts_measured"] == 1
+
+
+def test_robot_power_history_joins_bus_and_drive_estimates_without_filling_unknowns(tmp_path):
+    from environments.shared.robot_eval import ROBOT_LEDGER_FILENAME, ROBOT_POWER_FILENAME
+
+    _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [_episode(i, 0) for i in range(2)])
+    episode = dict(schema="mesozoic.robot-health/v3", timesteps=STEP, episode=0, outcome="completed", env=0)
+    drive = dict(
+        episode,
+        timesteps=2 * STEP,
+        coverage="measured",
+        actuator="knee<left>",
+        peak_fraction=0.75,
+        rms_nm=3,
+        near_limit_ms=0,
+        longest_near_limit_ms=0,
+        phase_peak_a=15,
+        case_peak_c=52,
+        case_headroom_c=-2,
+        winding_peak_c="",
+        winding_headroom_c="",
+        reference_copper_mean_w=4.5,
+        reference_phase_rms_a=7,
+        reference_above_rated_speed_ms=0,
+        rating_status="provisional",
+    )
+    missing = dict(
+        episode,
+        power_status="unavailable",
+        power_reason="missing bench data",
+        profile_id="",
+        peak_bus_a="",
+        peak_regen_a="",
+        peak_sag_v="",
+        energy_wh="",
+    )
+    partial = dict(
+        missing,
+        timesteps=2 * STEP,
+        power_status="partial",
+        power_reason="missing winding <sensor>",
+        profile_id="synthetic<test>",
+        peak_bus_a=12.5,
+        peak_regen_a=0,
+        peak_sag_v=0.5,
+        energy_wh=0.1,
+    )
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [drive])
+    _write_csv(tmp_path / ROBOT_POWER_FILENAME, [missing, partial])
+    run = th.load_run_history(tmp_path, read_std=False)
+    document = th.summary([run], title="robot", marks=[], smooth=5)
+    first, second = document["runs"][0]["robot_health"]
+    assert first["power"]["peak_bus_a"] is None and first["power"]["bus_measured"] == 0
+    assert second["power"]["peak_bus_a"]["value"] == 12.5 and second["power"]["case_measured"] == 1
+    assert second["power"]["winding_headroom_c"] is None
+    reference, power = th.render_html(document, []).split("<h4>Power and temperature</h4>")
+    assert "Vendor datasheet scenario (provisional)" in reference
+    assert "4.5<br><small>knee&lt;left&gt; · ep. 0" in reference
+    text = power.split("</table>")[0]
+    assert "4.5<br>" not in text
+    assert "missing bench data" in text and "missing winding &lt;sensor&gt;" in text
+    assert "synthetic&lt;test&gt;" in text and "12.5<br>" in text and "0<br>" in text
+    assert "-2<br><small>knee&lt;left&gt; · ep. 0" in text and "unknown" in text
+    json.dumps(document, allow_nan=False)
+
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [dict(drive, rms_nm="")])
+    broken = th.load_run_history(tmp_path, read_std=False)
+    assert broken.errors and broken.robot_health[1]["power"]["peak_bus_a"]["value"] == 12.5
+    _write_csv(tmp_path / ROBOT_LEDGER_FILENAME, [drive])
+    _write_csv(tmp_path / ROBOT_POWER_FILENAME, [dict(partial, power_status="")])
+    broken = th.load_run_history(tmp_path, read_std=False)
+    assert broken.errors[0].startswith(ROBOT_POWER_FILENAME) and broken.robot_health[1]["measured"] == 1
+
+
+def test_unreadable_robot_history_leaves_the_evaluation_history_intact(tmp_path):
+    _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [_episode(0, 0)])
+    _write_csv(tmp_path / "eval_robot_health.csv", [{"timesteps": "broken"}])
+    run = th.load_run_history(tmp_path, read_std=False)
+    assert run.errors[0].startswith("eval_robot_health.csv:")
+    assert run.steps.tolist() == [STEP] and run.robot_health[0]["measured"] == 0
+
+
 class TestTolerance:
     def test_missing_columns_are_absent_series(self, tmp_path):
         stage = tmp_path / "bare" / "01_hold"
@@ -902,9 +1084,69 @@ class TestHeadPostureAndHipRoll:
         assert th.hip_roll_pairs(["r", "l"]) == [("l", "r")] and th.hip_roll_pairs(["l"]) == []
         header = [f"{foot}_hip_roll_mean_deg" for foot in ("fr", "fl", "rr", "rl")]
         assert th.hip_roll_labels(header) == ["fr", "fl", "rr", "rl"]
-        assert th.lr_columns(header) == {"hip_roll": "hip_roll_fl_minus_fr_deg"}
+        assert th.lr_columns(header) == {
+            "fl_minus_fr_hip_roll": "hip_roll_fl_minus_fr_deg",
+            "rl_minus_rr_hip_roll": "hip_roll_rl_minus_rr_deg",
+        }
         # No posture column reads as a foot's centre of pressure or a left-right offset of the ledger.
         assert th.foot_labels(POSTURE) == [] and set(th.lr_columns(POSTURE)) == {"hip_roll"}
+
+    def test_quadruped_pairs_and_floor_readings_without_pad_columns(self, tmp_path):
+        row = {
+            "timesteps": STEP,
+            "full_horizon": 1,
+            "fr_hip_roll_mean_deg": 1,
+            "fl_hip_roll_mean_deg": 5,
+            "rr_hip_roll_mean_deg": 6,
+            "rl_hip_roll_mean_deg": 2,
+            "floor_load_imbalance": 0.2,
+        }
+        expected = {}
+        for pair, sign in (("fl_minus_fr", 1), ("rl_minus_rr", -1)):
+            for i, joint in enumerate(th.LR_JOINTS, 1):
+                row[f"leg_q_{pair}_{joint}_deg"] = sign * i
+                expected[f"{pair}_{joint}_deg"] = sign * i
+            expected[f"{pair}_hip_roll_deg"] = sign * 4
+        for foot, load in zip(("fr", "fl", "rr", "rl"), (0.1, 0.25, 0.3, 0.35), strict=True):
+            row[f"{foot}_floor_load_share"] = load
+            row[f"{foot}_floor_duty"] = 0.0 if foot == "rr" else 1.0
+
+        runs = []
+        for name, columns in (("normal", list(row)), ("reversed", list(reversed(row)))):
+            stage = tmp_path / name
+            _write_csv(stage / th.EVAL_EPISODES_FILENAME, [row], columns)
+            run = th.load_run_history(stage, read_std=False)
+            runs.append(run)
+            assert run.feet == run.hip_roll_feet == ["fr", "fl", "rr", "rl"]
+            assert not any("left-minus-right" in msg for msg in run.absent)
+            th.set_band_edges(run, {"lower": -0.5, "upper": 0.5}, "reference")
+            assert run.series("foot_cop_outside_band") is None
+            document = th.summary([run], title="test", marks=[STEP], smooth=1)
+            record = document["runs"][0]
+            assert list(record["left_minus_right_columns"]) == [key.removesuffix("_deg") for key in expected]
+            checkpoint = record["checkpoint_table"][0]
+            for key, value in expected.items():
+                source = record["left_minus_right_columns"][key.removesuffix("_deg")]
+                assert record["evaluations"]["columns"][source]["mean"] == [value]
+                assert checkpoint[key] == value
+            for key, value in row.items():
+                if "_floor_" in key or key == "floor_load_imbalance":
+                    assert checkpoint[key] == value
+            html = th.render_html(document, [])
+            assert "Front L-R hip pitch" in html and "Rear L-R hip roll" in html
+            assert "load share fl" in html and "floor duty rr" in html and "load imbalance" in html
+            assert "pad CoP fr" not in html
+
+        pages = {page.name: page for page in th.PAGES}
+        for group in (runs[:1], runs):
+            context = th._make_context(group, marks=[], smooth=1)
+            figure = th._page_figure(pages["09_asymmetry"], context, title="test", dpi=30, width=12.0)
+            assert len(figure.axes) == 8
+            for axis, value in zip(figure.axes, (1, -1, 2, -2, 3, -3, 4, -4), strict=True):
+                assert axis.get_title(loc="left").startswith("Front " if value > 0 else "Rear ")
+                assert axis.lines[0].get_ydata()[0] == value
+        balance = th._page_figure(pages["06_balance"], context, title="test", dpi=30, width=12.0)
+        assert len([axis for axis in balance.axes if axis.lines]) == 9  # four loads, four duties and imbalance
 
     def test_the_pages_draw_them_with_the_reward_target_and_zero_lines(self, tmp_path):
         run = th.load_run_history(_posture_stage(tmp_path), read_std=False)

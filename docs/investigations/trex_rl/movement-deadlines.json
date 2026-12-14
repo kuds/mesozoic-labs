@@ -1,0 +1,358 @@
+[
+  {
+    "noise": 0.0,
+    "seed": 91021,
+    "elapsed_s": 10.0,
+    "full_horizon": true,
+    "termination_reason": null,
+    "fell": false,
+    "sequence_observed": false,
+    "segments": [
+      {
+        "phase": "walk",
+        "start_s": 0.0,
+        "target_mps": 0.635,
+        "observed_s": 4.22,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 2.12,
+        "first_dwell_start_s": 2.52,
+        "response_observed": false,
+        "displacement_m": 1.5725657913928315,
+        "after_settle": {
+          "duration_s": 3.22,
+          "displacement_m": 1.5894051826819118,
+          "max_displacement_m": 1.5894051826819118,
+          "forward_mps": 0.49358866916686794,
+          "tracking_fraction": 0.5279503105590062,
+          "all_limb_support_fraction": 0.2453416149068323,
+          "touchdowns": {
+            "r": 3,
+            "l": 3
+          },
+          "touchdown_rate_per_limb_hz": 0.9316770186335404
+        }
+      },
+      {
+        "phase": "stop",
+        "start_s": 4.220000000000001,
+        "target_mps": 0.0,
+        "observed_s": 2.38,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0,
+        "first_dwell_start_s": 1.18,
+        "response_observed": false,
+        "displacement_m": 0.3473393247981455,
+        "after_settle": {
+          "duration_s": 1.3800000000000001,
+          "displacement_m": 0.021026149838156233,
+          "max_displacement_m": 0.02103110721396954,
+          "forward_mps": -0.0016432189635337425,
+          "tracking_fraction": 0.9130434782608695,
+          "all_limb_support_fraction": 1.0,
+          "touchdowns": {
+            "r": 1,
+            "l": 0
+          },
+          "touchdown_rate_per_limb_hz": 0.3623188405797101
+        }
+      },
+      {
+        "phase": "restart",
+        "start_s": 6.6,
+        "target_mps": 0.635,
+        "observed_s": 3.4,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.015113562846499,
+        "first_dwell_start_s": 2.25,
+        "response_observed": false,
+        "displacement_m": 1.2783203662942464,
+        "after_settle": {
+          "duration_s": 2.4,
+          "displacement_m": 1.2309209446704394,
+          "max_displacement_m": 1.2309209446704394,
+          "forward_mps": 0.5128831386677245,
+          "tracking_fraction": 0.4791666666666667,
+          "all_limb_support_fraction": 0.22916666666666666,
+          "touchdowns": {
+            "r": 3,
+            "l": 2
+          },
+          "touchdown_rate_per_limb_hz": 1.0416666666666667
+        }
+      }
+    ]
+  },
+  {
+    "noise": 0.05,
+    "seed": 91022,
+    "elapsed_s": 10.0,
+    "full_horizon": true,
+    "termination_reason": null,
+    "fell": false,
+    "sequence_observed": false,
+    "segments": [
+      {
+        "phase": "walk",
+        "start_s": 0.0,
+        "target_mps": 0.635,
+        "observed_s": 4.22,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 2.12,
+        "first_dwell_start_s": 2.52,
+        "response_observed": false,
+        "displacement_m": 1.5663578018689015,
+        "after_settle": {
+          "duration_s": 3.22,
+          "displacement_m": 1.588130465716024,
+          "max_displacement_m": 1.588130465716024,
+          "forward_mps": 0.493198804000299,
+          "tracking_fraction": 0.5279503105590062,
+          "all_limb_support_fraction": 0.2608695652173913,
+          "touchdowns": {
+            "r": 3,
+            "l": 3
+          },
+          "touchdown_rate_per_limb_hz": 0.9316770186335404
+        }
+      },
+      {
+        "phase": "stop",
+        "start_s": 4.220000000000001,
+        "target_mps": 0.0,
+        "observed_s": 2.38,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0,
+        "first_dwell_start_s": 1.11,
+        "response_observed": false,
+        "displacement_m": 0.3511215734644223,
+        "after_settle": {
+          "duration_s": 1.3800000000000001,
+          "displacement_m": 0.02139760607209791,
+          "max_displacement_m": 0.021413222340649664,
+          "forward_mps": -0.00097655348342322,
+          "tracking_fraction": 0.9347826086956522,
+          "all_limb_support_fraction": 0.9927536231884058,
+          "touchdowns": {
+            "r": 1,
+            "l": 0
+          },
+          "touchdown_rate_per_limb_hz": 0.3623188405797101
+        }
+      },
+      {
+        "phase": "restart",
+        "start_s": 6.6,
+        "target_mps": 0.635,
+        "observed_s": 3.4,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0154951149357219,
+        "first_dwell_start_s": 2.25,
+        "response_observed": false,
+        "displacement_m": 1.2766136519812525,
+        "after_settle": {
+          "duration_s": 2.4,
+          "displacement_m": 1.2294086353127462,
+          "max_displacement_m": 1.2294086353127462,
+          "forward_mps": 0.5122518620246362,
+          "tracking_fraction": 0.4791666666666667,
+          "all_limb_support_fraction": 0.22916666666666666,
+          "touchdowns": {
+            "r": 3,
+            "l": 2
+          },
+          "touchdown_rate_per_limb_hz": 1.0416666666666667
+        }
+      }
+    ]
+  },
+  {
+    "noise": 0.05,
+    "seed": 91023,
+    "elapsed_s": 10.0,
+    "full_horizon": true,
+    "termination_reason": null,
+    "fell": false,
+    "sequence_observed": false,
+    "segments": [
+      {
+        "phase": "walk",
+        "start_s": 0.0,
+        "target_mps": 0.635,
+        "observed_s": 4.22,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 2.12,
+        "first_dwell_start_s": 2.5,
+        "response_observed": false,
+        "displacement_m": 1.5415224956209557,
+        "after_settle": {
+          "duration_s": 3.22,
+          "displacement_m": 1.6047786569461284,
+          "max_displacement_m": 1.6047786569461284,
+          "forward_mps": 0.498363569037343,
+          "tracking_fraction": 0.5341614906832298,
+          "all_limb_support_fraction": 0.2484472049689441,
+          "touchdowns": {
+            "r": 3,
+            "l": 3
+          },
+          "touchdown_rate_per_limb_hz": 0.9316770186335404
+        }
+      },
+      {
+        "phase": "stop",
+        "start_s": 4.220000000000001,
+        "target_mps": 0.0,
+        "observed_s": 2.38,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0,
+        "first_dwell_start_s": 1.1,
+        "response_observed": false,
+        "displacement_m": 0.354765055713359,
+        "after_settle": {
+          "duration_s": 1.3800000000000001,
+          "displacement_m": 0.018614149910862236,
+          "max_displacement_m": 0.018995136578151453,
+          "forward_mps": 0.0009991157838830425,
+          "tracking_fraction": 0.9420289855072463,
+          "all_limb_support_fraction": 0.9855072463768116,
+          "touchdowns": {
+            "r": 1,
+            "l": 0
+          },
+          "touchdown_rate_per_limb_hz": 0.3623188405797101
+        }
+      },
+      {
+        "phase": "restart",
+        "start_s": 6.6,
+        "target_mps": 0.635,
+        "observed_s": 3.4,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0080510754332375,
+        "first_dwell_start_s": 2.24,
+        "response_observed": false,
+        "displacement_m": 1.276117118559773,
+        "after_settle": {
+          "duration_s": 2.4,
+          "displacement_m": 1.231349428232765,
+          "max_displacement_m": 1.231349428232765,
+          "forward_mps": 0.5130619794874829,
+          "tracking_fraction": 0.48333333333333334,
+          "all_limb_support_fraction": 0.225,
+          "touchdowns": {
+            "r": 3,
+            "l": 3
+          },
+          "touchdown_rate_per_limb_hz": 1.25
+        }
+      }
+    ]
+  },
+  {
+    "noise": 0.05,
+    "seed": 91024,
+    "elapsed_s": 10.0,
+    "full_horizon": true,
+    "termination_reason": null,
+    "fell": false,
+    "sequence_observed": false,
+    "segments": [
+      {
+        "phase": "walk",
+        "start_s": 0.0,
+        "target_mps": 0.635,
+        "observed_s": 4.22,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 2.12,
+        "first_dwell_start_s": 2.5100000000000002,
+        "response_observed": false,
+        "displacement_m": 1.564085721907035,
+        "after_settle": {
+          "duration_s": 3.22,
+          "displacement_m": 1.5858464007449073,
+          "max_displacement_m": 1.5858464007449073,
+          "forward_mps": 0.4924988780580187,
+          "tracking_fraction": 0.531055900621118,
+          "all_limb_support_fraction": 0.2546583850931677,
+          "touchdowns": {
+            "r": 3,
+            "l": 3
+          },
+          "touchdown_rate_per_limb_hz": 0.9316770186335404
+        }
+      },
+      {
+        "phase": "stop",
+        "start_s": 4.220000000000001,
+        "target_mps": 0.0,
+        "observed_s": 2.38,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0,
+        "first_dwell_start_s": 1.1,
+        "response_observed": false,
+        "displacement_m": 0.35316098309694915,
+        "after_settle": {
+          "duration_s": 1.3800000000000001,
+          "displacement_m": 0.02113176136851261,
+          "max_displacement_m": 0.02116384513347159,
+          "forward_mps": -0.000701809454177652,
+          "tracking_fraction": 0.9420289855072463,
+          "all_limb_support_fraction": 0.9927536231884058,
+          "touchdowns": {
+            "r": 1,
+            "l": 0
+          },
+          "touchdown_rate_per_limb_hz": 0.3623188405797101
+        }
+      },
+      {
+        "phase": "restart",
+        "start_s": 6.6,
+        "target_mps": 0.635,
+        "observed_s": 3.4,
+        "complete": true,
+        "pelvis_tracking_status": "not_settled",
+        "pelvis_tracking_acquired_s": null,
+        "allowance_s": 1.0161279898758486,
+        "first_dwell_start_s": 2.25,
+        "response_observed": false,
+        "displacement_m": 1.2768162424583471,
+        "after_settle": {
+          "duration_s": 2.4,
+          "displacement_m": 1.2306844361084022,
+          "max_displacement_m": 1.2306844361084022,
+          "forward_mps": 0.5127841268637955,
+          "tracking_fraction": 0.4791666666666667,
+          "all_limb_support_fraction": 0.23333333333333334,
+          "touchdowns": {
+            "r": 3,
+            "l": 2
+          },
+          "touchdown_rate_per_limb_hz": 1.0416666666666667
+        }
+      }
+    ]
+  }
+]

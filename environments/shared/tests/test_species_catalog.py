@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import inspect
 import json
 import posixpath
 import re
@@ -13,9 +14,9 @@ from typing import Any, cast
 
 import pytest
 
-from environments.shared.config import load_stage_config
 from environments.shared.curriculum.gate_schema import GATE_KINDS
 from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERION_KEYS
+from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from environments.shared.model_id import ModelId
 from environments.shared.result_schema import certified_deliverables
 from environments.shared.species_catalog import (
@@ -52,8 +53,9 @@ from environments.shared.species_catalog import (
 )
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, resolve_stage_key
+from notebook_support.sb3.curriculum import Curriculum
 
-from .notebook_cells import cell_sources, code_cell_sources
+from .notebook_cells import cell_sources
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 ALLOSAURUS_FRAGILIS = ModelId("allosaurus_fragilis", "anatomical")
@@ -127,13 +129,14 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         COMPSOGNATHUS_LONGIPES: (51, 14, 24, 23, 14, 1.0),
         COMPSOGNATHUS_LONGIPES_ROBOT: (41, 12, 19, 18, 12, 1.5856),
         TRICERATOPS_HORRIDUS: (71, 26, 33, 32, 26, 5936.0),
-        # The 60 cm Triceratops robot (plant_versions note 25): 20 hinges, 12 servos, four foot channels.
-        TRICERATOPS_HORRIDUS_ROBOT: (59, 12, 27, 26, 12, 12.750593),
+        # The 60 cm robot keeps the fixed facial masses outside the observed hinges and leg actions.
+        TRICERATOPS_HORRIDUS_ROBOT: (59, 12, 27, 26, 12, 15.5),
     }
 
     assert [stage["timesteps"] for stage in models[VELOCIRAPTOR_MONGOLIENSIS]["stages"]] == [
         11_000_000,
         8_000_000,
+        3_000_000,
     ]
     # Every model's hold stage is 11M (2026-11-26). The trex 1a hold-gated
     # stage outgrew its 6M budget first -- run 20260802_203215's best
@@ -146,7 +149,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
     # and dibothrosuchus (6M) hold stages rose to it so that every hold stage
     # shares one budget.
     #
-    # Three rows in MANIFEST order: the recover stage (3M, recover.toml)
+    # Four rows in MANIFEST order: the recover stage (3M, recover.toml)
     # sits between hold and locomote, labelled by its semantic id — it
     # has no legacy number and none is invented for it. The bite hunt
     # (legacy 3) left with decision D-D59.
@@ -154,6 +157,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         11_000_000,
         3_000_000,
         8_000_000,
+        3_000_000,
     ]
     assert [
         (stage["id"], stage["number"], stage["label"], stage["position"])
@@ -162,11 +166,10 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("hold", 1, "1", 1),
         ("recover", None, "recover", 2),
         ("locomote", 2, "2", 3),
+        ("follow_direction", None, "follow_direction", 4),
     ]
     # The recipe DAG the committed v2 manifest declares (plan §4.1): every
-    # node a deliverable, recover and locomote both rooted on hold, each
-    # node labelled by its own id since decision D-D82 ("hold", as "stance"
-    # was since D-D38; "recover", the label of D-D35; "locomote").
+    # node is a deliverable. Recover and locomote start from hold. Follow starts from locomote.
     assert [
         (stage["id"], stage["deliverable"], stage["warm_start_from"], stage["recipe"])
         for stage in models[TYRANNOSAURUS_REX]["stages"]
@@ -174,18 +177,21 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("hold", True, None, "hold"),
         ("recover", True, "hold", "recover"),
         ("locomote", True, "hold", "locomote"),
+        ("follow_direction", True, "locomote", "follow"),
     ]
     for model_id in (VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
-        assert [stage["deliverable"] for stage in models[model_id]["stages"]] == [True, True]
-        assert [stage["warm_start_from"] for stage in models[model_id]["stages"]] == [None, "hold"]
-        assert [stage["recipe"] for stage in models[model_id]["stages"]] == ["hold", "locomote"]
+        assert [stage["deliverable"] for stage in models[model_id]["stages"]] == [True, True, True]
+        assert [stage["warm_start_from"] for stage in models[model_id]["stages"]] == [None, "hold", "locomote"]
+        assert [stage["recipe"] for stage in models[model_id]["stages"]] == ["hold", "locomote", "follow"]
     assert [stage["timesteps"] for stage in models[BRACHIOSAURUS_ALTITHORAX]["stages"]] == [
         11_000_000,
         16_000_000,
+        3_000_000,
     ]
     assert [stage["timesteps"] for stage in models[DIBOTHROSUCHUS_ELAPHROS]["stages"]] == [
         11_000_000,
         12_000_000,
+        3_000_000,
     ]
 
 
@@ -278,6 +284,8 @@ def test_catalog_publishes_layered_plant_contract() -> None:
     # The target-free revision (the prey, food and course targets out of every
     # scene, the hunt-only claw collision, bite box and snap box out of the
     # bodies, every observation heading-free) bumped all three on all seven.
+    # The 60 cm Triceratops has revised mass and hardware placement. The fixed jaw and lids
+    # change the policy's body inventory while preserving the observation and action widths.
     expected_policy_revisions = {
         ALLOSAURUS_FRAGILIS: 2,
         VELOCIRAPTOR_MONGOLIENSIS: 15,
@@ -287,7 +295,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         COMPSOGNATHUS_LONGIPES: 7,
         COMPSOGNATHUS_LONGIPES_ROBOT: 4,
         TRICERATOPS_HORRIDUS: 1,
-        TRICERATOPS_HORRIDUS_ROBOT: 1,
+        TRICERATOPS_HORRIDUS_ROBOT: 2,
     }
     expected_physics_revisions = {
         ALLOSAURUS_FRAGILIS: 2,
@@ -309,7 +317,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
                 COMPSOGNATHUS_LONGIPES: 4,
                 COMPSOGNATHUS_LONGIPES_ROBOT: 2,
                 TRICERATOPS_HORRIDUS: 1,
-                TRICERATOPS_HORRIDUS_ROBOT: 1,
+                TRICERATOPS_HORRIDUS_ROBOT: 2,
             }
         )
     # Every table pins every model (review M4): a new model fails here, naming the table.
@@ -352,7 +360,10 @@ def test_catalog_keeps_current_configs_separate_from_historical_results(tmp_path
 def test_catalog_uses_nullable_video_for_unpublished_stage() -> None:
     catalog = build_catalog()
     tyrannosaurus_rex = _models(catalog)[TYRANNOSAURUS_REX]
-    assert [stage["id"] for stage in tyrannosaurus_rex["stages"] if stage["video"] is None] == ["recover"]
+    assert [stage["id"] for stage in tyrannosaurus_rex["stages"] if stage["video"] is None] == [
+        "recover",
+        "follow_direction",
+    ]
 
 
 def test_catalog_labels_published_videos_with_artifact_provenance() -> None:
@@ -428,8 +439,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # the life-size physics r5 with the neck home pose beside the tail, impact and
     # airborne terms; 3091.3 on r4 with the 2026-11-06 terms, 2843.0 on r4
     # before them, 2842.8 on r3 with its stance-quality terms, 1745.8 on the r2 plant),
-    # brachiosaurus 1739.1 (on
-    # the plant repaired by plant_versions notes 7-8; 1749.6 on physics r6, 1738.4 on r5),
+    # brachiosaurus 1749.6 (physics r7 and r6, 1738.4 on r5),
     # dibothrosuchus 2499.2 (physics r4, the target-free plant, whose hold
     # stage pays no heading term; 2598.3 on r3, 2598.5 on physics r2); the elliptic
     # cone of note 17 moves none of the three rails.
@@ -439,8 +449,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # while paying zero energy and smoothness cost -- so a threshold above it
     # is unreachable and one below it is clearable by a statue. The rail's
     # only job is to reject a policy that has discarded most of the available
-    # return; what separates competent from passive is the episode-level
-    # stance_success gate, which is not built yet.
+    # return. The hold gates judge contact quality separately.
     #
     # 0.60 rather than section 12's 0.89: the measured collapse bottomed at
     # 0.27 x statue, so 0.60 clears it by better than 2x, while 0.89 sat within
@@ -462,6 +471,9 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         # 0.60 x 3241.7 = 1945.0 -> 1950 nearest-10 (physics r6; 2000 on r5's 3341.0, 1850 on r4's 3091.3, 1710 on
         # 2842.8 before the 2026-11-06 [env], 1050 on the r2 plant).
         VELOCIRAPTOR_MONGOLIENSIS: 1950.0,
+        ALLOSAURUS_FRAGILIS: 1200.0,
+        COMPSOGNATHUS_LONGIPES_ROBOT: 1800.0,
+        COMPSOGNATHUS_LONGIPES: 2740.0,
         BRACHIOSAURUS_ALTITHORAX: 1050.0,
         # 0.60 x 2499.2 = 1499.5 -> 1500 nearest-10 (physics r4; 1560 on r3's 2598.5).
         DIBOTHROSUCHUS_ELAPHROS: 1500.0,
@@ -470,55 +482,40 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         TRICERATOPS_HORRIDUS_ROBOT: 900.0,
     }
 
-    # T-Rex 1a moved to hold_quality/v1 and then, with physics r8, to
-    # hold_quality/v2 (D-D24; its six-heading certificate since D-D32 reads
-    # the same block), and velociraptor 1a from reward_and_length/v1
-    # to hold_quality/v2 with physics r3 (D-D25); neither kind consumes
-    # min_avg_episode_length: min_full_horizon_fraction states section 12's
-    # >= 95% requirement directly instead of encoding it as a step count. Their
-    # min_avg_reward stays, demoted to a rail. The other two species are still
-    # on reward_and_length/v1 pending their own hold calibration.
-    stage_one_length = {
-        TYRANNOSAURUS_REX: None,
-        VELOCIRAPTOR_MONGOLIENSIS: None,
-        BRACHIOSAURUS_ALTITHORAX: 950,
-        DIBOTHROSUCHUS_ELAPHROS: 950,
-        TRICERATOPS_HORRIDUS: None,
-        TRICERATOPS_HORRIDUS_ROBOT: None,
-    }
-    # The hold bound's power is specified at n=40; the other species keep
-    # the historical default.
-    stage_one_eval_episodes = {
-        TYRANNOSAURUS_REX: 40,
-        VELOCIRAPTOR_MONGOLIENSIS: 40,
-        BRACHIOSAURUS_ALTITHORAX: 10,
-        DIBOTHROSUCHUS_ELAPHROS: 10,
-        TRICERATOPS_HORRIDUS: 40,
-        TRICERATOPS_HORRIDUS_ROBOT: 40,
-    }
-    # Reward-and-length hold stages have no contact quality criteria.
+    # D-D74 retired the last reward-and-length holds. Every hold now
+    # measures the fraction of full episodes on a 40-episode panel.
+    # Recover stages have no hold criteria.
     stance_null: dict[str, float | None] = {
         "min_full_horizon_fraction": None,
         "max_unsupported_duty": None,
         "max_unsupported_duty_ucb": None,
     }
-    # T-Rex 1a's hold_quality/v2 block (configs/tyrannosaurus_rex/anatomical/hold.toml, D-D24),
-    # judged at six headings under hold_quality_heading/v1 since D-D32:
-    # v1's duty pair exports null, and the v2 keys are exported beside the
-    # shared ones on this stage alone, each declared value or null.
-    tyrannosaurus_rex_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
+    # Floor-truth holds export the same keys at one or six headings,
+    # including nulls for any optional criteria the model does not use.
+    common_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
         "min_clean_hold_lcb": 0.80,
-        "settle_steps": 200,
         "min_all_feet_support": 0.98,
         "max_touchdown_rate": 0.25,
-        "max_window_displacement_m": 0.10,
-        "min_foot_load_share": 0.40,
         "max_actuator_saturation_fraction": 0.10,
         "max_settle_airborne_substeps": 0,
-        "max_settle_peak_floor_force_bw": 1.5,
+    }
+    biped_heading = common_stance_v2 | {
+        "min_foot_load_share": 0.40,
         "min_foot_load_share_windowed": 0.35,
         "max_foot_contact_fraction": 0.02,
         "max_phantom_support_fraction": 0.05,
+        "max_nonfoot_load_fraction": 0.01,
+    }
+    biped_settle = biped_heading | {
+        "max_settle_touchdowns": 2,
+        "max_episode_yaw_change_deg": 25.0,
+    }
+    # T-Rex 1a's hold_quality/v2 block (D-D24), judged at six headings since D-D32.
+    tyrannosaurus_rex_stance_v2 = biped_settle | {
+        "settle_steps": 200,
+        "max_window_displacement_m": 0.10,
+        "max_window_airborne_substeps": 0,
+        "max_settle_peak_floor_force_bw": 1.5,
         "max_nonfoot_load_fraction": 0.02,
         "max_sole_tilt_deg": 2.0,
         "max_sole_corner_lift_m": 0.004,
@@ -526,8 +523,6 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "min_avg_reward_statue_ratio": 0.60,
         # The hold follow-up (D-D27): the settle re-seat, settle steps, turning and the hop-or-fall rail.
         "max_settle_stance_width_change_m": 0.08,
-        "max_settle_touchdowns": 2,
-        "max_episode_yaw_change_deg": 25.0,
         "max_hop_or_fall_episodes": 1,
         # The pad's fore-aft centre of pressure (D-D28): the seed-44 left foot on its pad's front edge.
         "max_sole_cop_fore_aft": 0.80,
@@ -540,86 +535,101 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # command jitter stays clean; on the life-size plant of physics r5 the
     # settle peak no longer does (kept and flagged in hold.toml). Every bar
     # was kept on r5's six-heading statue panels (720/720 episodes clean).
-    velociraptor_mongoliensis_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_hold_lcb": 0.80,
+    velociraptor_mongoliensis_stance_v2 = biped_settle | {
         "settle_steps": 100,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
         "max_window_displacement_m": 0.10,
-        "min_foot_load_share": 0.40,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 2.0,
         "min_support_geom_duty": 0.50,
         "min_support_geom_coverage": 0.80,
         "max_settle_stance_width_change_m": 0.05,
-        "min_foot_load_share_windowed": 0.35,
         "min_foot_load_share_statue_ratio": 0.80,
-        "max_foot_contact_fraction": 0.02,
-        "max_phantom_support_fraction": 0.05,
-        "max_nonfoot_load_fraction": 0.01,
         "min_avg_reward_statue_ratio": 0.60,
         # The T-Rex's D-D27 rails, set on the r4 statue's six-heading panels (2026-11-06).
-        "max_settle_touchdowns": 2,
-        "max_episode_yaw_change_deg": 25.0,
         "max_hop_or_fall_episodes": 1,
     }
-    # The adult's hold stage uses its own ten-second, four-foot calibration.
-    triceratops_horridus_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_hold_lcb": 0.80,
-        "settle_steps": 75,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
-        "max_settle_peak_floor_force_bw": 1.4,
-        "max_window_displacement_m": 0.025,
-        "min_foot_load_share": 0.16,
-        "max_nonfoot_load_fraction": 0.02,
-    }
-    # The Triceratops robot's six-heading certificate (configs/triceratops_horridus/robot/hold.toml, decision D52):
-    # the five bars copied from the biped certificates, the five measured on its own statue panel, the four optional
-    # guards the owner added at the D54 review at the T-Rex's values (D60) and no statue-relative rail.
-    triceratops_horridus_robot_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_hold_lcb": 0.80,
-        "settle_steps": 24,
-        "min_all_feet_support": 0.98,
-        "max_touchdown_rate": 0.25,
-        "max_window_displacement_m": 0.0008,
-        "min_foot_load_share": 0.17,
-        "max_actuator_saturation_fraction": 0.10,
-        "max_settle_airborne_substeps": 0,
-        "max_settle_peak_floor_force_bw": 1.23,
+    # All four quadrupeds share the Triceratops robot's D60 contact and turning checks.
+    quadruped_heading = common_stance_v2 | {
         "max_foot_contact_fraction": 0.02,
         "max_phantom_support_fraction": 0.05,
         "max_nonfoot_load_fraction": 0.02,
         "max_episode_yaw_change_deg": 25.0,
     }
-    stage_one_stance: dict[ModelId, dict[str, float | None]] = {
-        TYRANNOSAURUS_REX: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **tyrannosaurus_rex_stance_v2,
+    # The two D-D74 bipeds use the same substep flight check and 200-step settle.
+    biped_d74 = biped_settle | {"settle_steps": 200, "max_window_airborne_substeps": 0}
+    box_pad = {
+        "max_sole_tilt_deg": 2.0,
+        "max_sole_corner_lift_m": 0.003,
+        "min_sole_contacts": 1.5,
+        "max_sole_cop_fore_aft": 0.70,
+    }
+    stage_one_stance = {
+        ALLOSAURUS_FRAGILIS: biped_d74
+        | {
+            "max_window_displacement_m": 0.10,
+            "max_settle_stance_width_change_m": 0.050,
+            "max_settle_peak_floor_force_bw": 1.5,
+            "min_support_geom_duty": 0.50,
+            "min_support_geom_coverage": 0.80,
+            "max_sole_tilt_excess_deg": 10.0,
         },
-        VELOCIRAPTOR_MONGOLIENSIS: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **velociraptor_mongoliensis_stance_v2,
+        COMPSOGNATHUS_LONGIPES_ROBOT: biped_d74
+        | box_pad
+        | {
+            "max_window_displacement_m": 0.025,
+            "max_settle_stance_width_change_m": 0.010,
+            "max_settle_peak_floor_force_bw": 1.4,
+            "min_support_geom_coverage": 0.98,
         },
-        BRACHIOSAURUS_ALTITHORAX: stance_null,
-        DIBOTHROSUCHUS_ELAPHROS: stance_null,
-        TRICERATOPS_HORRIDUS: {
-            **stance_null,
-            **triceratops_horridus_stance_v2,
-            "min_full_horizon_fraction": 0.95,
+        COMPSOGNATHUS_LONGIPES: biped_heading
+        | box_pad
+        | {
+            "settle_steps": 200,
+            "max_settle_airborne_substeps": 15,
+            "max_settle_peak_floor_force_bw": 3.0,
+            "max_settle_stance_width_change_m": 0.011,
+            "max_window_displacement_m": 0.05,
+            "min_support_geom_duty": 0.50,
+            "min_support_geom_coverage": 0.80,
+            "min_foot_load_share_statue_ratio": 0.80,
+            "min_avg_reward_statue_ratio": 0.60,
+            "max_window_airborne_substeps": 40,
+            "max_window_peak_floor_force_bw": 2.0,
         },
-        TRICERATOPS_HORRIDUS_ROBOT: {
-            "min_full_horizon_fraction": 0.95,
-            "max_unsupported_duty": None,
-            "max_unsupported_duty_ucb": None,
-            **triceratops_horridus_robot_stance_v2,
+        TYRANNOSAURUS_REX: tyrannosaurus_rex_stance_v2,
+        VELOCIRAPTOR_MONGOLIENSIS: velociraptor_mongoliensis_stance_v2,
+        TRICERATOPS_HORRIDUS: quadruped_heading
+        | {
+            "settle_steps": 75,
+            "max_settle_peak_floor_force_bw": 1.4,
+            "max_window_displacement_m": 0.025,
+            "min_foot_load_share": 0.16,
+            "min_support_geom_coverage": 0.40,
+        },
+        TRICERATOPS_HORRIDUS_ROBOT: quadruped_heading
+        | {
+            "settle_steps": 24,
+            "max_window_displacement_m": 0.0008,
+            "min_foot_load_share": 0.17,
+            "max_settle_peak_floor_force_bw": 1.23,
+        },
+        BRACHIOSAURUS_ALTITHORAX: quadruped_heading
+        | {
+            "settle_steps": 100,
+            "max_window_displacement_m": 0.111,
+            "min_foot_load_share": 0.12,
+            "max_settle_peak_floor_force_bw": 1.16,
+            "min_support_geom_coverage": 0.98,
+            "max_sole_tilt_excess_deg": 10.0,
+        },
+        DIBOTHROSUCHUS_ELAPHROS: quadruped_heading
+        | {
+            "settle_steps": 100,
+            "max_window_displacement_m": 0.010,
+            "min_foot_load_share": 0.09,
+            "max_settle_peak_floor_force_bw": 1.29,
+            "min_support_geom_coverage": 0.196,
+            "max_sole_corner_lift_m": 0.005,
+            "max_sole_cop_fore_aft": 0.75,
         },
     }
 
@@ -631,53 +641,13 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         "recovery_t_recover_steps": None,
         "recovery_dwell_steps": None,
     }
-    stage_one_gate_kind = {
-        # The six-heading certificate since D-D32 (v2's block judged at six whole-scene headings).
-        TYRANNOSAURUS_REX: "hold_quality_heading/v1",
-        VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
-        BRACHIOSAURUS_ALTITHORAX: "reward_and_length/v1",
-        DIBOTHROSUCHUS_ELAPHROS: "reward_and_length/v1",
-        TRICERATOPS_HORRIDUS: "hold_quality/v2",
-        TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
-    }
 
     for model_id, entry in models.items():
         if model_id == ALLOSAURUS_FRAGILIS:
-            assert [stage["id"] for stage in entry["stages"]] == ["hold", "locomote"]
-            stance, walk = (stage["advancement_gate"] for stage in entry["stages"])
-            assert stance["gate_kind"] == "hold_quality/v1"
-            assert stance["min_full_horizon_fraction"] == 0.95
-            assert stance["max_unsupported_duty"] == stance["max_unsupported_duty_ucb"] == 0.02
-            assert stance["min_eval_episodes"] == 40
-            # The live locomote stage of decision D-D62: command_tracking/v1's walk profile and the biped clause
-            # with its cap.
-            assert walk == _command_walk_gate(biped=True, flight_cap=True)
-            assert stance["min_avg_forward_velocity"] is None
-            continue
+            assert [stage["id"] for stage in entry["stages"]] == ["hold", "locomote", "follow_direction"]
         if model_id.species == "compsognathus_longipes":
             stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
-            assert list(stages_by_id) == ["hold", "recover", "locomote"]
-            first, second = (stages_by_id[stage_id]["advancement_gate"] for stage_id in ("hold", "locomote"))
-            if model_id == COMPSOGNATHUS_LONGIPES:
-                # The anatomical hold stage moved to hold_quality/v2 with physics r2 (D-D26) and to the six-heading
-                # certificate, which declares the same keys, with D-D32; the robot keeps v1.
-                assert first["gate_kind"] == "hold_quality_heading/v1"
-                assert first["min_avg_reward"] == 2740
-                assert first["min_avg_reward_statue_ratio"] == 0.6
-                assert first["min_clean_hold_lcb"] == 0.8
-                assert first["max_unsupported_duty"] is None and first["max_unsupported_duty_ucb"] is None
-                # Its own pad centre-of-pressure bar, measured on the r2 statue after D-D28 landed first.
-                assert first["max_sole_cop_fore_aft"] == 0.70
-            else:
-                assert first["gate_kind"] == "hold_quality/v1"
-                assert first["min_avg_reward"] == 1800
-                assert first["max_unsupported_duty"] == 0.02
-                assert first["max_unsupported_duty_ucb"] == 0.02
-            assert first["min_full_horizon_fraction"] == 0.95
-            assert first["min_eval_episodes"] == 40
-            # The live locomote stage (D-D62): its reward_and_length/v1 keys left with the gate, min_eval_episodes
-            # 20 among them, so the export reads the default the kind never consults.
-            assert second == _command_walk_gate(biped=True, flight_cap=True)
+            assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
             # The semantic recover row is published without renumbering the
             # advancing curriculum or turning its pilot verdict into a handoff.
             assert [stage.id for stage in load_stage_manifest(model_id).advancing_stages] == ["hold", "locomote"]
@@ -700,25 +670,31 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
                 "recovery_dwell_steps": 20,
                 **stance_null,
             }
-            continue
+        follow = entry["stages"][-1]
+        assert follow["id"] == "follow_direction"
+        assert follow["advancement_gate"]["profile"] == "follow"
+        assert follow["advancement_gate"]["min_follow_episodes"] == 20
         # Gates are addressed by LEGACY number, not by list position: the
-        # Tyrannosaurus rex list has three rows because the recover stage sits at
+        # Tyrannosaurus rex list has four rows because the recover stage sits at
         # position 2, and the numbered stages must be unaffected by it.
         # Legacy 3, the hunt, left every manifest with decision D-D59.
         gates_by_number = {stage["number"]: stage["advancement_gate"] for stage in entry["stages"]}
         assert sorted(number for number in gates_by_number if number is not None) == [1, 2]
         stage_one, stage_two = (gates_by_number[number] for number in (1, 2))
         assert stage_one == {
-            "gate_kind": stage_one_gate_kind[model_id],
+            "gate_kind": STANCE_HEADING_GATE_KIND,
             "pending_gate_kind": None,
             "min_avg_reward": stage_one_min_avg_reward[model_id],
-            "min_avg_episode_length": stage_one_length[model_id],
+            "min_avg_episode_length": None,
+            "min_full_horizon_fraction": 0.95,
+            "max_unsupported_duty": None,
+            "max_unsupported_duty_ucb": None,
             "min_avg_forward_velocity": None,
-            "min_eval_episodes": stage_one_eval_episodes[model_id],
+            "min_eval_episodes": 40,
             "required_consecutive": 3,
             **stage_one_stance[model_id],
             **recovery_null,
-        }
+        }, model_id
         # Stage 2 is the live locomote stage of decision D-D62 on command_tracking/v1's walk profile: its hold and
         # recover fields export as nulls, and the reward_and_length/v1 floors it no longer declares as nulls too.
         quadruped = model_id in {
@@ -727,9 +703,20 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
             TRICERATOPS_HORRIDUS,
             TRICERATOPS_HORRIDUS_ROBOT,
         }
-        assert stage_two == _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS), (
-            model_id
-        )
+        expected_walk = _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS)
+        if model_id in (VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX):
+            expected_walk.update(
+                max_stand_displacement_m=0.10,
+                min_stand_all_limb_support_fraction=0.98,
+                max_stand_touchdown_rate=0.125 if model_id == TYRANNOSAURUS_REX else 0.25,
+            )
+        elif model_id == ALLOSAURUS_FRAGILIS:
+            expected_walk.update(
+                max_stand_displacement_m=0.08,
+                min_stand_all_limb_support_fraction=0.97,
+                max_stand_touchdown_rate=0.07,
+            )
+        assert stage_two == expected_walk, model_id
 
     # The recover stage exports its frozen recover_quality/v1 gate (P5,
     # 2026-08-28): the certifying criteria the resolution was frozen at, no
@@ -989,14 +976,23 @@ def test_public_notebook_references_are_manifested_and_exist() -> None:
     assert all((REPOSITORY_ROOT / path).is_file() for path in referenced_paths)
 
 
+def _training_sources() -> str:
+    """Inspect the actual notebook and the modules that run its training and reporting."""
+    directory = REPOSITORY_ROOT / "notebook_support" / "sb3"
+    sources = cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
+    for module in ("session.py", "curriculum.py", "marine_training.py", "saved_reports.py"):
+        sources.append((directory / module).read_text(encoding="utf-8"))
+    return "\n".join(sources)
+
+
 def test_training_notebooks_do_not_restore_stale_public_defaults() -> None:
-    sb3 = "\n".join(cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"))
+    sb3 = _training_sources()
     assert '.get("timesteps",' not in sb3
     assert "GPU-Specific Recommended Settings" not in sb3
 
 
 def test_sb3_notebook_refuses_a_hybrid_model_and_vecnormalize_checkpoint() -> None:
-    source_text = "\n".join(cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb"))
+    source_text = _training_sources()
     # The notebook's evaluation is reporting.evaluate_stage_checkpoints (consolidation PR-14c).
     library = (REPOSITORY_ROOT / "environments/shared/reporting/stage_artifacts.py").read_text(encoding="utf-8")
 
@@ -1005,62 +1001,28 @@ def test_sb3_notebook_refuses_a_hybrid_model_and_vecnormalize_checkpoint() -> No
 
 
 def test_sb3_notebook_enforces_the_gate_it_no_longer_evaluates() -> None:
-    """The chain loop must halt on every node's recorded gate verdict.
-
-    The notebook used to carry an inline checklist over min_avg_reward /
-    min_avg_episode_length / min_avg_forward_vel / min_success_rate. That was
-    deleted in favour of the shared `reporting.gates.evaluate_stage_gate`,
-    which `generate_stage_artifacts` runs and records onto the results dict --
-    so the notebook's remaining job is purely to ENFORCE the recorded verdict.
-
-    Nothing pinned that it still does. Deleting the enforcement block leaves
-    the whole `environments/shared/tests` suite green while every run silently
-    advances on a failed gate, which is section 12.1's lesson ("a gate the
-    trainer never calls is not a gate") reappearing one level up.
-
-    Re-pinned for the behavior-chain loop (Phase A WS5): the three per-stage
-    artifact cells collapsed into ONE chain cell whose enforcement runs for
-    every node (recover included), writes the bundle BEFORE `halt` releases
-    the runtime and raises (invariant 5), and ONE manual single-node cell that
-    records a verdict without ever enforcing it.
-    """
-    code_cells = code_cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
-
-    chain_cells = [cell for cell in code_cells if "# ===== BEHAVIOR CHAIN LOOP =====" in cell]
-    manual_cells = [cell for cell in code_cells if "# ===== MANUAL SINGLE NODE" in cell]
-    assert len(chain_cells) == 1, "expected exactly one behavior chain loop cell"
-    assert len(manual_cells) == 1, "expected exactly one manual single-node cell"
-    chain = chain_cells[0]
-    assert "results = generate_stage_artifacts(" in chain, (
-        "the chain loop must capture generate_stage_artifacts' return value into results; "
-        "the gate verdict is recorded onto the dict it returns"
+    """The shared stage reporter owns the verdict. Only the chain enforces it, after saving the bundle."""
+    chain = inspect.getsource(Curriculum.train_chain)
+    manual = inspect.getsource(Curriculum.manual)
+    steps = (
+        "results = generate_stage_artifacts(",
+        "save_run_bundle(chain_results()",
+        'if not results["publication_gate_passed"]:',
+        '"; ".join(results["gate_failures"])',
+        "halt(_gate_msg,",
     )
-    assert 'if not results["publication_gate_passed"]:' in chain, "the chain loop does not halt on the recorded verdict"
-    assert '"; ".join(results["gate_failures"])' in chain, "the chain loop does not report which criteria failed"
-    assert "halt(_gate_msg," in chain, "the chain loop warns about gate failure without halting"
-    assert chain.index("save_run_bundle(chain_results()") < chain.index("halt(_gate_msg,"), (
-        "on a failed gate the bundle is written, then halt releases the runtime and raises"
-    )
-    manual = manual_cells[0]
-    assert "generate_stage_artifacts(" in manual, "the manual cell must still judge and record the node's verdict"
+    positions = [chain.index(step) for step in steps]
+    assert positions == sorted(positions), "Save the bundle before a failed gate releases the runtime"
+    assert "generate_stage_artifacts(" in manual
     for token in ("halt(", "disconnect_runtime(", "raise RuntimeError(_gate_msg)"):
-        assert token not in manual, f"the manual single-node cell records its verdict but never enforces it ({token})"
+        assert token not in manual, f"Manual training records the verdict without enforcing it ({token})"
 
-    # The deleted checklist must not creep back: a second implementation that
-    # knows nothing about `gate_kind` is the exact defect that let a hold-
-    # gated stage advance on its reward rail.
-    #
-    # Scoped to the cells the checklist actually lived in -- `train_stage`,
-    # the chain loop and the manual cell. The zero-action baseline cell
-    # legitimately reads `min_avg_reward` to report whether the statue clears
-    # the rail, which is a diagnostic about the gate rather than a second copy.
-    #
-    # Comment lines are excluded because the cell that replaced the checklist
-    # explains what it deleted, and naming the retired keys is the point.
-    gate_cells = [cell for cell in code_cells if "def train_stage(" in cell or "generate_stage_artifacts(" in cell]
-    assert gate_cells, "expected to find the training and artifact cells"
+    # The baseline may read a reward threshold. Training must never grow its own checklist.
     executable = "\n".join(
-        line for cell in gate_cells for line in cell.splitlines() if not line.lstrip().startswith("#")
+        line
+        for method in (Curriculum.prepare_trainer, Curriculum.train_chain, Curriculum.manual)
+        for line in inspect.getsource(method).splitlines()
+        if not line.lstrip().startswith("#")
     )
     for retired in (
         'get("min_avg_reward"',
@@ -1077,35 +1039,22 @@ def test_sb3_notebook_enforces_the_gate_it_no_longer_evaluates() -> None:
 
 
 def test_sb3_notebook_routes_every_bundle_write_through_chain_results() -> None:
-    """Every summary/bundle write passes chain_results(); no hand-threaded stage list survives.
-
-    Re-pinned from ``test_sb3_notebook_finalizes_complete_bundle_once`` for the
-    behavior-chain loop (Phase A WS5): ``curriculum_results(results_1, ...)`` —
-    which spliced the opt-in recover pilot into a hand-threaded list — is gone
-    with the per-stage cells. ``chain_results()`` is the one source of the
-    stage-results list (NODE_RESULTS in manifest order), so a save can never
-    drop a node this run holds results for, and the ``results_N`` / ``path_N``
-    / ``dir_N`` / ``results_r`` variables the old cells threaded forward are
-    pinned absent from every code cell.
-    """
-    code_cells = code_cell_sources(REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb")
-
-    bundle_calls = [
-        line.strip()
-        for cell in code_cells
-        for line in cell.splitlines()
-        if "save_run_bundle(" in line and not line.lstrip().startswith(("def ", "#"))
-    ]
-    summary_calls = [
-        line.strip()
-        for cell in code_cells
-        for line in cell.splitlines()
-        if "write_training_summary(RUN_DIR," in line and not line.lstrip().startswith("#")
-    ]
-    assert bundle_calls and summary_calls
-    assert all("save_run_bundle(chain_results()" in call for call in bundle_calls), bundle_calls
-    assert all("write_training_summary(RUN_DIR, chain_results())" in call for call in summary_calls), summary_calls
-    joined = "\n".join(code_cells)
+    """All summaries and bundles use the recorded node results in manifest order."""
+    tree = ast.parse(inspect.getsource(Curriculum))
+    writers = {"save_run_bundle": 0, "write_training_summary": 1}
+    for method in (Curriculum.train_chain, Curriculum.publish, Curriculum.manual):
+        assert "chain_results()" in inspect.getsource(method)
+    found = set()
+    for call in ast.walk(tree):
+        if not isinstance(call, ast.Call) or not isinstance(call.func, (ast.Name, ast.Attribute)):
+            continue
+        name = call.func.id if isinstance(call.func, ast.Name) else call.func.attr
+        if name in writers:
+            found.add(name)
+            results = call.args[writers[name]]
+            assert ast.unparse(results) == "chain_results()", ast.unparse(call)
+    assert found == set(writers)
+    joined = _training_sources()
     assert "curriculum_results(" not in joined
     assert "save_run_bundle([" not in joined
     for stale in (
@@ -1124,9 +1073,11 @@ def test_sb3_notebook_routes_every_bundle_write_through_chain_results() -> None:
             f"{stale} is a hand-threaded stage variable; read NODE_HANDOFF"
         )
 
-    completion_cells = [cell for cell in code_cells if 'print("Training complete!")' in cell]
-    assert len(completion_cells) == 1
-    assert "validate_result_bundle(RUN_DIR, require_complete=True)" in completion_cells[0]
+    verify = inspect.getsource(Curriculum.verify_bundle)
+    assert verify.index("validate_result_bundle(RUN_DIR, require_complete=True)") < verify.index(
+        'print("Training complete!")'
+    )
+    assert joined.count('print("Training complete!")') == 1
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
@@ -1204,28 +1155,46 @@ def test_current_gate_kinds_follow_the_manifest() -> None:
         "hold": "hold_quality_heading/v1",
         "recover": "recover_quality/v1",
         "locomote": "command_tracking/v1",
+        "follow_direction": "command_tracking/v1",
     }
     assert current_gate_kinds(VELOCIRAPTOR_MONGOLIENSIS) == {
         "hold": "hold_quality_heading/v1",
         "locomote": "command_tracking/v1",
+        "follow_direction": "command_tracking/v1",
     }
     for model_id in model_ids():
         assert current_gate_kinds(model_id)["locomote"] == "command_tracking/v1", model_id
 
 
-def test_published_verdicts_carry_gate_provenance(tmp_path: Path, monkeypatch: Any) -> None:
-    """A historical row's verdicts name the gate they passed (none recorded: a retired reward gate)."""
+@pytest.mark.parametrize(
+    ("model_id", "recorded_gate"),
+    [
+        (TYRANNOSAURUS_REX, None),
+        (BRACHIOSAURUS_ALTITHORAX, "reward_and_length/v1"),
+        (DIBOTHROSUCHUS_ELAPHROS, "reward_and_length/v1"),
+    ],
+)
+def test_published_verdicts_carry_gate_provenance(
+    tmp_path: Path, monkeypatch: Any, model_id: ModelId, recorded_gate: str | None
+) -> None:
+    """A historical reward-gate pass cannot count as a six-heading certificate."""
     catalog = build_catalog()
-    result = _build_result_from(tmp_path, monkeypatch, _tyrannosaurus_rex_historical_summary())
+    summary = _published_summary()
+    summary.update(model_id.record())
+    summary["provenance"].update(model_id.record())
+    if recorded_gate is not None:
+        summary["stages"]["1"]["gate_kind"] = recorded_gate
+    result = _build_result_from(tmp_path, monkeypatch, summary)
     stance = next(stage for stage in result["stages"] if stage["id"] == "hold")
     assert stance["stage_passed"] is True
-    assert stance["gate_kind"] is None
+    assert stance["gate_kind"] == recorded_gate
     assert stance["current_gate_kind"] == "hold_quality_heading/v1"
     assert stance["gate_retired"] is True
 
-    _models(catalog)[TYRANNOSAURUS_REX]["historical_results"] = [result]
+    _models(catalog)[model_id]["historical_results"] = [result]
     rendered = render_readme_results(catalog)
-    assert "| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate (reward gate) |" in rendered
+    gate_label = recorded_gate or "reward gate"
+    assert f"| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate ({gate_label}) |" in rendered
     assert "| Yes |" not in rendered
 
 
@@ -1415,7 +1384,9 @@ def _build_result_from(tmp_path: Path, monkeypatch: Any, summary: dict[str, Any]
     summary_path = tmp_path / "summary.json"
     summary_path.write_text(json.dumps(summary), encoding="utf-8")
     monkeypatch.setattr(species_catalog, "_repo_path", lambda relative_path, *, field: summary_path)
-    return _build_result(TYRANNOSAURUS_REX, "results/tyrannosaurus_rex/anatomical/ppo/summary.json")
+    model_id = ModelId.from_record(summary)
+    relative = model_id.path(Path("results")) / "ppo" / "summary.json"
+    return _build_result(model_id, relative.as_posix())
 
 
 def test_v4_partial_summary_publishes_certified_deliverables(tmp_path: Path, monkeypatch: Any) -> None:
@@ -1725,7 +1696,7 @@ def test_a_deliverable_certified_under_the_retired_task_success_gate_is_fatal_na
 def test_a_stance_v2_stage_exports_and_renders_its_own_criteria() -> None:
     """hold_quality/v2 (D-D23): its keys are exported on a v2 stage and on no other, and rendered by key.
 
-    A stage on any other kind (the compsognathus robot's hold stage keeps v1) exports
+    A historical stage on the touch-based hold gate exports
     exactly the keys it always did, and the website adapter declares the v2
     keys as optional (it pins the exported keys both ways); the v2 rendering
     names the bound, the per-episode criteria under their TOML keys, both
@@ -1735,11 +1706,11 @@ def test_a_stance_v2_stage_exports_and_renders_its_own_criteria() -> None:
     from environments.shared.species_catalog import _advancement_gate, _format_advancement_gate
     from environments.shared.stage_manifest import load_stage_manifest
 
+    from .stance_v1_helpers import legacy_hold_curriculum
     from .stance_v2_helpers import V2_CURRICULUM
 
-    entry = load_stage_manifest(ModelId("compsognathus_longipes", "robot")).resolve(1)
-    v1_curriculum = load_stage_config(ModelId("compsognathus_longipes", "robot"), 1)["curriculum_kwargs"]
-    assert v1_curriculum["gate_kind"] == "hold_quality/v1"
+    entry = load_stage_manifest(COMPSOGNATHUS_LONGIPES_ROBOT).resolve(1)
+    v1_curriculum = legacy_hold_curriculum(COMPSOGNATHUS_LONGIPES_ROBOT)
     v1_gate = _advancement_gate(entry, v1_curriculum)
     assert "min_clean_hold_lcb" not in v1_gate and "max_sole_corner_lift_m" not in v1_gate
     gate = _advancement_gate(entry, {**V2_CURRICULUM, "min_avg_reward_statue_ratio": 0.6})
@@ -1784,7 +1755,7 @@ def test_deliverable_metrics_cover_every_declared_deliverable() -> None:
         assert entry["success_metrics"]
         assert all(set(metric) == {"backends", "key", "label", "definition"} for metric in entry["success_metrics"])
 
-    with pytest.raises(CatalogError, match=r"missing \['locomote'\]"):
+    with pytest.raises(CatalogError, match=r"missing \['locomote', 'follow_direction'\]"):
         _build_deliverable_metrics(
             VELOCIRAPTOR_MONGOLIENSIS,
             [
@@ -1813,26 +1784,27 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
     # with their ids, and the id "recovery" to "recover", the label of decision D-D35); a stage id names its node too.
     tyrannosaurus_rex = _build_deliverable_metrics(
         TYRANNOSAURUS_REX,
-        [_metric("hold"), _metric("recover"), _metric("locomote")],
+        [_metric("hold"), _metric("recover"), _metric("locomote"), _metric("follow")],
         {"stable-baselines3", "jax-mjx"},
     )
     assert [(metric["deliverable"], metric["stage_id"]) for metric in tyrannosaurus_rex] == [
         ("hold", "hold"),
         ("recover", "recover"),
         ("locomote", "locomote"),
+        ("follow", "follow_direction"),
     ]
     by_id = _build_deliverable_metrics(
         TYRANNOSAURUS_REX,
-        [_metric("hold"), _metric("recover"), _metric("locomote")],
+        [_metric("hold"), _metric("recover"), _metric("locomote"), _metric("follow_direction")],
         {"stable-baselines3"},
     )
     assert [metric["stage_id"] for metric in by_id] == [metric["stage_id"] for metric in tyrannosaurus_rex]
     velociraptor_mongoliensis = _build_deliverable_metrics(
         VELOCIRAPTOR_MONGOLIENSIS,
-        [_metric("hold"), _metric("locomote")],
+        [_metric("hold"), _metric("locomote"), _metric("follow")],
         {"stable-baselines3", "jax-mjx"},
     )
-    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == ["hold", "locomote"]
+    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == ["hold", "locomote", "follow_direction"]
     # The labels decision D-D82 renamed ("stance" and "walk", until then each node's label) are refused naming the
     # rename, never aliased.
     for old, new in (("stance", "hold"), ("walk", "locomote")):
@@ -1844,8 +1816,8 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
             f"(decision D-D82); use '{new}'"
         )
 
-    with pytest.raises(CatalogError, match="unknown deliverable 'follow_direction'"):
-        _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("follow_direction")], {"stable-baselines3"})
+    with pytest.raises(CatalogError, match="unknown deliverable 'sprint'"):
+        _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("sprint")], {"stable-baselines3"})
     with pytest.raises(CatalogError, match="unknown backends: \\['torch'\\]"):
         _build_deliverable_metrics(TYRANNOSAURUS_REX, [_metric("hold", "torch")], {"stable-baselines3"})
     with pytest.raises(CatalogError, match="does not train: \\['jax-mjx'\\]"):
@@ -1893,47 +1865,23 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
         _build_deliverable_metrics(VELOCIRAPTOR_MONGOLIENSIS, [_metric("recover")], {"stable-baselines3"})
 
 
-def test_deliverable_metrics_for_reward_gated_stance_say_so() -> None:
-    """Reward-cleared hold is labelled by gate kind, never claimed as hold quality (plan §4.8)."""
+def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:
+    """The published hold criteria follow the model's current gate."""
     models = _models(build_catalog())
 
-    def stance_definition(model_id: ModelId) -> str:
-        return next(
-            str(metric["definition"])
-            for metric in models[model_id]["deliverable_metrics"]
+    for model_id, model in models.items():
+        assert current_gate_kinds(model_id)["hold"] == STANCE_HEADING_GATE_KIND, model_id
+        hold = next(
+            metric
+            for metric in model["deliverable_metrics"]
             if metric["stage_id"] == "hold" and "stable-baselines3" in metric["backends"]
         )
-
-    for model_id in (BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
-        definition = stance_definition(model_id)
-        assert "reward_and_length/v1" in definition, model_id
-        assert "statue" in definition, model_id
-        assert "certified hold quality" in definition, model_id
-    # A hold-quality hold stage names the kind its stage declares today: trex moved to
-    # hold_quality/v2 with physics r8 (D-D24), velociraptor from the reward gate
-    # with physics r3 (D-D25) and the anatomical compsognathus with physics r2
-    # (D-D26); trex and the anatomical compsognathus to the six-heading
-    # certificate (D-D32), and velociraptor with the decision of 2026-11-06, whose definition names
-    # the v2 decision it applies at each heading; the compsognathus robot keeps v1.
-    expected = {
-        TYRANNOSAURUS_REX: "hold_quality_heading/v1",
-        VELOCIRAPTOR_MONGOLIENSIS: "hold_quality_heading/v1",
-        COMPSOGNATHUS_LONGIPES: "hold_quality_heading/v1",
-        COMPSOGNATHUS_LONGIPES_ROBOT: "hold_quality/v1",
-        TRICERATOPS_HORRIDUS: "hold_quality/v2",
-        # The robot adopted the six-heading certificate in decision D52.
-        TRICERATOPS_HORRIDUS_ROBOT: "hold_quality_heading/v1",
-    }
-    for model_id, kind in expected.items():
-        assert current_gate_kinds(model_id)["hold"] == kind, model_id
-        definition = stance_definition(model_id)
-        assert kind in definition, model_id
-        if kind == "hold_quality_heading/v1":
-            assert "hold_quality/v2 decision" in definition and "hold_quality/v1" not in definition, model_id
-            assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
-        else:
-            other = "hold_quality/v1" if kind == "hold_quality/v2" else "hold_quality/v2"
-            assert other not in definition and "hold_quality_heading/v1" not in definition, model_id
+        assert hold["key"] == "hold_quality" and STANCE_HEADING_GATE_KIND in hold["label"], model_id
+        definition = hold["definition"]
+        assert "reward_and_length/v1" not in definition, model_id
+        assert STANCE_HEADING_GATE_KIND in definition, model_id
+        assert "hold_quality/v2 decision" in definition and "hold_quality/v1" not in definition, model_id
+        assert "-90, -45, 0, 45, 90 and 180 degrees" in definition, model_id
 
 
 def test_species_manifest_schema_version_is_3(tmp_path: Path) -> None:
@@ -1977,7 +1925,7 @@ def test_stage_videos_accept_ids_and_integer_aliases_interchangeably() -> None:
     )
     assert recovery["video"] is not None
     with pytest.raises(CatalogError, match="unknown stage"):
-        _build_stages(TYRANNOSAURUS_REX, [_video("follow_direction")])
+        _build_stages(TYRANNOSAURUS_REX, [_video("sprint")])
 
 
 def test_committed_stage_videos_are_keyed_by_id() -> None:
@@ -2029,22 +1977,18 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     assert "**Per-deliverable success semantics:**" in rendered
     # Every model names its deliverables by recipe label (D-D35): the robot's hold stage is "hold" and its recover
     # stage "recover", each its id and its label since decision D-D82.
-    assert "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality (hold_quality/v1):**" in rendered
+    heading_label = (
+        "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
+    )
+    assert rendered.count(heading_label) == len(MODEL_IDS)
     assert (
         "- **recover (recover — Recover) · Stable-Baselines3 — Recovery under pushes (recover_quality/v1):**"
         in rendered
     )
     assert "- **recovery (" not in rendered and "- **stand (" not in rendered
     assert "- **stance (" not in rendered and "- **walk (" not in rendered
-    assert "- **hold (1 — Hold) · Stable-Baselines3 — Reward-gated hold (reward_and_length/v1):**" in rendered
-    # The velociraptor hold stage certifies under the floor-truth gate since physics r3 (D-D25), judged at six
-    # headings since its heading-free observation (2026-11-06), as the trex and anatomical compsognathus hold
-    # stages are.
-    assert (
-        "- **hold (1 — Hold) · Stable-Baselines3 — Hold quality at six headings (hold_quality_heading/v1):**"
-        in rendered
-    )
-    assert "Hold quality (hold_quality/v2)" not in rendered
+    assert "Reward-gated hold" not in rendered
+    assert "quality (hold_quality/v2)" not in rendered
 
 
 #: The RESULTS preamble, then the line an empty block ends on (decision D-D59 deleted every committed summary).
@@ -2139,7 +2083,9 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
     page = DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8")
     for entry, row in zip(catalog["models"], rows, strict=True):
         model_id = ModelId.from_record(entry)
-        assert row.count("|") == 7, "a manifest field must not carry a table pipe"
+        assert row.count("|") == 6, "a manifest field must not carry a table pipe"
+        environment = entry["environment"]
+        assert f"| {entry['gait']} | {environment['observation_dim']} | {environment['action_dim']} |" in row
         assert f'<a id="{model_id.anchor}"></a>' in row
         assert f'<a id="{model_id.anchor}"></a>' in page
         package_readme = Path(entry["model"]["path"]).parents[2] / "README.md"
@@ -2158,53 +2104,9 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
     assert committed.split(begin, 1)[1].split(end, 1)[0] == rendered
 
 
-def _markdown_anchors(path: Path) -> set[str]:
-    """The fragments a Markdown file serves: its ``<a id>`` anchors and GitHub's heading slugs."""
-    anchors: set[str] = set()
-    slugs: dict[str, int] = {}
-    fenced = False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-        if fenced:
-            continue
-        anchors.update(re.findall(r'<a id="([^"]+)"', line))
-        heading = re.match(r"#{1,6} +(.+?) *$", line)
-        if heading:
-            slug = re.sub(r"[^\w\- ]", "", heading.group(1).replace("`", "").lower()).replace(" ", "-")
-            anchors.add(f"{slug}-{slugs[slug]}" if slug in slugs else slug)
-            slugs[slug] = slugs.get(slug, 0) + 1
-    return anchors
-
-
-def test_catalog_page_is_generated_whole_and_its_links_resolve() -> None:
-    """docs/SPECIES_CATALOG.md is exactly the generator's output, and its links resolve (cleanup CU-17).
-
-    Every relative link on the page, and every link into it from the root
-    README, the species READMEs and docs/, reaches a file and, where it names
-    one, an anchor or heading on it: the page's ``../README.md#species`` and
-    the docs' ``SPECIES_CATALOG.md#training-results`` among them.
-    """
-    page = DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8")
-    assert page == render_catalog_page(build_catalog())
-    link = re.compile(r"\]\(([^)\s]+)\)")
-    outbound = [(DEFAULT_CATALOG_PAGE_PATH, target) for target in link.findall(page)]
-    sources = [DEFAULT_README_PATH, *REPOSITORY_ROOT.glob("environments/*/README.md")]
-    inbound = [
-        (source, target)
-        for source in [*sources, *REPOSITORY_ROOT.glob("docs/*.md")]
-        for target in link.findall(source.read_text(encoding="utf-8"))
-        if "SPECIES_CATALOG.md" in target
-    ]
-    assert outbound and inbound
-    for source, target in outbound + inbound:
-        if target.startswith(("http://", "https://")):
-            continue
-        path, _, fragment = target.partition("#")
-        resolved = (source.parent / path).resolve() if path else source
-        assert resolved.exists(), f"{source.name}: {target}"
-        if fragment and resolved.suffix == ".md":
-            assert fragment in _markdown_anchors(resolved), f"{source.name}: {target}"
+def test_catalog_page_is_generated_whole() -> None:
+    """The whole checked-in page comes from the generator. Living-docs tests cover incoming and outgoing links."""
+    assert DEFAULT_CATALOG_PAGE_PATH.read_text(encoding="utf-8") == render_catalog_page(build_catalog())
 
 
 def test_catalog_page_blocks_differ_from_the_root_renderings_only_in_their_links() -> None:
@@ -2548,6 +2450,9 @@ def test_website_gate_formatter_mirrors_python() -> None:
         " hold the stop (it settles, and holds on ≥ ",
         " of the steps after 1 s) and ≤ ",
         " fall",
+        "stand displacement after 1 s ≤ ",
+        "all feet supporting after 1 s on ≥ ",
+        "stand touchdowns after 1 s ≤ ",
         # The follow profile.
         "command-following episodes success LCB95 ≥ ",
         " episodes of ≥ ",

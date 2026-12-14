@@ -29,11 +29,20 @@ from that layout:
 * :mod:`~environments.shared.reporting.stage_layout` — where a stage's
   generated figures and replays live, and the local-staging publish
 * :mod:`~environments.shared.reporting.stage_artifacts` — post-training
-  stage artifact generation
+  stage artifact generation, and the repair of a judged stage whose figures
+  or replays went missing (``missing_stage_media``, ``regenerate_stage_media``)
+* :mod:`~environments.shared.reporting.media_runtime` — where a stage's
+  replays render (a child process with a timeout, run by
+  :mod:`~environments.shared.reporting.replay_worker`) and the
+  ``media_status.json`` breadcrumbs the media steps leave; used through
+  ``stage_artifacts``
 * :mod:`~environments.shared.reporting.stance_report` — the
   ``hold_quality/v1`` checkpoint report and its probes, behind
   ``scripts/stance_gate_report.py``; deliberately not re-exported here
   (it imports the species registry at module level), so import it by path
+* :mod:`~environments.shared.reporting.hold_requirements` and
+  :mod:`~environments.shared.reporting.stage_diagnostics` — notebook
+  displays of the configured protocol and the recorded stage results
 * :mod:`~environments.shared.reporting.episode_trace` — the per-step,
   per-actuator trace of single episodes of a checkpoint, behind
   ``scripts/episode_trace_report.py``; report-only, and not re-exported
@@ -58,6 +67,8 @@ from that layout:
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from . import stage_layout
 from .bundles import save_result_bundle
 from .csv_output import (
@@ -78,19 +89,55 @@ from .runs_summary import (
     source_counts,
     write_runs_summary,
 )
-from .stage_artifacts import (
-    build_stage_results_from_eval_data,
-    evaluate_stage_checkpoints,
-    generate_stage_artifacts,
-)
 from .summaries import build_result_summary, save_results_json
 from .text_summaries import write_stage_summary, write_training_summary
+
+# These modules load the optional training stack. Keep the public names
+# visible to type checkers, and resolve them only on first use at runtime.
+if TYPE_CHECKING:
+    from .handoff_choice import stance_certificate_episodes
+    from .hold_requirements import render_hold_requirements
+    from .stage_artifacts import (
+        StageConfigMismatchError,
+        build_stage_results_from_eval_data,
+        evaluate_stage_checkpoints,
+        generate_stage_artifacts,
+        missing_stage_media,
+        regenerate_stage_media,
+    )
+    from .stage_diagnostics import print_stage_diagnostics
+else:
+    from typing import Any
+
+    from .._lazy_exports import resolve_export
+
+    _DEFERRED: dict[str, tuple[str, ...]] = {
+        "handoff_choice": ("stance_certificate_episodes",),
+        "hold_requirements": ("render_hold_requirements",),
+        "stage_artifacts": (
+            "StageConfigMismatchError",
+            "build_stage_results_from_eval_data",
+            "evaluate_stage_checkpoints",
+            "generate_stage_artifacts",
+            "missing_stage_media",
+            "regenerate_stage_media",
+        ),
+        "stage_diagnostics": ("print_stage_diagnostics",),
+    }
+
+    def __getattr__(name: str) -> Any:
+        return resolve_export(globals(), _DEFERRED, name)
+
+    def __dir__() -> list[str]:
+        return sorted(set(globals()).union(_DEFERRED, __all__))
+
 
 __all__ = [
     "CSV_METRIC_COLUMNS",
     "OFFLINE_JUDGEMENTS_PATH",
     "OFFLINE_JUDGEMENT_COLUMNS",
     "OfflineJudgementError",
+    "StageConfigMismatchError",
     "build_result_summary",
     "build_results_csv_rows",
     "build_stage_results_from_eval_data",
@@ -102,12 +149,17 @@ __all__ = [
     "generate_stage_artifacts",
     "load_offline_judgements",
     "merge_runs_summary",
+    "missing_stage_media",
     "parse_optional_bool",
+    "print_stage_diagnostics",
+    "regenerate_stage_media",
+    "render_hold_requirements",
     "save_evaluation_episodes",
     "save_result_bundle",
     "save_results_csv",
     "save_results_json",
     "source_counts",
+    "stance_certificate_episodes",
     "stage_layout",
     "write_results_csv",
     "write_runs_summary",

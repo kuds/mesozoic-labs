@@ -197,11 +197,11 @@ min_recovery_success_lcb = 0.30         # PROJECT-OWNER DECISION, 2026-08-28, on
                                         # in the project can pass, and the honest envelope — a capability
                                         # ceiling between 165.5 N and 210 N (§9.2) — is recorded in the
                                         # header rather than hidden inside a number.
-recovery_t_recover_steps = 100          # 2.0 s at the 50 Hz control rate. VALIDATED by measurement, not
+recovery_t_recover_steps = 100          # 1.0 s at the 100 Hz control rate. VALIDATED by measurement, not
                                         # merely retained from the provisional design: measured re-entry
                                         # times have p90 = 84 steps (§4.1), comfortably inside this window,
                                         # so the clock is not what fails a shove.
-recovery_dwell_steps = 50               # 1.0 s of continuous safe-set occupancy after re-entry — what makes
+recovery_dwell_steps = 50               # 0.5 s of continuous safe-set occupancy after re-entry — what makes
                                         # re-entry mean recovery rather than a touch-and-go
                                         # (recovery_gate.per_push_recovery). The window every §4.3 and §9
                                         # panel was judged under; changing it invalidates all of them.

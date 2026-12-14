@@ -1,10 +1,10 @@
-"""The SB3 notebook's publish cell (section 6, ``PUBLISH_RUN``; the maintainer's decision of 2026-11-26).
+"""The SB3 notebook's publication step (``publish_run``; the maintainer's decision of 2026-11-26).
 
 The chain loop writes a run's training summary and result bundle only when it trains or judges a node: a node it
 reuses from the run's own records does ``continue`` without saving. So a session that reuses every node writes no
 bundle, and two runs took a hand-typed ``save_run_bundle`` call: a run cut off after its last verdict but before its
 bundle (T. rex run ``20261121_175147``, whose runtime ended during its stance probes), and a ``partial`` run that
-should count a replicate which certified later (decision D-B10). The opt-in cell after the chain loop writes both
+should count a replicate which certified later (decision D-B10). The opt-in publication step writes both
 files with the chain loop's own two calls, from what the run holds: a node judged in this run re-enters from its
 ``gate_verdict.json``, as the chain loop's REUSE branch re-enters one, and an ancestor reused from another run is
 read from its ``ancestors/`` record by the bundle writer. Before anything is written it refuses a ``complete`` run
@@ -22,7 +22,7 @@ loop's reuse of a node of this run checks it (``find_certified_ancestor``, rule 
 stage's handoff choice (``models/handoff_choice.json``) names, and the locomote stage's verdict is the
 ``command_tracking/v1`` judge's, from the panel report rolled on that pair after training.
 
-The cell runs here as the other notebook tests run theirs: its source, in a namespace holding the helpers cell's
+The tests run the publication step in a namespace holding the trainer's
 real ``chain_results``, ``write_training_summary`` and ``save_run_bundle``, over runs the result-bundle helpers build
 in the chain loop's stage layout (``stage_dirname``), for every model of the catalog and in the screen and quick-test
 trees. Each node holds an SB3 pair layout (``<name>.zip`` beside ``<name>_vecnorm.pkl``). The locomote node holds the
@@ -44,6 +44,7 @@ import ast
 import json
 import shutil
 from functools import cache
+from itertools import combinations
 from pathlib import Path
 from typing import Any, Callable
 
@@ -80,6 +81,7 @@ from environments.shared.result_bundle import (
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 from .notebook_cells import exec_top_level_def
 from .reporting_helpers import make_plant_identity
@@ -94,12 +96,10 @@ from .test_command_tracking_wiring import MEASUREMENT, PLAN, WALK_CONFIG, WALK_C
 from .test_sb3_notebook_pins import (
     CHAIN_CELL_MARKER,
     INFRA_CELL_MARKER,
-    MANUAL_CELL_MARKER,
-    _all_cell_sources,
+    REPO_ROOT,
     _call,
     _calls,
     _cell,
-    _top_level_assigns,
 )
 
 #: Host Git and package state stay out of the bundles (conftest.stable_provenance): a dirty checkout is refused.
@@ -116,7 +116,7 @@ MODELS = model_ids()
 RECOVERY_MODELS = tuple(model for model in MODELS if "recover" in {e.id for e in load_stage_manifest(model).stages})
 #: The evaluation protocol of the helpers' evidence (result_bundle_helpers._complete_bundle_inputs).
 FIXTURE_PROTOCOL = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
-#: The names the publish cell must never call: it trains, judges, probes, records and releases nothing.
+#: The names the publisher must never call: it trains, judges, probes, records and releases nothing.
 NEVER_CALLED = (
     "train_stage",
     "evaluate_stage_checkpoints",
@@ -133,8 +133,7 @@ NEVER_CALLED = (
 
 
 def _publish_cell(*, publish: bool = True) -> str:
-    src = _cell(PUBLISH_CELL_MARKER)
-    return src.replace("PUBLISH_RUN = False", "PUBLISH_RUN = True", 1) if publish else src
+    return f"PUBLISH_RUN = {publish!r}\n{_cell(PUBLISH_CELL_MARKER)}"
 
 
 def _run_dir(tmp_path: Path, model_id: ModelId, tree: str = "ppo", run_id: str = "20261121_175147") -> Path:
@@ -355,9 +354,7 @@ def _namespace(
     *,
     quick_test: bool = False,
 ) -> dict[str, Any]:
-    """What the publish cell reads after sections 1-6: the resolve cell's chain (``MANIFEST.resolve_behavior``,
-    ``chain_for``), the storage cell's run, seeds and ``LOG_BASE``, and the helpers cell's real wrappers over the
-    library, ``save_run_bundle``'s run report (``write_run_report_quietly``) included."""
+    """Build a run context with the real stage chain, trainer and report writers."""
     manifest = load_stage_manifest(model_id)
     target = manifest.resolve_behavior(behavior)
     calls: list[dict[str, Any]] = []
@@ -453,41 +450,81 @@ _IDENTITY_KEYS = ("model_id", "algorithm", "backend", "seed", "parallel_envs", "
 BUNDLE_FILES = ("summary.json", "collected_results.csv", "artifact_manifest.json", "training_summary.txt")
 
 
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    [
+        ({"publish_run": True}, ["publish"]),
+        ({"repair_media": True}, ["repair"]),
+        ({"manual_node": "hold"}, ["preflight", "baseline", "manual"]),
+    ],
+)
+def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, options, expected):
+    """Run the actual session and curriculum dispatch without touching a model or mounting Drive."""
+    from environments.shared import notebook_runtime
+    from notebook_support.sb3.curriculum import Curriculum
+
+    calls = []
+
+    def open_run(curriculum):
+        curriculum.run_dir = tmp_path / curriculum.config.run_id
+
+    monkeypatch.setattr(Curriculum, "open_run", open_run)
+    monkeypatch.setattr(Curriculum, "resolve", lambda self: setattr(self, "chain", ()))
+    monkeypatch.setattr(Curriculum, "prepare_trainer", lambda self: None)
+    for step in (
+        "preflight",
+        "baseline",
+        "repair",
+        "publish",
+        "manual",
+        "prepare_plots",
+        "resume",
+        "train_chain",
+        "evaluate_target",
+        "show_plots",
+        "show_videos",
+        "verify_bundle",
+    ):
+        monkeypatch.setattr(Curriculum, step, lambda self, step=step: calls.append(step))
+    monkeypatch.setattr(notebook_runtime, "disconnect_runtime", lambda *args, **kwargs: calls.append("disconnect"))
+
+    session = TrainingSession(tmp_path, in_colab=True)
+    session.configure(TrainingConfig(**VELOCIRAPTOR_MONGOLIENSIS.record(), run_id="existing", **options))
+    session.run()
+    session.report()
+    session.finish()
+    assert session.run_dir == tmp_path / "existing"
+    assert calls == expected
+
+
+def test_conflicting_actions_and_missing_run_ids_cannot_start_training(tmp_path):
+    """A rejected configuration also invalidates the previous launch."""
+    session = TrainingSession(tmp_path)
+    options = {"repair_media": True, "publish_run": True, "resume_stage": "hold", "manual_node": "hold"}
+    model = VELOCIRAPTOR_MONGOLIENSIS.record()
+    for first, second in combinations(options, 2):
+        session.configure(TrainingConfig(**model))
+        with pytest.raises(ValueError, match="Choose only one"):
+            session.configure(TrainingConfig(**model, run_id="existing", **{k: options[k] for k in (first, second)}))
+        with pytest.raises(RuntimeError, match="Configure a valid"):
+            session.run()
+    for action in ("repair_media", "publish_run", "resume_stage"):
+        with pytest.raises(ValueError, match="run_id"):
+            session.configure(TrainingConfig(**model, **{action: options[action]}))
+    assert not list(tmp_path.iterdir())
+
+
 # ---------------------------------------------------------------------------------------------- the cell's shape
 class TestTheCell:
-    def test_it_sits_after_the_chain_loop_under_its_own_heading_and_is_off_by_default(self):
-        sources = _all_cell_sources()
-        index = next(i for i, src in enumerate(sources) if src.startswith(PUBLISH_CELL_MARKER))
-        chain = next(i for i, src in enumerate(sources) if src.startswith(CHAIN_CELL_MARKER))
-        manual = next(i for i, src in enumerate(sources) if src.startswith(MANUAL_CELL_MARKER))
-        assert chain < index - 1 < index < manual, "after the chain loop, before the manual node"
-        heading = sources[index - 1]
-        assert heading.startswith("### Publish this run")
-        for phrase in (
-            "PUBLISH_RUN = True",
-            "`complete`",
-            "gate_verdict.json",
-            "ancestors/<id>/ancestor.json",
-            "`provenance.json` records another target deliverable",
-            # A passed node whose stage hands on another pair than its verdict's (on the locomote stage, its handoff
-            # choice's).
-            "`models/handoff_choice.json`",
-            "Skip the RESUME cell and the chain loop",
-            # The publish path ends in section 9, whose disconnect flushes Drive's buffered writes of the bundle.
-            "this cell, and last section 9's cell",
-            "drive.flush_and_unmount()",
-            # A complete run's late replicate is typed after the chain loop, before the auto-disconnect.
-            "in a session run up to the chain loop rather than Run all",
-            "`ALGORITHM`",
-            "`N_ENVS`",
-        ):
-            assert phrase in heading, phrase
-        assigns = _top_level_assigns(_cell(PUBLISH_CELL_MARKER))
-        assert isinstance(assigns["PUBLISH_RUN"], ast.Constant) and assigns["PUBLISH_RUN"].value is False
+    def test_publication_is_opt_in_and_documented(self):
+        config = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
+        assert config.publish_run is False
+        guide = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text(encoding="utf-8")
+        for phrase in ('"publish_run": True', '"run_id"', "ADVANCED", "recorded ancestor", "completed bundle"):
+            assert phrase in guide, phrase
         tree = ast.parse(_cell(PUBLISH_CELL_MARKER))
-        guard = [node for node in tree.body if isinstance(node, ast.If)]
-        assert len(guard) == 1 and ast.unparse(guard[0].test) == "PUBLISH_RUN"
-        assert all(isinstance(node, (ast.Assign, ast.If)) for node in tree.body), "nothing runs outside the guard"
+        (guard,) = tree.body
+        assert isinstance(guard, ast.If) and ast.unparse(guard.test) == "PUBLISH_RUN"
 
     def test_it_writes_with_the_chain_loops_two_calls_between_its_refusals_and_the_check(self):
         src = _cell(PUBLISH_CELL_MARKER)
@@ -508,7 +545,7 @@ class TestTheCell:
         [reraise] = [node for node in raises if node.lineno > summary.lineno]
         assert reraise.exc is None and bundle.lineno < reraise.lineno < check.lineno
         for name in NEVER_CALLED:
-            assert not _calls(tree, name), f"the publish cell calls {name}"
+            assert not _calls(tree, name), f"the publisher calls {name}"
 
 
 # ---------------------------------------------------------------------------------------------- executed
@@ -535,9 +572,8 @@ class TestRefusals:
             _publish(namespace)
         message = str(refused.value)
         # Nothing to publish: never the generic advice to train the target again in a fresh run.
-        assert "has nothing to write and has written nothing. Set PUBLISH_RUN = False." in message
-        assert "save_run_bundle(chain_results(), model_id=MODEL_ID) once the chain loop" in message
-        assert "in a session run up to the chain loop rather than Run all" in message
+        assert "Nothing was written. Remove publish_run from ADVANCED." in message
+        assert "docs/RESULT_BUNDLES.md" in message and "Only the replication record can be refreshed" in message
         assert "fresh run" not in message and "Nothing has been trained" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 
@@ -629,7 +665,7 @@ class TestRefusals:
         message = str(refused.value)
         assert "on the pair 'models/best_model.zip'" in message and f"hands on {moved_to} now" in message
         assert "models/handoff_choice.json" in message and "the chain loop's reuse refuses the node" in message
-        assert "remove that directory's gate_verdict.json so the chain loop's JUDGE branch re-judges it" in message
+        assert "certify the new pair in a fresh run" in message and "Preserve the original verdict" in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 
     def test_a_failed_walk_is_published_on_the_pair_it_was_judged_on_whatever_its_stage_hands_on_now(self, tmp_path):
@@ -655,11 +691,14 @@ class TestRefusals:
         the run."""
         from environments.shared.reporting import run_index
 
-        from .test_run_index import _committed_entry
+        from .test_run_index import _committed_entry, _stage_media
 
         monkeypatch.setattr(run_index, "_committed_plant", lambda model: _committed_entry(_plant(model).to_dict()))
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
         configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
+        # Hold's figures and replays, which the chain loop draws after its verdict: without them the report would send
+        # the run to media repair first (run_index.stage_media_gaps).
+        _stage_media(run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1))
         # The plant the hold stage trained on, as config.save_stage_config records it: the current one here.
         (run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 1) / "plant_identity.json").write_text(
             json.dumps(_plant(VELOCIRAPTOR_MONGOLIENSIS).to_dict()), encoding="utf-8"
@@ -680,9 +719,9 @@ class TestRefusals:
         with pytest.raises(RuntimeError, match=r"'locomote' is not judged in run '20261121_175147'") as refused:
             _publish(namespace)
         message = str(refused.value)
-        assert "refused before anything is written" in message and "Run the chain loop (section 6) first" in message
+        assert "refused before anything is written" in message and "remove publish_run from ADVANCED" in message
         assert "BEHAVIOR='locomote' resolves to 'locomote'" in message
-        assert "re-run sections 2-3 and the helpers cell" in message
+        assert "restore the original BEHAVIOR and select Run all" in message
         assert "the target is never reused from another run (D-A18)" in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
         page = run_index.render_run_report(run_dir)
@@ -695,19 +734,18 @@ class TestRefusals:
             ) in page
             return
         step = {
-            "unjudged checkpoints": 'Next: re-enter the run (`RUN_ID = "20261121_175147"`): the chain loop judges a '
-            "node whose final pair is intact, and section 5's RESUME cell (`RESUME_STAGE`) first finishes one cut "
-            "off before its final pair",
-            "an evaluated, unjudged node": 'Next: re-enter the run (`RUN_ID = "20261121_175147"`) and run the chain '
-            "loop: it judges a node that was trained but never gated (an intact final pair and no verdict), then saves "
-            "the bundle",
+            "unjudged checkpoints": 'Next: set `"run_id": "20261121_175147"` in `ADVANCED` in the SB3 notebook. '
+            "To resume an interrupted PPO stage, set `resume_stage` to its stage ID and `trunk_from` to the value in "
+            "`trunk_run.json`. Select Run all to finish training and judge the node. An interrupted SAC stage needs a "
+            "new run",
+            "an evaluated, unjudged node": 'Next: set `"run_id": "20261121_175147"` in `ADVANCED` in the SB3 notebook '
+            "and select Run all. The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
         }[held]
         unjudged = (
-            "The run holds `locomote` (`02_locomote/`) trained and not judged, and the publish cell refuses a run "
-            "while a node of its chain is not judged."
+            "The run holds `locomote` (`02_locomote/`) trained and not judged. Judge these nodes before publishing."
         )
         assert f"{step}. {unjudged}" in page
-        assert "publish cell (section 6" not in page
+        assert '"publish_run": True' not in page
 
     def test_a_run_that_holds_no_node_is_refused_as_a_run_id_mistake(self, tmp_path):
         """RUN_ID = "" in a fresh runtime lets the storage cell open a new run, which holds only its provenance and the
@@ -724,8 +762,8 @@ class TestRefusals:
             _publish(namespace)
         message = str(refused.value)
         assert "neither a stage directory nor an ancestors/ record" in message
-        assert "Set RUN_ID to the run to publish" in message and "the chain loop is not needed" in message
-        assert 'RUN_ID = "" keeps the run this runtime opened last and, in a fresh runtime, opens a new one' in message
+        assert "Set run_id in ADVANCED to the existing run to publish" in message
+        assert "Keep publish_run enabled to skip training" in message
         assert "Run the chain loop" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 
@@ -749,7 +787,9 @@ class TestRefusals:
         before = _files(run_dir)
         with pytest.raises(RuntimeError, match="records no stage_result to re-enter the bundle with") as refused:
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "hold", configs))
-        assert "run scripts/backfill_gate_verdict.py --force on that directory" in str(refused.value)
+        assert "run environments/shared/scripts/backfill_gate_verdict.py --force on that directory" in str(
+            refused.value
+        )
         assert _files(run_dir) == before
 
     def test_a_checkpoint_recorded_under_another_root_that_no_longer_matches_is_refused(self, tmp_path):
@@ -1005,7 +1045,7 @@ class TestPublishing:
     def test_a_partial_run_a_new_runtime_re_entered_verifies_again_once_published(self, tmp_path, monkeypatch):
         """docs/KNOWN_ISSUES.md: in a new runtime the storage cell appends its session to a partial run's
         provenance.json, which the manifest declares, and the resolve cell writes trunk_run.json, so the verify cell
-        refuses the bundle. The publish cell, under the run's own BEHAVIOR, rebuilds the bundle over both files, and
+        refuses the bundle. The publisher, under the run's own BEHAVIOR, rebuilds the bundle over both files, and
         the bundle verifies again."""
         from environments.shared.result_bundle import initialize_result_bundle, record_trunk_run
         from environments.shared.result_bundle import provenance as provenance_module

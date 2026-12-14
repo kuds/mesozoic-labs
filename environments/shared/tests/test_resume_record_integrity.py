@@ -45,7 +45,8 @@ from environments.shared.diagnostics import DiagnosticsCallback
 from environments.shared.model_id import ModelId
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
 
-from .test_sb3_notebook_pins import RESUME_CELL_MARKER, _all_cell_sources, _cell, _define_node_budget
+from .notebook_cells import REPO_ROOT, cell_sources
+from .sb3_sources import step_source
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 #: The run block a hold stage trained since decision D-D80 records: its in-training evaluations restart from this seed
@@ -731,7 +732,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
                 1,
                 self.CONFIG,
                 "PPO",
-                extra={"seed": 42, "n_envs": 4, "timesteps": 300},
+                extra={"seed": 42, "n_envs": 2, "timesteps": 300, "save_freq": 384},
                 model_id=VELOCIRAPTOR_MONGOLIENSIS,
                 load_path=str(periodic),
                 load_mode="resume_same_stage",
@@ -739,6 +740,7 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         )
         assert [s["git_commit"] for s in saved["run"]["resume_sessions"]] == ["b" * 40]
         assert saved["git_commit"] == "a" * 40 and saved["run"]["timesteps"] == 1_000
+        assert saved["run"]["n_envs"] == 4 and "save_freq" not in saved["run"]
         with pytest.raises(FileNotFoundError, match="no readable stage_config.json"):
             record_resume_session(tmp_path / "nowhere", load_path=str(periodic), timesteps=1)
 
@@ -897,30 +899,35 @@ def _run_resume_cell(
     calls: list[dict] = []
     _run_resume_cell.calls = calls  # type: ignore[attr-defined]
 
-    def train_stage(save_freq=100_000, **kwargs):  # the notebook's default checkpoint cadence
-        calls.append(kwargs)
+    def train_stage(stage, timesteps, **kwargs):
+        calls.append(dict(stage=stage, timesteps=timesteps, **kwargs))
         return (None,) * 6
 
-    namespace = {
-        "SPECIES": COMPSOGNATHUS_LONGIPES_ROBOT.species,
-        "EMBODIMENT": COMPSOGNATHUS_LONGIPES_ROBOT.embodiment,
-        "MODEL_ID": COMPSOGNATHUS_LONGIPES_ROBOT,
-        "BEHAVIOR": behavior,
-        "MANIFEST": manifest,
-        "CHAIN": manifest.chain_for(target.id),
-        "STAGE_CONFIGS": load_all_stages(COMPSOGNATHUS_LONGIPES_ROBOT),
-        "QUICK_TEST": False,
-        "RUN_DIR": tmp_path,
-        "LOG_BASE": tmp_path / "logs",
-        "ALGORITHM": algorithm,
-        "TRUNK_DIR": None,
-        "RUN_LABEL": "",
-        "RETRAIN_NODE": None,
-        "train_stage": train_stage,
-    }
-    _define_node_budget(namespace)
-    src = _cell(RESUME_CELL_MARKER).replace("RESUME_STAGE = None", f"RESUME_STAGE = {resume_stage!r}", 1)
-    exec(compile(src, "sb3_resume", "exec"), namespace)
+    from notebook_support.sb3.curriculum import Curriculum
+    from notebook_support.sb3.session import TrainingConfig, TrainingSession
+
+    session = TrainingSession(tmp_path)
+    session.configure(
+        TrainingConfig(
+            species=COMPSOGNATHUS_LONGIPES_ROBOT.species,
+            embodiment=COMPSOGNATHUS_LONGIPES_ROBOT.embodiment,
+            behavior=behavior,
+            algorithm=algorithm,
+            mode="resume",
+            resume_stage=resume_stage,
+            run_id="interrupted",
+        )
+    )
+    driver = Curriculum(session)
+    driver.manifest = manifest
+    driver.chain = manifest.chain_for(target.id)
+    driver.stage_configs = load_all_stages(COMPSOGNATHUS_LONGIPES_ROBOT)
+    driver.run_dir = tmp_path
+    driver.log_base = tmp_path / "logs"
+    driver.trunk_dir = None
+    driver.retrain_node = None
+    driver.train_stage = train_stage
+    driver.resume()
     return calls
 
 
@@ -934,8 +941,8 @@ class TestTheResumeCellWarns:
 
     def test_the_auto_behavior_warning_left_with_auto(self):
         """BEHAVIOR = "auto" left on 2026-11-28 (the configuration cell refuses it), and its RESUME warning with it."""
-        assert 'BEHAVIOR == "auto"' not in _cell(RESUME_CELL_MARKER)
-        assert "BEHAVIOR is 'auto'" not in _cell(RESUME_CELL_MARKER)
+        assert 'BEHAVIOR == "auto"' not in step_source("resume")
+        assert "BEHAVIOR is 'auto'" not in step_source("resume")
 
     def test_a_recorded_target_other_than_behaviors_is_warned(self, tmp_path, capsys):
         (tmp_path / "provenance.json").write_text(json.dumps({"target_deliverable": "3"}))
@@ -965,29 +972,33 @@ class TestTheResumeCellWarns:
             return
         assert f"recorded git_commit {'e' * 40} in its stage_config.json" in out
         assert f"this checkout is at {'f' * 40}" in out and f"set REPO_REF (section 1) to {'e' * 40}" in out
-        assert "this notebook needs a commit that has environments/shared/run_tree.py (2026-11-24 or later)" in out
+        assert "only if that commit has compatible notebook helpers" in out
 
     def test_the_section_5_prose_states_the_rules(self):
-        every = _all_cell_sources()
-        prose = every[every.index(_cell(RESUME_CELL_MARKER)) - 1]
+        every = cell_sources(REPO_ROOT / "notebooks" / "sb3_training.ipynb")
+        (prose,) = [cell for cell in every if cell.startswith("## 5. ")]
         for phrase in (
-            "Only a PPO node is resumed",
-            'refuses `ALGORITHM` other than `"ppo"`',
-            "`hyperparameters_sha256`",
-            # The step list itself names the recipe knobs a refusal would otherwise send the reader back for.
-            "1. Leave `REPO_REF` (section 1) at `main`: the trainer refuses the resume",
-            "`RUN_LABEL` empty (the resume keeps the recorded label)",
-            "`CRITIC_PHASE` (with any other recipe knob)",
-            "resumes at `main` like any other",
-            "Opening the notebook itself at such a commit\nresumes it without these protections",
-            "interrupt the run before the chain\nloop starts",
-            "load lineage",
-            "this checkout is at another commit and when the run's `provenance.json` records another target",
-            "`provenance.json` records another target deliverable",
-            "`run.resume_sessions`",
-            "`diagnostics.prior_<UTC>.npz`",
+            "In-place resume requires PPO",
+            "For SAC, start a new run",
+            "`CRITIC_PHASE`",
+            "`RUN_LABEL` empty",
+            "`REPO_REF`",
+            "`provenance.json`",
+            "stop before section 6",
+            "SB3_TRAINING.md#resume-an-interrupted-ppo-stage",
         ):
             assert phrase in prose, phrase
+        guide = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text()
+        section = guide.split("### Resume an interrupted PPO stage", 1)[1].split("\n### ", 1)[0]
+        for phrase in (
+            "`hyperparameters_sha256`",
+            "load lineage",
+            "`run.resume_sessions`",
+            "`diagnostics.prior_<UTC>.npz`",
+            "compatible notebook",
+            "may lack the checks",
+        ):
+            assert phrase in section, phrase
 
 
 # -------------------------------------------------------------------------------------------- two real train() sessions
@@ -1071,7 +1082,7 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
             train_base.train(total_timesteps=512, load_path=str(checkpoint), **common)
     assert "resume_sessions" not in json.loads((out / "stage_config.json").read_text())["run"]
 
-    train_base.train(total_timesteps=512, load_path=str(checkpoint), **common)
+    train_base.train(total_timesteps=512, load_path=str(checkpoint), **{**common, "save_freq": 256})
 
     with np.load(out / "diagnostics.npz") as data:
         assert data["timesteps"].tolist() == [256, 512, 768, 1024]
@@ -1082,7 +1093,9 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     assert record["git_commit"] == "1" * 40
     run = record["run"]
     assert run["timesteps"] == 1024 and run["label"] == "first"
+    assert (run["save_freq"], run["n_envs"]) == (512, 1)
     [session] = run["resume_sessions"]
+    assert (session["save_freq"], session["n_envs"]) == (256, 1)
     assert session["git_commit"] == "2" * 40 and session["timesteps"] == 512
     assert session["resume_load_path"] == str(checkpoint)
     assert session["resume_checkpoint_sha256"] == sha256_file(checkpoint)

@@ -267,6 +267,8 @@ def trace_episode(
     ``z = noise_rng.standard_normal(nu)`` per step.  *holds* then replaces
     the listed actuators' commands.
     """
+    # Reset can randomize limits in place or replace both the model and its data.
+    obs, _ = env.reset(seed=seed)
     base = env.unwrapped
     model, data = base.model, base.data
     nu = int(model.nu)
@@ -281,7 +283,6 @@ def trace_episode(
         raise EpisodeTraceError("--stochastic needs a diagonal Gaussian policy with one log_std per actuator")
     rows: dict[str, list[np.ndarray]] = {name: [] for name in TRACE_FIELDS}
     rewards: list[float] = []
-    obs, _ = env.reset(seed=seed)
     terminated = truncated = False
     info: dict[str, Any] = {}
     while True:

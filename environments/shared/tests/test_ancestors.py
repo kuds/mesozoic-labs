@@ -242,7 +242,7 @@ class TestFindCertifiedAncestor:
             _find(tmp_path)
         message = str(excinfo.value)
         assert "generate_stage_artifacts" in message
-        assert "scripts/backfill_gate_verdict.py --force [--gate current]" in message
+        assert "environments/shared/scripts/backfill_gate_verdict.py --force [--gate current]" in message
 
     def test_refuses_when_no_current_gate_configuration_is_given(self, tmp_path):
         build_trunk_run(tmp_path)
@@ -360,6 +360,15 @@ class TestFindCertifiedAncestor:
         build_chained_trunk(chained, parent_sha256=other_stance)
         with pytest.raises(AncestorReuseError, match=f"descends from 'hold' checkpoint {other_stance}"):
             _find_locomotion(chained, parent_model_sha256=stance_sha256)
+
+    def test_a_legacy_hold_needs_new_evidence_for_six_headings(self, tmp_path):
+        from .stance_heading_helpers import HEADING_CURRICULUM
+
+        build_trunk_run(tmp_path)
+        with pytest.raises(AncestorReuseError, match="fresh selection and six-heading certification") as refusal:
+            _find(tmp_path, current_gate_config=HEADING_CURRICULUM)
+        assert "hold_heading_report.json" in str(refusal.value)
+        assert "--force" not in str(refusal.value)
 
     def test_a_digest_without_a_gate_block_is_refused_without_inventing_thresholds(self, tmp_path):
         """The reader allows gate_sha256 beside no gate block; the mismatch then says the thresholds

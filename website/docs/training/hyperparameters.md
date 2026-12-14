@@ -8,62 +8,35 @@ Guide to tuning hyperparameters for training experiments.
 
 ## Config Files
 
-All hyperparameters are defined in TOML config files under `configs/<species>/<embodiment>/`, one directory per model (a species and an embodiment, `anatomical` or `robot`). Every model commits a `stages.toml` manifest (schema `mesozoic.stage-manifest/v2`) that names its stage config files and declares the recipe graph over them. Each stage config is named by its stage, with no number. Velociraptor, Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models have hold and locomote configs. T-Rex and both Compsognathus models also have a recover config.
+Each land model has a directory under `configs/<species>/<embodiment>/`.
+Its `stages.toml` manifest lists the stage files, recipe labels and parent
+checkpoints. Follow the `warm_start_from` links to find the stages needed for a
+target. See [The stage manifest](recipes.md#the-stage-manifest) for the schema
+and how stage IDs, recipe labels and legacy numbers resolve.
 
-```
-configs/
-├── velociraptor_mongoliensis/
-│   └── anatomical/
-│       ├── hold.toml
-│       ├── locomote.toml
-│       └── stages.toml
-├── tyrannosaurus_rex/
-│   └── anatomical/
-│       ├── hold.toml
-│       ├── recover.toml
-│       ├── locomote.toml
-│       └── stages.toml
-├── brachiosaurus_altithorax/
-│   └── anatomical/
-│       ├── hold.toml
-│       ├── locomote.toml
-│       └── stages.toml
-├── dibothrosuchus_elaphros/
-│   └── anatomical/
-│       ├── hold.toml
-│       ├── locomote.toml
-│       └── stages.toml
-├── compsognathus_longipes/
-│   ├── anatomical/
-│   │   ├── hold.toml
-│   │   ├── recover.toml
-│   │   ├── locomote.toml
-│   │   └── stages.toml
-│   └── robot/
-│       ├── hold.toml
-│       ├── recover.toml
-│       ├── locomote.toml
-│       └── stages.toml
-├── allosaurus_fragilis/
-│   └── anatomical/
-│       ├── hold.toml
-│       ├── locomote.toml
-│       └── stages.toml
-└── triceratops_horridus/
-    ├── anatomical/
-    │   ├── hold.toml
-    │   ├── locomote.toml
-    │   └── stages.toml
-    └── robot/
-        ├── hold.toml
-        ├── locomote.toml
-        └── stages.toml
+| Stage file | Recipe | Starts from | Task |
+|---|---|---|---|
+| `hold.toml` | `hold` | Fresh policy | Stand quietly at six headings |
+| `locomote.toml` | `locomote` | Hold | Cruise or stand on one command per episode |
+| `follow_direction.toml` | `follow` | Locomote | Change speed and heading, stop and restart |
+| `recover.toml` | `recover` | Hold | Recover from pushes on T. rex and both Compsognathus models |
+
+Every model also has a `behaviors/` directory for behavior recipes. The two
+Compsognathus models include `recovery_calibration.json`.
+
+A stage file sets its task in `[stage]`, `[env]` and, for live commands,
+`[commands]`. Its `[curriculum]` table sets the budget and advancement criteria.
+To inherit settings, put `extends` before the first table. For example,
+`follow_direction.toml` starts with
+
+```toml
+extends = { stage = "locomote", tables = ["env", "commands", "ppo", "sac"] }
 ```
 
-Each model directory also holds its behavior recipes under `behaviors/`, and the
-Compsognathus models their `recovery_calibration.json`.
-
-Each stage's config has `[stage]`, `[env]` and `[curriculum]` sections plus the algorithm sections it supports: `[ppo]` and `[sac]` for every stage except the T-Rex `recover`, which is PPO-only. A stage may also declare a `[commands]` table, its live command task (see [Commands](#commands)); every model's `locomote` declares one since decision D-D62, and no hold or recover stage does. A stage TOML file declares these tables itself or inherits any of them but `[curriculum]` from another stage of its model through a top-level key written before the first table, `extends = { stage = "hold", tables = ["stage", "env", "ppo"] }`: each listed table is the parent's, with the file's own keys overriding in place or appended, one level deep (a nested table such as `[ppo.policy_kwargs]` is replaced whole), and a parent that itself extends is refused. Each `recover.toml` extends its `hold.toml` this way; the T-Rex one does not list `sac`. The loader rejects any other table, `[jax]` included: the JAX/MJX backend was retired (decision D-D17). `stages.toml` carries no hyperparameters. It records the manifest schema and, per `[[stages]]` entry in manifest order: the stage `id`, its `config` file, an optional `legacy_number` (how integer stage references resolve), `warm_start_from` (the id of an earlier entry the node initialises from; absent means root), `deliverable = true` (its certified checkpoint is a published policy) and a `recipe` label (`hold`, `recover` or `locomote`; a label equals a stage id only when it resolves to that stage, as all three do; `stance` and `walk`, the labels until decision D-D82, are refused naming `hold` and `locomote`, `stand`, the hold node's label until decision D-D38, is refused naming `hold`, and `hunt`, removed with the hunt nodes by decision D-D59, is refused naming `locomote`; a label resolves to its deepest deliverable in manifest order). Recipes are derived from the edges, never declared in a second table. Ids are an open vocabulary matching `^[a-z][a-z0-9_]*$`, with `hold`, `recover`, `locomote` and `behavior` reserved and `stance`, `recovery` and `locomotion`, the ids before decision D-D82, refused naming their replacements. See [Behavior Recipes](recipes.md#the-stage-manifest).
+The loader copies the named tables from the same model and applies overrides
+one level deep. A nested table such as `[ppo.policy_kwargs]` replaces the entire
+parent table. Each stage supplies its own `[curriculum]`. The parent file must
+be self-contained. Recovery inherits its settings from `hold.toml`.
 
 ## Per-Stage Hyperparameters
 
@@ -79,16 +52,14 @@ Every trained node records a `hyperparameters_sha256` in the `run` block of
 its `stage_config.json`: a digest over the stage's `[ppo]` or `[sac]` table
 plus its `warmup_` / `ramp_` shaping keys, independent of key order and
 untouched by env kwargs or gate thresholds. A `label` is recorded beside it
-when `--label TEXT` (`train` or `curriculum`) or the notebook's `RUN_LABEL` is
+when `--label TEXT` (`train` or `curriculum`) or the notebook's `run_label` is
 set. Both are copied into the run's `provenance.deliverables` records, which
 is how two variants of one node are told apart later.
 
-The broad curriculum intent is balance first (the hold, and the recover stage where
-a model has one), then the command-driven locomote stage; follow-direction, which widens
-the locomote stage, is next and not built. Reward weights shift with that intent;
-do not infer current values from a copied range in this guide. The generated
-[model pages](/docs/models/velociraptor_mongoliensis/anatomical) show the current stage names, budgets,
-and advancement gates read from the same configs.
+The [generated model pages](/docs/models/velociraptor_mongoliensis/anatomical)
+show each stage's current budget and advancement criteria. The CLI targets
+`locomote` by default. Request `--target follow` to add the changing commands
+of `follow_direction`. Recovery branches directly from Hold.
 
 ## Commands
 
@@ -97,8 +68,8 @@ lateral speed and yaw rate, each pre-scaled to [-1, 1]). A stage without a
 `[commands]` table runs `command_mode = "none"`: the command is constant zero,
 nothing is drawn for it and nothing scores it. Every hold and recover stage runs
 this way. A stage turns its command on with a `[commands]` table (decision
-D-D60), as every model's locomote stage does since decision D-D62. The T-Rex locomote stage's,
-shortened:
+D-D60). Both Locomote and Follow Direction use live commands. This excerpt
+shows the T. rex Locomote settings.
 
 ```toml
 [commands]
@@ -199,9 +170,9 @@ alive_bonus = 1.0                      # hold.toml:12
   their `[env]` values on every step taken under an exactly zero command, so
   zero means stand still rather than march in place; a small non-zero command
   runs the `[env]` weights. Only weights swap: a stand term's tolerances and
-  references are the stage's `[env]` values. The locomote stage cannot `extends` the
-  hold (one level deep, and the follow nodes will extend the locomote stage), so each
-  locomote stage restates the hold's weights that differ from its own `[env]`, each
+  references are the stage's `[env]` values. Since Follow Direction extends Locomote, the
+  one-level inheritance rule requires Locomote to define its own settings.
+  Each locomote stage restates the hold's weights that differ from its own `[env]`, each
   citing its `hold.toml` line (`test_walk_stand_block.py` pins them). The
   idle penalty is never paid at a zero command. The block is part of the
   command task, so it is in the task fingerprint of a live stage only.
@@ -225,6 +196,10 @@ alive_bonus = 1.0                      # hold.toml:12
   read a forward direction measure along the commanded heading. Each model's
   scaling and speeds are on its [model page](/docs/models/velociraptor_mongoliensis/anatomical)
   and in `docs/BEHAVIOR_RECIPES_PLAN.md` section 4.6.
+- **The Follow Direction stage.** The command can change every 5–7 seconds.
+  A turn adjusts the last requested heading by up to 30°. The stage inherits
+  the Locomote speed range and tracking window and starts at full speed scale
+  with the cruise ramp disabled.
 
 ## PPO Parameters
 
@@ -272,7 +247,7 @@ gate kind and its `min_success_lcb` bar were removed with the hunt stages, their
 only users (decision D-D59). A config or a recorded stage that still names one
 is refused with a message naming that decision.
 
-For the SB3 curriculum, every enabled criterion must pass in the same evaluation
+For gates that support early advancement, every enabled criterion must pass in the same evaluation
 window, the window must contain at least `min_eval_episodes` episodes (10 by
 default, the `StageThreshold.min_eval_episodes` implementation default), and
 this result must repeat for `required_consecutive` evaluations before the
@@ -287,9 +262,8 @@ static table here.
 
 A stage with a live command (a `[commands]` table, see [Commands](#commands))
 is judged by the `command_tracking/v1` gate kind (decision D-D61). Every
-model's locomote stage declares it with the `walk` profile and the starting values
-below (decision D-D62), and the later follow nodes will use it too. The bars
-are provisional. Since decision D-D64 the gate's in-tolerance test, like
+model uses the `walk` profile for Locomote and the `follow` profile for Follow
+Direction. Both sets of thresholds are provisional. Since decision D-D64 the gate's in-tolerance test, like
 the reward, reads the stage's tracking window at a moving command, and at a
 command it matches every reference walk in the repository clears the
 in-tolerance fraction and the speed ratio: the Brachiosaurus and
@@ -314,7 +288,8 @@ The string key `profile` selects the rules:
   requested heading after 2 s, and passes the gait clause below. A stand
   episode succeeds when it reaches the horizon, settles its stop and holds
   the stop criterion (speed and yaw rate within the stop tolerances) for
-  `min_stand_hold_fraction` of its steps after 1 s. A family with fewer
+  `min_stand_hold_fraction` of its steps after 1 s. It must also clear
+  each optional stand criterion the stage declares. A family with fewer
   episodes than its minimum fails the gate, and so does an episode whose
   command changes mid-episode.
 - **`follow`**, the follow nodes': the behavior certificate's statistics
@@ -345,6 +320,9 @@ under a provisional bar is judged again, not retrained, when the bar moves.
 | `min_stand_hold_fraction` | 0.60 | A stand episode's in-tolerance (stop criterion) fraction after 1 s; at 0.60 a stand may move for 40% of those steps, so the pilot is to freeze it near 1 |
 | `min_stand_success_fraction` | 0.60 | Fraction of stand episodes that succeed |
 | `max_stand_falls` | 0 | Stand episodes that may end before the horizon |
+| `max_stand_displacement_m` | Optional | Net horizontal displacement of the root from 1 s to the end of the stand, in metres |
+| `min_stand_all_limb_support_fraction` | Optional | Fraction of steps after 1 s with all feet supported by the floor |
+| `max_stand_touchdown_rate` | Optional | Debounced touchdowns per limb per second after 1 s |
 
 | Follow key | Starting value | Meaning |
 |---|---|---|
@@ -365,8 +343,7 @@ The **gait clause** is required in both profiles, so an episode that tracks
 the command is also judged on its footfalls, not on the pelvis alone. The
 panel records every episode's floor contacts, and from 1 s on reduces them
 to alternation, simultaneous touchdowns, hop flight, lead swaps, limb duty
-and foot-on-foot and phantom support (stand episodes are not judged on
-gait). A lead swap counts only once the feet's fore-aft offset has passed
+and foot-on-foot and phantom support. A lead swap counts only once the feet's fore-aft offset has passed
 3% of the leg length, so a two-footed hop with its feet side by side reads
 no lead swaps even when its feet land more than 20 ms apart (which reads as
 alternating footfalls). `gait_limbs` names the animal and the bars it must
@@ -400,9 +377,9 @@ optional `min_lead_swaps_per_stride`, which every quadruped locomote stage decla
 refuses it only while each pair's feet stay side by side within the 3%
 band; a bound whose pair feet swing their lead past the band reads about
 two lead swaps a stride and clears every quadruped bar, that one included,
-so the bar narrows the gap and does not close it. The stand family's gait is
-not judged, so stepping in place within the stop tolerances passes it; the
-stand episodes' recorded alternation and touchdown rate show it. Each
+so the bar narrows the gap and does not close it. Stand episodes use only
+their own criteria. Without the optional support and touchdown checks,
+stepping in place can satisfy the stop tolerances. Each
 episode record carries the left/right phase (about 0.5 on a walk, near 0 or
 1 on a hop) and the stance-foot slip speed for review, and a report-only
 `longest_stop_s`, the longest stretch after 2 s at under a quarter of the
@@ -498,7 +475,7 @@ For stage-scoped overrides, prefix with the stage's legacy number or its id: `1.
 ### Experimenting on a node that already passes
 
 When a run is trunked (`curriculum --trunk-from`, or the notebook's
-`TRUNK_FROM`), whether an edited node is reused or retrained depends on which
+`trunk_from`), whether an edited node is reused or retrained depends on which
 block you edited. The task digest a verdict is bound to covers the effective
 `[env]` block, the `[commands]` table, the plant and the push schedule — not
 `[ppo]` / `[sac]`, the `timesteps` budget, or the gate thresholds.
@@ -506,7 +483,7 @@ block you edited. The task digest a verdict is bound to covers the effective
 1. **An algorithm-block edit** (`[ppo]`, `[sac]`, or a `warmup_` / `ramp_`
    shaping key) leaves the digest unchanged, so a trunked run reuses the old
    certified checkpoint unless the node is the run's target or
-   `--retrain-from <id>` / `RETRAIN_FROM` covers it. The reuse prints a warning
+   `--retrain-from <id>` / `retrain_from` covers it. The reuse prints a warning
    naming the differing dotted keys (`ppo.learning_rate`,
    `shaping.warmup_timesteps`) and pointing at the retrain knob; it is never a
    refusal.
@@ -540,7 +517,7 @@ the original run's checkpoint. See
 1. **Start from the committed config** — Treat it as a reproducible baseline, not a validated optimum
 2. **Compare algorithms under the same protocol** — The published historical runs do not provide a controlled PPO-versus-SAC comparison
 3. **Monitor with TensorBoard** — Every stage logs its per-component rewards as `diagnostics/*` scalars; point `tensorboard --logdir` at the run directory
-4. **Watch a run mid-training** — Every stage directory holds `progress.json`, rewritten after each evaluation: steps against the budget, steps per second and the projected finish, the latest evaluation and how its episodes ended, the posture against the stage's bars (centre of pressure, sole tilt and corner lift, per foot), the checkpoints so far and any warnings. On Colab, open it from Drive at `MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json` while the notebook trains; the full per-evaluation series are in `gate_progress.npz` beside it. A line starting `PostureDrift` in the training output means that on two evaluations in a row, half or more of the evaluation episodes that reached the horizon stood over the stage's fore-aft centre-of-pressure bar; training continues. An evaluation in which no episode reached the horizon measures no posture and breaks the streak, so a seed whose episodes all fall gets no `PostureDrift` line; its falls show in `progress.json`'s `evaluation.falls`. A line starting `PostureTrend` comes earlier: on two evaluations in a row, at least a tenth of those episodes stood over the bar, and the feet's signed centre of pressure is moving toward the edge it is on. It is a prompt to look at the run, not a sign the stage will fail, and training continues. Beside `progress.json`, `eval_episodes.csv` has one row per evaluation episode (its return, how it ended, its posture, balance and floor forces) and `train_episodes.csv` one row per training episode, so the falls the policy learns from can be read too; both are rewritten at each periodic checkpoint (every 100,000 steps in the notebook) and when the stage ends, so mid-run they can trail `progress.json` by up to one checkpoint, and after a crash or an interrupt in the notebook they end at the newest checkpoint. When the stage ends, `figures/gate_progress.png` plots the evaluations' reward, centre of pressure, over-bar fractions and leg offsets against steps; to plot a run mid-training, download its stage directory and run `python -m environments.shared.scripts.plot_gate_progress <stage_dir>` from the repository root, which writes the figure to the current directory, never into the run. The stage's training history from those two ledgers (its feet, balance, asymmetry, saturation and per-actuator policy spread over the training) is in `figures/training_history/training_history.html`, also written when the stage ends. The schema is in `docs/TRAINING_ARTIFACT_PRESENTATION.md` in the repository
+4. **Watch a run mid-training** — Every stage directory holds `progress.json`, rewritten after each evaluation: steps against the budget, steps per second and the projected finish, the latest evaluation and how its episodes ended, the posture against the stage's bars (centre of pressure, sole tilt and corner lift, per foot), the checkpoints so far and any warnings. On Colab, open it from Drive at `MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json` while the notebook trains; the full per-evaluation series are in `gate_progress.npz` beside it. A line starting `PostureDrift` in the training output means that on two evaluations in a row, half or more of the evaluation episodes that reached the horizon stood over the stage's fore-aft centre-of-pressure bar; training continues. An evaluation in which no episode reached the horizon measures no posture and breaks the streak, so a seed whose episodes all fall gets no `PostureDrift` line; its falls show in `progress.json`'s `evaluation.falls`. A line starting `PostureTrend` comes earlier: on two evaluations in a row, at least a tenth of those episodes stood over the bar, and the feet's signed centre of pressure is moving toward the edge it is on. It is a prompt to look at the run, not a sign the stage will fail, and training continues. Beside `progress.json`, `eval_episodes.csv` has one row per evaluation episode (its return, how it ended, its posture, balance and floor forces) and `train_episodes.csv` one row per training episode, so the falls the policy learns from can be read too; both are rewritten at each periodic checkpoint (`CHECKPOINT_EVERY` in the notebook, 100,000 steps by default for staged runs) and when the stage ends, so mid-run they can trail `progress.json` by up to one checkpoint, and after a crash or an interrupt in the notebook they end at the newest checkpoint. When the stage ends, `figures/gate_progress.png` plots the evaluations' reward, centre of pressure, over-bar fractions and leg offsets against steps; to plot a run mid-training, download its stage directory and run `python -m environments.shared.scripts.plot_gate_progress <stage_dir>` from the repository root, which writes the figure to the current directory, never into the run. The stage's training history from those two ledgers (its feet, balance, asymmetry, saturation and per-actuator policy spread over the training) is in `figures/training_history/training_history.html`, also written when the stage ends. The schema is in `docs/TRAINING_ARTIFACT_PRESENTATION.md` in the repository
 5. **Measure throughput** — Compare CPU and GPU performance for your algorithm and parallel-environment count
 
 ## Tuning Playbook

@@ -7,8 +7,8 @@ longer exists, when a model's stage directory or its locomote stage's gate and
 command is missing from the stage-level section, when the page names the hunt
 nodes that decision D-D59 removed as anything but what older runs hold, when the
 run-state table drifts from ``reporting.run_index.RUN_STATES`` (or the index's
-``unreadable`` group goes unnamed), when the role table drifts from
-``run_index.ROLES``, or when a link to or from the page no longer resolves.
+``unreadable`` group goes unnamed), or when the role table drifts from
+``run_index.ROLES``. The living-docs link check covers links to and from this page.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ from environments.shared.config import load_stage_config
 from environments.shared.reporting import run_index
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
+
+from .notebook_cells import cell_source, load_notebook
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 PAGE = REPOSITORY_ROOT / "docs" / "DRIVE_LAYOUT.md"
@@ -119,11 +121,11 @@ def test_the_hunt_is_named_only_as_what_older_runs_hold() -> None:
 
 
 @pytest.mark.parametrize("model_id", model_ids(), ids=str)
-def test_the_stage_level_names_the_walks_command_and_gate(model_id) -> None:
-    """Every model's locomote stage follows a live command (decision D-D62) and is judged by its gate kind and profile
-    (decision D-D61); the stage level names both as the stage config declares them."""
-    walk = load_stage_config(model_id, "locomote")
-    curriculum, env = walk["curriculum_kwargs"], walk["env_kwargs"]
+@pytest.mark.parametrize("stage", ["locomote", "follow_direction"])
+def test_the_stage_level_names_the_live_command_and_gate(model_id, stage) -> None:
+    """The stage level names each movement stage's command, gate kind and profile."""
+    config = load_stage_config(model_id, stage)
+    curriculum, env = config["curriculum_kwargs"], config["env_kwargs"]
     section = " ".join(_section("The stage level").split())
     assert f"`{curriculum['gate_kind']}` with the `{curriculum['profile']}` profile" in section, model_id
     assert f'`command_mode = "{env["command_mode"]}"`' in section, model_id
@@ -159,53 +161,6 @@ def test_the_role_table_follows_the_run_index() -> None:
     assert {role for _, _, role in run_index.ARTIFACT_ROLES} == set(run_index.ROLES)
 
 
-def _markdown_anchors(path: Path) -> "set[str]":
-    """The fragments a Markdown file serves: its ``<a id>`` anchors and GitHub's heading slugs."""
-    anchors: set[str] = set()
-    slugs: dict[str, int] = {}
-    fenced = False
-    for line in path.read_text(encoding="utf-8").splitlines():
-        if line.lstrip().startswith("```"):
-            fenced = not fenced
-        if fenced:
-            continue
-        anchors.update(re.findall(r'<a id="([^"]+)"', line))
-        heading = re.match(r"#{1,6} +(.+?) *$", line)
-        if heading:
-            slug = re.sub(r"[^\w\- ]", "", heading.group(1).replace("`", "").lower()).replace(" ", "-")
-            anchors.add(f"{slug}-{slugs[slug]}" if slug in slugs else slug)
-            slugs[slug] = slugs.get(slug, 0) + 1
-    return anchors
-
-
-def test_links_from_and_to_the_page_resolve() -> None:
-    """Every relative link on the page, and every link to it from the READMEs and docs/, reaches its target."""
-    link = re.compile(r"\]\(([^)\s]+)\)")
-    outbound = [(PAGE, target) for target in link.findall(_text())]
-    sources = [
-        REPOSITORY_ROOT / "README.md",
-        REPOSITORY_ROOT / "CONTRIBUTING.md",
-        REPOSITORY_ROOT / "results" / "README.md",
-        *sorted((REPOSITORY_ROOT / "docs").glob("*.md")),
-    ]
-    inbound = [
-        (source, target)
-        for source in sources
-        if source != PAGE
-        for target in link.findall(source.read_text(encoding="utf-8"))
-        if "DRIVE_LAYOUT.md" in target and not target.startswith(("http://", "https://"))
-    ]
-    assert outbound and inbound
-    for source, target in outbound + inbound:
-        if target.startswith(("http://", "https://")):
-            continue
-        path, _, fragment = target.partition("#")
-        resolved = (source.parent / path).resolve() if path else source
-        assert resolved.exists(), f"{source.name}: {target}"
-        if fragment and resolved.suffix == ".md":
-            assert fragment in _markdown_anchors(resolved), f"{source.name}: {target}"
-
-
 @pytest.mark.parametrize(
     "relative",
     [
@@ -216,5 +171,12 @@ def test_links_from_and_to_the_page_resolve() -> None:
 )
 def test_pages_rendered_outside_the_repository_link_the_page_on_github(relative) -> None:
     """The notebooks (Colab) and the website link the page by its GitHub URL, which names a file that exists."""
-    assert GITHUB_PAGE in (REPOSITORY_ROOT / relative).read_text(encoding="utf-8")
+    source = REPOSITORY_ROOT / relative
+    if source.suffix == ".ipynb":
+        text = "\n".join(
+            cell_source(cell) for cell in load_notebook(source)["cells"] if cell["cell_type"] == "markdown"
+        )
+    else:
+        text = source.read_text(encoding="utf-8")
+    assert f"]({GITHUB_PAGE})" in text
     assert (REPOSITORY_ROOT / GITHUB_PAGE.split("/blob/main/", 1)[1]).is_file()

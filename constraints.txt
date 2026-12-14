@@ -1,5 +1,5 @@
 # The versions CI and Google Colab must share, used as `pip install -e ".[...]" -c constraints.txt`.
-# Read by every project install in .github/workflows/python-ci.yml, by notebooks/colab_install.py
+# Read by every project install in .github/workflows/python-ci.yml, by notebook_support/colab/install.py
 # (which the SB3 notebook runs on Colab), and by environments/shared/tests/test_ci_tool_pins.py,
 # which keeps the pins below in agreement with the code that depends on them.
 #

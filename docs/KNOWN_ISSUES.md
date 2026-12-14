@@ -96,7 +96,6 @@ robustness, **LOW** = cosmetic / QoL.
       home-width gait's lateral sway. The window only partly relieves it:
       the robot's home-width gait fits on 14% of plausible strides (D-D64
       (7)).
-    - `gait_symmetry` pays a quadruped statue its whole weight.
     - The brachiosaurus reference walk's hind-pair alternation reads 0.786
       on its worst episodes, against the 0.75 bar.
     - A flightless quadruped bound whose feet swing their lead clears every
@@ -106,15 +105,12 @@ robustness, **LOW** = cosmetic / QoL.
       sway. A stop-and-go whose cycle divides the window earns full
       tracking, and only the report-only `longest_stop_s` sees it, as a
       panel maximum (per episode its values overlap). Whether it becomes a
-      bar is decided after the pilot (D-D65 (2)). A quadruped start
-      sprint is charged little tracking under the expanding window and the
-      +W allowance, and out-earns the steady reference by 0.4-2.1% a step,
-      through `gait_symmetry`. Whether such a start overshoot should be
-      charged is decided after the pilot (D-D66 (4)). The follow profile's
-      mid-episode command changes are unmeasured.
+      bar is decided after the pilot (D-D65 (2)). The previous quadruped reward paid
+      a start sprint through `gait_symmetry`. That bonus is now disabled.
+      The window still tolerates a brief initial overshoot. The follow
+      profile's mid-episode command changes are unmeasured.
 
-    No weight, sigma or bar was changed for them; the bars are to be frozen
-    from a pilot. The in-training evaluation keeps the declared end-state
+    The bars remain provisional until a pilot. The in-training evaluation keeps the declared end-state
     commands during the cruise ramp (D-D63 (3)). Candidates are ranked on
     the task that is certified, and the handoff is still chosen afterwards
     on the selection panel.
@@ -877,6 +873,30 @@ robustness, **LOW** = cosmetic / QoL.
   stage summary, and have the `same_run` branch regenerate what is missing
   and then the bundle. (2026-11 notebook review:
   verdict-without-bundle-unrecoverable, silent-artifact-failures)
+  *Update (2026-12-10):* the figures and replays are fixed in part. Between
+  2026-12-05 and 2026-12-10 all eight SB3 notebook runs on Colab runtimes
+  without a GPU stopped right after `stage_summary.txt`, with no figure,
+  replay or bundle, while all ten on GPU runtimes published both about a
+  minute after their gate (the renderer entry under Infrastructure). Now
+  the figures are published before the replays start, and the replays render
+  in a child process, stopped only when it renders no frame and writes no
+  file for 10 minutes (a heavy model on a CPU runtime can take hours over its
+  replays), so a crash, kill or hang there costs the replays alone. Each media step records its start (the renderer, whether a
+  GPU is visible, the CPUs, the memory) and its outcome in the stage's
+  `media_status.json` (`reporting/media_runtime.py`). The run index warns of
+  a step that did not finish cleanly, and of a stage the notebook judged
+  that holds neither that file nor its media, and its page's Next line for a
+  judged run without a bundle names the repair cell before the publish cell. `stage_artifacts.regenerate_stage_media`,
+  run by the SB3 notebook's opt-in `REPAIR_MEDIA` cell, draws a judged node's
+  missing figures and replays again without judging it, and the publish cell
+  then declares them. Still open: a run whose target passes while its replays
+  fail is sealed `complete` by the chain loop without them, and a complete
+  bundle is immutable, so no cell can add them (the setup cell's render check
+  says to switch the runtime before training; whether such a run should stay
+  `partial` until its media are drawn, or a session whose check failed should
+  refuse to train, is the maintainer's to decide). There is also no list of
+  the files a node should hold, a probe is never regenerated, and the
+  `same_run` branch regenerates nothing by itself.
 - **LOW (operational)** — **a re-entry that is not a resume, under another
   trunk than the run's `trunk_run.json` records, is only warned (ROW-4/6;
   executed against the notebook cells 2026-10-03).** Since ROW-4/6's
@@ -1171,6 +1191,17 @@ robustness, **LOW** = cosmetic / QoL.
   after the pilot, once learned walks show how high they score. Still open:
   the brachiosaurus and dibothrosuchus stance floors (1310, 1870) stay
   absolute.
+  **2026-12-12 update.** Removing the diagonal bonus changed the reward
+  scale for these two walks. The revised Brachiosaurus and Dibothrosuchus
+  floors are 1328.76 and 1682.16. The historical estimates above apply
+  to the previous rewards. Both reference walks clear the new floors
+  when commanded at their own speed. Both fall below the floors on
+  average under the configured command distribution, so a slow walker
+  can still collapse without triggering an early stop. From a matched walk
+  back to standing at the measured family means, ten evaluations below
+  half the peak now stop a run with up to ten stand commands out of 30 for
+  Brachiosaurus and up to nine for Dibothrosuchus. The default evaluation
+  seed gives four stands for each, so both would stop in that case.
 - **LOW** — **an early stop by the collapse backstop is invisible in the run
   records (verified 2026-09-23).** Run `20260923_020654` stopped both nodes
   at 1,450,000 steps; `stage_config.json` keeps the budget in `run.timesteps`
@@ -1197,7 +1228,7 @@ robustness, **LOW** = cosmetic / QoL.
   recover nodes of the T. rex and both Compsognathus models run no command
   and still read the hold statue, so all three compare a pushed recover
   task with standing still. On a hold stage whose reward the statue all but maxes
-  (the brachiosaurus' and dibothrosuchus' `reward_and_length/v1` hold stages,
+  (the Brachiosaurus and Dibothrosuchus six-heading hold stages,
   whose rail it clears by design, and the anatomical Compsognathus', where no
   near-statue wins its reward back,
   `configs/compsognathus_longipes/anatomical/hold.toml:41-53`) the watch's
@@ -1221,37 +1252,14 @@ robustness, **LOW** = cosmetic / QoL.
   brachiosaurus-stance-reward-ceiling-no-headroom,
   compsognathus-baseline-warning-on-statue-optimal-stance,
   allosaurus-statue-baselines-vacuous-for-torque-plant)
-- **MEDIUM** — **the quadruped gait-symmetry reward pays a motionless
-  statue its full weight on every step (verified 2026-09-23).**
-  `BaseDinoEnv._compute_quadruped_gait_symmetry` (`base_env.py`) scores the
-  alternation ratio of a touchdown history that never decays: a statue logs
-  one touchdown per diagonal pair at reset, the ratio is 1.0 from then on,
-  and `weight x 1.0` is paid every step. On the locomote stages it is
-  most of a typical do-nothing episode: dibothrosuchus 1994.0 of 2244.2
-  (`gait_symmetry_weight` 2.0 x 997 steps, 89 percent), brachiosaurus
-  2200.0 of 2244.0 (2.2 x 1000, 98 percent), measured with
-  `zero_action_baseline.py --model-id <species> <embodiment> --stage 2`. Standing still is therefore a
-  strong local optimum of the locomote stage, and dibothrosuchus run
-  `20260923_020654` judged a stand-still locomotion checkpoint
-  (2249.86, 0.0012 m/s; gate FAIL on the forward rail). In two of 40
-  dibothrosuchus statue episodes (seeds 3045, 3056) one diagonal pair touches
-  down twice while the statue settles after reset (by step 3-4), the history
-  freezes at AAB / BBA, the ratio is 0.5 for the whole episode and it scores
-  about 1248. The biped `_compute_gait_symmetry` shares the
-  history-ratio shape (not measured here). A reward change moves the
-  task fingerprint, so it belongs with the planned plant and reward work on
-  these species, not with a backstop setting.
-  **Update (2026-09-28, gait audit):** the biped `_compute_gait_symmetry` has
-  been measured: a synchronous two-foot landing appends `"R"` then `"L"`
-  (`base_env.py:768-771`), so a bounce scores 1.000, as do a true alternating
-  walk and the statue ([STAGE1_SPLIT_PLAN.md](STAGE1_SPLIT_PLAN.md) §6
-  item 7). Its weight is 0.0 in every biped stage, so only its
-  `alternation_ratio` diagnostic misleads. The quadruped version likewise pays
-  a pronk, bound or pace in full, since a simultaneous landing appends both
-  pairs (:868-871; [gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). The
-  gait plan keeps the code byte-identical and sets the weight to 0 in the
-  quadruped `gait-r1` revisions ([gait plan](GAIT_QUALITY_PLAN_2026_09.md)
-  §5.3, PR-G7); this entry stays while any TOML uses the term.
+- **LOW** — **The touchdown alternation diagnostic can stay high while stationary.**
+  The biped and quadruped helpers order simultaneous contacts and retain
+  their history until later contacts replace it. A single landing can
+  leave `alternation_ratio` at 1 for the entire episode. The shipped walking
+  and behavior recipes give this reading zero reward weight. Historical
+  configurations that set a positive weight can still pay it on every step.
+  Use the command panel's floor contacts and displacement to assess walking.
+  See the [gait audit](investigations/GAIT_AUDIT_2026_09.md) §3.
 
 - **LOW** — **contact-switch rate conflates bilateral↔single with
   bilateral↔airborne.** The PR #479 plant repair moved T-Rex's raw switch count
@@ -1337,16 +1345,6 @@ robustness, **LOW** = cosmetic / QoL.
   `reward_action_smoothness` from *inside* the env, so it is computed on the
   **post-clip** action. Reading the group as one space is an easy and
   consequential mistake.
-  *Update (2026-11-26):* the offline `scripts/action_bound_report.py --model`
-  makes the mistake the other way: it steps `model.predict(obs_input,
-  deterministic=True)` (:140), which SB3 has already clipped to the box
-  (`policies.py:379`, as above), and prints it under "Raw (pre-clip) action
-  statistics" (:165), so its |a| > 1, abs max and E[a²] lines read in bound
-  for every policy, however far the policy's mean sits outside the box. Only
-  its untrained-Gaussian mode (no `--model`) sees pre-clip values. Fix: take
-  the pre-clip lines from the policy's distribution mean and keep `predict()`
-  for the trajectory. (2026-11 notebook review:
-  fu-offline-analysis-tools-species-coverage-action-bound-model-mode-measures-clipped-actions)
 
   **What is real.** PPO stores the raw action and its `log_prob`, while the
   environment responds to the clipped one. With 68% of components saturated,
@@ -1530,8 +1528,8 @@ robustness, **LOW** = cosmetic / QoL.
   PR-3..PR-15, released 2026-09-20 in the notebook-first order of D-D13; its
   status table says which of them have landed (the certified library, the
   `[pilot]` dialect, the notebook mode switch with its knobs and
-  `behavior_notebook.py` are gone). Until PR-11 adds the follow and terrain
-  manifest nodes, the pilots run from the command line only
+  `behavior_notebook.py` are gone). The current flat-ground Follow stage
+  runs in the curriculum. The earlier pilots run from the command line only
   (`python -m environments.shared.train_behaviors`, D-D13), with
   [TRAIN_DIRECTION_AND_TERRAIN.md](TRAIN_DIRECTION_AND_TERRAIN.md) as the
   operator guide and an explicit `--checkpoint` / `--vecnormalize` pair in
@@ -1563,13 +1561,12 @@ robustness, **LOW** = cosmetic / QoL.
   stay. `prepare_behavior_checkpoint` refuses a walker trained on live
   commands. **Update (2026-11-24, decision D-D62):** every committed walk now
   declares `[commands]`, so no recipe can start from a walker trained since;
-  the pilot `follow_direction` recipes are superseded by the planned follow
-  nodes, and the terrain recipes need a command-free walker on the current
+  the pilot `follow_direction` recipes have been superseded by the flat-ground
+  [follow stage](TRAIN_DIRECTION_AND_TERRAIN.md). The terrain recipes need a command-free walker on the current
   plant interface. No such walker exists: that interface is the revision of
   `configs/plant_versions.toml` note 24 (2026-11-23), in this same unreleased
   series, every committed walk declares `[commands]`, and
-  `--override commands.*` is refused, so no committed path produces one. Until a follow or terrain node
-  with a command exists, or a command-free locomote config is added (a
+  `--override commands.*` is refused, so no committed path produces one. Until a terrain node with a command exists or a command-free locomote config is added (a
   `locomote.toml` without `[commands]` and with a gate the in-training
   manager runs), the 63 terrain recipes have no parent a user can produce.
   The refusal is right: a command-trained walker under a command-free recipe
@@ -1719,11 +1716,12 @@ robustness, **LOW** = cosmetic / QoL.
   declared on the compsognathus hold, refuse all 410 such square-wave hops
   measured, so that gap is narrowed there, not closed: a softer two-foot
   bounce, a one-foot flutter and a fast weight shuttle still certify (the next
-  entry; the T-Rex and velociraptor blocks do not declare the pair). The other
-  four hold stages still certify under v1 (the Compsognathus robot, and the
-  Allosaurus, added 2026-11-21, whose statue falls in every episode) or their
-  reward rail (the dibothrosuchus and the brachiosaurus,
-  `reward_and_length/v1`). Plan: each remaining hold stage adopts v2, a gate
+  entry). The [T. rex Hold tests](investigations/trex_rl/hold.md) now catch post-settle flight
+  with the airborne criterion alone. A supported step can land above the settle peak limit.
+  Velociraptor declares neither window criterion. The other
+  four hold stages at the time used v1 (the Compsognathus robot and the
+  Allosaurus, whose statue falls in every episode) or a reward rail
+  (Dibothrosuchus and Brachiosaurus). The original plan called for v2, a gate
   revision with bars re-measured on that species' own statue panel
   ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §11–§16 and PR-G8; GQ-10, open);
   each species stays open until its hold certifies under v2, the T-Rex,
@@ -1767,18 +1765,12 @@ robustness, **LOW** = cosmetic / QoL.
   actuator parked negative, and seed 60's final stands with its head tip at
   1.12 m; no gate reads head posture, so check a stance's head by hand before
   using it still (§27 of the stance record).
-  *Update (2026-11-26):* the two reward-rail hold stages roll no hold report, so
-  no report screens their per-foot load: the brachiosaurus' evaluations run no
-  recorder, and the per-foot columns of the dibothrosuchus' evaluation ledger
-  and replay `_stance.csv` reach no summary or verdict. The dibothrosuchus r3
-  quick-test handoff stood on three legs in its replay (2026-11-22), and no
-  summary said so (its checkpoint is stranded by plant note 24). Until they
-  adopt v2 (GQ-10; the six-heading certificate since D-D74, the next
-  update), give the reward-rail hold stages a report-only per-foot
-  floor-load screen (each foot's share of the window's floor load, and the
-  share of steps with a foot unloaded), which needs the four-foot
-  `derive_stance_info` of the forefeet entry below (PR-G2). (2026-11 notebook
-  review: dibothrosuchus-three-legged-stance-certified-unflagged-r3)
+  The Dibothrosuchus r3 quick-test handoff stood on three legs in its replay
+  (2026-11-22), and no summary said so. Its checkpoint is stranded by plant
+  note 24. Both quadrupeds now report per-foot floor load and duty in
+  detailed evaluation logs and training history. The old reward and length
+  decision permitted an unloaded foot.
+  (2026-11 notebook review, dibothrosuchus-three-legged-stance-certified-unflagged-r3)
   *Update (2026-11-27):* D-D74 (the maintainer's decision of 2026-11-26)
   changes the plan above in its target and sets its timing: each model still
   on v1 or a reward rail adopts `hold_quality_heading/v1`, the six-heading
@@ -1788,14 +1780,21 @@ robustness, **LOW** = cosmetic / QoL.
   `hold_quality/v1`, and the brachiosaurus and the dibothrosuchus from
   `reward_and_length/v1`. GQ-10 and PR-G8 name v2, which predates the
   certificate; D-D74 amends both for these four
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §18). No config has changed
-  for D-D74 yet: #703 kept each of the four on its gate kind, though it
+  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) §18). At the time,
+  #703 kept each of the four on its gate kind, though it
   re-measured the dibothrosuchus' rail (1560 → 1500). Since its revision
   of all seven plants (`configs/plant_versions.toml` note 24) every model's
   observation is heading-free, the robot's and the two quadrupeds'
   included, so each upgrade certifies a heading-free observation at six
   headings, and the choice of v2 at one heading, open when D-D74 was
   taken, is moot.
+  **2026-12-12 update.** Brachiosaurus and Dibothrosuchus now use
+  `hold_quality_heading/v1`. See the [four-leg hold measurements](investigations/QUADRUPED_HOLD_2026_12.md)
+  for their separate thresholds and the unbalanced controllers the old
+  decision admitted. The [two remaining bipeds](investigations/BIPED_HOLD_2026_12.md)
+  now use the same protocol. That completes D-D74. The new limits still
+  need validation on trained controllers. The Compsognathus robot's reward
+  still counts sole-on-sole touch as support even when neither foot loads the floor.
 
 - **MEDIUM** — **`hold_quality/v2` on the anatomical compsognathus certifies
   a soft two-foot bounce, a one-foot flutter and a fast weight shuttle
@@ -2024,17 +2023,6 @@ robustness, **LOW** = cosmetic / QoL.
   19.5 mm and the shank 109 mm), and the height floor of 0.33 m allows a
   root drop of 0.219 m.
 
-- **LOW** — **the shared stance diagnostic reads only the forefeet on
-  quadrupeds (read from the code 2026-09-28).** `derive_stance_info`
-  (`stance_diagnostics.py:77`) takes `r_foot_contact` and `l_foot_contact`,
-  which the brachiosaurus and dibothrosuchus envs set to their front feet
-  (`brachiosaurus_altithorax/base_env.py:417-418`, `dibothrosuchus_elaphros/base_env.py:456-457`), so its
-  unsupported duty and balance ignore the hind feet, which carry 79% of the
-  certified dibothrosuchus stance's floor load
-  ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §3). No quadruped gate
-  reads it today. Plan: a four-foot `derive_stance_info`
-  ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G2).
-
 <!-- The items below come from the 2026-08-28 RL pipeline gap review
      (reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md, whose appendix B records
      what became of every finding). Each was re-checked against the code on
@@ -2131,11 +2119,13 @@ robustness, **LOW** = cosmetic / QoL.
   on its statue, or record in the TOML why each is left out. (2026-11 notebook
   review: cmp-certificate-stances-uneven-guards)
 
-- **MEDIUM** — **only three hold stages certify heading (the T. rex's and the
-  anatomical compsognathus's since D-D32, heading-free since policy
-  interface r14 and r4; the velociraptor's since 2026-11-06, heading-free
-  since r13), and both r8 T-Rex stances stand only near the heading they
-  trained at (measured 2026-10-07).** The hold stage spawns every episode facing +x (yaw 0, the
+- **MEDIUM** — **Historical heading sensitivity of trained holds.**
+  All nine legged models now require six headings. The
+  [adult Triceratops](investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+  uses pyramidal friction, so diagonal turns can change drift even
+  with identical commands. Earlier adult passes cover 0° only.
+  Both r8 T. rex stances stood only near the heading
+  they trained at (measured 2026-10-07). The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
   observation carried heading only in world-frame quantities (the pelvis
   quaternion, the pelvis linear velocity, the prey vector), so a policy could
@@ -2243,29 +2233,15 @@ robustness, **LOW** = cosmetic / QoL.
   (`bipedal-heading-free/v1`, and `quadrupedal-heading-free/v1` on the
   quadrupeds' torso), so a whole-scene turn changes nothing any policy
   observes, and the episode's forward reference is the spawn's own heading.
-  What stays open is the gate: the robot stance still declares only the
-  report-only probe, not the six-heading certificate, and the two
-  quadrupeds' stances roll no stance report, so no heading of those three
-  is certified.
-  *Update (2026-11-26):* the Allosaurus hold (added 2026-11-21) declares the
-  report-only probe too, `stance_probe_spawn_yaw_deg = [-90.0, -45.0, 45.0,
-  90.0]` beside `hold_quality/v1`
-  (`configs/allosaurus_fragilis/anatomical/hold.toml:22,33`), and records no
-  reason for either. Its observation is heading-free
-  (`bipedal-heading-free/v1`, `configs/plant_versions.toml:246-248`), so every
-  whole-scene row repeats the unturned episode, and its zero-action statue
-  falls in every episode (88.5 of 1,000 steps on seeds 3042-3043,
-  `scripts/zero_action_baseline.py --stage 1`, measured 2026-11-26), so every
-  row carries the warning that "the control did not stand, so those rows do
-  not isolate heading" (`reporting/stance_report.py:3491-3495`): on this plant
-  the probe measures nothing. Fix: choose and record the Allosaurus hold's
-  gate kind; the six-heading certificate, as on the other heading-free bipeds,
-  needs a statue that stands, so until one does, drop the probe and say why.
+  *Update (2026-12-12).* D-D74 replaced the remaining report-only probes
+  and reward gates. A six-heading check can use absolute limits without
+  a standing zero-action reference. Allosaurus uses those limits and
+  tests their feasibility on a scripted balance controller.
   (2026-11 notebook review:
   cmp-allosaurus-heading-probe-on-heading-free-plant)
 
 - **LOW** — **the pad centre-of-pressure bar leaves partial-edge stances
-  open, and only the T. rex and the compsognathus declare it (measured
+  open (measured
   2026-10-07 and 2026-10-08).** D-D28's `max_sole_cop_fore_aft`, declared by
   the T. rex hold at 0.80, refuses the r8 seed-44 left foot on its pad's
   front edge; the fix and its calibration are the
@@ -2293,14 +2269,12 @@ robustness, **LOW** = cosmetic / QoL.
   turn inside one control step reads centred (physically implausible behind
   the 10 Hz command filter). Lifting the pad, or grazing the floor with
   it, hides no edge stance: a step with no loaded sole contact counts as on
-  the edge. The bar exists only for the T. rex and the compsognathus: the
-  velociraptor's foot has no sole and the brachiosaurus's soles are
-  ellipsoids, so the metric is unmeasured on both (on the velociraptor the
-  support-geom duty and coverage bars read where its foot is loaded), and
-  the box-soled robot and dibothrosuchus are not on `hold_quality/v2` (the
-  robot on v1, dibothrosuchus on `reward_and_length/v1`), so each gets a bar
-  when it adopts v2, measured on its own statue (their statues read
-  0.30–0.69 here). The compsognathus adopts v2 in its revision (D-D26),
+  the edge. The Velociraptor has no sole and Brachiosaurus has ellipsoids,
+  so neither has a box-pad reading. The Compsognathus robot now checks
+  its box soles at 0.70 half-lengths under D-D74.
+  Dibothrosuchus now checks its box pads at 0.75 half-lengths, measured on
+  its own [six-heading controls](investigations/QUADRUPED_HOLD_2026_12.md).
+  The anatomical Compsognathus adopted v2 in its revision (D-D26),
   which comes after D-D28 and declares 0.70, measured on its r2 statue
   (the audit's §11; the r1 readings in these records do not carry
   over: the r2 statue reads 0.143–0.155 over 200 episodes on five seed
@@ -2383,14 +2357,9 @@ robustness, **LOW** = cosmetic / QoL.
   kinds (`hold_quality/v2` and the six-heading certificate) but not of
   `hold_quality/v1` (`task_success/v1`, which also required it, was
   removed with the hunt nodes, decision D-D59), so nothing stops a new
-  `hold_quality/v1` TOML from leaving it out; the two that exist (the
-  Compsognathus robot's and the Allosaurus' `hold.toml`) set 40, so it is
-  latent. #519 named both values and kept them apart on purpose, because
-  unifying them would change which panels the SB3 manager certifies (gap
-  review DU4, part 2 not applied). Fix: require `min_eval_episodes` for
-  `hold_quality/v1` in the gate schema, as the floor-truth kinds do (both
-  `hold_quality/v1` TOMLs already set it), or unify the two fallbacks. No
-  cleanup PR owns it. (2026-08 gap review DU4)
+  `hold_quality/v1` TOML from leaving it out. No current model declares
+  this legacy gate after D-D74. Require the key in the schema if a new
+  stage adopts it. No cleanup PR owns it. (2026-08 gap review DU4)
 
 - **LOW** — **a hand-run T-Rex tool still assumes the physics r11 plant or
   older (found 2026-11-23).**
@@ -2817,15 +2786,39 @@ robustness, **LOW** = cosmetic / QoL.
   each replay its own `try`, and have the setup cell render one frame and
   print the backend that worked. (2026-11 notebook review:
   fu-colab-runtime-specifics-egl-backend-unprobed-replay-and-stance-csv-lost-together)
+  *Update (2026-12-10):* the setup cell is fixed, and a renderer failure is
+  contained. It happened: from 2026-12-05 to 2026-12-10 every SB3 notebook
+  run on a Colab runtime without a GPU (eight runs on four commits, all
+  before D-D82: T. rex `20261209_184126` and `20261209_184243`, Brachiosaurus
+  `20261209_185340`, the `vr_screenA` and `vr_screenB` seed 43 and 44
+  screens, and `trike60-main-stance-r2-s44`) stopped after its verdict and
+  `stage_summary.txt`, during the replays, and lost its figures with them
+  (they were published together). A Python error there is caught and logged,
+  so the process died or hung. A local emulation of that setup on two CPUs
+  raised a catchable error or rendered through Mesa, so the cause was not
+  reproduced. The setup cell now sets EGL and writes NVIDIA's vendor file only
+  when `nvidia-smi -L` succeeds and lists a GPU. Otherwise it sets OSMesa
+  (`MUJOCO_GL=osmesa`, `PYOPENGL_PLATFORM=osmesa`), installing `libosmesa6`
+  when it is missing (when the install fails, EGL, with which MuJoCo still
+  imports), and warns that the runtime has no GPU. After the install it
+  renders one frame in a child process; when EGL imports and renders nothing,
+  it switches to OSMesa and renders again. It prints the backend that worked,
+  a warning naming how each failed, or, when MuJoCo does not even import,
+  stops. The replays render in a child process
+  (`reporting/media_runtime.py`), so a crash costs the replays alone: those
+  that finished are kept, and the stage's `media_status.json` records the
+  exit. The `REPAIR_MEDIA` cell cannot repair the eight runs, since main
+  refuses a run from before D-D82; their media are drawn again at each run's
+  own commit, with that commit's figure and replay steps. Still open: the CSV is still written after the videos,
+  and the two replays still share one `try` (in the child too, so a crash
+  during the selected replay costs the final one).
 - **LOW** — **the `hold_quality/v1` text report prints fixed statue support
   duties for every model, and its support lines read touch only (read from the
   code 2026-11-26).** `reporting/stance_report.py:1749-1750` prints "bilateral
   support ... (statue 0.998, not gated)" and "single support ... (statue
   0.002, not gated)", literals from a T. rex statue panel of an older plant,
-  whatever model the report is for. The two v1 hold stages today are the
-  Compsognathus robot's and the Allosaurus'
-  (`configs/compsognathus_longipes/robot/hold.toml:74`,
-  `configs/allosaurus_fragilis/anatomical/hold.toml:22`); the Allosaurus
+  whatever model the report is for. D-D74 replaced the last two v1
+  stages, so this affects legacy reports. The Allosaurus
   statue falls in every episode (88.5 of 1,000 steps on seeds 3042-3043,
   measured 2026-11-26) and never produces those duties, and a v1 report rolls
   no statue panel to measure them. Both lines come from `derive_stance_info`
@@ -2840,8 +2833,8 @@ robustness, **LOW** = cosmetic / QoL.
   line beside the touch one. (2026-11 notebook review:
   allosaurus-v1-report-hardcoded-statue-duty,
   compsognathus-v1-report-touch-bilateral-and-hardcoded-statue)
-- **LOW** — **the training-history report draws T. rex's actuator list,
-  exploration reference and first leg pair on every model (read from the code
+- **LOW** — **the training-history report draws T. rex's actuator list
+  and exploration reference on every model (read from the code
   2026-11-26).** In `reporting/training_history.py`, `KEY_ACTUATORS =
   ("hip_pitch", "hip_roll", "knee", "ankle", "tail_3")` (:257) chooses the
   `10_policy_std` page's first panel and the checkpoint table's std columns
@@ -2850,28 +2843,15 @@ robustness, **LOW** = cosmetic / QoL.
   neither model has a `tail_3`. The exploration page draws
   `EXPLORATION_REFERENCE_STD` 0.08 (:352), labelled "stance3 line-2 floor 0.08
   (not applied)", on every model and node (:5664-5676); stance3 is a T. rex
-  hold design, and the label does not say so. `lr_columns` keeps the first
-  left-minus-right column per joint and the first hip-roll pair (:513-523), so
-  on the dibothrosuchus, whose ledger lists the `fl_minus_fr` offsets before
-  `rl_minus_rr`, the `09_asymmetry` page plots only the front pair, with no
-  pair named in its titles (:3417-3436; the caption names "the first foot pair
-  on a quadruped" for hip roll alone), while the rear pair carries about 73%
-  of standing load (the review's measurement). Fix: derive the key actuators
-  per model from its leg actuators, plot every left/right pair (or the
-  load-bearing one) and name it, and draw the exploration reference only where
+  hold design, and the label does not say so. Fix: derive the key actuators
+  per model from its leg actuators and draw the exploration reference only where
   it was set, labelled as the T. rex's. (2026-11 notebook review:
   compsognathus-history-key-actuators-miss-toe,
-  cmp-exploration-page-trex-reference-everywhere,
-  dibothrosuchus-asymmetry-page-forelimbs-only)
-- **LOW** — **the Allosaurus runs no evaluation recorder, has no leg pairs or
-  spin keys, and its policy probe records nothing and logs a traceback on
-  every PPO node (read from the code and a state-bank build 2026-11-26).** Its
-  pads are ellipsoids
-  (`environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml:211,241`),
-  so, like the velociraptor and the brachiosaurus, it has no box sole and its
-  evaluations run no floor-truth recorder; its training-history report is then
-  mostly placeholder pages (about 14 of 20 in the review's quick-test run,
-  2026-11-22). `sagittal_leg_dc_pairs` finds no pair on it (its leg joints are
+  cmp-exploration-page-trex-reference-everywhere)
+- **LOW** — **the Allosaurus lacks leg DC and spin keys, and
+  its policy probe records nothing and logs a traceback on every PPO node
+  (read from the code and a state-bank build 2026-11-26).**
+  `sagittal_leg_dc_pairs` finds no pair on it (its leg joints are
   torque motors, and the function keeps only joints driven by a unit-gear
   hinge position servo, `eval_diagnostics.py:131-160`, :180-183), so it has no
   leg-DC columns, and its info
@@ -2891,14 +2871,12 @@ robustness, **LOW** = cosmetic / QoL.
   and not the per-update std per actuator, normalizer drift or rollout clip
   share either, which read only the parameters and the rollout buffer, so the
   training-history pages that read it are empty on every Allosaurus node.
-  Nothing names the gap: the artifact guide's recorder table leaves the
-  Allosaurus out (the artifact-guide entry under Configs, docs & website).
   Fix: write the probe's bank-free columns without a bank, and when the statue
   falls build the bank from a reference stand or the policy's own rollouts, or
   skip it with one warning line; add the Allosaurus' leg pairs and spin keys;
-  name it in the guide with the pages it cannot fill (or attach a recorder).
+  name it in the guide with the pages it cannot fill.
   (2026-11 notebook review: training-history-pages-not-model-or-role-aware,
-  telemetry-ledger-box-sole-only, policy-probe-never-builds-allosaurus)
+  policy-probe-never-builds-allosaurus)
 - **LOW** — **`provenance.json` gives every evaluation role 30 episodes,
   whatever ran, and a hold's checkpoint-selection evaluations are unpaired
   (read from the code 2026-11-26).** `initialize_result_bundle` writes one
@@ -2924,11 +2902,8 @@ robustness, **LOW** = cosmetic / QoL.
   robot, whose evaluation env is noised (`observation_noise_eval`), the
   noise is drawn every step from one stream per seeded reset, so it repeats
   only while each earlier episode of an evaluation lasts as many steps as
-  before; the spawns, plant draws and delay repeat whatever the lengths. A `hold_quality/v1` or
-  `reward_and_length/v1` hold stage (the Allosaurus, the Compsognathus robot, the
-  Brachiosaurus and the Dibothrosuchus, until D-D74 moves them to the
-  certificate) still draws new episodes at each evaluation: the command
-  line's curriculum advances those gates on the in-training evaluation.
+  before. The spawns, plant draws and delay repeat whatever the lengths.
+  All four D-D74 holds now use fixed evaluation seeds too.
 - **LOW** — **the offline per-actuator scripts take a legacy stage number that
   is not the directory's prefix and cannot name the recover stage, never check what
   they load, and no command line re-rolls a recover panel (read from the code
@@ -3406,62 +3381,55 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
-The swimmer and tabletop references keep MuJoCo defaults and simplifications where the review measured a
-fidelity cost. Each reference-model item moves published trial numbers and replays, so each needs a
-regenerated `validation.json`, README table, aquatic guide and GIF. The last item concerns the training tasks.
+The [swimmer solver](../examples/nanaimoteuthis_haggarti/physics.py) now supplies the acceleration
+reaction omitted by MuJoCo 3.10, including the moving-frame bias. *Nanaimoteuthis* uses the revised fin
+coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still lacks those
+changes. The native-force regression test guards against double counting on an engine upgrade.
+The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
+(2026-12 cephalopod physics review S1–S5 and S7)
 
-- **HIGH** — **MuJoCo 3.10 applies only the velocity-dependent half of added mass.** The swimmer's fins
-  get 34% of their thrust, and the scripted turn 39% of its yaw moment, from that half, whose complete form
-  averages near zero. Added consistently, the omitted inertia shortens the straight trial to about 2.21 m
-  and the turns to about ±13.3°, which fails the validator's 15° check. Fix, if adopted: a density-scaled
-  helper (real isotropic water mass plus an explicit anisotropic correction), servo gains scaled by the
-  hinge-inertia ratio, and re-baselined thresholds, including `FinHeadingEnv`'s ±8° goal and start bounds
-  and its ±450 N·m yaw couple, whose largest turn (16°, about 19° against the strongest couple) it would put
-  out of reach. Never add it as joint armature. The README and guide
-  state the limitation, and `test_open_water_reference.py` fails if MuJoCo adds the term. (2026-12
-  cephalopod physics review: S1-S5)
-- **MEDIUM** — **the swimmer's fluid coefficients are uncalibrated defaults.** The fins' best lift-to-drag
-  ratio is 0.99 (Strouhal 2.6, Froude efficiency 2.8%). Fin angular drag 1.5 dissipates most of the
-  2.7 kW put into the water, and the splayed arm crown supplies two thirds of the drag through the blunt term. Fix: fin
-  `fluidcoef=".5 .25 .5 1 0"` (45% less power, +2% speed, turns ±19.3°) before any stroke tuning, then
-  arm blunt coefficients scaled by their projected-area ratios. (2026-12 cephalopod physics review: S6,
-  S7, S10)
-- **MEDIUM** — **the swimmer has no righting moment.** Over 60 s of straight strokes the trim drifts −1.9°
-  and the body sinks 0.40 m. A buoyancy couple equivalent to a 5 cm offset, an assumed value, rights it with
-  less than 1% change to the 12 s trials. (2026-12 cephalopod physics review: S11)
-- **HIGH** — **the tabletop reference creeps and its passive arms interpenetrate.** Default soft
+- **HIGH** — **controller results can depend on timestep.** At 4 ms the study's four-amplitude
+  hold controller drifted 8.00 m on seed 9004, versus 1.54 m at 1 ms. Both runs stayed within
+  the depth and tilt limits and produced no warnings. The solver rebuilds the projected inertia
+  and bias every step. Implicitfast still uses MuJoCo's native force derivatives. Re-run the
+  same seeds at 1 ms and require both timesteps to pass before certifying any trained policy.
+- **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
+  coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
+  original drag coefficients. Its projected area, wake interactions and the animal's density
+  are uncertain. The 0.05% deficit (13.9 N) is half the 0.1% deficit held by a specially tuned
+  full-state controller. That factor of two describes lift capacity, without guaranteeing any
+  particular controller will hold. (2026-12 cephalopod physics review S6, S7 and S10)
+- **MEDIUM** — **the swimmer has no passive righting moment.** The available buoyancy offset
+  for a chambered *Nautilus* does not transfer to a gelatinous finned octopus. Buoyancy
+  acts at each link's center of mass until there is evidence for a different lever arm.
+  The [source review](MARINE_TRAINING_PLAN_2026_12.md#5-physics-and-packaging-before-the-swimmer-is-registered-or-certified)
+  explains this choice. A 10° roll regression checks torque about the whole animal's center
+  of mass. (2026-12 cephalopod physics review S11)
+- **MEDIUM** — **the swimming controls for *Keuppia* are experimental.** The
+  [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
+  three force components with different lines of action. This can produce turning moments
+  beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
+  achievable thrust, turn rate or station keeping in water.
+- **HIGH** — **the historical tabletop reference creeps and its passive arms interpenetrate.** Default soft
   friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
   model never comes to rest. Fix: `impratio="1000"` in `build.py` (105.8 mm, 2.20 mm and a stationary
   3.15 mm), and passive skins `contype="2" conaffinity="0"`, with a validator check for neutral-pose
-  overlaps. `TendonReachEnv` already applies the friction fix in its own task model. (2026-12 cephalopod
+  overlaps. The free-swimming model has no deck. (2026-12 cephalopod
   physics review: K1-K4)
 - **MEDIUM** — **one tendon guide per link makes the distal moment arms depend on angle.** At the trial's
   curl the B and C yaw arm at joint 7 reverses (−0.073 of neutral), and the B and C pair outreaches line A
   by 19%. Fix: guide pairs 0.5 mm either side of each active joint (asymmetry 4%), or fixed tendons with
-  the neutral moment arms. Either shortens line A's full pull in `TendonReachEnv` from 56.2 to 49.5 or
-  47.6 mm, short of the task's 55 mm largest move (the earlier scripted controller then held 29 or 24 of the
-  30 evaluation episodes, measured before the knock), so the task's goal, start and knock bounds need
-  re-baselining with it, and the scripted controller's line-length estimate of the arm's rest needs
-  refitting. (2026-12 cephalopod physics review: K5)
-- **LOW** — **the marine training tasks need feedback after their disturbance, not continuous feedback.**
-  Each episode starts from a random bearing (swimmer) or a random placement on the deck (tabletop), and
-  partway through an unseen disturbance moves the animal: a one-second yaw couple of up to ±450 N·m starting
-  between 4 and 8.5 s on the swimmer, and a knock to a new random place between 0.8 and 1.3 s on the
-  tabletop. A move fixed at reset, even one chosen for the first error, now fails most episodes: replaying
-  the scripted controller's undisturbed commands for the same first error held 36–39% of random swimmer
-  episodes and 18–21% of tabletop ones, and 0 of 60 and 23 of 120 evaluation episodes. One more reading after
-  the disturbance is enough, though. A swimmer policy that read the heading and yaw rate again at 9 s,
-  inferred the couple and played commands simulated from that estimate held 40 of 40 random episodes, and 39 of
-  40 reading at 8.6 s. A tabletop policy that did nothing until 1.4 s, read the error once and then played the scripted
-  controller's simulated commands held 1,400 of 1,400 and all 120 evaluation episodes. Any disturbance that
-  ends before the scored final second leaves this open, since one reading after it tells a policy what
-  continuous feedback would. The swimmer's couple is also capped by its reach, so the best fixed schedule per
-  move still holds about 40% of episodes (the tabletop's about 20%, at most 20% in expectation). Fix, if continuous feedback matters: a
-  disturbance that keeps acting through the scored second, such as a fluctuating current, with the hold
-  criterion and the scripted controllers re-measured against it. Pushes on the tabletop arm alone do not
-  work, because an open-loop hold at the edge of the friction band absorbs pushes toward rest. (2026-12
-  cephalopod physics review: PR-7)
+  the neutral moment arms. In the retired tabletop task these changes shortened line A's full pull
+  from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move. (2026-12 cephalopod
+  physics review: K5)
+- **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
+  couple of up to ±200 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
+  the change and then follow a precomputed sequence. The
+  [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) measured this effect with
+  the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
+  disturbance that keeps acting through the scored second, such as a fluctuating current, with
+  the controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
 
 ## Configs, docs & website
 
@@ -3473,13 +3441,10 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   vector drawing: it is a 1000×1000 SVG wrapping one base64 PNG (500×500,
   28,552 bytes, with a 418-byte XMP text chunk) and has no paths and no
   SVG editor metadata, so SVGO or path simplification, the remedy
-  [WEBSITE_PLAN.md](WEBSITE_PLAN.md) proposed, would not shrink it; the
-  navbar's dark-mode `logo-dark.svg` (25,294 bytes) is built the same way
-  (`website/docusaurus.config.ts:108-112`), its PNG (18,720 bytes) without
-  the text chunk. Fix: recompress both PNGs, dropping `logo.svg`'s XMP chunk,
-  or redraw the logo as a vector. (measured 2026-09-30, each file 1 byte
-  longer since its final newline was added on 2026-10-12; moved from
-  WEBSITE_PLAN.md's "Optimize Logo SVG")
+  [WEBSITE_PLAN.md](WEBSITE_PLAN.md) proposed, would not shrink it. Fix:
+  recompress the PNG, dropping `logo.svg`'s XMP chunk, or redraw the logo as a
+  vector. (measured 2026-09-30, 1 byte longer since its final newline was added
+  on 2026-10-12; moved from WEBSITE_PLAN.md's "Optimize Logo SVG")
 - **LOW** — **the T. rex hold's four probe reports have no reader
   documentation, and their TOML derivations are stale (read from the code
   2026-11-26).** `configs/tyrannosaurus_rex/anatomical/hold.toml`, the only
@@ -3554,19 +3519,17 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   fu-sac-artifact-path-sac-update-to-data-ratio-misstated,
   fu-sac-artifact-path-sac-recipe-provenance-stale, and the `[sac]` half of
   brachiosaurus-stale-recipe-comments)
-- **LOW** — **the artifact guide has no table of which artifacts a node gets,
-  leaves out the Allosaurus, and misdescribes the velociraptor's head and the
-  dibothrosuchus' feet (read from the code 2026-11-26).** What a stage
+- **LOW** — **the artifact guide has no table of which artifacts a node gets
+  (read from the code 2026-11-26).** What a stage
   directory holds depends on its gate kind, role and model: the hold report
   and the heading probe or six-heading certificate come only with a hold
   gate kind (`STANCE_GATE_KINDS`, `reporting/stage_artifacts.py:238-241`), so
   the two quadrupeds' reward-rail hold stages get neither;
   `handoff_in_training.json` is written only beside a hold gate kind's
   report and the locomote stage's command report (:241, :295, :336, :677), so those two
-  hold stages and every recover stage get none; `stance_diagnostics.png` (:2291-2296)
-  and the filtered, constant-hold, release and impulse probe reports
-  (`hold_gate_probe_*`) come only on the T. rex hold, the one model the
-  figure draws (`visualization.py:33-35`) and the one hold TOML that enables
+  hold stages and every recover stage get none. The filtered, constant-hold,
+  release and impulse probe reports (`hold_gate_probe_*`) come only on
+  the T. rex hold, the one hold TOML that enables
   those probes (`configs/tyrannosaurus_rex/anatomical/hold.toml:1172-1262`);
   the per-frame `_stance.csv` and the extra camera views come only on hold
   and recover (:2451-2452); the locomote stage gets the command report, its panel CSV,
@@ -3575,45 +3538,11 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   a statue that stands past step 199, so it is empty under SAC and on every
   Allosaurus node.
   [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md)
-  documents each file but has no table of node against file, and:
-  - it names the Allosaurus once, in the rollout-balance paragraph (:939-947),
-    which still says its locomote stage ends on `course_complete`: under the committed
-    live command it does not
-    (`environments/allosaurus_fragilis/base_env.py:191-192,219-235`), and the
-    `DiagnosticsCallback` docstring repeats it
-    (`environments/shared/diagnostics.py:97-100`). Its model lists stop at
-    six: the sagittal-pair keys "exist on all six" (:315-316), though the
-    Allosaurus' torque motors are not the "unit-gear hinge position servos"
-    that sentence requires (:313-314); the recorder table and the paragraph
-    after it (:755-771) cover the other six models; and the probe paragraph
-    says a scalar reads NaN when none of its rows remain (:994-1000), not that
-    the whole file stays empty, as it does on the Allosaurus (the Allosaurus
-    entry under Infrastructure);
-  - the paragraph after the recorder table (:762-766) says the velociraptor
-    has "no head-tip site, no neck hinge"; since physics r5 its MJCF has a
-    `head_tip` site
-    (`environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml:181`)
-    and `neck_pitch` and `neck_yaw` hinges (:164-165), so its posture columns
-    are missing only because it has no box pad and so runs no recorder, the
-    gap D-D46 kept, and a recorder would now fill them;
-  - the pad paragraphs say no dibothrosuchus foot declares digits (:126-129)
-    and that the digit share exists only on the T. rex and the anatomical
-    Compsognathus (:268-269), but the dibothrosuchus' `FOOT_SUPPORT` lists
-    four digit pads per foot beside the sole
-    (`environments/dibothrosuchus_elaphros/anatomical/env.py:24-28`), so every
-    foot records `<label>_digit_share`;
-  - the stage-end report is "the nineteen pages" (:1678), and
-    `training_history.page_names()` lists 20.
-
-  Fix: a table of expected artifacts by gate kind, model and role, with the
-  Allosaurus where its set differs (the per-node `artifact_status.json` of the
-  artifacts entry under Training / RL is the same list checked in code);
-  correct the passages above and the docstring; and put the velociraptor's
-  recorder gap back to the maintainer now that its stated reason has gone.
-  (2026-11 notebook review: artifact-coverage-matrix-uneven,
-  allosaurus-missing-from-artifact-docs,
-  velociraptor-recorder-gap-premise-stale,
-  dibothrosuchus-artifact-doc-digit-share-stale)
+  documents the files individually. Add a table of expected artifacts by
+  gate kind, model and role. Identify empty probe files separately from
+  missing files. The proposed per-node `artifact_status.json` under
+  Training / RL could check the same list in code.
+  (2026-11 notebook review, artifact-coverage-matrix-uneven)
 - **LOW** — **`results/README.md` and the Drive summary's strict-promotion
   cell describe publication differently from the code (read from the code
   2026-11-26).** The README says the exporter writes one `summary.json` "after
@@ -3661,25 +3590,6 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   judge's own stale comment in `recovery_evaluation.py` is in the T. rex
   recover entry under Training / RL). Fix: correct it. (2026-11 notebook
   review: tyrannosaurus-trex-recovery-timing-and-stale-comments)
-- **LOW** — **the species catalog gives four hold stages the command line's
-  consecutive-pass rule, which the notebook never applies (read from the code
-  2026-11-26).** The "SB3 early-advancement gate" column of
-  [SPECIES_CATALOG.md](SPECIES_CATALOG.md) ends the brachiosaurus' and the
-  dibothrosuchus' `reward_and_length/v1` hold rows (:94, :123) and the
-  Compsognathus robot's and the Allosaurus' `hold_quality/v1` rows (:183,
-  :214) with "3 consecutive passes"
-  (`environments/shared/species_catalog.py:1559`), and the two reward-gated
-  definitions in `configs/species_manifest.toml` (:210, :262) read "over the
-  required consecutive evaluations". That is the in-training manager's rule,
-  which only the command-line `curriculum` applies. The SB3 notebook trains
-  with `train_base.train`, which stops no node on a gate pass, and judges the
-  handoff once, on one post-stage panel (`generate_stage_artifacts`); item 2
-  under Post-training artifacts has the verdict that follows. The six-heading,
-  recover and locomote rows already say "post-stage". Fix: render the criteria by
-  gate kind and entry point (one post-stage panel in the notebook, consecutive
-  passes on the command line) in `species_catalog.py` and the two definitions,
-  and regenerate. (2026-11 notebook review:
-  cmp-catalog-gate-semantics-by-kind)
 - **LOW** — **the brachiosaurus locomote stage's fall-floor comment gives a stance
   height the plant no longer settles at (measured 2026-11-26).** It explains
   `healthy_z_range = [0.85, 3.5]`
@@ -3770,7 +3680,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   the one-behavior guard lets a quick test train the whole chain) every quick test
   should therefore end at a gate failure, and `halt`
   (`environments/shared/notebook_runtime.py:51-57`, called at
-  `sb3_training.ipynb:1689`) raises before section 8: cells 26-32 (the
+  `sb3_training.ipynb:1689`) raises before section 8: cells 28-34 (the
   evaluation, the curves, the replays and the bundle check) never run, so the
   one end-to-end check open to a user never exercises them. In Colab with the
   defaults (`AUTO_DISCONNECT = True`, a run on Drive) the same halt releases
@@ -4019,9 +3929,9 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   paired command-line runs; the gait symmetry, stride frequency and cost of
   transport the cell once advertised were deleted with LocomotionMetrics' gait
   block. Fix: install a notebook logging handler at INFO for `environments.*`
-  in the setup cell; have `evaluate()` return its aggregate and cell 26 print
+  in the setup cell; have `evaluate()` return its aggregate and cell 28 print
   it as a table, saved as an artifact the bundle declares (an undeclared file
-  stops cell 32's bundle check, as cell 28's comment says) or built from the
+  stops cell 34's bundle check, as cell 30's comment says) or built from the
   node's `evaluation_selected.csv`. On the locomote stage, the deliverable on every
   model, lead the table with the command-tracking report's statistics: the
   printout's "Consistency" line inherits the `velocity_consistency` blow-up at
@@ -4029,22 +3939,6 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   notebook review: report-evaluate-silent,
   notebook-logging-hides-eval-and-certificates, cell24-eval-invisible-unsaved,
   deliverable-eval-not-persisted)
-- **LOW** — **the zero-action preflight names no next action, and reads a
-  falling statue on a hold-gated plant as a gate problem (read from the code
-  2026-11-26).** `preflight`
-  (`environments/shared/scripts/zero_action_baseline.py:267`, which the SB3
-  notebook's cell 13 runs every session) judges a hold gate kind first
-  (:295-306), so a statue that falls on every episode, as the Allosaurus' does
-  under its `hold_quality/v1` gate, reads "CHECK GATE — the hold gate
-  refuses the statue" and never reaches "CHECK PLANT — the statue never
-  survives a full episode" (:311-315). On the brachiosaurus' and
-  dibothrosuchus' `reward_and_length/v1` hold stages, whose rail is 0.6 x the
-  statue by design, it reads "FAILS — a statue clears this gate" (:309-310) in
-  every session. No verdict says what to do next, so each model shows its own
-  alarm, and cell 12's markdown does not say which ones are expected. Fix:
-  test `n_standing == 0` before the hold-gate branch, mark the by-design
-  cases as expected, and give each verdict its next action. (2026-11 notebook
-  review: zero-action-preflight-verdicts)
 - **LOW** — **a day-long node shows no progress, ETA or notification in the
   SB3 notebook (read from the code 2026-11-26).** `VERBOSE` (cell 6, "0=quiet,
   1=progress bar, 2=debug", `notebooks/sb3_training.ipynb:226`) is passed as
@@ -4166,7 +4060,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   (:60-73) base64-embeds every mp4 of a stage with `autoplay loop`. The chain
   loop calls it after each node (cell 20, `sb3_training.ipynb:1676`), and the
   replay cell embeds every certified node again, reused ancestors included
-  (cell 30, :2196-2205). A hold or recover node records three camera views
+  (cell 32, :2196-2205). A hold or recover node records three camera views
   of the final and the selected checkpoint
   (`reporting/stage_artifacts.py:2451-2452`), six clips; the review's executed
   Allosaurus notebook held about 4.5 MB of video for episodes of about 155
@@ -4179,13 +4073,13 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   inline (the last by design,
   `docs/TRAINING_ARTIFACT_PRESENTATION.md:1734-1735`). Fix: inline only the
   selected checkpoint's default-view replay, behind a `SHOW_VIDEOS` knob, and
-  print the other paths; in cell 30 show only reused ancestors; display the
+  print the other paths; in cell 32 show only reused ancestors; display the
   saved gate and command figures and link `training_history.html` instead of
   re-plotting. (2026-11 notebook review: embedded-videos-bloat-notebook,
   inline-video-bloat, notebook-inline-figures)
 - **LOW** — **the SB3 notebook's report names no offline analysis tool, and
   nothing compares runs or draws a whole chain (read from the code
-  2026-11-26).** Section 8 (cells 25-32) points to no script; the notebook
+  2026-11-26).** Section 8 (cells 27-34) points to no script; the notebook
   names only `zero_action_baseline.py` (cell 12,
   `notebooks/sb3_training.ipynb:736`) and `backfill_gate_verdict.py` (:1559).
   `scripts/action_bound_report.py`, `scripts/observation_ablation_report.py`
@@ -4278,7 +4172,7 @@ regenerated `validation.json`, README table, aquatic guide and GIF. The last ite
   root whose gate is never consulted (its module docstring). So the
   velociraptor's, T. rex's, brachiosaurus', dibothrosuchus' and Allosaurus'
   hold gates, with their own keys (the T. rex probe battery and hop watch,
-  the quadrupeds' `reward_and_length/v1`, the Allosaurus' heading probe), and
+  the quadrupeds' six-heading support checks, the Allosaurus' six-heading check), and
   the T. rex recover node never meet the post-stage judge after real training
   in a test. Fix: parametrize the notebook smoke over all seven models on the
   nightly run, with `smoke_configs`-style overrides. (2026-11 notebook review:

@@ -4,9 +4,12 @@ September 8, 2026. Applies separately to the anatomical and robot variants.
 Reviewed against repository revision `21dfa4521b0822f0bee60be927893c2099c139c7`
 and Stable-Baselines3 2.9.0. This is an experimental recipe update, not a
 claim of learned balance, walking, or recovery.
-The current stance protocol below includes the subsequent alignment with
-Tyrannosaurus rex's mechanical gate; the September 8 evidence retains its
-original captured criteria.
+
+**Hold protocol update, 2026-12-12.** Both embodiments now require a
+six-heading certificate. For a new run, use the current [anatomical](../../configs/compsognathus_longipes/anatomical/hold.toml)
+or [robot](../../configs/compsognathus_longipes/robot/hold.toml) criteria.
+The touch-duty limits and consecutive evaluations below describe earlier
+runs. See the [robot measurements and migration steps](../../docs/investigations/BIPED_HOLD_2026_12.md).
 
 ## Evidence and reference choice
 

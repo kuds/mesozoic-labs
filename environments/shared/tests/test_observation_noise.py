@@ -329,8 +329,9 @@ def test_the_base_env_takes_both_keys_after_the_randomisation_keys_off_by_defaul
     parameters = list(inspect.signature(BaseDinoEnv.__init__).parameters.values())
     names = [parameter.name for parameter in parameters]
     start = names.index("command_config") + 1 + 2 + 6
-    assert names[start:] == list(OBSERVATION_NOISE_ENV_KEYS)
-    assert [parameter.default for parameter in parameters[start:]] == [None, False]
+    noise = parameters[start : start + len(OBSERVATION_NOISE_ENV_KEYS)]
+    assert [parameter.name for parameter in noise] == list(OBSERVATION_NOISE_ENV_KEYS)
+    assert [parameter.default for parameter in noise] == [None, False]
     assert BaseDinoEnv._observation_noise is None and BaseDinoEnv._observation_noise_active is None
 
 
@@ -1191,7 +1192,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
+    assert out.errors == 0 and len(committed) == 7 * len(load_stage_manifest(ROBOT).stages)
     assert out.kept == committed
 
 

@@ -11,7 +11,7 @@ import math
 import re
 import zlib
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .model_id import ModelId
 from .plant_contract import PlantIdentity
@@ -70,11 +70,6 @@ def stance_camera_views(model_id: ModelId) -> dict[str, dict[str, float]]:
 # Keep the historical T. rex framing and the public preset name compatible.
 TYRANNOSAURUS_REX_STAGE1_CAMERA_VIEWS = stance_camera_views(ModelId("tyrannosaurus_rex", "anatomical"))
 
-try:
-    import numpy as _np
-except ImportError:
-    _np = None  # type: ignore[assignment]
-
 
 def eval_policy(
     model,
@@ -90,7 +85,8 @@ def eval_policy(
     * **rewards** -- total reward per episode
     * **lengths** -- step count per episode
     * **fwd_vels** -- mean forward velocity per episode
-    * **successes** -- 1.0 if any *success_keys* triggered, else 0.0; an
+    * **successes** -- 1.0 if any *success_keys* triggered and the final
+      step did not mark the episode unsuccessful, otherwise 0.0. An
       empty list when *success_keys* is empty (a model with no success event,
       whose species declares ``SUCCESS_KEYS = ()``), so the panel records no
       success rate rather than a zero no episode could have beaten
@@ -127,7 +123,9 @@ def eval_policy(
         lengths.append(float(ep_len))
         fwd_vels.append(float(_np.mean(ep_fwd)) if ep_fwd else 0.0)
         if success_keys:
-            successes.append(ep_success)
+            # A live course crossing does not end the episode. The final
+            # step can still report a fall after the crossing.
+            successes.append(ep_success if infos[0].get("is_success", True) else 0.0)
         distances.append(ep_distance)
 
     return rewards, lengths, fwd_vels, successes, distances
@@ -246,7 +244,7 @@ def record_stage_video(
     model,
     env_class: type,
     env_kwargs: dict,
-    stage: int,
+    stage: "int | str",
     stage_dir,
     *,
     model_id: ModelId | None = None,
@@ -260,6 +258,7 @@ def record_stage_video(
     allow_legacy_plant: bool = False,
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
+    on_progress: Callable[[], None] | None = None,
 ):
     """Record and save a video of the trained policy for a given stage.
 
@@ -273,7 +272,9 @@ def record_stage_video(
     actuator's command, the policy's raw Gaussian mean before the action clip
     and the driven joint's position (``<actuator>_command``, ``_raw_mean``,
     ``_joint_pos``, :func:`~environments.shared.stance_diagnostics.policy_command_columns`);
-    with a *model_id* whose feet have a box sole it also carries, per such foot,
+    with a *model_id* it also carries each limb's mean normal force against
+    the floor in newtons (``<label>_floor_force_n``) and the stance gate's
+    binary down state (``<label>_floor_down``). Each box sole additionally has
     the step's signed fore-aft pad centre of pressure and the digits' share
     of the foot's load (``<label>_sole_cop_fore_aft``, ``<label>_digit_share``,
     :func:`~environments.shared.gait.pad_telemetry.pad_step_columns`); on a
@@ -295,6 +296,11 @@ def record_stage_video(
     for callers that predate the ``replays/`` subdirectory. *stage_dir* is
     still what identifies the stage in log messages, so the two are separate
     parameters rather than one overloaded path.
+
+    *on_progress*, when given, is called after each step's frames are
+    rendered and after each file is written: the replay worker's heartbeat
+    (:mod:`~environments.shared.reporting.replay_worker`), which tells a
+    slow software renderer from a hung one.  It must not raise.
 
     Requires the ``mediapy`` package (``pip install mediapy``).
     """
@@ -319,124 +325,118 @@ def record_stage_video(
             allow_legacy=allow_legacy_plant,
         )
     render_env = env_class(render_mode="rgb_array", **env_kwargs)
-    if plant_identity is not None:
-        try:
+    vec_normalize = None
+    try:
+        if plant_identity is not None:
             validate_environment_plant(
                 render_env,
                 plant_identity,
                 artifact=f"{subject} stage {stage} video environment",
             )
-        except Exception:
-            render_env.close()
-            raise
 
-    vec_normalize = None
-    if vecnorm_path and Path(vecnorm_path).exists():
-        dummy_env = sb3["DummyVecEnv"]([lambda: env_class(**env_kwargs)])
-        try:
-            vec_normalize = load_vecnormalize(
-                vecnorm_path,
-                dummy_env,
-                plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
-                vec_normalize_cls=sb3["VecNormalize"],
-            )
-        except Exception:
-            dummy_env.close()
-            render_env.close()
-            raise
-        if plant_identity is not None:
+        if vecnorm_path and Path(vecnorm_path).exists():
+            dummy_env = sb3["DummyVecEnv"]([lambda: env_class(**env_kwargs)])
             try:
+                vec_normalize = load_vecnormalize(
+                    vecnorm_path,
+                    dummy_env,
+                    plant_identity=plant_identity,
+                    allow_legacy_plant=allow_legacy_plant,
+                    vec_normalize_cls=sb3["VecNormalize"],
+                )
+            except BaseException:
+                dummy_env.close()
+                raise
+            if plant_identity is not None:
                 validate_model_plant(
                     vec_normalize,
                     plant_identity,
                     artifact=vecnorm_path,
                     allow_legacy=allow_legacy_plant,
                 )
-            except Exception:
-                vec_normalize.close()
-                render_env.close()
-                raise
-        vec_normalize.training = False
-        vec_normalize.norm_reward = False
+            vec_normalize.training = False
+            vec_normalize.norm_reward = False
 
-    obs, _ = render_env.reset(seed=replay_seed(seed, stage))
-    control_dt = float(render_env.dt)
-    frames = []
-    named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
-    stance_rows: list[dict[str, float]] = []
-    episode_reward = 0.0
-    # The pad columns of the stance CSV come from the floor-truth recorder, on
-    # this replay env only and only when the CSV is written.
-    pad_capture = (
-        _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
-    )
-    terminated = truncated = False
-    # The command columns of the stance CSV: read-only, and the raw mean is a second forward pass of the
-    # observation predict was given, which draws nothing, so the replay and its video are unchanged.
-    command_layout = None
-    if collect_stance_diagnostics:
-        from .stance_diagnostics import actuator_layout
-
-        command_layout = actuator_layout(render_env)
-
-    for step_index in range(max_steps):
-        if vec_normalize is not None:
-            obs_input = vec_normalize.normalize_obs(obs)
-        else:
-            obs_input = obs
-        action, _ = model.predict(obs_input, deterministic=True)
-        raw_mean = None
-        if command_layout is not None:
-            from .stance_diagnostics import policy_raw_mean
-
-            raw_mean = policy_raw_mean(model, obs_input)
-        obs, reward, terminated, truncated, info = render_env.step(action)
-        if pad_capture is not None:
-            pad_capture = _close_pad_step(pad_capture, action, reward)
-        frames.append(render_env.render())
+        obs, _ = render_env.reset(seed=replay_seed(seed, stage))
+        control_dt = float(render_env.dt)
+        frames = []
+        named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
+        stance_rows: list[dict[str, float]] = []
+        episode_reward = 0.0
+        # The floor and pad columns of the stance CSV come from the floor-truth recorder, on
+        # this replay env only and only when the CSV is written.
+        pad_capture = (
+            _attach_pad_recorder(render_env, model_id) if collect_stance_diagnostics and model_id is not None else None
+        )
+        terminated = truncated = False
+        # The command columns of the stance CSV: read-only, and the raw mean is a second forward pass of the
+        # observation predict was given, which draws nothing, so the replay and its video are unchanged.
+        command_layout = None
         if collect_stance_diagnostics:
-            from .stance_diagnostics import capture_stance_snapshot
+            from .stance_diagnostics import actuator_layout
 
-            row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
-            row.update(
-                time_s=(step_index + 1) * control_dt,
-                reward=float(reward),
-                terminated=float(terminated),
-                truncated=float(truncated),
-            )
-            if command_layout is not None:
-                from .stance_diagnostics import policy_command_columns
+            command_layout = actuator_layout(render_env)
 
-                row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
-            stance_rows.append(row)
-        if camera_views:
-            camera = getattr(render_env, "_camera", None)
-            if camera is None:
-                logger.warning("Skipping named camera views: environment did not expose an RGB camera.")
-                camera_views = None
+        for step_index in range(max_steps):
+            if vec_normalize is not None:
+                obs_input = vec_normalize.normalize_obs(obs)
             else:
-                original_camera = {name: getattr(camera, name) for name in ("azimuth", "elevation", "distance")}
-                try:
-                    for view_name, preset in camera_views.items():
+                obs_input = obs
+            action, _ = model.predict(obs_input, deterministic=True)
+            raw_mean = None
+            if command_layout is not None:
+                from .stance_diagnostics import policy_raw_mean
+
+                raw_mean = policy_raw_mean(model, obs_input)
+            obs, reward, terminated, truncated, info = render_env.step(action)
+            if pad_capture is not None:
+                pad_capture = _close_pad_step(pad_capture, action, reward)
+            frames.append(render_env.render())
+            if collect_stance_diagnostics:
+                from .stance_diagnostics import capture_stance_snapshot
+
+                row = capture_stance_snapshot(render_env, info, step_index + 1, model_id=model_id)
+                row.update(
+                    time_s=(step_index + 1) * control_dt,
+                    reward=float(reward),
+                    terminated=float(terminated),
+                    truncated=float(truncated),
+                )
+                if command_layout is not None:
+                    from .stance_diagnostics import policy_command_columns
+
+                    row.update(policy_command_columns(command_layout, render_env.unwrapped.data, action, raw_mean))
+                stance_rows.append(row)
+            if camera_views:
+                camera = getattr(render_env, "_camera", None)
+                if camera is None:
+                    logger.warning("Skipping named camera views: environment did not expose an RGB camera.")
+                    camera_views = None
+                else:
+                    original_camera = {name: getattr(camera, name) for name in ("azimuth", "elevation", "distance")}
+                    try:
+                        for view_name, preset in camera_views.items():
+                            for attr, value in original_camera.items():
+                                setattr(camera, attr, value)
+                            for attr in ("azimuth", "elevation", "distance"):
+                                if attr in preset:
+                                    setattr(camera, attr, float(preset[attr]))
+                            named_frames[view_name].append(render_env.render())
+                    finally:
                         for attr, value in original_camera.items():
                             setattr(camera, attr, value)
-                        for attr in ("azimuth", "elevation", "distance"):
-                            if attr in preset:
-                                setattr(camera, attr, float(preset[attr]))
-                        named_frames[view_name].append(render_env.render())
-                finally:
-                    for attr, value in original_camera.items():
-                        setattr(camera, attr, value)
-        episode_reward += reward
-        if terminated or truncated:
-            break
+            episode_reward += reward
+            if on_progress is not None:
+                on_progress()
+            if terminated or truncated:
+                break
 
-    if pad_capture is not None:
-        _merge_pad_columns(pad_capture, stance_rows, terminated=bool(terminated), truncated=bool(truncated))
-    render_env.close()
-    if vec_normalize is not None:
-        vec_normalize.close()
+        if pad_capture is not None:
+            _merge_pad_columns(pad_capture, stance_rows, terminated=bool(terminated), truncated=bool(truncated))
+    finally:
+        render_env.close()
+        if vec_normalize is not None:
+            vec_normalize.close()
 
     suffix = f"_{label}" if label else ""
     destination = Path(output_dir) if output_dir is not None else Path(stage_dir)
@@ -445,6 +445,8 @@ def record_stage_video(
     video_path = str(destination / f"{prefix}_{algorithm.lower()}_{stage_label(stage)}{suffix}.mp4")
     fps = 1.0 / control_dt
     mediapy.write_video(video_path, frames, fps=fps)
+    if on_progress is not None:
+        on_progress()
     video_stem = Path(video_path).with_suffix("")
     for view_name, view_frames in named_frames.items():
         if not view_frames:
@@ -452,6 +454,8 @@ def record_stage_video(
         view_path = str(video_stem.with_name(f"{video_stem.name}_{view_name}").with_suffix(".mp4"))
         mediapy.write_video(view_path, view_frames, fps=fps)
         logger.info("  Saved %s camera replay to: %s", view_name, view_path)
+        if on_progress is not None:
+            on_progress()
     if collect_stance_diagnostics:
         from .stance_diagnostics import write_stance_diagnostics_csv
 
@@ -472,11 +476,11 @@ def record_stage_video(
 
 
 def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None":
-    """``(recorder, layout)`` for the stance CSV's pad columns, or ``None`` when *model_id* has no box sole.
+    """Attach the stance CSV's floor recorder, even when the pad layout is empty.
 
     The floor-truth recorder (``gait.recorder``) reads the physics and never
     writes it, so the replay is the one an unrecorded replay shows.  A model
-    the morphology cannot describe costs the pad columns, never the replay.
+    the morphology cannot describe costs the floor and pad columns, never the replay.
     """
     try:
         from .gait.morphology import Morphology
@@ -485,22 +489,22 @@ def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None
 
         morphology = Morphology.from_env(env, model_id)
         layout = PadLayout.from_morphology(morphology)
-        if not layout.feet:
-            return None
         return SubstepContactRecorder(env, morphology).attach(), layout
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
-        logger.warning("Stance CSV pad columns skipped: the %s replay env cannot be recorded.", model_id, exc_info=True)
+    except Exception:
+        logger.warning(
+            "Stance CSV floor and pad columns skipped: the %s replay env cannot be recorded.", model_id, exc_info=True
+        )
         return None
 
 
 def _close_pad_step(pad_capture: "tuple[Any, Any]", action: Any, reward: Any) -> "tuple[Any, Any] | None":
-    """Close the replay step on the recorder; on a failure take it off the env and drop the pad columns."""
+    """Close the step or detach the recorder and drop the floor and pad columns on failure."""
     recorder = pad_capture[0]
     try:
         recorder.end_step(action, float(reward))
         return pad_capture
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
-        logger.warning("Stance CSV pad columns skipped: the replay could not be recorded.", exc_info=True)
+    except Exception:
+        logger.warning("Stance CSV floor and pad columns skipped: the replay could not be recorded.", exc_info=True)
         try:
             recorder.detach()
         except Exception:  # noqa: BLE001
@@ -511,17 +515,25 @@ def _close_pad_step(pad_capture: "tuple[Any, Any]", action: Any, reward: Any) ->
 def _merge_pad_columns(
     pad_capture: "tuple[Any, Any]", rows: list[dict[str, float]], *, terminated: bool, truncated: bool
 ) -> None:
-    """Add each step's pad columns (``gait.pad_telemetry.pad_step_columns``) to its stance row, then detach.
+    """Add each step's floor and applicable pad columns to its stance row, then detach.
 
     A value that is not finite (an unloaded pad, a limb carrying nothing) is
     left out of its row, as every unavailable measurement in the CSV is.
     """
+    import numpy as np
+
+    from .gait.events import down_mask
     from .gait.pad_telemetry import pad_step_columns
 
     recorder, layout = pad_capture
     try:
         trace = recorder.end_episode(terminated=terminated, truncated=truncated)
         columns = pad_step_columns(trace, layout)
+        # Keep a missing reading distinct from a measured step with the foot up.
+        down = np.where(np.isfinite(trace.leg_down_frac), down_mask(trace.leg_down_frac), np.nan)
+        for index, label in enumerate(trace.labels):
+            columns[f"{label}_floor_force_n"] = trace.leg_floor_mean[:, index]
+            columns[f"{label}_floor_down"] = down[:, index]
         if rows and trace.length != len(rows):
             raise ValueError(f"{trace.length} recorded steps for {len(rows)} stance rows")
         for step, row in enumerate(rows):
@@ -529,12 +541,12 @@ def _merge_pad_columns(
                 value = float(values[step])
                 if math.isfinite(value):
                     row[name] = value
-    except Exception:  # noqa: BLE001 - a diagnostic must not sink a replay
-        logger.warning("Stance CSV pad columns skipped: the replay could not be reduced.", exc_info=True)
+    except Exception:
+        logger.warning("Stance CSV floor and pad columns skipped: the replay could not be reduced.", exc_info=True)
     finally:
         try:
             recorder.detach()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.warning("Could not detach the replay's floor-truth recorder.", exc_info=True)
 
 
@@ -654,8 +666,8 @@ def evaluate(
     allow_legacy_plant: bool = False,
     allow_unnormalized: bool = False,
     seed: int = DEFAULT_EVAL_SEED,
-):
-    """Evaluate a trained model with full locomotion metrics.
+) -> dict[str, Any]:
+    """Evaluate a trained model, log the results and return the aggregate locomotion metrics.
 
     The VecNormalize sidecar is resolved with the trainer's own
     :func:`~environments.shared.policy_loading._resolve_vecnorm_sidecar`, so a
@@ -807,41 +819,43 @@ def evaluate(
     episode_reports = []
     eval_dt = _env_dt(vec_env)
 
-    for ep in range(n_episodes):
-        obs = vec_env.reset()
-        metrics = LocomotionMetrics(dt=eval_dt, success_keys=tuple(species_cfg.success_keys))
-        total_reward = 0.0
-        step = 0
+    try:
+        for ep in range(n_episodes):
+            obs = vec_env.reset()
+            metrics = LocomotionMetrics(dt=eval_dt, success_keys=tuple(species_cfg.success_keys))
+            total_reward = 0.0
+            step = 0
 
-        while True:
-            action, _ = model.predict(obs, deterministic=True)
-            obs, rewards, dones, infos = vec_env.step(action)
-            step_reward = float(rewards[0])
-            total_reward += step_reward
-            step += 1
-            metrics.record_step(infos[0], step_reward)
+            while True:
+                action, _ = model.predict(obs, deterministic=True)
+                obs, rewards, dones, infos = vec_env.step(action)
+                step_reward = float(rewards[0])
+                total_reward += step_reward
+                step += 1
+                metrics.record_step(infos[0], step_reward)
 
-            if dones[0]:
-                break
+                if dones[0]:
+                    break
 
-        report = metrics.compute()
-        episode_reports.append(report)
+            report = metrics.compute()
+            episode_reports.append(report)
 
-        term_reason = report.get("termination_reason", "truncated")
-        logger.info(
-            "  Episode %d: reward=%.2f, length=%d, fwd_vel=%.3f m/s, tilt=%.2f rad, ended=%s",
-            ep + 1,
-            total_reward,
-            step,
-            report.get("mean_forward_velocity", 0.0),
-            report.get("mean_tilt_angle", 0.0),
-            term_reason,
-        )
-
-    vec_env.close()
+            term_reason = report.get("termination_reason", "truncated")
+            logger.info(
+                "  Episode %d: reward=%.2f, length=%d, fwd_vel=%.3f m/s, tilt=%.2f rad, ended=%s",
+                ep + 1,
+                total_reward,
+                step,
+                report.get("mean_forward_velocity", 0.0),
+                report.get("mean_tilt_angle", 0.0),
+                term_reason,
+            )
+    finally:
+        vec_env.close()
 
     agg = LocomotionMetrics.aggregate_episodes(episode_reports)
     _log_eval_results(species_cfg, agg, n_episodes)
+    return agg
 
 
 def _log_eval_results(
@@ -900,8 +914,8 @@ def _log_eval_results(
     )
     logger.info("  Max tilt:      %.3f rad", agg.get("mean_max_tilt_angle", 0))
 
-    if "mean_heading_alignment" in agg:
-        logger.info("  Heading align:  %.3f", agg.get("mean_heading_alignment", 0))
+    if "mean_mean_heading_alignment" in agg:
+        logger.info("  Heading align:  %.3f", agg.get("mean_mean_heading_alignment", 0))
     # Only a model that declares success keys records a success rate (its
     # SUCCESS_KEYS; LocomotionMetrics measures them), so a model without one
     # prints no line rather than a 0.0%.

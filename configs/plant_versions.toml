@@ -1237,10 +1237,15 @@ observation_schema = "bipedal-heading-free/v1"
 #     c) The model is the first to turn on the shared opt-in features in its stages (D32, D33, D37, D38): the
 #        actuation delay, the per-episode physics randomisation and the observation noise.  None is part of the
 #        plant: the physics digest is the nominal plant's, and the delay and the noise are task settings.
+#
+# 27. Port the 15.50 kg fore128 build (PR #733 at 2ef9868a). The two packs and IMU move, the distributed
+#     chassis allowance and motor inertias change, and the jaw and eyelids are parked at neutral. The
+#     regenerated home uses the 150 N m/rad standing servos. The 59 inputs and 12 leg outputs retain
+#     their ordering. Re-train from hold on the new plant, including its changed IMU and body indices.
 [plants.triceratops_horridus.robot]
-physics_revision = 1
-policy_interface_revision = 1
-visual_revision = 1
+physics_revision = 2
+policy_interface_revision = 2
+visual_revision = 2
 observation_schema = "quadrupedal-heading-free/v1"
 
 # 26. Register the adult reference at its reviewed full size with 26 torque motors.

@@ -20,7 +20,7 @@ the verdict.  Probes on such a stage stay v1-shaped and unrecorded.
 
 A stage that declares ``hold_quality_heading/v1`` (decision D-D32) is
 certified by :func:`build_stance_heading_report` instead: the v2 panel and
-its statue panel rolled at each heading of the fixed whole-scene grid
+any required statue panel rolled at each heading of the fixed whole-scene grid
 (:data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`),
 scored by :mod:`~environments.shared.curriculum.stance_heading_gate` into a
 ``mesozoic.hold-heading-report/v3`` certificate and its
@@ -53,6 +53,7 @@ from __future__ import annotations
 import logging
 import math
 import textwrap
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -115,6 +116,7 @@ from ..curriculum.stance_heading_gate import (
     heading_grid_cell,
     validate_heading_grid,
 )
+from ..diagnostics import with_terminal_reward
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
@@ -128,6 +130,7 @@ from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
 from ..stance_diagnostics import derive_stance_info
+from .formatting import json_safe_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -794,7 +797,7 @@ def _roll_episodes(
                     applied_ctrl = None
                 _accumulate_action(action_stats, action, applied_ctrl)
             total += float(reward)
-            for key, value in info.items():
+            for key, value in with_terminal_reward(info).items():
                 if key.startswith("reward_") and key != "reward_total":
                     components[key] = components.get(key, 0.0) + float(value)
             stance = derive_stance_info(info)
@@ -1019,49 +1022,39 @@ class SpawnYaw:
     quaternion (and the world-frame velocity and prey direction), so a hold
     could depend on the world heading without any v2 criterion seeing it:
     both physics-r8 T-Rex hold policies fell when spawned 90 degrees off, where the
-    statue stands.  Every model now observes no world heading
-    (``bipedal-heading-free/v1`` and ``quadrupedal-heading-free/v1``: projected
-    gravity and the root velocity in the gravity-aligned heading frame,
-    :mod:`environments.shared.heading_observation`; the T-Rex from policy
-    interface r14, the anatomical Compsognathus from r4 (D-D31), the
-    Velociraptor from r13 (2026-11-06), and the other four with the revision
-    that removed every scene's target).  Turning the spawn
-    changes nothing physical because every plant declares the elliptic
-    friction cone (``cone="elliptic"``: T. rex physics r9, D-D29; the
-    velociraptor, brachiosaurus and dibothrosuchus, D-D30;
-    ``test_friction_cone.py``), whose friction has no direction fixed to the
-    world, on a level floor where a rotation about vertical moves no
-    height -- so the zero-action statue's survival is the control, and its
-    turned rows repeat its unturned ones to solver tolerance.  A level,
-    isotropic floor alone was not enough: under MuJoCo's default pyramidal
-    cone a box or ellipsoid foot's friction pyramid is aligned with the
-    world axes, so on r8 T. rex (and the brachiosaurus and dibothrosuchus
-    before D-D30) a 45 degree turn was a small physical perturbation as
-    well, and only multiples of 90 degrees were neutral.
+    statue stands. The current legged models omit world heading
+    (:mod:`environments.shared.heading_observation`). The T-Rex from policy
+    interface r14, the anatomical Compsognathus from r4 (D-D31) and the
+    Velociraptor from r13 did so before D-D59 removed the targets from
+    all seven original models. Both Triceratops models use the same
+    ``quadrupedal-heading-free/v1`` schema.
+
+    On a level isotropic floor, an elliptic friction cone
+    (``cone="elliptic"``, D-D29 and D-D30) has no preferred direction.
+    The adult Triceratops retains the pyramidal friction cone of its
+    reviewed walk. For its ellipsoid pads the friction pyramid stays
+    aligned with the world axes. Quarter turns preserve that alignment,
+    but a 45 degree turn can change the contact forces even at zero
+    torque (see ``test_friction_cone.py`` and ``test_heading_free_observation.py``).
 
     ``whole_scene`` decides what turns with the animal.  ``False`` turns the
     animal alone: the episode's reference heading (``_reference_heading_2d``)
     stays where it spawned, so the reward terms that read it (a heading term,
     the forward and lateral axes) now pay a policy that turns back to it,
     and the reading mixes heading dependence with that reward response.
-    ``True`` turns the reference heading with the animal too, so physics and
-    reward are identical for a heading-invariant controller and only a
-    world-frame observation would differ -- exactly the question of whether
-    the policy reads its heading.  On the heading-free observation every
-    model now has, nothing differs: the turned observation equals the
-    unturned one, so a seed's turned episodes repeat its unturned one up to
-    floating-point rounding, which an unstable closed loop can still amplify
-    into a different outcome; the animal-only turn moves only the reward's
-    reference there.  The probe reports both.
+    ``True`` turns the reference heading with the animal, preserving the
+    reward's reference frame relative to the body. Differences under that
+    turn can come from the contact dynamics or from a controller amplifying
+    numerical differences. The probe reports both kinds of turn.
 
     The probe is report-only (decision D-D27).  The certificate is a
     separate gate kind: ``hold_quality_heading/v1`` (D-D32) rolls this
     same whole-scene turn over the full certification panel at every heading
     of a fixed grid (:func:`build_stance_heading_report`) and blocks handoff,
-    reuse and publication on it.  A stage that declares the certificate
-    does not roll this probe (config load refuses the key there); on a
-    stage without it (the compsognathus robot; the velociraptor until 2026-11-06)
-    the probe stays report-only, with the handoff warning of 2026-10-11.
+    reuse and publication on it. Config validation rejects a probe alongside
+    the certificate. D-D74 replaced the last two probes on Allosaurus and
+    the Compsognathus robot. Historical probe records still use the
+    report-only handoff warning of 2026-10-11.
     """
 
     yaw_deg: float
@@ -1516,7 +1509,7 @@ def _stance_v2_report(
     reasons.
     """
     from ..gait.constants import measurement_sha256
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     # Derived before anything is rolled, exactly as training derives it: a
@@ -1657,7 +1650,7 @@ _PROBE_MARKERS: dict[str, str] = {
 }
 
 
-def probe_stem(report: dict[str, Any]) -> str | None:
+def probe_stem(report: Mapping[str, Any]) -> str | None:
     """The filename stem a probe report writes under, or ``None`` if it is a verdict."""
     for key, stem in _PROBE_MARKERS.items():
         if report.get(key) is not None:
@@ -1790,8 +1783,8 @@ def render_stance_gate_report(report: dict[str, Any]) -> str:
         f"unsupported_duty_ucb   {metrics['unsupported_duty_ucb']:9.4f}   "
         f"(<= {thresholds['max_unsupported_duty_ucb']:.4f})",
         f"duty episodes          {metrics['n_duty_episodes']:9d}   (full-horizon episodes only)",
-        f"  bilateral support    {metrics['bilateral_support_duty']:9.4f}   (statue 0.998, not gated)",
-        f"  single support       {metrics['single_support_duty']:9.4f}   (statue 0.002, not gated)",
+        f"  bilateral support    {metrics['bilateral_support_duty']:9.4f}   (touch sensors, diagnostic only)",
+        f"  single support       {metrics['single_support_duty']:9.4f}   (touch sensors, diagnostic only)",
         f"terminations           {report['terminations']}",
     ]
     components = report["reward_components"]
@@ -1943,9 +1936,14 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
         key = "max_hop_or_fall_episodes"
         # The hop keys the block declares: an undeclared one fails no episode.
         hop_words = [_HOP_OR_FALL_WORDS.get(hop, hop) for hop in HOP_OR_FALL_KEYS if hop in thresholds]
+        if not hop_words:
+            hop_clause = "episodes end early"
+        elif len(hop_words) == 1:
+            hop_clause = f"episodes end early or fail {hop_words[0]}"
+        else:
+            hop_clause = f"episodes end early or fail {', '.join(hop_words[:-1])} or {hop_words[-1]}"
         lines.append(
-            f"  {key:36s} <= {int(thresholds[key])} (panel rail: {result.get('hop_or_fall_episodes')} episodes end "
-            f"early or fail {', '.join(hop_words[:-1])} or {hop_words[-1]})"
+            f"  {key:36s} <= {int(thresholds[key])} (panel rail: {result.get('hop_or_fall_episodes')} {hop_clause})"
         )
     statue = report.get("statue")
     if statue:
@@ -1968,7 +1966,7 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
             ("settle_touchdowns", "settle-window touchdowns"),
             ("max_sole_cop_fore_aft", "pad CoP fore-aft (|.| / half-length)"),
             ("max_foot_cop_fore_aft", "foot CoP fore-aft (|.| / half-span)"),
-            ("window_airborne_substeps", "window both-feet-unloaded substeps"),
+            ("window_airborne_substeps", "window substeps with no loaded feet"),
             ("window_peak_floor_force_bw", "window peak floor force (BW)"),
         )
         if metric not in gated_metrics
@@ -1994,31 +1992,6 @@ def _fmt(value: Any, spec: str) -> str:
     if value is None or (isinstance(value, float) and not math.isfinite(value)):
         return "nan"
     return format(float(value), spec)
-
-
-def _json_safe(value: Any) -> Any:
-    """Replace non-finite floats with ``null``, recursively.
-
-    ``json.dumps`` writes bare ``NaN`` and ``Infinity`` tokens, which Python
-    reads back but RFC 8259 does not permit -- ``jq``, ``JSON.parse`` and Go's
-    ``encoding/json`` all reject them.  That bit exactly when it hurt most:
-    the gate's "unmeasurable" sentinel is ``+inf`` and the ungated shares are
-    ``NaN``, so it was the FAILING panel, the one worth inspecting, that
-    produced the unparseable file -- while the docstring below promises this
-    form exists so later tooling can read it without parsing prose.
-
-    ``null`` rather than a string, so a consumer's numeric parse fails loudly
-    instead of silently comparing ``"inf"``.  The human-readable text form
-    still prints ``inf``, and ``failures`` says which criterion was
-    unmeasurable.
-    """
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
-    return value
 
 
 def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) -> dict[str, Path]:
@@ -2066,9 +2039,9 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     text_path = directory / f"{stem}.txt"
     json_path = directory / f"{stem}.json"
     atomic_write_text(text_path, render_stance_gate_report(report) + "\n")
-    # allow_nan=False turns any non-finite value _json_safe missed into a
+    # allow_nan=False turns any non-finite value json_safe_metrics missed into a
     # ValueError here rather than an unparseable artifact on Drive.
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     written = {"stance_gate_report_txt": text_path, "stance_gate_report_json": json_path}
     if probe:
         return written
@@ -2143,7 +2116,7 @@ def roll_stance_heading_grid(
     seed block, heading and task is the same whatever policy it is the
     reference for.  A cache filled for another model, stage, task, seed
     block, panel size, settle window or horizon raises ``ValueError``.  The
-    certificate never passes one: each certificate rolls its own statue.
+    certificate never passes one. It rolls its own statue when required.
 
     For each heading of :data:`~environments.shared.curriculum.stance_heading_gate.HEADING_GRID_DEG`
     the policy panel is rolled through the floor-truth recorder on a fresh
@@ -2152,8 +2125,7 @@ def roll_stance_heading_grid(
     degrees the turn is the identity and the cell is the v2 panel bit for
     bit), and, when the gate declares a statue-relative criterion, the
     zero-action statue on the same seeds at the same heading -- the policy's
-    own panel when the policy IS the statue (``zero_action``).  Each heading
-    is judged against its own statue; the verdict is
+    own panel when the policy IS the statue (``zero_action``). The verdict is
     :func:`~environments.shared.curriculum.stance_heading_gate.evaluate_stance_heading_gate`,
     the function the judge, publication and reuse re-derive it with.
 
@@ -2174,13 +2146,13 @@ def roll_stance_heading_grid(
     ``handoff`` digests, ``task_sha256``, the plant identity and
     ``checkpoint_plant_validated``), every probe marker as ``None``, and per
     heading the v2 result, the action and termination summaries and every
-    episode's row (``seed`` and ``yaw_deg`` included) with the statue block
-    and its rows.
+    episode's row (``seed`` and ``yaw_deg`` included) with the optional statue
+    block and its rows.
     """
     from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..gait.constants import measurement_sha256
     from ..plant_contract import current_plant_identity
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     curriculum = stage_config["curriculum_kwargs"]
@@ -2296,7 +2268,7 @@ def roll_stance_heading_grid(
                 statue_result = result if zero_action else statue_panel(yaw)
         except StanceGateReportError:
             raise
-        except Exception as exc:  # noqa: BLE001 - re-raised as the report's own error, naming the heading
+        except Exception as exc:
             raise StanceGateReportError(
                 f"the heading certificate's rollout at {yaw:+g} deg raised {type(exc).__name__}: {exc}; no "
                 "certificate was produced, and a heading that was not measured is never filled from another"
@@ -2438,7 +2410,7 @@ def build_stance_heading_report(
 ) -> dict[str, Any]:
     """Roll and score the six-heading hold certificate (``hold_quality_heading/v1``, D-D32).
 
-    The report of :func:`roll_stance_heading_grid`, with every statue panel
+    The report of :func:`roll_stance_heading_grid`, with any required statue panels
     rolled for this certificate (none shared).
     """
     report, _ = roll_stance_heading_grid(
@@ -2516,6 +2488,106 @@ def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _hold_number(value: Any, spec: str = "g") -> str:
+    number = _finite_number(value)
+    return "n/a" if number is None else format(number, spec)
+
+
+def _heading_table(headings: list[dict[str, Any]], *, compact: bool = False) -> list[str]:
+    """One row per recorded heading, shared by the long report and the notebook."""
+    show_statue = not compact and any((heading.get("statue") or {}).get("reference") for heading in headings)
+    statue_columns = f" {'statue fh':>10} {'statue reward':>14}" if show_statue else ""
+    header = f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9}{statue_columns}  v2"
+    if compact:
+        header = f"  {'yaw (°)':>8} {'clean':>7} {'LCB95':>7} {'full run':>8} {'reward':>9}  result"
+    lines = [header]
+    for heading in headings:
+        cell = heading.get("result") or {}
+        row = (
+            f"  {_hold_number(heading.get('yaw_deg'), '+g'):>8} "
+            f"{_hold_number(cell.get('n_clean')):>3}/{_hold_number(cell.get('n_episodes')):<3} "
+            f"{_hold_number(cell.get('clean_lcb'), '.4f'):>7} {_hold_number(cell.get('full_horizon_fraction'), '.4f'):>8} "
+            f"{_hold_number((heading.get('metrics') or {}).get('reward_mean'), '.1f'):>9}"
+        )
+        if show_statue:
+            statue = (heading.get("statue") or {}).get("reference") or {}
+            statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
+            row += f" {statue_fh:>10} {_hold_number(statue.get('mean_reward'), '.1f'):>14}"
+        passed = cell.get("passed")
+        status = "PASS" if passed is True else "FAIL" if passed is False else "n/a"
+        lines.append(f"{row}  {status}")
+    return lines
+
+
+def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str, Any] | None = None) -> str:
+    """Worst post-settle measurements across policy episodes, with recorded limits when supplied."""
+    from .hold_requirements import format_hold_metric, hold_metric_label
+
+    lines = []
+    for key, metric, direction in EPISODE_CRITERIA:
+        if key not in {
+            "min_all_feet_support",
+            "min_foot_load_share",
+            "min_support_geom_coverage",
+            "max_window_displacement_m",
+        }:
+            continue
+        if thresholds is not None and key not in thresholds:
+            continue
+        values = _finite_values(rows, metric)
+        prefix, reduce, comparison = ("Lowest", min, "≥") if direction == "min" else ("Maximum", max, "≤")
+        label = f"{prefix} {hold_metric_label(key)}"
+        value = format_hold_metric(key, reduce(values)) if values else "n/a"
+        line = f"  {label:<28} {value:>10}"
+        limit = _finite_number((thresholds or {}).get(key))
+        if limit is not None:
+            line += f"   required {comparison} {format_hold_metric(key, limit)}"
+        if 0 < len(values) < len(rows):
+            line += f"   ({len(values)}/{len(rows)} measured)"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def render_hold_summary(report: Mapping[str, Any]) -> str:
+    """Summarize a saved heading report without scoring it or treating pooled turns as independent seeds."""
+    result = report.get("result") or {}
+    thresholds = report.get("thresholds") or {}
+    headings = report.get("headings") or []
+    cells = [heading.get("result") or {} for heading in headings]
+    grid = report.get("heading_grid_deg") or []
+    complete = grid and len(grid) == len(cells) and all(isinstance(cell.get("passed"), bool) for cell in cells)
+    passed = f"{sum(cell['passed'] for cell in cells)}/{len(grid)}" if complete else "n/a"
+    lines = [
+        f"Clean seeds at every heading  {_hold_number(result.get('n_clean_seeds'))}/{_hold_number(result.get('n_seeds'))}"
+        f"    Headings passed  {passed}",
+        f"One-sided 95% lower bound  {_hold_number(result.get('clean_seed_lcb'), '.4f')}"
+        f"    Required  ≥ {_hold_number(thresholds.get('min_clean_hold_lcb'), '.4f')}",
+    ]
+    if headings:
+        lines += _heading_table(headings, compact=True)
+    rows = [row for heading in headings for row in heading.get("episode_evidence") or ()]
+    if extremes := render_hold_extremes(rows, thresholds=thresholds):
+        lines += ["Worst post-settle measurements across headings", extremes]
+    counts: Counter[str] = Counter()
+    for cell in cells:
+        counts.update(
+            {key: n for key, n in (cell.get("criterion_failures") or {}).items() if isinstance(n, int) and n > 0}
+        )
+    if counts:
+        lines.append("Episode failures by criterion (an episode can fail multiple criteria)")
+        lines += textwrap.wrap(
+            ", ".join(f"{key} × {n}" for key, n in counts.most_common()),
+            width=100,
+            initial_indent="  ",
+            subsequent_indent="  ",
+        )
+    failures = report.get("failures") or []
+    lines += [f"  - {failure}" for failure in failures[:3]]
+    if len(failures) > 3:
+        lines.append(f"  {len(failures) - 3} more failures in {STANCE_HEADING_REPORT_TXT}")
+    return "\n".join(lines)
+
+
 def render_stance_heading_report(report: dict[str, Any]) -> str:
     """The text form of a heading certificate: the grouped bound, a row per heading, the seeds that failed, the 0 deg cell.
 
@@ -2555,22 +2627,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
             f"episodes clean, pooled         {pooled.get('n_clean'):4d} / {pooled.get('n_episodes')}   LCB95 "
             f"{_fmt(pooled.get('clean_lcb'), '.4f')}   (NOT the statistic: the turns of a seed are not independent)"
         )
-    lines += [
-        "",
-        "each heading's full v2 decision, against the statue rolled at that heading:",
-        f"  {'heading':>8} {'clean':>7} {'LCB95':>7} {'full-hz':>8} {'reward':>9} {'statue fh':>10} "
-        f"{'statue reward':>14}  v2",
-    ]
-    for heading in headings:
-        cell = heading.get("result") or {}
-        statue = (heading.get("statue") or {}).get("reference") or {}
-        statue_fh = f"{statue['n_full_horizon']}/{statue['n_episodes']}" if "n_full_horizon" in statue else "-"
-        lines.append(
-            f"  {float(heading['yaw_deg']):>+8g} {cell.get('n_clean', 0):>3d}/{cell.get('n_episodes', 0):<3d} "
-            f"{_fmt(cell.get('clean_lcb'), '7.4f')} {_fmt(cell.get('full_horizon_fraction'), '8.4f')} "
-            f"{_fmt((heading.get('metrics') or {}).get('reward_mean'), '9.1f')} {statue_fh:>10} "
-            f"{_fmt(statue.get('mean_reward'), '14.1f')}  {'PASS' if cell.get('passed') else 'FAIL'}"
-        )
+    lines += ["", "Full v2 decision at each heading", *_heading_table(headings)]
     failing = result.get("seed_failures") or []
     if failing:
         lines += ["", f"seeds not clean at every heading ({len(failing)}; first {min(len(failing), 10)} shown):"]
@@ -2616,7 +2673,7 @@ def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any])
     text_path = directory / STANCE_HEADING_REPORT_TXT
     json_path = directory / STANCE_HEADING_REPORT_JSON
     atomic_write_text(text_path, render_stance_heading_report(report) + "\n")
-    atomic_write_json(json_path, _json_safe(report), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(report), sort_keys=True, allow_nan=False)
     csv_path = _write_stance_heading_panel_evidence(directory, report)
     return {
         "stance_heading_report_txt": text_path,
@@ -2705,7 +2762,7 @@ def write_action_filter_sweep(
     text_path = directory / "hold_gate_probe_filtered.txt"
     json_path = directory / "hold_gate_probe_filtered.json"
     atomic_write_text(text_path, "\n".join(lines) + "\n")
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"action_filter_sweep_txt": text_path, "action_filter_sweep_json": json_path}
 
 
@@ -3373,7 +3430,7 @@ def write_impulse_probe(
     text_path = directory / "hold_gate_probe_impulse.txt"
     json_path = directory / "hold_gate_probe_impulse.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"impulse_probe_txt": text_path, "impulse_probe_json": json_path}
 
 
@@ -3406,9 +3463,8 @@ def render_heading_probe(
     """The heading probe as text and JSON: per turned spawn, the policy and the statue side by side.
 
     Each row reports the full-horizon fraction, the mean reward and the
-    mean and largest |episode yaw change|.  The statue commands a constant,
-    so its rows are the plant's own heading neutrality: it should stand at
-    every offset, and under ``whole_scene`` score its unturned reward.
+    mean and largest |episode yaw change|. The statue commands a constant,
+    so its rows show how the plant responds to the turn without feedback.
     """
 
     def _row(report: dict[str, Any]) -> dict[str, Any]:
@@ -3435,6 +3491,11 @@ def render_heading_probe(
         )
     horizon = policy_reports[0]["horizon"] if policy_reports else None
     first_seed = int(policy_reports[0]["seed"]) if policy_reports else 0
+    turn_note = (
+        "On level ground the elliptic friction cone has no preferred direction. "
+        "The adult Triceratops uses a pyramidal friction cone, so contact forces can change at diagonal headings. "
+        "Even a policy with no world heading in its observation can amplify small numerical differences."
+    )
     payload: dict[str, Any] = {
         "schema": HEADING_PROBE_SCHEMA,
         "policy": policy_reports[0]["policy"] if policy_reports else None,
@@ -3444,11 +3505,8 @@ def render_heading_probe(
         "note": (
             "REPORT ONLY (decision D-D27). Each row turns the spawn about vertical right after reset and rolls the "
             "UNMODIFIED policy; 'animal' turns the animal alone (the episode's reference heading stays, so the "
-            "reward terms that read it pay a turn back to it), 'scene' turns the reference heading with it, so the "
-            "physics and the reward are the same at every heading (every plant declares the elliptic friction cone) "
-            "and only a world-frame observation would differ; every model observes no world heading (the "
-            "heading-free schemas), so its 'scene' rows differ from the unturned one only by rounding the closed "
-            "loop amplifies. The statue is the control. "
+            "reward terms that read it pay a turn back to it), 'scene' turns the reference heading with it. "
+            f"{turn_note} The statue is the control. "
             "Not a gate verdict; the six-heading certificate (hold_quality_heading/v1, D-D32) is the gate, on the "
             "stages that declare it."
         ),
@@ -3473,9 +3531,7 @@ def render_heading_probe(
         f"panel               {probe_episodes} episodes per row, seeds {first_seed}-"
         f"{first_seed + probe_episodes - 1}, horizon {horizon}",
         "turned              animal = the animal alone (the reference heading stays; its reward terms pay a turn back);",
-        "                    scene  = the reference heading too (every plant's elliptic friction cone makes the",
-        "                             physics the same at every heading; only a world-frame observation would",
-        "                             differ, and every model observes none)",
+        "                    scene  = the animal and the reference heading together",
         "",
         f"  {'yaw':>6} {'turned':<7}{'policy fh':>10}{'reward':>9}{'|dyaw| mean/max':>17}"
         f"{'statue fh':>11}{'reward':>9}{'|dyaw| max':>11}",
@@ -3501,9 +3557,8 @@ def render_heading_probe(
     lines += [
         "",
         "  The unturned row is the harness check: both columns should match the gate panel's first seeds.",
-        "  A policy that stands at 0 deg and falls when turned reads its world heading (on a heading-free",
-        "  observation, rounding its closed loop amplifies); compare its 'scene' rows (the question the",
-        "  observation interface poses) with its 'animal' rows (which add the reward's reference heading).",
+        "  Compare the policy and the zero-action statue at each heading before interpreting a change in survival.",
+        *textwrap.wrap(turn_note, width=112, initial_indent="  ", subsequent_indent="  "),
     ]
     return "\n".join(lines) + "\n", payload
 
@@ -3522,7 +3577,7 @@ def write_heading_probe(
     text_path = directory / "hold_heading_probe.txt"
     json_path = directory / HEADING_PROBE_JSON
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"heading_probe_txt": text_path, "heading_probe_json": json_path}
 
 
@@ -3546,11 +3601,9 @@ def _probe_fraction(cell: Any) -> float | None:
 def heading_probe_warnings(payload: Any, *, threshold: float = HEADING_PROBE_WARN_BELOW) -> list[str]:
     """The handoff warnings a heading-probe record raises; empty when it raises none.  Never raises.
 
-    Only whole-scene rows (``whole_scene: true``) are read: turning the
-    reference heading with the animal leaves a heading-free controller's
-    task unchanged, so a fall there is the policy reading its world heading
-    (or, on an observation with no world heading, rounding its closed loop
-    amplifies).
+    Only whole-scene rows (``whole_scene: true``) are read. They turn the
+    reference heading with the animal. A fall on those rows signals
+    sensitivity to the turn but does not establish its cause.
     The unturned control (``yaw_deg`` 0, recorded ``whole_scene: false``) is the
     first seeds of the gate panel, which the gate itself judges; the
     animal-only rows add a response to the reward's reference heading.  A statue cell
@@ -3955,7 +4008,7 @@ def write_constant_hold_ablation(
     text_path = directory / "hold_gate_probe_release.txt"
     json_path = directory / "hold_gate_probe_release.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_ablation_txt": text_path, "constant_hold_ablation_json": json_path}
 
 
@@ -3974,7 +4027,7 @@ def write_constant_hold_probe(
     text_path = directory / "hold_gate_probe_constant.txt"
     json_path = directory / "hold_gate_probe_constant.json"
     atomic_write_text(text_path, text)
-    atomic_write_json(json_path, _json_safe(payload), sort_keys=True, allow_nan=False)
+    atomic_write_json(json_path, json_safe_metrics(payload), sort_keys=True, allow_nan=False)
     return {"constant_hold_probe_txt": text_path, "constant_hold_probe_json": json_path}
 
 

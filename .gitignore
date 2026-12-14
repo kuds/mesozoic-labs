@@ -62,6 +62,7 @@ node_modules/
 website/build/
 website/.docusaurus/
 website/.cache-loader/
+website/test-results/
 
 # Environment
 .env
@@ -69,6 +70,7 @@ website/.cache-loader/
 
 # Coverage
 .coverage
+.coverage.*
 htmlcov/
 
 # MuJoCo

@@ -37,6 +37,7 @@ from environments.shared.scripts.backfill_gate_verdict import (
 )
 
 TASK = "sha256:" + "5" * 64
+BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 
 #: The block the fixture directory recorded as its ``[curriculum]``: a
@@ -66,6 +67,21 @@ TASK_SUCCESS_CURRICULUM: dict[str, Any] = {
 }
 
 
+@pytest.fixture
+def legacy_checkout_gate(monkeypatch):
+    """Serve the Dibothrosuchus thresholds just before the move to six headings (D-D74)."""
+    from environments.shared import config as config_module
+
+    current = {**RECORDED_CURRICULUM, "min_avg_reward": 1500.0, "min_avg_episode_length": 950}
+
+    def stages(model_id):
+        assert model_id == DIBOTHROSUCHUS_ELAPHROS
+        return {1: {"curriculum_kwargs": current}}
+
+    monkeypatch.setattr(config_module, "load_all_stages", stages)
+    return current
+
+
 def _stage_dir(
     tmp_path: Path,
     *,
@@ -73,14 +89,7 @@ def _stage_dir(
     evidence: bool = True,
     model_id: ModelId = DIBOTHROSUCHUS_ELAPHROS,
 ) -> Path:
-    """A dibothrosuchus hold directory as a pre-Phase-A run left it: config, handoff pair, evidence.
-
-    Dibothrosuchus because its hold stage still declares ``reward_and_length/v1``, the kind ``--gate current``
-    re-judges this evidence under; the velociraptor hold stage these tests used moved to ``hold_quality/v2``
-    with physics r3 (D-D25), whose arm admits only a report scored on the handoff pair, and to the
-    six-heading certificate with the maintainer's decision of 2026-11-06.  *model_id* names another
-    model in ``stage_config.json``.
-    """
+    """A pre-Phase-A hold directory with the recorded config, handoff pair and selected CSV evidence."""
     stage_dir = tmp_path / "20260801_120000" / "stage1"
     models = stage_dir / "models"
     models.mkdir(parents=True)
@@ -291,12 +300,10 @@ class TestBackfill:
             k: v for k, v in phase_a.items() if k != "judged_at"
         }
 
-    def test_gate_current_judges_and_digests_the_checkouts_block(self, tmp_path, caplog):
-        """``--gate current``: the re-judge-after-a-threshold-edit path.  The verdict is judged
-        under the checkout's dibothrosuchus hold block (whose floors this evidence does not clear)
-        and records THAT gate — not the block the directory trained under."""
+    def test_gate_current_judges_and_digests_the_checkouts_block(self, tmp_path, caplog, legacy_checkout_gate):
+        """Re-judging after a threshold edit records the stricter gate that the same evidence fails."""
         stage_dir = _stage_dir(tmp_path)
-        current = load_all_stages(ModelId("dibothrosuchus_elaphros", "anatomical"))[1]["curriculum_kwargs"]
+        current = legacy_checkout_gate
         assert current["gate_kind"] == "reward_and_length/v1"
         assert gate_config_sha256(gate_config_view(current)) != gate_config_sha256(
             gate_config_view(RECORDED_CURRICULUM)
@@ -320,6 +327,17 @@ class TestBackfill:
         verdict = read_gate_verdict(stage_dir)
         assert verdict is not None and verdict["passed"] is True
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(RECORDED_CURRICULUM))
+
+    @pytest.mark.parametrize("model_id", (BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS), ids=str)
+    def test_gate_current_requires_a_heading_certificate_for_a_legacy_quadruped_hold(self, tmp_path, model_id):
+        stage_dir = _stage_dir(tmp_path, model_id=model_id)
+        backfill_gate_verdict(stage_dir, gate="recorded")
+        recorded = read_gate_verdict(stage_dir)
+        assert recorded["passed"] is True and recorded["gate_kind"] == "reward_and_length/v1"
+
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
+            backfill_gate_verdict(stage_dir, gate="current", force=True)
+        assert read_gate_verdict(stage_dir) == recorded
 
     def test_an_unknown_gate_source_is_a_caller_error(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
@@ -487,6 +505,26 @@ class TestStanceReports:
         assert verdict["gate"]["thresholds"]["min_avg_reward"] == 1940.0
         assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(STANCE_CURRICULUM_AT_1940))
 
+    @pytest.mark.parametrize(
+        "model_id",
+        (ModelId("allosaurus_fragilis", "anatomical"), ModelId("compsognathus_longipes", "robot")),
+        ids=str,
+    )
+    def test_a_recorded_touch_pass_cannot_replace_a_six_heading_certificate(self, tmp_path, model_id):
+        from .stance_v1_helpers import legacy_hold_curriculum
+
+        legacy = legacy_hold_curriculum(model_id)
+        stage_dir = _stage_dir(tmp_path, model_id=model_id, curriculum=legacy, evidence=False)
+        report = {**_stance_report(legacy), **model_id.record()}
+        (stage_dir / "hold_gate_report.json").write_text(json.dumps(report), encoding="utf-8")
+        backfill_gate_verdict(stage_dir, gate="recorded")
+        recorded = read_gate_verdict(stage_dir)
+        assert recorded["passed"] is True and recorded["gate_kind"] == "hold_quality/v1"
+
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
+            backfill_gate_verdict(stage_dir, gate="current", force=True)
+        assert read_gate_verdict(stage_dir) == recorded
+
     def test_the_certified_run_s_own_record_is_refused_by_the_kind_rename(self, tmp_path):
         """The run recorded ``stance_quality/v1`` in ``01_stance``; decision D-D82 renamed the kind to
         ``hold_quality/v1`` and no reader accepts both names, so that record is refused naming the rename,
@@ -636,14 +674,13 @@ class TestCommandLine:
         assert capsys.readouterr().out.strip() == str(stage_dir / GATE_VERDICT_FILENAME)
         assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(gate_config_view(RECORDED_CURRICULUM))
 
-    def test_force_and_gate_current_are_forwarded(self, tmp_path):
+    def test_force_and_gate_current_are_forwarded(self, tmp_path, legacy_checkout_gate):
         stage_dir = _stage_dir(tmp_path)
         _phase_a_verdict(stage_dir)
         assert main([str(stage_dir)]) == 1
         assert "gate_sha256" not in read_gate_verdict(stage_dir)
         assert main([str(stage_dir), "--force", "--gate", "current"]) == 0
-        current = load_all_stages(ModelId("dibothrosuchus_elaphros", "anatomical"))[1]["curriculum_kwargs"]
-        assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(gate_config_view(current))
+        assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(gate_config_view(legacy_checkout_gate))
 
     def test_an_unknown_gate_source_is_rejected_by_the_parser(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
@@ -697,6 +734,25 @@ class TestStanceV2Reports:
         assert verdict["stage_result"]["stance_n_episodes"] == 40
         assert verdict["stage_result"]["stance_clean_fraction"] == 1.0  # what the catalog headlines beside the bound
         assert verdict["stage_result"]["stance_clean_lcb"] == pytest.approx(0.9278, abs=1e-4)
+        assert verdict["stage_result"]["stance_statue_mean_reward"] == pytest.approx(1000.0)
+
+    def test_a_tampered_v2_summary_block_is_overwritten_by_rederived_statistics(self, tmp_path):
+        """Regression (B5): tampered summary numbers in hold_gate_report.json must be replaced by re-derived stats."""
+        stage_dir = self._stage(tmp_path, n_clean=39, defect={"settle_airborne_substeps": 4.0})
+        path = stage_dir / "hold_gate_report.json"
+        report = json.loads(path.read_text(encoding="utf-8"))
+        honest_lcb = report["result"]["clean_lcb"]
+        report["result"]["clean_lcb"] = 0.9999
+        report["result"]["clean_fraction"] = 1.0
+        report["statue"]["mean_reward"] = 99999.0
+        path.write_text(json.dumps(report), encoding="utf-8")
+
+        backfill_gate_verdict(stage_dir)
+        verdict = read_gate_verdict(stage_dir)
+        assert verdict is not None and verdict["passed"] is True
+        assert verdict["stage_result"]["stance_clean_count"] == 39
+        assert verdict["stage_result"]["stance_clean_fraction"] == pytest.approx(39 / 40)
+        assert verdict["stage_result"]["stance_clean_lcb"] == pytest.approx(honest_lcb)
         assert verdict["stage_result"]["stance_statue_mean_reward"] == pytest.approx(1000.0)
 
     def test_a_report_rolled_before_a_later_metric_keeps_its_verdict_or_is_refused_by_name(self, tmp_path):

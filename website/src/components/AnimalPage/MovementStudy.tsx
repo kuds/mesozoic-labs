@@ -1,4 +1,5 @@
-import React, {useId, useState} from 'react';
+import {useId, useState} from 'react';
+import Link from '@docusaurus/Link';
 import useBaseUrl from '@docusaurus/useBaseUrl';
 import styles from './movement.module.css';
 
@@ -19,7 +20,7 @@ export type MovementStudyProps = {
   video?: Recording;
 };
 
-export function StudyRecording({recording}: {recording: Recording}) {
+export function StudyRecording({recording, descriptionId}: {recording: Recording; descriptionId?: string}) {
   const [failed, setFailed] = useState(false);
   const captionId = useId();
   const src = useBaseUrl(recording.src);
@@ -35,7 +36,7 @@ export function StudyRecording({recording}: {recording: Recording}) {
           src={src}
           poster={poster}
           aria-label={recording.label}
-          aria-describedby={captionId}
+          aria-describedby={descriptionId ? `${descriptionId} ${captionId}` : captionId}
           onPlay={(event) => {
             const active = event.currentTarget;
             active.closest('main')?.querySelectorAll<HTMLVideoElement>('video[controls]').forEach((player) => {
@@ -45,20 +46,27 @@ export function StudyRecording({recording}: {recording: Recording}) {
           onError={() => setFailed(true)}
         />
       )}
-      <figcaption id={captionId}>{recording.caption}</figcaption>
-      <a href={recording.source}>{failed ? 'Open recording at source' : 'Original recording'}</a>
+      <figcaption>
+        <div id={captionId}>{recording.caption}</div>
+        <span role="status">{failed && 'Playback failed. '}</span>
+        <a href={recording.source}>
+          {failed ? 'Open recording at source' : 'Original recording'}
+          <span className="sr-only"> for {recording.label}</span>
+        </a>
+      </figcaption>
     </figure>
   );
 }
 
 export default function MovementStudy({label, title, description, href, linkLabel, video}: MovementStudyProps) {
+  const descriptionId = useId();
   return (
     <article className={styles.study}>
       <p className={styles.label}>{label}</p>
       <h3>{title}</h3>
-      <p>{description}</p>
-      {video && <StudyRecording key={video.src} recording={video} />}
-      <a href={href}>{linkLabel}</a>
+      <p id={descriptionId}>{description}</p>
+      {video && <StudyRecording key={video.src} recording={video} descriptionId={descriptionId} />}
+      <Link to={href}>{linkLabel}<span className="sr-only"> for {title}</span></Link>
     </article>
   );
 }

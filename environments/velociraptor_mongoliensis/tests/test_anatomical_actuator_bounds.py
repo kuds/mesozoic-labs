@@ -153,3 +153,26 @@ class TestDynamicSaturation:
             assert knee < 0.05, f"knee saturation {knee:.1%} at sprint excitation — faster-gait training will clip"
         finally:
             env.close()
+
+
+class TestWrapperScriptArgv:
+    """Regression (B18): velociraptor wrapper prepends --model-id unless user already passed --model-id or --help."""
+
+    def test_default_model_id_prepended_and_explicit_flags_preserved(self):
+        from environments.velociraptor_mongoliensis.scripts.actuator_saturation_report import _argv_with_default_model
+
+        assert _argv_with_default_model([]) == ["--model-id", "velociraptor_mongoliensis", "anatomical"]
+        assert _argv_with_default_model(["--hz", "1.5"]) == [
+            "--model-id",
+            "velociraptor_mongoliensis",
+            "anatomical",
+            "--hz",
+            "1.5",
+        ]
+        assert _argv_with_default_model(["--model-id", "tyrannosaurus_rex", "anatomical"]) == [
+            "--model-id",
+            "tyrannosaurus_rex",
+            "anatomical",
+        ]
+        assert _argv_with_default_model(["--help"]) == ["--help"]
+        assert _argv_with_default_model(["-h"]) == ["-h"]

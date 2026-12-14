@@ -11,8 +11,8 @@ says so.
 The figure goes to the current directory by default (``gate_progress_<stage dir name>.png``), never into
 the run: a result bundle's manifest hashes every file under the run directory
 (``result_bundle/manifest.py``) and verification rejects a file it did not list, so a figure written
-into a published run would make it fail verification.  An ``--out`` inside the run directory (the
-nearest ancestor of STAGE_DIR holding ``provenance.json``) is refused.
+into a published run would make it fail verification. The destination must be outside every
+directory holding ``provenance.json`` and outside the input stage, even for a downloaded copy.
 
 Usage::
 
@@ -27,24 +27,13 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
-
-from environments.shared.model_id import ModelId  # noqa: E402
 
 #: The ``[curriculum]`` keys whose values the figure (:func:`environments.shared.visualization.plot_gate_progress`)
 #: draws as bars: a renamed key's note says its bar is not drawn only when its replacement is one of these
 #: (test_behavior_rename_r3 pins the set to the figure).
 FIGURE_BAR_KEYS = frozenset({"max_sole_cop_fore_aft", "max_foot_cop_fore_aft", "min_clean_hold_lcb"})
-
-
-def run_directory(stage_dir: Path) -> Path | None:
-    """The run directory a stage directory belongs to: its nearest ancestor (or itself) holding ``provenance.json``."""
-    for candidate in (stage_dir, *stage_dir.parents):
-        if (candidate / "provenance.json").is_file():
-            return candidate
-    return None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -57,17 +46,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"no gate_progress.npz in {stage_dir}", file=sys.stderr)
         return 1
     out = (args.out if args.out is not None else Path.cwd() / f"gate_progress_{stage_dir.name}.png").resolve()
-    run = run_directory(stage_dir)
-    if run is not None and out.is_relative_to(run.resolve()):
-        print(
-            f"refusing to write {out} inside the run directory {run}: the result bundle's manifest "
-            "(result_bundle/manifest.py) hashes every file there, and verification rejects a file it did not list. "
-            "Pass an --out outside the run.",
-            file=sys.stderr,
-        )
+    from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
+
+    try:
+        refuse_output_inside_run(out, protected_dirs=[stage_dir])
+    except ResultBundleError as exc:
+        print(exc, file=sys.stderr)
         return 2
     from environments.shared.config import read_recorded_stage_config  # through file_io.read_json_object
     from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, renamed_curriculum_key_message
+    from environments.shared.model_id import ModelId
 
     record = read_recorded_stage_config(stage_dir) or {}
     curriculum = record.get("curriculum")

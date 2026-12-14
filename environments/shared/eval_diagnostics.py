@@ -18,15 +18,30 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .curriculum import sb3_compat
 from .curriculum.command_evaluation import (
+    COMMAND_EVALUATION_FAMILIES,
     EVALUATION_COMMAND_FAMILIES_KEY,
     CommandEvaluationPlan,
+    CruiseScreen,
+    family_statistics,
     info_command_family,
 )
+from .curriculum.command_tracking_gate import (
+    COMMAND_TRACKING_GATE_KIND,
+    CRUISE_FAMILY,
+    WALK_PROFILE,
+    WalkThresholds,
+    thresholds_from_curriculum,
+)
 from .curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
+from .curriculum.sb3_compat import BaseCallback as _BaseCallback
+from .curriculum.sb3_compat import EvalCallback as _EvalCallback
 from .curriculum.stance_gate import required_duty_episodes
+from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
+from .robot_eval import RobotEvaluation
 from .stance_diagnostics import derive_stance_info
 
 logger = logging.getLogger(__name__)
@@ -304,17 +319,6 @@ def screen_scalar_keys(thresholds: Any) -> tuple[str, ...]:
     return tuple(keys)
 
 
-try:
-    from stable_baselines3.common.callbacks import BaseCallback as _BaseCallback
-    from stable_baselines3.common.callbacks import EvalCallback as _EvalCallback
-
-    _SB3_AVAILABLE = True
-except ImportError:
-    _BaseCallback = object  # type: ignore[misc,assignment]
-    _EvalCallback = object  # type: ignore[misc,assignment]
-    _SB3_AVAILABLE = False
-
-
 class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     """SB3 ``EvalCallback`` with stage-aware velocity and duty capture.
 
@@ -368,8 +372,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     (:func:`~environments.shared.gait.pad_telemetry.episode_rail_telemetry`:
     its window-mean tilt and corner lift, whose maxima over the feet are the
     gate's ``max_sole_tilt_deg`` and ``max_sole_corner_lift_m``), kept with
-    the pad values (:attr:`foot_rail_keys`): the pad feet, so no model
-    records them without a recorder it already attaches.
+    the pad values (:attr:`foot_rail_keys`). With the report extensions
+    enabled, the same recorder supplies balance, floor load and duty on
+    every model, including those without a box sole.
 
     Every evaluation episode's **termination cause** is kept too
     (:attr:`evaluations_termination_causes`): the env's
@@ -471,17 +476,18 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     control_dt = 0.01
     screen_thresholds: Any = None
     #: The balance and force keys of the model's episodes (:meth:`~environments.shared.gait.balance_telemetry.
-    #: BalanceLayout.episode_keys`), resolved with the pad keys; empty for a model with no box sole.
+    #: BalanceLayout.episode_keys`), resolved for every model with a supported morphology.
     balance_keys: tuple[str, ...] = ()
     #: The head posture and hip roll columns of the model's episodes
     #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), resolved with the pad keys under
     #: :attr:`report_extensions`; ledger-only, and empty when the model cannot be described or its evaluation runs no
-    #: recorder (no box sole).
+    #: recorder.
     posture_columns: tuple[str, ...] = ()
     #: The body columns of the model's episodes (:meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`),
     #: resolved with the posture columns under :attr:`report_extensions`; ledger-only, after the posture columns, and
     #: empty when the model cannot be described or its evaluation runs no recorder.
     body_columns: tuple[str, ...] = ()
+    robot_health: RobotEvaluation | None = None
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
     #: rewritten on the calls a periodic checkpoint is saved on (this callback runs before the checkpoint's, so
@@ -492,6 +498,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     _balance_disabled = False
     #: A live-command stage's evaluation plan (``None``: a command-free stage, no families recorded).
     command_evaluation: "CommandEvaluationPlan | None" = None
+    cruise_screen: CruiseScreen | None = None
     #: The seed a command-free stage's evaluation env is reseeded with before every evaluation (D-D80; ``None``:
     #: not reseeded, each evaluation draws on from the last).  Ignored under a plan, which carries its own seed.
     evaluation_seed: "int | None" = None
@@ -520,10 +527,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             raise ValueError(
                 f"evaluation_seed {evaluation_seed} is not the command evaluation plan's seed {command_evaluation.seed}"
             )
-        if not _SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for StageAwareEvalCallback. Install with: pip install stable-baselines3"
-            )
+        sb3_compat.require_sb3("StageAwareEvalCallback")
         if ledger_flush_every_calls is not None and int(ledger_flush_every_calls) < 1:
             raise ValueError("ledger_flush_every_calls must be at least 1")
         super().__init__(eval_env, **kwargs)
@@ -541,6 +545,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self.evaluations_command_families: list[list[str]] = []
         self._current_eval_command_families: list[str] = []
         self._episode_command_families: dict[int, str] = {}
+        self.evaluations_tracking_fractions: list[list[float]] = []
+        self.evaluations_cruise: list[dict[str, float]] = []
+        self._current_eval_tracking_fractions: list[float] = []
+        self._episode_tracking_hits: dict[int, float] = {}
         self.settle_steps = int(settle_steps)
         self.model_id = model_id
         self.horizon = int(horizon)
@@ -560,14 +568,22 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if self.report_extensions:
             from .episode_ledger import EpisodeLedger
 
+            if model_id is not None and model_id.embodiment == "robot":
+                try:
+                    self.robot_health = RobotEvaluation(
+                        model_id,
+                        stage,
+                        Path(ledger_dir) if ledger_dir else None,
+                        command_evaluation.seed if command_evaluation else self.evaluation_seed,
+                    )
+                except Exception:
+                    logger.warning("Robot drive report unavailable for %s", model_id, exc_info=True)
             self._ledger = EpisodeLedger(
                 None if ledger_dir is None else Path(ledger_dir) / EVAL_LEDGER_FILENAME,
                 fixed_columns=EVAL_LEDGER_FIXED_COLUMNS,
             )
-        # Per evaluation, the pad telemetry's per-episode values by key
-        # (`foot_pad_keys`, then the roll rails' `foot_rail_keys`),
-        # positionally aligned with `evaluations_length` like the duties; `{}`
-        # for a model with no box sole.
+        # Each evaluation's pad, rail and generic balance measurements
+        # aligned with `evaluations_length`, one value per episode.
         self.evaluations_foot_pad: list[dict[str, list[float]]] = []
         # Per evaluation, each episode's termination cause, aligned with `evaluations_length`.
         self.evaluations_termination_causes: list[list[str]] = []
@@ -835,9 +851,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _resolve_posture(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
         """Each sub-env's ``PostureLayout`` and the run's :attr:`posture_columns` (empty when it cannot be described).
 
-        Also empty, with no layout, on a model whose evaluation runs no recorder (no box-soled foot, so no foot key:
-        the Velociraptor and the Brachiosaurus): no trace is closed there to reduce (:meth:`_capture_pad`), so the
-        callback names no column its ledger would never write (the maintainer's decision of 2026-10-25 17:42 UTC).
+        Posture needs a recorded trace, regardless of the shape of the feet.
         """
         if not self._foot_keys():
             self._posture_layouts = []
@@ -882,8 +896,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _resolve_body(self, setup: "list[tuple[Any, Any, Any, Any]]") -> None:
         """Each sub-env's ``BodyLayout`` and the run's :attr:`body_columns` (empty when it cannot be described).
 
-        Empty, with no layout, where the posture columns are (a model whose evaluation runs no recorder: the
-        Velociraptor and the Brachiosaurus).  ``root_pitch_mean_deg`` joins them only when the balance group lacks it.
+        Requires a trace. ``root_pitch_mean_deg`` joins them only when the balance group lacks it.
         """
         if not self._foot_keys():
             self._body_layouts = []
@@ -919,7 +932,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             layouts[index] = None
             self._warn_body("cannot describe a swapped evaluation model's body")
 
-    def _record_report_sites(self, recorder: Any, index: int) -> None:
+    def _record_report_sites(self, recorder: Any, index: int, model: Any, morphology: Any) -> None:
         """Ask *recorder*, before it attaches, for what the posture and body columns read; never raises.
 
         ``record_sites`` replaces any earlier choice, so it is called ONCE,
@@ -947,6 +960,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 body_layout.capture(recorder)
             except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
                 self._warn_body("the recorder cannot capture the body dynamics")
+        if self.robot_health is not None:
+            try:
+                self.robot_health.bind_model(model, morphology.labels)
+                recorder.record_robot_loads(hardware=self.robot_health.hardware)
+            except Exception:  # noqa: BLE001 - preserve previous telemetry
+                self._warn_body("the recorder cannot capture robot engineering loads")
 
     def _balance_recorder(self, env: Any, morphology: Any) -> Any:
         """A recorder with the balance capture, or ``None``: the caller then builds the plain one, as without it.
@@ -974,7 +993,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         return tuple(self.foot_pad_keys or ()) + tuple(self.foot_rail_keys or ()) + balance
 
     def _begin_pad_capture(self) -> None:
-        """Attach a recorder to each evaluation sub-env, for this evaluation only (a no-op without pad feet)."""
+        """Attach a recorder for this evaluation if the model has generic or pad-specific measurements."""
         self._resolve_foot_telemetry()
         keys = self._foot_keys()
         self._current_eval_foot_pad = {key: [] for key in keys}
@@ -991,7 +1010,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
             setup = self._foot_setup
             rails = self.__dict__.setdefault("_rail_layouts", [])
-            for index, (env, model, morphology, layout) in enumerate(setup):
+            for index, (env, model, morphology, _layout) in enumerate(setup):
                 if env.model is not model:
                     # An env that swapped its model (a terrain rebuild) gets a fresh description.
                     morphology = Morphology.from_env(env, model_id)
@@ -1010,7 +1029,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     recorder = self._balance_recorder(env, setup[index][2])
                     if recorder is None:
                         recorder = SubstepContactRecorder(env, setup[index][2])
-                    self._record_report_sites(recorder, index)  # never raises
+                    self._record_report_sites(recorder, index, env.model, setup[index][2])  # never raises
                     self._pad_recorders[index] = recorder.attach()
         except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
             self._fail_pad_capture()
@@ -1020,7 +1039,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if recorder is not None:
             try:
                 recorder.detach()
-            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            except Exception:
                 logger.warning(
                     "Pad telemetry: could not detach the recorder from eval env %d.", env_index, exc_info=True
                 )
@@ -1058,6 +1077,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         values: dict[str, float] = {}
         trace = None
         recorder = self._pad_recorders.get(env_index)
+        if self.report_extensions and self.robot_health is not None:
+            self.robot_health.observe_action(env_index, locals_)
         flags = self._episode_end_flags(locals_.get("info")) if done else {}
         if recorder is not None and not self._pad_failed:
             try:
@@ -1086,6 +1107,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 # costs that group's values (NaN), never the pad and roll-rail ones above.
                 values = {**values, **self._episode_balance(trace, env_index)}
                 self._capture_ledger_only(trace, env_index)
+                if self.robot_health is not None:
+                    self.robot_health.capture(
+                        trace,
+                        self._foot_setup[env_index][0],
+                        env_index,
+                        len(self._current_eval_episode_envs),
+                        locals_.get("info", {}),
+                        self.settle_steps,
+                    )
             # One value per key per episode, NaN when unmeasured, so every list stays aligned with
             # the episode lengths SB3 records -- the duties' contract.
             for key in keys:
@@ -1109,7 +1139,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             from .gait.pad_telemetry import episode_rail_telemetry
 
             return episode_rail_telemetry(trace, rails[env_index], settle_steps=self.settle_steps)
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             if not self.__dict__.get("_warned_rail_capture", False):
                 self._warned_rail_capture = True
                 logger.warning(
@@ -1334,7 +1364,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 values = leg_dc_degrees(setup[0][0], pairs, series[-1])
                 if extended:
                     values.update(leg_dc_mean_degrees(setup[0][0], pairs, series[-1]))
-            except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            except Exception:
                 if not self.__dict__.get("_warned_leg_dc", False):
                     self._warned_leg_dc = True
                     logger.warning(
@@ -1362,7 +1392,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         env_index = int(locals_.get("i", 0))
         self._capture_pad(locals_, env_index, bool(locals_["done"]))
         terms: dict[str, float] = {}  # this step's finite reward terms, for the full-horizon/fall split
-        for key, value in info.items():
+        for key, value in with_terminal_reward(info).items():
             if not key.startswith("reward_"):
                 continue
             try:
@@ -1384,9 +1414,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # it -- and settling is the capability stage 1a exists to certify.
         step_index = self._episode_steps.get(env_index, 0)
         self._episode_steps[env_index] = step_index + 1
-        if self.command_evaluation is not None and step_index == 0:
-            # The first step's command is the reset's draw, which fixes a walk-profile episode's family.
-            self._episode_command_families[env_index] = info_command_family(info)
+        if self.command_evaluation is not None:
+            if step_index == 0:
+                # A walk-profile episode keeps the command drawn at reset.
+                self._episode_command_families[env_index] = info_command_family(info)
+                self._episode_tracking_hits[env_index] = 0.0
+            # Report the whole episode. A missing flag makes the fraction unknown.
+            self._episode_tracking_hits[env_index] += float(info.get("tracking_in_tolerance", math.nan))
+            if self.cruise_screen is not None and self._episode_command_families[env_index] == CRUISE_FAMILY:
+                self.cruise_screen.step(env_index, step_index + 1, info, bool(locals_["done"]))
         self._capture_action(locals_, env_index, after_settle=step_index >= self.settle_steps)
         if step_index >= self.settle_steps:
             stance = derive_stance_info(info)
@@ -1416,12 +1452,19 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self.__dict__.setdefault("_current_eval_termination_causes", []).append(self.termination_cause(info))
             if self.command_evaluation is not None:
                 self._current_eval_command_families.append(self._episode_command_families.pop(env_index))
+                self._current_eval_tracking_fractions.append(
+                    self._episode_tracking_hits.pop(env_index) / (step_index + 1)
+                )
             self._reward_term_episodes += 1
             self._prev_action.pop(env_index, None)
             self._prev_prev_action.pop(env_index, None)
 
         if self.report_extensions:
             self._capture_term_split(terms, env_index, bool(locals_["done"]))
+            # SB3 dumps the evaluation logger before its _on_step returns. Record
+            # the panel here so even the final evaluation gets the right step.
+            if self.robot_health is not None and locals_["done"] and self._reward_term_episodes == self.n_eval_episodes:
+                self.robot_health.publish(self.num_timesteps, self.n_eval_episodes, self.logger)
 
     def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
@@ -1492,6 +1535,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 # curriculum.seed_resume_eval_state then puts the record's own families in their place when the
                 # record carries them.
                 self.evaluations_command_families.append(list(self.command_evaluation.families))
+                self.evaluations_tracking_fractions.append([])
+                if self.cruise_screen is not None:
+                    self.evaluations_cruise.append({})
 
     def _persist_command_families(self) -> None:
         """Add each evaluation's command families to the ``evaluations.npz`` SB3 has just written (a live stage).
@@ -1518,7 +1564,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 )
             arrays[EVALUATION_COMMAND_FAMILIES_KEY] = families
             np.savez(path, **arrays)
-        except Exception:  # noqa: BLE001 - a record's extra key must not sink a run
+        except Exception:
             logger.warning("Could not record the evaluations' command families in %s", path, exc_info=True)
 
     def seed_prior_record(self, directory: "str | Path", *, max_timesteps: int | None = None) -> int:
@@ -1530,6 +1576,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         ledger = self.__dict__.get("_ledger")
         if ledger is None:
             return 0
+        if self.robot_health is not None:
+            self.robot_health.seed_prior(Path(directory), max_timesteps)
         return int(ledger.seed_prior(Path(directory) / EVAL_LEDGER_FILENAME, max_timesteps=max_timesteps))
 
     def _publish_action_statistics(self) -> None:
@@ -1580,6 +1628,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self.eval_env.seed(plan.seed)
                 self._episode_command_families.clear()
                 self._current_eval_command_families = []
+                self._episode_tracking_hits.clear()
+                self._current_eval_tracking_fractions = []
+                if self.cruise_screen is not None:
+                    self.cruise_screen.reset()
             elif self.evaluation_seed is not None:
                 # The same for a reseeded command-free stage (D-D80): this evaluation rolls the same spawns, push
                 # schedules and opt-in plant draws as every other evaluation of the run (an opt-in observation
@@ -1605,6 +1657,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             if plan is not None:
                 families = list(self._current_eval_command_families)
                 self.evaluations_command_families.append(families)
+                self.evaluations_tracking_fractions.append(self._current_eval_tracking_fractions)
                 if families != list(plan.families):
                     logger.warning(
                         "Evaluation at step %d rolled command families %s, not the plan's %s (seed %d)",
@@ -1614,6 +1667,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                         plan.seed,
                     )
                 self._persist_command_families()
+                if self.cruise_screen is not None:
+                    self.evaluations_cruise.append(self.cruise_screen.metrics())
             self._publish_action_statistics()
             self._publish_pad_telemetry()
             self._publish_leg_dc()
@@ -1624,6 +1679,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 self._publish_reward_terms_split()
                 self._publish_screen()
                 self._publish_ledger()
+                if self.robot_health is not None and not self.ledger_flush_every_calls:
+                    self.robot_health.write()
 
         # After this call's evaluation, so a checkpoint saved on this call has its evaluation's rows on disk.
         flush_every = self.ledger_flush_every_calls
@@ -1643,7 +1700,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         ledger = self.__dict__.get("_ledger")
         if not self.report_extensions or ledger is None:
             return False
-        return bool(ledger.write())
+        wrote = ledger.write()
+        if self.robot_health is not None:
+            wrote = self.robot_health.write() or wrote
+        return bool(wrote)
 
     def _on_training_end(self) -> None:
         parent = getattr(super(), "_on_training_end", None)
@@ -1654,7 +1714,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     def _force_frac_width(self) -> int | None:
         """The force matrix's row width (the model's ``nu``) where the recorder runs; ``None`` elsewhere."""
         setup = self.__dict__.get("_foot_setup") or []
-        nu = getattr(setup[0][1], "nu", None) if self.foot_pad_keys and setup else None
+        nu = getattr(setup[0][1], "nu", None) if self._foot_keys() and setup else None
         return None if nu is None else int(nu)
 
     def _publish_actuator_force_frac(self) -> None:
@@ -1981,11 +2041,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         control_dt: float = 0.01,
         verbose: int = 0,
     ) -> None:
-        if not _SB3_AVAILABLE:
-            raise ImportError(
-                "stable-baselines3 is required for StageGatePlateauCallback. "
-                "Install with: pip install stable-baselines3"
-            )
+        sb3_compat.require_sb3("StageGatePlateauCallback")
         if plateau_window < 2:
             raise ValueError("plateau_window must be at least 2 evaluations")
         if min_relative_variation < 0.0:
@@ -2222,8 +2278,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """This evaluation's in-training v2 screen as ``gate_progress.npz`` scalars (:func:`screen_scalar_keys`).
 
         Only where the screen runs: the capture callback's extensions are on,
-        the stage declares ``hold_quality/v2``'s keys and the recorder runs
-        (a model with pad keys).  The key set is fixed by the declaration;
+        the stage declares ``hold_quality/v2``'s keys and the recorder runs.
+        The key set is fixed by the declaration;
         every key is NaN on an evaluation the screen did not judge (a failed
         capture, an episode without metrics), and a criterion the screen
         skips (``skipped_criteria``: the statue-relative ones) has a NaN
@@ -2231,7 +2287,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """
         source = getattr(self, "eval_callback", None)
         thresholds = getattr(source, "screen_thresholds", None)
-        if thresholds is None or not self._extensions() or not tuple(getattr(source, "foot_pad_keys", ()) or ()):
+        records = getattr(source, "balance_keys", ()) or getattr(source, "foot_pad_keys", ())
+        if thresholds is None or not self._extensions() or not records:
             return {}
         out = dict.fromkeys(screen_scalar_keys(thresholds), float("nan"))
         entry = self._eval_series("evaluations_screen_v2", index)
@@ -2447,8 +2504,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, value in terminations.items():
             if math.isfinite(value):
                 self.logger.record(f"terminations/eval_{key[len(TERMINATION_KEY_PREFIX) :]}", value)
+        command = self._command_family_scalars(index)
+        command.update(self._eval_series("evaluations_cruise", index) or {})
+        for key, value in command.items():
+            if math.isfinite(value):
+                self.logger.record(f"diagnostics/eval_{key}", value, exclude=("stdout", "log"))
         self._record_gate_progress(
             index,
+            **command,
             full_horizon_fraction=panel.full_horizon_fraction,
             duty_episodes=panel.n_duty_episodes,
             unsupported_duty=panel.mean_unsupported_duty if panel.n_duty_episodes else float("nan"),
@@ -2513,6 +2576,55 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         else:
             out["action_freq_hz"] = float("nan")
         return out
+
+    def _command_family_scalars(self, index: int) -> dict[str, float]:
+        """Report deterministic command performance by family in gate_progress and TensorBoard.
+
+        Each episode has equal weight regardless of its length. These raw
+        tracking rates include starts and falls, unlike the post-settle gate.
+        Use the actually rolled labels, including on a reseeded evaluation.
+        """
+        if not isinstance(getattr(self.eval_callback, "command_evaluation", None), CommandEvaluationPlan):
+            return {}
+        from .curriculum.early_stopping import collapse_settings_from_config, cruise_drop_peak
+
+        labels = self._series("evaluations_command_families", index)
+        returns = self._series("evaluations_results", index)
+        lengths = self._series("evaluations_length", index)
+        tracking = self._series("evaluations_tracking_fractions", index)
+        if returns is None or lengths is None:
+            return {}
+        labels = list(labels) if labels is not None else []
+        valid = len(labels) == len(returns) and all(f in COMMAND_EVALUATION_FAMILIES for f in labels)
+        if not valid:
+            labels = []
+        rows = {f"{f}_episodes": float(labels.count(f)) if valid else math.nan for f in COMMAND_EVALUATION_FAMILIES}
+        settings = collapse_settings_from_config(self.curriculum_kwargs)
+        previous = self.gate_progress_row()
+        for metric, values in (
+            ("mean_reward", returns),
+            ("full_horizon_fraction", np.asarray(lengths) >= self.horizon),
+            ("tracking_fraction", tracking),
+        ):
+            stats = family_statistics(values, labels) if values is not None and len(values) == len(labels) else {}
+            for family in COMMAND_EVALUATION_FAMILIES:
+                rows[f"{family}_{metric}"] = stats[family][1] if family in stats else math.nan
+            key = f"cruise_{metric}"
+            steps, history = self.gate_progress_series(key)
+            peak = cruise_drop_peak([*steps, int(self.num_timesteps)], [*history, rows[key]], settings)
+            alert = f"{key}_drop"
+            rows[alert] = float(peak is not None)
+            if peak is not None and previous.get(alert) != 1.0:
+                message = (
+                    f"Cruise {metric} fell from a median peak of {peak:.4g} to {rows[key]:.4g} "
+                    f"and stayed below {1 - settings['drop_fraction']:.0%} of peak for "
+                    f"{settings['patience']} evaluations. This alert is advisory."
+                )
+                logger.warning("%s", message)
+                self.__dict__.setdefault("progress_warnings", []).append(
+                    {"timesteps": int(self.num_timesteps), "source": alert, "message": message}
+                )
+        return rows
 
     def _reward_term_scalars(self, index: int) -> dict[str, float]:
         """Per-episode mean of each reward term, flattened into the npz."""
@@ -2606,13 +2718,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # attribute, and appending to them would share state across every
         # instance in the process.
         self._bind_gate_progress()
+        prev_rows = len(self._gate_progress_timesteps)
         if index is None:
-            index = len(self._gate_progress_timesteps)
-        # A key first supplied after a resume reads NaN on the seeded rows: nothing measured it there.
-        seeded = self._gate_progress_seeded
+            index = prev_rows
+        # A key first supplied on a later evaluation (or after a resume) reads
+        # NaN on all preceding rows so its length stays aligned with timesteps.
         self._gate_progress_timesteps.append(int(self.num_timesteps))
         for key, value in values.items():
-            self._gate_progress.setdefault(key, [float("nan")] * seeded).append(float(value))
+            self._gate_progress.setdefault(key, [float("nan")] * prev_rows).append(float(value))
         # Per-actuator DC and AC, for (n_evals, n_actuators) matrices. Which
         # actuators carry the offset decides whether a leg-pose weight can
         # reach it at all -- `leg_home_pose` covers only the leg joints, so
@@ -2629,7 +2742,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, name in self._GATE_PROGRESS_MATRICES:
             series = getattr(source, name, None) or []
             row = series[index] if 0 <= index < len(series) else None
-            matrices.setdefault(key, [[] for _ in range(seeded)]).append(list(row) if row else [])
+            matrices.setdefault(key, [[] for _ in range(prev_rows)]).append(list(row) if row else [])
         if self._gate_progress_dir is None:
             return
         try:
@@ -2654,7 +2767,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 if len(series) == n:
                     payload[key] = np.array(series)
             atomic_savez(Path(self._gate_progress_dir) / "gate_progress.npz", **payload)
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             # Once. An unwritable directory fails identically on all ~200
             # evaluations of a 10M run, and 200 stack traces would bury the
             # warnings this run is actually meant to surface.
@@ -2687,7 +2800,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             with np.load(path) as data:
                 timesteps = [int(value) for value in data["timesteps"]]
                 columns = {key: np.asarray(data[key], dtype=float) for key in data.files if key != "timesteps"}
-        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+        except Exception:
             logger.warning(
                 "Resume: could not read %s; gate_progress.npz starts with this session's evaluations.",
                 path,
@@ -2713,6 +2826,46 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         self._gate_progress_seeded = keep
         return keep
 
+    def _warn_cruise(self) -> None:
+        """Warn on each downward crossing, or once after a window that starts below a bar.
+
+        Use the recorded deterministic panel, including a resume's prior rows.
+        Neither this warning nor its optimistic tracking bound can advance or stop training.
+        """
+        row = self.gate_progress_row()
+        minimum = self.curriculum_kwargs["min_cruise_episodes"]
+        if not row.get("cruise_episodes", 0) >= minimum:
+            return
+        for key, setting in (
+            ("cruise_survival_lcb", "min_cruise_survival_lcb"),
+            ("cruise_tracking_lcb", "min_cruise_success_lcb"),
+        ):
+            threshold = self.curriculum_kwargs[setting]
+            value = row[key]
+            if not value < threshold:
+                continue
+            _, history = self.gate_progress_series(key)
+            crossed = len(history) >= 2 and history[-2] >= threshold
+            # Resumes backfill pre-screen evaluations with NaN. Warn once
+            # at the first complete window of consecutive measurements.
+            window = self.plateau_window
+            started_low = (
+                len(history) >= window
+                and (len(history) == window or not math.isfinite(history[-window - 1]))
+                and all(math.isfinite(v) and v < threshold for v in history[-window:])
+            )
+            if not (crossed or started_low):
+                continue
+            message = (
+                f"Stage {self.stage} at {self.num_timesteps} steps: {key} {value:.3f} below "
+                f"{setting} {threshold:g} over {int(row['cruise_episodes'])} cruise episodes. "
+                "Tracking alone bounds possible success. This is an in-training advisory. Training continues."
+            )
+            logger.warning("%s", message)
+            self.__dict__.setdefault("progress_warnings", []).append(
+                {"timesteps": int(self.num_timesteps), "source": key, "message": message}
+            )
+
     def _process_evaluation(self, index: int) -> None:
         panel = self._stance_panel(index)
         # Record BEFORE the no-metrics early-out below: a stage whose gate
@@ -2723,6 +2876,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # the stage needs.  Gating the recording on the plateau metrics made
         # every recover run train dark (gap review EE1).
         self._record_stance_scalars(index, panel)
+        if panel is not None and self._eval_series("evaluations_cruise", index):
+            self._warn_cruise()
 
         metrics = self._metrics_for_evaluation(index, panel)
         if not metrics:
@@ -2887,6 +3042,14 @@ def build_stage_evaluation_callbacks(
         ledger_dir=gate_progress_dir,
         **eval_callback_kwargs,
     )
+    if (
+        eval_callback.command_evaluation is not None
+        and curriculum_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND
+        and curriculum_kwargs.get("profile") == WALK_PROFILE
+    ):
+        thresholds = thresholds_from_curriculum(curriculum_kwargs)
+        assert isinstance(thresholds, WalkThresholds)
+        eval_callback.cruise_screen = CruiseScreen(env_kwargs["command_config"], thresholds, control_dt, horizon)
     plateau_callback = StageGatePlateauCallback(
         eval_callback,
         stage=stage,

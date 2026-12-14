@@ -29,21 +29,20 @@ import mujoco
 import numpy as np
 
 # Add repo root to path
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 # The scripted excitation is shared with the per-species plant tests so the
 # report and the CI pins always measure the same thing.
-from environments.shared.model_id import ModelId
-from environments.shared.paths import ENVIRONMENTS_ROOT
-from environments.shared.species_names import add_model_id_argument, parsed_model_ids
-from environments.shared.tests.actuator_bounds_helpers import (
+from environments.shared.actuator_bounds import (
     CLIP_EPS,
     GAIT_AMPLITUDE,
     GAIT_HZ,
     gait_commands,
 )
+from environments.shared.model_id import ModelId
+from environments.shared.paths import ENVIRONMENTS_ROOT
+from environments.shared.species_names import add_model_id_argument, parsed_model_ids
 
 #: The models measured when no ``--model-id`` is given: the panel this tool
 #: has always measured, written out as models (decision D-D33).  Each plant

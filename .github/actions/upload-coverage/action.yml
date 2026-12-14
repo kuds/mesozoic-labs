@@ -22,7 +22,7 @@ runs:
     - name: Upload coverage (attempt 1)
       id: attempt_1
       continue-on-error: true
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.name }}
         path: .coverage.*
@@ -39,7 +39,7 @@ runs:
       id: attempt_2
       if: ${{ !cancelled() && steps.attempt_1.outcome == 'failure' }}
       continue-on-error: true
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.name }}
         path: .coverage.*
@@ -55,7 +55,7 @@ runs:
 
     - name: Upload coverage (final attempt)
       if: ${{ !cancelled() && steps.attempt_2.outcome == 'failure' }}
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.name }}
         path: .coverage.*

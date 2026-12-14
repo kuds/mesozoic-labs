@@ -18,13 +18,15 @@ the training step, for one run or overlaid for several:
   ``max_sole_corner_lift_m``) and, per rail the stage declares a bar for, the
   count and fraction of full-horizon episodes over it
   (``<rail>_over_bar``, ``<rail>_over_bar_fraction``);
+- each foot's floor load share and duty, and the absolute difference
+  between the left and right sides' total shares;
 - per foot, the signed whole-foot and pad (sole) centres of pressure
   fore-aft, the digit share, the toe moment margin, the shear and the
   friction-cone use, and the count of full-horizon episodes with either
   foot's window-mean CoP outside the reward band's edges;
 - the whole-body balance (``com_fore_aft_mean_m``, ``root_pitch_mean_deg``,
   the XcoM's toe and heel margin minima) and ``actuator_force_frac_max``;
-- the achieved left-minus-right hip pitch, knee and ankle offsets
+- each leg pair's achieved left-minus-right hip pitch, knee and ankle offsets
   (``leg_q_<left>_minus_<right>_<joint>_deg``) and the hip roll's, each
   episode's left leg's ``<left>_hip_roll_mean_deg`` minus its right's
   (both + abduction, so a mirror-symmetric posture reads 0);
@@ -64,9 +66,10 @@ the training step, for one run or overlaid for several:
   ``head_angular_rate_rms_dps``, with report-only flags whose bars are
   choices (on a locomote stage only).
 
-Every per-episode value is reduced over the evaluation's full-horizon episodes,
-the set ``gate_progress.npz`` averages over; the outcome counts are over all its
-episodes.  A missing file or column is an absent series, listed in the JSON
+The graphs reduce per-episode values over the evaluation's full-horizon episodes,
+the set ``gate_progress.npz`` averages over. Outcome counts and the optional
+robot drive, joint, part, power and temperature histories (HTML and JSON) include early
+terminations. A missing file or column is an absent series, listed in the JSON
 summary (``mesozoic.training-history/v1``), never an error.
 
 An evaluation is *flagged* when at least :data:`SATURATION_FLAG_EPISODES` of
@@ -103,19 +106,19 @@ from __future__ import annotations
 
 import base64
 import csv
+import heapq
 import html
 import io
 import logging
 import math
-import os
 import pickle
 import re
-import tempfile
 import textwrap
 import time
 import zipfile
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
+from itertools import groupby
 from pathlib import Path
 from typing import Any, Iterable, Literal, Mapping, Sequence
 
@@ -190,8 +193,11 @@ ROLLOUT_SHARE_LEVEL = 0.01
 #: At most this many (actuator, bound) series are named per panel, the highest peak first.
 ROLLOUT_NAMED_SERIES = 6
 
+#: Floor contact is available independently of the pad and centre-of-pressure columns.
+FLOOR_SUFFIXES: tuple[str, ...] = ("floor_load_share", "floor_duty")
 #: Per-foot columns of ``eval_episodes.csv`` (``<foot>_<suffix>``) reduced per evaluation.
 FOOT_SUFFIXES: tuple[str, ...] = (
+    *FLOOR_SUFFIXES,
     "foot_cop_fore_aft",
     "sole_cop_fore_aft",
     "digit_share",
@@ -212,6 +218,7 @@ RAIL_COLUMNS: tuple[str, ...] = (
 #: Whole-body columns reduced per evaluation.
 BODY_COLUMNS: tuple[str, ...] = (
     *RAIL_COLUMNS,
+    "floor_load_imbalance",
     "com_fore_aft_mean_m",
     "root_pitch_mean_deg",
     "xcom_toe_margin_min_m",
@@ -226,7 +233,7 @@ LR_JOINTS: tuple[str, ...] = ("hip_pitch", "knee", "ankle")
 _LR_COLUMN = re.compile(
     r"^leg_q_(?P<left>[A-Za-z0-9]+)_minus_(?P<right>[A-Za-z0-9]+)_(?P<joint>hip_pitch|knee|ankle)_deg$"
 )
-_FOOT_COLUMN = re.compile(r"^(?P<foot>[A-Za-z0-9]+)_(?:foot|sole)_cop_fore_aft$")
+_FOOT_COLUMN = re.compile(r"^(?P<foot>[A-Za-z0-9]+)_(?:(?:foot|sole)_cop_fore_aft|floor_load_share|floor_duty)$")
 #: The head posture columns reduced per evaluation (``gait.posture_telemetry``: ledger-only, written last).
 POSTURE_COLUMNS: tuple[str, ...] = HEAD_POSTURE_COLUMNS
 #: A foot's hip roll columns: ``<foot>_<field>`` for each of these.
@@ -261,8 +268,7 @@ NOT_RECORDED: tuple[str, ...] = (
     "head_tip_height_mean_m, head_tip_height_min_m, neck_pitch_mean_deg, head_pitch_mean_deg) only in ledgers "
     "written since those columns were added; an older run's are absent series. The left-minus-right hip roll is "
     "each episode's left leg's mean minus its right leg's, both + abduction. A model without a head-tip site or a "
-    "neck or head pitch hinge reads nan there, and a model without a box-soled foot records none (its evaluation "
-    "runs no recorder). No gate reads them.",
+    "neck or head pitch hinge reads nan there. No gate reads them.",
     "The evaluation episodes are the deterministic policy's, at yaw 0 on the evaluation env's own resets. The "
     "judge's perturbation panels (its joint-noise falls, K3) and its verdicts are not in these files: the outcomes "
     "page draws K3's inputs only from the judge files a caller names (--judged; the stance3, stance4, stance5 and "
@@ -478,24 +484,20 @@ def _stats(values: Sequence[float]) -> dict[str, float]:
     }
 
 
+def _ordered_feet(header: Sequence[str], pattern: re.Pattern[str]) -> list[str]:
+    """Use the same right-left and front-rear order even if a ledger reorders the columns."""
+    feet = {match["foot"] for column in header if (match := pattern.match(column))} - {"max", "min"}
+    return [foot for foot in _SIDE_NAMES if foot in feet] + sorted(feet.difference(_SIDE_NAMES))
+
+
 def foot_labels(header: Sequence[str]) -> list[str]:
-    """The foot labels the header measures a centre of pressure for, in header order (``["r", "l"]`` on the T. rex)."""
-    feet: list[str] = []
-    for column in header:
-        match = _FOOT_COLUMN.match(column)
-        if match is not None and match.group("foot") != "max" and match.group("foot") not in feet:
-            feet.append(match.group("foot"))
-    return feet
+    """Feet with a centre of pressure or floor readings."""
+    return _ordered_feet(header, _FOOT_COLUMN)
 
 
 def hip_roll_labels(header: Sequence[str]) -> list[str]:
-    """The foot labels the header records a hip roll for (``<foot>_hip_roll_mean_deg``), in header order."""
-    feet: list[str] = []
-    for column in header:
-        match = _HIP_ROLL_COLUMN.match(column)
-        if match is not None and match.group("foot") not in feet:
-            feet.append(match.group("foot"))
-    return feet
+    """The foot labels the header records a hip roll for (``<foot>_hip_roll_mean_deg``)."""
+    return _ordered_feet(header, _HIP_ROLL_COLUMN)
 
 
 def hip_roll_pairs(labels: Sequence[str]) -> list[tuple[str, str]]:
@@ -510,17 +512,36 @@ def hip_roll_lr_column(left: str, right: str) -> str:
     return f"hip_roll_{left}_minus_{right}_deg"
 
 
+def _lr_prefix(left: str, right: str) -> str:
+    """Preserve a biped's bare joint keys. Each other pair names both sides even in a partial ledger."""
+    return "" if (left, right) == ("l", "r") else f"{left}_minus_{right}_"
+
+
+def _lr_prefixes(keys: Iterable[str]) -> list[str]:
+    """Distinct pair prefixes in display order, with one set of empty panels for a ledger without offsets."""
+    return sorted({key.removesuffix(joint) for key in keys for joint in LR_PAGE_JOINTS if key.endswith(joint)}) or [""]
+
+
+def _lr_label(prefix: str) -> str:
+    return {"fl_minus_fr_": "Front ", "rl_minus_rr_": "Rear "}.get(prefix, prefix.replace("_", " "))
+
+
 def lr_columns(header: Sequence[str]) -> dict[str, str]:
-    """``{joint: column}`` of the left-minus-right offsets the header holds, hip roll's derived (the first pair)."""
+    """All left-minus-right offsets in pair and joint order, including each pair's derived hip roll."""
     found: dict[str, str] = {}
     for column in header:
         match = _LR_COLUMN.match(column)
-        if match is not None and match.group("joint") not in found:
-            found[match.group("joint")] = column
-    pairs = hip_roll_pairs(hip_roll_labels(header))
-    if pairs:
-        found["hip_roll"] = hip_roll_lr_column(*pairs[0])
-    return {joint: found[joint] for joint in LR_PAGE_JOINTS if joint in found}
+        if match is not None:
+            prefix = _lr_prefix(match["left"], match["right"])
+            found[prefix + match["joint"]] = column
+    for left, right in hip_roll_pairs(hip_roll_labels(header)):
+        found[_lr_prefix(left, right) + "hip_roll"] = hip_roll_lr_column(left, right)
+    return {
+        prefix + joint: found[prefix + joint]
+        for prefix in _lr_prefixes(found)
+        for joint in LR_PAGE_JOINTS
+        if prefix + joint in found
+    }
 
 
 def reduced_columns(header: Sequence[str]) -> list[str]:
@@ -532,7 +553,7 @@ def reduced_columns(header: Sequence[str]) -> list[str]:
     present = set(header)
     columns = [f"{foot}_{suffix}" for foot in foot_labels(header) for suffix in FOOT_SUFFIXES]
     columns += list(BODY_COLUMNS) + list(SATURATION_COLUMNS)
-    columns += [column for joint, column in lr_columns(header).items() if joint != "hip_roll"]
+    columns += [column for column in lr_columns(header).values() if _LR_COLUMN.match(column)]
     columns += list(POSTURE_COLUMNS)
     columns += [f"{foot}_{suffix}" for foot in hip_roll_labels(header) for suffix in HIP_ROLL_SUFFIXES]
     columns += [column for column in body_columns(header) if column not in columns]
@@ -1737,6 +1758,7 @@ class RunHistory:
     stage_name: str | None = None
     #: The gait ledger's block (:func:`gait_ledger`), filled by :func:`load_run_history` (:func:`ledger_of` reads it).
     gait_ledger: dict[str, Any] = field(default_factory=dict, repr=False)
+    robot_health: list[dict[str, Any]] = field(default_factory=list, repr=False)
 
     @property
     def band_active(self) -> bool:
@@ -1798,7 +1820,10 @@ def set_band_edges(run: RunHistory, edges: Mapping[str, float], source: str) -> 
     run.band_edges = {name: float(value) for name, value in edges.items() if math.isfinite(value)}
     run.band_edges_source = source if run.band_edges else None
     if run.band_edges and run.fh_rows:
-        run.evaluations.update(band_counts(run.fh_rows, run.feet, run.band_edges))
+        counts = band_counts(run.fh_rows, run.feet, run.band_edges)
+        for key, suffix, *_ in BAND_COUNTS:
+            if key in counts and any(run.column(f"{foot}_{suffix}") is not None for foot in run.feet):
+                run.evaluations[key] = counts[key]
 
 
 def reference_band(runs: Sequence[RunHistory]) -> dict[str, float] | None:
@@ -1816,6 +1841,84 @@ def apply_reference_band(runs: Sequence[RunHistory], edges: Mapping[str, float] 
     for run in runs:
         if not run.band_edges:
             set_band_edges(run, edges, f"reference edges ({text}); this run does not pay the band")
+
+
+def _robot_rows(run: RunHistory, filename: str, identity: str) -> Iterable[tuple[int, str, dict[str, Any]]]:
+    """Stream one optional ledger in evaluation order. A broken file leaves the others readable."""
+    path = run.stage_dir / filename
+    if not path.is_file():
+        return
+    run.files[filename] = True
+    try:
+        with path.open(newline="", encoding="utf-8") as handle:
+            for row in csv.DictReader(handle):
+                step = int(row["timesteps"])
+                if not row.get(identity) or not (row.get("episode") or "").isdigit():
+                    raise ValueError(f"Missing {identity} or invalid episode at step {step}")
+                yield step, filename, row
+    except (OSError, csv.Error, KeyError, TypeError, ValueError) as exc:
+        run.errors.append(f"{filename}: {exc}")
+
+
+def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
+    """Join the optional ledgers by timestep, keeping one evaluation in memory even across a v1 resume."""
+    if run.model_id is not None and run.model_id.embodiment != "robot":
+        return []
+    from ..robot_eval import (
+        ROBOT_JOINT_FILENAME,
+        ROBOT_LEDGER_FILENAME,
+        ROBOT_PART_FILENAME,
+        ROBOT_POWER_FILENAME,
+        summarize_panel,
+    )
+
+    files = {
+        ROBOT_LEDGER_FILENAME: "actuator",
+        ROBOT_JOINT_FILENAME: "joint",
+        ROBOT_PART_FILENAME: "part",
+        ROBOT_POWER_FILENAME: "power_status",
+    }
+    if not any((run.stage_dir / name).is_file() for name in files):
+        return []
+    counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
+    panels: dict[int, list[dict[str, Any]]] = {}
+    streams = (_robot_rows(run, name, identity) for name, identity in files.items())
+    merged = heapq.merge(*streams, key=lambda item: item[0])
+    for step, group in groupby(merged, key=lambda item: item[0]):
+        # A resumed run can change the hardware references. Keep legacy rows
+        # unbound and never pool estimates from distinct profiles, even when
+        # ledgers disagree at the same step (e.g. a partial checkpoint flush).
+        profiles: dict[str, dict[str, list[dict[str, Any]]]] = {}
+        for _, name, row in group:
+            digest = row.get("hardware_digest") or ""
+            if digest not in profiles:
+                profiles[digest] = {filename: [] for filename in files}
+            profiles[digest][name].append(row)
+        panels[step] = []
+        for records in profiles.values():
+            count = counts.get(step) or len({r["episode"] for rows in records.values() for r in rows})
+            try:
+                panel = summarize_panel(
+                    records[ROBOT_LEDGER_FILENAME],
+                    episodes=count,
+                    joints=records[ROBOT_JOINT_FILENAME],
+                    parts=records[ROBOT_PART_FILENAME],
+                    power=records[ROBOT_POWER_FILENAME],
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                run.errors.append(f"Robot evaluation at {step}: {exc}")
+                # A damaged drive row must not hide valid readings from the other ledgers.
+                panel = summarize_panel(
+                    [],
+                    episodes=count,
+                    joints=records[ROBOT_JOINT_FILENAME],
+                    parts=records[ROBOT_PART_FILENAME],
+                    power=records[ROBOT_POWER_FILENAME],
+                )
+            panels[step].append(panel)
+    for step in counts.keys() - panels.keys():
+        panels[step] = [summarize_panel([], episodes=counts[step])]
+    return [{"timesteps": step, **panel} for step in sorted(panels) for panel in panels[step]]
 
 
 def load_run_history(
@@ -1909,15 +2012,17 @@ def load_run_history(
             for column in expected_columns(run.feet or run.hip_roll_feet or ["r", "l"])
             if column not in header
         ]
-        run.absent += [
-            f"{EVAL_EPISODES_FILENAME}: left-minus-right {joint} (leg_q_*_minus_*_{joint}_deg)"
-            for joint in LR_JOINTS
-            if joint not in run.lr
-        ]
-        if "hip_roll" not in run.lr:
-            run.absent.append(
-                f"{EVAL_EPISODES_FILENAME}: left-minus-right hip roll (no <left>/<right>_hip_roll_mean_deg)"
-            )
+        for prefix in _lr_prefixes(run.lr):
+            run.absent += [
+                f"{EVAL_EPISODES_FILENAME}: {_lr_label(prefix)}left-minus-right {joint} (leg_q_*_minus_*_{joint}_deg)"
+                for joint in LR_JOINTS
+                if prefix + joint not in run.lr
+            ]
+            if prefix + "hip_roll" not in run.lr:
+                run.absent.append(
+                    f"{EVAL_EPISODES_FILENAME}: {_lr_label(prefix)}left-minus-right hip roll "
+                    "(no <left>/<right>_hip_roll_mean_deg)"
+                )
         run.absent += [
             f"{EVAL_EPISODES_FILENAME}: column {column} is nan on every episode ({POSTURE_UNMEASURED_REASON})"
             for column in run.posture_unmeasured
@@ -2018,6 +2123,7 @@ def load_run_history(
     if run.obs_norm.get("why"):
         run.absent.append(f"normalization drift: {run.obs_norm['why']}")
     run.gait_ledger = _safe_gait_ledger(run, gait_evaluations)
+    run.robot_health = _robot_health_history(run)
     return run
 
 
@@ -2232,7 +2338,7 @@ def gait_ledger_specs(header: Sequence[str]) -> tuple[list[dict[str, Any]], dict
 
     for column in (GAIT_YAW_COLUMN, GAIT_LATERAL_COLUMN):
         add(column, "signed", [column], *GAIT_SIGNED_COLUMNS[column])
-    offsets = [column for column in header if _LR_COLUMN.match(column)]
+    offsets = [column for column in lr_columns(header).values() if _LR_COLUMN.match(column)]
     for column in offsets:
         add(column, "signed", [column], "deg", "+ = the left joint's mean angle from home above the right's")
     if not offsets:
@@ -2561,7 +2667,7 @@ def _gait_lines(block: dict[str, Any], run: RunHistory) -> list[str]:
             f"context: left minus right mean angle from home, deg (+ = left above right): {', '.join(parts)}; no "
             f"bar{survivors}"
         )
-    for key, entry in metrics.items():
+    for _key, entry in metrics.items():
         if entry.get("kind") != "ratio":
             continue
         right_col, left_col = entry["columns"]
@@ -2883,7 +2989,9 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
         if named is not None:
             row["flagged_actuators"] = named[index]
         for column in [
-            f"{foot}_{suffix}" for foot in run.feet for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft")
+            f"{foot}_{suffix}"
+            for foot in run.feet
+            for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft", *FLOOR_SUFFIXES)
         ]:
             values = run.column(column)
             if values is not None:
@@ -2898,17 +3006,17 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
                 values = run.column(column, stat)
                 if values is not None:
                     row[f"{column}{suffix}"] = values[index]
-        for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", *POSTURE_COLUMNS):
+        for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
             values = run.column(column)
             if values is not None:
                 row[column] = values[index]
         lowest = run.column("head_tip_height_min_m", "min")
         if lowest is not None:
             row["head_tip_height_min_m_worst"] = lowest[index]
-        for joint, column in run.lr.items():
+        for key, column in run.lr.items():
             values = run.column(column)
             if values is not None:
-                row[f"l_minus_r_{joint}_deg"] = values[index]
+                row[f"l_minus_r_{key}_deg" if key in LR_PAGE_JOINTS else f"{key}_deg"] = values[index]
         judged = k3_point(run, step)
         if judged is not None:
             row["judge_joint_falls"] = judged["joint_falls"]
@@ -2972,6 +3080,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "exploration": exploration_summary(run),
             "obs_normalization": _normalization_record(run),
             "gait_ledger": ledger_of(run),
+            **({"robot_health": run.robot_health} if run.robot_health else {}),
             "body_unmeasured": run.body_unmeasured,
             "absent": run.absent,
             "errors": run.errors,
@@ -3012,6 +3121,8 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "evaluation's episodes; clean and saturated over the episodes the screen judged",
             "columns": "each per-episode column's mean, std (ddof 0), min, max and n over the evaluation's "
             "full-horizon episodes",
+            "floor_support": "Each foot's share of post-settle floor load and fraction of steps down. "
+            "Imbalance is the absolute difference between the left and right sides' total load shares.",
             "over_bar": "<rail>_over_bar: the evaluation's full-horizon episodes whose own <rail> value (the episode's "
             "maximum over the feet; for the CoP rails the window mean of |CoP| with an unloaded step counted as 1) "
             "exceeds the stage's declared bar; <rail>_over_bar_fraction: that count over the full-horizon episodes "
@@ -3103,7 +3214,7 @@ class Quantity:
     """One quantity drawn against the step.
 
     ``kind``: ``column`` (a reduced column, ``{foot}`` for each foot: the
-    feet with a centre of pressure, or with a hip roll for a hip roll key),
+    feet with a centre of pressure or floor readings, or with a hip roll for a hip roll key),
     ``series`` (a continuous evaluation series), ``count`` (a per-evaluation
     count: a line on one run's page, a strip per run on a comparison, never
     smoothed), ``training`` (the training-fall fraction per window, likewise),
@@ -3358,7 +3469,9 @@ PAGES: tuple[PageSpec, ...] = (
         "Whole-body balance",
         "XcoM margins: how far the extrapolated centre of mass is inside the declared toe and heel lines (m, + "
         "inside), each episode's window minimum. CoM: the centre of mass ahead of the feet's reference point. "
-        "Pitch: the root's forward axis above horizontal.",
+        "Pitch: the root's forward axis above horizontal. Floor load is each foot's share of the total load "
+        "after settling. Duty is the fraction of steps that foot was down. Imbalance is the absolute difference "
+        "between the total shares on the left and right.",
         (
             Quantity(
                 "xcom_toe_margin_min_m",
@@ -3374,6 +3487,9 @@ PAGES: tuple[PageSpec, ...] = (
             ),
             Quantity("com_fore_aft_mean_m", f"CoM ahead of the feet, window mean; {_FH}", "m (+ forward)"),
             Quantity("root_pitch_mean_deg", f"Root pitch, window mean; {_FH}", "degrees (+ nose up)"),
+            Quantity("{foot}_floor_load_share", f"Floor load share per foot, {_FH}", "fraction", per_foot=True),
+            Quantity("{foot}_floor_duty", f"Floor contact duty per foot, {_FH}", "fraction", per_foot=True),
+            Quantity("floor_load_imbalance", f"Left-right floor load imbalance, {_FH}", "fraction"),
         ),
     ),
     PageSpec(
@@ -3431,7 +3547,8 @@ PAGES: tuple[PageSpec, ...] = (
         "leftward axis (leg_q_<left>_minus_<right>_<joint>_deg); a mirror-symmetric posture reads 0. Hip roll: each "
         "episode's left leg's <left>_hip_roll_mean_deg minus its right leg's, both signed + abduction (the foot away "
         "from the midline), so a mirror-symmetric posture reads 0 too and + means the left leg is the more abducted "
-        "(a lean to the right, say); the first foot pair on a quadruped. Hip roll is recorded only in ledgers "
+        "(for example, a lean to the right). Quadrupeds have separate front and rear panels. "
+        "Hip roll is recorded only in ledgers "
         "written since its columns were added{posture_note}.",
         tuple(
             Quantity(
@@ -3867,7 +3984,7 @@ def _smooth(values: np.ndarray, window: int) -> np.ndarray:
 
 
 def _quantity_feet(run: RunHistory, quantity: Quantity) -> list[str]:
-    """The feet a per-foot quantity is drawn for: those with a hip roll for a hip roll key, else a CoP."""
+    """Feet with hip roll for hip roll keys, otherwise feet with floor or centre-of-pressure readings."""
     return run.hip_roll_feet if "hip_roll" in quantity.key else run.feet
 
 
@@ -5188,7 +5305,12 @@ def _panels(spec: PageSpec, context: _Context) -> list[_Panel]:
             title += f" [one cell per evaluation with {which}, coloured by the actuator most of them name]"
         elif strip:
             title += " [one cell per evaluation, never smoothed]"
-        if quantity.members and context.comparison:
+        if quantity.key.startswith("lr:"):
+            for prefix in _lr_prefixes(key for run in context.runs for key in run.lr):
+                paired = replace(quantity, key=f"lr:{prefix}{quantity.key[3:]}")
+                pair_title = _lr_label(prefix) + title[0].lower() + title[1:] if prefix else title
+                panels.append(_Panel(paired, None, pair_title, quantity.unit, height))
+        elif quantity.members and context.comparison:
             columns: list[str | None] = [*member_columns(context.runs, quantity)] or [None]
             panels += [
                 _Panel(
@@ -5266,7 +5388,7 @@ def _page_figure(spec: PageSpec, context: _Context, *, title: str, dpi: int, wid
                 else f"{POLICY_PROBE_FILENAME} {quantity.key}_*"
                 if quantity.kind == "rollout"
                 else "the left and right <foot>_hip_roll_mean_deg"
-                if quantity.key == "lr:hip_roll"
+                if quantity.key.startswith("lr:") and quantity.key.endswith("hip_roll")
                 else panel.member or quantity.key.replace("{foot}", panel.foot or "<foot>")
             )
             _absent(
@@ -6769,6 +6891,163 @@ def _fmt_named(counts: Any) -> str:
     return html.escape("; ".join(f"{label} {count}" for label, count in counts.items()))
 
 
+def _robot_health_table(run: Mapping[str, Any]) -> str:
+    """Start a separate set of comparison tables when the hardware profile changes."""
+    sections = [f"<h3>{html.escape(str(run['label']))}</h3>"]
+    for digest, panels in groupby(run["robot_health"][-6:], key=lambda row: row.get("hardware_digest")):
+        if digest:
+            sections.append(f"<p>Hardware profile <code>{_fmt(digest)}</code></p>")
+        else:
+            sections.append("<p>Hardware profile unavailable or predates profile tracking.</p>")
+        sections.append(_robot_profile_tables(list(panels)))
+    return "".join(sections)
+
+
+def _robot_profile_tables(panels: Sequence[Mapping[str, Any]]) -> str:
+    """Show the drive with the worst limit exposure and the highest RMS drive separately."""
+    drive_fields = {
+        "actuator": "worst drive",
+        "episode": "episode",
+        "outcome": "outcome",
+        "family": "command",
+        "speed_band": "speed band (m/s)",
+        "peak_fraction": "peak / cap",
+        "first_near_limit_s": "first hit (s)",
+        "near_limit_ms": "near limit (ms)",
+        "longest_near_limit_ms": "longest (ms)",
+    }
+    headers = ["step", "measured / total", "affected", *drive_fields.values(), "highest RMS drive", "RMS (N·m)"]
+    rows = []
+    for panel in panels:
+        worst = panel.get("worst") or {}
+        rows.append(
+            [
+                _fmt(panel["timesteps"]),
+                f"{_fmt(panel['measured'])} / {_fmt(panel['episodes'])}",
+                _fmt(panel["affected"]) if panel["measured"] else "unavailable",
+                *[_fmt(worst.get(field)) for field in drive_fields],
+                _fmt(panel.get("rms_actuator")),
+                _fmt(panel.get("peak_rms_nm")),
+            ]
+        )
+    return (
+        _table(headers, rows) + _robot_load_table(panels) + _robot_reference_table(panels) + _robot_power_table(panels)
+    )
+
+
+def _robot_extreme(entry: Mapping[str, Any] | None, *, percent: bool = False) -> str:
+    """Keep the source episode and component alongside each independent extreme."""
+    if not entry or entry.get("value") is None:
+        return "unknown"
+    value = entry["value"]
+    number = _fmt(value * 100) + "%" if percent else _fmt(value)
+    return f"{number}<br><small>{_fmt(entry['name'])} · ep. {_fmt(entry['episode'])}</small>"
+
+
+def _robot_load_table(panels: Sequence[Mapping[str, Any]]) -> str:
+    """Name the component and episode separately for each extreme, keeping absent ratings unknown."""
+    if not any(panel.get("loads") for panel in panels):
+        return ""
+    fields = {
+        "demand_peak_nm": "peak demand (N·m)",
+        "simulation_headroom": "simulation headroom",
+        "motoring_headroom": "motoring headroom (provisional)",
+        "rolling_1s_rms_nm": "1 s RMS (N·m)",
+        "rolling_1s_headroom": "1 s headroom (provisional)",
+        "rolling_5s_rms_nm": "5 s RMS (N·m)",
+        "rolling_5s_headroom": "5 s headroom (provisional)",
+        "min_travel_deg": "nearest stop (°)",
+        "peak_stop_nm": "peak stop torque (N·m)",
+        "pushrod_peak_n": "pushrod (N)",
+        "bearing_radial_peak_n": "radial bearing load (N)",
+        "bending_peak_nm": "bending (N·m)",
+        "part_headroom": "part headroom",
+    }
+    headers = ["step", *fields.values(), "outside speed curve", "measured rows", "rated / measured part rows"]
+    rows = []
+    for panel in panels:
+        loads = panel.get("loads") or {}
+        cells = [_fmt(panel["timesteps"])]
+        cells.extend(_robot_extreme(loads.get(key), percent=key.endswith("_headroom")) for key in fields)
+        count = loads.get("motoring_out_of_range")
+        cells.append(_fmt(count) if count is not None else "unknown")
+        cells.append(f"{_fmt(loads.get('drives_measured'))} drives<br>{_fmt(loads.get('joints_measured'))} joints")
+        cells.append(f"{_fmt(loads.get('parts_rated'))} / {_fmt(loads.get('parts_measured'))}")
+        rows.append(cells)
+    return (
+        "<h4>Drive and part margins</h4><p>Each column shows its own worst case. Negative simulation headroom "
+        "means demand exceeded the active cap. The 1 s and 5 s comparisons use provisional continuous ratings. "
+        "Part loads are estimates. See the part ledger for geometry and load assumptions. "
+        "Part headroom requires a matching load rating. Unknown means a measurement, complete window or rating "
+        "was unavailable. These estimates cannot establish hardware safety.</p>" + _table(headers, rows)
+    )
+
+
+def _robot_reference_table(panels: Sequence[Mapping[str, Any]]) -> str:
+    """Separate the vendor scenario from estimates based on bench calibration."""
+    fields = {
+        "reference_copper_mean_w": "mean copper loss (W)",
+        "reference_phase_rms_a": "phase RMS (A)",
+        "reference_above_rated_speed_ms": "above rated speed (ms)",
+    }
+    rows = []
+    for panel in panels:
+        loads = panel.get("loads") or {}
+        if any(loads.get(key) for key in fields):
+            rows.append([_fmt(panel["timesteps"]), *[_robot_extreme(loads.get(key)) for key in fields]])
+    if not rows:
+        return ""
+    return (
+        "<h4>Vendor datasheet scenario (provisional)</h4><p>Approximate values for screening only. "
+        "Hardware estimates require independent bench calibration.</p>" + _table(["step", *fields.values()], rows)
+    )
+
+
+def _robot_power_table(panels: Sequence[Mapping[str, Any]]) -> str:
+    """Show electrical and thermal estimates only for runs that report their coverage."""
+    if not any(panel.get("power") for panel in panels):
+        return ""
+    fields = {
+        "peak_bus_a": "peak discharge (A)",
+        "peak_regen_a": "peak regen (A)",
+        "peak_sag_v": "peak sag (V)",
+        "energy_wh": "max net energy per episode (Wh)",
+        "phase_peak_a": "peak phase (A)",
+        "case_peak_c": "peak case (°C)",
+        "case_headroom_c": "case headroom (°C)",
+        "winding_peak_c": "peak winding (°C)",
+        "winding_headroom_c": "winding headroom (°C)",
+    }
+    headers = ["step", "status", "profile", "bus episodes / total", "drive rows", *fields.values()]
+    rows = []
+    for panel in panels:
+        power = panel.get("power") or {}
+        status = _fmt(power.get("status") or "unknown")
+        if reason := power.get("reason"):
+            status += f"<br><small>{_fmt(reason)}</small>"
+        profile = power.get("profile_id") or "unknown"
+        coverage = "<br>".join(
+            f"{_fmt(power.get(key))} {label}"
+            for key, label in (("drives_measured", "phase"), ("case_measured", "case"), ("winding_measured", "winding"))
+        )
+        rows.append(
+            [
+                _fmt(panel["timesteps"]),
+                status,
+                f'<abbr title="{_fmt(profile)}">{_fmt(profile[:12])}…</abbr>' if len(profile) > 12 else _fmt(profile),
+                f"{_fmt(power.get('bus_measured'))} / {_fmt(panel['episodes'])}",
+                coverage,
+                *[_robot_extreme(power.get(key)) for key in fields],
+            ]
+        )
+    return (
+        "<h4>Power and temperature</h4><p>Estimates use simulated loads and require bench calibration. "
+        "Each episode starts at ambient temperature. Negative headroom means the estimated temperature "
+        "exceeded the limit. Unknown values lack calibration, measurements or limits. "
+        "Bus estimates come from <code>eval_robot_power.csv</code>.</p>" + _table(headers, rows)
+    )
+
+
 def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name: str = JSON_FILENAME) -> str:
     """A self-contained HTML page: the runs, their checkpoint tables, the notes and every page as a base64 PNG."""
     runs = document["runs"]
@@ -6869,10 +7148,20 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         ]
         cols += [("flagged_actuators", "flagged by actuator", 1.0)] if "flagged_actuators" in present else []
         cols += [(key, header, scale) for key, header, scale in _TABLE_VALUES if key in present]
-        cols += [(f"{f}_foot_cop_fore_aft", f"foot CoP {f}", 1.0) for f in feet]
-        cols += [(f"{f}_sole_cop_fore_aft", f"pad CoP {f}", 1.0) for f in feet]
-        cols += [(f"l_minus_r_{j}_deg", f"L-R {j.replace('_', ' ')}", 1.0) for j in LR_PAGE_JOINTS if j != "hip_roll"]
-        cols += [("l_minus_r_hip_roll_deg", "L-R hip roll", 1.0)] if "l_minus_r_hip_roll_deg" in present else []
+        for suffix, label in (
+            ("foot_cop_fore_aft", "foot CoP"),
+            ("sole_cop_fore_aft", "pad CoP"),
+            ("floor_load_share", "load share"),
+            ("floor_duty", "floor duty"),
+        ):
+            cols += [(f"{f}_{suffix}", f"{label} {f}", 1.0) for f in feet if f"{f}_{suffix}" in present]
+        if "floor_load_imbalance" in present:
+            cols.append(("floor_load_imbalance", "load imbalance", 1.0))
+        for prefix in _lr_prefixes(run.get("left_minus_right_columns") or {}):
+            for joint in LR_PAGE_JOINTS:
+                field = f"{prefix or 'l_minus_r_'}{joint}_deg"
+                if field in present:
+                    cols.append((field, f"{_lr_label(prefix)}L-R {joint.replace('_', ' ')}", 1.0))
         cols += [("actuator_force_frac_max", "force frac", 1.0)]
         cols += [(key, header, 1.0) for key, header in _POSTURE_HEADERS if key in present]
         cols += [(key, header, 1.0) for key, header in _JUDGE_HEADERS if key in present]
@@ -6904,6 +7193,16 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         ledger = run.get("gait_ledger") or {}
         items = "".join(f"<li>{html.escape(str(line))}</li>" for line in ledger.get("lines") or [])
         parts.append(f"<h3>{html.escape(str(run['label']))}</h3><ul>{items or '<li>none</li>'}</ul>")
+    robot_runs = [run for run in runs if run.get("robot_health")]
+    if robot_runs:
+        parts.append(
+            "<h2>Robot drive loads</h2><p>The last six evaluations include startup and early terminations. "
+            "Affected episodes reached at least 99% of a simulated drive limit on a physics step. "
+            "The worst drive had the longest uninterrupted exposure in a single episode. "
+            "The JSON contains the full history from <code>eval_robot_health.csv</code> and any joint "
+            "and part ledgers.</p>"
+        )
+        parts.extend(_robot_health_table(run) for run in robot_runs)
     parts.append("<h2>What these pages do not show</h2><ul>")
     parts += [f"<li>{html.escape(note)}</li>" for note in document["not_recorded"]]
     parts.append("</ul><h2>How the numbers are reduced</h2><ul>")
@@ -6967,20 +7266,9 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
 
 def _atomic_write_bytes(path: Path, data: bytes) -> None:
     """Write *data* to *path* through a temp file in its directory and ``os.replace``."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(data)
-            mask = os.umask(0)
-            os.umask(mask)
-            os.fchmod(handle.fileno(), 0o666 & ~mask)
-        os.replace(tmp, str(path))
-    except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    from ..file_io import atomic_write_bytes
+
+    atomic_write_bytes(path, data)
 
 
 def write_report(

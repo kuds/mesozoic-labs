@@ -1,4 +1,3 @@
-import React from 'react';
 import styles from './scriptedReplay.module.css';
 
 interface ScriptedReplayProps {

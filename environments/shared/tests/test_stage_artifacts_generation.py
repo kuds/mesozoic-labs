@@ -549,7 +549,12 @@ def test_the_training_history_leaves_the_global_rng_streams_untouched(tmp_path):
 
 
 def test_the_training_history_follows_the_verdict_and_precedes_the_replays_and_probes():
-    """The ordering pin: drawn after the gate progress figure, after the verdict and summary, before the replays."""
+    """The ordering pin: drawn after the gate progress figure, after the verdict and summary, before the replays.
+
+    The figures are their own staged block, published before the replays
+    start (the replays render in another block, and by default in a child
+    process), so a runtime lost during the replays keeps the figures.
+    """
     import inspect
 
     from environments.shared.reporting import stage_artifacts
@@ -558,12 +563,20 @@ def test_the_training_history_follows_the_verdict_and_precedes_the_replays_and_p
     assert (
         source.index("_apply_stage_gate(")
         < source.index("write_stage_summary(")
-        < source.index("staged_artifacts(")
-        < source.index("plot_gate_progress(")
-        < source.index("_write_training_history(")
-        < source.index("_record_stage_replays(")
+        < source.index("_render_stage_figures(")
+        < source.index("_record_stage_replays_step(")
         < source.index("_run_stance_probes(")
     )
+    figures = inspect.getsource(stage_artifacts._render_stage_figures)
+    assert (
+        figures.index("staged_artifacts(")
+        < figures.index("plot_gate_progress(")
+        < figures.index("_write_training_history(")
+    )
+    assert "_record_stage_replays" not in figures
+    replays = inspect.getsource(stage_artifacts._record_stage_replays_step)
+    assert replays.index("staged_artifacts(") < replays.index("run_replay_worker(")
+    assert replays.index("staged_artifacts(") < replays.index("_record_stage_replays(")
     helper = inspect.getsource(stage_artifacts._write_training_history)
     # The library API, not the script: the script refuses an --out inside a run.
     assert "write_report(" in helper and "plot_training_history" not in helper.split('"""')[-1]

@@ -21,7 +21,7 @@
   margin: 0;
   padding: 0;
   min-width: 0;
-  border: 1px solid var(--museum-rule);
+  border: 1px solid var(--museum-muted);
   border-radius: .2rem;
 }
 
@@ -54,11 +54,16 @@
 .selector input:checked + span {
   background: var(--museum-green);
   color: var(--museum-paper);
+  text-decoration: underline;
+  text-underline-offset: .2em;
 }
 
 .selector input:focus-visible + span {
   outline: 2px solid var(--museum-green);
   outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--museum-paper);
+  position: relative;
+  pointer-events: none;
 }
 
 .figure {
@@ -165,7 +170,12 @@
   margin-top: .6rem;
 }
 
+@media (max-width: 32rem) {
+  .labels { grid-template-columns: 1fr; }
+  .labels > div:last-child { text-align: left; }
+}
+
 @media (forced-colors: active) {
-  .selector input:checked + span { outline: 2px solid Highlight; }
+  .selector input:focus-visible + span { outline-color: Highlight; }
   .ground { background: CanvasText; }
 }

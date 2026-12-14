@@ -18,11 +18,10 @@ Where the statistics move and where they are written, and how each is held:
 * ``VecNormalize.step_wait`` updates them on every vector step, before the
   observation is normalised and before ``callback.on_step``:
   :meth:`CommandIdentityCallback._on_step` re-imposes the slice after every
-  update.  The observation of that one step is normalised with statistics
-  one update away from identity; under ``"none"`` the command is exactly 0
-  and normalises to exactly 0 either way, and under a live mode the
-  difference is at most about ``n_envs / count`` (0.6 on a fresh normaliser's
-  first step, below 1e-6 once a hold's count is carried).
+  update. Restoring statistics alone leaves the already normalised command
+  stale. On reset and each step, restore the raw, pre-scaled command in
+  the observation SB3 will consume too. On a fresh normaliser even a
+  nonzero command can look close to zero at the first reset.
 * The terminal observation of an env that finished at that step is
   normalised by ``step_wait`` with the same updated statistics and read by
   the algorithm AFTER the callbacks: an off-policy algorithm (SAC) stores
@@ -124,6 +123,17 @@ def reexpress_terminal_commands(
     return rewritten
 
 
+def _restore_rollout_command(normalizer: Any, observations: np.ndarray) -> None:
+    """Restore the command in SB3's pending observation after VecNormalize updated it.
+
+    SB3 consumes these arrays in place. The original observation contains
+    the raw command and excludes any appended critic phase. Reading it
+    avoids undoing an already clipped or rounded normalisation.
+    """
+    columns = command_slice(int(normalizer.obs_rms.mean.shape[0]))
+    observations[..., columns] = normalizer.get_original_obs()[..., columns]
+
+
 class CommandIdentityCallback(BaseCallback):  # type: ignore[misc]
     """Re-impose the command slice's identity statistics at training start and after every step (decision D-D60).
 
@@ -149,7 +159,10 @@ class CommandIdentityCallback(BaseCallback):  # type: ignore[misc]
         hold_vec_normalize_command_identity(self.model.get_vec_normalize_env())
 
     def _on_training_start(self) -> None:
-        self._hold()
+        normalizer = _vec_normalize(self.model.get_vec_normalize_env())
+        if normalizer is not None and hold_command_identity(normalizer.obs_rms) and normalizer.norm_obs:
+            assert isinstance(self.model._last_obs, np.ndarray)
+            _restore_rollout_command(normalizer, self.model._last_obs)
         hold_vec_normalize_command_identity(self.eval_env)
         logger.info("Command slice held at identity normalization (mean 0, variance 1) for this stage (D-D60)")
 
@@ -160,6 +173,7 @@ class CommandIdentityCallback(BaseCallback):  # type: ignore[misc]
         mean = np.array(normalizer.obs_rms.mean[-COMMAND_WIDTH:], dtype=np.float64)
         var = np.array(normalizer.obs_rms.var[-COMMAND_WIDTH:], dtype=np.float64)
         if hold_command_identity(normalizer.obs_rms) and normalizer.norm_obs:
+            _restore_rollout_command(normalizer, self.locals["new_obs"])
             # The terminal observations step_wait normalised with this step's update (module docstring).
             reexpress_terminal_commands(normalizer, mean, var, self.locals.get("dones"), self.locals.get("infos"))
         return True

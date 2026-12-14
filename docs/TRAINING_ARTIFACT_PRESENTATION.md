@@ -9,24 +9,65 @@ as **Hold**, and every hold config records `name = "hold"`.
 This applies to CLI logs, text summaries, gate and probe reports, plot
 legends, notebook tables and the public catalog.
 
-| Species ID | Embodiment | Model display name | Hold gate |
-|---|---|---|---|
-| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `hold_quality_heading/v1` |
-| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `hold_quality_heading/v1` |
-| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) | `reward_and_length/v1` |
-| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `reward_and_length/v1` |
-| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `hold_quality_heading/v1` |
-| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `hold_quality/v1` |
+All nine legged models use `hold_quality_heading/v1`. The report scores
+the same 40 seeds at six headings. Each heading must pass its own checks,
+and at least 37 seeds must be clean at every heading. The
+[species catalog](SPECIES_CATALOG.md) lists the criteria for each model.
 
-Consistent presentation does not imply identical anatomy or certification
-criteria. The gate kind remains visible in each report. `hold` and `recover`
-are **recipes**: `hold`, the hold stage's id and its label, resolves to the
-hold stage on every model, and `recover`, on the anatomical Tyrannosaurus rex
-and both Compsognathus embodiments, through the hold and recover stages
-(decision D-D35; before it the hold label, then `stand`, resolved through both
-there). The hold label was `stand` until decision D-D38 and `stance` until
-decision D-D82; both are refused naming `hold`. Their recover outputs are
-labeled **Recover**.
+For a certified hold, `models/handoff_choice.json` names the checkpoint
+and its normalization file. Read `hold_heading_report.json` for the
+decision and `hold_heading_panel_selected.csv` for individual trials.
+Earlier adult Triceratops runs used a single heading. To qualify an older
+compatible checkpoint, repeat selection and certification at six headings.
+
+| Species ID | Embodiment | Model display name |
+|---|---|---|
+| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) |
+| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) |
+| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) |
+| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) |
+| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) |
+| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) |
+| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) |
+| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) |
+
+Each report names its gate. The `hold` recipe runs the hold stage on
+every legged model. The `recover` recipe runs hold and recover on
+anatomical Tyrannosaurus rex and both Compsognathus embodiments
+(decision D-D35). Their recover outputs are labeled **Recover**.
+Before that decision, `stand` ran both stages there. The hold recipe
+was called `stand` until D-D38 and `stance` until D-D82. Both retired
+labels now produce an error directing the user to `hold`.
+
+## Reading the hold results in the SB3 notebook
+
+The [training notebook](../notebooks/sb3_training.ipynb) shows the following
+checks for land models. Use section 3 to see the thresholds and seed counts
+for the configuration you loaded.
+
+| Section | What to look for |
+|---|---|
+| 3. Configuration | Candidate selection compares distinct checkpoints on resets 2042–2081. Certification evaluates the selected pair on resets 3042–3081. |
+| 4. Zero-action preflight | This checks the home controls at 0°. Mean foot loads and worst support, coverage and drift describe completed episodes after settling. If no episode finishes, the measurements are unavailable. A model may need active control to stand. |
+| 6. Training | Read the recorded verdict, the number of clean seeds across all headings and the one-sided 95% lower confidence bound. The heading table and failure counts help locate the problem. One episode can fail multiple criteria. |
+| 8. Diagnostic evaluation | These 30 extra episodes describe the certified checkpoint. They leave its verdict unchanged. |
+
+For example, if four distinct seeds each fail at one heading, only 36 of
+40 seeds are clean across the grid. The lower confidence bound is 0.7856,
+below the current 0.80 requirement, even if every individual heading passes.
+The 240 trials share reset seeds, so the certificate counts each seed once.
+
+Section 6 also shows the latest available [robot drive loads](#robot-drive-loads)
+from `progress.json`. Evaluation and training rollout measurements can come
+from different steps. Warnings are advisory. A missing measurement gives no
+information about saturation.
+
+To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
+gate verdict and individual heading trials together. Backfill can only use
+evidence already recorded under the applicable gate. A completed bundle
+remains immutable. For a new training attempt, choose a fresh explicit
+`RUN_ID`.
 
 ## Shared replay layout
 
@@ -45,7 +86,17 @@ such as `stage1` or `recover`. The selected replay uses the same
 `select_handoff_checkpoint()` choice and matched VecNormalize statistics
 as the gate report and the next-stage handoff. The final replay uses the
 final checkpoint and its own statistics. Missing pairs and rendering
-failures are reported through the existing artifact-generation logging.
+failures are reported through the existing artifact-generation logging, and
+the stage's `media_status.json` records how the replay step ended: `warned`
+for a pair skipped for want of its matched statistics (a second attempt would
+skip it again, so nothing records it again), `failed` for a replay that
+raised, such as a renderer error, and `crashed` or `timeout` for the child
+process the replays render in (it is stopped only when it renders no frame
+and writes no file for 10 minutes, so a slow CPU runtime finishes its
+replays). The run index warns of each; for `failed`, `crashed`, `timeout` or
+a step left `started`, the [SB3 training workflow](SB3_TRAINING.md) with `"repair_media": True` records them
+again while the run's result bundle is not complete (a complete bundle is
+immutable, so a run whose target passed keeps the replays it has).
 An unpaired final checkpoint is skipped, just like an unpaired selected
 checkpoint, rather than silently replayed with unnormalized observations.
 
@@ -55,26 +106,49 @@ angles and preserve each species' tracking body and default camera distance.
 Tyrannosaurus rex keeps its historical 3.4 m side/front framing;
 Brachiosaurus uses a 9 m front view to include its tall neck.
 
-Playback uses `fps = 1 / env.dt`. The four 0.01 s models produce 100 fps
-videos; both Compsognathus embodiments use 0.02 s steps and 50 fps. A recording
+Playback uses `fps = 1 / env.dt`. Models with a 0.01 s step produce 100 fps
+videos. Both Compsognathus embodiments and the Triceratops robot use
+0.02 s steps and 50 fps. A recording
 lasting 10 s in simulation lasts 10 s on playback. Historical videos used
 50 fps universally, making 0.01 s recordings play at half speed.
 
 Each stance CSV has one row per frame, with `step`, elapsed `time_s`,
 `reward`, `terminated`, `truncated`, and common `root_*` position/orientation
-columns. It also preserves measured scalar environment info. The four bipeds
-add the historical T. rex joint, foot, head, and tail diagnostics, measured
-at each species' own foot sites and leg joints (below). Unavailable
-measurements stay absent. In particular, the two front-foot contacts of a
-quadruped are not converted into a fabricated whole-animal support verdict.
+columns. It also preserves measured scalar environment info. The five biped models
+also have joint and foot geometry, with head and tail fields where available.
 
-On Brachiosaurus and Dibothrosuchus, the raw `r_foot_contact` and
-`l_foot_contact` columns are the **front**-right and front-left touch
-forces: their envs report the `fr` and `fl` feet under these biped names,
-beside `rr_foot_contact` and `rl_foot_contact` for the hind feet. The names
-are kept because the diagnostics callback, episode metrics and plots read
-them. Quadruped CSVs have no support, foot-position, or leg-home columns;
-the Dibothrosuchus CSV has the pad columns below.
+### Touch, floor load and gait
+
+The raw `r_foot_contact` and `l_foot_contact` channels on quadrupeds are
+the front feet. Their hind feet use `rr_foot_contact` and `rl_foot_contact`.
+Derived per-foot columns use `fr`, `fl`, `rr`, `rl` on four legs and `r`, `l`
+on two. Missing hind channels in a partial four-foot sample leave its
+derived support measurements unavailable.
+
+- **Touch** uses the environment's contact readings. `bilateral_support_duty`
+  means at least one foot on each side is loaded. `single_support_duty`
+  means just one side, and `unsupported_duty` means neither side.
+  `all_feet_support_duty` distinguishes four loaded feet from bilateral
+  support on a quadruped. Each `<label>_foot_contact_duty` is a contact flag,
+  and `<label>_foot_load_share` is the foot's share of the summed touch readings.
+  `foot_load_imbalance` measures left/right imbalance. The derived convention
+  assigns maximum imbalance to unsupported steps. Rollout and replay fields
+  preserve explicit environment values, including Allosaurus' 4% body-weight
+  threshold. The legacy hold panel measures touch at 0.1 N.
+- **Floor** measures actual ground reaction. The replay CSV records each
+  limb's mean normal force in newtons over the step's physics substeps
+  (`<label>_floor_force_n`) and the stance reducer's down flag
+  (`<label>_floor_down`). Missing readings are blank. A foot touching another
+  foot can register touch without supporting any weight on the ground.
+- **Gait** uses `alternation_ratio` for the environment's touchdown history
+  where available. `contact_asymmetry` is a historical alias. The history
+  can persist while standing still. Use the command panel for walking quality.
+
+Rollout means appear in `diagnostics.npz` and TensorBoard's `diagnostics/`.
+The post-training quality summary uses `eval_mean_<key>` and
+`eval_std_<key>` across episode means. The stance figure draws available
+measurements for either body plan. Read older quadruped touch summaries
+with care. They could treat the front pair as the entire animal.
 
 ### Command columns
 
@@ -106,8 +180,8 @@ the stance CSV's `step` k against the trace CSV's `step` k - 1.
 
 ### Pad columns
 
-Every model whose `FOOT_SUPPORT` sole is a box adds two columns per such
-foot, named by the floor-truth recorder's foot label (`r`/`l`, and
+Every model whose `FOOT_SUPPORT` sole is a box adds a pad column per such
+foot and a digit column where applicable. Both use the recorder’s foot label (`r`/`l`, and
 `fr`/`fl`/`rr`/`rl` on the Dibothrosuchus):
 
 | Column | Meaning |
@@ -125,13 +199,12 @@ unloaded: no floor force on the pad, or no pad contact above 0.1 N. The gate
 counts such a step as 1. So the gate's per-foot statistic over any window is
 the mean of `|value|`, with an empty cell read as 1. The digit share is empty
 on a step the limb carries nothing. The column is absent, not empty, on a
-foot that declares no digits (the Compsognathus robot's sole and every
-Dibothrosuchus foot).
+foot that declares no digits, such as the Compsognathus robot's sole.
 
 The pad columns cover the four box-soled models: Tyrannosaurus rex, both
-Compsognathus embodiments and Dibothrosuchus. The Velociraptor's capsule feet
-and the Brachiosaurus's ellipsoids have no box pad, so their CSVs have no pad
-column, just as their gates have no fore-aft CoP.
+Compsognathus embodiments and Dibothrosuchus. Velociraptor, Brachiosaurus,
+Allosaurus and both Triceratops models record the same generic floor columns
+as the box-soled models. They have no pad columns.
 
 A pad foot whose `FOOT_SUPPORT` entry declares its ankle and a support span
 (`ankle`, `heel_line`, `toe_line`; only the Tyrannosaurus rex, whose span is
@@ -159,6 +232,7 @@ position is empty on a step its digit carries nothing.
 | Model | Foot site (`r_`/`l_` columns) | Leg joints |
 |---|---|---|
 | Velociraptor mongoliensis (Anatomical), Tyrannosaurus rex (Anatomical) | `r_foot`, `l_foot` | `r_*`, `l_*` |
+| Allosaurus fragilis (Anatomical) | `r_foot`, `l_foot` | `r_*`, `l_*` |
 | Compsognathus longipes (Anatomical) | `r_foot_touch_volume`, `l_foot_touch_volume` | `r_*`, `l_*` |
 | Compsognathus longipes (Robot) | `right_foot_touch_volume`, `left_foot_touch_volume` | `right_*`, `left_*` |
 
@@ -178,17 +252,16 @@ The sole sites are not used: T. rex and Velociraptor have none, so the same
 columns would name different points on different species, and neither the
 gate nor any reward reads them.
 
-On every biped, `stance_width` is the world-frame lateral offset `|Δy|` of
-the two foot sites, as on T. rex before. T. rex and the anatomical
-Compsognathus also report an env `stance_width`: the planar distance between
-the same two sites, which their stance-width rewards read and which the
-floor-truth gate's stance width (`max_settle_stance_width_change_m`)
-measures on every species whose gate bounds it (T. rex, Velociraptor and the
-anatomical Compsognathus). The CSV column replaces it, and
-`hypot(stance_width, foot_fore_aft_offset)` recovers it exactly. The env's
-`stance_width_target`, `stance_width_error` and `stance_width_quality`
-columns stay in that planar distance, so compare them with the hypot, not
-with the CSV's `stance_width`. Leg home
+On every biped, `stance_width` is the planar distance between the foot
+sites, the quantity the stance-width rewards use. `stance_lateral_width`
+is their absolute separation across the pelvis heading. The signed
+right-minus-left projection along that heading is `foot_fore_aft_offset`,
+with magnitude `foot_fore_aft_separation`. Site coordinates remain in the
+world frame. Historical CSVs without `stance_lateral_width` used world
+`|Δy|` for width and `Δx` for stagger. Recover their planar width with
+`hypot(stance_width, foot_fore_aft_offset)`.
+
+Leg home
 errors compare each side's hip pitch, hip roll, knee, and ankle with the
 `home` keyframe, with per-leg and per-joint means; the robot's hip yaw and
 ankle roll are not included. The robot's env has no leg-home-pose reward
@@ -211,8 +284,43 @@ for the line it prints, the latest row's signed per-foot centre of
 pressure. The posture-trend advisory reads the same fractions and the
 signed per-foot centre-of-pressure series.
 
+On live command stages, `cruise_episodes` and `stand_episodes` count the
+actual episode families. Each family also gets `mean_reward`,
+`full_horizon_fraction` and `tracking_fraction` with the same prefix.
+The tracking fraction averages each episode's fraction of steps in
+tolerance, including starts and falls. Certification has its own settling
+and gait rules. A family absent from the panel has no measured rates.
+
+Three advisory flags (`cruise_mean_reward_drop`,
+`cruise_full_horizon_fraction_drop`, `cruise_tracking_fraction_drop`)
+track sustained declines independently. Each compares the latest
+`collapse_patience` evaluations to the best earlier median over
+`collapse_smoothing_window` evaluations after warmup. Every recent
+value must fall below `(1 - collapse_drop_fraction) × peak`, the peak
+must be positive and the total evaluation count must reach
+`collapse_min_evals`. An absent measurement breaks the streak.
+The first alert in a streak appears in the training log and
+`progress.json` warnings. Read current values and flags under
+`evaluation.cruise` and `evaluation.stand` in that file or as
+`diagnostics/eval_<key>` in TensorBoard. The pooled automatic stopping
+rule and checkpoint rankings remain unchanged.
+
+On the walk profile, the deterministic cruise episodes also have their own
+screen. It reuses the gate's post-settle timing and tolerances. A tracking
+LCB below `min_cruise_success_lcb` rules out enough complete successes on
+these episodes even before checking gait, acquisition and speed ratio.
+Once there are at least `min_cruise_episodes`, the callback warns on a
+downward crossing of that bar or `min_cruise_survival_lcb`, and once for
+a series that starts below a bar for the first measured plateau window
+(default five evaluations). Earlier unmeasured rows on resume do not
+count. The warnings go to `progress.json`. The screen never stops training
+or certifies the policy.
+
 | Keys | Meaning |
 |---|---|
+| `cruise_episodes`, `cruise_survivors`, `cruise_survival_lcb` | Cruise trials, time-limit finishes and the one-sided 95% lower bound on their fraction |
+| `cruise_tracking_measured`, `cruise_tracking_fraction_after_settle` | Episodes with post-settle samples and the mean of those episodes' fractions in tolerance |
+| `cruise_tracking_lcb` | One-sided 95% lower bound on the proportion meeting `min_cruise_tracking_fraction` among all cruise trials. Early falls with no samples count against it |
 | `timesteps` | The training step of each evaluation |
 | `full_horizon_fraction`, `duty_episodes`, `unsupported_duty`, `unsupported_duty_ucb`, `bilateral_support_duty`, `mean_reward` | The hold panel's gate quantities, as `curriculum/stance_gate.py` reduces them |
 | `action_dc_rms`, `action_ac_rms`, `action_delta`, `action_jerk`, `action_freq_hz`; `action_dc_per_actuator`, `action_ac_rms_per_actuator` | The deterministic action's static offset from the home control and its tremor, over the post-settle window, as scalars and as (evaluations, actuators) matrices |
@@ -252,22 +360,24 @@ not the gate's verdict. The gate judges its own certification panel, counts
 a fallen episode as failed whatever its pad reads, and decides on its bound
 of clean episodes. An episode measured on no foot is left out of both keys.
 
-The pad values use the floor-truth recorder
-(`environments/shared/gait/recorder.py`), reduced by
-`environments/shared/gait/pad_telemetry.py`. The recorder is attached to the
-evaluation env for the evaluation only and never to the training envs. It
-reads the physics without writing it, so the evaluation itself is unchanged.
-It adds about a third to each evaluation's simulation time on the four
-box-soled models (+34 % measured on the T. rex); the other two attach no
-recorder. The pad keys follow one rule, the same as the replay CSV's pad
-columns:
+By default every registered model uses the floor-truth recorder
+(`environments/shared/gait/recorder.py`) during in-process evaluations.
+It reads simulation state and detaches after evaluation. Training workers
+continue to use the lighter training ledger. Recording takes extra time
+(an earlier measurement on T. rex was +34% of evaluation simulation time).
+With `report_extensions` disabled the original pad-only recording path
+remains available.
+
+`environments/shared/gait/pad_telemetry.py` supplies the same pad fields
+as the replay CSV.
 
 - A field exists for a foot only if the foot has what the field measures.
   The CoP keys exist for every foot whose `FOOT_SUPPORT` sole is a box: the
   Tyrannosaurus rex, both Compsognathus embodiments and the Dibothrosuchus.
-- The digit share exists only on a box-soled foot with digits: the Tyrannosaurus
-  rex and the anatomical Compsognathus.
-- The Velociraptor and the Brachiosaurus have no pad key: they have no box pad.
+- The digit share exists on the box soles with digits, those of
+  Tyrannosaurus rex, anatomical Compsognathus and Dibothrosuchus.
+- Velociraptor, Allosaurus, Brachiosaurus and both Triceratops embodiments
+  have no box soles. Their generic floor measurements are described below.
 - The `max_sole_cop_fore_aft_*` keys follow the pad keys, and the bar
   fraction exists only where the stage declares the bar.
 - The whole-foot keys, and `max_foot_cop_fore_aft_mean`, exist only on a foot
@@ -302,7 +412,7 @@ symmetric 0.03 rad hip pitch offset read -0.036 or +0.61 action units,
 depending on its direction.
 
 Positive is a rotation about the leftward axis by the right-hand rule. On the
-T. rex, the Velociraptor, the anatomical Compsognathus and both quadrupeds,
+T. rex, Velociraptor, anatomical Compsognathus, Brachiosaurus and Dibothrosuchus,
 that is each joint's own positive direction. On the Compsognathus robot it is
 the negative direction of every leg joint except the right hip pitch. The
 2026-10-11 T. rex run's mean action reads -3.2° at the ankle and -2.1° at
@@ -312,18 +422,15 @@ Under the anatomical Compsognathus's softcubic leg map, this is the target of
 the mean action rather than the mean target. The two differ by the map's
 curvature times the tremor's variance. A pair is read only when both joints
 are unit-gear hinge position servos, so that a control value is an angle, and
-when both axes lie within about 45° of the leftward axis. Every model's hip
-pitch, knee and ankle pass, so the keys exist on all six. Each side's joints
-use the prefix of its `FOOT_SUPPORT` foot site (`r_knee`, or `right_knee` on
-the Compsognathus robot).
+when both axes lie within about 45° of the leftward axis. Six models supply
+these pairs. Allosaurus and both Triceratops embodiments lack matching
+sagittal servo pairs under this rule.
+Each side's joints use the prefix of its `FOOT_SUPPORT` foot site
+(`r_knee`, or `right_knee` on the Compsognathus robot).
 
-The roll-rail keys follow the pad keys' rule: they exist on the box-soled
-feet only, so they add no recorder to any model. The Brachiosaurus's
-ellipsoid soles have a tilt the gate would read, which includes the pitch
-the feet are authored at (16 to 19°), and no corners; recording it would
-attach the recorder to every Brachiosaurus evaluation (45% more evaluation
-time, measured) for a bar no Brachiosaurus stage declares, so it is left
-out. A roll-rail key is NaN where no full-horizon episode measured it; the
+Roll-rail keys apply only to box soles. Brachiosaurus's ellipsoid soles
+have a measurable tilt that includes their authored pitch of 16 to 19°,
+but lack box corners. A roll-rail key is NaN where no full-horizon episode measured it; the
 corner lift also when a sole had no finite corner reading in the window. An
 episode whose roll rails cannot be reduced reads NaN on them alone (logged
 once); its pad and whole-foot values stand.
@@ -346,12 +453,11 @@ of the same keys as `diagnostics/eval_<key>`, and the termination counts as
 The pad and whole-foot centres of pressure say where each foot carries its
 load. They cannot say how close the animal stands to falling over its toes,
 or how it holds a lean: the T. rex hold runs that nosedived reached the
-toe line with every foot rail still inside its bar. So on a model whose
-recorder runs (the box-soled models), each evaluation episode is also
-reduced to whole-body balance and force numbers. For the evaluation only,
-the recorder is built with its balance capture on. At the last physics
-substep of every control step, and once at the episode's first substep, it
-copies the whole animal's centre of mass (`subtree_com` of the free root),
+toe line with every foot rail still inside its bar.
+
+All nine models record whole-body balance, floor load and duty by default
+during evaluation. At the last physics substep of every control step, and
+once at the episode's first substep, the recorder copies the whole animal's centre of mass (`subtree_com` of the free root),
 the applied actuator forces, the torque at each declared ankle
 (`qfrc_actuator + qfrc_passive`), and each floor contact's frame, tangential
 constraint forces and sliding friction. It reads the physics and writes
@@ -377,14 +483,18 @@ full-horizon episodes, of the per-episode value, except where noted.
 | `actuator_force_frac_max` | The highest, over the force-limited actuators, of the window mean of `\|F\| / limit` (the upper limit for a positive force, the lower one negated for a negative force) |
 | `actuator_force_limited_fraction` | The window fraction of steps on which some force-limited actuator is at 0.99 of its limit or more |
 | `actuator_force_frac_per_actuator` | An (evaluations, actuators) matrix: each actuator's window mean of `\|F\| / limit`, averaged over the evaluation's episodes that have a window, fallen ones included, as the action DC is; NaN for an actuator without a force limit |
+| `<label>_floor_load_share` | The limb's summed normal load against the floor divided by the total for all limbs over the window. Each control step contributes its mean over physics substeps. Undefined if the total load is zero. |
+| `<label>_floor_duty` | Fraction of control steps with this limb down. The shared `gait.events.down_mask` counts a step when the limb's normal load exceeds 0.1 N on at least half the physics substeps. A measured airborne window has duty 0. |
+| `floor_load_imbalance` | Absolute difference between left and right load shares. For four feet this compares `fl + rl` with `fr + rr`. Undefined with no load. Inspect individual feet too, since diagonal support can give equal left and right totals. |
 | `shear_over_normal`, `<label>_shear_over_normal` | The floor's forward force over its normal force, each summed over the loaded window steps, for the whole animal and per limb (+ the floor pushes the animal forward) |
 | `<label>_cone_use_mean`, `<label>_cone_use_max` | Per limb: the horizontal floor force over `mu F_z`, with `mu` the limb's load-weighted sliding friction, the fraction of the friction cone used; mean and maximum over the loaded window steps |
 | `<label>_ankle_moment_arm_m` | Per foot with a declared ankle (the T. rex): the ankle torque about the leftward axis over the normal force on the limb, each summed over the loaded window steps (m, + ahead of the ankle). It estimates the whole-foot centre of pressure's lever about the ankle from the joint side; it also carries the shear times the ankle's height and the foot's own weight |
 
-The positions are those of the control step's last physics substep, one
-physics step (2 ms on the T. rex) before the control boundary, as for every
-other recorder field. The CoM's height is measured from the z = 0 plane:
-the hold stages' floors are flat.
+Foot labels are `r` and `l` on bipeds and `fr`, `fl`, `rr`, `rl` on quadrupeds.
+Load shares and duty use all substeps. Positions and the vector forces
+used for shear are sampled on the last physics substep of each control
+step, one physics step (2 ms on T. rex) before the control boundary.
+CoM height is relative to the flat floor at z = 0 during Hold.
 
 Two limits of the Hof keys (`hof_*`):
 
@@ -410,26 +520,18 @@ Two limits of the Hof keys (`hof_*`):
   -0.0001: on a quiet `frame_skip`-10 stance the `hof_*` window means are
   mostly the sampling phase of that substep, not the body's balance.
 
-The force keys decode the elliptic friction cone, which every model uses;
-under a pyramidal cone every force key but the two actuator ones would
-read NaN.
+Adult anatomical Triceratops uses a pyramidal friction cone. It still
+reports actuator forces, limb load shares and duty. Shear, friction-cone
+use and ankle moment arms read NaN. The other legged models use elliptic
+cones. On the adult, turning 45° changes how the feet align with the
+friction pyramid, so floor forces can differ even with identical actions.
 
-The keys follow the pad keys' rule: a key exists only where the model has
-what it measures, so no model attaches a recorder it did not attach
-before.
-
-- `com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the
-  Hof terms, the achieved leg offsets and the force keys but the ankle's:
-  the four box-soled models (the Tyrannosaurus rex, both Compsognathus
-  embodiments and the Dibothrosuchus).
-- The toe and heel margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`,
-  `fall_xcom_toe_lead_s` and the ankle moment arm need a declared support
-  span and ankle, and the tip margin needs hinged digits: the
-  Tyrannosaurus rex only.
-- The Velociraptor and the Brachiosaurus have none of them: no box pad, no
-  recorder.
-- `leg_dc_<left>_<right>_mean_<joint>_deg` follows the left-minus-right leg
-  DC keys: every model.
+All models report the generic CoM, root pitch, XcoM, Hof and force
+measurements. Achieved joint offsets follow the same servo pairs as
+commanded leg DC. Only T. rex declares an ankle and support span for
+the toe and heel margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`,
+`fall_xcom_toe_lead_s` and the ankle moment arm. The digit-tip margin
+requires hinged digits.
 
 NaN in a key that exists means it was not measured at that evaluation: no
 full-horizon episode (no episode with a window, for the matrix), an empty
@@ -449,20 +551,14 @@ console.
 
 ### The in-training `hold_quality/v2` screen
 
-On a stage whose gate is `hold_quality/v2` or the six-heading certificate
-`hold_quality_heading/v1` (which applies v2's decision) and whose
-recorder runs, every evaluation is also judged by the stage's own v2 bars:
-`evaluate_stance_v2_gate(..., in_training=True)` on the evaluation's
-episodes, at yaw 0, on the evaluation env's own resets, without the
-statue-relative criteria (on the T. rex, `min_avg_reward_statue_ratio`; on
-the anatomical Compsognathus, that and `min_foot_load_share_statue_ratio`).
-Today that is the T. rex and the anatomical Compsognathus hold stages. The
-Velociraptor's hold stage (the six-heading certificate since 2026-11-06) has no
-box pad and no recorder, so it has no screen. The screen shows during training whether an
-evaluation's episodes clear the stage's clean-episode bound at yaw 0. It is
-never a verdict: the certificate applies the full decision at six headings
-on its own seeded panel after the stage, and no gate, verdict or checkpoint
-selection reads these keys.
+The evaluation callback runs `evaluate_stance_v2_gate(..., in_training=True)`
+at yaw 0 on the evaluation environment's resets for stages that declare
+`hold_quality/v2` or `hold_quality_heading/v1`. All current legged holds
+use the latter. The screen omits the statue-relative criteria
+(`min_avg_reward_statue_ratio` and `min_foot_load_share_statue_ratio`
+where declared). It reports progress only. The post-stage judge evaluates
+each heading independently and groups the results by seed. Neither
+checkpoint selection nor certification reads the screen values.
 
 | Keys | Meaning |
 |---|---|
@@ -602,10 +698,11 @@ this figure only. To plot a run while it trains, from a copy of its stage
 directory (a Drive download): `python
 environments/shared/scripts/plot_gate_progress.py <stage_dir> [--out
 PNG]`. It reads the bars from the copy's `stage_config.json` and writes
-`gate_progress_<stage dir name>.png` in the current directory. It refuses
-an `--out` inside the run directory (the nearest ancestor holding
-`provenance.json`): a result bundle's manifest hashes every file there, and
-verification rejects a file it did not list.
+`gate_progress_<stage dir name>.png` in the current directory. Both the
+default path and `--out` must be outside the input stage and every run
+directory (a directory holding `provenance.json`), including other runs.
+The check follows symbolic links. A result bundle's manifest hashes every
+file there, and verification rejects a file it did not list.
 
 ### The command-tracking figures
 
@@ -690,7 +787,7 @@ rewritten after every evaluation (the cost below); a crash now loses the
 rows of the evaluations since the newest periodic checkpoint, the rows a
 same-stage resume from that checkpoint drops anyway. So does an interrupt
 in the notebook, which does not save one (`save_on_interrupt=False`): its
-RESUME cell drops those rows too, but a stage judged or backfilled from its
+resume step drops those rows too, but a stage judged or backfilled from its
 newest checkpoint instead of resumed lacks them in its training history.
 Mid-run, the file on Drive lags the evaluations by up to one checkpoint
 interval (100,000 steps on the notebook's cadence).
@@ -714,17 +811,20 @@ evaluation could not align with its episodes reads empty.
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |
 | The balance and force keys | The episode's own values of the keys in the balance table above, with `xcom_toe_lead_s` in place of its fall mean (NaN on an episode that did not fall) |
 | `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs, last: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
-| `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. Every model's hinges have home 0 and point left today, so these are the joints' own angles. In this file only |
-| `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its leg's hip roll hinge (`<prefix>_hip_roll`, the prefix of the foot's reference site) from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
+| `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` or `occipital_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. In this file only |
+| `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its hip roll or abduction hinge from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
 | The body columns | Where the recorder runs, last: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
 
 The per-digit load fields and the whole-foot CoP spread and frequency stay
-in `gate_progress.npz` only. On the T. rex a row has 76 columns and about
+in `gate_progress.npz` only. Before the floor duty and load columns were added,
+a T. rex row had 76 columns and about
 1.24 KB before the body columns (measured; the five saturating-actuator
 columns add 13 bytes to a row that names no actuator and up to about 50 to
 one that does, and the eight head posture and hip roll columns 148 to 157
 bytes, measured on physics r10 rows of the walking parent and the statue);
-the 118 body columns bring it to 194 columns and about 3 KB (below).
+the 118 body columns brought it to 194 columns and about 3 KB (below).
+The two added columns per foot and one for imbalance increase this by
+five columns on bipeds and nine on quadrupeds.
 
 The saturating-actuator columns name what `max_actuator_saturation_fraction`
 only flags: `gait.stance_metrics.saturated_actuator` reads the trace the
@@ -758,22 +858,15 @@ leg without a hip roll hinge. Where the recorder runs:
 | Compsognathus longipes (Anatomical) | `head_tip` | `neck_pitch` | `nan` (the head turns on the neck alone) | `r`, `l` |
 | Compsognathus longipes (Robot) | `head_tip` | `nan` (no neck hinge) | `nan` | `r`, `l` (`right_hip_roll`, `left_hip_roll`) |
 | Dibothrosuchus elaphros | `snout_tip` | `neck_pitch` | `head_pitch` | `fr`, `fl`, `rr`, `rl` |
+| Velociraptor mongoliensis | `head_tip` | `neck_pitch` | `head_pitch` | `r`, `l` |
+| Brachiosaurus altithorax | `head_tip` | `neck_1_pitch` through `neck_4_pitch` | `head_pitch` | `fr`, `fl`, `rr`, `rl` |
+| Allosaurus fragilis | `head_tip` | `nan` | `nan` | `r`, `l` |
+| Triceratops horridus (Anatomical) | `nan` | `neck_pitch` | `occipital_pitch` | Fore shoulder and hind hip abduction on both sides |
+| Triceratops horridus (Robot) | `nan` | `neck_pitch` | `nan` | `nan` |
 
-The Velociraptor mongoliensis (Anatomical) (no head-tip site, no neck
-hinge; hip rolls on both legs) and the Brachiosaurus altithorax
-(Anatomical) (`head_tip`, `neck_1_pitch` to `neck_4_pitch`,
-`head_pitch`, four hip rolls) have no box pad, so their evaluations run no
-recorder and their ledgers hold none of the recorder's columns, these
-included. The maintainer's decision of 2026-10-25 17:42 UTC keeps that gap rather
-than attach a recorder for the posture columns alone, and the callback
-names none of them there either: `StageAwareEvalCallback.posture_columns`
-is empty on a model whose evaluation runs no recorder, as on one it cannot
-describe. Like the saturating-actuator columns, these are not
-`StanceEpisodeMetrics` fields, panel columns, balance keys or gate keys,
-never reach `gate_progress.npz` or `progress.json`, and no name begins with
-`max_`, `min_` or `leg_q_` or ends in a per-foot rail suffix. They are
-appended after every other column, so a ledger written before them keeps
-each column where it was, and a resumed run's earlier rows read empty.
+These posture columns appear only in the episode ledger. Like the
+saturating-actuator columns, they are independent of the gate criteria.
+On a resumed run, earlier rows without these measurements read empty.
 
 ### The body columns: commands, tail and body posture, energy, drift and slip, and four `MjData` extras
 
@@ -829,8 +922,9 @@ On the T. rex (names below are the T. rex's; 118 columns):
 | `tail_base_*`, `neck_base_*`: `force_down_mean_n`, `pitch_moment_mean_nm`, `pitch_moment_std_nm`, `roll_moment_mean_nm`, `yaw_moment_mean_nm` | (c, d) The wrench the tail (the neck with the head) exerts on its parent body, from `cfrc_int` moved to the base joint's anchor (`tail_1_pitch`, `neck_pitch`): the load it hangs on the parent (+ down), and its moments in the heading frame, + pitching the parent nose up, + rolling it left side up, + turning it left |
 | `head_angular_rate_rms_dps`, `head_pitch_rate_rms_dps`, `head_roll_rate_rms_dps`, `head_yaw_rate_rms_dps` | (a) The RMS of the head body's angular velocity (the head-tip site's body, `cvel`'s rotation, world frame) and of its components about the heading frame's axes, deg/s: head stabilisation beside the head posture columns |
 
-Where the recorder runs, what each model reads (measured from the MJCF on
-2026-10-25):
+The current Hold models have the following actuator groups and body
+measurements. The final column lists values unavailable from each model's
+layout. A short episode may also end before the measurement window starts.
 
 | Model | Groups (legs/tail/neck_head) | Tail hinges | Stops | Bases | Head body | Reads `nan` |
 |---|---|---|---|---|---|---|
@@ -838,9 +932,11 @@ Where the recorder runs, what each model reads (measured from the MJCF on
 | Compsognathus longipes (Anatomical) | 10 / 2 / 2 | 5 | 15 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins (no foot declares a support span) |
 | Compsognathus longipes (Robot) | 12 / 0 / 0 | 0 | 12 | none | `fixed_head` | the tail and neck_head groups, the chord, the margins, both bases (no tail or neck joint) |
 | Dibothrosuchus elaphros | 20 / 4 / 3 | 5 | 25 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
-
-The Velociraptor and the Brachiosaurus run no recorder, so they have no
-body columns either (the documented gap, as for the posture columns).
+| Velociraptor mongoliensis | 8 / 4 / 3 (+2 other) | 4 | 12 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
+| Brachiosaurus altithorax | 20 / 4 / 6 | 5 | 25 | `tail_1_pitch`, `neck_1_pitch` | `head` | the eight margins |
+| Allosaurus fragilis | 10 / 0 / 0 | 0 | 10 | `tail_base_yaw` | `head` | leg torque fraction, tail and neck_head groups, chord, margins, neck base |
+| Triceratops horridus (Anatomical) | 16 / 6 / 4 | 0 | 22 | `tail_1_yaw`, `neck_yaw` | none | torque fractions, tail hinge angles, chord, margins, slip and head rates |
+| Triceratops horridus (Robot) | 12 / 0 / 0 | 0 | 16 | `tail_yaw`, `neck_pitch` | none | tail and neck_head groups, chord, margins and head rates |
 
 Validated against independent calculations on the r10 statue (zero
 command, and the K3 joint-space noise with `sigma_s70_s80.json`'s seed-70
@@ -939,15 +1035,28 @@ rollout, over the episodes that ended in it: `rollout_balance/episodes`,
 `falls`, `com_fore_aft_mean_m`, `com_fore_aft_last_falls_m` and
 `force_limited_fraction_falls`.
 
-A fall here is any episode that did not reach the time limit (`cause` not
-`truncated`). On a hold stage no termination is a success. On a task stage
-the env also terminates on success (the Allosaurus locomote stage's `course_complete`;
-before decision D-D59 removed the hunt stages, also `bite_success`,
-`strike_success`, `food_reached`, `target_reached` and `snap_success`), and
-those episodes count as falls in the ledger's summaries (`rollout_balance/falls`,
-`training_rollouts.falls`, `fall_fraction`, `falls_total` and the `_falls`
-means) and in `rollout_falls` below; the ledger's `cause` column and
-`rollout_term_count_<reason>` name them.
+The rollout balance ledger counts every termination before timeout as a
+fall. Read its `cause` column or `rollout_term_count_<reason>` to distinguish
+early successes in historical runs. With live Allosaurus commands,
+`course_complete` marks the first supported crossing and the episode
+continues. A subsequent fall cancels episode success. The event count
+still records the crossing. Use the command panel to assess cruise tracking,
+since a correctly paced slow cruise can finish short of the course line.
+
+Each rollout reward contribution in `diagnostics.npz` and TensorBoard uses
+the full step count. For example, a neck reward of 0.25 paid on 15% of steps
+contributes 0.0375 per step. A term absent for an entire rollout after it
+was active contributes zero. Never-observed terms remain NaN, and sensor
+means use only observations. On an unsuccessful termination,
+`reward_termination` records the residual between the raw environment
+reward and all reported components, normally the fall penalty. This is
+an accounting change. The learner receives the same rewards. A resumed
+run retains older rows with their original averaging convention.
+
+Reward charts use the stage's declared weights, including stop overrides.
+When a weight is implicit, a finite nonzero recording makes the component
+visible. For example, Allosaurus pays a fixed posture reward and inherits
+its Hold alive bonus from the environment constructor.
 
 `diagnostics.npz` gains the counts behind its termination fractions:
 `rollout_episodes` (episodes that ended in each rollout) and
@@ -1087,7 +1196,7 @@ space reads NaN, with one warning, and a pass that fails costs the row's
 | `bank_raw_obs` | (B, observations) | The bank's observations, before normalization |
 | `bank_labels`, `bank_seeds`, `bank_steps`, `bank_ankle_offset`, `bank_com_fore_aft_m` | (B,) | The bank: each state's label, reset seed, step, lean, and its CoM ahead of the feet (m) |
 | `bank_horizon`, `bank_build_seconds` | () | The bank env's horizon and the build's wall time |
-| `ankle_actuators`, `ankle_signs` | (P, 2) | Each ankle pair's left and right actuators and leftward-axis signs: one pair on a biped, two on the Dibothrosuchus and the Brachiosaurus |
+| `ankle_actuators`, `ankle_signs` | (P, 2) | Each ankle pair's left and right actuators and leftward-axis signs: see the probe ankle pairs in “Which model records what” |
 
 The per-update arrays are float32, but the step counts and `rollout_rows`
 (int64) and `obs_rms_count` (float64): about 2.4 KB per update on the
@@ -1235,12 +1344,11 @@ Two flags make the rollout a probe, and the summary records them:
 The trace writes to `--out-dir` (default `episode_trace_<checkpoint stem>`
 in the current directory) and refuses one inside a run directory (the
 nearest ancestor holding `provenance.json`) or inside the stage directory of
-the checkpoint or its statistics (`result_bundle.refuse_output_inside_run`,
-which `stance_gate_report.py`, `warm_start_noise_scan.py` and
-`harnesses/recovery_offdist_panel.py` share; `plot_gate_progress.py` has
-its own, narrower guard: it refuses an `--out` inside the run of the stage
-directory it plots): a result bundle's
-manifest hashes every file under the run. It changes no gate, reward,
+the checkpoint or its statistics. The trace shares
+`result_bundle.refuse_output_inside_run` with `stance_gate_report.py`,
+`warm_start_noise_scan.py`, `harnesses/recovery_offdist_panel.py`,
+`plot_gate_progress.py` and `plot_training_history.py`. A result bundle's
+manifest hashes every file under the run. The trace changes no gate, reward,
 observation, action, task, checkpoint selection or plant, and the digest
 snapshot does not move. It traces the training heading only, not the
 certificate's turned headings.
@@ -1298,8 +1406,11 @@ multiple of 0.125, from 0.5 below it to 1.0 above it in steps of 0.25, then
 one value 0.125 above the largest first-pass value at which every episode
 stood (none when no value or the largest value stood every episode). A
 `--log-std` grid is rolled as given. Every noisy setting rolls seeds
-3042-3081 in three noise streams to the locomote stage's episode length (`--seeds`,
-`--streams`, `--horizon`). Actions are `clip(mean + std z)` from the
+12042-12081 in three noise streams to the locomote stage's episode length (`--seeds`,
+`--streams`, `--horizon`). This keeps calibration separate from handoff
+selection and certification. Use `--seed 3042` only to reproduce an older
+scan, since those resets overlap the certification panel.
+Actions are `clip(mean + std z)` from the
 policy's own distribution, with `z` from
 `numpy.random.default_rng(SeedSequence([seed, 20261126, stream]))`, the same
 draws for every setting.
@@ -1328,8 +1439,8 @@ stand"), with the next value up and how it stood.
 `below_first_failure_log_std` is the largest value with every smaller grid
 value standing too; it differs only when a smaller value fell
 (`failing_below`). The printed recommendation line states those
-measurements, the two reference rows and, for a shortened panel, how it was
-shortened, and nothing else. The JSON also records the inputs and their
+measurements, the two reference rows and any change to the default panel.
+The JSON also records the inputs and their
 sha256 (checked unchanged after the scan), the parent's per-actuator
 `log_std`, the policy's classes, the warm start's commands (`command`: the
 mode, the ramp step and fraction, the commanded speeds, the stop probability
@@ -1396,7 +1507,7 @@ every key and type the file had before is kept.
 | `evaluation` | The latest evaluation: `timesteps`, `episodes`, `mean_reward`, `std_reward`, `mean_episode_length`, `falls` (episodes shorter than the horizon), `full_horizon_fraction` and `termination_causes` (each cause's count, causes no episode ended by left out); `null` before the first. Where the screen runs, `screen_v2`: `clean`, `episodes`, `clean_lcb`, `bar` (the stage's `min_clean_hold_lcb`), `yaw0_bars_met` (never a verdict), `hop_or_fall` and `hop_or_fall_bar` where the stage declares that bar, `failing` (each criterion some episode failed, with its count) and `skipped` (the statue-relative criteria the screen leaves out) |
 | `posture` | Per rail the model measures (`max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m`): `bar` (the stage's, `null` when it declares none), `mean` (the `_mean` key), `over_bar_fraction` (with a bar only) and `per_foot`. Per foot, the CoP rails give `gate` (the per-foot statistic's mean) with the signed CoP and the digit share or the moment margins where the foot has them; the roll rails a number. Then `leg_dc_deg`, the commanded leg DC per joint pair, left minus right (`l_minus_r_ankle`) and mirror-even (`l_r_mean_ankle`), and, where the recorder runs, `leg_q_deg`, the achieved joint offsets in the same form. `{}` before the first evaluation |
 | `balance` | Where the recorder runs: the latest row's balance keys (`com_fore_aft_mean_m`, `root_pitch_mean_deg`, `xcom_fore_aft_max_m`, the Hof terms, and on the T. rex the XcoM margins, `xcom_past_toe_fraction`, `time_to_toe_min_s`, `fall_xcom_toe_lead_s` and `xcom_tip_margin_min_m`) |
-| `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, and `per_foot` with `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
+| `forces` | Where the recorder runs: `actuator_force_frac_max`, `actuator_force_limited_fraction`, `shear_over_normal`, `floor_load_imbalance`, and `per_foot` with `floor_load_share`, `floor_duty`, `shear_over_normal`, `cone_use_mean`, `cone_use_max` and, on a declared ankle, `ankle_moment_arm_m` |
 | `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix) and `update_timesteps` |
 | `training_rollouts` | The training episodes that ended in the last 262,144 steps (`window_timesteps`): `episodes`, `falls` (episodes that did not reach the time limit, a task stage's success terminations included), `fall_fraction`, `com_fore_aft_mean_m` over them, `com_fore_aft_last_falls_m` and `force_limited_fraction_falls` over the falls, and per foot with touch shares `touch_shares` (`pad`, each digit, `digits`; each a mean of the episodes' shares); then this session's `episodes_total` and `falls_total` |
 | `history` | The last 5 evaluations, oldest first: the `evaluation` fields but the causes and the screen, with each rail's `_mean` and `_over_bar_fraction`, and the screen's `screen_v2_clean_count` and `screen_v2_clean_lcb`, where recorded |
@@ -1422,10 +1533,10 @@ embeds them (base64) beside tables of the values at the marked, best and
 last checkpoints, and `training_history.json`
 (`mesozoic.training-history/v1`: every reduced series, the declared bars,
 the band settings and the edges counted, the alarms, the checkpoints kept,
-the plant check and what was absent). An `--out` inside a run directory is
-refused, as `plot_gate_progress.py` refuses it; for a copy without
-`provenance.json` the run directory is the stage directory's parent. It
-reads the files and writes nothing else (`reporting/training_history.py`).
+the plant check and what was absent). Choose an `--out` outside every run
+directory. The script also protects the parent of each input stage so
+copies without `provenance.json` stay intact. It reads the files and writes
+nothing else (`reporting/training_history.py`).
 
 | Page | What it draws, against the training step |
 |---|---|
@@ -1434,10 +1545,10 @@ reads the files and writes nothing else (`reporting/training_history.py`).
 | Whole-foot CoP | Per foot, the signed `<label>_foot_cop_fore_aft` with the reward band's edges; the full-horizon episodes with either foot's window mean outside the band; the report-only `max_foot_cop_fore_aft` |
 | Pad CoP and the pad rail | Per foot, the signed `<label>_sole_cop_fore_aft` with the pad band's edges; the rail's own `max_sole_cop_fore_aft` (mean and worst episode) against its bar; the full-horizon episodes over that bar; those outside the pad band |
 | Digits and margins | Per foot, `<label>_digit_share` and `<label>_toe_margin_nm` |
-| Balance | `xcom_toe_margin_min_m`, `xcom_heel_margin_min_m`, `com_fore_aft_mean_m`, `root_pitch_mean_deg` |
+| Balance | `xcom_toe_margin_min_m`, `xcom_heel_margin_min_m`, `com_fore_aft_mean_m`, `root_pitch_mean_deg`, `<label>_floor_load_share`, `<label>_floor_duty`, `floor_load_imbalance` |
 | Sole roll | `max_sole_tilt_deg` and `max_sole_corner_lift_m` against their bars, and the full-horizon episodes over each |
 | Floor forces | Per foot, `<label>_shear_over_normal` and `<label>_cone_use_mean` |
-| Asymmetry | `leg_q_<left>_minus_<right>_<joint>_deg` for hip pitch, knee and ankle, and the hip roll's left minus right: per episode, the left leg's `<left>_hip_roll_mean_deg` minus the right leg's (both + abduction, so a mirror-symmetric posture reads 0; the first foot pair on a quadruped) |
+| Asymmetry | `leg_q_<left>_minus_<right>_<joint>_deg` for hip pitch, knee and ankle, plus left minus right hip roll (both positive in abduction). Quadrupeds have separate front and rear panels. A mirror-symmetric posture reads 0. |
 | Policy std | `exp(log_std)` per actuator at the checkpoint zips in `models/` (`robust_best`, `best`, final, and at most 12 periodic ones evenly spaced), with the number read of those chosen |
 | Head posture | `head_tip_height_mean_m` (mean), `head_tip_height_min_m` (mean and the lowest episode), `neck_pitch_mean_deg` and `head_pitch_mean_deg` (+ nose down), with the `head_clearance` reward's target height where the stage records one (`reward_weights.head_clearance_target`), dotted. Report only: no gate reads them |
 | Hip roll | Per foot, `<label>_hip_roll_mean_deg` (+ abduction) and `<label>_hip_roll_max_abs_deg` (mean and the worst episode). Report only |
@@ -1548,10 +1659,9 @@ reduce the ledger's report-only posture columns ("Evaluation episodes",
 above) like any other column, over the evaluation's full-horizon episodes,
 with the head's values and the left-minus-right hip roll in the checkpoint
 table (`head tip m`, `head tip lowest m`, `neck pitch`,
-`head pitch`, `L-R hip roll`). A ledger written before the columns, or a
-model whose evaluation runs no recorder, draws them as labelled absent
-series, says so in the captions and lists the columns in the JSON's
-`absent`; a comparison draws the runs that have them. A column the model
+`head pitch`, `L-R hip roll`). For older ledgers without these columns, the captions and
+the JSON's `absent` list the missing series. A comparison draws the runs
+that have them. A column the model
 has no site or hinge for reads nan on every episode: its panel says so
 ("nan on every episode (column): the model has no such site or hinge"),
 the captions name it and `absent` lists it, rather than an empty panel
@@ -1598,10 +1708,9 @@ drawn.
 
 Pages 13 to 19 come after the hip roll page, so every earlier page keeps its
 name; they draw the body columns ("The body columns", above) and the judge
-files' K3 (page 17), report only. A ledger written before the body
-columns, or a model whose evaluation runs no recorder, draws them as
-labelled absent panels and says so in the captions and the JSON's
-`absent`; a column the model has no part for (no tail, no neck) reads nan on
+files' K3 (page 17), report only. Older ledgers without body columns
+show labelled absent panels. The captions and JSON's `absent` list the
+missing measurements. A column for a missing part (no tail, no neck) reads nan on
 every episode and its panel says "the model has no such part". The rail and
 parked counts are never smoothed and are drawn like the saturation page's
 flagged actuators (stacked per evaluation on one run's page, an episode
@@ -1716,8 +1825,9 @@ after the node declares and hashes it like the other figures.
 - **Report only.** Nothing reads it back: the verdict, the stage summary,
   the evidence CSVs, the handoff and the results `generate_stage_artifacts`
   returns are the same with it, without it and when it fails, and the
-  per-actuator std reads draw from no random number stream, so the replays
-  and probes after it see the same state.
+  per-actuator std reads draw from no random number stream, so the probes
+  after it see the same state (the replays render in a child process of
+  their own by default, and each is seeded explicitly).
 - **Old runs.** A stage directory holding neither `eval_episodes.csv` nor
   `train_episodes.csv` (a run from before the ledgers) gets none, with one
   log line: every page would be empty. One ledger is enough; whatever else
@@ -1824,23 +1934,265 @@ written. At a cadence of 1,048,576 steps the rule keeps every checkpoint,
 so there the cadence sets the resolution. `progress.json`'s
 `checkpoints.periodic_timesteps` lists the steps kept.
 
+## Robot drive loads
+
+Before a first run, [check the hardware profile](hardware/ROBOT_PROFILES.md)
+for the selected robot and physics revision. Preflight lists unsupported or
+missing measurements without starting training.
+
+For the registered Triceratops and Compsognathus robots, start with
+`progress.json` → `robot_health`. The `evaluation` entry describes the latest
+deterministic panel. The `training` entry covers the current rollout with
+finished episodes or the last nonempty one, with worker counts since start
+or resume. Both include failed episodes and timeouts. Empty blocks mean no
+results yet. A missing measurement is unknown. Check coverage before
+interpreting a zero. In the notebook the trainer prints advisory warnings.
+TensorBoard records `robot_eval/` and `robot_rollout/` scalars.
+
+A hit means the absolute delivered torque reached at least 99% of the
+**episode's** force cap in that direction on a physics step. These models
+have direct unit-gear hinge servos. The percentage describes simulated
+actuator authority. It says nothing about allowable continuous torque,
+temperature or component strength. Action saturation describes a policy
+command and can disagree with the measured torque.
+
+For example, a front pitch servo limited to 19.4 N·m can reach its cap
+between two 50 Hz samples even though its nominal cap is 21 N·m. The new
+measurements use every physics interval, 1 ms on Triceratops and 2 ms on
+Compsognathus. Existing force fractions in the balance, energy, rollout
+and checkpoint trace reports retain their original windows and sampling
+rates. They now use each episode's own limits. Earlier randomized runs
+could have used a prior reset's limits. Historical files stay as recorded.
+
+### Investigate a warning
+
+1. Read the step, drive and episode in the warning. Evaluation alerts fire
+   on first occurrence, on the second consecutive comparable panel and
+   every tenth consecutive panel thereafter. Recurrence requires the same
+   drive, command family and 0.025 m/s speed bin. A gap in coverage breaks
+   the streak. Training workers also report between evaluations, with
+   warnings limited to one per kind per 10,000 timesteps.
+2. In the stage directory join `eval_robot_health.csv` to `eval_episodes.csv`
+   by `timesteps` and zero-based `episode`. The robot file has one row per
+   drive and episode, schema `mesozoic.robot-health/v3`. Check the panel
+   seed, worker index, within-worker episode ordinal, model revision,
+   effective and nominal caps, desired speed and heading. Replay the same
+   panel sequence from its seed, including earlier resets. An evaluation
+   timestep alone does not guarantee a saved policy. For checkpoint
+   replay use the matching normalization statistics.
+3. Compare `peak_nm`, `peak_fraction`, `rms_nm`, `near_limit_events`,
+   `near_limit_ms` and `longest_near_limit_ms`. Rank exposure by longest
+   continuous run, total time and peak fraction, in that order. Read
+   `any_near_limit_ms` once per episode because it combines simultaneous
+   hits. The highest RMS drive can be different. Times are seconds from
+   the beginning of the episode, starting at zero. `startup_` covers the
+   settling prefix and `settled_` the remaining steps. A zero-length
+   window has blank cells. Unprefixed metrics include startup and the
+   terminal interval. For the worst affected drive, `event_nm_json` holds
+   up to 21 signed samples around its first hit, starting at
+   `event_start_s` with interval `sample_dt_s`.
+4. Inspect the last six evaluations in the training history HTML or the
+   full `robot_health` series in its JSON. The drive CSV follows the
+   evaluation ledger's checkpoint and final flush cadence. A same-stage
+   resume keeps rows through the loaded step and starts new warning
+   streaks. Old runs without the file have no drive history section.
+
+Set `MESOZOIC_ROBOT_ROLLOUTS=0` before launching training to skip the
+additional worker measurements when throughput matters. Standard scheduled
+evaluations and final behavior evaluations still measure drive loads.
+
+The worker wrapper passes summaries only at episode end, including with
+subprocess vectorization. Neither the policy observation nor its reward
+changes. These reports do not stop training, rank checkpoints or alter
+certification. A behavior run writes separate
+`behavior_train_robot_health.json` at periodic saves and training end, and
+`behavior_eval_robot_health.json` at evaluation end. The latter identifies
+the episode, terrain and command event at peak and first hit. Foot loads
+there are control-step minima, so they need not coincide with the peak
+physics interval.
+
+### Read the load and margin reports
+
+Start with `robot_health.evaluation.loads` in `progress.json` or the
+**Drive and part margins** table in training history. Each column identifies
+the component and episode that produced its own extreme. A peak torque,
+smallest headroom and longest time near a limit can all occur on different
+drives. Estimated part peaks have separate columns for force and moment.
+The JSON counts rows with verified demand, measured stop torque, estimated
+part loads and applicable part ratings. Inspect coverage before drawing
+conclusions. Unknown fields are null in JSON or empty in CSV.
+
+The robot ledgers share `timesteps`, `episode`, model identity, physics
+revision, stage and command metadata. The trainer flushes them atomically
+at checkpoints and on exit. A resume can mix earlier v1 or v2 drive rows
+with v3 rows. The new measurements remain blank for the older rows.
+
+| Stage file | What to inspect |
+| --- | --- |
+| `eval_robot_health.csv` | One row per actuator. Compare policy and target clipping, demand, delivered load and component references. |
+| `robot_rating_profile.json` | Versioned `mesozoic.drive-ratings/v1` mapping from drive to joint, component, evidence, voltage, mounting, ambient, gearing, efficiency and supported load cases. |
+| `robot_hardware.json` | Resolved profiles keyed by `hardware_digest` under `profiles`. The same digest identifies each evaluation and its rows across the four robot ledgers. |
+| `eval_robot_joints.csv` | One row per hinge, including passive ankles. Inspect signed travel, spring and damping loads, and joint-limit reactions. |
+| `eval_robot_power.csv` | One row per evaluation episode with calibration coverage, missing-data reason and supported bus estimates. |
+| `robot_calibration.json` | Optional archive of validated calibration profiles keyed by the combined measurement and hardware hash, including evidence, ranges and held-out errors. |
+| `eval_robot_parts.csv` | One row per mapped Triceratops foreleg load path. See [geometry, assumptions and cycle counts](reviews/ROBOT_PART_LOADS.md). Compsognathus has no part mapping. |
+
+Training history starts a new comparison table when the hardware digest
+changes. A same-stage resume preserves previous profiles. The archive
+keeps an older rating export under `legacy_rating_profile` when present.
+Rows predating hardware tracking retain an empty digest and are never
+assigned the current profile.
+
+**Follow the signal through the controller.** The deterministic Gaussian
+policy's `policy_clipped_fraction` measures how often SB3 clipped its raw
+mean, when the prediction can be checked against the action sent. This is
+unknown for SAC. At the environment input, `action_clipped_fraction` counts
+values outside the normalized box and `action_bound_fraction` includes
+values exactly on the boundary. Internal guide clipping is unobserved.
+After filtering and `delay_steps` physics intervals, `target_clipped_fraction`
+counts the substeps when MuJoCo clamps the applied control. The servo's
+unconstrained demand uses its live gain and bias, actuator length and
+velocity from that same substep. The report requires the force-limited
+reconstruction to match MuJoCo's delivered torque throughout the episode.
+Check `demand_coverage`, `law_max_error_nm` and the synchronized
+`demand_peak_*` fields.
+
+**Separate saturation from rating comparisons.** Negative
+`simulation_headroom` means demand exceeded the episode's active cap in
+the requested direction. `demand_clipped_ms` measures actual clipping.
+For example, on Triceratops physics revision 2, fixed guide seed 3042,
+the front-left pitch drive spent 17 ms at or above 99% during 20 s. Its
+peak demand was 19.794 N·m against a 19.416 N·m cap. Clipping lasted 1 ms.
+
+* `rolling_1s_rms_nm` and `rolling_5s_rms_nm` are maxima over complete,
+  overlapping windows of delivered torque. A window never crosses a reset.
+  `torque_squared_n2m2s` integrates torque squared in N²·m²·s. A stationary
+  loaded hold can accumulate exposure while signed mechanical work
+  (`work_j`) is zero. These metrics also reach rollout workers and behavior
+  reports. Worker summaries keep separate maxima in `loads`.
+* Headroom is `1 − load / allowable` in the same frame. Negative values
+  remain visible. The Triceratops [design review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
+  supplies a **provisional** 48 V, 27 °C, conductive-mount scenario.
+  The continuous references are 7.5 N·m at X4 output and a 12 N·m stand-in
+  at X6-60 output, with a 0.90 factor on flexion. Compare full-episode
+  and 1 s and 5 s RMS using `continuous_headroom`, `rolling_1s_headroom`
+  and `rolling_5s_headroom`. These screens assume a constant continuous
+  reference. The separate X4 `motoring_headroom` uses the provisional
+  torque-speed curve, excludes braking and flags out-of-range speed.
+  Neck and tail servo saturation is unmodeled.
+* The [Compsognathus design](reviews/COMPSOGNATHUS_ROBOT_DESIGN.md) supplies
+  reference ratings at 12 V for a regulated 11.5 V system. Continuous margins
+  remain unknown. Neither robot has a verified peak-duration envelope, so
+  `peak_headroom` remains unknown. The foreleg model has no verified
+  structural allowables. A motor cap cannot establish a bearing or bracket
+  rating. No temperature, fatigue life or safety verdict is inferred.
+
+**Inspect stops and compliance.** Negative `min_travel_deg` measures travel
+past a simulated soft stop. `peak_stop_nm`, `stop_impulse_nms` and
+`stop_dwell_ms` measure absolute joint-limit reactions. `stop_strikes`
+counts new contacts, including a switch to the opposite end. A sustained
+contact crossing the settling boundary counts as one strike. Compare
+`peak_spring_deflection_deg`, `peak_spring_nm` and `peak_damping_nm` across
+startup and settled windows. On the drive row, `tracking_peak_error_rad`
+uses the delayed target. Compare the foot load and slip at that instant
+with `home_preload_rad`, the keyframe target offset. Rigid link flex remains
+unknown. Tracking error alone cannot establish compliance.
+
+The trainer warns on negative 1 s or 5 s RMS headroom, a negative part
+margin, travel beyond a soft stop, or a load outside the provisional
+motoring curve. It reports the first affected panel
+per component and metric and every tenth consecutive panel. A later
+first occurrence on a different component is reported even if another
+component remains worse. These advisories use the same evaluation step as
+the TensorBoard scalars.
+
+### Continuous robot replay
+
+Run from the repository root. This example runs the fixed guide once,
+then repeats the same seed with one change per trial.
+
+```bash
+python -m environments.shared.scripts.robot_load_replay \
+  --species triceratops_horridus --embodiment robot --stage locomote \
+  --controller guide --seed 3042 --duration-s 60 \
+  --stiffness-scale 0.8 --backlash-deg 1 --payload-kg 0.5 --delay-ms 20 \
+  --out-dir scratch/robot-loads
+```
+
+Use `--controller zero` for zero actions or `--controller checkpoint` with
+`--model` and its matching `--vecnorm` to replay a trusted policy. The
+controller and normalization stay frozen. The guide requires Triceratops
+Locomote. `--stiffness-scale` multiplies the live stiffness of the joints in
+the hardware profile's `ankle` spring group. Pass `--spring-group NAME` to
+select a different declared group. Each trial reports the group and scale.
+The backlash scenario adds a reversal gap to servo targets and cannot model
+tooth impacts.
+
+`robot_load_replay.json` (`mesozoic.robot-load-replay/v2`) stores the resolved
+`hardware_profile` and `hardware_digest` shared by all trials. If the profile
+is missing or incompatible, check `hardware_reason`. Raw simulated loads
+remain available. An explicit bench or spring comparison needs a matching
+profile and fails before the first trial if it is unavailable.
+
+The report also records the seed, controller, source task and plant,
+rating profile, scenario settings, drive, joint and part measurements,
+elapsed time and reason for stopping. Each trial has a single reset and
+ends at a fall or the time limit. Compare
+`stage_prefix_torque_sha256` at equal prefix lengths to check the standard
+horizon. Paired drive differences require equal elapsed times. Output must
+be outside the run directory. A 60 s trial does not establish thermal
+equilibrium.
+
+### Robot current and temperature
+
+Use the [bench evidence and input contract](reviews/ROBOT_BENCH.md) to
+interpret these two independent sections of the scheduled evaluation or
+continuous replay. Rollout summaries between evaluations retain mechanical
+load proxies only.
+
+- The Triceratops **provisional vendor screen** in `evaluation.loads`
+  compares estimated phase RMS current, mean winding copper loss and time
+  above rated speed under the reference supply assumption. Inspect
+  `reference_` columns per actuator. No battery or temperature estimate
+  follows from these comparisons.
+- The **calibrated** section in `robot_health.evaluation.power` in
+  `progress.json`, training history and replay `trials[].power` has status
+  `unavailable`, `partial` or `validated`. Check coverage and the profile ID
+  before comparing runs. Validation means the supplied trials met the
+  stated tolerances. Hardware safety remains undetermined. The unconfigured
+  default keeps all calibrated measurements unknown.
+
+Use `MESOZOIC_ROBOT_BENCH` in training or `--bench` for a replay.
+Inspect the power ledger for simultaneous peak discharge and return current,
+1 s and 5 s RMS, minimum voltage, sag, discharge, regeneration and net Wh.
+Inspect drive rows for `phase_peak_a`, `phase_rms_a`, `loss_energy_j`,
+and the `case_` and `winding_` columns. Each sensor has its own peak,
+signed headroom in °C, time above limit, first time to limit, projection
+under constant mean loss, cooldown and validation error where supported.
+The trainer warns on negative temperature headroom and records available
+panel statistics under `robot_eval/power_*` in TensorBoard. Episode
+temperatures start from ambient, including after any reset.
+
 ## Which model records what
 
-Every model whose stage is trained by `train()` or the command-line
-curriculum records `train_episodes.csv` (its outcome, posture and
-limited-force columns), the rollout counts and `reward_action_jerk` in
-`diagnostics.npz`, `eval_episodes.csv` (its outcome columns), the reward
-terms split by outcome, the mirror-even leg DC, and, on PPO,
-`policy_probe.npz`. The rest follows each model's feet:
+The standard training callbacks record `train_episodes.csv`, rollout
+diagnostics, `eval_episodes.csv`, reward terms split by outcome and,
+on PPO, `policy_probe.npz`. In-process evaluations with the default
+report extensions collect generic balance and force keys for every model.
+The Hold screen follows the configured gate. The probe and leg DC columns
+require a matching pair of sagittal position servos.
 
-| Model | Balance and force keys | Span, tip and ankle keys | In-training screen | Touch shares | Probe ankle pairs |
+| Model | Box pad keys | Span, tip and ankle keys | In-training Hold screen | Training touch shares | Probe ankle pairs |
 |---|---|---|---|---|---|
 | Tyrannosaurus rex | yes | yes | yes | `pad`, `toe_d2`, `toe_d3`, `toe_d4`, `digits` per foot | 1 |
 | Compsognathus longipes (Anatomical) | yes | no | yes | no | 1 |
-| Compsognathus longipes (Robot) | yes | no | no (`hold_quality/v1`) | no | 1 |
-| Dibothrosuchus elaphros | yes | no | no (`reward_and_length/v1`) | no | 2 |
-| Velociraptor mongoliensis | no (no box pad) | no | no (no recorder) | no | 1 |
-| Brachiosaurus altithorax | no (no box pad) | no | no | no | 2 |
+| Compsognathus longipes (Robot) | yes | no | no | no | 1 |
+| Dibothrosuchus elaphros | yes | no | no | no | 2 |
+| Velociraptor mongoliensis | no | no | yes | no | 1 |
+| Brachiosaurus altithorax | no | no | no | no | 2 |
+| Allosaurus fragilis | no | no | no | no | 0 |
+| Triceratops horridus (Anatomical) | no | no | yes | no | 0 |
+| Triceratops horridus (Robot) | no | no | yes | no | 0 |
 
 Behaviour stages trained by `train_behaviors.py` build their own callbacks
 and get none of these, nor `progress.json`.
@@ -1867,8 +2219,8 @@ policy interfaces, task and gate digests, hyperparameters, behavior recipes,
 and reward captures. No physics or policy-interface revision is required.
 
 Regression coverage checks the display names through the
-summary writers and notebook displays/exports; all six
-hold replay producers plus the three recover nodes; snapshot collection
+summary writers and notebook displays/exports, the hold and recover
+replay producers, and snapshot collection
 without changing simulation state or fabricating quadruped support; on each
 biped, the stance width, foot position, pelvis-over-support and leg
 home-error columns at its own foot sites and leg joints; and, on T. rex, that

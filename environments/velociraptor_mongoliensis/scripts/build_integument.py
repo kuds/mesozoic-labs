@@ -16,7 +16,7 @@ if __package__ in (None, ""):
     if _repo_root not in sys.path:
         sys.path.insert(0, _repo_root)
 
-from environments.shared.skin_builder import SkinBuilder  # noqa: E402
+from environments.shared.skin_builder import SkinBuilder
 
 MODEL = Path(__file__).resolve().parents[1] / "anatomical/assets/velociraptor_mongoliensis_anatomical.xml"
 BEGIN = "    <!-- BEGIN generated integument; edit scripts/build_integument.py -->"

@@ -1,0 +1,411 @@
+# Train and inspect a behavior in Colab
+
+1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+   In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
+2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
+   A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**
+   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 512` for a swimmer
+   or choose `RUN_KIND = "quick_test"` with a blank budget for a land animal.
+3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
+   the runtime, runs the selected task, displays the report and finishes the session.
+   The same sequence works for every model.
+
+Every species supports `anatomical`. The `robot` embodiment is available for
+`compsognathus_longipes` and `triceratops_horridus`. Colab lists all choices
+together. The notebook checks the selected combination before training.
+
+| Model | Behaviors | Algorithm |
+| --- | --- | --- |
+| `tyrannosaurus_rex` and either `compsognathus_longipes` model | `hold`, `locomote`, `follow_direction`, `recover` | PPO or SAC. T. rex recovery uses PPO. |
+| Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote`, `follow_direction` | PPO or SAC |
+| `nanaimoteuthis_haggarti` and `keuppia_levante` | `hold`, `locomote`, `recover`, `follow_direction` | PPO |
+
+## Run all or work section by section
+
+Choose `MODE` in section 2 before selecting **Run all**. The same sections
+serve every model. The notebook checks whether the selected model supports
+the requested action and options. Leave unused controls at their defaults.
+
+| Mode | What runs |
+| --- | --- |
+| `train` | Prepare the selected behavior, train it in section 6 and inspect the results in section 8. |
+| `preflight` | Check the setup, run plan and applicable baselines without training or disconnecting. |
+| `resume` | Continue interrupted work using the stage or checkpoint settings below. |
+| `repair` | Regenerate missing figures and replays for an existing run in section 6. |
+| `publish` | Rebuild a bundle from recorded verdicts in section 6. |
+| `manual` | Train a single stage with the controls in section 7. |
+| `view` | Open the saved results at `REPORT_DIR` without loading a policy. |
+
+For an interactive session, turn off `AUTO_DISCONNECT`. Run setup in section 1,
+run section 2 through the settings check, then run sections 3 and 4 in order.
+Inspect the resolved run, settings and preflight output before continuing.
+Preflight can create a run directory and save baseline records. Use `view`
+to inspect an existing run read-only.
+
+For `resume`, run section 5 before section 6. For `train`, `repair` or
+`publish`, run the corresponding cell in section 6. For `manual`, go straight
+to section 7 after preparation.
+
+For `train`, `resume` and `view`, section 8 separates evaluation or the
+saved summary, curves, replays and verification. To revisit a plot, repeat
+just that cell. Run verification last before using section 9 to disconnect.
+To change the model, behavior or mode, rerun configuration and the
+preparation cells before starting another task.
+
+### Inspect a run from Python
+
+Turn off `AUTO_DISCONNECT` to keep the working values available after a run.
+Choose `MODE = "preflight"` to inspect a new experiment before training.
+
+| Section | What to inspect |
+| --- | --- |
+| 3. Plan | `PLAN` lists the target and any prerequisites in order. `RUN_DIR` is set when available. `CHECKPOINT_SOURCES` lists existing stage directories. The trainer still has to verify each candidate. |
+| 4. Settings | `RECIPES` shows the optimizer, parallelism, full rollout size and budget. `ENV_SETTINGS` and `EVAL_SETTINGS` give the environment options, evaluation schedule and seeds. `CHECKS` and `BASELINE` hold the preflight results. |
+| 5. Resume | `RESUMED` identifies the intact periodic checkpoint, matching normalization file and remaining steps when a stage continued in place. |
+| 6. Training | `STAGE_RESULTS` records the actual decision and selected checkpoint. `STAGE_METRICS` contains each stage’s measurements. A reused prerequisite can keep its metrics in the earlier run. |
+| 8. Report | `EVALUATION` identifies the policy, metrics and whether the evaluation was live or recorded. `plots` and `replays` contain individually selectable items. |
+
+For example, after section 4, inspect the target's settings with
+
+```python
+target = PLAN[-1].id
+print(RECIPES[target]["hyperparameters"])
+print(ENV_SETTINGS[target])
+print(EVAL_SETTINGS[target])
+```
+
+These dictionaries are snapshots. Change the forms in section 2 and rerun
+the preparation cells to change the experiment. A stage that reuses an earlier
+policy keeps its original recipe. When continuing from an archive the notebook
+reads numeric settings from the checkpoint without executing serialized schedules.
+
+**Try a control input.** In the rollout cell, set `PROBE_STEPS = 10`. Leave
+`CONTROL_INDEX = None` to try neutral controls. To try the first control, set
+`CONTROL_INDEX = 0` and choose an in-range `CONTROL_VALUE`. Each probe creates
+and closes its own environment and stops when the episode ends. Inspect
+`rollout[-1]["info"]` for the last transition. Edit `PROBE_METRICS` to compare
+measurements without running the probe again.
+
+**Follow the run.** The `on_progress` function in section 4 receives updates
+during training. It keeps 500 recent snapshots in `PROGRESS` and the last one
+for each stage in `LAST_UPDATE`. `PRINT_EVERY_PERCENT` controls how often it
+prints within a phase. The counter includes work already done on a resumed
+checkpoint. The latest saved checkpoint can differ from the one selected by
+evaluation. Check `STAGE_RESULTS[target]["checkpoint"]` after section 6.
+
+**Inspect the selected policy.** `EVAL_EPISODES` sets the number of episodes
+for a fresh diagnostic evaluation, defaulting to 30. Changing it leaves the
+training schedule, checkpoint selection and certification criteria intact.
+Recorded results retain their original trial counts, including when using
+`view`. Inspect `EVALUATION["metrics"]` for the complete set. Use
+`[item.label for item in plots]` to see available labels. Set `PLOT_FILTER` or
+`REPLAY_FILTER` to part of a label, or call `.show()` on an individual item.
+`REPLAY_LIMIT = 1` shows the first matching trial.
+
+## Find or reopen results
+
+With Drive enabled, runs go under `/content/drive/MyDrive/mesozoic-labs/logs/`.
+Copy the absolute **run directory** from the notebook output. The
+[Drive layout](DRIVE_LAYOUT.md) describes the files and directories.
+
+- For a registered model, look under `<species>/<embodiment>/<algorithm>/<run_id>/`.
+  The run contains `provenance.json` and `training_summary.txt`. Its model's
+  `reports/` folder holds a separate index of runs.
+- An [experimental swimming run](../examples/shared/SWIMMING.md) goes under
+  `marine/<species>/<behavior>/<timestamp>/`. It includes `reports/summary.md`
+  and identifies the run in `screen.json` or `reports/summary.json`.
+
+To read saved results, select the original model and behavior, choose `MODE = "view"`
+and paste the absolute path into `REPORT_DIR`. Use the directory **above** any
+`reports/` or stage subdirectory. Select **Run all** to display the saved summary
+and available figures. Viewing does not load a policy, train or evaluate it.
+Clear `REPORT_DIR` before switching back to `train`.
+
+With `AUTO_DISCONNECT = True`, Colab flushes Drive writes before releasing a
+training runtime. A failed certification gate can also release the runtime
+after saving its results. An interrupted run or unexpected error stops **Run all**
+before the final disconnect step. Preflight, viewing, repair, publication
+and manual training leave the runtime connected.
+
+Turning off `USE_GOOGLE_DRIVE` stores results in the checkout's `logs/`
+directory on the VM. Automatic disconnection stays disabled once a run uses
+that disk. Save those files elsewhere before ending the runtime.
+
+## Advanced settings
+
+Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
+The Hold TOML for every species and embodiment specifies 11,000,000 steps.
+For other behaviors, registered models use each stage's configured
+budget and swimmers use 512 steps in Colab. On a registered model,
+`RUN_KIND = "quick_test"` with a blank budget runs 50,000 steps per stage.
+
+For a custom budget, enter a positive integer. A quick test has a fixed
+budget and rejects a custom value. The budget applies to each stage
+that trains and counts SB3 steps across all parallel environments combined.
+Reused stages consume no steps. PPO rounds up to a
+complete rollout. Section 4 shows the rollout size and rounded budget.
+For example, with four environments and 1,024 steps per environment, PPO
+rounds a request for 10,000 steps up to 12,288.
+
+Set `CHECKPOINT_EVERY` to a positive interval in training steps. Leave it blank
+for 100,000 steps on a staged run or 16,384 steps on a swimmer. For staged
+training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
+of one step per environment. Only swimmers accept zero to skip intermediate
+saves. Section 4 shows the interval in timesteps. Swimmers save after the
+PPO update that reaches or crosses each threshold. For example, with a
+512-step rollout and a 1,000-step interval, the first intermediate save
+occurs at 1,024 steps if training continues. The final policy is saved
+separately.
+
+For registered models, `RUN_KIND` selects the run directory. The default
+`certify` uses `<algorithm>/`, `screen` uses `<algorithm>_screen/` and
+`quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
+tests out of automatic checkpoint and replicate selection for certification.
+
+To use a saved recipe, show the code for **Choose a species, embodiment
+and behavior** in section 2 and replace `ADVANCED = {}` with one of the examples below.
+Use lowercase [setting names](../notebook_support/sb3/session.py). An override
+takes precedence over its form field. Reset `ADVANCED` to `{}` when switching tasks.
+
+```python
+ADVANCED = {"run_kind": "quick_test"}
+```
+
+| Option for a registered model | Default | Use |
+| --- | --- | --- |
+| `run_id` | `""` | Open a timestamped run or reuse the active run in the same runtime and run tree. Use a new ID for a new attempt. |
+| `run_kind` | `"certify"` | Choose `"certify"`, `"screen"` or `"quick_test"`. |
+| `run_label` | `""` | Record a free-text label alongside the recipe. |
+| `trunk_from` | `"auto"` | Choose an earlier run for certified ancestors. A run ID or absolute path pins one. An empty string disables cross-run reuse. |
+| `retrain_from` | `""` | Train this stage and all subsequent stages in the selected behavior's chain. |
+| `n_envs` | `4` | Set the number of parallel training environments. |
+| `verbose` | `0` | Use `1` for progress or `2` for debugging. |
+| `critic_phase` | `False` | Give the PPO critic additional phase inputs. Keep the original setting on resume. |
+
+A new explicit ID can contain letters, digits, underscores and hyphens.
+An existing ID reopens that run for the selected model, algorithm and run
+tree. Restore the original `RUN_KIND` when reopening a screen or pipeline
+check. Use the [run ID rules](DRIVE_LAYOUT.md#run-ids) to diagnose
+a collision.
+
+### Reuse or retrain a stage
+
+For registered models, the default stage budgets and gates come from the files named in
+`configs/<species>/<embodiment>/stages.toml`. The trainer checks archive loading
+and measures the zero-action baseline. This baseline checks only 0° for a hold
+whose certification requires six headings. Review the stage requirements,
+foot loads, contact and drift. The trainer ranks checkpoints on one set of
+reset seeds and certifies the chosen checkpoint on a separate set. A seed
+counts as clean only when it passes every required heading.
+
+Section 6 shows the recorded hold result and available robot drive warnings.
+These warnings are advisory. For details, see `gate_verdict.json` and
+`hold_heading_report.json`. Preserve previous verdicts and completed bundles.
+An older single-heading hold needs fresh checkpoint selection and six-heading
+certification with matching normalization statistics. Resuming an interrupted
+budget or backfilling a verdict cannot supply missing trials.
+
+Train `hold` first. After it certifies, select `locomote` or an available
+`recover` in a fresh session. The trainer automatically looks for a compatible
+certified ancestor. To pin a specific parent, set `TRUNK_FROM` to its run ID
+and `RUN_ID` to a fresh name. Replace these example IDs with yours.
+
+```python
+ADVANCED = {"run_id": "locomote_seed42", "trunk_from": "20261211_150000"}
+```
+
+To deliberately retrain the whole chain, choose a fresh `run_id` and set
+`"retrain_from": "hold"`. Completed bundles are immutable. The
+[behavior recipes](https://mesozoiclabs.com/docs/training/recipes) explain
+certification and reuse.
+
+The curriculum processes each stage in order.
+
+1. **Reuse** an eligible certified stage with the expected parent and task.
+2. **Judge** a finished but unjudged stage in this run before consulting the trunk. A recorded ancestor stays in its original run.
+3. **Train** the requested stage when no usable result exists. A missing prerequisite stops a normal run unless you explicitly retrain it.
+
+For registered models, `locomote` follows a heading and speed command. It mixes
+forward cruises at 0.5–1 times the model's cruise speed with about 15% stationary
+episodes. The initial heading is within 15° of the spawn heading. Cruise commands
+ramp from a quarter of their range over two million steps. The
+`command_tracking/v1` gate evaluates both cruising and stopping.
+
+For changing headings, train `follow_direction` (recipe `follow`) in a new
+run after `locomote` certifies. Keep `TRUNK_FROM = "auto"` or pin the
+locomote run. The plan includes hold → locomote → follow_direction. On
+flat ground, speed and heading commands change every 5–7 seconds and include
+stops, restarts and turns of up to 30°. The follow profile of
+`command_tracking/v1` scores tracking and settling after a change.
+Its thresholds are provisional.
+
+### Resume an interrupted PPO stage
+
+If you interrupt training, the notebook leaves the last periodic checkpoint
+in place and skips the final save. For a registered model, the default interval
+is 100,000 steps. Work after the most recent intact checkpoint has to be
+repeated. If none exists, start a new run.
+
+Use a fresh runtime and select the original model, behavior, algorithm and
+seed. Choose `MODE = "resume"`, restore the original training options and
+set `RUN_ID` to the interrupted run. Copy `TRUNK_FROM` from its `trunk_run.json`.
+Leave `RETRAIN_FROM`, `RUN_LABEL` and `CHECKPOINT_PATH` empty. In section 2,
+leave `STAGE_OVERRIDE` blank to resume the selected behavior. If training
+stopped during a prerequisite, enter that stage's ID or number instead.
+
+Keep the original `RUN_KIND`, `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` settings.
+In-place resume subtracts the steps already saved in the checkpoint from the
+original stage budget. Keep `CRITIC_PHASE` and the optimizer settings unchanged.
+The trainer checks the recorded recipe digest (`hyperparameters_sha256`)
+and the task before writing. It keeps the original label and load lineage.
+Each successful load adds an entry to `run.resume_sessions`. Rewriting
+the diagnostics preserves the previous file
+as `diagnostics.prior_<UTC>.npz`.
+
+Check warnings in section 5. If `provenance.json` records a different target,
+stop before section 6 and restore the original behavior. If the recorded
+commit differs from `REPO_REF`, the remaining training uses the current checkout.
+Only pin the original revision in section 1 if it supplies compatible notebook
+helpers. An older notebook may lack the checks that protect existing records.
+
+For a saved recipe, select `MODE = "resume"` on the form and use
+`stage_override` in `ADVANCED`. Older recipes using `resume_stage` still work.
+Remove any `retrain_from` or `run_label` overrides.
+
+```python
+ADVANCED = {
+    "run_id": "locomote_seed42",
+    "stage_override": "locomote",
+    "trunk_from": "20261211_150000",
+}
+```
+
+Select **Run all**. The trainer uses the newest intact periodic checkpoint
+and matching VecNormalize file, finishes the remaining budget and judges the
+stage. It rejects a changed task or recipe, a replaced trunk for recorded
+ancestors and a stage that the run only reused. An intact final pair or an
+existing verdict skips further training of that stage.
+
+For a run that predates `trunk_run.json`, pin the original trunk from the
+run output or the closest reused ancestor's `ancestors/<stage>/ancestor.json`.
+An empty `trunk_from` is appropriate when the run trained all its own stages.
+For interrupted SAC training, start a fresh run and reuse any certified
+ancestors. A saved SAC policy lacks the replay buffer needed to continue in place.
+
+Keep the checkpoint and its normalization sidecar together. If the budget is
+spent and no final pair survives, start a new attempt with a fresh `run_id`.
+For a [policy from an older interface](PLANT_CONTRACT.md), use the
+[`widen_checkpoint` command](../environments/shared/scripts/widen_checkpoint.py)
+when the change is supported. Use a fresh destination and the original seed.
+The default `--max-revision-gap` is one. Set `run_id` to the new directory
+name, set `trunk_from` to an empty string and select **Run all** to judge
+the widened stage before consulting a trunk.
+
+### Repair media and publish a bundle
+
+Reopen an incomplete run with its original settings, including the target
+behavior and `RUN_ID`. If a judged stage lacks figures or replays, fix any
+renderer error and choose `MODE = "repair"`. Select **Run all** or run
+the repair cell in section 6 after preparing the run. The corresponding
+override is shown below.
+
+```python
+ADVANCED = {"run_id": "locomote_seed42", "repair_media": True}
+```
+
+After repair, select `MODE = "publish"` and use **Run all**. Publication
+also works if a session ended before the bundle write or another seed
+certified later. If using overrides, replace the repair example with this one.
+
+```python
+ADVANCED = {"run_id": "locomote_seed42", "publish_run": True}
+```
+
+Publication rebuilds the training summary and [result bundle](RESULT_BUNDLES.md)
+from the run's records. It skips training and evaluation. Every stage through
+the first failed verdict must have a verdict or a recorded ancestor. Repair
+and publication both refuse a completed bundle. Choose one action at a time
+and clear any overrides for a previous action.
+
+### Train one stage manually
+
+For debugging, choose a fresh run and set `MODE = "manual"`. In section 2,
+set `TOTAL_TIMESTEPS`. Leave `STAGE_OVERRIDE` blank to train the selected
+behavior, or enter a stage ID or number. This example trains only hold and
+records its verdict without advancing the chain.
+
+```python
+ADVANCED = {
+    "run_id": "probe_hold",
+    "run_kind": "screen",
+    "stage_override": "hold",
+    "total_timesteps": 50_000,
+}
+```
+
+To load a trusted checkpoint, set `CHECKPOINT_PATH` in section 2 to the
+policy path with or without `.zip`. In section 7, set `MANUAL_VECNORM_PATH`
+to its matching normalization file. Set `MANUAL_LOAD_MODE` to
+`"initialize_next_stage"` for a parent handoff or `"resume_same_stage"`
+for the selected stage's own checkpoint. A stage with a recorded verdict
+requires a fresh attempt.
+
+### Set the budget for an experimental PPO run
+
+The two swimmers produce experimental reports outside the certified curriculum.
+Each SB3 step is one control decision. A new PPO policy updates every 512 steps.
+For a single update, set `TOTAL_TIMESTEPS = 512` in section 2. A full Hold run
+rounds up to 11,000,320 steps. At Colab's default interval of 16,384 steps,
+that means 671 intermediate checkpoints. Increase `CHECKPOINT_EVERY` to save
+space and spend less time evaluating checkpoints. Use `EVAL_SEEDS` to choose
+evaluation starts.
+
+To continue from a trusted policy, choose `MODE = "resume"` and set
+`CHECKPOINT_PATH` to the absolute policy path with or without `.zip`.
+Set `TOTAL_TIMESTEPS` to the number of **additional** steps to train.
+Leave `STAGE_OVERRIDE` blank. The trainer writes to a fresh run directory and
+preserves the source checkpoint. Reports count the earlier steps in
+`total_decisions`.
+
+For 3D swimming, choose `follow_direction`. The target has both bearing and
+elevation. Each 40-second episode requests one direction at half to full
+cruise speed. Resume this task with a 3D checkpoint. Earlier planar steering
+checkpoints have incompatible commands.
+
+```python
+ADVANCED = {
+    "total_timesteps": 32_768,
+    "checkpoint_every": 16_384,
+    "eval_seeds": "9001 8006",
+    "eval_workers": 2,
+    "record_forces": True,
+}
+```
+
+Use distinct, nonnegative evaluation seeds, separate from the training seed.
+`EVAL_WORKERS` controls parallel evaluation starts. `RECORD_FORCES` adds
+water force and actuator work measurements. To evaluate a trusted checkpoint
+on fresh starts, keep `MODE = "train"`, supply its path in `CHECKPOINT_PATH`
+and set `TOTAL_TIMESTEPS` to zero. Reserve zero for checkpoint evaluation.
+
+```python
+ADVANCED = {"checkpoint_path": "/absolute/path/to/policy.zip", "total_timesteps": 0}
+```
+
+## Runtime troubleshooting
+
+- **Checkout mismatch** — `REPO_REF` in **Set up the runtime** selects the
+  Colab branch, tag or commit. Use a revision that contains the notebook
+  helpers. Restart the runtime before switching revisions once imported.
+- **CPU kernel restarts during setup** — For an LLVM duplicate-option error,
+  select **Runtime → Restart session** and run setup first in the current
+  notebook. With OSMesa, setup uses TensorBoard's built-in logging support
+  without loading TensorFlow. An isolated check verifies that MuJoCo and
+  SB3 can load together before training. Keep TensorFlow work in a separate
+  runtime. If the check still fails, try a GPU runtime.
+- **Missing media** — Check the renderer test in setup. GPU runtimes use EGL
+  and CPU runtimes use OSMesa. CPU rendering can take longer. Inspect
+  `media_status.json` for a failed stage before attempting repair.
+- **Local Jupyter** — Install the project with the training and visualization
+  extras under `constraints.txt`. Edit the settings in section 2 and
+  run the notebook from the project checkout.

@@ -52,20 +52,20 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from itertools import combinations
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from .constants import CONTACT_THRESHOLD_N
+from .events import down_mask
+from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min, finite_rms, pair_distances
+from .stance_track import LEFT_LABELS
 
 if TYPE_CHECKING:
     from .morphology import Morphology
     from .recorder import EpisodeTrace
 
-NAN = float("nan")
-
-#: The balance keys every box-soled model records.
+#: The balance keys every model records.
 GENERIC_BALANCE_KEYS: tuple[str, ...] = (
     "com_fore_aft_mean_m",
     "root_pitch_mean_deg",
@@ -96,9 +96,20 @@ BALANCE_SCALAR_KEYS: tuple[str, ...] = (
     *TIP_BALANCE_KEYS,
 )
 #: The whole-animal force keys.
-FORCE_KEYS: tuple[str, ...] = ("actuator_force_frac_max", "actuator_force_limited_fraction", "shear_over_normal")
+FORCE_KEYS: tuple[str, ...] = (
+    "actuator_force_frac_max",
+    "actuator_force_limited_fraction",
+    "shear_over_normal",
+    "floor_load_imbalance",
+)
 #: The per-foot force fields, as suffixes of ``<label>_`` (the moment arm on a declared ankle only).
-FOOT_FORCE_FIELDS: tuple[str, ...] = ("shear_over_normal", "cone_use_mean", "cone_use_max")
+FOOT_FORCE_FIELDS: tuple[str, ...] = (
+    "shear_over_normal",
+    "cone_use_mean",
+    "cone_use_max",
+    "floor_load_share",
+    "floor_duty",
+)
 ANKLE_FORCE_FIELD = "ankle_moment_arm_m"
 #: The prefix of the achieved leg-offset keys (``leg_q_<l>_minus_<r>_<joint>_deg``, ``leg_q_<l>_<r>_mean_<joint>_deg``).
 LEG_Q_PREFIX = "leg_q_"
@@ -132,6 +143,12 @@ def actuator_force_limits(model: Any) -> np.ndarray:
     limited = np.asarray(model.actuator_forcelimited).reshape(-1).astype(bool) & (ranges[:, 0] < ranges[:, 1])
     limits[limited] = ranges[limited]
     return limits
+
+
+def episode_force_limits(trace: "EpisodeTrace", fallback: np.ndarray) -> np.ndarray:
+    """The episode's signed limits, using the layout only for traces without a recorded snapshot."""
+    limits = getattr(trace, "actuator_force_limits", None)
+    return fallback if limits is None else np.asarray(limits, dtype=np.float64)
 
 
 def actuator_force_fraction(force: np.ndarray, limits: np.ndarray) -> np.ndarray:
@@ -201,8 +218,6 @@ class BalanceLayout:
     mass_kg: float
     #: ``|model.opt.gravity[2]|``.
     gravity: float
-    #: Per foot: whether its registered sole is a box (the pad feet: the recorder runs on such a model).
-    box_soled: tuple[bool, ...]
     #: Per foot: whether it declares an ankle and a support span (``FOOT_SUPPORT``).
     spanned: tuple[bool, ...]
     #: The hinged digits' count (``Morphology.support_geom_mtp``).
@@ -236,7 +251,6 @@ class BalanceLayout:
                 raise ValueError(f"_reset_keyframe_id {keyframe} is not one of the model's {model.nkey} keyframes")
             mujoco.mj_resetDataKeyframe(model, scratch, keyframe)
         mujoco.mj_kinematics(model, scratch)
-        box = int(mujoco.mjtGeom.mjGEOM_BOX)
         feet = morphology.feet
         root_left = np.array(scratch.xmat[morphology.root_body].reshape(3, 3)[:, 1], dtype=np.float64)
         root_left[2] = 0.0
@@ -272,7 +286,6 @@ class BalanceLayout:
             labels=tuple(foot.label for foot in feet),
             mass_kg=float(morphology.body_weight_n) / abs(float(model.opt.gravity[2])),
             gravity=abs(float(model.opt.gravity[2])),
-            box_soled=tuple(foot.sole_geom >= 0 and foot.sole_type == box for foot in feet),
             spanned=tuple(
                 foot.ankle_joint >= 0 and math.isfinite(foot.heel_line_m) and math.isfinite(foot.toe_line_m)
                 for foot in feet
@@ -285,8 +298,8 @@ class BalanceLayout:
         )
 
     def is_empty(self) -> bool:
-        """No foot has a box sole: the model attaches no recorder, so nothing is recorded."""
-        return not any(self.box_soled)
+        """Only a model without feet lacks generic balance and force measurements."""
+        return not self.labels
 
     def balance_keys(self) -> tuple[str, ...]:
         """The balance keys this model has (:data:`GENERIC_BALANCE_KEYS`, the leg offsets, span and tip keys)."""
@@ -317,14 +330,6 @@ class BalanceLayout:
         return self.balance_keys() + self.force_keys()
 
 
-def pair_distances(positions: np.ndarray) -> np.ndarray:
-    """(..., F, 3) -> (..., P): the horizontal distance of every foot pair, in ``stance_metrics``'s order."""
-    pairs = list(combinations(range(positions.shape[-2]), 2))
-    if not pairs:
-        return np.zeros((*positions.shape[:-2], 0))
-    return np.stack([np.linalg.norm(positions[..., i, :2] - positions[..., j, :2], axis=-1) for i, j in pairs], axis=-1)
-
-
 def heading_frames(root_quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """(T,4) wxyz root quaternions -> the heading's forward unit vector (T,2) and the root pitch (T,) in degrees.
 
@@ -347,32 +352,6 @@ def heading_frames(root_quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     forward /= np.linalg.norm(forward, axis=1, keepdims=True)
     pitch = np.degrees(np.arcsin(np.clip(r20, -1.0, 1.0)))
     return forward, pitch
-
-
-def _check_settle(settle_steps: Any) -> int:
-    if isinstance(settle_steps, bool) or int(settle_steps) != settle_steps or settle_steps < 0:
-        raise ValueError(f"settle_steps must be a non-negative whole number of steps, got {settle_steps!r}")
-    return int(settle_steps)
-
-
-def _finite(values: np.ndarray) -> np.ndarray:
-    values = np.asarray(values, dtype=np.float64).reshape(-1)
-    return values[np.isfinite(values)]
-
-
-def _mean(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.mean()) if finite.size else NAN
-
-
-def _min(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.min()) if finite.size else NAN
-
-
-def _max(values: np.ndarray) -> float:
-    finite = _finite(values)
-    return float(finite.max()) if finite.size else NAN
 
 
 def _has_balance_fields(trace: "EpisodeTrace") -> bool:
@@ -468,7 +447,7 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
     trace without balance fields (a recorder built without ``balance``, or
     whose balance capture failed).
     """
-    settle = _check_settle(settle_steps)
+    settle = check_settle(settle_steps)
     out = {key: NAN for key in layout.balance_keys()}
     steps = trace.length
     if not out or steps <= settle or not _has_balance_fields(trace):
@@ -479,23 +458,22 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
     feet_point = np.asarray(trace.foot_pos, dtype=np.float64).mean(axis=1)  # (T,3)
     com_ahead = _along(forward, kin.com - feet_point)
     xcom_ahead = _along(forward, kin.xcom - feet_point[:, :2])
-    out["com_fore_aft_mean_m"] = _mean(com_ahead[window])
-    out["root_pitch_mean_deg"] = _mean(kin.pitch[window])
-    out["xcom_fore_aft_max_m"] = _max(xcom_ahead[window])
+    out["com_fore_aft_mean_m"] = finite_mean(com_ahead[window])
+    out["root_pitch_mean_deg"] = finite_mean(kin.pitch[window])
+    out["xcom_fore_aft_max_m"] = finite_max(xcom_ahead[window])
 
     _acceleration, cop_term, counter_rotation = _hof_split(trace, layout, kin)
-    out["hof_cop_term_mean_mps2"] = _mean(cop_term[window])
-    out["hof_counter_rotation_mean_mps2"] = _mean(counter_rotation[window])
-    rotation = _finite(counter_rotation[window])
-    out["hof_counter_rotation_rms_mps2"] = float(np.sqrt(np.mean(rotation * rotation))) if rotation.size else NAN
+    out["hof_cop_term_mean_mps2"] = finite_mean(cop_term[window])
+    out["hof_counter_rotation_mean_mps2"] = finite_mean(counter_rotation[window])
+    out["hof_counter_rotation_rms_mps2"] = finite_rms(counter_rotation[window])
 
     # The achieved joint offsets from home, signed about the leftward axis as the commanded leg DC is.
     joints = np.asarray(trace.joint_qpos, dtype=np.float64)
     for pair in layout.leg_pairs:
         left = pair.left_sign * (joints[window, pair.left_column] - pair.left_home)
         right = pair.right_sign * (joints[window, pair.right_column] - pair.right_home)
-        out[pair.difference_key] = math.degrees(_mean(left - right))
-        out[pair.mean_key] = math.degrees(_mean((left + right) / 2.0))
+        out[pair.difference_key] = math.degrees(finite_mean(left - right))
+        out[pair.mean_key] = math.degrees(finite_mean((left + right) / 2.0))
 
     xcom_along = _along(forward, kin.xcom)
     if any(layout.spanned) and trace.support_line_pos is not None:
@@ -505,9 +483,9 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
         toe_line = _along(forward, lines[:, :, 1]).mean(axis=1)
         toe_margin = toe_line - xcom_along
         heel_margin = xcom_along - heel_line
-        out["xcom_toe_margin_min_m"] = _min(toe_margin[window])
-        out["xcom_toe_margin_mean_m"] = _mean(toe_margin[window])
-        out["xcom_heel_margin_min_m"] = _min(heel_margin[window])
+        out["xcom_toe_margin_min_m"] = finite_min(toe_margin[window])
+        out["xcom_toe_margin_mean_m"] = finite_mean(toe_margin[window])
+        out["xcom_heel_margin_min_m"] = finite_min(heel_margin[window])
         measured = toe_margin[window][np.isfinite(toe_margin[window])]
         out["xcom_past_toe_fraction"] = float(np.mean(measured < 0.0)) if measured.size else NAN
         distance = toe_line - _along(forward, kin.com)
@@ -515,7 +493,7 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
         moving = (distance > _TIME_TO_TOE_FLOOR) & (speed > _TIME_TO_TOE_FLOOR)
         with np.errstate(invalid="ignore", divide="ignore"):
             time_to_toe = np.where(moving, distance / np.where(moving, speed, 1.0), np.inf)
-        out["time_to_toe_min_s"] = _min(time_to_toe[window])
+        out["time_to_toe_min_s"] = finite_min(time_to_toe[window])
         if trace.terminated and not trace.truncated:
             past = np.flatnonzero(toe_margin[window] < 0.0)
             if past.size:
@@ -526,18 +504,19 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
         per_foot = [tips[:, owners == foot].max(axis=1) for foot in np.unique(owners).tolist()]
         if per_foot:
             tip_line = np.mean(per_foot, axis=0)
-            out["xcom_tip_margin_min_m"] = _min((tip_line - xcom_along)[window])
+            out["xcom_tip_margin_min_m"] = finite_min((tip_line - xcom_along)[window])
     return out
 
 
 def episode_actuator_force_fraction(trace: "EpisodeTrace", layout: BalanceLayout, *, settle_steps: int) -> np.ndarray:
     """(nu,) the window mean of each actuator's ``|F| / limit`` (:func:`actuator_force_fraction`); NaN unmeasured."""
-    settle = _check_settle(settle_steps)
-    nu = layout.force_limits.shape[0]
+    settle = check_settle(settle_steps)
+    limits = episode_force_limits(trace, layout.force_limits)
+    nu = limits.shape[0]
     force = getattr(trace, "actuator_force", None)
     if force is None or trace.length <= settle:
         return np.full(nu, np.nan)
-    fraction = actuator_force_fraction(np.asarray(force, dtype=np.float64)[settle:], layout.force_limits)
+    fraction = actuator_force_fraction(np.asarray(force, dtype=np.float64)[settle:], limits)
     finite = np.isfinite(fraction)
     count = finite.sum(axis=0)
     total = np.where(finite, fraction, 0.0).sum(axis=0)
@@ -553,6 +532,11 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
       ``actuator_force_limited_fraction`` -- the window fraction of steps on
       which some limited actuator is at :data:`FORCE_LIMIT_FRACTION` of its
       limit or more;
+    * each limb's share of summed floor load and fraction of steps down,
+      using the same substep readings and down mask as the stance gate.
+      ``floor_load_imbalance`` is the absolute difference between summed
+      left and right shares. With no load the shares and imbalance are
+      undefined, while a measured duty of zero remains zero.
     * per foot, over the window steps whose floor force on the limb is above
       ``CONTACT_THRESHOLD_N``: ``<label>_shear_over_normal``, the summed
       forward floor force over the summed normal force (+ the floor pushes
@@ -568,22 +552,38 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
       carries the floor's shear times the ankle's height and the foot's own
       weight.
 
-    Under a pyramidal cone the floor forces are NaN, and so is every key
-    but the actuator ones.
+    A pyramidal cone still supplies the limb loads and duty. Shear, cone
+    use and ankle moments require the vector floor forces and remain NaN.
     """
-    settle = _check_settle(settle_steps)
+    settle = check_settle(settle_steps)
     out = {key: NAN for key in layout.force_keys()}
     steps = trace.length
     if not out or steps <= settle or getattr(trace, "actuator_force", None) is None:
         return out
     window = slice(settle, steps)
     assert trace.actuator_force is not None
-    out["actuator_force_frac_max"] = _max(episode_actuator_force_fraction(trace, layout, settle_steps=settle))
+    out["actuator_force_frac_max"] = finite_max(episode_actuator_force_fraction(trace, layout, settle_steps=settle))
     out["actuator_force_limited_fraction"] = actuator_limited_fraction(
-        np.asarray(trace.actuator_force, dtype=np.float64)[window], layout.force_limits
+        np.asarray(trace.actuator_force, dtype=np.float64)[window], episode_force_limits(trace, layout.force_limits)
     )
     if not _has_balance_fields(trace):
         return out
+    # All substeps contribute to the load shares. The boundary force used
+    # for shear below can miss a short contact within a control step.
+    loads = trace.leg_floor_mean[window]
+    total = float(loads.sum())
+    if math.isfinite(total) and total > 0.0:
+        shares = loads.sum(axis=0) / total
+        left = np.array([label in LEFT_LABELS for label in layout.labels])
+        out["floor_load_imbalance"] = float(abs(shares[left].sum() - shares[~left].sum()))
+        for label, share in zip(layout.labels, shares, strict=True):
+            out[f"{label}_floor_load_share"] = float(share)
+    fractions = trace.leg_down_frac[window]
+    duties = down_mask(fractions).mean(axis=0)
+    for index, label in enumerate(layout.labels):
+        if np.isfinite(fractions[:, index]).all():
+            out[f"{label}_floor_duty"] = float(duties[index])
+
     forward, _pitch = heading_frames(trace.root_quat)
     forces = np.asarray(trace.floor_force, dtype=np.float64)[window]  # (W,F+1,3)
     heading = forward[window]
@@ -606,8 +606,8 @@ def episode_force_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, set
         if mu is not None and loaded.any():
             with np.errstate(invalid="ignore", divide="ignore"):
                 use = np.linalg.norm(limb[loaded, :2], axis=1) / (mu[loaded, index] * vertical[loaded])
-            out[f"{label}_cone_use_mean"] = _mean(use)
-            out[f"{label}_cone_use_max"] = _max(use)
+            out[f"{label}_cone_use_mean"] = finite_mean(use)
+            out[f"{label}_cone_use_max"] = finite_max(use)
         sign = layout.ankle_left_sign[index]
         key = f"{label}_{ANKLE_FORCE_FIELD}"
         if key in out and torque is not None and loaded.any():

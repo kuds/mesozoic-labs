@@ -7,6 +7,10 @@
     "moduleResolution": "bundler",
     "target": "ESNext",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedSideEffectImports": true,
     "skipLibCheck": true
   },
   "include": ["src/", "docs/", "blog/", "docusaurus.config.ts", "sidebars.ts"]

@@ -47,6 +47,7 @@ import numpy as np
 
 from ..model_id import ModelId
 from . import sb3_compat
+from .command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from .sb3_compat import BaseCallback
 
 logger = logging.getLogger(__name__)
@@ -315,6 +316,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         warning_sources: Sequence[Any] = (),
         robust_callback: Any = None,
         policy_probe: Any = None,
+        robot_rollout: Any = None,
         rollout_ledger: Any = None,
         verbose: int = 0,
         live_command: bool = False,
@@ -337,6 +339,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self.warning_sources = list(warning_sources)
         self.robust_callback = robust_callback
         self.policy_probe = policy_probe
+        self.robot_rollout = robot_rollout
         self.rollout_ledger = rollout_ledger
         self._last_seen_n_evals = 0
         self._warned_unwritable = False
@@ -369,7 +372,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             from ..file_io import atomic_write_json
 
             atomic_write_json(self.path, self.record(status), allow_nan=False)
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             if not self.__dict__.get("_warned_unwritable", False):
                 self._warned_unwritable = True
                 logger.warning("Could not write %s", self.path, exc_info=True)
@@ -403,6 +406,13 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         for name, values in (("policy", self._policy()), ("training_rollouts", self._training_rollouts(timesteps))):
             if values:
                 record[name] = values
+        evaluation = getattr(self.eval_callback, "robot_health", None)
+        rollout = getattr(self, "robot_rollout", None)
+        if evaluation is not None or rollout is not None:
+            record["robot_health"] = {
+                "evaluation": evaluation.latest if evaluation else {},
+                "training": rollout.summary() if rollout else {},
+            }
         record["history"] = self._history()
         record["checkpoints"] = self._checkpoints()
         warnings = self._warnings()
@@ -517,6 +527,15 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         latest = self._evaluation_at(index)
         if row and int(row.get("timesteps", -1)) == latest["timesteps"]:
             latest["full_horizon_fraction"] = _number(row.get("full_horizon_fraction"))
+            # Current values and firing alerts stay visible even after older
+            # warnings fall out of the progress report's short history.
+            for family in (CRUISE_FAMILY, STAND_FAMILY):
+                if f"{family}_episodes" in row:
+                    latest[family] = {
+                        key.removeprefix(f"{family}_"): _number(value)
+                        for key, value in row.items()
+                        if key.startswith(f"{family}_")
+                    }
             causes = termination_counts(row)
             if causes:
                 latest["termination_causes"] = causes
@@ -537,6 +556,10 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
                 "full_horizon_fraction",
                 *(f"{rail}_{stat}" for rail, _f, _x in _POSTURE_RAILS for stat in ("mean", "over_bar_fraction")),
                 *_SCREEN_HISTORY_KEYS,
+                "cruise_tracking_fraction",
+                "cruise_tracking_fraction_after_settle",
+                "cruise_tracking_lcb",
+                "cruise_survival_lcb",
             )
             if key in latest_row
         ]
@@ -649,6 +672,7 @@ def build_training_progress_callback(
     warning_sources: Sequence[Any] = (),
     robust_callback: Any = None,
     policy_probe: Any = None,
+    robot_rollout: Any = None,
     rollout_ledger: Any = None,
     verbose: int = 0,
 ) -> TrainingProgressCallback | None:
@@ -668,6 +692,7 @@ def build_training_progress_callback(
         warning_sources=[source for source in warning_sources if source is not None],
         robust_callback=robust_callback,
         policy_probe=policy_probe,
+        robot_rollout=robot_rollout,
         rollout_ledger=rollout_ledger,
         verbose=verbose,
         live_command=str((stage_config.get("env_kwargs", {}) or {}).get("command_mode", "none")) != "none",

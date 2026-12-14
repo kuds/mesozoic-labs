@@ -154,6 +154,8 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
         return any(_kwargs_key(token) in cfg for cfg in configs.values())
 
     for item in overrides:
+        if "=" not in item:
+            raise ValueError(f"--override {item!r} must use KEY=VALUE syntax")
         key, _, raw_value = item.partition("=")
         value = _cast_value(raw_value)
         parts = key.split(".")
@@ -334,7 +336,12 @@ def main(species_cfg):
         default=None,
         help="Total training timesteps (default: the stage's curriculum.timesteps from its TOML config)",
     )
-    train_parser.add_argument("--n-envs", type=int, default=4, help="Number of parallel environments")
+    train_parser.add_argument(
+        "--n-envs",
+        type=int,
+        default=None,
+        help="Number of parallel environments (default: 4 for PPO, 8 for SAC)",
+    )
     train_parser.add_argument("--load", type=str, default=None, help="Path to model to continue from")
     train_parser.add_argument(
         "--load-mode",
@@ -392,6 +399,7 @@ def main(species_cfg):
     )
     train_parser.add_argument(
         "--override",
+        action="extend",
         nargs="*",
         default=None,
         metavar="KEY=VALUE",
@@ -419,7 +427,7 @@ def main(species_cfg):
     cur_parser = subparsers.add_parser(
         "curriculum",
         help="Run the automated end-to-end curriculum to a target behavior (--target; default: the last "
-        "advancing stage), walking the target's chain of advancing stages in manifest order; each node "
+        "advancing stage), walking the target's chain in manifest order; each node "
         "warm-starts from its manifest parent (warm_start_from) and a node whose parent has no certified "
         "checkpoint stops the curriculum (a non-advancing pilot stage such as tyrannosaurus_rex/anatomical "
         "'recover' is skipped with a log line; train it on its own with `train --stage recover`)",
@@ -430,18 +438,18 @@ def main(species_cfg):
         default=None,
         metavar="BEHAVIOR",
         help=(
-            "The behavior this run certifies: a recipe label ('hold', 'recover', 'locomote') or a "
-            "deliverable's stage id ('locomote'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
-            "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of advancing "
+            "The behavior this run certifies: a recipe label ('hold', 'locomote', 'follow') or a "
+            "deliverable's stage id ('follow_direction'), resolved as the notebook's BEHAVIOR knob resolves them, or a "
+            "legacy number (2), resolved as --stage resolves it. The run walks the target's chain of "
             "stages and stops there, so `--target locomote` certifies a locomote-only run and `--target hold` a "
             "hold-only one ('stance', the hold label until decision D-D82, and 'stand', until D-D38, are "
             "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
             "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). "
-            "A chain through a non-advancing stage ('recover' on tyrannosaurus_rex/anatomical runs through recover) "
+            "Use --target follow to continue locomote into changing planar commands. A chain through recover "
             "or one that skips a ladder stage is refused here; train it through the notebook"
         ),
     )
-    cur_parser.add_argument("--n-envs", type=int, default=4)
+    cur_parser.add_argument("--n-envs", type=int, default=None)
     cur_parser.add_argument("--seed", type=int, default=42)
     cur_parser.add_argument("--eval-freq", type=_positive_steps, default=DEFAULT_EVAL_FREQ)
     cur_parser.add_argument("--save-freq", type=int, default=100000)
@@ -449,7 +457,7 @@ def main(species_cfg):
     cur_parser.add_argument("--subproc", action="store_true")
     cur_parser.add_argument("--verbose", type=int, choices=[0, 1, 2], default=1)
     cur_parser.add_argument("--algorithm", type=str, choices=["ppo", "sac"], default="ppo")
-    cur_parser.add_argument("--override", nargs="*", default=None, metavar="KEY=VALUE")
+    cur_parser.add_argument("--override", action="extend", nargs="*", default=None, metavar="KEY=VALUE")
     cur_parser.add_argument(
         "--allow-fresh-vecnorm",
         action="store_true",
@@ -559,9 +567,12 @@ def main(species_cfg):
             args.output_dir = None
             args.post_eval_episodes = None
 
-        if args.algorithm == "sac" and args.n_envs == 4:
-            args.n_envs = _SAC_DEFAULT_N_ENVS
-            logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
+        if args.n_envs is None:
+            if args.algorithm == "sac":
+                args.n_envs = _SAC_DEFAULT_N_ENVS
+                logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
+            else:
+                args.n_envs = 4
 
         _apply_overrides(stage_configs, args.override, species_cfg.model_id)
 
@@ -619,9 +630,12 @@ def main(species_cfg):
         )
 
     elif args.command == "curriculum":
-        if args.algorithm == "sac" and args.n_envs == 4:
-            args.n_envs = _SAC_DEFAULT_N_ENVS
-            logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
+        if args.n_envs is None:
+            if args.algorithm == "sac":
+                args.n_envs = _SAC_DEFAULT_N_ENVS
+                logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
+            else:
+                args.n_envs = 4
 
         _apply_overrides(stage_configs, args.override, species_cfg.model_id)
         from .ancestors import AUTO_TRUNK

@@ -353,7 +353,7 @@ def test_a_per_step_config_builds_no_window_and_scores_as_tracking_metrics(envs)
     env = envs["per_step"]
     assert env._tracking_window is None
     sigmas = (env.tracking_velocity_sigma, env.tracking_yaw_rate_sigma)
-    for reward, info in _roll(env, _seed("cruise"), 30):
+    for _reward, info in _roll(env, _seed("cruise"), 30):
         error_v = math.hypot(info["actual_v_x"] - info["command_v_x"], info["actual_v_y"] - info["command_v_y"])
         assert info["tracking_error_v"] == pytest.approx(error_v, rel=0, abs=1e-12)
         assert info["tracking_error_yaw"] == pytest.approx(abs(info["actual_yaw_rate"] - info["command_yaw_rate"]))

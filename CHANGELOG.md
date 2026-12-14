@@ -5,9 +5,130 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased] — Into the Wild (v0.4.0)
+## [Unreleased] — Into the Wild
 
 ### Added
+
+- **Follow direction on land and in water.** All nine registered models can
+  continue locomote with changing planar commands through the notebook or
+  `curriculum --target follow`. The two experimental swimmers now track
+  ascents and dives as well as turns. Their reports show 3D target and
+  measured motion. Start a new marine follow run from scratch or Hold
+  because older horizontal-only follow checkpoints use a different command.
+
+- **Land training diagnostics in the SB3 notebook.** Review the active hold
+  requirements before training. The 0° preflight shows how each foot carries
+  the load. After training, the notebook shows clean seeds, confidence bounds,
+  heading failures and robot drive warnings before disconnecting. See
+  [reading the hold results](docs/TRAINING_ARTIFACT_PRESENTATION.md#reading-the-hold-results-in-the-sb3-notebook).
+
+- **Marine training in the SB3 notebook.** Both *Keuppia levante* and
+  *Nanaimoteuthis haggarti* can train Hold, Locomote, Follow Direction and
+  Recover in open water. The same runner saves checkpoints, compares a policy
+  with neutral controls at 4 ms and 1 ms and displays reports. The dry
+  fixed-base tendon task has been retired from training. The original
+  arm demonstration remains reproducible. See [swimming tasks](examples/shared/SWIMMING.md)
+  and [the jet and tendon model](examples/keuppia_levante/OPEN_WATER.md).
+
+- **Swimmer training reports.** Hold now saves intermediate PPO checkpoints, tracks
+  learning and fin use, and compares the same starts at two physics timesteps.
+  Hold, cruise and steering traces support optional whole-body water force and
+  actuator work measurements. Early Hold and cruise exits can be replayed through
+  the last complete decision. See [swimmer reports](examples/nanaimoteuthis_haggarti/README.md#swimmer-reports).
+
+- **Hold training for the fin swimmer.** The standalone Gymnasium environment uses four
+  fin amplitudes to keep station for 120 seconds. The PPO runner saves checkpoints,
+  traces failed episodes and compares the policy with neutral fins on the same starts
+  at 4 ms and 1 ms. See [training and evaluation](examples/nanaimoteuthis_haggarti/README.md#train-the-swimmer-to-hold-station).
+
+- **Robot drive monitoring.** Training now reports short torque peaks and time
+  near each drive's simulated limit, including startup and failed episodes.
+  The notebook, TensorBoard and training history show advisory results.
+  Force fractions now use the limits drawn for each episode. See
+  [Robot drive loads](docs/TRAINING_ARTIFACT_PRESENTATION.md#robot-drive-loads).
+
+- **Robot power and temperature reports.** Scheduled evaluations and
+  continuous replays check bench fits against independent traces and
+  report supported motor, bus, battery and temperature estimates. Without
+  measurements these remain unknown. Triceratops has a separate provisional
+  current, copper loss and speed screen. See [bench evidence and
+  calibration](docs/reviews/ROBOT_BENCH.md).
+
+- **Robot load and margin reports.** Scheduled evaluations distinguish
+  controller demand from delivered torque and flag sustained loads and
+  joint travel beyond soft stops. Triceratops also reports estimated
+  foreleg loads. A [continuous replay](docs/TRAINING_ARTIFACT_PRESENTATION.md#continuous-robot-replay)
+  compares a saved policy or baseline across stiffness, target play,
+  payload and delay scenarios. Hardware allowances remain provisional or
+  unknown. These reports leave training and certification unchanged.
+
+- **Fin swimmer motion traces and replay.** Compare hold and cruise at 4 ms and 1 ms
+  with first failure times and per-fin torque limits. The heading pilot can save failed
+  training episodes and every evaluation, then replay the steering commands without a
+  policy checkpoint. See the [swimmer diagnostics guide](examples/nanaimoteuthis_haggarti/README.md#diagnose-motion-and-replay-a-failure).
+
+- **Water inertia for the fin swimmer.** The scripted trials and steering pilot now
+  include the water accelerating with each segment. A mantle IMU, a neutral control,
+  a sinking check and 1 ms replays test the new dynamics. The pilot now draws starts
+  and targets within ±4° and applies yaw disturbances up to ±200 N·m. Previous pilot
+  scores used different dynamics and targets. See the
+  [swimmer guide](examples/nanaimoteuthis_haggarti/README.md) and
+  [hold and cruise measurements](docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
+
+- **Balance diagnostics across all nine training models.** Evaluation logs now
+  include per-foot ground load and duty regardless of sole shape. Replay CSVs
+  include floor force and contact state. Quadruped touch summaries include
+  the hind feet, and training history separates front and rear asymmetry.
+  Stance plots use the recorded signals for each model. The touchdown metric
+  is `alternation_ratio`, with `contact_asymmetry` retained for old readers.
+- **Replay geometry correction.** New biped CSVs report planar `stance_width`
+  and heading-relative `stance_lateral_width` and fore-aft offset.
+  See [the artifact guide](docs/TRAINING_ARTIFACT_PRESENTATION.md#biped-feet-and-leg-joints)
+  for interpreting older CSVs.
+
+- **The SB3 notebook can draw a judged node's missing figures and replays
+  again.** A new opt-in cell before the publish cell (`REPAIR_MEDIA = True`;
+  the maintainer's decision of 2026-12-10) walks the chain as the publish
+  cell does: root first, stopping after the first failed verdict, skipping a
+  node with no verdict or an ancestor reused from another run. For each node
+  whose `figures/` holds no figure or whose `replays/` holds no video, or
+  whose last figure or replay step `media_status.json` records as unfinished
+  (`started`, `failed`, `timeout` or `crashed`), it prints what that last
+  attempt did, then calls `reporting.regenerate_stage_media`. That function
+  draws the figures and records the replays the way `generate_stage_artifacts`
+  does after the gate, from what the stage holds. It judges, probes and trains
+  nothing, and writes no verdict, summary, certificate or checkpoint. A
+  locomote stage's command figures are drawn from the report its verdict was
+  judged on and the trace the stage holds, which is kept. Before anything is
+  written the function refuses a stage with no verdict, an `ancestors/`
+  record, a stage whose verdict was judged on another task or gate than the
+  checkout configures (the reuse rule's digests; the cell says so and goes
+  on), and a run whose bundle is `complete`, found from the stage directory
+  however it is named. The cell scans first and then says, without raising,
+  that a complete run cannot take the media, so a Run all that left it on
+  still reaches section 9's flush; it refuses a run published under another
+  target, and writes nothing into a run the publish cell would refuse for a
+  verdict it would leave out (a node off the chain, or below the failed one).
+  The new files are not in the run's bundle until it is written again, so
+  the cell ends by saying to run the publish cell (`PUBLISH_RUN = True`) and
+  then section 9's cell; or the chain loop, when a node of the chain is
+  trained and not judged (the publish cell refuses that run). When the media
+  it drew again did not finish again, or a node was refused for another task
+  or gate, it advises publishing only once they are drawn, or to give them
+  up for good, since a run whose target passed is sealed complete when it is
+  published. Replays that stalled, crashed or raised are sent to a runtime
+  whose render check passes. Figures that raised are not, because they are
+  drawn with matplotlib and fail the same way on any runtime. Only the
+  task-or-gate refusal (`StageConfigMismatchError`, a `ValueError`) is sent
+  to the stage's training commit; any other refusal, such as a mistyped
+  `MESOZOIC_REPLAY_TIMEOUT_S`, is fixed in the same session. A node
+  whose checkpoint is of another plant keeps the figures it drew, and the
+  cell says its replays were refused. A run whose target passes while its
+  replays fail is sealed complete by the chain loop, so this cannot add them
+  there (KNOWN_ISSUES). The function's companion `missing_stage_media` reads
+  either stage layout. `test_repair_media_cell.py` runs the cell, then the
+  real publish cell, to a `complete` bundle that declares the new media;
+  `test_replay_isolation.py` runs the function. No digest moves.
 
 - The [SB3 training notebook](notebooks/sb3_training.ipynb) can train the full-size
   `triceratops_horridus/anatomical` model using its 26 torque motors. The adult and 60 cm robot
@@ -3192,6 +3313,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   kind, and its `zero_action_baseline.py` entry is deleted.
 
 ### Migration
+
 - **Runs started after R2 and before R3 do not resume, re-enter or serve as a trunk; start a new run** (decision
   D-D82, its third change, R3).
   - Their hold reports (`stance_gate_report.*`, `stance_heading_report.*`, the `stance_…panel_selected.csv`
@@ -3200,8 +3322,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     migrated.
   - In a stage TOML, write `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`; the old keys are refused
     at load naming the new ones.
-  - Digest lines moved: 5 gate (the hold stages declaring `min_clean_hold_lcb`) and 14 `stage_config_view`. No task,
+  - Digest lines moved: 9 gate (the hold stages declaring `min_clean_hold_lcb`) and 18 `stage_config_view`. No task,
     recipe, hyperparameter, calibration or plant digest moved.
+
+- Adult Triceratops now needs checkpoint selection and a six-heading
+  hold report before a run can supply a certified parent. Repeat both
+  steps for compatible older checkpoints. Previous single-heading
+  results remain historical. Physics, rewards and training budgets
+  are unchanged.
+
+- Allosaurus and the Compsognathus robot now require a new checkpoint
+  selection and a six-heading hold report before a run can supply a
+  certified parent. Keep the selected weights and normalization statistics,
+  `models/handoff_choice.json`, `stance_heading_report.json` and the panel
+  CSV together. Existing touch-based verdicts describe their original runs.
+  The task, physics, training budget and recovery calibrations are unchanged.
+
+- Brachiosaurus and Dibothrosuchus holds now require a six-heading
+  certificate for the selected checkpoint and normalization file.
+  Old reward and length verdicts retain their historical meaning. To
+  qualify a compatible checkpoint under the new gate, run a fresh
+  evaluation and keep the heading report and panel. The task,
+  policy interface and training budget are unchanged.
+
+- The Brachiosaurus and Dibothrosuchus locomote stages and their 11
+  direction and terrain recipes per model have new task fingerprints.
+  Train those tasks afresh. Existing hold tasks, plant identities and
+  policy interfaces are unchanged. Compare historical walking returns
+  only with runs using the same reward weights. For historical replay
+  use the original locomote config, including the zero gait weight in
+  `[commands.stand_weights]`. Restoring just the cruise weight would
+  also award the bonus on stops.
+
 - **Runs from before the rename do not resume, re-enter or serve as a trunk; start a new run** (decision D-D82).
   - Their folders (`01_stance`, `02_recovery`, `03_locomotion`, `ancestors/stance`) do not resolve; they are
     explained, not read. Nothing on Drive is migrated.
@@ -3870,6 +4022,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
 - **The hold reports and their keys are named for the hold (decision D-D82, PR R3 of four): schema ids, stage files
   and `[curriculum]` keys.**
   - **Schema ids.** The number continues past every number the family used (D-D33's rule):
@@ -3897,7 +4050,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `curriculum_<key>` columns follow the renamed keys; a run from before R3 keeps its `curriculum_min_clean_stance_lcb`,
     `curriculum_stance_report_episodes` and `curriculum_stance_probe_*` columns, shown as recorded and never merged
     into the new ones.
-  - **Regenerated.** The digest snapshot (5 gate and 14 `stage_config_view` lines) and the species catalog.
+  - **Regenerated.** The digest snapshot (9 gate and 18 `stage_config_view` lines) and the species catalog.
+
+- Full Hold training now defaults to 11,000,000 timesteps for every species.
+  The SB3 notebook and swimming CLI read both swimmers' Hold budgets from
+  `configs/swimmer_training.toml`. Other behaviors keep their existing defaults.
+
+- The SB3 notebook uses `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` for every
+  animal. Leave either field blank to keep the model’s default. Section 2
+  combines the stage and policy controls into `STAGE_OVERRIDE` and
+  `CHECKPOINT_PATH`. Choose `quick_test` from `RUN_KIND` for a short staged
+  run. `EVAL_WORKERS` controls parallel evaluation where supported.
+
+- The two Colab notebooks keep their existing links. Their Python helpers
+  now live in `notebook_support/colab/` for setup and `notebook_support/sb3/`
+  for training and reports.
+
+- **The development version is `0.4.1.dev0`.** New runs record this version in
+  their stage configuration and provenance. Existing run records keep the
+  version they were created with.
+
+- Wheels omit the test packages. Run tests from a source checkout.
+  Training from a wheel now defaults to `logs/` under the working directory.
+  Editable installs keep the existing checkout-relative default.
+- The training extra now declares the PyTorch range supported by
+  Stable-Baselines3 2.9. The Colab installer rejects unknown extras before
+  removing packages and checks the installed PyTorch and SB3 versions together.
+- **One Colab workflow for every training model.** Choose a species, embodiment and behavior
+  in section 2 of the [SB3 notebook](notebooks/sb3_training.ipynb) and select **Run all**.
+  The nine sections also support interactive preflight checks, resuming training, manual
+  stages, repair, publication and individual report cells. Use `MODE = "view"` with
+  `REPORT_DIR` to inspect a saved run. The
+  [training guide](docs/SB3_TRAINING.md) covers advanced options and checkpoint reuse.
+  Both swimmers use `anatomical` and share the seed and Drive settings. Their
+  [PPO runs](examples/shared/SWIMMING.md) remain experimental.
+
 - **The behaviors are named by their role (decision D-D82, PR R2 of four): `stance` → `hold`, `walk` → `locomote`,
   and the stage ids `stance`, `locomotion`, `recovery` → `hold`, `locomote`, `recover`.**
   - **What changes together.** The recipe labels, the stage ids, the config files (`hold.toml`, `recover.toml`,
@@ -8195,6 +8382,123 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- CPU Colab sessions using OSMesa keep TensorBoard logging without
+  loading TensorFlow's second copy of LLVM. Setup now tests the MuJoCo and
+  SB3 imports in a child process before they can take down the notebook.
+
+- The curriculum CLI now lists the stages that `--retrain-from` accepts for
+  the selected target, including `follow_direction` for `--target follow`.
+- The website catalog keeps command-tracking thresholds separate from hold
+  criteria when they share the same field names.
+
+- All nine legged models now test holds at six headings. The
+  [adult Triceratops measurements](docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
+  show how a diagonal turn can push drift above the limit and why
+  support on one of three pads can hide behind a normal leg load.
+  Hold reports show a zero-action reference only when measured.
+  The website displays the robot's 0.8 mm drift limit without rounding
+  it to 1 mm.
+
+- All five bipeds now check per-foot loads and ground contact at six
+  headings. A standing controller could previously qualify on the
+  Compsognathus robot or Allosaurus while leaning heavily on one foot.
+  The Allosaurus audit reports each failure. The notebook identifies
+  a falling zero-action control and labels the 0° preflight separately
+  from certification. See the [measurements](docs/investigations/BIPED_HOLD_2026_12.md).
+
+- Brachiosaurus and Dibothrosuchus could qualify for locomotion with
+  every hold ending 50 steps early or a leg carrying almost no load.
+  Both now check completed episodes, per-leg support and foot geometry
+  at six headings. See the [calibration and controls](docs/investigations/QUADRUPED_HOLD_2026_12.md).
+
+- Brachiosaurus and Dibothrosuchus no longer earn a walking bonus from
+  standing still after the first diagonal contacts. Their walking recipes
+  set `gait_symmetry_weight` to zero and retain `alternation_ratio` for
+  diagnostics. Both early-stopping floors were recalibrated on 40 seeded
+  episodes. The command-tracking criteria and stand rewards are unchanged.
+
+- **A renderer that fails costs a node's replays, never its figures, and
+  says how it failed** (no digest moves). From 2026-12-05 to 2026-12-10 all
+  eight SB3 notebook runs on Colab runtimes without a GPU stopped right after
+  `gate_verdict.json` and `stage_summary.txt`, with no figure, replay or
+  bundle, while all ten on GPU runtimes published both about a minute after
+  their gate. `generate_stage_artifacts` drew the figures and recorded the
+  replays in one staging block, published on exit. A Python error in the
+  replays is caught and logged, so whatever ended those runs (a native crash
+  of the renderer, an out-of-memory kill or a hang; a local emulation did not
+  reproduce it) took the figures with it, and nothing on Drive recorded how
+  far the step had got. Now the figures publish in their own block before
+  the replays start. The replays record in a child process
+  (`reporting/media_runtime.py`, `reporting/replay_worker.py`), watched for
+  progress rather than timed in total: the child writes a heartbeat as it
+  renders frames and writes files, and it is stopped only when it does
+  neither for 10 minutes (`MESOZOIC_REPLAY_TIMEOUT_S`, at most a week; both
+  settings are checked before anything is judged). A heavy model on a CPU
+  runtime can take hours over its replays (the robot Compsognathus's hold and
+  recover replays render at about 4 s a step), which a total limit would have
+  cut short. A crash, kill or hang there ends the child alone, and the
+  child's process group is killed with it on a timeout or an interrupt. The
+  child dies with its caller (Linux's parent-death signal), ends itself a
+  minute after its last heartbeat's timeout, is the one an out-of-memory kill
+  picks, and dumps its Python stack into its log (`worker.log`, printed when
+  the step does not finish) on a native crash, on its own deadline, and when
+  the caller takes it for hung (SIGUSR1, just before the kill), so a hang
+  says where it hung. The replays that finished are published;
+  one cut short never is. A plant mismatch still raises, after the finished
+  replays are kept; any other failure in the calling process (a copy, a child
+  that cannot start) costs the replays only, as the in-process recorder's
+  always did. A re-judge removes the replays an earlier judgement published
+  before it records its own. A configuration no child can rebuild (a class
+  defined in a function or in `__main__`, such as a notebook cell, or a
+  stage configuration that refers to `__main__`) records in the calling
+  process with a warning, as before; `MESOZOIC_REPLAY_ISOLATION=inline`
+  selects that too, and the test suite sets it (`conftest.py`). Each media step writes the
+  stage's `media_status.json` as it starts and ends: the renderer, whether a
+  GPU is visible, the CPUs and the memory, then `done`, `warned` (a pair
+  skipped for want of its matched observation statistics, which a second
+  attempt would skip again), `failed` (a figure not drawn, or a replay that
+  raised, such as a renderer error), `timeout` or `crashed` with the child's
+  exit code. The replays
+  step also prints where and on what it renders, and how it ended when it did
+  not finish cleanly. The run index gives the file a role (`media_status`)
+  and warns of a step that did not finish, and of a stage the notebook
+  judged that holds neither the file nor its figures or replays (judged
+  before the record existed, or cut off before its first media step); its
+  page's Next line for a judged run without a bundle then names the media
+  repair cell before the publish cell, since a run sealed complete can no
+  longer take its media. A run no session re-enters (stranded, or re-entry
+  refused), one whose manifest cannot be read, and a stage directory an
+  `ancestors/` record stands for are not sent to the repair cell. In Colab the setup cell no longer
+  sets EGL and writes NVIDIA's vendor file on every runtime: it chooses EGL
+  when `nvidia-smi -L` succeeds and lists a GPU, and OSMesa otherwise
+  (installing `libosmesa6` when it is missing, and keeping EGL, with which
+  MuJoCo still imports, when that install fails), warns on a runtime without
+  a GPU, and renders one frame in a child process after the install. When
+  EGL imports but renders nothing (a GPU runtime whose EGL driver fails, or
+  Mesa's EGL on the CPU), it switches to OSMesa, installing it if needed, and
+  checks again; the replays' child process inherits the switch. It prints
+  the backend that rendered or, when none did, a warning with each failure
+  that says a run whose target passes is then sealed complete without its
+  replays, and what to do (a new runtime on a GPU runtime, a GPU runtime
+  otherwise); when MuJoCo does not even import, it stops. The check prints
+  the render error itself, on one line, not the error a half-built context's
+  destructor prints after it. A rerun once MuJoCo is imported keeps the
+  renderer the session chose, since the replays' child processes must render
+  as the session does. Its last install line no longer claims "EGL rendering
+  enabled". This partly closes two KNOWN_ISSUES entries (the operational
+  artifacts entry under Training / RL and the renderer entry under
+  Infrastructure), which are updated. The ordering pins in
+  `test_stage_artifacts_generation.py`, `test_command_tracking_charts.py`,
+  `test_reporting_stage_artifacts.py` and `test_stance_gate_report.py`
+  follow the figure and replay steps. `test_replay_isolation.py` runs the
+  child with a stand-in worker that finishes, warns, crashes, fails, hangs,
+  keeps rendering past its timeout, stops rendering, reports a replay that
+  raised or reports a plant mismatch, the real worker module in-process, and the real
+  worker as a child whose recorder hangs, to see it end itself and die with
+  its parent; `test_replay_worker_sb3.py` runs the real worker over a real
+  species configuration in the SB3 job. `test_repair_media_cell.py` runs the
+  setup cell's renderer choice and frame check.
 - **The command-blind warm start reads a critic that keeps the episode phase.**
   A live walk warm-started from a command-free stance whose critic reads the
   phase, with `[ppo] critic_phase` on the walk too (the anatomical

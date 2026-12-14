@@ -1,0 +1,140 @@
+# Triceratops robot · hold and locomote pilots
+
+Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train the 15.5 kg revision 2
+robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
+12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
+
+## What PPO controls
+
+The twelve leg servos still receive position targets through the same action filter and delay.
+The hold policy can correct the powered home pose by 2 mrad per axis. During locomote its four
+pitch outputs jointly control stride amplitude. The remaining differences trim individual legs.
+On transfer the actor starts with an added 0.50 pitch bias for each leg. This puts the nominal gait
+within reach of the inherited policy immediately. A zero action produces no steps. A stationary
+request suppresses the guide even with a positive drive. The [controller](robot/reference.py)
+calculates nominal leg trajectories for a 1.10 s stride. PPO does not have to discover footfall order.
+
+Each 20-second episode contains one fixed heading and speed, or a stationary request. The test
+uses the normal command distribution with cruise speeds between 0.075 and 0.15 m/s and an initial
+heading offset of up to 0.26 rad. The live controller corrects deviations. Command changes,
+expressive cues and following a sequence of directions are outside this experiment.
+
+## Revision 2 at 15.5 kg
+
+[Measurements, gate identifiers and checkpoint hashes](data/robot_ppo_pilot_r2.json)
+
+Each PPO seed trained for 8,192 hold steps, then 16,384 locomote steps from its own hold checkpoint and
+normalization statistics. The walkers trained while hold scoring continued. These short CPU pilots use
+the notebook trainer and the registered gates. They do not establish the success rate of full Colab
+runs or certify a checkpoint for reuse in the notebook.
+
+### Hold
+
+| PPO seed | Clean seeds | Clean episodes | 95% lower bound | Worst displacement | Lowest foot share | Gate |
+|---|---:|---:|---:|---:|---:|---|
+| 42 | 38/40 | 228/240 | 0.851 | 1.158 mm | 16.87% | Pass |
+| 43 | 38/40 | 228/240 | 0.851 | 1.161 mm | 16.88% | Pass |
+
+The same 40 randomized resets are scored at six headings. A seed has to pass at every heading.
+The 0.80 lower bound requires 37 clean seeds. The displacement cap remains 0.8 mm and the minimum
+foot share remains 17%. At 0° the separate zero-action baseline stood for all 40 episodes. It passed
+38, missed the displacement cap once and the foot share once. Its mean reward was 1499.819.
+The training collapse detector uses 1499.8. The minimum reward for passing stays at 900.
+
+### Locomote
+
+| Controller | Selection cruises | Final cruises | Final stands | Speed error | Gate |
+|---|---:|---:|---:|---:|---|
+| Fixed guide | — | 17/20 | 5/5 | 1.70 mm/s | Pass |
+| PPO 42 | 17/20 | 18/20 | 5/5 | 1.53 mm/s | Pass |
+| PPO 43 | 18/20 | 17/20 | 5/5 | 1.75 mm/s | Pass |
+
+Selection starts at reset seed 2042 and the final panel at 3042. Speed error is the mean absolute
+difference between requested and measured speed along the heading across all 20 final cruises.
+Zero action failed all 20 cruise requests. The fixed guide alone passes the gate, so these tests
+show how well the combined controller walks. They offer little evidence of a learned improvement.
+
+Both policies tracked every cruise after settling with no measured flight. The five misses were
+all front-foot alternation scores below 0.75 at 0.133–0.142 m/s. Both missed resets 3049 and 3050.
+Seed 43 also missed 3059. Its 17 successes are the minimum needed to pass the cruise gate.
+At transfer, all 12 episodes of a small exploration scan on seed 42 reached 20 s. The scan used
+reset seeds 3042, 3043 and 3052 with mean actions, inherited noise and log standard deviations −1.6 and −1.0.
+
+### Drive limits
+
+A deterministic replay sampled all twelve leg torques every millisecond against each episode's
+randomized limits. At least one drive reached its limit in 8 of 20 cruises per policy. Seed 42 spent
+384 of 400,000 physics steps at a limit and seed 43 spent 471. The highest single-drive RMS torque
+over any 20 s cruise was 5.60 N·m. All five gait misses included brief saturation, as did eleven
+successful cruises. The data cannot establish causation, continuous thermal capacity or hardware safety.
+
+## Earlier 12.75 kg robot (revision 1)
+
+The results below came from [#734](https://github.com/kuds/mesozoic-labs/pull/734).
+Use commit `64e46dac` to reproduce these runs.
+
+[Measurements and checkpoint hashes](data/robot_ppo_pilot.json)
+
+| Hold PPO seed and budget | Clean over all headings | Clean episodes | Lower bound | Worst window displacement |
+|---|---:|---:|---:|---:|
+| 42, 8,192 steps | 40/40 | 240/240 | 0.928 | 0.198 mm |
+| 43, 8,192 steps | 40/40 | 240/240 | 0.928 | 0.203 mm |
+
+Both policies maintained four-foot support throughout the scoring window. The lightest foot carried
+at least 21.5% of the floor load, above the 17% requirement. The displacement limit was 0.8 mm.
+
+The hold test uses 40 reset seeds, each turned to −90°, −45°, 0°, 45°, 90° and 180°. For the gate,
+a seed counts only if it is clean in all six orientations. The one-sided 95% lower bound on that
+fraction must reach 0.80. This statistic describes reset robustness within a trained policy. It cannot
+estimate how often a new training run will succeed.
+
+| Locomote controller | Successful cruises | Successful stands | Mean absolute speed error |
+|---|---:|---:|---:|
+| Fixed 0.50 pitch drive and no learned corrections | 20/20 | 5/5 | 4.24 mm/s |
+| PPO seed 42, 16,384 steps | 20/20 | 5/5 | 3.47 mm/s |
+| PPO seed 43, 16,384 steps | 20/20 | 5/5 | 3.63 mm/s |
+
+For each trained policy the cruise survival and success lower bounds were 0.861, over the respective
+0.80 and 0.60 requirements. Every cruise met the tracking tolerances after settling and had zero
+measured flight. All 40 cruises had a fore and hind pair alternation score of 1.0. Mean stance slip
+was about 16 mm/s. Speed error compares mean velocity along the requested heading to requested speed.
+These tests support assisted walking. The guide accounts for most of the performance.
+
+### Additional checks on revision 1
+
+* A separate seed 42 hold trained for 98,304 steps produced 40/40 clean trials on seeds 4042–4081 at
+  0°. This is a single-heading diagnostic.
+* A separate 98,304-step locomote run initialized from the **8,192-step** seed 42 hold passed all
+  20 cruise and five stand cases on a fresh panel beginning at 4042. Mean speed error was 3.39 mm/s.
+* The warm-start noise scan on the original seed 42 hold reached the horizon in 12/12 trials. We
+  used three seeds (3042, 3043, 3052) and one stream at each of mean, inherited noise, log standard
+  deviation −1.6 and −1.0. The small scan cannot establish a safe noise ceiling.
+
+## Scope and reproduction
+
+These local CPU tests used the notebook's shared trainer, four environments, MuJoCo 3.10.0,
+Gymnasium 1.3.0 and SB3 2.9.0. The first hold and locomote runs used two and four PPO updates.
+The walking runs started from the saved hold pairs while the hold evaluations were running.
+We evaluated the trained final pairs with the registered scoring functions and checked report
+binding against each selected checkpoint. These are local experiments without published notebook
+certificates. The normal notebook selects among candidate checkpoints and requires a certified parent.
+
+The standard 11-million-step hold and 10-million-step locomote budgets are unchanged. Even the longer
+revision 1 pilots finish inside the 100,000-step warm-up of locomote. The 2-million-step speed ramp starts at
+25% of the target range in training. Evaluation uses the full range. Full-length training, Colab
+runtime and actual hardware performance remain unverified.
+
+From the repository root, install the training packages with the repository constraints. Use only
+trusted checkpoints. The hold and walking gates take substantially longer than the short training runs.
+
+```sh
+python -m pip install -c constraints.txt -e ".[train]"
+for seed in 42 43
+do
+  python -m environments.triceratops_horridus.scripts.hold_pilot --seed "$seed" --out "/tmp/hold-$seed" &&
+  python -m environments.triceratops_horridus.scripts.locomote_pilot --seed "$seed" --hold "/tmp/hold-$seed" --out "/tmp/walk-$seed"
+done
+python -m environments.triceratops_horridus.scripts.locomote_pilot --guide --out /tmp/guide
+python -m environments.triceratops_horridus.scripts.locomote_pilot --seed 42 --hold /tmp/hold-42 --steps 98304 --panel-seed 4042 --out /tmp/extra-walk
+python -m environments.shared.scripts.warm_start_noise_scan --species triceratops_horridus --embodiment robot --model /tmp/hold-42/models/stage1_final.zip --vecnorm /tmp/hold-42/models/stage1_final_vecnorm.pkl --out-dir /tmp/scan --seeds 3042,3043,3052 --streams 1 --log-std -1.6 -1.0
+```

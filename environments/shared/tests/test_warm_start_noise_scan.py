@@ -236,6 +236,40 @@ def test_a_shortened_panel_is_named_in_the_line():
     assert note in scan.recommendation_line(every, walk_config="c", protocol=note)
 
 
+def test_default_scan_cli_uses_calibration_seeds_and_can_replay_the_historical_panel():
+    parser = scan._parser()
+    argv = [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", "01_hold"]
+    assert scan._seeds(parser, parser.parse_args(argv)) == scan.DEFAULT_SEEDS == tuple(range(12042, 12082))
+    replay = parser.parse_args([*argv, "--seed", "3042"])
+    seeds = scan._seeds(parser, replay)
+    assert seeds == tuple(range(3042, 3082))
+    note = scan._protocol_note(seeds=seeds, streams=3, horizon=1000, episode_steps=1000)
+    assert note == "the full panel with custom reset seeds 3042-3081"
+    extended = scan._protocol_note(seeds=seeds, streams=4, horizon=1000, episode_steps=1000)
+    assert extended and "a custom panel" in extended and "3042-3081" in extended
+
+
+@pytest.mark.parametrize("model_id", ALL_MODELS, ids=str)
+def test_default_noise_scan_is_independent_of_selection_and_certification(model_id):
+    from environments.shared.command_tracking_panel import plan_command_panel, reset_command_family
+    from environments.shared.config import load_stage_config
+    from environments.shared.constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
+    from environments.shared.curriculum.command_tracking_gate import thresholds_from_curriculum
+
+    config = load_stage_config(model_id, "locomote")
+    command = config["env_kwargs"]["command_config"]
+    thresholds = thresholds_from_curriculum(config["curriculum_kwargs"])
+    calibration = set(scan.DEFAULT_SEEDS)
+    reserved = calibration.copy()
+    for start in (HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START, 7042):
+        # Hold uses contiguous seeds. Locomote can scan past the block to fill both command families.
+        draws = set(range(start, start + 40))
+        draws.update(plan_command_panel(thresholds, command, seed_start=start).seeds)
+        assert reserved.isdisjoint(draws)
+        reserved.update(draws)
+    assert {reset_command_family(command, seed) for seed in calibration} == {"stand", "cruise"}
+
+
 def test_seeds_print_as_a_range_only_when_consecutive():
     assert scan.seeds_text(range(3042, 3082)) == "3042-3081"
     assert scan.seeds_text([3042, 3050]) == "3042, 3050"
@@ -663,6 +697,8 @@ def _spec(parent: TinyParent, model_id: ModelId, *, horizon: int, seeds=(3042,),
         "model_path": str(parent.model),
         "vecnorm_path": str(parent.vecnorm),
         "walk_stage": "locomote",
+        "parent_id": "hold",
+        "env_kwargs": config["env_kwargs"],
         "reward_weights": scan.warm_start_reward_weights(config, parent_id="hold", load_path=str(parent.model)),
         "horizon": horizon,
         "seeds": tuple(seeds),
@@ -790,6 +826,7 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
     context = scan.open_context(_spec(tyrannosaurus_rex_parent, TYRANNOSAURUS_REX, horizon=4))
     try:
         preparation = context.preparation
+        assert "initial_action_bias" not in preparation
         zeroed = ["mlp_extractor.policy_net.0.weight", "mlp_extractor.value_net.0.weight"]
         assert preparation["dropped_critic_phase"] is None and preparation["zeroed_command_parameters"] == zeroed
         assert preparation["command_blind_probe"]["max_action_delta"] <= 1e-6
@@ -811,6 +848,51 @@ def test_the_warm_start_policy_is_the_parents_on_zero_commands_and_blind_to_the_
         assert not np.allclose(scan.action_mean_and_std(parent.model, live)[0], prepared_live, atol=1e-6)
     finally:
         context.close()
+
+
+def test_triceratops_scan_and_training_apply_the_same_pitch_bias_once(tmp_path):
+    from environments.shared.config import load_stage_config
+    from environments.shared.train_base import initialize_ppo_action_bias
+
+    robot = ModelId("triceratops_horridus", "robot")
+    parent = tiny_parent(tmp_path / "hold", robot)
+    checkpoint_hash = _sha256(parent.model)
+    context = scan.open_context(_spec(parent, robot, horizon=2))
+    try:
+        offsets = np.tile([0.0, 0.5, 0.0], 4)
+        assert context.preparation["initial_action_bias"] == offsets.tolist()
+        assert "PPO output bias" in scan.preparation_text(context.preparation)
+        assert context.preparation["command_blind_probe"]["max_action_delta"] <= 1e-6
+        model = context.policy.model
+        head = model.policy.action_net.bias
+        # The tiny parent's head starts at zero. The scan adds exactly one offset.
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets)
+        np.testing.assert_array_equal(scan.policy_log_std(model).detach().cpu().numpy(), parent.log_std)
+        env_class = type(context.env.unwrapped)
+        kwargs = load_stage_config(robot, "locomote")["env_kwargs"]
+
+        def initialize(mode, path, algo="ppo", config=kwargs):
+            return initialize_ppo_action_bias(
+                model, env_class, config, algorithm=algo, task_load_mode=mode, parent_id="hold", load_path=path
+            )
+
+        assert initialize("resume_same_stage", "stage2_4096_steps.zip") is None
+        assert initialize("initialize_next_stage", str(parent.model), "sac") is None
+        assert initialize("resume_same_stage", None, config=load_stage_config(robot, "hold")["env_kwargs"]) is None
+        with pytest.raises(ValueError, match="one finite offset per action"):
+            initialize("initialize_next_stage", str(parent.model), config={"reference_drive": np.nan})
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets)
+        # Start with a nonzero head and check the fresh-policy path preserves it.
+        import torch
+
+        with torch.no_grad():
+            head.fill_(-0.125)
+        assert initialize("resume_same_stage", None) == offsets.tolist()
+        assert model.policy.action_net.bias is head
+        np.testing.assert_array_equal(head.detach().cpu().numpy(), offsets - 0.125)
+    finally:
+        context.close()
+    assert _sha256(parent.model) == checkpoint_hash
 
 
 def test_the_walk_env_draws_each_seeds_command_at_the_cruise_ramps_start(tyrannosaurus_rex_parent):

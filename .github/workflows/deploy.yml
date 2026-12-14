@@ -9,7 +9,7 @@ on:
     # while python-ci's catalog check failed in parallel (gap review CI8).
     # Making deploy WAIT on python-ci needs a required-checks setting in
     # the repo configuration; this filter narrows the trigger.
-    paths:
+    paths: &site-paths
       - "website/**"
       - "examples/**/*.gif"
       - "examples/**/validation.json"
@@ -18,20 +18,19 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - "website/**"
-      - "examples/**/*.gif"
-      - "examples/**/validation.json"
-      - "results/**/summary.json"
-      - ".github/workflows/deploy.yml"
+    paths: *site-paths
+  schedule:
+    - cron: "37 4 * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  # Each PR has its own refs/pull/<number>/merge. Scheduled scans use the
+  # default branch too, so keep them out of the main deployment queue.
+  group: pages-${{ github.event_name == 'schedule' && 'accessibility' || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -44,12 +43,14 @@ jobs:
         working-directory: ./website
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
 
       - name: Install dependencies
         run: npm ci
@@ -72,13 +73,30 @@ jobs:
       - name: Build website
         run: npm run build
         env:
-          GA_MEASUREMENT_ID: ${{ secrets.GA_MEASUREMENT_ID }}
+          # A deployment with an unset secret retains the upstream analytics fallback.
+          GA_MEASUREMENT_ID: ${{ (github.event_name == 'pull_request' || github.event_name == 'schedule' || github.ref != 'refs/heads/main') && 'G-A11YTEST' || secrets.GA_MEASUREMENT_ID }}
+
+      - name: Install Chromium for accessibility checks
+        if: &browser-checks github.event_name == 'pull_request' || github.event_name == 'schedule'
+        run: npx playwright install --with-deps --only-shell chromium
+
+      - name: Check accessibility
+        if: *browser-checks
+        env:
+          PLAYWRIGHT_JSON_OUTPUT_FILE: ${{ runner.temp }}/accessibility.json
+        run: |
+          # Run interactions on every site PR and add all page scans nightly.
+          npm run test:a11y -- --forbid-only --reporter=list,json ${{ github.event_name == 'pull_request' && '--grep-invert @scan' || '' }}
+          # Playwright normally treats skipped tests as a successful run.
+          jq -e '.stats.skipped == 0 and .stats.expected >= 14' "$PLAYWRIGHT_JSON_OUTPUT_FILE"
 
       - name: Setup Pages
-        uses: actions/configure-pages@v5
+        if: &publish github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/configure-pages@v6
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        if: *publish
+        uses: actions/upload-pages-artifact@v5
         with:
           path: ./website/build
 
@@ -91,8 +109,8 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
-    if: github.ref == 'refs/heads/main'
+    if: *publish
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

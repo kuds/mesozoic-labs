@@ -107,14 +107,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Sequence
 
-from environments.shared.file_io import atomic_write_text
+from environments.shared.file_io import atomic_write_text, default_dir_mode
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index
-from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
-from environments.shared.result_bundle.constants import ANCESTORS_DIRNAME
+from environments.shared.result_bundle import ANCESTORS_DIRNAME, ResultBundleError, refuse_output_inside_run
 
-#: The files the tool writes in a run's report folder; anything else there is carried into each rebuild.
-TOOL_FILES = (run_index.REPORT_FILENAME, run_index.INDEX_JSON_FILENAME)
 _NOTHING_WRITTEN = "Nothing has been written."
 _PASS_MODEL = "pass --model-dir LOG_BASE/<species>/<embodiment>"
 
@@ -134,6 +131,7 @@ class Written(dict[str, Path]):
         super().__init__(paths)
         self.unchanged: set[str] = set()
         self.kept: list[str] = []
+        self._summary: dict | None = None
 
 
 def _refuse_model_dir(model_dir: Path) -> None:
@@ -193,9 +191,7 @@ def _refuse(run_dir: "Path | None", model_dir: Path) -> None:
 
 def _default_dir_mode() -> int:
     """The mode a plain ``mkdir`` creates a directory with under the current umask (``mkdtemp`` makes 0700)."""
-    mask = os.umask(0)
-    os.umask(mask)
-    return 0o777 & ~mask
+    return default_dir_mode()
 
 
 def _same_text(path: Path, text: str) -> bool:
@@ -317,13 +313,6 @@ def _write_model_index(model: Path, summaries: "dict[str, dict] | None" = None) 
     return written
 
 
-def write_model_index(model_dir: "str | Path") -> Written:
-    """Rebuild ``<model_dir>/reports/INDEX.md`` and ``index.json`` from the model's runs, each atomically."""
-    model = Path(model_dir).resolve()
-    _refuse(None, model)
-    return _write_model_index(model)
-
-
 def write_run_report(
     run_dir: "str | Path", *, model_dir: "str | Path | None" = None, rebuild_index: bool = True
 ) -> Written:
@@ -350,6 +339,7 @@ def write_run_report(
     )
     written = Written(report=folder / run_index.REPORT_FILENAME, index=folder / run_index.INDEX_JSON_FILENAME)
     written.kept = kept
+    written._summary = built["summary"]
     if not changed:
         written.unchanged.update(("report", "index"))
     elif kept:
@@ -382,6 +372,7 @@ def write_model_reports(model_dir: "str | Path") -> ModelReports:
     model = Path(model_dir).resolve()
     _refuse(None, model)
     result = ModelReports()
+    summaries: dict[str, dict] = {}
     runs = sorted(run_index.discover_runs(model), key=lambda run: (run / ANCESTORS_DIRNAME).is_dir())
     for run in runs:
         try:
@@ -389,8 +380,10 @@ def write_model_reports(model_dir: "str | Path") -> ModelReports:
         except Exception as exc:  # noqa: BLE001 - one run must never cost the model the others' reports
             result.failed.append((run, f"{type(exc).__name__}: {exc}"))
             continue
+        if isinstance(written._summary, dict) and isinstance(written._summary.get("path"), str):
+            summaries[written._summary["path"]] = written._summary
         (result.unchanged if "report" in written.unchanged else result.reports).append(written["report"])
-    result.index = _write_model_index(model)
+    result.index = _write_model_index(model, summaries or None)
     return result
 
 

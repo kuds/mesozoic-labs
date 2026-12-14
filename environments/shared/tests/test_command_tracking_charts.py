@@ -835,20 +835,21 @@ class TestTheWiring:
         from environments.shared import train_base
 
         source = inspect.getsource(stage_artifacts.generate_stage_artifacts)
+        figures = inspect.getsource(stage_artifacts._render_stage_figures)
+        assert source.index("_apply_stage_gate(") < source.index("_render_stage_figures(")
         assert (
-            source.index("_apply_stage_gate(")
-            < source.index("plot_gate_progress(")
-            < source.index("write_command_tracking_figures(")
-            < source.index("_write_training_history(")
+            figures.index("plot_gate_progress(")
+            < figures.index("write_command_tracking_figures(")
+            < figures.index("_write_training_history(")
         )
-        assert source.index("if generate_graphs:") < source.index("write_command_tracking_figures(")
-        # The stage-directory sweep runs before the staged block and outside the graphs switch.
+        assert source.index("if generate_graphs:") < source.index("_render_stage_figures(")
+        # The stage-directory sweep runs before the figures' staged block and outside the graphs switch.
         assert (
             source.index("_apply_stage_gate(")
             < source.index("remove_stale_command_tracking_outputs(")
-            < source.index("staged_artifacts(")
             < source.index("if generate_graphs:")
         )
+        assert figures.index("staged_artifacts(") < figures.index("write_command_tracking_figures(")
         judge = inspect.getsource(train_base._post_training_command_verdict)
         assert judge.index("evaluate_stage_gate(") < judge.index("write_command_tracking_figures(")
         # The CLI judge stages its figures and publishes them atomically, as the notebook path does.

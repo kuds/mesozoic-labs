@@ -226,29 +226,32 @@ def main() -> None:
             parser.error(str(exc))
 
     env = build_env(args.schedule, model_id=SCHEDULE_MODEL_ID)
-    if args.controller == "statue":
-        predict = zero_action_controller(env.action_space.shape[0])
-    else:
-        if not (args.policy_zip and args.vecnorm):
-            parser.error("--policy-zip and --vecnorm are required for policy/brace controllers")
-        predict = policy_controller(
-            args.policy_zip, args.vecnorm, action_space=env.action_space, inference=args.inference
+    try:
+        if args.controller == "statue":
+            predict = zero_action_controller(env.action_space.shape[0])
+        else:
+            if not (args.policy_zip and args.vecnorm):
+                parser.error("--policy-zip and --vecnorm are required for policy/brace controllers")
+            predict = policy_controller(
+                args.policy_zip, args.vecnorm, action_space=env.action_space, inference=args.inference
+            )
+            if args.controller == "brace":
+                predict = brace_controller(env, predict)
+
+        if args.safe_set == "provisional":
+            safe_set, height_reference = dict(DEFAULT_SAFE_SET), None
+        else:
+            safe_set, height_reference = dict(CALIBRATED_POSTURE_ONLY), CALIBRATED_HEIGHT_REFERENCE_M
+
+        result = roll_panel(
+            env,
+            predict,
+            controller_id=f"{args.controller}/{args.schedule}/{args.safe_set}",
+            safe_set=safe_set,
+            height_reference=height_reference,
         )
-        if args.controller == "brace":
-            predict = brace_controller(env, predict)
-
-    if args.safe_set == "provisional":
-        safe_set, height_reference = dict(DEFAULT_SAFE_SET), None
-    else:
-        safe_set, height_reference = dict(CALIBRATED_POSTURE_ONLY), CALIBRATED_HEIGHT_REFERENCE_M
-
-    result = roll_panel(
-        env,
-        predict,
-        controller_id=f"{args.controller}/{args.schedule}/{args.safe_set}",
-        safe_set=safe_set,
-        height_reference=height_reference,
-    )
+    finally:
+        env.close()
 
     summary = {k: v for k, v in result.items() if k != "per_episode"}
     print(json.dumps(summary, indent=1))

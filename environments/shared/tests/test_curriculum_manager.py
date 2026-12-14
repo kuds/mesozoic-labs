@@ -103,6 +103,30 @@ class TestCurriculumManager:
     def test_should_not_advance_without_data(self, manager):
         assert not manager.should_advance()
 
+    @pytest.mark.parametrize("key", ["required_consecutive", "min_eval_episodes"])
+    @pytest.mark.parametrize("value", [0, -1, 1.5, True, float("inf")])
+    def test_invalid_evaluation_counts_cannot_bypass_a_failed_gate(self, key, value):
+        thresholds = {key: value, "min_avg_reward": 100.0}
+        with pytest.raises(GateSchemaError, match=key):
+            validate_gate_config(1, {**_GATE, **thresholds})
+        with pytest.raises(GateSchemaError, match=key):
+            CurriculumManager(ModelId("allosaurus_fragilis", "anatomical"), stage_thresholds={1: thresholds})
+
+    def test_consecutive_passes_count_evaluations_once(self, manager):
+        lengths = [100.0] * 3
+        good = [15.0] * 3
+        assert not manager.should_advance(good, lengths)
+        assert not manager.should_advance()
+        assert manager.summary()["consecutive_passes"][1] == 1
+        # A failure between queries still breaks the streak.
+        manager.record_eval([5.0] * 3, lengths)
+        manager.record_eval(good, lengths)
+        assert not manager.should_advance()
+        manager.record_eval(good, lengths)
+        assert manager.should_advance()
+        assert manager.should_advance()
+        assert manager.summary()["consecutive_passes"][1] == 2
+
     def test_should_not_advance_below_threshold(self, manager):
         # Reward below threshold
         rewards = [5.0, 5.0, 5.0]
@@ -511,18 +535,7 @@ class TestPublicationKeys:
     """``certification_seeds`` configures publication, not the gate (plan §4.5, decision D-B9)."""
 
     def test_it_is_accepted_beside_every_registered_gate_kind(self):
-        """Every kind a committed stage declares, plus a synthetic block for each registered kind.
-
-        The committed blocks of every species (the hold stages, the recover
-        stages and, since D-D62, the locomote stages' ``command_tracking/v1``)
-        are validated as they stand; the pilot, ``hold_quality/v2`` --
-        registered by D-D23 before any stage adopts it -- the six-heading
-        certificate (D-D32) and ``command_tracking/v1`` (D-D61, both profiles
-        at their provisional values, each with a biped's and a quadruped's
-        provisional gait clause) also get a minimal schema-valid block each,
-        so the loop covers exactly ``GATE_KINDS`` whichever kinds the TOMLs
-        happen to declare.
-        """
+        """Check live stages and cover registered kinds absent from today's TOMLs with fixtures."""
         from environments.shared.config import load_all_stages
         from environments.shared.curriculum.command_tracking_gate import (
             COMMAND_TRACKING_GATE_KIND,
@@ -534,6 +547,7 @@ class TestPublicationKeys:
         from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND, STANCE_V2_REQUIRED_KEYS
         from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
         from environments.shared.species_names import model_ids
+        from environments.shared.tests.stance_v1_helpers import legacy_hold_curriculum
 
         seen = set()
         for model_id in model_ids():
@@ -543,6 +557,14 @@ class TestPublicationKeys:
                 seen.add(kind)
         assert validate_gate_config(1, {**_PILOT, "certification_seeds": 3}, advancement_enabled=False) == "none/v1"
         seen.add("none/v1")
+        # No committed stage uses the legacy reward gate after the last two quadruped holds moved to D-D74.
+        reward = {**_GATE, "min_avg_reward": 100.0, "certification_seeds": 3}
+        assert validate_gate_config(1, reward) == "reward_and_length/v1"
+        seen.add("reward_and_length/v1")
+        # D-D74 also retired the last touch-based holds. Historical blocks must still validate.
+        touch = legacy_hold_curriculum(ModelId("allosaurus_fragilis", "anatomical"))
+        assert validate_gate_config(1, {**touch, "certification_seeds": 3}) == "hold_quality/v1"
+        seen.add("hold_quality/v1")
         synthetic = {
             kind: {
                 "gate_schema_version": GATE_SCHEMA_VERSION,

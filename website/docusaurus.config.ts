@@ -1,4 +1,4 @@
-import {themes as prismThemes} from 'prism-react-renderer';
+import {themes as prismThemes, type PrismTheme} from 'prism-react-renderer';
 import type {Config} from '@docusaurus/types';
 import type * as Preset from '@docusaurus/preset-classic';
 import {consentHeadScript, measurementIdFor} from './src/components/CookieConsent/headScript';
@@ -7,6 +7,17 @@ import {consentHeadScript, measurementIdFor} from './src/components/CookieConsen
 // GA_MEASUREMENT_ID if set, else the production ID only in the upstream
 // repository's GitHub Actions (see measurementIdFor).
 const GA_MEASUREMENT_ID = measurementIdFor(process.env);
+
+// Retain the Prism presets' syntax groups, replacing low-contrast token colors.
+function codeTheme(theme: PrismTheme, colors: Record<string, string>): PrismTheme {
+  return {
+    ...theme,
+    styles: theme.styles.map(rule => {
+      const color = rule.style.color && colors[rule.style.color];
+      return color ? {...rule, style: {...rule.style, color}} : rule;
+    }),
+  };
+}
 
 const config: Config = {
   title: 'Mesozoic Labs',
@@ -35,11 +46,6 @@ const config: Config = {
     locales: ['en'],
   },
 
-  // Custom fields accessible in components
-  customFields: {
-    gaMeasurementId: GA_MEASUREMENT_ID,
-  },
-
   // Google Analytics with Consent Mode (basic).  The inline script sets all
   // four consent signals to denied before anything else and requests
   // gtag.js only once the visitor has accepted (see consentHeadScript), so
@@ -56,9 +62,7 @@ const config: Config = {
       ]
     : [],
 
-  // Sends page_view on SPA route changes (replaces the preset gtag plugin's
-  // client module).
-  clientModules: ['./src/clientModules/gtag.ts'],
+  clientModules: ['./src/clientModules/accessibility.ts', './src/clientModules/gtag.ts'],
 
   plugins: [require.resolve('./plugins/animal-pages.cjs')],
 
@@ -153,8 +157,17 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Mesozoic Labs. Built with Docusaurus.`,
     },
     prism: {
-      theme: prismThemes.github,
-      darkTheme: prismThemes.dracula,
+      theme: codeTheme(prismThemes.github, {
+        '#999988': '#546454',
+        '#e3116c': '#b11056',
+        '#36acaa': '#176664',
+        '#00a4db': '#005d80',
+        '#d73a49': '#ae2330',
+      }),
+      darkTheme: codeTheme(prismThemes.dracula, {
+        'rgb(98, 114, 164)': '#a2b3e1',
+        'rgb(255, 85, 85)': '#ff9090',
+      }),
     },
     colorMode: {
       defaultMode: 'light',

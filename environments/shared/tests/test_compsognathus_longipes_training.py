@@ -4,7 +4,6 @@ Tiny budgets exercise gradient updates and artifact contracts; they are not
 learning-performance tests. Production curriculum thresholds remain intact.
 """
 
-import ast
 import csv
 import json
 from copy import deepcopy
@@ -33,33 +32,10 @@ from environments.shared.task_fingerprint import (  # noqa: E402
     MODEL_TASK_LINEAGE_ATTRIBUTE,
 )
 from environments.shared.train_base import create_vec_env, train  # noqa: E402
+from notebook_support.sb3 import curriculum  # noqa: E402
+from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession  # noqa: E402
 
-from .notebook_cells import exec_top_level_def, first_code_cell  # noqa: E402
-
-ROOT = Path(__file__).resolve().parents[3]
 MODEL_IDS = (ModelId("compsognathus_longipes", "anatomical"), ModelId("compsognathus_longipes", "robot"))
-
-
-def _selection_code(source, model_id):
-    """The notebook's selection cell with ``SPECIES`` and ``EMBODIMENT`` set to *model_id*'s IDs through the AST.
-
-    A text replace of the default selection would silently train the default model under another ID once the
-    default changed; the assignment is found and replaced, or the test fails.
-    """
-    tree = ast.parse(source)
-    values = {"SPECIES": model_id.species, "EMBODIMENT": model_id.embodiment}
-    assigned = set()
-    for statement in tree.body:
-        if (
-            isinstance(statement, ast.Assign)
-            and isinstance(statement.targets[0], ast.Name)
-            and statement.targets[0].id in values
-            and statement.targets[0].id not in assigned
-        ):
-            statement.value = ast.Constant(values[statement.targets[0].id])
-            assigned.add(statement.targets[0].id)
-    assert assigned == set(values), f"the selection cell assigns {sorted(assigned)}, not SPECIES and EMBODIMENT"
-    return compile(ast.fix_missing_locations(tree), "sb3_selection", "exec")
 
 
 @pytest.fixture(autouse=True)
@@ -92,12 +68,6 @@ def ppo_updates(monkeypatch):
 def smoke_configs(model_id):
     configs = deepcopy(load_all_stages(model_id))
     for config in configs.values():
-        if config["curriculum_kwargs"].get("gate_kind") == "hold_quality/v1":
-            # Compress the settling prefix with the tiny test horizon while
-            # retaining the production support, survival, and panel-size gates.
-            config["curriculum_kwargs"]["settle_steps"] = round(
-                config["curriculum_kwargs"]["settle_steps"] * 32 / config["env_kwargs"]["max_episode_steps"]
-            )
         config["env_kwargs"].update(max_episode_steps=32)
         if config["env_kwargs"].get("perturbation_capture_velocity_multiple", 0.0) > 0:
             # Put real, non-overlapping pushes inside the tiny test horizon.
@@ -352,104 +322,77 @@ def test_profile_backed_recovery_freeze_rehearsal_cannot_certify(model_id, algor
         roll_policy_panel(tmp_path, "unused_policy.zip", "unused_vecnorm.pkl", model_id=model_id)
 
 
-def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(tmp_path):
-    """An existing but invalid recover gate resolution refuses before any training budget is spent.
+def _recovery_curriculum(tmp_path, model_id, algorithm):
+    """Prepare the real notebook trainer, shortening only the budget and training episodes."""
+    session = TrainingSession(tmp_path)
+    session.runtime = Runtime()
+    session.configure(
+        TrainingConfig(
+            species=model_id.species,
+            embodiment=model_id.embodiment,
+            behavior="recover",
+            algorithm=algorithm,
+            n_envs=1,
+            use_google_drive=False,
+            auto_disconnect=False,
+        )
+    )
+    runner = curriculum.Curriculum(session)
+    runner.open_run()
+    runner.resolve()
+    runner.stage_configs = smoke_configs(model_id)
+    runner.prepare_trainer()
+    runner.prepare_plots()
+    # Enter the chain where a certified hold would already be available to recover.
+    runner.chain = (runner.target_node,)
+    return runner
 
-    Re-pinned for the behavior-chain loop (Phase A WS5): the opt-in recover
-    cell became the loop's frozen-null branch, so the loop is executed over a
-    chain of just the recover node with a hold handoff already certified in
-    NODE_HANDOFF — the state a ``BEHAVIOR = "recover"`` run is in when it reaches
-    the recover node.
-    """
+
+@pytest.mark.usefixtures("stable_provenance")
+def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(tmp_path, monkeypatch):
+    """An invalid recover resolution must fail before spending any training budget."""
     from environments.shared.curriculum.gate_resolver import GateResolutionError
-    from environments.shared.stage_manifest import load_stage_manifest, stage_dirname, stage_label
+    from environments.shared.stage_manifest import stage_dirname
 
-    source = first_code_cell(ROOT / "notebooks/sb3_training.ipynb", "# ===== BEHAVIOR CHAIN LOOP =====")
-    directory = tmp_path / stage_dirname(ModelId("compsognathus_longipes", "anatomical"), "recover")
+    runner = _recovery_curriculum(tmp_path, MODEL_IDS[0], "ppo")
+    directory = runner.run_dir / stage_dirname(runner.model_id, "recover")
     directory.mkdir()
     (directory / "gate_resolution.json").write_text("{}")
 
     def forbidden(**kwargs):
         pytest.fail("an existing but invalid recover gate resolution must refuse before training")
 
-    manifest = load_stage_manifest(ModelId("compsognathus_longipes", "anatomical"))
-    recovery = manifest.resolve("recover")
-    namespace = {
-        "Path": Path,
-        "RUN_DIR": tmp_path,
-        "SPECIES": "compsognathus_longipes",
-        "EMBODIMENT": "anatomical",
-        "MODEL_ID": ModelId("compsognathus_longipes", "anatomical"),
-        "SPECIES_CFG": get_species_config(ModelId("compsognathus_longipes", "anatomical")),
-        "STAGE_CONFIGS": load_all_stages(ModelId("compsognathus_longipes", "anatomical")),
-        "PLANT_IDENTITY": current_plant_identity(ModelId("compsognathus_longipes", "anatomical")),
-        "QUICK_TEST": False,
-        "ALGORITHM": "ppo",
-        "SEED": 42,
-        "BEHAVIOR": "recover",
-        "MANIFEST": manifest,
-        "TARGET_NODE": recovery,
-        "CHAIN": (recovery,),
-        "RETRAIN_FROM": "",
-        "RETRAIN_NODE": None,
-        "TRUNK_DIR": None,
-        "RUN_LABEL": "",
-        "stage_dirname": stage_dirname,
-        "stage_label": stage_label,
-        "NODE_RESULTS": {},
-        "completed_stages": [],
-        "NODE_HANDOFF": {
-            "hold": {
-                "model": "unused_hold",
-                "vecnorm": "unused_vecnorm.pkl",
-                "stage_dir": tmp_path / stage_dirname(ModelId("compsognathus_longipes", "anatomical"), 1),
-                "run_dir": tmp_path,
-                "run_id": None,
-                "model_sha256": "sha256:" + "0" * 64,
-                "reused": False,
-            }
-        },
-        "train_stage": forbidden,
-        "evaluate_stage_checkpoints": forbidden,
+    runner.node_handoff["hold"] = {
+        "model": "unused_hold",
+        "vecnorm": "unused_vecnorm.pkl",
+        "stage_dir": runner.run_dir / stage_dirname(runner.model_id, 1),
+        "run_dir": runner.run_dir,
+        "run_id": None,
+        "model_sha256": "sha256:" + "0" * 64,
+        "reused": False,
     }
-    # The loop reads each node's budget through the infrastructure cell's node_budget (the real def, not a stub).
-    infrastructure = first_code_cell(ROOT / "notebooks/sb3_training.ipynb", "def train_stage(")
-    exec_top_level_def(infrastructure, "node_budget", namespace)
+    monkeypatch.setattr(runner, "train_stage", forbidden)
+    monkeypatch.setattr(curriculum, "evaluate_stage_checkpoints", forbidden)
     with pytest.raises(GateResolutionError):
-        exec(compile(source, "sb3_recovery_invalid_resolution", "exec"), namespace)
+        runner.train_chain()
 
 
+@pytest.mark.usefixtures("stable_provenance")
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
 @pytest.mark.parametrize("algorithm", ["ppo", "sac"])
 def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorithm, tmp_path, monkeypatch):
-    def cell(marker):
-        return first_code_cell(ROOT / "notebooks/sb3_training.ipynb", marker)
-
-    namespace = {"IN_COLAB": False}
-    exec(compile(cell("# Add repo root to path"), "sb3_setup", "exec"), namespace)
-    exec(_selection_code(cell("# ===== SPECIES SELECTION ====="), model_id), namespace)
-    exec(compile(cell("EnvClass = SPECIES_CFG.env_class"), "sb3_environment", "exec"), namespace)
-    namespace.update(
-        STAGE_CONFIGS=smoke_configs(model_id),
-        ALGORITHM=algorithm,
-        N_ENVS=1,
-        PLANT_IDENTITY=current_plant_identity(model_id),
-        EVALUATION_SEED=3042,
-        RUNS_ON_DRIVE=False,
-        AUTO_DISCONNECT=False,
-    )
-    exec(compile(cell("def train_stage("), "sb3_training_infrastructure", "exec"), namespace)
+    runner = _recovery_curriculum(tmp_path, model_id, algorithm)
     # The load mode is declared, never inferred (Phase A WS5): a root that
     # loads nothing passes "resume_same_stage", exactly as the chain loop does.
-    model, selected, final, directory, stats, results = namespace["train_stage"](
-        1, 64, run_dir=tmp_path, task_load_mode="resume_same_stage", eval_freq=64, save_freq=64
+    model, selected, final, directory, stats, results = runner.train_stage(
+        1, 64, run_dir=runner.run_dir, task_load_mode="resume_same_stage", eval_freq=64, save_freq=64
     )
     assert model._n_updates > 0
-    assert_optimizer_recipe(model, algorithm, namespace["STAGE_CONFIGS"][1])
-    assert_checkpoint_round_trip(model_id, algorithm, namespace["STAGE_CONFIGS"], 1, selected + ".zip", stats)
+    assert_optimizer_recipe(model, algorithm, runner.stage_configs[1])
+    assert_checkpoint_round_trip(model_id, algorithm, runner.stage_configs, 1, selected + ".zip", stats)
     results = generate_stage_artifacts(
-        namespace["SPECIES_CFG"],
-        namespace["STAGE_CONFIGS"][1],
+        runner.species_cfg,
+        runner.stage_configs[1],
         1,
         algorithm,
         directory,
@@ -461,30 +404,21 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     )
     # A tiny run must not certify the production hold recipe from reward alone.
     assert not results["publication_gate_passed"]
-    if namespace["STAGE_CONFIGS"][1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1":
-        # The anatomical hold stage (D-D26) certifies clean floor-truth episodes
-        # at six headings (D-D32), from its certificate alone: no yaw-zero
-        # report is written beside it.  The 32-step smoke horizon ends inside
-        # the production 200-step settle, so no episode has a scored window,
-        # none is clean at any heading, and the certificate's counts say so.
-        assert not (directory / "hold_gate_report.json").exists()
-        report = json.loads((directory / "hold_heading_report.json").read_text())
-        assert [heading["yaw_deg"] for heading in report["headings"]] == [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0]
-        assert all(heading["metrics"]["n_clean"] == 0 for heading in report["headings"])
-        assert report["result"]["n_clean_seeds"] == 0
-        assert report["result"]["clean_seed_lcb"] == 0.0
-    else:
-        report = json.loads((directory / "hold_gate_report.json").read_text())
-        # A 64-step policy may fall before the horizon in every panel episode;
-        # the unsupported duty is measured on full-horizon episodes only, so the
-        # panel then records an infinite duty, which the report serialises as
-        # None (``_json_safe``).  Either outcome is the report doing its job; the
-        # pin is that the metric agrees with the duty-episode count it cites.
-        duty = report["metrics"]["mean_unsupported_duty"]
-        if report["metrics"]["n_duty_episodes"]:
-            assert np.isfinite(duty)
-        else:
-            assert duty is None
+    # Both embodiments now use the six-heading certificate. The 32-step smoke run ends
+    # before the scored window opens, so neither can record a clean episode.
+    assert runner.stage_configs[1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
+    assert not (directory / "hold_gate_report.json").exists()
+    assert not (directory / "hold_heading_probe.json").exists()
+    report = json.loads((directory / "hold_heading_report.json").read_text())
+    choice = json.loads((directory / "models" / "handoff_choice.json").read_text())
+    assert choice["gate_kind"] == report["gate_kind"] == "hold_quality_heading/v1"
+    assert choice["plan"]["seeds"] and set(choice["plan"]["seeds"]).isdisjoint(report["seeds"])
+    assert report["handoff"]["checkpoint_sha256"] == sha256_file(Path(selected + ".zip"))
+    assert report["handoff"]["normalization_sha256"] == sha256_file(Path(stats))
+    assert [heading["yaw_deg"] for heading in report["headings"]] == [-90.0, -45.0, 0.0, 45.0, 90.0, 180.0]
+    assert all(heading["metrics"]["n_clean"] == 0 for heading in report["headings"])
+    assert report["result"]["n_clean_seeds"] == 0
+    assert report["result"]["clean_seed_lcb"] == 0.0
     assert results["gate_failures"]
 
     # Execute the real chain loop over the recover node and the real trainer
@@ -499,7 +433,7 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     events = []
     trained = {}
     panels = {}
-    original_train_stage = namespace["train_stage"]
+    original_train_stage = runner.train_stage
 
     def record_freeze(stage_dir, **kwargs):
         assert kwargs["model_id"] == model_id
@@ -535,10 +469,10 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         recovery_model, recovery_selected, _, _, recovery_stats, _ = trained["result"]
         assert policy_zip == recovery_selected + ".zip"
         assert vecnorm_pkl == recovery_stats
-        assert_optimizer_recipe(recovery_model, algorithm, namespace["STAGE_CONFIGS"]["recover"])
+        assert_optimizer_recipe(recovery_model, algorithm, runner.stage_configs["recover"])
         # The controller loads the actual selected policy and its matching
         # normalization sidecar, including the SAC inference path.
-        env = namespace["EnvClass"](**namespace["STAGE_CONFIGS"]["recover"]["env_kwargs"])
+        env = runner.species_cfg.env_class(**runner.stage_configs["recover"]["env_kwargs"])
         try:
             # This artifact smoke test must deliver a shove even if the
             # barely trained policy falls before the normal first window.
@@ -583,51 +517,35 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     monkeypatch.setattr(freeze, "freeze_recovery_gate", record_freeze)
     monkeypatch.setattr(freeze, "validate_recovery_resolution", record_validation)
     monkeypatch.setattr(freeze, "roll_policy_panel", one_episode_panel)
-    namespace["STAGE_CONFIGS"]["recover"]["curriculum_kwargs"]["timesteps"] = 64
+    runner.stage_configs["recover"]["curriculum_kwargs"]["timesteps"] = 64
     from environments.shared.stage_manifest import stage_dirname
 
-    recovery = namespace["MANIFEST"].resolve("recover")
-    namespace.update(
-        RUN_DIR=tmp_path,
-        QUICK_TEST=False,
-        SEED=42,
-        BEHAVIOR="recover",
-        TARGET_NODE=recovery,
-        CHAIN=(recovery,),
-        RETRAIN_FROM="",
-        RETRAIN_NODE=None,
-        TRUNK_DIR=None,
-        RUN_LABEL="",
-        NODE_RESULTS={"hold": results},
-        NODE_HANDOFF={
-            "hold": {
-                "model": selected,
-                "vecnorm": stats,
-                "stage_dir": directory,
-                "run_dir": tmp_path,
-                "run_id": None,
-                "model_sha256": sha256_file(selected + ".zip"),
-                "normalization_sha256": sha256_file(stats),
-                "reused": False,
-            }
-        },
-        completed_stages=[],
-        train_stage=record_training,
-        generate_stage_artifacts=recovery_report,
-        plot_training_curves=lambda *_args, **_kwargs: None,
-        plot_diagnostics_graphs=lambda *_args, **_kwargs: None,
-        write_training_summary=lambda *_args: None,
-        save_run_bundle=lambda *_args, **_kwargs: [],
-    )
+    runner.node_results["hold"] = results
+    runner.node_handoff["hold"] = {
+        "model": selected,
+        "vecnorm": stats,
+        "stage_dir": directory,
+        "run_dir": runner.run_dir,
+        "run_id": None,
+        "model_sha256": sha256_file(selected + ".zip"),
+        "normalization_sha256": sha256_file(stats),
+        "reused": False,
+    }
+    monkeypatch.setattr(runner, "train_stage", record_training)
+    monkeypatch.setattr(curriculum, "generate_stage_artifacts", recovery_report)
+    monkeypatch.setattr(runner, "plot_training_curves", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(runner, "plot_diagnostics_graphs", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(runner, "write_training_summary", lambda *_args: None)
+    monkeypatch.setattr(runner, "save_run_bundle", lambda *_args, **_kwargs: [])
     # The verdict is ENFORCED by the chain (D-A11): the rehearsal panel fails
     # the frozen gate, so the loop writes the bundle, releases the runtime
     # (a no-op outside Colab) and raises — after recording the node.
     with pytest.raises(RuntimeError, match="recover failed its curriculum gate"):
-        exec(compile(cell("# ===== BEHAVIOR CHAIN LOOP ====="), "sb3_chain", "exec"), namespace)
+        runner.train_chain()
     assert events == ["freeze", "validate", "train", "panel", "report"]
-    recovery_results = namespace["NODE_RESULTS"]["recover"]
+    recovery_results = runner.node_results["recover"]
     assert not recovery_results["publication_gate_passed"]
     assert recovery_results["gate_failures"]
-    assert namespace["completed_stages"] == [("recover", tmp_path / stage_dirname(model_id, "recover"))]
-    assert "recover" not in namespace["NODE_HANDOFF"]  # a failed node never feeds the chain
-    assert namespace["NODE_HANDOFF"]["hold"]["model"] == selected  # the chain still starts from hold
+    assert runner.completed_stages == [("recover", runner.run_dir / stage_dirname(model_id, "recover"))]
+    assert "recover" not in runner.node_handoff  # a failed node never feeds the chain
+    assert runner.node_handoff["hold"]["model"] == selected  # the chain still starts from hold

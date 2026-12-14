@@ -35,8 +35,7 @@ from pathlib import Path
 
 import numpy as np
 
-_repo_root = str(Path(__file__).resolve().parents[3])
-if _repo_root not in sys.path:
+if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.config import build_env
@@ -52,8 +51,6 @@ _FOOT_SENSOR_ATTRS = (
 
 def _foot_sensor_sum(env) -> float | None:
     """Sum the species' foot touch sensors, including any digit sensors."""
-    import mujoco  # noqa: F401  (imported for parity with the env module)
-
     if hasattr(env, "_foot_contact_forces"):
         forces = env._foot_contact_forces()
         # The base class now defines this method for every species, returning

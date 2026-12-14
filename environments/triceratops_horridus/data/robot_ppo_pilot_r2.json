@@ -1,0 +1,220 @@
+{
+  "model": "triceratops_horridus/robot",
+  "physics_revision": 2,
+  "nominal_kg": 15.5,
+  "trainer": "SB3 PPO",
+  "training_envs": 4,
+  "simulation_only": true,
+  "notebook_certified_run": false,
+  "baselines": {
+    "hold_zero_action_0deg": {
+      "first_seed": 3042,
+      "episodes": 40,
+      "mean_reward": 1499.818650721216,
+      "full_horizon": 40,
+      "clean": 38,
+      "max_window_displacement_m": 0.0011571028628429912,
+      "min_foot_load_share": 0.16874876396298336,
+      "failed_counts": {
+        "max_window_displacement_m": 1,
+        "min_foot_load_share": 1
+      }
+    },
+    "locomote_zero_action": {
+      "passed": false,
+      "reasons": [
+        "cruise family: success_lcb 0.0000 < 0.6000 (0/20 episodes tracked the command)"
+      ]
+    },
+    "locomote_fixed_drive": {
+      "passed": true,
+      "speed_mae_mps": 0.0016979624684834139,
+      "cruises_passed": 17,
+      "stands_passed": 5
+    }
+  },
+  "runs": [
+    {
+      "stage": "hold",
+      "seed": 42,
+      "steps": 8192,
+      "parent": null,
+      "task": "sha256:086106862e56a7a1ba14eb074326a9e6a49d4d03e599379652b163afa611ce4a",
+      "gate": "sha256:7a128e9f57208e34da979da65fa426bf0e08e6a59a221b8cee3f0fe419c448a5",
+      "policy": "sha256:ab42e47b347d2b980c233cf749cff1f7cd2cf5176a3561742f50e6e0f58be350",
+      "statistics": "sha256:0514e694e830e1a14439d3357e65189f9cb9fed4596c19099dcd8b81745221b2",
+      "training_episodes": 8,
+      "horizon_completions": 8,
+      "evaluation": "registered gate on final checkpoint",
+      "first_seed": 3042,
+      "passed": true,
+      "reasons": [],
+      "max_displacement_m": 0.0011576125891430812,
+      "min_foot_share": 0.168674374264117,
+      "min_all_feet_support": 1.0,
+      "headings": [
+        -90.0,
+        -45.0,
+        0.0,
+        45.0,
+        90.0,
+        180.0
+      ],
+      "clean_seeds": 38,
+      "seeds": 40,
+      "clean_seeds_lcb": 0.8508480387267765,
+      "clean": 228,
+      "trials": 240,
+      "clean_per_heading": [
+        38,
+        38,
+        38,
+        38,
+        38,
+        38
+      ]
+    },
+    {
+      "stage": "hold",
+      "seed": 43,
+      "steps": 8192,
+      "parent": null,
+      "task": "sha256:086106862e56a7a1ba14eb074326a9e6a49d4d03e599379652b163afa611ce4a",
+      "gate": "sha256:7a128e9f57208e34da979da65fa426bf0e08e6a59a221b8cee3f0fe419c448a5",
+      "policy": "sha256:ac0b0ae865ff50fd8d67271e4c3253bc1cfe8ac2aab0b4025629736c78cd0243",
+      "statistics": "sha256:49ab682ea8e27307aba83b9a760c8441fb20b354b8ceaba420c586ab5d5550d6",
+      "training_episodes": 8,
+      "horizon_completions": 8,
+      "evaluation": "registered gate on final checkpoint",
+      "first_seed": 3042,
+      "passed": true,
+      "reasons": [],
+      "max_displacement_m": 0.0011605188565265415,
+      "min_foot_share": 0.16876374804400393,
+      "min_all_feet_support": 1.0,
+      "headings": [
+        -90.0,
+        -45.0,
+        0.0,
+        45.0,
+        90.0,
+        180.0
+      ],
+      "clean_seeds": 38,
+      "seeds": 40,
+      "clean_seeds_lcb": 0.8508480387267765,
+      "clean": 228,
+      "trials": 240,
+      "clean_per_heading": [
+        38,
+        38,
+        38,
+        38,
+        38,
+        38
+      ]
+    },
+    {
+      "stage": "locomote",
+      "seed": 42,
+      "steps": 16384,
+      "parent": "hold-42-8192",
+      "task": "sha256:6de46e113c0dc7a0981476e2561d05fd3f26246d8cc458597620acc90b20ffd7",
+      "gate": "sha256:b5a2f89929c745ca7a26fffea9b280bf666c8133527dc1da75f6be5a1b695a23",
+      "policy": "sha256:49b3170fe01d8d75c5bd264ab78375357ffa6dae5e0eec4bb2bf55c8448162be",
+      "statistics": "sha256:51d37b546b9e44e509306e69f4a71394360e0f8dc0c6d3ee4b5e4a0f6d9be12a",
+      "training_episodes": 16,
+      "selection_seed_start": 2042,
+      "selection_cruises": 17,
+      "horizon_completions": 16,
+      "evaluation": "registered gate on final checkpoint",
+      "first_seed": 3042,
+      "passed": true,
+      "reasons": [],
+      "successful_cruises": 18,
+      "cruises": 20,
+      "successful_stands": 5,
+      "stands": 5,
+      "cruise_success_lcb": 0.7173814751141393,
+      "speed_mae_mps": 0.0015315061588440399,
+      "min_tracking_after_settle": 1.0,
+      "max_flight_fraction": 0.0,
+      "min_pair_alternation": 0.5,
+      "failed_cruises": [
+        {
+          "reset_seed": 3049,
+          "speed_request_mps": 0.14154450464480683,
+          "fore_alternation": 0.5,
+          "hind_alternation": 1.0
+        },
+        {
+          "reset_seed": 3050,
+          "speed_request_mps": 0.13251626693914284,
+          "fore_alternation": 0.6538461538461539,
+          "hind_alternation": 1.0
+        }
+      ],
+      "mean_slip_mps": 0.01719876063819216,
+      "torque": {
+        "cruises_at_limit": 8,
+        "physics_steps_at_limit": 384,
+        "physics_steps_total": 400000,
+        "peak_rms_per_drive_nm": 5.30762653030039
+      }
+    },
+    {
+      "stage": "locomote",
+      "seed": 43,
+      "steps": 16384,
+      "parent": "hold-43-8192",
+      "task": "sha256:6de46e113c0dc7a0981476e2561d05fd3f26246d8cc458597620acc90b20ffd7",
+      "gate": "sha256:b5a2f89929c745ca7a26fffea9b280bf666c8133527dc1da75f6be5a1b695a23",
+      "policy": "sha256:4140d840a2649f0fbf4b29d43664b8b5d5e0de9e3c11163cf142ce5e7f8e62ed",
+      "statistics": "sha256:9acf4294d2ecce1d9b0b1b34f5135b43560242e1a626eb15a61fbb655b63ceea",
+      "training_episodes": 16,
+      "selection_seed_start": 2042,
+      "selection_cruises": 18,
+      "horizon_completions": 16,
+      "evaluation": "registered gate on final checkpoint",
+      "first_seed": 3042,
+      "passed": true,
+      "reasons": [],
+      "successful_cruises": 17,
+      "cruises": 20,
+      "successful_stands": 5,
+      "stands": 5,
+      "cruise_success_lcb": 0.6563361956857183,
+      "speed_mae_mps": 0.00174537745736702,
+      "min_tracking_after_settle": 1.0,
+      "max_flight_fraction": 0.0,
+      "min_pair_alternation": 0.5,
+      "failed_cruises": [
+        {
+          "reset_seed": 3049,
+          "speed_request_mps": 0.14154450464480683,
+          "fore_alternation": 0.5,
+          "hind_alternation": 0.9714285714285714
+        },
+        {
+          "reset_seed": 3050,
+          "speed_request_mps": 0.13251626693914284,
+          "fore_alternation": 0.6666666666666666,
+          "hind_alternation": 1.0
+        },
+        {
+          "reset_seed": 3059,
+          "speed_request_mps": 0.13902102467871394,
+          "fore_alternation": 0.673469387755102,
+          "hind_alternation": 1.0
+        }
+      ],
+      "mean_slip_mps": 0.016846093830063098,
+      "torque": {
+        "cruises_at_limit": 8,
+        "physics_steps_at_limit": 471,
+        "physics_steps_total": 400000,
+        "peak_rms_per_drive_nm": 5.595225719651744
+      }
+    }
+  ]
+}

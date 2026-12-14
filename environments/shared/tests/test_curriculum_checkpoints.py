@@ -941,3 +941,25 @@ class TestNewestIntactPeriodicPair:
         self._pair(tmp_path, 100)
         monkeypatch.setattr(policy_loading, "_PERIODIC_CHECKPOINT_RE", re.compile(r"(?!)(.+)_(\d+)_steps$"))
         assert self._walk(tmp_path) == (None, [])
+
+
+def test_seed_resume_eval_state_seeds_prior_records_without_evaluations_npz(tmp_path):
+    """Resuming before the first eval must still seed train_episodes.csv / policy_probe.npz records."""
+    from environments.shared.curriculum.checkpoints import seed_resume_eval_state
+
+    seen: list[tuple[object, int | None]] = []
+
+    class _RecordCallback:
+        def seed_prior_record(self, stage_dir, *, max_timesteps):
+            seen.append((stage_dir, max_timesteps))
+            return 1
+
+    eval_cb = MagicMock()
+    eval_cb.best_mean_reward = float("-inf")
+    eval_cb.evaluations_timesteps = []
+    eval_cb.evaluations_results = []
+    eval_cb.evaluations_length = []
+
+    missing_npz = tmp_path / "evaluations.npz"
+    assert seed_resume_eval_state(eval_cb, [_RecordCallback()], missing_npz, max_timesteps=50_000) == 0
+    assert seen == [(tmp_path, 50_000)]

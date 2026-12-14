@@ -1,32 +1,14 @@
-// Unit tests for the animal pages' museum labels (`npm test`).  interpretation.ts
-// is transpiled with the site's own typescript package and run in a node:vm
-// context, as consent.test.mjs runs the consent code, and read against the
-// generated catalog the pages render.
+// Check the animal pages' museum labels against the generated catalog.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import vm from 'node:vm';
-import ts from 'typescript';
-
-const SRC = new URL('../src/', import.meta.url);
-
-/** Transpiles src/<path> (a module with no imports) to CommonJS and returns its exports. */
-function load(path) {
-  const source = readFileSync(new URL(path, SRC), 'utf8');
-  const {outputText} = ts.transpileModule(source, {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
-  });
-  const exports = {};
-  vm.runInContext(`(function (exports) {${outputText}\n})`, vm.createContext({}))(exports);
-  return exports;
-}
+import {CATALOG, requireModel} from './catalog.mjs';
+import {load, readSource} from './load-typescript.mjs';
 
 const {INTERPRETATIONS, studyLabel} = load('components/AnimalPage/interpretation.ts');
-const CATALOG = JSON.parse(readFileSync(new URL('data/species.generated.json', SRC), 'utf8'));
 const modelOf = (species, embodiment) =>
   CATALOG.models.find((model) => model.species === species && model.embodiment === embodiment);
 const COMPSOGNATHUS = INTERPRETATIONS.compsognathus_longipes;
-const PAGE = readFileSync(new URL('components/AnimalPage/index.tsx', SRC), 'utf8');
+const PAGE = readSource('components/AnimalPage/index.tsx');
 
 test('a robot page shows the robot label of a stage and otherwise the species label', () => {
   assert.equal(studyLabel(COMPSOGNATHUS, 'robot', 'hold'), COMPSOGNATHUS.robot.studies.hold);
@@ -54,16 +36,46 @@ test('a species label shown on a robot page drops its reference recording of the
   assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomote')}, {title: walk.title, description: walk.description});
 });
 
-test('the Compsognathus robot stance describes its soles and its current check, not the anatomical feet', () => {
-  // The robot stands on one box sole per foot; its toe geoms are visual only, and its hold gate is
-  // hold_quality/v1 on touch-sensor support, due to be replaced before its next hold run.
+test('overlapping contact thresholds stay with the stage that declares them', () => {
+  const model = requireModel('velociraptor_mongoliensis', 'anatomical');
+  const raw = modelOf(model.species, model.embodiment);
+  for (const id of ['hold', 'locomote', 'follow_direction']) {
+    const gate = model.stages.find(stage => stage.id === id).advancementGate;
+    const source = raw.stages.find(stage => stage.id === id).advancement_gate;
+    const isHold = id === 'hold';
+    if (isHold) assert.equal(gate.commandTracking, null);
+    else assert.equal(gate.stanceEpisodeCriteria.length, 0, id);
+    const criteria = isHold ? gate.stanceEpisodeCriteria : gate.commandTracking.gaitCriteria;
+    for (const key of ['max_foot_contact_fraction', 'max_phantom_support_fraction']) {
+      assert.equal(typeof source[key], 'number');
+      assert.equal(criteria.find(row => row.key === key)?.bar, source[key], id + ' ' + key);
+    }
+  }
+});
+
+test('the Allosaurus and Compsognathus robot labels describe the floor load check at six headings', () => {
+  for (const [species, embodiment] of [['allosaurus_fragilis', 'anatomical'], ['compsognathus_longipes', 'robot']]) {
+    const {description} = studyLabel(INTERPRETATIONS[species], embodiment, 'hold');
+    const model = modelOf(species, embodiment);
+    const gate = model.stages.find((stage) => stage.id === 'hold').advancement_gate;
+    const {definition} = model.deliverable_metrics.find((metric) => metric.stage_id === 'hold');
+    assert.equal(gate.gate_kind, 'hold_quality_heading/v1');
+    assert.ok(gate.min_all_feet_support > 0);
+    assert.ok(definition.includes(`at least ${100 * gate.min_foot_load_share}%`));
+    assert.ok(definition.includes(`at least ${100 * gate.min_foot_load_share_windowed}% in every one-second block`));
+    assert.equal(gate.max_unsupported_duty, null);
+    assert.match(description, /six headings/);
+    assert.match(description, /load .*both (feet|soles)/);
+    assert.doesNotMatch(description, /due to be replaced|older check/);
+  }
+});
+
+test('the Compsognathus robot stands on two soles with cosmetic toes', () => {
   const {title, description} = COMPSOGNATHUS.robot.studies.hold;
   assert.match(title + ' ' + description, /sole/);
   assert.doesNotMatch(description, /\bpads?\b|toes share/i);
   assert.match(description, /toes are surface detail and carry no weight/);
-  assert.match(description, /touch sensor/);
-  assert.match(description, /older check, due to be replaced by a stricter one/);
-  assert.equal(modelOf('compsognathus_longipes', 'robot').stages[0].advancement_gate.gate_kind, 'hold_quality/v1');
+  assert.match(description, /floor/);
   assert.doesNotMatch(COMPSOGNATHUS.robot.studies.locomote.description, /hind/);
   // The robot has legs and no forelimbs: its page's support line says two legs, not two hind limbs.
   assert.match(PAGE, /model\.embodiment === 'robot' \? 'Two legs' : 'Two hind limbs'/);

@@ -7,7 +7,7 @@ reward is not what a stage's gate certifies, so a stage whose gate is judged
 after training on a panel of its own chooses among them by that gate's
 statistic instead:
 
-* ``command_tracking/v1`` (the locomote stage, D-D61):
+* ``command_tracking/v1`` (locomote and follow direction):
   ``command_tracking_report.choose_command_handoff``;
 * ``hold_quality_heading/v1`` (the six-heading hold certificate, D-D80):
   :func:`choose_stance_heading_handoff`;
@@ -25,7 +25,7 @@ the candidate order, so a tie hands on what the reward rule did).  The hold
 and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
 twice) and choose without a panel when every candidate is one policy; the
-locomote stage's chooser rolls each candidate.  The choice is written to
+command chooser rolls each candidate.  The choice is written to
 ``models/handoff_choice.json`` (``curriculum.checkpoints.write_handoff_choice``),
 which ``select_handoff_checkpoint`` honours, so every reader of the handoff
 follows it; the chosen pair is then certified on the certification panel,
@@ -52,6 +52,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
+from .formatting import json_safe_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,7 @@ def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" 
 
 
 def _pair_record(model_path: str | None, vecnorm_path: str | None) -> dict[str, Any]:
-    from ..result_bundle.hashing import sha256_file
+    from ..result_bundle import sha256_file
 
     return {
         "checkpoint": None if model_path is None else Path(model_path).name,
@@ -139,73 +140,61 @@ def _pair_content(model_path: "str | Path", vecnorm_path: "str | Path") -> str:
     return digest.hexdigest()
 
 
-def _json_ready(value: Any) -> Any:
-    """*value* with every non-finite float as ``None`` (the record is strict JSON)."""
-    if isinstance(value, Mapping):
-        return {key: _json_ready(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_ready(item) for item in value]
-    if isinstance(value, float) and not math.isfinite(value):
-        return None
-    return value
-
-
 def _rank(
     candidates: Sequence[tuple[str, str, str]],
     score: Callable[[str, str, str], tuple[dict[str, Any], tuple[float, ...]]],
     *,
     stage: "int | str",
+    deduplicate: bool,
 ) -> tuple[list[dict[str, Any]], dict[str, Any], tuple[float, ...]]:
-    """``(scored, winner, key)``: every candidate's entry and the one that ranks first.
+    """Return every candidate's record, the winner and its ranking key.
 
-    *score(name, stem, vecnorm)* returns the candidate's recorded numbers and
-    its key; one that raises is recorded with its error and ranks last.  A
-    candidate whose pair is an earlier candidate's (:func:`_pair_content`:
-    the same archive members and normalizer, whatever the files' save
-    times) is not scored again: it carries that candidate's numbers and
-    ``same_pair_as``.
-    The first candidate in order wins a tie.  When every candidate is one
-    pair (a stage whose only complete pair is its final one, with no
-    evaluation), nothing is scored: that pair is the choice, recorded with
-    :data:`ONLY_PAIR_NOTE`.  Raises :class:`HandoffChoiceError` when no
-    candidate could be scored.
+    Each score contains the candidate's measurements and a key. The first
+    candidate wins a tie. Record scoring errors and rank them last. Raise
+    :class:`HandoffChoiceError` if scoring fails for every candidate.
+
+    Command tracking scores every named pair. Hold and recovery set
+    *deduplicate* to share scores for identical archives and normalizers
+    (see :func:`_pair_content`). Duplicate records name the first candidate
+    in ``same_pair_as``. With this option, a single distinct pair wins
+    without a selection panel and carries :data:`ONLY_PAIR_NOTE`.
     """
     entries = [{"name": name, **_pair_record(f"{stem}.zip", vecnorm)} for name, stem, vecnorm in candidates]
-    contents = [_pair_content(f"{stem}.zip", vecnorm) for _, stem, vecnorm in candidates]
-    if len(set(contents)) == 1:
+    # Candidate names are unique. Only group them by file contents when
+    # the gate allows reusing a score.
+    pairs = [_pair_content(f"{stem}.zip", vecnorm) if deduplicate else name for name, stem, vecnorm in candidates]
+    if deduplicate and len(set(pairs)) == 1:
         for index, entry in enumerate(entries):
             entry.update(passed=None, key=None, note=ONLY_PAIR_NOTE)
             if index:
                 entry["same_pair_as"] = entries[0]["name"]
         return entries, entries[0], ()
-    scored: list[dict[str, Any]] = []
-    ranked: list[tuple[tuple[float, ...], int, str]] = []
+    keys: list[tuple[float, ...]] = []
     by_pair: dict[str, tuple[str, dict[str, Any], tuple[float, ...]]] = {}
-    for index, ((name, stem, vecnorm), entry, pair) in enumerate(zip(candidates, entries, contents)):
+    for (name, stem, vecnorm), entry, pair in zip(candidates, entries, pairs, strict=True):
         if pair in by_pair:
             first, fields, key = by_pair[pair]
             entry.update(fields, same_pair_as=first)
         else:
             try:
                 fields, key = score(name, stem, vecnorm)
-            except Exception as exc:  # noqa: BLE001 - one candidate that cannot be scored ranks last, and says why
+            except Exception as exc:
                 logger.warning(
                     "Handoff choice for stage %s: candidate %s could not be scored", stage, name, exc_info=True
                 )
                 fields, key = {"passed": False, "key": None, "error": f"{type(exc).__name__}: {exc}"}, (-math.inf,)
             by_pair[pair] = (name, fields, key)
             entry.update(fields)
-        scored.append(entry)
-        ranked.append((key, -index, name))
-    if all(entry.get("key") is None for entry in scored):
+        keys.append(key)
+    if all(entry.get("key") is None for entry in entries):
         raise HandoffChoiceError(
             f"stage {stage}: no candidate's selection panel could be rolled ("
-            + "; ".join(f"{entry['name']}: {entry.get('error')}" for entry in scored)
+            + "; ".join(f"{entry['name']}: {entry.get('error')}" for entry in entries)
             + "), so no handoff is chosen"
         )
-    best_key, _, best_name = max(ranked)
-    winner = next(entry for entry in scored if entry["name"] == best_name)
-    return scored, winner, best_key
+    # max keeps the first candidate on a tie.
+    best = max(range(len(keys)), key=keys.__getitem__)
+    return entries, entries[best], keys[best]
 
 
 def _record_choice(
@@ -247,8 +236,8 @@ def _record_choice(
         "normalization_sha256": winner["normalization_sha256"],
         "candidates": scored,
     }
-    record = dict(_json_ready(record))
-    write_handoff_choice(model_dir, record)
+    serialized = dict(json_safe_metrics(record))
+    write_handoff_choice(model_dir, serialized)
     logger.info(
         "Handoff chosen by the gated statistic for stage %s: %s (%s; key %s) among %s",
         stage,
@@ -257,7 +246,9 @@ def _record_choice(
         list(best_key),
         ", ".join(entry["name"] for entry in scored),
     )
-    return record
+    # Command callers receive the raw ranking key (including -inf for an
+    # unmeasured family). Hold and recovery return the on-disk representation.
+    return record if kind == COMMAND_TRACKING_GATE_KIND else serialized
 
 
 # ── the six-heading hold certificate ─────────────────────────────────────────
@@ -362,7 +353,7 @@ def choose_stance_heading_handoff(
             "failures": list(verdict.failures),
         }, key
 
-    scored, winner, best_key = _rank(candidates, score, stage=stage)
+    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True)
     return _record_choice(
         model_dir,
         model_id=model_id,
@@ -480,7 +471,7 @@ def choose_recovery_handoff(
             "failures": list(result.failures),
         }, key
 
-    scored, winner, best_key = _rank(candidates, score, stage=stage)
+    scored, winner, best_key = _rank(candidates, score, stage=stage, deduplicate=True)
     return _record_choice(
         model_dir,
         model_id=model_id,

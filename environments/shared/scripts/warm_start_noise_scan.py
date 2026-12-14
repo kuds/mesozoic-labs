@@ -67,8 +67,8 @@ Protocol:
   stream draws for its reset seed (a seeded reset is episode 0 of the
   stream, ``BaseDinoEnv._command_rng``), so every setting and stream rolls
   the same commands, each a stand with the locomote stage's stop probability (0.15).
-  On the default seeds 3042-3081 three of them draw a stand on every
-  committed locomote stage: 3052, 3060 and 3074.  A parent that already tracked a
+  The default calibration seeds 12042-12081 are separate from handoff
+  selection and certification.  A parent that already tracked a
   command is refused, as training refuses a cruise ramp after one.  No
   reward weight is ramped on a live locomote stage:
   ``train_base._stage_entry_shaping_callbacks`` builds no forward-velocity
@@ -96,12 +96,12 @@ Protocol:
   (``policy_loading.assert_command_blind``).  The hold saw only zero
   commands, so its untrained weights on the command inputs would otherwise
   turn the locomote stage's commands into noise of their own, and the scan would
-  measure a policy the locomote stage never starts from.  Once prepared, the actions
-  do not depend on the command, nor do the locomote stage's physics and terminations:
-  the stand block swaps reward weights only, and a live allosaurus's course
-  completes without ending its episode.  So the stand counts depend on the
-  noise and the reset seeds alone; the command moves the return and the
-  slide's reference direction.
+  measure a policy the locomote stage never starts from. The scan then applies
+  the same optional PPO output bias as training and records its offsets in
+  ``warm_start_policy.initial_action_bias``. The Triceratops robot uses the
+  common pitch output to set stride amplitude. Its reference controller also
+  reads the command, so cruise and stop requests can yield different motion
+  even while the actor is blind to the command.
 * **Noise settings.**  Two reference settings come first.  ``mean`` sends
   the policy's mean action with no noise (pilot 3's deterministic parent):
   it rolls the seeds once, since the noise streams do not apply.  ``own``
@@ -121,7 +121,7 @@ Protocol:
   grid (-2.5 to -1.5 in steps of 0.25); pilot 3's -2.0 stood and -1.75 fell,
   so the second pass adds -1.875, the value pilot 3 added.  ``--log-std V
   [V ...]`` replaces the grid, and is rolled as given, in one pass.
-* **Episodes.**  Each noisy setting rolls the reset seeds 3042-3081
+* **Episodes.**  Each noisy setting rolls the reset seeds 12042-12081
   (``--seed`` and ``--episodes``, or ``--seeds``) in three independent noise
   streams (``--streams``): 120 episodes per value.  In stream ``k`` the
   episode of seed ``s`` draws its noise from
@@ -188,7 +188,7 @@ at which every episode stood with every smaller grid value standing too
 when they differ.  The tool prints that one line, and it only reports the
 measurement: the reference rows, the next value up, and a shortened panel.
 Pilot 3's independent check found one fall in 160 fresh-seed episodes at its
--2.0, so 120 of 120 on seeds 3042-3081 is a measurement on those seeds, not a
+-2.0, so 120 of 120 on the default panel is a measurement on those seeds, not a
 guarantee.
 
 Limits: each setting is a fixed policy with fixed statistics and fixed
@@ -275,7 +275,6 @@ from typing import Any, TypeAlias, cast
 
 import numpy as np
 
-from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.stage_manifest import StageEntry, StageManifest
@@ -287,10 +286,12 @@ SCAN_TEXT = "warm_start_noise_scan.txt"
 #: Created before the first setting rolls (it claims the out-dir), rewritten as each pass starts and each setting
 #: finishes, and removed once the scan's JSON and table are written.
 SCAN_PROGRESS = "warm_start_noise_scan.partial.json"
-#: The default panel: seeds 3042-3081 in three noise streams (walking pilot 3's).
+#: A scan can inform the locomote recipe. Keep its reset seeds separate from
+#: handoff selection (2042), certification (3042) and the fresh audit (7042).
+SCAN_SEED_START = 12042
 DEFAULT_EPISODES = 40
 DEFAULT_STREAMS = 3
-DEFAULT_SEEDS = tuple(range(PUBLICATION_SEED_START, PUBLICATION_SEED_START + DEFAULT_EPISODES))
+DEFAULT_SEEDS = tuple(range(SCAN_SEED_START, SCAN_SEED_START + DEFAULT_EPISODES))
 #: The default grid's first pass: from GRID_BELOW under the parent's largest learned log_std to GRID_ABOVE over
 #: it, in steps of GRID_STEP.
 GRID_BELOW = 0.5
@@ -671,7 +672,7 @@ class FrozenStatistics:
 def prepare_warm_start_policy(
     policy: Any, *, command_mode: str, walk_critic_phase: bool, vecnorm_path: str
 ) -> dict[str, Any]:
-    """Make the loaded parent the locomote stage's starting policy, in memory, as ``train_base`` makes it; the record.
+    """Prepare the parent's critic and command inputs before any optional PPO output bias.
 
     *policy* is the loaded ``TracePolicy``, *command_mode* the locomote stage's,
     *walk_critic_phase* its ``[ppo] critic_phase``.  In
@@ -883,6 +884,8 @@ class ScanSpec:
     model_path: str
     vecnorm_path: str
     walk_stage: "int | str"
+    parent_id: str
+    env_kwargs: Mapping[str, Any]
     reward_weights: Mapping[str, float]
     horizon: int
     seeds: tuple[int, ...]
@@ -908,6 +911,7 @@ def open_context(spec: ScanSpec) -> ScanContext:
         validate_environment_plant,
     )
     from environments.shared.reporting.episode_trace import EpisodeTraceError, load_trace_policy
+    from environments.shared.train_base import initialize_ppo_action_bias
 
     def walk_env() -> Any:
         return build_env(spec.model_id, spec.walk_stage)
@@ -942,6 +946,20 @@ def open_context(spec: ScanSpec) -> ScanContext:
             walk_critic_phase=spec.walk_critic_phase,
             vecnorm_path=spec.vecnorm_path,
         )
+        try:
+            offsets = initialize_ppo_action_bias(
+                policy.model,
+                type(base),
+                spec.env_kwargs,
+                algorithm="ppo",
+                task_load_mode="initialize_next_stage",
+                parent_id=spec.parent_id,
+                load_path=spec.model_path,
+            )
+        except ValueError as exc:
+            raise NoiseScanError(str(exc)) from exc
+        if offsets is not None:
+            preparation["initial_action_bias"] = offsets
         for name, value in spec.reward_weights.items():
             base.set_reward_weight(name, value)
         if spec.command_config is not None:
@@ -1178,12 +1196,16 @@ def ordered_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
 
 def _protocol_note(*, seeds: Sequence[int], streams: int, horizon: int, episode_steps: int) -> str | None:
     """How the panel differs from the default protocol, in words; ``None`` for the default panel."""
-    if tuple(seeds) == DEFAULT_SEEDS and streams == DEFAULT_STREAMS and horizon == episode_steps:
-        return None
+    if len(seeds) == DEFAULT_EPISODES and streams == DEFAULT_STREAMS and horizon == episode_steps:
+        if tuple(seeds) == DEFAULT_SEEDS:
+            return None
+        return f"the full panel with custom reset seeds {seeds_text(seeds)}"
+    shortened = len(seeds) < DEFAULT_EPISODES or streams < DEFAULT_STREAMS or horizon < episode_steps
+    panel = "a shortened panel" if shortened else "a custom panel"
     return (
-        f"a shortened panel: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} x {streams} "
-        f"stream{'s' if streams != 1 else ''} to {horizon} of the locomote stage's {episode_steps} steps, not seeds "
-        f"{DEFAULT_SEEDS[0]}-{DEFAULT_SEEDS[-1]} x {DEFAULT_STREAMS} streams to the full episode"
+        f"{panel}: {len(seeds)} seed{'s' if len(seeds) != 1 else ''} x {streams} "
+        f"stream{'s' if streams != 1 else ''} to {horizon} of the locomote stage's {episode_steps} steps "
+        f"(seeds {seeds_text(seeds)}, default {seeds_text(DEFAULT_SEEDS)} x {DEFAULT_STREAMS} streams to the full episode)"
     )
 
 
@@ -1197,7 +1219,7 @@ def recommendation_line(
     """The one line the scan recommends from: the measurement, and whose decision it is.
 
     *references* are the :data:`MEAN` and :data:`OWN` rows; *protocol* is
-    :func:`_protocol_note`'s sentence for a shortened panel.
+    :func:`_protocol_note`'s sentence for a non-default panel.
     """
     decision = (
         f"whether to declare [curriculum] warm_start_log_std in {walk_config} is the maintainer's decision; "
@@ -1307,6 +1329,8 @@ def preparation_text(preparation: Mapping[str, Any]) -> str:
             f"the command columns of {', '.join(zeroed)} zeroed, proven unchanged on zero commands and blind to live "
             f"ones (largest action change {probe['max_action_delta']:.1e})"
         )
+    if "initial_action_bias" in preparation:
+        parts.append(f"PPO output bias added after command preparation {preparation['initial_action_bias']}")
     return "; ".join(parts) or "the parent's, unchanged"
 
 
@@ -1479,7 +1503,7 @@ def _parser() -> argparse.ArgumentParser:
         f"{REFINE_STEP:g}, -{GRID_BELOW:g} to +{GRID_ABOVE:g} in steps of {GRID_STEP:g}, then one value "
         f"{REFINE_STEP:g} above the largest that stood every episode)",
     )
-    parser.add_argument("--seed", type=int, default=PUBLICATION_SEED_START, help="First reset seed (default 3042)")
+    parser.add_argument("--seed", type=int, default=SCAN_SEED_START, help="First reset seed (default %(default)s)")
     parser.add_argument("--episodes", type=int, default=DEFAULT_EPISODES, help="Seeds from --seed (default 40)")
     parser.add_argument("--seeds", help="Comma-separated reset seeds, instead of --seed and --episodes")
     parser.add_argument("--streams", type=int, default=DEFAULT_STREAMS, help="Noise streams per setting (default 3)")
@@ -1595,6 +1619,8 @@ def _scan(
         model_path=str(model_path),
         vecnorm_path=str(vecnorm_path),
         walk_stage=walk.reference,
+        parent_id=parent.id,
+        env_kwargs=env_kwargs,
         reward_weights=warm_start_reward_weights(config, parent_id=parent.id, load_path=str(model_path)),
         horizon=horizon,
         seeds=seeds,

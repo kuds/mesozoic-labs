@@ -60,8 +60,16 @@ from typing import Any
 import numpy as np
 
 from ..command_frame import COMMAND_STREAM_DOMAIN
-from ..direction_commands import DirectionCommandConfig, DirectionCommandController
-from .command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
+from ..direction_commands import DirectionCommandConfig, DirectionCommandController, wrap_angle
+from .command_tracking_gate import (
+    CRUISE_FAMILY,
+    SETTLE_BASE_S,
+    STAND_FAMILY,
+    WalkThresholds,
+    panel_measurement,
+    sample_in_tolerance,
+)
+from .recovery_gate import binomial_lcb
 
 #: The families an evaluation episode of a live stage is read as, in the order the logs and records list them.
 COMMAND_EVALUATION_FAMILIES: tuple[str, ...] = (CRUISE_FAMILY, STAND_FAMILY)
@@ -228,10 +236,72 @@ def family_robust_score(
     return float(total / weight_sum)
 
 
+class CruiseScreen:
+    """Track deterministic walk evaluations separately from the (usually lucrative) stands.
+
+    Reuse the gate's step test and allowance for one reset command. Meeting
+    the tracking fraction is necessary for cruise success, so its LCB is
+    an optimistic bound on the full success LCB on these episodes. This
+    screen judges neither gait nor acquisition, and makes no gate decision.
+    """
+
+    def __init__(self, config: DirectionCommandConfig, thresholds: WalkThresholds, dt: float, horizon: int):
+        self.measurement = panel_measurement(config, thresholds)
+        self.minimum = thresholds.min_cruise_tracking_fraction
+        self.dt = dt
+        self.horizon = horizon
+        self._episodes: dict[int, tuple[float, int, int]] = {}
+        self._fractions: list[float] = []
+        self._survivors = 0
+
+    def reset(self) -> None:
+        self._episodes.clear()
+        self._fractions.clear()
+        self._survivors = 0
+
+    def step(self, env_index: int, step: int, info: Mapping[str, Any], done: bool) -> None:
+        """Observe one cruise step, numbered from 1. Each worker advances its own episode."""
+        if step == 1:
+            # actual_* is instantaneous even under windowed tracking. Undo the
+            # first measured turn to obtain the heading the reset started at.
+            yaw = float(info["actual_yaw_rate"])
+            initial = float(info["actual_heading"]) - self.dt * yaw
+            offset = abs(wrap_angle(float(info["desired_heading"]) - initial))
+            start = SETTLE_BASE_S + offset / self.measurement.yaw_rate_max + self.measurement.tracking_window_s
+            self._episodes[env_index] = (start, 0, 0)
+        start, hits, samples = self._episodes[env_index]
+        if step * self.dt >= start:
+            hits += int(sample_in_tolerance(info, self.measurement))
+            samples += 1
+        if done:
+            del self._episodes[env_index]
+            self._fractions.append(hits / samples if samples else math.nan)
+            # SB3 sets TimeLimit.truncated only for a time limit without
+            # termination. A fall on the last step still fails survival.
+            self._survivors += int(step >= self.horizon and bool(info.get("TimeLimit.truncated")))
+        else:
+            self._episodes[env_index] = (start, hits, samples)
+
+    def metrics(self) -> dict[str, float]:
+        """Keep early falls in both LCB denominators, out of the mean if no step reached the allowance."""
+        measured = [f for f in self._fractions if math.isfinite(f)]
+        trials = len(self._fractions)
+        tracked = sum(f >= self.minimum for f in measured)
+        return {
+            "cruise_episodes": trials,
+            "cruise_survivors": self._survivors,
+            "cruise_survival_lcb": binomial_lcb(self._survivors, trials) if trials else math.nan,
+            "cruise_tracking_measured": len(measured),
+            "cruise_tracking_fraction_after_settle": math.fsum(measured) / len(measured) if measured else math.nan,
+            "cruise_tracking_lcb": binomial_lcb(tracked, trials) if trials else math.nan,
+        }
+
+
 __all__ = [
     "COMMAND_EVALUATION_FAMILIES",
     "EVALUATION_COMMAND_FAMILIES_KEY",
     "CommandEvaluationPlan",
+    "CruiseScreen",
     "command_evaluation_plan",
     "episode_command_family",
     "family_robust_score",

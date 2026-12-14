@@ -23,9 +23,37 @@ We train six MuJoCo models, [T. rex](/docs/models/tyrannosaurus_rex/anatomical),
 
 Two terms recur. The **plant** is the simulated body as a control engineer sees it: geometry, masses, joints, servos, sensors and contacts, versioned by revision (T. rex physics r8, say). The **statue** is the zero-action policy: actions are offsets from a home pose that position servos hold, so zero means "hold still".
 
-[![Vertical timeline of 14 lessons from 25 July to 11 October 2026 in three phases: is the simulated body sound, is the policy really standing, and does it hold up when turned. Each entry gives a date, a takeaway and a key number.](./lessons-timeline.png)](./lessons-timeline.png)
+[![Open the full-size timeline of 14 stance lessons, 25 July to 11 October 2026. A text version follows.](./lessons-timeline.png)](./lessons-timeline.png)
 
 *The lessons in the order they were recorded (time not to scale). FIX PLANNED marks work that has not landed. Select any figure to open it at full size.*
+
+<details>
+<summary>Read the 14 lessons as a text timeline</summary>
+
+**Is the simulated body sound?**
+
+1. **25 July.** T. rex foot sensors missed the toes' load. They read 388.4 N of the 500.4 N on each foot in the home pose.
+2. **31 July.** Limiting root height fixed the 1.19% of T. rex starts that ended on step one. The feet still started anywhere from 0.198 m inside the floor to 0.18 m above it, with forces up to 19 times body weight.
+3. **31 July.** Overlapping body parts caused two collisions per step. Tail contact with the thighs generated 16.3 kN in T. rex (11 times body weight). Contact with the torso generated 25.9 kN in Brachiosaurus (12.7 times body weight).
+4. **31 July.** Brachiosaurus legs sagged 71.6 mm and zero action moved them away from the home pose. After repairs, the statue stood for all 40 episodes, up from zero.
+5. **31 July.** All four Brachiosaurus foot sensors missed the contact points. They read 0 N under 1,699.2 N of load and scored the standing statue as airborne 88.5% of the time.
+
+**Is the policy really standing?**
+
+6. **31 July.** The T. rex statue earned 97.0% of the maximum return. We added a stance gate on 1 August and used it to certify stances for recovery and walking experiments in August and September.
+7. **6 October.** Across 12 checkpoints and five species, no certified stance matched its statue. The models hopped, marched, propped themselves up, stacked feet or crouched. T. rex foot pads rolled by 3–4.4°.
+8. **6 October.** The new `stance_quality/v2` gate measured floor force for each leg at each physics substep. It required 37 clean episodes out of 40. Every statue scored 40 and all 12 checkpoints failed.
+9. **6 October.** T. rex hip-roll stiffness was 380 N·m/rad against gravity's 704.4 N·m/rad. The statue rolled onto a pad edge in four of 40 episodes. Physics r8 raised hip-roll gain from 150 to 600.
+10. **7 October.** A T. rex foot resting on its front edge passed the gate. We added a centre-of-pressure limit of 0.80, where 0 means centred and 1 means on the edge. The statue stayed at or below 0.48. The left foot for seed 44 reached 0.85–1.00.
+11. **10 October.** The reward paid as much for standing on an edge as for passing. Rewarding a margin from the edge raised clean evaluations from 55 to 96 of 120 across three one-million-step runs. None passed.
+
+**Does the stance hold up when turned, and is the evidence sound?**
+
+12. **7–10 October. Fix planned.** A T. rex policy using world-frame observations passed at 0° with 39 clean episodes of 40. At −45° and −90° it stayed upright in zero of eight trials at each heading.
+13. **11 October.** With pyramidal friction, the friction axes rotated with capsule feet but stayed fixed for box and ellipsoid feet. Turning Brachiosaurus by 45° with the same random actions changed joint angles by up to 0.19 rad. With elliptic friction the difference was at most 2.6 × 10⁻¹⁴ rad. All species now use elliptic friction.
+14. **11 October.** Eight successes in eight episodes versus seven in eight gave a one-sided Fisher exact p-value of 0.5. We replaced the fixed cut-offs in the held-pose test with one-sided Fisher exact tests.
+
+</details>
 
 ## The do-nothing baseline already stands
 

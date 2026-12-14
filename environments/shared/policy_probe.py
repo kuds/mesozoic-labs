@@ -27,7 +27,7 @@ records, at the end of every rollout (the policy that collected it, before
   clipped, training on samples around it; the two can sit on opposite
   sides of a bound.
 
-The bank (:data:`BANK_SPEC`) is ten states of the stage's own env, on two
+The default bank (:data:`BANK_SPEC`) is ten states of the stage's own env, on two
 reset seeds: the settled statue (step 199) and the statue at step 599,
 mirror-symmetric ankle leans of +0.03 and -0.03 (action units, ramped over
 steps 200-300 and held) at step 599, and a -0.05 lean at step 400.  It is
@@ -36,6 +36,8 @@ horizon long enough for every row (:func:`bank_horizon`), any scheduled
 pushes off and the opt-in observation noise held off (:func:`bank_env_kwargs`), under
 :class:`GlobalRngGuard`, which snapshots and restores the global generators
 (the build draws none; the guard is a backstop and warns if one moved).
+A model whose statue falls before those states can declare an earlier
+``POLICY_PROBE_BANK`` on its env class. Every row records its actual step.
 
 Per update the probe only reads parameters and the rollout buffer and runs
 ``torch.no_grad()`` forward passes of the constant bank and of the buffer's
@@ -833,7 +835,7 @@ class PolicyProbeCallback(BaseCallback):  # type: ignore[misc]
                     else:
                         updates[key] = np.full((count, nu), np.nan, dtype=np.float32)
                 bank = {key: np.asarray(data[key]) for key in _BANK_KEYS}
-        except Exception:  # noqa: BLE001 - a report must not sink a run
+        except Exception:
             logger.warning("Resume: could not read %s; it starts with this session's updates.", path, exc_info=True)
             return 0
         self._prior_rows = [{key: values[index] for key, values in updates.items()} for index in range(int(keep.sum()))]
@@ -860,7 +862,10 @@ def build_policy_probe_callback(
     """The probe for a stage, or ``None`` without a model, an env factory or a stage directory."""
     if model_id is None or env_factory is None or log_dir is None:
         return None
+    from .species_registry import env_class
+
     return PolicyProbeCallback(
+        spec=getattr(env_class(model_id), "POLICY_PROBE_BANK", BANK_SPEC),
         model_id=model_id,
         env_factory=env_factory,
         stage_horizon=stage_horizon,

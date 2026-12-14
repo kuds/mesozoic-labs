@@ -1647,7 +1647,7 @@ def test_an_existing_species_opting_in_keeps_every_committed_robot_stage_digest(
     golden = (REPOSITORY_ROOT / "configs" / "digest_snapshot.generated.txt").read_text(encoding="utf-8").splitlines()
     prefix = f"stage\t{ROBOT.species}\t{ROBOT.embodiment}\t"
     committed = [line for line in golden if line.startswith(prefix)]
-    assert out.errors == 0 and len(committed) == 21  # hold, recover and locomote, 7 lines each
+    assert out.errors == 0 and len(committed) == 7 * len(load_stage_manifest(ROBOT).stages)
     assert out.kept == committed
 
 

@@ -61,6 +61,11 @@ def test_the_root_is_the_repository_checkout():
     assert root == REPO_ROOT
 
 
+def test_training_logs_stay_in_the_checkout_when_invoked_elsewhere(monkeypatch, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    assert paths.training_logs_root() == REPO_ROOT / "logs"
+
+
 def test_a_patch_of_plant_contract_constants_reaches_its_consumers(monkeypatch, tmp_path):
     """The plant contract's consumers read ``constants.REPOSITORY_ROOT`` at call time, so a test that
     patches it moves them all; a consumer reading ``paths`` (or a name bound at import) would not move."""
@@ -140,10 +145,14 @@ def _library_files() -> Iterator[Path]:
 
 
 def _assignment(node: ast.AST) -> tuple[str, ast.expr] | None:
-    """``(name, value)`` for ``name = value`` or ``name: T = value``, else None."""
+    """Return the name and value of a simple, annotated or in-expression assignment."""
     if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
         return node.targets[0].id, node.value
-    if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+    if (
+        isinstance(node, (ast.AnnAssign, ast.NamedExpr))
+        and isinstance(node.target, ast.Name)
+        and node.value is not None
+    ):
         return node.target.id, node.value
     return None
 
@@ -336,11 +345,12 @@ def test_the_resolver_sees_each_form_it_claims(tmp_path):
         "_TYPED: Path = Path(__file__).resolve().parent\n"
         + "".join(f"{k} = {v}\n" for k, v in forms.items())
         + "G: Path = Path(__file__).resolve().parents[2]\n"
+        + "if (N := Path(__file__).resolve().parents[2]): pass\n"
         # Documented limits: a ".." join is not followed.
         + 'L = (Path(__file__).parent / ".." / "..").resolve()\n'
         + 'M = Path(__file__).resolve().joinpath("..", "..", "..")\n'
     )
     module.write_text(source, encoding="utf-8")
     names, bootstrap = _climbs_to(tmp_path.resolve(), module, ast.parse(source))
-    assert names == set(forms) | {"G"}
+    assert names == set(forms) | {"G", "N"}
     assert not bootstrap

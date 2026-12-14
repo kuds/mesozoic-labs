@@ -430,7 +430,7 @@ def _policy_interface_unchanged(entry: Mapping[str, Any], version: PlantVersion,
     declared = entry["training_backends"]
     try:
         env = _load_environment(str(entry["env_entrypoint"]))(reset_noise_scale=0.0)
-    except Exception:
+    except Exception:  # noqa: BLE001
         return False
     try:
         payload = policy_layer._policy_interface_payload(env.model, env, version)
@@ -442,7 +442,7 @@ def _policy_interface_unchanged(entry: Mapping[str, Any], version: PlantVersion,
                 declared is None or set(declared) == set(policy_layer.declared_training_backends(env, version.model_id))
             )
         )
-    except Exception:
+    except Exception:  # noqa: BLE001
         return False
     finally:
         env.close()

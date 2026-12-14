@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 import numpy as np
 
+from ..file_io import sha256_file
 from . import sb3_compat
 from .command_evaluation import (
     CommandEvaluationPlan,
@@ -241,17 +242,6 @@ HANDOFF_CHOICE_FILENAME = "handoff_choice.json"
 HANDOFF_CHOICE_SCHEMA = "mesozoic.handoff-choice/v1"
 
 
-def _file_sha256(path: Path) -> str:
-    """``result_bundle.hashing.sha256_file``'s portable ``sha256:<hex>`` digest (that package imports this one)."""
-    import hashlib
-
-    digest = hashlib.sha256()
-    with path.open("rb") as source:
-        for block in iter(lambda: source.read(1 << 20), b""):
-            digest.update(block)
-    return f"sha256:{digest.hexdigest()}"
-
-
 def _is_stem(name: Any) -> TypeGuard[str]:
     """A bare checkpoint stem: a non-empty string with no path part."""
     return isinstance(name, str) and bool(name) and Path(name).name == name and name not in (".", "..")
@@ -262,7 +252,7 @@ def _pair_digests(model_dir: Path, name: str) -> "tuple[str, str] | None":
     zip_path, vecnorm_path = model_dir / f"{name}.zip", model_dir / f"{name}_vecnorm.pkl"
     if not (zip_path.is_file() and vecnorm_path.is_file()):
         return None
-    return _file_sha256(zip_path), _file_sha256(vecnorm_path)
+    return sha256_file(zip_path), sha256_file(vecnorm_path)
 
 
 def _selected_problem(record: Any, model_dir: Path) -> str | None:
@@ -459,12 +449,12 @@ def checkpoint_pair_problem(zip_path: Path, vecnorm_path: Path) -> str | None:
             raise zipfile.BadZipFile(
                 f"outer archive lacks SB3 members (truncated checkpoint; found {sorted(names)[:5]})"
             )
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return f"bad/truncated checkpoint zip {zip_path.name} ({exc})"
     try:
         with open(vecnorm_path, "rb") as handle:
             pickle.load(handle)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         return f"VecNormalize sidecar {vecnorm_path.name} does not unpickle ({exc})"
     return None
 
@@ -600,12 +590,18 @@ def seed_resume_eval_state(
     is then absent).
     """
     path = Path(prior_npz_path)
-    # diagnostics.npz is written beside evaluations.npz (both in the stage directory) on its own rollout clock, so
-    # it is seeded from the file next to the record whether or not the evaluation history below can be.
+    # diagnostics.npz and the per-callback records (train_episodes.csv,
+    # policy_probe.npz, eval_episodes.csv) live beside evaluations.npz on their
+    # own clocks, so they are seeded whether or not evaluations.npz exists yet
+    # or matches this session's n_eval_episodes.
     for callback in callbacks:
         seed_diagnostics = getattr(callback, "seed_prior_diagnostics", None)
         if callable(seed_diagnostics):
             seed_diagnostics(path.with_name("diagnostics.npz"), max_timesteps=max_timesteps)
+    for callback in callbacks:
+        seed_record = getattr(callback, "seed_prior_record", None)
+        if callable(seed_record):
+            seed_record(path.parent, max_timesteps=max_timesteps)
     if not path.exists():
         logger.warning(
             "Resume: no prior evaluation record at %s — best-model trackers and eval history "
@@ -722,12 +718,6 @@ def seed_resume_eval_state(
         seed_gate_progress = getattr(callback, "seed_prior_gate_progress", None)
         if callable(seed_gate_progress):
             gate_rows = seed_gate_progress(path.with_name("gate_progress.npz"), max_timesteps=max_timesteps)
-    # The records written beside it (the eval- and training-episode ledgers, the policy probe), each keeping its
-    # prior rows at or before the resumed step, as gate_progress.npz does.
-    for callback in callbacks:
-        seed_record = getattr(callback, "seed_prior_record", None)
-        if callable(seed_record):
-            seed_record(path.parent, max_timesteps=max_timesteps)
 
     for callback in callbacks:
         if isinstance(callback, RobustBestModelCallback):

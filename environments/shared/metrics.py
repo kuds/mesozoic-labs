@@ -23,12 +23,8 @@ from typing import Any
 
 import numpy as np
 
-from environments.shared.diagnostics import DiagnosticsCallback
-from environments.shared.stance_diagnostics import (
-    STANCE_INFO_KEYS,
-    derive_stance_info,
-    has_stance_diagnostics,
-)
+from environments.shared.diagnostics import with_stance_diagnostics, with_terminal_reward
+from environments.shared.stance_diagnostics import STANCE_INFO_KEYS
 
 
 def env_dt(env: Any, default: float = 0.01) -> float:
@@ -71,7 +67,6 @@ class LocomotionMetrics:
     _rewards: list[float] = field(default_factory=list)
     _heading_alignments: list[float] = field(default_factory=list)
     _success_events: list[float] = field(default_factory=list)
-    _contact_asymmetries: list[float] = field(default_factory=list)
     _pelvis_angular_velocities: list[float] = field(default_factory=list)
     _pelvis_yaw_velocities: list[float] = field(default_factory=list)
     _distances_traveled: list[float] = field(default_factory=list)
@@ -86,6 +81,7 @@ class LocomotionMetrics:
     # ``SpeciesConfig.success_keys``; empty (the default) for a model without one.
     success_keys: Sequence[str] = ()
     _termination_reason: str | None = None
+    _terminal_success: bool | None = None
 
     def reset(self):
         """Clear all accumulated data."""
@@ -95,13 +91,13 @@ class LocomotionMetrics:
         self._rewards.clear()
         self._heading_alignments.clear()
         self._success_events.clear()
-        self._contact_asymmetries.clear()
         self._pelvis_angular_velocities.clear()
         self._pelvis_yaw_velocities.clear()
         self._distances_traveled.clear()
         self._reward_components.clear()
         self._stance_metrics.clear()
         self._termination_reason = None
+        self._terminal_success = None
 
     def record_step(self, info: dict[str, Any], reward: float = 0.0):
         """Record a single environment step.
@@ -117,7 +113,7 @@ class LocomotionMetrics:
                   reference (optional)
                 - the :attr:`success_keys`: the success event, set on the
                   step it happens (read only when the model declares any)
-                - ``contact_asymmetry``: left/right contact imbalance (optional)
+                - ``alternation_ratio``: touchdown alternation (legacy ``contact_asymmetry``)
             reward: Total reward for this step.
         """
         self._forward_velocities.append(info.get("forward_vel", 0.0))
@@ -132,13 +128,12 @@ class LocomotionMetrics:
 
         # One event per step, set when any of the model's success keys is set,
         # whether or not the keys are present in this step's info, so an
-        # episode in which the event never fires scores 0. (The Allosaurus
-        # emits course_complete = 0.0 every step and 1.0 on the ending step.)
+        # episode in which the event never fires scores 0. A course can be
+        # crossed once and the animal can subsequently fall.
         if self.success_keys:
+            if "is_success" in info:
+                self._terminal_success = bool(info["is_success"])
             self._success_events.append(1.0 if any(info.get(key) for key in self.success_keys) else 0.0)
-
-        if "contact_asymmetry" in info:
-            self._contact_asymmetries.append(float(info["contact_asymmetry"]))
 
         if "pelvis_angular_vel" in info:
             self._pelvis_angular_velocities.append(float(info["pelvis_angular_vel"]))
@@ -149,16 +144,13 @@ class LocomotionMetrics:
         if "distance_traveled" in info:
             self._distances_traveled.append(float(info["distance_traveled"]))
 
-        # Track individual reward components for post-training breakdown.
-        # Uses the canonical list from DiagnosticsCallback to stay in sync.
-        for key in DiagnosticsCallback.REWARD_KEYS:
-            if key in info:
-                self._reward_components.setdefault(key, []).append(float(info[key]))
+        # Include live tracking and any optional species terms, even if
+        # they have no dedicated rollout chart.
+        for key, value in with_terminal_reward(info).items():
+            if key.startswith("reward_"):
+                self._reward_components.setdefault(key, []).append(float(value))
 
-        stance_info = dict(info)
-        if has_stance_diagnostics(info):
-            for key, value in derive_stance_info(info).items():
-                stance_info.setdefault(key, value)
+        stance_info = with_stance_diagnostics(info)
         for key in STANCE_INFO_KEYS:
             if key in stance_info:
                 self._stance_metrics.setdefault(key, []).append(float(stance_info[key]))
@@ -225,18 +217,11 @@ class LocomotionMetrics:
             result["std_heading_alignment"] = float(np.std(self._heading_alignments))
 
         # --- Success (the model's success keys; none without them) ---
-        # success_rate is EPISODE-level: 1.0 if the success signal fired on
-        # any step of this episode, else 0.0.  Averaging across episodes in
-        # aggregate_episodes then yields the fraction of successful episodes,
-        # matching eval_policy's definition.  (The old per-step mean reported
-        # ~1/episode_length for a successful episode — misleading.)
+        # Keep the event count, but a later fall vetoes episode success.
+        # Older records have only the event keys.
         if self._success_events:
-            result["success_rate"] = 1.0 if any(v > 0 for v in self._success_events) else 0.0
+            result["success_rate"] = float(any(self._success_events) and self._terminal_success is not False)
             result["total_successes"] = float(np.sum(self._success_events))
-
-        # --- Contact asymmetry ---
-        if self._contact_asymmetries:
-            result["mean_contact_asymmetry"] = float(np.mean(self._contact_asymmetries))
 
         # --- Pelvis angular velocity (spinning detection) ---
         if self._pelvis_angular_velocities:
@@ -267,6 +252,10 @@ class LocomotionMetrics:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))
 
+        if "mean_alternation_ratio" in result:
+            # Historical name for alternation, independent of foot_load_imbalance.
+            result["mean_contact_asymmetry"] = result["mean_alternation_ratio"]
+
         # --- Termination reason ---
         if self._termination_reason is not None:
             result["termination_reason"] = self._termination_reason
@@ -291,11 +280,18 @@ class LocomotionMetrics:
 
         # Separate numeric keys from non-numeric (like termination_reason)
         non_numeric_keys = {"termination_reason", "error"}
-        keys = [k for k in episode_reports[0] if k not in non_numeric_keys]
+        keys = list(dict.fromkeys(k for r in episode_reports for k in r if k not in non_numeric_keys))
         result: dict[str, Any] = {}
 
         for key in keys:
-            values = [r[key] for r in episode_reports if key in r and np.isfinite(r[key])]
+            values = [
+                r[key]
+                for r in episode_reports
+                if key in r and r[key] is not None and not isinstance(r[key], str) and np.isfinite(r[key])
+            ]
+            if key.startswith("reward_component_") and key != "reward_component_total":
+                # A switched-off term contributes zero for that episode.
+                values.extend(0.0 for r in episode_reports if key not in r and "reward_component_total" in r)
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))

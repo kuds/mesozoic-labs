@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mesozoic-labs"
-version = "0.4.0.dev3"
+version = "0.4.1.dev0"
 description = "Dinosaur-inspired locomotion environments for MuJoCo and Gymnasium"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -23,7 +23,8 @@ classifiers = [
 
 dependencies = [
     "mujoco==3.10.0",
-    "gymnasium>=0.29.0",
+    # The live command stream derives each episode's schedule from Env.np_random_seed.
+    "gymnasium>=1.0.0",
     "numpy>=1.24.0",
 ]
 
@@ -35,8 +36,8 @@ Issues = "https://github.com/kuds/mesozoic-labs/issues"
 
 [project.optional-dependencies]
 train = [
-    # 2.6 is the first release whose torch.load(weights_only=True) has no known bypass (CVE-2025-32434).
-    "torch>=2.6",
+    # Match SB3 2.9's supported range, allowing Colab's CUDA and CI's CPU builds.
+    "torch>=2.8,<3.0",
     # SB3 without its [extra]: training logs to TensorBoard, SB3's progress bar needs tqdm and rich, and
     # the stage figures and the SB3 notebook need matplotlib. Nothing imports the rest of [extra]
     # (opencv, pygame, ale-py, psutil); pandas is in the test extra for the Drive summary reader.
@@ -49,6 +50,7 @@ train = [
 viz = [
     "mediapy>=1.1.0",
     "matplotlib>=3.7.0",
+    "pillow>=10.0",
     "imageio-ffmpeg>=0.5.0",
     # compsognathus_longipes/scripts/view_model.py --video (imageio.v2 needs 2.16; 2.16.0 was yanked).
     "imageio>=2.16.1",
@@ -66,8 +68,8 @@ test = [
 dev = [
     "mesozoic-labs[test]",
     # The versions CI and .pre-commit-config.yaml pin (test_ci_tool_pins.py).
-    "mypy==2.3.1",
-    "ruff==0.16.9",
+    "mypy==2.4.1",
+    "ruff==0.17.7",
     "pre-commit>=3.0",
 ]
 all = [
@@ -81,6 +83,8 @@ include-package-data = false
 
 [tool.setuptools.packages.find]
 include = ["environments*", "configs*"]
+# Test modules depend on fixtures, examples and notebooks in a source checkout.
+exclude = ["environments.*.tests", "environments.*.tests.*"]
 
 [tool.setuptools.package-data]
 "*" = ["assets/*.xml", "assets/meshes/*.stl", "references/*"]
@@ -108,6 +112,8 @@ testpaths = [
 norecursedirs = [
     "scripts",
     "assets",
+    "docs",
+    "examples",
     "notebooks",
     "website",
     ".git",
@@ -127,16 +133,35 @@ ignore_missing_imports = true
 # never compared with a ModelId: an identity is compared whole (decision D-D33).
 strict_equality = true
 
+[[tool.mypy.overrides]]
+# Check unannotated helpers in the model checks, run records and their tools.
+# Expand by package as each passes both CI environments, with and without SB3.
+module = [
+    "environments.shared.floor_contact.*",
+    "environments.shared.harnesses.*",
+    "environments.shared.plant_contract.*",
+    "environments.shared.result_bundle.*",
+    "environments.shared.scripts.*",
+]
+check_untyped_defs = true
+warn_unused_ignores = true
+
 [tool.ruff]
 line-length = 120
 target-version = "py311"
 
+[tool.ruff.format]
+# Lint notebook cells, but leave notebook JSON formatting to Jupyter.
+exclude = ["*.ipynb"]
+
 [tool.ruff.lint]
-select = ["E", "F", "W", "I"]
-ignore = ["E501"]
+select = ["E", "F", "W", "I", "B", "BLE", "PGH003", "PGH004", "PLW0406", "RUF013", "RUF100", "TC004", "TC005"]
+# E501: formatter handles wrapping; B905: strict= on existing zips;
+# B009/B010: dynamic SB3/env attributes kept typed via getattr/setattr;
+# B023: immediately-called helper closures inside geometry/audit loops.
+ignore = ["E501", "B905", "B009", "B010", "B023"]
 
 [tool.ruff.lint.per-file-ignores]
-"environments/*/scripts/*.py" = ["E402"]
 "notebooks/*.ipynb" = ["E402"]
 
 [tool.ruff.lint.isort]
@@ -186,7 +211,6 @@ omit = [
     "environments/shared/scripts/stance_duty_validation.py",
     "environments/shared/scripts/foot_sensor_report.py",
     "environments/shared/scripts/actuator_saturation_report.py",
-    "environments/velociraptor_mongoliensis/scripts/actuator_saturation_report.py",
 ]
 
 [tool.coverage.report]
