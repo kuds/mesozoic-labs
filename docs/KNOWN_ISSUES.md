@@ -1869,7 +1869,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **MEDIUM** — **hold exploration noise is set against the statue's noise
   cliff on two plants only (read from the configs 2026-11-26).** The
   velociraptor (std 0.10, `log_std_init = -2.30`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:240`) and the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:259`) and the
   anatomical Compsognathus (0.135, `-2.0`,
   `configs/compsognathus_longipes/anatomical/hold.toml:207`) start at a σ
   their statue was measured to survive (the entry "σ 0.20 of exploration noise
@@ -2083,7 +2083,7 @@ robustness, **LOW** = cosmetic / QoL.
   stays manual ([NEXT_STEPS.md](NEXT_STEPS.md) asks for a re-judgement on
   7042–7081 before a T-Rex stance is handed on), and of the other stances only
   the velociraptor's declares the rail (2026-11-06,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:520`; the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:539`; the
   anatomical Compsognathus is the next entry).
 
 - **MEDIUM** — **the anatomical Compsognathus hold certifies on the
@@ -2094,10 +2094,10 @@ robustness, **LOW** = cosmetic / QoL.
   (`configs/compsognathus_longipes/anatomical/hold.toml:199-201`). Only the
   T. rex and the velociraptor declare `certification_seeds = 2`
   (`configs/tyrannosaurus_rex/anatomical/hold.toml:1030`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:633`), the
-  500,000-step checkpoint archive (:1049 and :625), the hop watch that stops a
-  seed still hopping when the entropy bonus runs out (:1152-1167 and :644-657)
-  and the `max_hop_or_fall_episodes = 1` rail (:887 and :520). The
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:665`), the
+  500,000-step checkpoint archive (:1049 and :657), the hop watch that stops a
+  seed still hopping when the entropy bonus runs out (:1152-1167 and :676-689)
+  and the `max_hop_or_fall_episodes = 1` rail (:887 and :539). The
   Compsognathus hold declares none of them and gives a reason for the rail
   alone ("adding one is a separate threshold decision", :354-355). So its
   default of one seed (`gate_schema.py:594-601`) publishes a single certified
@@ -2971,7 +2971,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
   needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`
-  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:633`,
+  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`,
   `configs/tyrannosaurus_rex/anatomical/hold.toml:1030`): the deliverable
   stays provisional until two distinct-seed runs of one recipe certify it.
   `replication.discover_replicates` (`environments/shared/replication.py:100`)
@@ -3476,7 +3476,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     random steps.
   - *The ratio.* SB3 counts `train_freq` in vector-env steps, each `n_envs`
     transitions. `train_freq = 16` with `gradient_steps = 8`, commented "2:1
-    data-to-update ratio" (the velociraptor's `hold.toml:276-277` and
+    data-to-update ratio" (the velociraptor's `hold.toml:295-296` and
     `locomote.toml:137-138`, the T. rex's `hold.toml:575-576` and
     `locomote.toml:168-169`, the dibothrosuchus' `hold.toml:75-76`), is 8
     transitions per update on the notebook's 4 envs and 16 on the CLI's 8; the
@@ -3489,11 +3489,11 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     derives it.
   - *"Match PPO".* `learning_rate = 3e-4` is commented "Match PPO starting LR"
     on the velociraptor, brachiosaurus and dibothrosuchus hold stages
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:269`,
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:288`,
     `configs/brachiosaurus_altithorax/anatomical/hold.toml:50`,
     `configs/dibothrosuchus_elaphros/anatomical/hold.toml:68`) and `gamma =
-    0.99` "Match PPO" on the first two (:271, :53), beside `[ppo]` tables at
-    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:270)
+    0.99` "Match PPO" on the first two (:290, :53), beside `[ppo]` tables at
+    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:289)
     and the brachiosaurus' is "Larger than PPO's 64" (:51), where both `[ppo]`
     tables say 128. The T. rex's `train_freq` and `gradient_steps` cite the
     "proven raptor SAC config" (`hold.toml:575-576`,
@@ -3778,7 +3778,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     tolerance in the locomote env (:152-159). The default chain does neither
     and warm-starts the locomote stage from one seed's hold: `certification_seeds = 2`
     is a publication bar, not a gate threshold
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:633`);
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`);
   - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
     on near-default tables, three `[ppo]` keys and two `[sac]` keys
     (`configs/allosaurus_fragilis/anatomical/hold.toml:11-18`, copied into
@@ -3836,9 +3836,11 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     too, :260), but SAC reads only its `[sac]` table
     (`train_base.py:552-553`), so the switch does nothing (the configuration
     cell refuses it under SAC since decision D-D79, 2026-11-28);
-  - the T. rex hold's mirror-symmetric PPO (`[ppo] symmetry = "mirror_kl"`,
-    `hold.toml:511`) is dropped with no log: `pop_symmetry_config` runs only
-    when `algorithm == "ppo"` (`train_base.py:1826`);
+  - the T. rex and velociraptor holds' mirror-symmetric PPO (`[ppo] symmetry
+    = "mirror_kl"`, `configs/tyrannosaurus_rex/anatomical/hold.toml:511` and
+    `configs/velociraptor_mongoliensis/anatomical/hold.toml:252`) is dropped
+    with no log: `pop_symmetry_config` runs only
+    when `algorithm == "ppo"` (`train_base.py:2106`);
   - the T. rex recover stage, whose TOML says "this stage is PPO-only" and extends
     only the hold's `[stage]`, `[env]` and `[ppo]`
     (`configs/tyrannosaurus_rex/anatomical/recover.toml:26-27,57`), still

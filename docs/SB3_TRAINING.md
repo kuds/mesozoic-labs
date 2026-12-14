@@ -180,7 +180,7 @@ ADVANCED = {"run_kind": "quick_test"}
 | `retrain_from` | `""` | Train this stage and all subsequent stages in the selected behavior's chain. |
 | `n_envs` | `4` | Set the number of parallel training environments. |
 | `verbose` | `0` | Use `1` for progress or `2` for debugging. |
-| `critic_phase` | `False` | Give the PPO critic additional phase inputs. Keep the original setting on resume. |
+| `critic_phase` | `False` | Give the PPO critic additional phase inputs. The T. rex and Velociraptor Hold recipes were screened with `True`; launch their certification seeds that way, the same on every seed. Keep the original setting on resume. |
 
 A new explicit ID can contain letters, digits, underscores and hyphens.
 An existing ID reopens that run for the selected model, algorithm and run

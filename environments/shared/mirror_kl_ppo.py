@@ -53,7 +53,8 @@ fall in the 120 final (6M) evaluation episodes and passed ``hold_quality/v2`` on
 single heading (the stage's six-heading certificate, ``hold_quality_heading/v1``, was not run), but not the
 screen's pad centre-of-pressure and action-noise robustness criteria.  The T. rex hold enables it at those
 defaults since the r10 LTSB recipe (the stance-landing decision of 2026-11-06), and its recover stage inherits it;
-no other stage does.  A stage that enables it writes all four ``[ppo]`` symmetry keys
+the velociraptor hold enables it at the same defaults since 2026-12-14 (the recipe ported, the maintainer's
+decision); no other stage does.  A stage that enables it writes all four ``[ppo]`` symmetry keys
 (:data:`~environments.shared.symmetry.SYMMETRY_KEYS`), so its ``hyperparameters_sha256`` pins every setting.
 :func:`enable_mirror_kl` turns a constructed or loaded stock ``PPO`` into a :class:`MirrorKLPPO` in place
 (``train_base`` does, when a stage's ``[ppo]`` table carries the symmetry keys), and records the settings in the
