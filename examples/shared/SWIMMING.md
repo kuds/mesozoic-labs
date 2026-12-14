@@ -74,6 +74,16 @@ the names of the changed arrays. Pass `--allow-plant-change`, or set
 fingerprints loads with a warning that its physics cannot be checked. The
 `physics.py` hash and git commit in the record are provenance only.
 
+The neutral controls give the same result at every screen of a run. The first
+screen stores each start's pair and its traces in `zero_cache/` in the run
+directory, and later screens copy them. A run that continues or evaluates a
+checkpoint also reads the cache of the run that saved it. An entry is used only
+while the species, behavior, start, timesteps, decision interval, command
+schema, force recording, plant fingerprint, MuJoCo and NumPy versions, CPU
+architecture, Python and C library versions and the bytes of every source file
+that defines the rollout are unchanged. Otherwise the pair is simulated again.
+Deleting `zero_cache/` is always safe.
+
 ## What counts as success
 
 Limits apply to the whole animal's center of mass and the tilt of the mantle.

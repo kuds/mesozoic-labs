@@ -399,3 +399,54 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
         assert marine_plant.recorded_plant((tmp_path / "continued" / "hold.zip").read_bytes()) == changed
     finally:
         marine_plant._current_plant.cache_clear()
+
+
+def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, capsys, tiny_ppo):
+    """Each start's zero-action pair is simulated once per run, then copied, and a continued run inherits it."""
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    original = FinHoldEnv.step
+
+    def short(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    simulated = []
+    evaluate = evaluate_hold.evaluate_pair
+
+    def counted(kind, *args, **kwargs):
+        simulated.append((kind, args[1]))
+        return evaluate(kind, *args, **kwargs)
+
+    monkeypatch.setattr(FinHoldEnv, "step", short)
+    monkeypatch.setattr(evaluate_hold, "evaluate_pair", counted)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+
+    def run(name, *options):
+        root = tmp_path / name
+        train_marine.main(
+            [train_marine.FIN, "--eval-seeds", "9001", "8006", "--output", str(root), "--record-forces", *options]
+        )
+        capsys.readouterr()
+        return root
+
+    first = run("first", "--timesteps", "12", "--checkpoint-every", "4")
+    assert simulated == [("zero", 9001), ("zero", 8006)]
+    screens = [first / "checkpoints/hold-4", first / "checkpoints/hold-8", first]
+    for seed in (9001, 8006):
+        for ms in (4, 1):
+            name = f"evaluation/zero-{seed}-{ms}ms.json"
+            assert len({(screen / name).read_bytes() for screen in screens}) == 1
+    assert len(list((first / "zero_cache").glob("*.json"))) == 2
+    # The report reads every screen's traces, as before.
+    assert len((first / "reports/checkpoints.csv").read_text().splitlines()) == 1 + len(screens)
+
+    continued = run("continued", "--checkpoint", str(first / "checkpoints/hold-8.zip"), "--timesteps", "4")
+    evaluated = run("evaluated", "--checkpoint", str(first / "hold.zip"), "--timesteps", "0")
+    assert simulated == [("zero", 9001), ("zero", 8006)]
+    for root in (continued, evaluated):
+        assert {p.name for p in (root / "zero_cache").iterdir()} == {p.name for p in (first / "zero_cache").iterdir()}
+        assert (root / "evaluation/zero-8006-1ms.json").read_bytes() == (first / name).read_bytes()

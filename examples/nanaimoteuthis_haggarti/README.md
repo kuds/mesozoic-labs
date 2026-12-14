@@ -307,6 +307,7 @@ preserves the trainer's random generators.
 | `settings.json` | Check the starting step, seed, parent checkpoint and plant hashes, PPO settings, timesteps, the net weight fraction that species applies, the plant fingerprint and package versions, even before the first evaluation. |
 | `progress.json` | Inspect the latest update, current state, decision counts, training throughput and latest archive. Throughput excludes checkpoint evaluation. |
 | `learning.csv` | Compare reward components, exploration by joint, PPO clipping, approximate KL divergence, explained variance and losses across updates. Saved on the first update, each checkpoint and training end. |
+| `zero_cache/` | Neutral-fin pairs that later screens, and runs continuing a checkpoint, copy instead of simulating again. Safe to delete. |
 | `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |
 | `reports/report.png`, `reports/learning.png` | Compare checkpoints, fin loading and PPO updates. Refreshed at intermediate and final screens. The learning plot requires PPO update records. |
 | `reports/checkpoints.csv` | Compare policy pass counts and time to first violation on matched starts. Refreshed after every screen. |

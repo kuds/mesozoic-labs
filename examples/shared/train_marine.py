@@ -27,6 +27,7 @@ from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_
 
 from .marine_plant import check_plant, current_plant, plant_fingerprint, plant_sha256, recorded_plant
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
+from .zero_cache import ZeroCache
 
 CHECKPOINT_EVERY = 65_536
 NON_HOLD_TIMESTEPS = 4096
@@ -275,6 +276,7 @@ def screen_start(
     task: Task,
     record_forces: bool = False,
     allow_plant_change: bool = False,
+    zero_cache: ZeroCache | None = None,
 ) -> tuple[int, list[dict]]:
     configure_tensorboard()
     import torch
@@ -285,10 +287,11 @@ def screen_start(
     def predict(obs):
         return model.predict(obs, deterministic=True)[0]
 
-    pairs = [
-        evaluate_pair(kind, predict, seed, output, record_forces=record_forces, env_factory=task.factory)
-        for kind in ("policy", "zero")
-    ]
+    pairs = [evaluate_pair("policy", predict, seed, output, record_forces=record_forces, env_factory=task.factory)]
+    if zero_cache is None:
+        pairs.append(evaluate_pair("zero", None, seed, output, record_forces=record_forces, env_factory=task.factory))
+    else:
+        pairs.append(zero_cache.pair(seed, output, task=task, record_forces=record_forces))
     return model.num_timesteps, pairs
 
 
@@ -301,8 +304,12 @@ def screen(
     task: Task = Task(),
     *,
     allow_plant_change: bool = False,
+    zero_cache: ZeroCache | None = None,
 ) -> dict:
-    """Evaluate a frozen archive independently in each worker. Publish the screen last."""
+    """Evaluate a frozen archive independently in each worker. Publish the screen last.
+
+    With *zero_cache*, the neutral pairs come from earlier screens when nothing that defines them changed.
+    """
     # Hash the exact bytes each worker evaluates, even if a checkpoint file is replaced later.
     archive = path.read_bytes()
     evaluate = partial(
@@ -312,6 +319,7 @@ def screen(
         output=output / "evaluation",
         record_forces=record_forces,
         allow_plant_change=allow_plant_change,
+        zero_cache=zero_cache,
     )
     if workers == 1:
         results = [evaluate(seed) for seed in seeds]
@@ -416,6 +424,8 @@ def main(argv: list[str] | None = None) -> None:
         workers=args.workers,
         record_forces=args.record_forces,
         allow_plant_change=args.allow_plant_change,
+        # Each screen of the run reuses the neutral pairs, and so may a run that continues one.
+        zero_cache=ZeroCache.for_run(args.output, args.checkpoint),
     )
 
     def intermediate(path: Path, decisions: int) -> None:
