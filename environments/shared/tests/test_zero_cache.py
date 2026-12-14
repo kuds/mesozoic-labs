@@ -14,7 +14,7 @@ from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.shared import marine_plant, zero_cache
 from examples.shared.swimming import FIN, SwimmingEnv
 from examples.shared.train_marine import Task
-from examples.shared.zero_cache import ROLLOUT_SOURCES, ZeroCache, pair_key
+from examples.shared.zero_cache import ROLLOUT_SOURCES, SPECIES_SOURCES, ZeroCache, pair_key, rollout_sources
 
 from .notebook_cells import REPO_ROOT
 
@@ -128,6 +128,19 @@ def test_any_changed_key_component_misses_the_cache(tmp_path, monkeypatch):
     assert cache._lookup(base) is None
 
 
+def test_a_fin_key_reads_none_of_keuppias_sources(tmp_path, monkeypatch):
+    """A fin-swimmer run on Colab has a sparse checkout without Keuppia's folder."""
+    base = pair_key(Task(FIN), 9001, False)
+    for name in rollout_sources(FIN):
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_bytes((REPO_ROOT / name).read_bytes())
+    monkeypatch.setattr(zero_cache, "_ROOT", tmp_path)
+    assert not (tmp_path / "examples/keuppia_levante").exists()
+    assert pair_key(Task(FIN), 9001, False) == base
+    with pytest.raises(FileNotFoundError, match="keuppia_levante"):
+        pair_key(Task(KEUPPIA), 9001, False)
+
+
 def test_a_continued_run_reads_its_source_run_cache(tmp_path, short_trials):
     task = Task(FIN)
     source = ZeroCache.for_run(tmp_path / "first")
@@ -166,10 +179,11 @@ import numpy as np
 
 import examples.nanaimoteuthis_haggarti.evaluate_hold
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared.swimming import BEHAVIORS, SPECIES, SwimmingEnv
+from examples.shared.swimming import BEHAVIORS, FIN, SwimmingEnv
 
-envs = [FinHoldEnv(on_episode=lambda trace: None, record_forces=True)]
-envs += [SwimmingEnv(s, b, on_episode=lambda trace: None, record_forces=True) for s in SPECIES for b in BEHAVIORS]
+species = sys.argv[1]
+envs = [FinHoldEnv(on_episode=lambda trace: None, record_forces=True)] if species == FIN else []
+envs += [SwimmingEnv(species, b, on_episode=lambda trace: None, record_forces=True) for b in BEHAVIORS]
 for env in envs:
     with env:
         env.reset(seed=1)
@@ -180,10 +194,16 @@ print(json.dumps(sorted(str(path.relative_to(root)) for path in files if path.is
 """
 
 
-def test_the_listed_sources_cover_every_module_a_zero_pair_imports():
+@pytest.mark.parametrize("species", [FIN, KEUPPIA])
+def test_the_listed_sources_cover_every_module_a_zero_pair_imports(species):
     # A fresh interpreter, so modules imported only by the trainer or by pytest do not count.
-    result = subprocess.run([sys.executable, "-c", _TRACE], cwd=REPO_ROOT, capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        [sys.executable, "-c", _TRACE, species], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    )
     imported = set(json.loads(result.stdout))
-    assert {"examples/shared/swimming.py", "examples/keuppia_levante/swim.py"} <= imported
-    assert imported <= set(ROLLOUT_SOURCES)
-    assert all((REPO_ROOT / name).is_file() for name in ROLLOUT_SOURCES)
+    assert "examples/shared/swimming.py" in imported
+    # Each species' own files are listed for it alone.
+    assert ("examples/keuppia_levante/swim.py" in imported) == (species == KEUPPIA)
+    assert imported <= set(rollout_sources(species))
+    assert not set(ROLLOUT_SOURCES) & {name for names in SPECIES_SOURCES.values() for name in names}
+    assert all((REPO_ROOT / name).is_file() for name in rollout_sources(species))

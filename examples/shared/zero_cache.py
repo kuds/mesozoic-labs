@@ -45,9 +45,6 @@ ROLLOUT_SOURCES = (
     "environments/shared/model_id.py",
     "environments/shared/species_names.py",
     "examples/__init__.py",
-    "examples/keuppia_levante/__init__.py",
-    "examples/keuppia_levante/model.xml",
-    "examples/keuppia_levante/swim.py",
     "examples/nanaimoteuthis_haggarti/__init__.py",
     "examples/nanaimoteuthis_haggarti/evaluate_hold.py",
     "examples/nanaimoteuthis_haggarti/hold.py",
@@ -65,11 +62,24 @@ ROLLOUT_SOURCES = (
     "examples/shared/train_marine.py",
     "examples/shared/zero_cache.py",
 )
+# Only Keuppia's rollouts read these. A fin-swimmer run on Colab has a sparse
+# checkout without them.
+SPECIES_SOURCES = {
+    "keuppia_levante": (
+        "examples/keuppia_levante/__init__.py",
+        "examples/keuppia_levante/model.xml",
+        "examples/keuppia_levante/swim.py",
+    ),
+}
 
 
-def sources_sha256() -> str:
+def rollout_sources(species: str) -> tuple[str, ...]:
+    return ROLLOUT_SOURCES + SPECIES_SOURCES.get(species, ())
+
+
+def sources_sha256(species: str) -> str:
     digest = hashlib.sha256()
-    for name in ROLLOUT_SOURCES:
+    for name in rollout_sources(species):
         digest.update(name.encode() + b"\0" + hashlib.sha256((_ROOT / name).read_bytes()).digest())
     return digest.hexdigest()
 
@@ -86,7 +96,7 @@ def pair_key(task: "Task", seed: int, record_forces: bool) -> dict:
         "command_metadata": task.command_metadata,
         "record_forces": record_forces,
         "plant_sha256": current_plant(task.species)["sha256"],
-        "sources_sha256": sources_sha256(),
+        "sources_sha256": sources_sha256(task.species),
         "packages": {"mujoco": mujoco.__version__, "numpy": np.__version__},
         # The C library supplies the math functions, so a new image can move the last bits.
         "platform": {

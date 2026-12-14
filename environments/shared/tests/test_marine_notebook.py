@@ -536,6 +536,61 @@ def test_colab_adds_only_missing_marine_assets_to_the_existing_checkout(tmp_path
         assert not (tmp_path / "excluded/other").exists()
 
 
+_SPARSE_SCREEN = """
+import json, sys
+from pathlib import Path
+
+from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+from examples.shared import zero_cache
+from examples.shared.train_marine import Task
+
+assert Path(zero_cache.__file__).resolve().is_relative_to(Path.cwd().resolve())
+FinHoldEnv.max_steps = 5
+cache, output = zero_cache.ZeroCache(Path(sys.argv[1])), Path(sys.argv[2])
+pairs = [cache.pair(9001, output / name, task=Task(), record_forces=False) for name in ("first", "second")]
+print(json.dumps([pairs[0] == pairs[1], len(list(cache.directory.iterdir()))]))
+"""
+
+
+def test_a_fin_run_caches_its_neutral_pairs_in_a_sparse_colab_checkout(tmp_path):
+    """Colab's checkout gains only the fin swimmer's folders, so its screens must not read Keuppia's files."""
+    import shutil
+
+    checkout = tmp_path / "checkout"
+
+    def git(*args):
+        subprocess.run(["git", *args], cwd=checkout, check=True, capture_output=True)
+
+    def code_only(directory, names):
+        # The environments' own assets are large and not needed for a swimmer.
+        return [name for name in names if name in ("__pycache__", "tests") or "." in name and not name.endswith(".py")]
+
+    shutil.copytree(REPO_ROOT / "environments", checkout / "environments", ignore=code_only)
+    ignore = shutil.ignore_patterns("__pycache__")
+    for folder in ("configs", "examples/nanaimoteuthis_haggarti", "examples/keuppia_levante", "examples/shared"):
+        shutil.copytree(REPO_ROOT / folder, checkout / folder, ignore=ignore)
+    shutil.copyfile(REPO_ROOT / "examples/__init__.py", checkout / "examples/__init__.py")
+    git("init", "-q")
+    git("add", ".")
+    git("-c", "user.name=test", "-c", "user.email=test@example.com", "commit", "-qm", "fixture")
+    # As the notebook's setup cell leaves a fresh Colab runtime.
+    git("sparse-checkout", "init", "--cone")
+    git("sparse-checkout", "set", "environments", "configs", "notebook_support", "notebooks", "results")
+    assert not (checkout / "examples/shared").exists()
+
+    marine_training.ensure_sources(checkout, in_colab=True, species=SPECIES[0])
+    assert (checkout / "examples/shared/zero_cache.py").is_file()
+    assert not (checkout / "examples/keuppia_levante").exists()
+    result = subprocess.run(
+        [sys.executable, "-c", _SPARSE_SCREEN, str(tmp_path / "zero_cache"), str(tmp_path / "evaluation")],
+        cwd=checkout,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout) == [True, 1]
+
+
 @pytest.mark.parametrize("report_error", [False, True])
 def test_run_all_orders_the_curriculum_and_only_disconnects_after_bundle_verification(
     notebook, monkeypatch, report_error
