@@ -3383,17 +3383,19 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   about the size of a BLAS or platform difference, flips the study's four-amplitude hold
   controller between pass and fail
   ([roundoff ensemble](investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)).
-  The same perturbations change the open-loop trials by less than 1e-12 relative, so the
-  sensitivity is in the feedback loop. Seed 9004's 8.00 m drift at 4 ms, against 1.54 m at
-  1 ms, was a roundoff outlier: all five perturbed 4 ms runs passed, with 1.12–1.87 m. Seed 8006
-  shows a real timestep difference: all six 1 ms runs failed on tilt (20.5–20.6°), while 4 of 6
-  runs at 4 ms passed. Keep requiring both timesteps to pass before certifying a trained policy
+  The same perturbations change the open-loop trials' metrics by less than 1e-12 relative, or
+  by less than 5e-14 absolute for those near zero by symmetry, so the sensitivity is in the
+  feedback loop. Seed 9004's 8.00 m drift at 4 ms, against 1.54 m at 1 ms, was a roundoff
+  outlier: all five perturbed 4 ms runs passed, with 1.12–1.87 m. Seed 8006 shows a real
+  timestep difference: all six 1 ms runs failed on tilt (20.5–20.6°), while 4 of 6 runs at
+  4 ms passed. Keep requiring both timesteps to pass before certifying a trained policy
   (decision 50). A single run cannot separate the two effects, and the checkpoint screens run
   each start once per timestep, so the choice of best checkpoint partly depends on roundoff.
   Judge finalists on small perturbed ensembles, a pass fraction over 3–5 replicates per start;
-  that change to the screens is planned separately. *Correction (2026-12-14):* this entry, and
-  the [recheck's dated text](investigations/swimmer_hydrodynamics_2026_12/README.md#feedback-across-the-same-14-starts)
-  of 2026-12-12, attributed the 9004 result to the timestep.
+  that change to the screens is planned separately. *Correction (2026-12-14):* this entry
+  attributed the 9004 result to the timestep. The
+  [recheck's dated text](investigations/swimmer_hydrodynamics_2026_12/README.md#feedback-across-the-same-14-starts)
+  of 2026-12-12 presented it as a timestep comparison without naming a cause.
 - **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
   coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
   original drag coefficients. Its projected area, wake interactions and the animal's density

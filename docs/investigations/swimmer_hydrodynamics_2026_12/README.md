@@ -165,7 +165,8 @@ few units in the last place, about the size of a difference between BLAS kernels
 ε = 0 is the [panel.jsonl](panel.jsonl) replay, with the same values to the printed precision. That
 column is itself one roundoff draw and depends on the kernel: with `OPENBLAS_CORETYPE=Haswell`, 9004
 at 4 ms and ε = 0 passes with 1.143 m. Passing cells give the largest horizontal drift. Failing
-cells give the limit exceeded. Six of the eight tilt failures also drifted beyond 5 m.
+cells give the limit exceeded. Six of the eight tilt failures also drifted beyond 5 m, and two of
+them, 8006 at 1 ms with ε = 1e-15 and 1e-14, also left the ±0.5 m depth band.
 
 | Start | Step | ε = 0 | 1e-15 | −1e-15 | 3e-15 | 1e-14 | −1e-14 | Passed |
 | --- | --- | --- | --- | --- | --- | --- | --- | ---: |
@@ -177,10 +178,11 @@ cells give the limit exceeded. Six of the eight tilt failures also drifted beyon
 Seed 9004 fails only in the unperturbed 4 ms run. Its 8.00 m drift, set against 1.54 m at 1 ms in
 the sections above, is a roundoff outlier, not a timestep effect. Seed 8006 differs consistently
 between the steps: every 1 ms run tilts past 15°, while four of six 4 ms runs pass. With
-`--open-loop`, the same perturbations change the 12 s open-loop validation metrics by at most
-9.1e-13 relative. That largest change is 5.6e-17 m in the locked trial's 61 µm second-half
-displacement, and every other metric changes by less than 1e-13. The sensitivity belongs to the
-closed loop, not to the solver.
+`--open-loop`, the same perturbations change the 12 s open-loop validation metrics above 1e-6 by
+at most 9.1e-13 relative. That largest change is 5.6e-17 m in the locked trial's 61 µm second-half
+displacement, and every other such metric changes by less than 1e-13 relative. The metrics that
+symmetry makes zero, about 1e-16, can change by more than their own size, but every metric changes
+by less than 5e-14 absolute. The sensitivity belongs to the closed loop, not to the solver.
 
 The panel's hold totals, 13/14 at each step and 12/14 at both, are therefore single draws. One run
 per start and timestep cannot separate a timestep effect from roundoff. Pass fractions over a few

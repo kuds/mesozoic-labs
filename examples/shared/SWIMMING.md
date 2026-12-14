@@ -75,9 +75,11 @@ so a change to comments, docstrings or formatting does not count. Continuing,
 warm-starting or screening a checkpoint whose fingerprint differs stops with
 the names of the changed arrays or code. Pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
-`screen.json` then records both fingerprints. A checkpoint saved before
-fingerprints loads with a warning that its physics cannot be checked. The raw
-`physics.py` hash and git commit in the record are provenance only.
+Every `screen.json` records the screened plant's fingerprint and the
+checkpoint's plant digest, so an allowed change stays visible. A checkpoint
+saved before fingerprints loads with a warning that its physics cannot be
+checked. The raw `physics.py` hash and git commit in the record are provenance
+only.
 
 The neutral controls give the same result at every screen of a run. The first
 screen stores each start's pair and its traces in `zero_cache/` in the run

@@ -86,11 +86,13 @@ As on the project's anatomical *T. rex* and *Velociraptor*, the visible skin has
 across moving joints. The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
 The [surface generator](build_surfaces.py) samples the neutral bind pose, shapes the tissues and
 writes native MuJoCo skins and textures. To regenerate those assets, install the authoring
-dependencies and run the following commands from the repository root.
+dependencies and run the following commands from the repository root. The
+[validation record](validation.json) hashes the assets, so regenerate it afterwards.
 
 ```bash
 python -m pip install -e '.[test,viz]'
 python -m examples.nanaimoteuthis_haggarti.build_surfaces
+python -m examples.nanaimoteuthis_haggarti.validate --output examples/nanaimoteuthis_haggarti/validation.json
 ```
 
 ### Use the hydrodynamics in a controller
@@ -135,8 +137,9 @@ return a nonzero status if any check fails. To confirm that the committed
 `--check`. It repeats the 4 ms trials and lists every field that differs. Input hashes, flags and
 counts must be equal. Floats must agree within 1e-9 relative plus 1e-9 absolute, because the
 metrics that symmetry makes zero are roundoff near 1e-16. The open-water test applies the same
-rule. The record hashes `physics.py`, so regenerate it with `--output` after any edit there, even
-one that changes no metric. For offscreen GIF rendering, install the project's
+rule. The record hashes its inputs: `physics.py`, `strokes.py`, `model.xml`,
+`../shared/still_seawater.xml` and the visual assets. Regenerate it with `--output` after any edit
+to them, even one that changes no metric. For offscreen GIF rendering, install the project's
 viz extra and select a working MuJoCo OpenGL backend (for example EGL on Linux):
 
 ```bash
@@ -150,10 +153,11 @@ swimmer with a different body or stroke program.
 ### Diagnose motion and replay a failure
 
 Run these commands from a checkout. The [hold and cruise study](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md)
-has a small replay panel with a passing control and three cases whose verdicts differ between
-4 ms and 1 ms. Each run uses the same starting state and controller at 4 ms and 1 ms. The
-controller reacts to each trajectory independently. One pair of runs cannot tell a timestep
-effect from the closed loop's sensitivity to roundoff. A
+has a small replay panel: a passing control, two hold starts whose verdicts differ between 4 ms
+and 1 ms, and a cruise start that misses the speed band on opposite sides at the two timesteps.
+Each run uses the same starting state and controller at 4 ms and 1 ms. The controller reacts to
+each trajectory independently. One pair of runs cannot tell a timestep effect from the closed
+loop's sensitivity to roundoff. A
 [perturbed ensemble](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)
 found hold 9004's difference to be roundoff and hold 8006's to be a real timestep difference.
 Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
