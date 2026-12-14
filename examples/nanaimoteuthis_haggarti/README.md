@@ -130,7 +130,13 @@ python -m examples.nanaimoteuthis_haggarti.validate --timestep-factor 0.25 --out
 ```
 
 The first command saves the time series of poses for all four in-water trials. Both commands
-return a nonzero status if any check fails. For offscreen GIF rendering, install the project's
+return a nonzero status if any check fails. To confirm that the committed
+[`validation.json`](validation.json) still describes the checkout, run the validator with
+`--check`. It repeats the 4 ms trials and lists every field that differs. Input hashes, flags and
+counts must be equal. Floats must agree within 1e-9 relative plus 1e-9 absolute, because the
+metrics that symmetry makes zero are roundoff near 1e-16. The open-water test applies the same
+rule. The record hashes `physics.py`, so regenerate it with `--output` after any edit there, even
+one that changes no metric. For offscreen GIF rendering, install the project's
 viz extra and select a working MuJoCo OpenGL backend (for example EGL on Linux):
 
 ```bash

@@ -1,9 +1,10 @@
-"""Test fin propulsion and turning from rest; optionally record poses for playback."""
+"""Test fin propulsion and turning from rest; optionally record poses for playback or check the record."""
 
 import argparse
 import hashlib
 import json
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
@@ -16,8 +17,13 @@ from .physics import MODEL_PATH, NET_WEIGHT_FRACTION, AddedMass, load_swimmer
 from .strokes import STROKE_PERIOD, set_fin_controls
 
 MEDIUM_PATH = MODEL_PATH.parents[1] / "shared" / "still_seawater.xml"
+RECORD_PATH = MODEL_PATH.with_name("validation.json")
 MODES = ("locked", "straight", "left", "right")
 CYCLES = 6
+# Several symmetric metrics are roundoff of about 1e-16, which a relative tolerance
+# alone would hold to about 1e-25, so floats also get an absolute tolerance.
+RECORD_RTOL = 1e-9
+RECORD_ATOL = 1e-9
 
 
 def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1.0) -> dict:
@@ -109,19 +115,69 @@ def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1
     }
 
 
-def main() -> None:
+def record_differences(result: dict, record: dict) -> list[str]:
+    """Name every field where a fresh *result* departs from a committed *record*.
+
+    Hashes, versions, flags, counts and keys must be equal. Floats must agree within
+    RECORD_RTOL of the recorded value plus RECORD_ATOL.
+    """
+    # Compare what the report would write, not the Python types that produced it.
+    return _differences(json.loads(json.dumps(result, allow_nan=False)), record, "")
+
+
+def _differences(computed, recorded, name: str) -> list[str]:
+    if isinstance(computed, dict) and isinstance(recorded, dict):
+        differences = []
+        for key in sorted(computed.keys() | recorded.keys()):
+            field = f"{name}.{key}" if name else key
+            if key not in computed:
+                differences.append(f"{field}: recorded {recorded[key]!r}, not computed")
+            elif key not in recorded:
+                differences.append(f"{field}: computed {computed[key]!r}, not recorded")
+            else:
+                differences.extend(_differences(computed[key], recorded[key], field))
+        return differences
+    if type(computed) is float and type(recorded) is float:
+        if abs(computed - recorded) <= RECORD_ATOL + RECORD_RTOL * abs(recorded):
+            return []
+        return [f"{name}: recorded {recorded!r}, computed {computed!r} (difference {computed - recorded:.3g})"]
+    if type(computed) is type(recorded) and computed == recorded:
+        return []
+    return [f"{name}: recorded {recorded!r}, computed {computed!r}"]
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, help="Write the measured JSON report to this path.")
     parser.add_argument("--trajectory", type=Path, help="Save the four in-water pose traces as an .npz file.")
     parser.add_argument("--timestep-factor", type=float, default=1, help="Use 0.25 to repeat at 1 ms.")
-    args = parser.parse_args()
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help=f"Compare a fresh 4 ms run with the committed {RECORD_PATH.name} instead of printing the report.",
+    )
+    args = parser.parse_args(argv)
+    if args.check and args.timestep_factor != 1:
+        parser.error(f"--check compares with {RECORD_PATH.name}, which is recorded at 4 ms")
     result = run_validation(args.trajectory, timestep_factor=args.timestep_factor)
     report = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(report, encoding="utf-8")
-    print(report, end="")
-    raise SystemExit(0 if result["passed"] else 1)
+    if not args.check:
+        print(report, end="")
+        return 0 if result["passed"] else 1
+    differences = record_differences(result, json.loads(RECORD_PATH.read_text(encoding="utf-8")))
+    if not differences:
+        tolerance = f"rtol {RECORD_RTOL:g} plus atol {RECORD_ATOL:g}"
+        print(f"{RECORD_PATH.name} matches this checkout: hashes and flags equal, floats within {tolerance}")
+        return 0
+    print(f"{RECORD_PATH.name} differs from this checkout in {len(differences)} field(s):")
+    for difference in differences:
+        print(f"  {difference}")
+    record = RECORD_PATH.relative_to(MODEL_PATH.parents[2]).as_posix()
+    print(f"If the change is intended, regenerate it from the repository root with --output {record}")
+    return 1
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
