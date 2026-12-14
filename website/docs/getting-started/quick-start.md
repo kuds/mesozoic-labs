@@ -20,7 +20,7 @@ The *Nanaimoteuthis* trial tests fin propulsion and turning in still water. The 
 
 ## Train a model in Google Colab
 
-Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` from one row below, then select **Runtime → Run all**. The notebook installs dependencies, trains the model and displays a report. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
+Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` from one row below. Every species has an `anatomical` model. Compsognathus and Triceratops also have `robot` models.
 
 | Try | `SPECIES` | `EMBODIMENT` | `BEHAVIOR` |
 | --- | --- | --- | --- |
@@ -30,7 +30,9 @@ Open the [SB3 training notebook](https://colab.research.google.com/github/kuds/m
 | Changing direction on land | `velociraptor_mongoliensis` | `anatomical` | `follow_direction` |
 | Turning and diving in water | `keuppia_levante` | `anatomical` | `follow_direction` |
 
-Leave `TOTAL_TIMESTEPS` blank for each stage's configured budget or one PPO update of 512 steps for a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks). For a custom budget, enter the number of steps for each stage that trains. For a short pipeline check on a registered model, leave the budget blank and choose `RUN_KIND = "quick_test"`.
+With `TOTAL_TIMESTEPS` blank, a full Hold run requests **11,000,000 steps** for every species and embodiment and can take hours. Other behaviors use each stage's configured budget on land and 512 steps for swimmers in Colab.
+
+For a short check on a [swimmer](/docs/aquatic-models#train-the-preliminary-control-tasks), set `TOTAL_TIMESTEPS = 512`. For a land animal, leave the budget blank and choose `RUN_KIND = "quick_test"`. Then select **Runtime → Run all**. The notebook installs dependencies, trains the model and displays a report.
 
 For a land model, start with `hold`. In a later session, train `locomote` using the certified Hold checkpoint. Use a passed Locomote checkpoint for `follow_direction`. See [Behavior Recipes](/docs/training/recipes) for recovery, command tracking and checkpoint reuse.
 

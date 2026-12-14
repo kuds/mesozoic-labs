@@ -4012,6 +4012,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Full Hold training now defaults to 11,000,000 timesteps for every species.
+  The SB3 notebook and swimming CLI read both swimmers' Hold budgets from
+  `configs/swimmer_training.toml`. Other behaviors keep their existing defaults.
+
 - The SB3 notebook uses `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` for every
   animal. Leave either field blank to keep the model’s default. Section 2
   combines the stage and policy controls into `STAGE_OVERRIDE` and

@@ -54,17 +54,18 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 ## Train a policy
 
 [Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
-Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2. Leave `TOTAL_TIMESTEPS`
-blank for the model defaults or enter a positive step count for each stage that trains.
-Select **Runtime → Run all**.
-The notebook installs dependencies, trains the model, displays the report and disconnects
-when results are safe on Drive.
+Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2. With `TOTAL_TIMESTEPS`
+blank, a full Hold run requests **11,000,000 steps** for every species and
+embodiment. This can take hours. For a short first run, use one of these settings.
 
 - To try standing balance, choose `velociraptor_mongoliensis`, `anatomical` and `hold`.
   For a short check in a separate run directory, leave `TOTAL_TIMESTEPS` blank
   and choose `RUN_KIND = "quick_test"`.
-- For a [swimmer](#marine-animal-examples), choose `anatomical`. The default
-  budget is one PPO update of 512 steps.
+- For a [swimmer](#marine-animal-examples), choose `anatomical` and set
+  `TOTAL_TIMESTEPS = 512` for one PPO update.
+
+Select **Runtime → Run all**. The notebook installs dependencies, trains the model,
+displays the report and disconnects when results are safe on Drive.
 
 Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
 To reopen a saved run, select `MODE = "view"` and set `REPORT_DIR` to its absolute directory path.

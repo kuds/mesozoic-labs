@@ -12,8 +12,9 @@ The screens below are experiments. A pass does not confer curriculum certificati
    choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical`
    for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `locomote`, `follow_direction` or `recover`.
 2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`.
-   Leave `TOTAL_TIMESTEPS` blank for one PPO update of 512 steps or enter a
-   [longer budget](../../docs/SB3_TRAINING.md#advanced-settings). Each step is one
+   Set `TOTAL_TIMESTEPS = 512` for one PPO update. Leaving it blank requests
+   **11,000,000 steps** for Hold, which can take hours, or 512 steps for the
+   other behaviors. Each [training step](../../docs/SB3_TRAINING.md#advanced-settings) is one
    control decision. To evaluate a trusted checkpoint without training, set
    `CHECKPOINT_PATH` to its absolute path and `TOTAL_TIMESTEPS` to zero.
    `CHECKPOINT_EVERY` defaults to 16,384 training steps. Set it to zero to
@@ -38,6 +39,9 @@ python -m examples.shared.train_marine keuppia_levante \
     --eval-seeds 9001 8006 --workers 2 --record-forces \
     --output /tmp/keuppia-turns
 ```
+
+Without `--timesteps`, the command line uses the species' TOML budget of
+11,000,000 steps for Hold and 4,096 steps for other behaviors.
 
 Substitute `nanaimoteuthis_haggarti` for the fin swimmer. To test both ascent
 and descent on each turn direction, use `--eval-seeds 9001 8006 1 2`. Seed 1

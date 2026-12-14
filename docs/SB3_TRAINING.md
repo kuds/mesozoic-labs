@@ -3,8 +3,9 @@
 1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
    In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
 2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
-   Leave `TOTAL_TIMESTEPS` blank for the model defaults or
-   [choose a training budget](#advanced-settings) before running.
+   A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**
+   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 512` for a swimmer
+   or choose `RUN_KIND = "quick_test"` with a blank budget for a land animal.
 3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
    the runtime, runs the selected task, displays the report and finishes the session.
    The same sequence works for every model.
@@ -132,10 +133,11 @@ that disk. Save those files elsewhere before ending the runtime.
 
 ## Advanced settings
 
-Set `TOTAL_TIMESTEPS` in section 2. A blank field uses each registered stage's
-configured budget or 512 steps for a swimmer. For a short check on a registered
-model, leave the field blank and choose `RUN_KIND = "quick_test"` for
-50,000 steps per stage.
+Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
+The Hold TOML for every species and embodiment specifies 11,000,000 steps.
+For other behaviors, registered models use each stage's configured
+budget and swimmers use 512 steps in Colab. On a registered model,
+`RUN_KIND = "quick_test"` with a blank budget runs 50,000 steps per stage.
 
 For a custom budget, enter a positive integer. A quick test has a fixed
 budget and rejects a custom value. The budget applies to each stage
@@ -352,8 +354,12 @@ requires a fresh attempt.
 
 The two swimmers produce experimental reports outside the certified curriculum.
 Each SB3 step is one control decision. A new PPO policy updates every 512 steps.
-For a longer run, set `TOTAL_TIMESTEPS` in section 2. Use `CHECKPOINT_EVERY`
-to save progress along the way and `EVAL_SEEDS` to choose evaluation starts.
+For a single update, set `TOTAL_TIMESTEPS = 512` in section 2. A full Hold run
+rounds up to 11,000,320 steps. At Colab's default interval of 16,384 steps,
+that means 671 intermediate checkpoints. Increase `CHECKPOINT_EVERY` to save
+space and spend less time evaluating checkpoints. Use `EVAL_SEEDS` to choose
+evaluation starts.
+
 To continue from a trusted policy, choose `MODE = "resume"` and set
 `CHECKPOINT_PATH` to the absolute policy path with or without `.zip`.
 Set `TOTAL_TIMESTEPS` to the number of **additional** steps to train.

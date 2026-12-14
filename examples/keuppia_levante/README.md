@@ -8,7 +8,9 @@ describes the hydrodynamics and the assumptions behind the propulsion system.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
 `SPECIES = "keuppia_levante"` and `EMBODIMENT = "anatomical"`. Choose `hold`, `locomote`,
-`follow_direction` or `recover` for `BEHAVIOR` and select **Run all**.
+`follow_direction` or `recover` for `BEHAVIOR`. For a short check, set
+`TOTAL_TIMESTEPS = 512` and select **Run all**. A blank budget for Hold
+requests 11,000,000 steps and can take hours.
 To reopen a saved run, set `MODE = "view"`, paste its absolute directory path into
 `REPORT_DIR` and select **Run all** again.
 

@@ -75,7 +75,7 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 ## Train the preliminary control tasks
 
 1. Open the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante` and `EMBODIMENT` to `anatomical`.
-2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE` on `train` and `ALGORITHM` on `ppo`. Leave `TOTAL_TIMESTEPS` blank for one update of 512 steps. Each step is one control decision. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers longer runs and checkpoint evaluation.
+2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE` on `train` and `ALGORITHM` on `ppo`. Set `TOTAL_TIMESTEPS = 512` for one PPO update. A blank budget requests **11,000,000 steps** for Hold, which can take hours, or 512 steps for other behaviors. Each step is one control decision. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers custom budgets and checkpoint evaluation.
 3. Select **Runtime → Run all** to train and display the report. These results are experimental.
 
 To reopen a completed run, set `MODE = "view"`, paste its absolute directory path into `REPORT_DIR` and select **Run all** again.
@@ -92,7 +92,7 @@ The episode plots compare the requested and measured paths in X, Y and Z.
 Use a new policy or a Hold checkpoint of the same species when moving from
 the earlier horizontal-only follow task.
 
-To try PPO locally, run these examples from the repository root. Use fresh output directories. A 512-decision run checks the training and reporting pipeline. It takes further training and evaluation to establish what a policy can do.
+To try PPO locally, run these examples from the repository root. Use fresh output directories. Keep `--timesteps 512` to check the training and reporting pipeline. Without this option the command line requests 11,000,000 steps for Hold and 4,096 for other behaviors.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"

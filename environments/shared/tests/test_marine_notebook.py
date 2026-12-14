@@ -183,7 +183,7 @@ def test_one_form_and_workflow_for_every_model():
 
 
 @pytest.mark.parametrize("species", SPECIES)
-@pytest.mark.parametrize(("budget", "expected"), [("", 512), (" 65536 ", 65_536), (1024, 1024)])
+@pytest.mark.parametrize(("budget", "expected"), [("", 11_000_000), (" 65536 ", 65_536), (1024, 1024)])
 def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budget, expected):
     ns, calls = notebook
     _select(ns, SPECIES=species, TOTAL_TIMESTEPS=budget, USE_GOOGLE_DRIVE=False)
@@ -193,6 +193,18 @@ def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budge
     [(_, _, args)] = calls
     assert args[args.index("--timesteps") + 1] == str(expected)
     assert args[args.index("--checkpoint-every") + 1] == "16384"
+
+
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize("behavior", ["locomote", "follow_direction", "recover"])
+def test_other_behaviors_keep_their_default_rollout(notebook, species, behavior):
+    ns, calls = notebook
+    _select(ns, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
+    _run(ns, OPEN)
+    (stage,) = ns["PLAN"]
+    assert stage.budget == 512
+    [(_, _, args)] = calls
+    assert args[args.index("--timesteps") + 1] == "512"
 
 
 @pytest.mark.parametrize(
@@ -843,7 +855,7 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
         )
 
     monkeypatch.setattr(marine_training, "run_swimming", train)
-    _select(ns, SPECIES=SPECIES[0], USE_GOOGLE_DRIVE=False)
+    _select(ns, SPECIES=SPECIES[0], TOTAL_TIMESTEPS="512", USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     assert ns["RECIPES"]["hold"]["rollout_steps"] == 512
     assert [event["steps"] for event in ns["PROGRESS"]] == [0, 1, 256, 512]

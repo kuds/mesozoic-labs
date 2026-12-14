@@ -13,6 +13,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from environments.shared.swimmer_config import hold_timesteps
+
 if TYPE_CHECKING:
     from environments.shared.live_progress import ProgressObserver
     from notebook_support.sb3.session import TrainingConfig
@@ -25,8 +27,12 @@ DEFAULT_CHECKPOINT_EVERY = 16_384
 
 
 def timestep_budget(config: TrainingConfig) -> int:
-    """One PPO rollout by default. An explicit zero evaluates a checkpoint."""
-    return DEFAULT_TIMESTEPS if config.total_timesteps is None else config.total_timesteps
+    """Use the species' full Hold budget or one rollout for other behaviors."""
+    if config.total_timesteps is not None:
+        return config.total_timesteps  # Zero evaluates a checkpoint.
+    if config.behavior == "hold" and config.species in SPECIES:
+        return hold_timesteps(config.species)
+    return DEFAULT_TIMESTEPS
 
 
 def validate(config: TrainingConfig) -> None:
