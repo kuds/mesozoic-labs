@@ -115,6 +115,25 @@ def test_record_check_wants_equal_hashes_and_floats_within_tolerance(monkeypatch
     assert refused.value.code == 2
 
 
+def test_check_reads_the_record_before_output_replaces_it(tmp_path, monkeypatch, capsys):
+    """--check --output validation.json regenerates the record and still lists what changed."""
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    stale = copy.deepcopy(record)
+    stale["metrics"]["straight"]["forward_m"] += 0.5
+    # A checkout whose record is stale, with run_validation's result standing in for this one.
+    path = tmp_path / "examples" / "nanaimoteuthis_haggarti" / RECORD_PATH.name
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(stale), encoding="utf-8")
+    monkeypatch.setattr(validate, "MODEL_PATH", path.with_name("model.xml"))
+    monkeypatch.setattr(validate, "RECORD_PATH", path)
+    monkeypatch.setattr(validate, "run_validation", lambda trajectory, timestep_factor: record)
+    assert validate.main(["--check", "--output", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "differs from this checkout in 1 field(s)" in out and "metrics.straight.forward_m" in out
+    assert json.loads(path.read_text(encoding="utf-8")) == record
+    assert validate.main(["--check", "--output", str(path)]) == 0
+
+
 def test_native_fluid_forces_still_omit_the_added_mass_acceleration_term():
     # Guard against double-counting if a MuJoCo upgrade adds the acceleration
     # reaction that physics.AddedMass supplies for the swimmer.

@@ -159,14 +159,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.check and args.timestep_factor != 1:
         parser.error(f"--check compares with {RECORD_PATH.name}, which is recorded at 4 ms")
+    # Read the record first, since --output may name it.
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8")) if args.check else None
     result = run_validation(args.trajectory, timestep_factor=args.timestep_factor)
     report = json.dumps(result, indent=2, allow_nan=False) + "\n"
     if args.output:
         args.output.write_text(report, encoding="utf-8")
-    if not args.check:
+    if record is None:
         print(report, end="")
         return 0 if result["passed"] else 1
-    differences = record_differences(result, json.loads(RECORD_PATH.read_text(encoding="utf-8")))
+    differences = record_differences(result, record)
     if not differences:
         tolerance = f"rtol {RECORD_RTOL:g} plus atol {RECORD_ATOL:g}"
         print(f"{RECORD_PATH.name} matches this checkout: hashes and flags equal, floats within {tolerance}")
@@ -174,8 +176,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"{RECORD_PATH.name} differs from this checkout in {len(differences)} field(s):")
     for difference in differences:
         print(f"  {difference}")
-    record = RECORD_PATH.relative_to(MODEL_PATH.parents[2]).as_posix()
-    print(f"If the change is intended, regenerate it from the repository root with --output {record}")
+    path = RECORD_PATH.relative_to(MODEL_PATH.parents[2]).as_posix()
+    print(f"If the change is intended, regenerate it from the repository root with --output {path}")
     return 1
 
 
