@@ -30,6 +30,7 @@ class TrainingConfig:
 
     n_envs: int = 4
     verbose: int = 0
+    total_timesteps: int | None = None
     quick_test: bool = False
     trunk_from: str = "auto"
     retrain_from: str = ""
@@ -46,12 +47,16 @@ class TrainingConfig:
     manual_load_mode: str = "initialize_next_stage"
     manual_timesteps: int | None = None
 
-    decisions: int = 512
     checkpoint: str = ""
     checkpoint_every: int = 16_384
     eval_seeds: str = "9001 8006"
     workers: int = 2
     record_forces: bool = True
+
+    @property
+    def decisions(self) -> int:
+        """Older copies of the notebook display this name when printing saved overrides."""
+        return marine_training.timestep_budget(self)
 
 
 @dataclass(frozen=True)
@@ -132,7 +137,25 @@ class TrainingSession:
         }
         if conflicting := sorted(basic.intersection(overrides)):
             raise ValueError(f"Use the basic settings form for {', '.join(conflicting)}. Remove them from ADVANCED.")
-        self.configure(TrainingConfig(**{**settings, **overrides}))
+        values = {**settings, **overrides}
+        # Old notebook copies always sent decisions=512, even for staged models.
+        # Preserve the original meaning without shortening a staged run to 512.
+        if "decisions" in values:
+            legacy = values.pop("decisions")
+            if values["species"] in marine_training.SPECIES:
+                if "total_timesteps" in overrides or values.get("total_timesteps") not in (None, ""):
+                    raise ValueError("Use TOTAL_TIMESTEPS and remove decisions from ADVANCED.")
+                values["total_timesteps"] = legacy
+            elif legacy != marine_training.DEFAULT_TIMESTEPS:
+                raise ValueError("Use TOTAL_TIMESTEPS for this model and remove decisions from ADVANCED.")
+        # A text field lets Colab distinguish a blank (model default) from zero (evaluate).
+        budget = values.get("total_timesteps")
+        if isinstance(budget, str):
+            budget = budget.strip()
+            if budget and not budget.isdecimal():
+                raise ValueError("Enter a whole number for TOTAL_TIMESTEPS or leave it blank.")
+            values["total_timesteps"] = int(budget) if budget else None
+        self.configure(TrainingConfig(**values))
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
@@ -160,11 +183,18 @@ class TrainingSession:
                 f"CRITIC_PHASE is a PPO option; ALGORITHM is {config.algorithm!r}: set CRITIC_PHASE = False"
             )
 
+        if config.total_timesteps is not None:
+            if type(config.total_timesteps) is not int or config.total_timesteps < 0:
+                raise ValueError("TOTAL_TIMESTEPS must be a nonnegative integer or blank.")
+            if config.quick_test:
+                raise ValueError("Leave TOTAL_TIMESTEPS blank for QUICK_TEST, or turn QUICK_TEST off.")
+            if config.manual_timesteps is not None:
+                raise ValueError("Use TOTAL_TIMESTEPS and remove manual_timesteps from ADVANCED.")
         if config.species in marine_training.SPECIES:
             if self.action not in ("train", "resume", "view", "preflight"):
                 raise ValueError(f"{config.species} supports train, resume from CHECKPOINT, preflight and view.")
-            if self.action == "resume" and (not config.checkpoint.strip() or config.decisions <= 0):
-                raise ValueError("For resume, provide a trusted CHECKPOINT and positive DECISIONS.")
+            if self.action == "resume" and (not config.checkpoint.strip() or config.total_timesteps == 0):
+                raise ValueError("For resume, provide a trusted CHECKPOINT and positive TOTAL_TIMESTEPS.")
             marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
             self.model_id = ModelId(config.species, config.embodiment)
             self.display_name = f"{config.species.replace('_', ' ').capitalize()} (Anatomical)"
@@ -203,9 +233,9 @@ class TrainingSession:
             print(f"Only the requested {self.action} action will run. Automatic disconnect is off.")
         if self.action in ("train", "resume", "preflight"):
             if self.species_config is None:
-                print("Budget in decisions. Use CHECKPOINT to continue a saved policy and WORKERS for evaluation.")
+                print("Use CHECKPOINT to continue a saved policy and WORKERS for evaluation.")
             else:
-                print("Stage budgets from the model. Use RUN_ID to reopen an attempt and N_ENVS for training.")
+                print("Use RUN_ID to reopen an attempt and N_ENVS for training.")
 
     def _settings(self) -> TrainingConfig:
         if self.config is None:
@@ -260,7 +290,8 @@ class TrainingSession:
             )
         elif self.action != "view":
             config = self._settings()
-            self.plan = (Stage(config.behavior, None, config.decisions, "additional decisions", None),)
+            unit = "additional timesteps" if config.checkpoint.strip() else "timesteps"
+            self.plan = (Stage(config.behavior, None, marine_training.timestep_budget(config), unit, None),)
         self._phase = "resolved"
         return self.plan
 
@@ -388,13 +419,16 @@ class TrainingSession:
                 in_colab=self.in_colab,
                 on_progress=self.progress_for(stage.id),
             )
-            if config.decisions:
+            if stage.budget:
                 progress = read_json_object(directory / "progress.json") or {}
                 decision = "continue" if config.checkpoint.strip() else "train"
             else:
                 # Evaluation-only runs have a recorded comparison but no training progress.
                 progress = read_json_object(directory / "reports" / "summary.json") or {}
                 decision = "evaluate"
+            # Keep saved telemetry intact and expose the common unit in the notebook.
+            if "total_decisions" in progress:
+                progress["total_timesteps"] = progress["total_decisions"]
             selected = progress.get("selected") or {}
             result = {
                 "decision": decision,
@@ -584,7 +618,9 @@ def _selected_action(config: TrainingConfig) -> str:
 
 
 def _check_curriculum_settings(config: TrainingConfig) -> None:
-    options = {"decisions", "checkpoint", "checkpoint_every", "eval_seeds", "workers", "record_forces"}
+    if config.total_timesteps == 0:
+        raise ValueError("TOTAL_TIMESTEPS must be positive or blank for a staged run.")
+    options = {"checkpoint", "checkpoint_every", "eval_seeds", "workers", "record_forces"}
     overrides = [
         field.name for field in fields(config) if field.name in options and getattr(config, field.name) != field.default
     ]

@@ -526,6 +526,8 @@ class Curriculum:
 
     def node_budget(self, stage) -> int:
         """Use the same budget for planning, training, judging and checkpoint resumes."""
+        if self.config.total_timesteps is not None:
+            return self.config.total_timesteps
         return 50_000 if self.config.quick_test else self.stage_configs[stage]["curriculum_kwargs"]["timesteps"]
 
     def preflight(self) -> dict:
@@ -679,6 +681,7 @@ class Curriculum:
             evaluation, (model, None, final_model_path, stage_dir, None, None).
             """
             from environments.shared.stage_manifest import stage_display_name
+            from notebook_support.sb3.experiment import evaluation_interval
 
             NODE = MANIFEST.resolve(stage)
             if task_load_mode not in ("initialize_next_stage", "resume_same_stage"):
@@ -733,7 +736,7 @@ class Curriculum:
                 # A resume (a load of the node's own checkpoint) keeps the cadence: its first session evaluated already.
                 eval_freq=eval_freq
                 if (load_path and task_load_mode == "resume_same_stage")
-                else min(eval_freq, timesteps),
+                else evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq),
                 save_freq=save_freq,
                 verbose=VERBOSE,
                 algorithm=ALGORITHM.lower(),
@@ -1002,7 +1005,16 @@ class Curriculum:
                         f"BEHAVIOR={BEHAVIOR!r} resolves to {target_res.key!r} ({target_res.id!r}): the chain loop after this "
                         f"resume would retarget the run. {keep_target_res}"
                     )
-                recorded_commit_res = (read_recorded_stage_config(stage_dir_res) or {}).get("git_commit")
+                record_res = read_recorded_stage_config(stage_dir_res) or {}
+                run_res = record_res.get("run")
+                recorded_budget_res = run_res.get("timesteps") if isinstance(run_res, dict) else None
+                if type(recorded_budget_res) is int and recorded_budget_res > 0 and recorded_budget_res != budget_res:
+                    raise ValueError(
+                        f"The interrupted stage was started with {recorded_budget_res:,} timesteps. "
+                        f"Restore the original settings (TOTAL_TIMESTEPS = {recorded_budget_res} for a custom budget) "
+                        "before resuming."
+                    )
+                recorded_commit_res = record_res.get("git_commit")
                 if isinstance(recorded_commit_res, str) and recorded_commit_res not in ("", "unknown"):
                     checkout_commit_res = get_git_commit()
                     if checkout_commit_res not in ("unknown", recorded_commit_res):

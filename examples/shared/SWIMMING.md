@@ -11,10 +11,11 @@ The screens below are experiments. A pass does not confer curriculum certificati
 1. In section 2 of the [SB3 notebook](../../notebooks/sb3_training.ipynb),
    choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical`
    for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `locomote`, `follow_direction` or `recover`.
-2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`
-   for one PPO update of 512 decisions. To evaluate a trusted checkpoint without
-   training, set `CHECKPOINT` to its absolute path and `DECISIONS` to zero.
-   The [training guide](../../docs/SB3_TRAINING.md#advanced-settings) covers longer runs.
+2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`.
+   Leave `TOTAL_TIMESTEPS` blank for one PPO update of 512 steps or enter a
+   [longer budget](../../docs/SB3_TRAINING.md#advanced-settings). Each step is one
+   control decision. To evaluate a trusted checkpoint without training, set
+   `CHECKPOINT` to its absolute path and `TOTAL_TIMESTEPS` to zero.
 3. Select **Runtime → Run all**. The notebook displays the report and saves the run under
    `logs/marine/<species>/<behavior>/`. With Drive enabled, the logs are in
    `MyDrive/mesozoic-labs/logs/`.

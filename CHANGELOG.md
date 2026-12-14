@@ -4012,6 +4012,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The SB3 notebook uses `TOTAL_TIMESTEPS` for every animal, including manual
+  training. Set a budget per stage or leave it blank for the existing defaults.
+
 - The two Colab notebooks keep their existing links. Their Python helpers
   now live in `notebook_support/colab/` for setup and `notebook_support/sb3/`
   for training and reports.

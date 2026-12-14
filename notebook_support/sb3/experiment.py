@@ -67,6 +67,13 @@ def _policy_recipe(session: TrainingSession) -> dict:
     }
 
 
+def evaluation_interval(recipe: dict, algorithm: str, n_envs: int, timesteps: int, frequency: int) -> int:
+    """Evaluate short stages once, accounting for PPO collecting a full rollout even for one step."""
+    if algorithm.lower() == "ppo":
+        timesteps = max(timesteps, recipe["ppo_kwargs"]["n_steps"] * n_envs)
+    return min(frequency, timesteps)
+
+
 def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
     from environments.shared.config import env_kwargs_record
     from environments.shared.constants import DEFAULT_EVAL_FREQ
@@ -82,7 +89,11 @@ def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
     n_envs = config.n_envs
     if n_envs < 1:
         raise ValueError("N_ENVS must be positive.")
-    interval = DEFAULT_EVAL_FREQ if session.action == "resume" else min(stage.budget, DEFAULT_EVAL_FREQ)
+    interval = (
+        DEFAULT_EVAL_FREQ
+        if session.action == "resume"
+        else evaluation_interval(recipe, config.algorithm, n_envs, stage.budget, DEFAULT_EVAL_FREQ)
+    )
     return {
         "source": "Configured stage recipe if trained here",
         "hyperparameters": deepcopy(recipe[f"{config.algorithm.lower()}_kwargs"]),

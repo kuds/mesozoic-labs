@@ -150,6 +150,15 @@ def test_installed_training_directory(tmp_path, monkeypatch, curriculum, options
 # ── linear_schedule ──────────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize("factory", [linear_schedule, cosine_schedule])
+def test_final_rollout_past_requested_timesteps_keeps_the_schedule_endpoint(factory):
+    schedule = factory(3e-4, 1e-5)
+    for requested in (1, 50_000):
+        rollout = 4 * 1024
+        trained = ((requested + rollout - 1) // rollout) * rollout
+        assert schedule(1.0 - trained / requested) == pytest.approx(1e-5)
+
+
 class TestLinearSchedule:
     def test_returns_initial_at_start(self):
         sched = linear_schedule(1e-3, 1e-4)

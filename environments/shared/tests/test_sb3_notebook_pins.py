@@ -96,7 +96,7 @@ def _configure(source, namespace):
     exec(source, namespace)
     session = TrainingSession(REPO_ROOT)
     settings = {k.lower(): v for k, v in namespace.items() if k.lower() in TrainingConfig.__dataclass_fields__}
-    session.configure(TrainingConfig(**settings))
+    session.configure_form({}, **settings)
     namespace.update({k.upper(): v for k, v in asdict(session.config).items()})
     namespace.update(
         MODEL_ID=session.model_id,
@@ -180,7 +180,9 @@ def _define_node_budget(namespace: dict) -> None:
 
     driver = Curriculum.__new__(Curriculum)
     driver.config = TrainingConfig(
-        **namespace.get("MODEL_ID", MODELS_WITH_MANIFESTS[0]).record(), quick_test=namespace["QUICK_TEST"]
+        **namespace.get("MODEL_ID", MODELS_WITH_MANIFESTS[0]).record(),
+        quick_test=namespace["QUICK_TEST"],
+        total_timesteps=namespace.get("TOTAL_TIMESTEPS"),
     )
     driver.stage_configs = namespace["STAGE_CONFIGS"]
     namespace["node_budget"] = driver.node_budget
@@ -1622,7 +1624,7 @@ class TestTrainStageRecordKeeping:
             "vecnorm_path": "vecnorm_path",
             # 2026-11-28: a node shorter than the 100,000-step cadence (a QUICK_TEST node) evaluates once, at its end;
             # a resume of the node's own checkpoint keeps the cadence (its first session evaluated already).
-            "eval_freq": 'eval_freq if (load_path and task_load_mode == "resume_same_stage") else min(eval_freq, timesteps)',
+            "eval_freq": 'eval_freq if (load_path and task_load_mode == "resume_same_stage") else evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq)',
             "save_freq": "save_freq",
             "verbose": "VERBOSE",
             "algorithm": "ALGORITHM.lower()",
@@ -2944,17 +2946,22 @@ class TestNodeBudget:
             ]
             assert [ast.unparse(node.value) for node in assigns] == [value], marker
 
-    def test_executed_the_budget_is_the_toml_budget_or_the_quick_test_budget(self):
+    def test_every_stage_uses_the_requested_budget_or_the_configured_default(self):
         from environments.shared.config import load_all_stages
 
         for model_id in MODELS_WITH_MANIFESTS:
             stage_configs = load_all_stages(model_id)
-            for quick_test in (False, True):
-                namespace = {"QUICK_TEST": quick_test, "STAGE_CONFIGS": stage_configs}
+            for quick_test, total in [(False, None), (True, None), (False, 65_536)]:
+                namespace = {
+                    "QUICK_TEST": quick_test,
+                    "STAGE_CONFIGS": stage_configs,
+                    "TOTAL_TIMESTEPS": total,
+                    "MODEL_ID": model_id,
+                }
                 _define_node_budget(namespace)
                 for entry in load_stage_manifest(model_id).stages:
                     toml_budget = stage_configs[entry.reference]["curriculum_kwargs"]["timesteps"]
-                    expected = 50_000 if quick_test else toml_budget
+                    expected = total or (50_000 if quick_test else toml_budget)
                     assert namespace["node_budget"](entry.reference) == expected, (model_id, entry.id, quick_test)
 
 
@@ -3047,6 +3054,7 @@ class TestResumeCell:
         reference,
         *,
         steps: int | None = 100_000,
+        total_timesteps: int | None = None,
         retrain_from: str | None = None,
         calls: list[dict] | None = None,
         trunk_dir: "Path | None" = None,
@@ -3083,6 +3091,7 @@ class TestResumeCell:
             "CHAIN": manifest.chain_for(manifest.resolve_behavior(behavior).id),
             "STAGE_CONFIGS": load_all_stages(model_id),
             "QUICK_TEST": False,
+            "TOTAL_TIMESTEPS": total_timesteps,
             "RUN_DIR": tmp_path,
             "LOG_BASE": tmp_path / "logs",
             "ALGORITHM": "ppo",
@@ -3098,6 +3107,18 @@ class TestResumeCell:
         namespace.setdefault("TRUNK_DIR", None)
         exec(compile(src, "sb3_resume", "exec"), namespace)
         return made
+
+    def test_resume_uses_only_the_unspent_custom_budget(self, tmp_path):
+        from environments.shared.stage_manifest import stage_dirname
+
+        model_id = ModelId("compsognathus_longipes", "robot")
+        stage = tmp_path / stage_dirname(model_id, 1)
+        stage.mkdir()
+        (stage / "stage_config.json").write_text(json.dumps({"run": {"timesteps": 150_000}}))
+        [call] = self._run_resume_cell(tmp_path, model_id, "hold", 1, 1, steps=100_000, total_timesteps=150_000)
+        assert call["timesteps"] == 50_000
+        with pytest.raises(ValueError, match="TOTAL_TIMESTEPS = 150000"):
+            self._run_resume_cell(tmp_path, model_id, "hold", 1, 1, steps=100_000)
 
     @pytest.mark.parametrize(
         ("behavior", "resume_stage", "reference"),

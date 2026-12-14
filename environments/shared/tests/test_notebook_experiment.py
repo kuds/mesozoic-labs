@@ -60,6 +60,20 @@ def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path
     json.dumps([hold, locomote], allow_nan=False)
 
 
+@pytest.mark.parametrize("algorithm", ("ppo", "sac"))
+@pytest.mark.parametrize("budget", (1, 65_536))
+def test_custom_timesteps_apply_per_stage_across_all_environments(tmp_path, monkeypatch, algorithm, budget):
+    session = _staged_session(tmp_path, monkeypatch, algorithm=algorithm, n_envs=4, total_timesteps=budget)
+    assert len(session.plan) == 2
+    for stage in session.plan:
+        recipe = stage_settings(session, stage)
+        assert (recipe["budget"], recipe["unit"]) == (budget, "timesteps")
+        if budget == 1 and algorithm == "ppo":
+            assert recipe["evaluation"]["interval_steps"] == recipe["rollout_steps"] == recipe["rounded_budget"]
+        else:
+            assert recipe["evaluation"]["interval_steps"] == max(4, budget)
+
+
 def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_budget(tmp_path, monkeypatch):
     session = _staged_session(tmp_path, monkeypatch, mode="resume", run_id="original", quick_test=True)
     recipe = stage_settings(session, session.plan[-1])
@@ -82,7 +96,7 @@ def _policy_session(tmp_path, monkeypatch, **options):
 def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch):
     from examples.shared.train_marine import PPO_KWARGS
 
-    session, stage = _policy_session(tmp_path, monkeypatch, decisions=513, eval_seeds="9 11", workers=4)
+    session, stage = _policy_session(tmp_path, monkeypatch, total_timesteps=513, eval_seeds="9 11", workers=4)
     settings = stage_settings(session, stage)
     assert PPO_KWARGS.items() <= settings["hyperparameters"].items()
     assert settings["environment"]["decision_s"] == 0.1 and settings["environment"]["timestep_s"] == 0.004
@@ -100,7 +114,7 @@ def test_checkpoint_settings_read_numbers_without_loading_the_policy(tmp_path, m
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("data", json.dumps({**numeric, "learning_rate": {":serialized:": "not executable"}}))
     before = path.read_bytes()
-    session, stage = _policy_session(tmp_path, monkeypatch, mode="resume", decisions=129, checkpoint="policy")
+    session, stage = _policy_session(tmp_path, monkeypatch, mode="resume", total_timesteps=129, checkpoint="policy")
     settings = stage_settings(session, stage)
     assert settings["hyperparameters"] == numeric
     assert settings["rollout_steps"] == 128 and settings["rounded_budget"] == 256

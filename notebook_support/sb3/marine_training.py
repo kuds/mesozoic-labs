@@ -20,6 +20,12 @@ if TYPE_CHECKING:
 # The examples module providing these choices is absent from a fresh sparse checkout.
 SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
+DEFAULT_TIMESTEPS = 512
+
+
+def timestep_budget(config: TrainingConfig) -> int:
+    """One PPO rollout by default. An explicit zero evaluates a checkpoint."""
+    return DEFAULT_TIMESTEPS if config.total_timesteps is None else config.total_timesteps
 
 
 def validate(config: TrainingConfig) -> None:
@@ -64,15 +70,16 @@ def validate(config: TrainingConfig) -> None:
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
 
-    for name in ("decisions", "checkpoint_every", "workers", "seed"):
+    for name in ("checkpoint_every", "workers", "seed"):
         if type(getattr(config, name)) is not int:
             raise ValueError(f"Set {name.upper()} to an integer.")
     if not isinstance(config.record_forces, bool):
         raise ValueError("Set RECORD_FORCES to True or False.")
-    if config.decisions < 0 or (config.decisions == 0 and not config.checkpoint.strip()):
-        raise ValueError("Set DECISIONS above zero or supply CHECKPOINT with DECISIONS = 0 for evaluation only.")
+    budget = timestep_budget(config)
+    if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint.strip()):
+        raise ValueError("Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT with zero to evaluate only.")
     if config.checkpoint_every < 0:
-        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of decisions.")
+        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of timesteps.")
     if config.workers < 1:
         raise ValueError("Set WORKERS to at least one.")
     try:
@@ -81,7 +88,7 @@ def validate(config: TrainingConfig) -> None:
         raise ValueError("Set EVAL_SEEDS to space-separated integers.") from exc
     if config.seed < 0 or not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
         raise ValueError("Use a nonnegative SEED and one or more distinct, nonnegative EVAL_SEEDS.")
-    if config.decisions and config.seed in seeds:
+    if budget and config.seed in seeds:
         raise ValueError("Keep the training SEED separate from EVAL_SEEDS.")
 
 
@@ -196,7 +203,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
                     "state": row["state"],
                     "steps": row["total_decisions"],
                     "target": row["target_decisions"],
-                    "unit": "decisions",
+                    "unit": "timesteps",
                     "steps_per_second": row.get("decisions_per_second"),
                     "reward_mean": row.get("reward_mean"),
                     "latest_checkpoint": row.get("latest_checkpoint"),
@@ -204,7 +211,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
             )
         else:
             print(
-                f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} decisions"
+                f"{row['state']} · {row['total_decisions']:,} / {row['target_decisions']:,} timesteps"
                 f" · latest checkpoint: {row['latest_checkpoint'] or 'none yet'}",
                 flush=True,
             )
@@ -252,7 +259,7 @@ def train(
         "--behavior",
         config.behavior,
         "--timesteps",
-        str(config.decisions),
+        str(timestep_budget(config)),
         "--checkpoint-every",
         str(config.checkpoint_every),
         "--seed",

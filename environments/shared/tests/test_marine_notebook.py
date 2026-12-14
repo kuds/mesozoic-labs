@@ -148,6 +148,8 @@ def test_one_form_and_workflow_for_every_model():
     )
     config = code_cell(NOTEBOOK, CONFIG)
     params = [line.split()[0] for line in config.splitlines() if "# @param" in line]
+    assert len(re.findall(r"^TOTAL_TIMESTEPS = .*# @param", text, re.MULTILINE)) == 1
+    assert not re.search(r"^(?:DECISIONS|MANUAL_TIMESTEPS) =", text, re.MULTILINE)
     assert params[:3] == ["SPECIES", "EMBODIMENT", "BEHAVIOR"]
 
     def choices(name):
@@ -157,6 +159,43 @@ def test_one_form_and_workflow_for_every_model():
     assert set(choices("SPECIES")) == set(SPECIES) | {model.species for model in model_ids()}
     assert set(choices("EMBODIMENT")) == {model.embodiment for model in model_ids()}
     assert set(choices("BEHAVIOR")) == set(BEHAVIORS)
+
+
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize(("budget", "expected"), [("", 512), (" 65536 ", 65_536), (1024, 1024)])
+def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budget, expected):
+    ns, calls = notebook
+    _select(ns, SPECIES=species, TOTAL_TIMESTEPS=budget, USE_GOOGLE_DRIVE=False)
+    _run(ns, OPEN)
+    (stage,) = ns["PLAN"]
+    assert (stage.budget, stage.unit) == (expected, "timesteps")
+    [(_, _, args)] = calls
+    assert args[args.index("--timesteps") + 1] == str(expected)
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [{"TOTAL_TIMESTEPS": value} for value in ("-5", "0", "1.5", "nan", False, 1.5, -1)]
+    + [
+        {"TOTAL_TIMESTEPS": "1", "QUICK_TEST": True},
+        {"SPECIES": SPECIES[0], "TOTAL_TIMESTEPS": "0"},
+        {"SPECIES": SPECIES[0], "TOTAL_TIMESTEPS": "123", "ADVANCED": {"decisions": 512}},
+        {"MODE": "manual", "TOTAL_TIMESTEPS": "123", "ADVANCED": {"manual_timesteps": 512}},
+    ],
+)
+def test_bad_budgets_are_rejected_before_opening_storage(notebook, settings):
+    ns, calls = notebook
+    with pytest.raises(ValueError, match="TOTAL_TIMESTEPS"):
+        _select(ns, **settings)
+    assert not calls and ns["session"].config is None
+
+
+def test_saved_form_defaults_do_not_shorten_staged_training(notebook):
+    ns, _ = notebook
+    session = _select(ns, ADVANCED={"decisions": 512})
+    assert session.config.total_timesteps is None
+    session = _select(ns, ADVANCED={"total_timesteps": 65_536})
+    assert session.config.total_timesteps == 65_536
 
 
 @pytest.mark.parametrize("model", model_ids(), ids=str)
@@ -169,7 +208,8 @@ def test_models_keep_their_own_behavior_choices(notebook, model):
             with pytest.raises(ValueError, match=behavior):
                 _select(ns, **selection)
             continue
-        session = _select(ns, **selection)
+        session = _select(ns, TOTAL_TIMESTEPS="65536", **selection)
+        assert session.config.total_timesteps == 65_536
         assert session.model_id == model and session.species_config is not None
     assert not calls
 
@@ -203,7 +243,8 @@ def test_failed_reselection_cannot_launch_the_last_model(notebook, species, over
 
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize("behavior", BEHAVIORS)
-def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, species, behavior):
+@pytest.mark.parametrize("budget", [{"TOTAL_TIMESTEPS": "0"}, {"ADVANCED": {"decisions": 0}}])
+def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, species, behavior, budget):
     ns, calls = notebook
     session = _select(
         ns,
@@ -211,7 +252,8 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
         BEHAVIOR=behavior,
         USE_GOOGLE_DRIVE=False,
         SEED=123,
-        ADVANCED={"decisions": 0, "checkpoint": "/path with spaces/model.zip"},
+        CHECKPOINT="/path with spaces/model.zip",
+        **budget,
     )
     assert session.model_id == ModelId(species, "anatomical") and session.species_config is None
     _run(ns, OPEN)
@@ -493,7 +535,15 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         "verify_bundle",
     ):
         monkeypatch.setattr(Curriculum, method, record(method))
-    _select(ns, MODE=mode, RUN_ID="selected", BEHAVIOR="locomote", N_ENVS=2, RUN_KIND="screen")
+    _select(
+        ns,
+        MODE=mode,
+        RUN_ID="selected",
+        BEHAVIOR="locomote",
+        N_ENVS=2,
+        RUN_KIND="screen",
+        TOTAL_TIMESTEPS="128" if mode == "manual" else "",
+    )
     _run(
         ns,
         OPEN,
@@ -501,7 +551,6 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         FINISH,
         RESUME_STAGE="1",
         MANUAL_NODE="hold",
-        MANUAL_TIMESTEPS=128,
         MANUAL_LOAD_PATH="model",
         MANUAL_VECNORM_PATH="norm.pkl",
         MANUAL_LOAD_MODE="resume_same_stage",
@@ -512,7 +561,7 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
         assert captured["resume"].resume_stage == 1
     if mode == "manual":
         config = captured["manual"]
-        assert (config.manual_node, config.manual_timesteps) == ("hold", 128)
+        assert (config.manual_node, config.total_timesteps) == ("hold", 128)
         assert (config.manual_load_path, config.manual_vecnorm_path) == ("model", "norm.pkl")
         assert config.manual_load_mode == "resume_same_stage"
 
@@ -535,7 +584,7 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
         SPECIES=SPECIES[1],
         MODE="resume",
         CHECKPOINT="/saved/policy.zip",
-        DECISIONS=2048,
+        TOTAL_TIMESTEPS="2048",
         EVAL_SEEDS="100 101",
         WORKERS=1,
         RECORD_FORCES=False,
@@ -682,7 +731,7 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
                     state="training" if steps < 512 else "complete",
                     steps=steps,
                     target=512,
-                    unit="decisions",
+                    unit="timesteps",
                     reward_mean=0.25,
                     steps_per_second=150.0,
                 )
@@ -700,9 +749,11 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
     assert ns["LAST_UPDATE"]["hold"]["state"] == "complete"
     assert ns["STAGE_RESULTS"]["hold"]["decision"] == "train"
     assert ns["STAGE_RESULTS"]["hold"]["checkpoint"] == "best.zip"
-    assert ns["STAGE_METRICS"]["hold"]["total_decisions"] == 512
+    metrics = ns["STAGE_METRICS"]["hold"]
+    assert metrics["total_timesteps"] == metrics["total_decisions"] == 512
     out = capsys.readouterr().out
-    assert "256 / 512 decisions" in out and " 1 / 512 decisions" not in out
+    assert "total_timesteps" in out
+    assert "256 / 512 timesteps" in out and " 1 / 512 timesteps" not in out
 
 
 def test_existing_directories_are_only_candidates_and_evaluation_is_configurable(notebook, monkeypatch):
