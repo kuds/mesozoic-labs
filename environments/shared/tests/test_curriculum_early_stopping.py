@@ -1061,22 +1061,22 @@ class TestDibothrosuchusElaphrosAndBrachiosaurusAltithoraxWarmups:
     def test_the_velociraptor_mongoliensis_locomotion_floor_keeps_the_scaled_standing_plateau_from_arming(self):
         """The velociraptor's locomote stage warm-starts from a quiet stance (2026-11-06), so it evaluates at its
         standing level from step 0, the shape of run 20260923_020654.  That run's locomote series, scaled to this
-        stage's 891.3 statue (the live-command locomote stage of decision D-D62 on physics r6; the forward locomote
-        stage's was 798.4), peaks at the statue level, under the floor of 2.4 x 891.3 = 2139.1 that the locomote stage
+        stage's 927.2 statue (the live-command locomote stage of decision D-D62 on physics r6; the forward locomote
+        stage's was 798.4), peaks at the statue level, under the floor of 2.4 x 927.2 = 2225.3 that the locomote stage
         sets above a stander's evaluation mix, so it never arms the backstop, with the committed D-B5 warm-up or
         without it (the forward locomote stage's 0.45 x 798.4 = 359.3 floor sat under the plateau, and only the
         warm-up kept it from stopping at 1.45M).  The species test
         environments/velociraptor_mongoliensis/tests/test_locomotion_collapse_backstop.py derives the floor."""
-        scale = 891.3 / 2246.9
+        scale = 927.2 / 2246.9
         trace = [value * scale for value in self.LOCOMOTION_20260923]
         settings = self._settings(VELOCIRAPTOR_MONGOLIENSIS, 2)
-        assert settings["peak_floor"] == pytest.approx(2.4 * 891.3)
+        assert settings["peak_floor"] == pytest.approx(2.4 * 927.2)
         assert max(trace) < settings["peak_floor"]
         for warmup in (0.0, settings["peak_warmup_timesteps"]):
             stopped_at, cb = self._drive(trace, {**settings, "peak_warmup_timesteps": warmup})
             assert stopped_at is None and not cb._peak_score >= settings["peak_floor"]
-        # The forward locomote stage's floor rule on the same trace: the plateau clears 0.45 x 891.3 and, without the
+        # The forward locomote stage's floor rule on the same trace: the plateau clears 0.45 x 927.2 and, without the
         # warm-up, the lunge-and-fall stops the run at 1.45M, the failure the D-B5 warm-up was added for.
-        historical = {**settings, "peak_floor": 0.45 * 891.3, "peak_warmup_timesteps": 0.0, **self.HISTORICAL_COUNTS}
+        historical = {**settings, "peak_floor": 0.45 * 927.2, "peak_warmup_timesteps": 0.0, **self.HISTORICAL_COUNTS}
         stopped_at, _ = self._drive(trace, historical, cadence=self.TRACE_SPACING)
         assert stopped_at == 1_450_000

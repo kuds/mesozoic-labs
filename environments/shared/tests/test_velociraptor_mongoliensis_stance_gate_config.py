@@ -40,9 +40,11 @@ the declaration in the ways that each fail differently:
    life-size port is the maintainer's decision of 2026-11-08.
 5. **The bar and the rails agree with the numbers they were derived from**,
    recomputed here rather than copied: the bound admits 37/40 and refuses
-   36/40, the reward rail is its fraction of the statue reference the stage
-   records, and the collapse floor is the relative 0.45 of it, not an
-   absolute number (2026-11-06).
+   36/40, the reward rail is its fraction of the statue it was derived from
+   and never above that fraction of the statue reference the stage records
+   (the mirror-KL recipe of 2026-12-14 moved the reference and kept the
+   rail), and the collapse floor is the relative 0.45 of the reference, not
+   an absolute number (2026-11-06).
 """
 
 from __future__ import annotations
@@ -259,19 +261,29 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     assert binomial_lcb(40, n) == pytest.approx(0.9278, abs=1e-4)
 
 
-def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
-    """min_avg_reward is 0.60 of the statue, rounded to 10; the ratio states 0.60 itself; the floor is relative.
+#: The statue reference min_avg_reward was derived from: the r6 statue's standing reward under the hold [env] of
+#: physics r6 (3241.68, 40 episodes, seeds 3042-3081; r5 3341.03 with the 0.1 heading term plant_versions note 24 set
+#: to 0, r4 3091.32 under the 2026-11-06 [env], the r5 neck term adding 249.5).  The mirror-KL recipe (the maintainer's
+#: decision of 2026-12-14, the T-Rex's r10 LTSB recipe ported) moved collapse_peak_floor_reference to its own statue
+#: (3728.4, the leg term at 1.0 / 0.05) and kept the gate and its bars as they were (gate 091a95c2), so the fixed rail
+#: stays at 0.60 of this, as the T-Rex's did (test_stance_gate_config.RAIL_REFERENCE).
+RAIL_REFERENCE = 3241.7
 
-    The reference is the r6 statue's standing reward under its [env] (3241.68, 40 episodes, seeds 3042-3081; r5
-    3341.03 with the 0.1 heading term plant_versions note 24 set to 0, r4 3091.32 under the 2026-11-06 [env], the r5
-    neck term adding 249.5), pinned to the physics
+
+def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
+    """min_avg_reward is 0.60 of the statue it was derived from, rounded to 10, and never above 0.60 of the current
+    statue reference (a rail, not a bar on a competent policy); the ratio states 0.60 itself; the floor is relative.
+
+    The reference is the r6 statue's standing reward under the mirror-KL recipe's [env] (3728.36 +/- 14.29, 40
+    episodes, seeds 3042-3081, 2026-12-14; 3241.68 at the leg term's 0.5 / 0.20 before it), pinned to the physics
     revision it was last measured on (test_statue_constant_freshness.py checks the pin).  The collapse floor is the T-Rex's
     relative 0.45 of it behind a 1M-step peak warm-up: an explicit collapse_peak_floor would win over the pair
     in collapse_settings_from_config, so the absolute key is gone, not shadowed.
     """
     reference = curriculum["collapse_peak_floor_reference"]
-    assert reference == 3241.7 and curriculum["statue_constants_physics_revision"] == 6
-    assert curriculum["min_avg_reward"] == round(0.60 * reference, -1)
+    assert reference == 3728.4 and curriculum["statue_constants_physics_revision"] == 6
+    assert curriculum["min_avg_reward"] == round(0.60 * RAIL_REFERENCE, -1) == 1950.0
+    assert curriculum["min_avg_reward"] <= round(0.60 * reference, -1)
     assert "collapse_peak_floor" not in curriculum
     assert curriculum["collapse_peak_floor_fraction"] == 0.45
     assert curriculum["collapse_peak_warmup_timesteps"] == 1_000_000

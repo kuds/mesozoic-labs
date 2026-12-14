@@ -5,7 +5,7 @@ Under the live locomote stage an in-training evaluation is a mix of the two comm
 is a stand with probability ``stop_probability`` (0.15).  Since decision D-D62 (20) the evaluation env is reseeded
 with the run's evaluation seed before every evaluation, so a run has one stand count k, fixed by that seed (4 at the
 default seed 42, whose evaluation seed is 1042), and a stander's evaluations hold one level.  The zero-action statue
-earns the stand block on its stand episodes, about eleven times its cruise episodes' reward, so a policy that only
+earns the stand block on its stand episodes, about twelve times its cruise episodes' reward, so a policy that only
 stands evaluates, depending on the run's k, anywhere from its cruise level to well above the statue's 40-episode
 reference.  The locomote stage's floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``)
 therefore stands above every evaluation a stander reads with at most 9 of its 30 episodes stands, so a standing
@@ -16,9 +16,12 @@ The tests that draw k afresh at every evaluation keep those per-evaluation draws
 The statue's family rewards below were measured on the committed locomote stage with the zero action (physics r6,
 2026-11-26, with the tracking window of decision D-D64): the 37 cruise episodes of seeds 3042-3081
 (``zero_action_baseline.score``), 499.76 +/- 0.92 (497.92 to 503.26; 499.76 +/- 0.93 per step), and the first 10
-stand seeds from 3042 (3052, 3060, 3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), 5709.24 +/- 25.79 (5675.11 to
-5740.73; a stop is scored per step, so the stand family is unchanged).  The 40-episode statue reference, 891.35, did
-not move.  The real-plant tests re-measure one episode of each family and one of the reference walk.
+stand seeds from 3042 (3052, 3060, 3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), re-measured 2026-12-14 after the
+stand block followed the hold's leg term to 1.0 / 0.05 (the mirror-KL recipe): 6190.72 +/- 36.70 (6126.79 to
+6238.14; 5709.24 +/- 25.79 at 0.5 / 0.20, which the tracking window left unchanged, a stop being scored per step).
+The stand block pays only on stand episodes, so the cruise family did not move; the 40-episode statue reference moved
+with the stand family, 891.35 to 927.24.  The real-plant tests re-measure one episode of each family and one of the
+reference walk.
 """
 
 from __future__ import annotations
@@ -40,7 +43,7 @@ VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 
 #: The statue's episode reward on the committed locomote stage, per family: mean and standard deviation.
 STATUE_CRUISE = (499.76, 0.92)
-STATUE_STAND = (5709.24, 25.79)
+STATUE_STAND = (6190.72, 36.70)
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
 EVAL_EPISODES = 30
 EVAL_FREQ = 50_000  # the spacing the traces are written at: the runs evaluated every 50,000 steps
@@ -111,13 +114,13 @@ def _statue_episode(env, seed):
 
 
 def test_the_floor_is_the_relative_pair_above_the_stander_and_the_cruise_statue():
-    """2.4 x 891.3 = 2139.1: above a stander's evaluation with 9 stands (2062.6), below one with 10 (2236.3)."""
+    """2.4 x 927.2 = 2225.3: above a stander's evaluation with 9 stands (2207.0), below one with 10 (2396.7)."""
     curriculum = _walk()["curriculum_kwargs"]
     settings = _settings()
     assert "collapse_peak_floor" not in curriculum
-    assert curriculum["collapse_peak_floor_reference"] == 891.3
+    assert curriculum["collapse_peak_floor_reference"] == 927.2
     assert curriculum["collapse_peak_floor_fraction"] == 2.4
-    assert settings["peak_floor"] == pytest.approx(2.4 * 891.3)
+    assert settings["peak_floor"] == pytest.approx(2.4 * 927.2)
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR) < settings["peak_floor"]
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1) >= settings["peak_floor"]
     # The statue's cruise episodes alone come to under a quarter of it.
@@ -200,9 +203,9 @@ def test_a_standing_walk_never_arms_the_backstop():
 
 
 def test_the_scaled_standing_plateau_never_arms_with_or_without_the_warmup():
-    """Run 20260923_020654's locomotion series scaled to this locomote stage's 891.3 statue: the floor alone now
+    """Run 20260923_020654's locomotion series scaled to this locomote stage's 927.2 statue: the floor alone now
     holds it."""
-    trace = [value * 891.3 / RUN_20260923_PLATEAU for value in RUN_20260923]
+    trace = [value * 927.2 / RUN_20260923_PLATEAU for value in RUN_20260923]
     for settings in (_settings(), _settings(peak_warmup_timesteps=0.0)):
         stopped_at, cb = _drive(trace, settings)
         assert stopped_at is None and not cb._peak_score >= settings["peak_floor"]
@@ -221,7 +224,7 @@ def test_the_statue_reads_the_family_rewards_the_floor_is_derived_from(walk_env,
     stand, reward, full_horizon = _statue_episode(walk_env, seed)
     assert full_horizon
     assert stand == (family == "stand")
-    low, high = {"cruise": (497.0, 504.0), "stand": (5670.0, 5745.0)}[family]
+    low, high = {"cruise": (497.0, 504.0), "stand": (6120.0, 6245.0)}[family]
     assert low <= reward <= high
 
 
@@ -230,8 +233,9 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
 
     Its episode reward (the alive bonus and the tracking term at quality about 0.97 once it walks, with the tracking
     window of decision D-D64; about 0.8 per step) gives the cruise family of a walker, 2755 on seed 3042; with stand
-    episodes at the statue's, its expected evaluation clears the floor by half again (3198), and a simulated run
-    that stands to 2.5M, walks to 5M and then falls is stopped from a peak above the floor.
+    episodes at the statue's, its expected evaluation clears the floor by nearly half again (3270, 1.47 x the floor;
+    3198, 1.50 x, before the 2026-12-14 stand block; the bar is 1.4 x, which every walk in the asserted range clears),
+    and a simulated run that stands to 2.5M, walks to 5M and then falls is stopped from a peak above the floor.
     """
     raw = walk_env.unwrapped
     walk_env.reset(seed=3042)
@@ -246,7 +250,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
     stop_probability = _walk()["env_kwargs"]["command_config"].stop_probability
     settings = _settings()
     expected = (1 - stop_probability) * total + stop_probability * STATUE_STAND[0]
-    assert expected > 1.45 * settings["peak_floor"]
+    assert expected > 1.4 * settings["peak_floor"]
 
     rng = np.random.default_rng(2042)
     standing = [_mixed_evaluation(rng, stop_probability) for _ in range(50)]

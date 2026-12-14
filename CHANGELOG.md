@@ -3325,6 +3325,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Digest lines moved: 9 gate (the hold stages declaring `min_clean_hold_lcb`) and 18 `stage_config_view`. No task,
     recipe, hyperparameter, calibration or plant digest moved.
 
+- The Velociraptor Hold and Locomote stages, the follow-direction stage,
+  and its 11 direction and terrain recipes have new task fingerprints (the
+  Hold's `task_sha256` is `1763b3df…`). Train a fresh Hold
+  on two seeds, each launched with `CRITIC_PHASE = True` in the SB3 notebook,
+  the same on both, and check that each run records `hyperparameters_sha256`
+  `sha256:08ac74b7…`; without the switch it records `sha256:18fa72a2…` and
+  will not pair with a run that had it. Holds trained before this change,
+  the two certified on 2026-12-13 included, describe the earlier task: their
+  reports, handoff choices and replicates are refused for the new one, and
+  they cannot seed a Locomote run. The gate, its bars, the 1950 reward rail,
+  the physics and the policy interface are unchanged.
+
 - Adult Triceratops now needs checkpoint selection and a six-heading
   hold report before a run can supply a certified parent. Repeat both
   steps for compatible older checkpoints. Previous single-heading
@@ -4053,6 +4065,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `curriculum_stance_report_episodes` and `curriculum_stance_probe_*` columns, shown as recorded and never merged
     into the new ones.
   - **Regenerated.** The digest snapshot (9 gate and 18 `stage_config_view` lines) and the species catalog.
+
+- **The Velociraptor Hold trains with mirror-symmetric PPO**, the T. rex Hold
+  recipe ported by the maintainer's decision of 2026-12-14. Its `[ppo]` table
+  writes the four symmetry keys at the T. rex's values (`mirror_kl`, kappa
+  0.3, sigma floor 0.01, mirrored critic) with the new committed map
+  `configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, and the leg
+  home-pose term moves to weight 1.0 and tolerance 0.05 (was 0.5 and 0.20).
+  Stock-PPO Holds certified only near-statue checkpoints of 50k to 300k
+  steps, and the 2026-12-13 pair's 11M-step finals failed 0/40 with the
+  left MTP pad unloaded;
+  branch screens of this recipe certified 6.7M to 10.8M checkpoints on four
+  of four seeds. The zero-action statue now scores 3728.4 (was 3241.7), so
+  the collapse floor is 1677.8; the reward rail stays at 1950, as the T. rex's
+  did. The Locomote stand block follows the Hold's leg term (decision D-D62),
+  so the Locomote statue reference is 927.2 and its floor 2225.3; Locomote
+  still trains stock PPO.
 
 - Full Hold training now defaults to 11,000,000 timesteps for every species.
   The SB3 notebook and swimming CLI read both swimmers' Hold budgets from

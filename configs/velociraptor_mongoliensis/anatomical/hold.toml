@@ -50,7 +50,7 @@ alive_bonus = 1.75                                # Setting 4 sweep: all best en
 # every constant below on its statue (zero action, this [env], reset noise 0.05, seeds 3042-3081, and out of
 # sample 3082-3121 and 7042-7081) and its noise start (clip(N(0, sigma)) commands, seeds 3042+i, stream
 # default_rng(123456 + 17 i)); the r2 audit numbers stay as measured (its checkpoints load only on r2).
-#   * The statue stays the reward optimum: 3341.03 +/- 2.72 (40/40) of a 3350 ceiling (3241.68 +/- 2.76 of
+#   * The statue was the reward optimum to 2026-12-14: 3341.03 +/- 2.72 (40/40) of a 3350 ceiling (3241.68 +/- 2.76 of
 #     3250 since physics r6, plant_versions note 24, which set heading_weight to 0), with support 0.995
 #     (1.000 after step 100; the reset pop's first steps sit under the saturation), leg pose 0.9991, tail pose
 #     0.9983, neck pose 0.9978 (the new neck term, below), no saturation, no jerk, no impact charge; it pays -2.0
@@ -85,20 +85,20 @@ foot_contact_saturation_force = 55.0           # N per foot, 0.37 BW of the r5 p
                                                # steps 100-999, 71.8 N; at least 63.7 N on the 120 seeds of
                                                # 3042-3081, 3082-3121 and 7042-7081), so it earns full credit, and
                                                # an impact spike cannot earn more than that. (r4: 66.2 N, p5 60.7 N.)
-leg_home_pose_weight = 0.5                     # Soft retention of the home keyframe's leg stance, hips to ankles (8
+leg_home_pose_weight = 1.0                     # Soft retention of the home keyframe's leg stance, hips to ankles (8
                                                # servoed joints since r5, the T-Rex's set: the digits are passive;
                                                # r3/r4 12 joints, hips to toes): since r3 the keyframe IS the
                                                # standing equilibrium (springs anchored there, servos preloaded
-                                               # against gravity). The audit's crouch held hip pitch +42 deg, knee
-                                               # 45-59 deg and the right d4 toe 20-22 deg from home: 344/381 per
-                                               # episode. +0.34/step at init (r5: +0.42 at sigma 1.0, +0.50 at 0.10).
-leg_home_pose_tolerance = 0.20                 # rad. The statue's p99 per-joint settle error is 1.85 deg (hip roll;
-                                               # every other joint <= 0.44 deg), worth 0.9993 of the maximum (r4:
-                                               # 2.20 deg, <= 0.59 deg and 0.9989; r5, steps 100-999: 1.59 deg on
-                                               # 3042-3081 and at most 2.01 on 3082-3121 / 7042-7081, the hip rolls;
-                                               # every other joint <= 0.60 deg; 0.9993 in the window). 0.10
-                                               # would price the crouch only 18-26% more (434/451) with no capture
-                                               # range past ~0.2 rad, and this env has no broad component.
+                                               # against gravity). 1.0 since 2026-12-14, the mirror-KL recipe ([ppo]);
+                                               # 0.5 before (the audit's crouch, hip pitch +42 deg and knee 45-59 deg,
+                                               # scored 344/381). +0.88/step at the sigma-0.10 start, +0.40 at 1.0.
+leg_home_pose_tolerance = 0.05                 # rad; since 2026-12-14 with the weight above, the T-Rex LTSB values
+                                               # (0.20 before: the statue kept 0.9993 of the term, the optimum). The
+                                               # statue's p99 per-joint window error is 1.59 deg (hip roll; every other
+                                               # joint <= 0.55 deg; 2.01 / 1.72 on 3082-3121 / 7042-7081), so it keeps
+                                               # 0.9862 of the term (per seed 0.940-0.999; 0.9900 in steps 100-999),
+                                               # 13.8 short an episode: settling the hip rolls nearer home beats it (the
+                                               # screens certified +7.4 to +8.8). Capture is flat past ~0.1 rad.
 action_saturation_weight = 0.5                 # Prices commands parked past |action| = threshold. A saturated
                                                # command cannot oscillate, so smoothness and jerk cannot see it, and
                                                # the audit policy parked both hip pitches, the right knee and the
@@ -234,6 +234,25 @@ ent_coef_decay_timesteps = 7000000               # The bonus reaches 0 at 7M of 
                                                  # and left there when the budget doubled (cdffea8, 2026-10-11), so the
                                                  # floor governed 9M of the 12M steps.
 target_kl = 0.03                                # Early-stop PPO epochs on high approx-KL — extra guard against the late destabilisation that collapsed the 07-12 run.
+# The mirror-KL hold recipe (the maintainer's decision of 2026-12-14): the mirror-KL part of the T-Rex's r10 LTSB recipe
+# with its leg weight and tolerance (LTSB's lean, settled-reference, stagger and CoP-band terms have no velociraptor
+# option). Mirror-symmetric PPO (environments/shared/mirror_kl_ppo.py) with the committed velociraptor mirror map
+# (mirror_map.json beside this file, derived by `python -m environments.shared.symmetry --write`; byte-identical to the
+# screens' map), the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, the T-Rex hold's
+# values. With [env]'s leg term at 1.0 / 0.05 this is screens B and B' (commits 760d287 / 6239796, 2026-12-07 to 12-10;
+# run.hyperparameters_sha256 08ac74b7, critic phase on): late checkpoints (6.7-10.8M) certified above the statue
+# (3735.8-3737.2 against 3728.4) on 4/4 seeds, robust_best, best_model and the final each 40/40 on their selection
+# grids. Screen A (the same [env], stock PPO) certified only a sub-statue 200k best_model on one seed and nothing on the
+# other, and every stock-PPO hold on main since physics r5 handed off a 50k-300k near-statue checkpoint (the 2026-12-13
+# pair 20261213_231737 / _223108 at 100k; their 11M finals 0/40, the left MTP pad unloaded). The screens ran the older
+# stance_quality_heading/v1 gate on a task without floor_impact_settle_*, so only seeds certified on this config count.
+# As on the T-Rex the critic phase stays a launch switch (the SB3 notebook's CRITIC_PHASE): no committed stage sets
+# [ppo] critic_phase. Launch every hold-certification seed with CRITIC_PHASE = True to train the screened recipe
+# (hyperparameters_sha256.PPO 08ac74b7; 18fa72a2 without it), the same on both seeds: replication needs equal digests.
+symmetry = "mirror_kl"
+symmetry_kappa = 0.3
+symmetry_sigma_floor = 0.01
+symmetry_mirror_critic = true
 
 [ppo.policy_kwargs]
 net_arch = [512, 256]
@@ -527,8 +546,8 @@ max_hop_or_fall_episodes = 1             # Panel rail (the T-Rex's D-D27, 2026-1
                                          # (9065 lands on its body at step 162, above), so 0 would refuse the statue
                                          # on some panels. r5: 0 at every heading of 3042-3081, 3082-3121 and
                                          # 7042-7081.
-min_avg_reward = 1950.0                 # Collapse RAIL, not the gate (PLANT_VALIDATION §9/§12): the statue is the
-                                        # reward optimum, so this sits at 0.60 x its standing reward at noise 0.05
+min_avg_reward = 1950.0                 # Collapse RAIL, not the gate (PLANT_VALIDATION §9/§12): the statue was the
+                                        # reward optimum to 2026-12-14, so this sat at 0.60 x its reward at noise 0.05
                                         # (collapse_peak_floor_reference below: 0.60 x 2842.8 = 1705.7 -> 1710
                                         # nearest-10) and only rejects a policy that discarded most of the
                                         # available return. 0.60 rather than §12's 0.89 because the measured
@@ -555,6 +574,11 @@ min_avg_reward = 1950.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # same command: 3241.68 +/- 2.76, 40/40 full horizon, -99.35 (the 0.1 per
                                         # step the heading term paid the statue), so the rail moves to 0.60 x
                                         # 3241.7 = 1945.0, rounded to 1950.
+                                        # Kept at 1950 with the mirror-KL recipe's leg term (2026-12-14), whose
+                                        # statue scores 3728.4 (collapse_peak_floor_reference below), as the T-Rex's
+                                        # LTSB recipe kept its rail and as the screens trained: 1950 is 0.60 x the r6
+                                        # statue it was derived from (0.52 x this one), the gate digest stays, and the
+                                        # ratio rail below (0.60 x each report's statue panel, 2237.0 here) binds first.
 min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue panel each report rolls for itself
                                         # (zero action, this [env], the same seeds and recorder), so it re-derives
                                         # itself when a reward weight or the plant moves and min_avg_reward above
@@ -562,7 +586,7 @@ min_avg_reward_statue_ratio = 0.60      # The same 0.60 rail against the statue 
                                         # 1.006 (robust_best) and 1.015 (final) of its own r2 statue: the rails
                                         # catch a collapse, the bars above catch the hacks.
 collapse_peak_floor_fraction = 0.45    # RELATIVE floor, the T-Rex's (2026-11-06): the backstop arms once a peak clears
-                                        # 0.45 x collapse_peak_floor_reference below, 1458.8 (1503.5 on r5, 1391.1 on r4), and so re-anchors with
+                                        # 0.45 x collapse_peak_floor_reference below, 1677.8 (1458.8 before 2026-12-14, 1503.5 on r5, 1391.1 on r4), and so re-anchors with
                                         # the statue whenever the reward moves, where the absolute 2130 (0.75 x the
                                         # statue) had to be re-derived by hand. Either floor is below the statue-like
                                         # first evaluations (evaluation is deterministic, and the untrained network
@@ -582,15 +606,15 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
                                          # must not arm the floor. 1.0M was measured on the T-Rex's 20260803_012355
                                          # series (its initialisation advantage gone by 200k); it leaves 91% of
                                          # this 11M budget protected. Untested on a full run at this start.
-collapse_peak_floor_reference = 3241.7  # The zero-action statue's standing reward at noise 0.05: 2842.76 +/- 2.62,
+collapse_peak_floor_reference = 3728.4  # The zero-action statue's standing reward at noise 0.05: 2842.76 +/- 2.62,
                                         # 40 episodes, seeds 3042-3081, on physics r3 with the hold-quality terms
                                         # above, measured with `zero_action_baseline.py --model-id velociraptor_mongoliensis
                                         # anatomical --episodes 40 --seed 3042`; the v2 report's own statue panel agrees (2842.76, 40/40;
-                                        # 2842.2 on the 80 out-of-sample seeds). Both statue-derived numbers above
-                                        # are its fractions. Re-measure it whenever a reward weight OR the plant
-                                        # changes. Re-measured on physics r4 (plant_versions note 17): 2843.00 +/-
-                                        # 2.70, so the reference carries (min_avg_reward above has the figures);
-                                        # the v2 report's statue panel agrees (2843.0, 40/40; 2842.2 on 3082-3161).
+                                        # 2842.2 on the 80 out-of-sample seeds). Both statue-derived numbers above were
+                                        # its fractions to 2026-12-14. Re-measure it whenever a reward weight OR the
+                                        # plant changes. Re-measured on physics r4 (plant_versions note 17): 2843.00 +/-
+                                        # 2.70, so the reference carries (min_avg_reward above has the figures); the v2
+                                        # report's statue panel agrees (2843.0, 40/40; 2842.2 on 3082-3161).
                                         # Re-measured with the 2026-11-06 [env] (2026-11-06): 3091.32 +/- 2.80, 40/40
                                         # (min_avg_reward above), so it moves to 3091.3 and the floor is 0.45 x
                                         # 3091.3 = 1391.1. Re-measured on physics r5 with its [env] (2026-11-09),
@@ -600,15 +624,23 @@ collapse_peak_floor_reference = 3241.7  # The zero-action statue's standing rewa
                                         # to 3341.0 and the floor is 0.45 x 3341.0 = 1503.5. Re-measured on physics
                                         # r6 (plant_versions note 24) with heading_weight 0, same command, 2026-11-23:
                                         # 3241.68 +/- 2.76, 40/40, so it moves to 3241.7 and the floor is 0.45 x
-                                        # 3241.7 = 1458.8.
+                                        # 3241.7 = 1458.8. Re-measured with the mirror-KL recipe's leg term
+                                        # (leg_home_pose 1.0 / 0.05; floor_impact_settle_* kept), same command,
+                                        # 2026-12-14: 3728.36 +/- 14.29, 40/40 -- the screens' 3728.4, measured
+                                        # without the settle terms, which charge the statue nothing -- so it moves
+                                        # to 3728.4 and the floor is 0.45 x 3728.4 = 1677.8. The six-heading statue
+                                        # panel (stance_gate_report.py --zero-action, seeds 3042-3081) agrees: 3728.4 at
+                                        # every heading, 40/40 seeds clean; out of sample (heading 0 only) 3722.6 +/-
+                                        # 20.7 (3082-3121) and 3721.9 +/- 17.4 (7042-7081), 40/40 each. The spread is
+                                        # the leg term's: per seed 0.940-0.999 of it (leg_home_pose_tolerance).
 statue_constants_physics_revision = 6   # The velociraptor physics revision the statue-derived constants above
-                                        # (min_avg_reward and collapse_peak_floor_reference) were measured on
-                                        # (r3, re-measured on r4 above, and with the 2026-11-06 [env] on r4; on the
-                                        # life-size r5 with its [env], 2026-11-09; on r6 with heading_weight 0,
-                                        # 2026-11-23).
-                                        # test_statue_constant_freshness.py cross-checks this against the plant
-                                        # manifest, so a plant revision bump that forgets to re-measure the statue
-                                        # fails CI. Update it WITH the re-measurement, never alone.
+                                        # (min_avg_reward and collapse_peak_floor_reference) were measured on (r3,
+                                        # re-measured on r4 above, and with the 2026-11-06 [env] on r4; on the life-size
+                                        # r5 with its [env], 2026-11-09; on r6 with heading_weight 0, 2026-11-23;
+                                        # collapse_peak_floor_reference alone on r6 with the mirror-KL recipe's leg
+                                        # term, 2026-12-14). test_statue_constant_freshness.py cross-checks this against
+                                        # the plant manifest, so a plant revision bump that forgets to re-measure the
+                                        # statue fails CI. Update it WITH the re-measurement, never alone.
 required_consecutive = 3                # Scheduler hysteresis ONLY. Under the floor-truth kinds (hold_quality/v2
                                         # and the six-heading certificate) the in-training manager refuses the kind (the certificate is the post-stage report on
                                         # the handoff pair), so nothing reads this until the in-training screen

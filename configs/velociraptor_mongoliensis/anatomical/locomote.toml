@@ -36,7 +36,7 @@ forward_vel_max = 2.6                  # Scales only the forward and backward te
 # default.  The stand block swaps weights only (D-D62 (2)), so a stand term's settings are this table's; every term
 # they set is at weight 0 above, so no cruise-step reward reads them (test_walk_stand_block.py checks both).
 foot_contact_saturation_force = 55.0   # hold.toml:82 (bilateral support; default 50.0)
-leg_home_pose_tolerance = 0.2          # hold.toml:95 (leg home pose; default 0.35)
+leg_home_pose_tolerance = 0.05         # hold.toml:95 (leg home pose; default 0.35)
 floor_impact_settle_threshold_bw = 2.0 # hold.toml:153 (steps 10-99, default duration 100 control steps)
 # The episode.
 max_episode_steps = 1000
@@ -86,7 +86,7 @@ drift_penalty_weight = 0.3             # hold.toml:8
 alive_bonus = 1.75                     # hold.toml:9
 support_conditioned_alive_fraction = 0.2  # hold.toml:67
 bilateral_support_weight = 0.5         # hold.toml:75
-leg_home_pose_weight = 0.5             # hold.toml:88
+leg_home_pose_weight = 1.0             # hold.toml:88
 action_saturation_weight = 0.5         # hold.toml:102
 action_jerk_weight = 1.0               # hold.toml:111
 tail_home_pose_weight = 0.25           # hold.toml:119
@@ -186,40 +186,45 @@ max_phantom_support_fraction = 0.05     # 0 on every walker and hop but the robo
 # the backstop on a standing plateau.  Since D-D62 (20) the evaluation env is reseeded with the run's evaluation seed
 # before every evaluation, so a run's stand count k is fixed by that seed (the default seed 42's evaluation seed 1042
 # draws k = 4) and a stander's evaluations hold one level.
-collapse_peak_floor_reference = 891.3   # The zero-action statue's reward on this stage: 891.35 +/- 1375.22 over 40
+collapse_peak_floor_reference = 927.2   # The zero-action statue's reward on this stage: 927.24 +/- 1501.33 over 40
                                         # episodes, seeds 3042-3081, 40/40 full horizon, physics r6, measured
-                                        # 2026-11-24 with environments/shared/scripts/zero_action_baseline.py
+                                        # 2026-12-14 with environments/shared/scripts/zero_action_baseline.py
                                         # --model-id velociraptor_mongoliensis anatomical --stage 2 --episodes 40
-                                        # --seed 3042, and again on 2026-11-26 with the tracking window (D-D64):
-                                        # unchanged at this precision. A mix of the two families: 37 cruise episodes
-                                        # 499.76 +/- 0.92 (+/- 0.93 per step; 0.500 a step, the alive bonus; tracking
-                                        # 0.30 an episode: the statue tracks no cruise command) and 3 stand episodes
-                                        # (seeds 3052, 3060, 3074; a stop is scored per step either way). Over
-                                        # those 3 and the next 7 stand seeds (3082, 3112, 3117, 3120, 3121, 3127,
-                                        # 3130) a stand episode reads 5709.2 +/- 25.8 (5.71 a step: 2743.4 of it the
-                                        # stand block's weights, 2466.2 the stop's tracking, 499.7 the [env] terms);
-                                        # at the 15% stand rate the mix averages 1281.2. The forward locomote stage's
-                                        # statue was 798.4. Re-measure with the same script whenever a reward weight,
-                                        # the command distribution OR the plant changes, and re-derive the fraction.
-collapse_peak_floor_fraction = 2.4      # floor = 2.4 x 891.3 = 2139.1, above every evaluation a stander reads with
-                                        # at most 9 of its 30 episodes stands: 499.8 + 5209.5 k / 30 is 1281 at the
-                                        # expected k = 4.5, 2062.6 at k = 9 and 2236.3 at k = 10.  With k fixed by
+                                        # --seed 3042, after the stand block followed the hold's leg term to 1.0 / 0.05
+                                        # (the mirror-KL recipe of 2026-12-14; 891.35 +/- 1375.22 at 0.5 / 0.20,
+                                        # measured 2026-11-24 and again on 2026-11-26 with the tracking window,
+                                        # D-D64). A mix of the two families: 37 cruise episodes, which the stand block
+                                        # does not touch, 499.76 +/- 0.92 (+/- 0.93 per step; 0.500 a step, the alive
+                                        # bonus; tracking 0.30 an episode: the statue tracks no cruise command) and 3
+                                        # stand episodes (seeds 3052, 3060, 3074; a stop is scored per step either
+                                        # way). Over those 3 and the next 7 stand seeds (3082, 3112, 3117, 3120, 3121,
+                                        # 3127, 3130) a stand episode reads 6190.7 +/- 36.7 (6.19 a step: 3224.9 of it
+                                        # the stand block's weights, 2466.1 the stop's tracking, 499.7 the [env] terms;
+                                        # 5709.2 +/- 25.8 at 0.5 / 0.20); at the 15% stand rate the mix averages
+                                        # 1353.4. The forward locomote stage's statue was 798.4. Re-measure with the
+                                        # same script whenever a reward weight, the command distribution OR the plant
+                                        # changes, and re-derive the fraction.
+collapse_peak_floor_fraction = 2.4      # floor = 2.4 x 927.2 = 2225.3, above every evaluation a stander reads with
+                                        # at most 9 of its 30 episodes stands: 499.8 + 5691.0 k / 30 is 1353 at the
+                                        # expected k = 4.5, 2207.0 at k = 9 and 2396.7 at k = 10.  With k fixed by
                                         # the run's evaluation seed (D-D62 (20)), a stander arms the floor only on a
                                         # run whose seed draws k >= 10, 0.97% of seeds (P(k >= 10) = 0.0097; the
                                         # default seed 42 draws 4), and a level that holds steady never reads as a
                                         # collapse.  The floor was sized with k drawn afresh at every evaluation, a
                                         # superset of that variance: then a stander's peak, the best 5-evaluation
                                         # median of the 115 evaluations past the warm-up (8M at 50k steps), reached
-                                        # the floor on 0.06% of 200,000 simulated runs.  The cruise statue alone
-                                        # (499.8) is 0.23 of it.  A walker clears it at a mean cruise-episode reward
-                                        # of (2139.1 - 0.15 x 5709.2) / 0.85 = 1509, a tracking quality of 0.40 on
+                                        # the floor on 0.06% of 200,000 simulated runs (re-simulated 2026-12-14 for
+                                        # the 6190.7 stand family: 0.06% again; a 9-stand evaluation now sits 18 under
+                                        # the floor, 5 standard deviations of its draw).  The cruise statue alone
+                                        # (499.8) is 0.22 of it.  A walker clears it at a mean cruise-episode reward
+                                        # of (2225.3 - 0.15 x 6190.7) / 0.85 = 1526, a tracking quality of 0.41 on
                                         # top of the 0.5 alive bonus: the reference walk (scripts/reference_walk.py)
                                         # under a command matched to its own 0.257 m/s reads 2623.4 a cruise episode
                                         # on the locomote panel with the tracking window (2.71 a step, quality 0.96
                                         # after 2 s; seed 3045's fall at step 373 included; per step 2322.1, 2.40 and
-                                        # 0.79), an expected evaluation of 0.85 x 2623.4 + 0.15 x 5709.2 = 3086,
-                                        # 1.44 x the floor (decisions D-D62, D-D64; the shared forward locomote stage's
-                                        # 0.45 put the floor at 401.1, under the cruise statue).
+                                        # 0.79), an expected evaluation of 0.85 x 2623.4 + 0.15 x 6190.7 = 3158,
+                                        # 1.42 x the floor (decisions D-D62, D-D64; the shared forward locomote stage's
+                                        # 0.45 would put the floor at 417.2, under the cruise statue).
 statue_constants_physics_revision = 6   # The velociraptor PHYSICS revision the reference was measured on.
                                         # test_statue_constant_freshness.py holds this pin against the plant
                                         # manifest, so a plant bump that forgets the re-measure fails CI.

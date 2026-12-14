@@ -1042,7 +1042,7 @@ per-model values, with the zero-action statue on the committed walk (seeds
 
 | Model | cruise_speed, speed_range (m/s) | speed / lateral / yaw scale | Horizon | Froude at cruise (leg length) | Gait clause | Stand weights | D-B5 warm-up, collapse floor | Statue a cruise / stand episode | Statue on the walk gate |
 |---|---|---|---|---|---|---|---|---|---|
-| velociraptor | 2.1, [1.05, 2.1] | 2.6 / 2.6 / 0.6 | 10 s | 0.82 (0.546 m) | biped, no flight cap | 17 | 2.3M, 2.4 x 891.3 = 2139.1 | 499.8 / 5709.2 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
+| velociraptor | 2.1, [1.05, 2.1] | 2.6 / 2.6 / 0.6 | 10 s | 0.82 (0.546 m) | biped, no flight cap | 17 | 2.3M, 2.4 x 927.2 = 2225.3 (since 2026-12-14; was 2.4 x 891.3 = 2139.1) | 499.8 / 6190.7 (was 5709.2) | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | T. rex | 1.05, [0.525, 1.05] | 1.5 / 1.0 / 0.6 | 10 s | 0.12 (0.917 m) | biped, flight cap 0.05 | 26 | 2.3M, 2.16 x 1248.7 = 2697.2 (since D-D64; was 0.45 x 1248.9 = 562.0) | 800.1 / 6791.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
 | brachiosaurus | 0.75, [0.375, 0.75] | 1.0 / 1.0 / 0.6 | 10 s | 0.05 (1.163 m) | quadruped, lead swaps 1.0 | 9 | 3.0M, 4.04 x 328.9 = 1328.8 | 19.3 / 4149.8 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 4/5 held |
 | dibothrosuchus | 0.9, [0.45, 0.9] | 1.25 / 1.25 / 0.6 | 10 s | 0.27 (0.308 m) | quadruped, lead swaps 1.0 | 10 | 2.8M, 3.26 x 516.0 = 1682.2 | 154.0 / 4977.4 | FAIL: cruise 20/20 survive, 0/20 succeed; stand 5/5 held |
@@ -1052,10 +1052,11 @@ per-model values, with the zero-action statue on the committed walk (seeds
 
 The Brachiosaurus and Dibothrosuchus rows reflect the 2026-12-12 removal
 of the diagonal bonus. Their direction and terrain recipes inherit the same
-zero weight. The statue's cruise episodes earn the walk's remaining terms
+zero weight. The velociraptor row reflects the 2026-12-14 stand block,
+which follows the hold's mirror-KL leg term (D-D62 (2)). The statue's cruise episodes earn the walk's remaining terms
 (alive, posture and height) and almost no tracking. Its stand episodes earn the stand
-block, about the stance statue's reward (within 0.05% on the small bipeds and
-the dibothrosuchus, 0.4% on the T. rex, 2.6% on the brachiosaurus, whose
+block, about the stance statue's reward (within 0.05% on the Compsognathus,
+the robot and the dibothrosuchus, 0.1% on the velociraptor, 0.4% on the T. rex, 2.6% on the brachiosaurus, whose
 walk keeps its own `natural_pitch`), plus the tracking of a held stop. No in-training rail
 or plateau signal of a walk is satisfiable by the statue on cruise episodes:
 the in-training manager refuses the kind, the walks declare no plateau key,
