@@ -39,6 +39,16 @@ def _files(directory):
     return {path.name: path.read_bytes() for path in sorted(directory.iterdir())}
 
 
+def _import_from_copy(patch, directory, names):
+    """Copy the named sources and treat the copy as the checkout this process imported."""
+    for name in names:
+        (directory / name).parent.mkdir(parents=True, exist_ok=True)
+        (directory / name).write_bytes((REPO_ROOT / name).read_bytes())
+    patch.setattr(zero_cache, "_ROOT", directory)
+    patch.setattr(zero_cache, "LOADED_SOURCES", zero_cache.source_digests())
+    return directory
+
+
 @pytest.mark.parametrize(("species", "behavior"), [(FIN, "hold"), (KEUPPIA, "follow_direction")])
 def test_a_cached_pair_equals_a_fresh_computation_exactly(tmp_path, monkeypatch, short_trials, species, behavior):
     task = Task(species, behavior)
@@ -81,15 +91,11 @@ def test_any_changed_key_component_misses_the_cache(tmp_path, monkeypatch):
     zero_cache.store(path, entry)
     assert cache._lookup(base) == entry
 
-    sources = tmp_path / "sources"
-    for name in ROLLOUT_SOURCES:
-        (sources / name).parent.mkdir(parents=True, exist_ok=True)
-        (sources / name).write_bytes((REPO_ROOT / name).read_bytes())
-
     def comment(patch):
+        sources = _import_from_copy(patch, tmp_path / "sources", rollout_sources(FIN))
         hold = sources / "examples/nanaimoteuthis_haggarti/hold.py"
         hold.write_text(hold.read_text() + "# A comment\n")
-        patch.setattr(zero_cache, "_ROOT", sources)
+        patch.setattr(zero_cache, "LOADED_SOURCES", zero_cache.source_digests())
 
     def gain(patch):
         patch.setitem(physics.GAINS, "flap", (2 * physics.GAINS["flap"][0], physics.GAINS["flap"][1]))
@@ -131,14 +137,44 @@ def test_any_changed_key_component_misses_the_cache(tmp_path, monkeypatch):
 def test_a_fin_key_reads_none_of_keuppias_sources(tmp_path, monkeypatch):
     """A fin-swimmer run on Colab has a sparse checkout without Keuppia's folder."""
     base = pair_key(Task(FIN), 9001, False)
-    for name in rollout_sources(FIN):
-        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / name).write_bytes((REPO_ROOT / name).read_bytes())
-    monkeypatch.setattr(zero_cache, "_ROOT", tmp_path)
+    _import_from_copy(monkeypatch, tmp_path, rollout_sources(FIN))
     assert not (tmp_path / "examples/keuppia_levante").exists()
     assert pair_key(Task(FIN), 9001, False) == base
     with pytest.raises(FileNotFoundError, match="keuppia_levante"):
         pair_key(Task(KEUPPIA), 9001, False)
+
+
+def test_a_checkout_changed_under_a_running_process_is_simulated_and_never_stored(tmp_path, monkeypatch, short_trials):
+    """The rollout runs the modules imported at start, which the edited files no longer describe."""
+    task = Task(FIN)
+    cache = ZeroCache(tmp_path / "cache")
+    sources = _import_from_copy(monkeypatch, tmp_path / "sources", rollout_sources(FIN))
+    hold = sources / "examples/nanaimoteuthis_haggarti/hold.py"
+    imported = hold.read_bytes()
+    hold.write_bytes(imported.replace(b"DEPTH_M = 0.5", b"DEPTH_M = 0.001"))
+    assert hold.read_bytes() != imported
+    with pytest.warns(UserWarning, match="checkout changed after this process imported"):
+        edited = cache.pair(9001, tmp_path / "edited", task=task, record_forces=False)
+    assert not cache.directory.exists()
+
+    # An edit during the rollout, such as to the model file it compiles, is caught before the store.
+    hold.write_bytes(imported)
+    original = evaluate_hold.evaluate_pair
+
+    def edit_during(*args, **kwargs):
+        result = original(*args, **kwargs)
+        model = sources / "examples/nanaimoteuthis_haggarti/model.xml"
+        model.write_text(model.read_text() + "<!-- edited -->\n")
+        return result
+
+    with monkeypatch.context() as patch:
+        patch.setattr(evaluate_hold, "evaluate_pair", edit_during)
+        during = cache.pair(9001, tmp_path / "during", task=task, record_forces=False)
+    assert not cache.directory.exists()
+    # The same code ran each time. Only an unchanged checkout publishes it.
+    _import_from_copy(monkeypatch, tmp_path / "restored", rollout_sources(FIN))
+    stored = cache.pair(9001, tmp_path / "stored", task=task, record_forces=False)
+    assert edited == during == stored and len(list(cache.directory.iterdir())) == 1
 
 
 def test_a_continued_run_reads_its_source_run_cache(tmp_path, short_trials):

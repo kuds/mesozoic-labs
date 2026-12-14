@@ -6,7 +6,9 @@ stores each pair and its two traces in the run directory. Later screens, and run
 that continue one of its checkpoints, copy them while every input that defines the
 rollout is unchanged: species, behavior, seed, timesteps, decision interval,
 command metadata, force recording, the plant fingerprint, the source files below,
-the MuJoCo and NumPy versions, and the CPU architecture, Python and C library.
+the MuJoCo and NumPy versions, and the CPU architecture, Python and C library. The
+key names the sources as this process imported them. If the checkout changes under a
+running process, its pairs are simulated again and never stored.
 """
 
 import hashlib
@@ -77,11 +79,31 @@ def rollout_sources(species: str) -> tuple[str, ...]:
     return ROLLOUT_SOURCES + SPECIES_SOURCES.get(species, ())
 
 
+def source_digests() -> dict[str, str]:
+    """The SHA-256 of every listed source the checkout holds now."""
+    names = [*ROLLOUT_SOURCES, *(name for species in SPECIES_SOURCES.values() for name in species)]
+    return {name: hashlib.sha256(path.read_bytes()).hexdigest() for name in names if (path := _ROOT / name).is_file()}
+
+
+# Read as this process imports the rollout modules, so that a key describes the
+# code that runs, even after the checkout changes under a long run.
+LOADED_SOURCES = source_digests()
+
+
 def sources_sha256(species: str) -> str:
+    """Digest the species' rollout sources as this process imported them."""
     digest = hashlib.sha256()
     for name in rollout_sources(species):
-        digest.update(name.encode() + b"\0" + hashlib.sha256((_ROOT / name).read_bytes()).digest())
+        if name not in LOADED_SOURCES:
+            raise FileNotFoundError(f"{species} rollouts need {name}, which the checkout lacked")
+        digest.update(name.encode() + b"\0" + bytes.fromhex(LOADED_SOURCES[name]))
     return digest.hexdigest()
+
+
+def sources_unchanged(species: str) -> bool:
+    """Whether the species' rollout sources on disk are still those this process imported."""
+    current = source_digests()
+    return all(current.get(name) == LOADED_SOURCES.get(name) for name in rollout_sources(species))
 
 
 def pair_key(task: "Task", seed: int, record_forces: bool) -> dict:
@@ -162,15 +184,30 @@ class ZeroCache:
 
     def pair(self, seed: int, output: Path, *, task: "Task", record_forces: bool) -> dict:
         """The zero-action pair and its traces in *output*, as evaluate_pair would write them."""
+
+        def simulate() -> dict:
+            pair: dict = evaluate_hold.evaluate_pair(
+                "zero", None, seed, output, record_forces=record_forces, env_factory=task.factory
+            )
+            return pair
+
+        if not sources_unchanged(task.species):
+            # The modules in memory and the files on disk differ, so no key describes this rollout.
+            warnings.warn(
+                "The checkout changed after this process imported its rollout sources. "
+                f"Simulating the neutral pair for start {seed} without the zero-action cache.",
+                stacklevel=2,
+            )
+            return simulate()
         key = pair_key(task, seed, record_forces)
         entry = self._lookup(key)
         prefix = f"zero-{seed}"
         if entry is None:
-            fresh = evaluate_hold.evaluate_pair(
-                "zero", None, seed, output, record_forces=record_forces, env_factory=task.factory
-            )
+            fresh = simulate()
             traces = {f"{ms}ms": (output / f"{prefix}-{ms}ms.json").read_bytes().decode() for ms in TIMESTEPS_MS}
-            self._store(_entry_name(key), {"key": key, "pair": fresh, "traces": traces})
+            # Model files are read during the rollout, so check again before publishing it.
+            if sources_unchanged(task.species):
+                self._store(_entry_name(key), {"key": key, "pair": fresh, "traces": traces})
             return fresh
         if any((output / f"{prefix}{suffix}").exists() for suffix in ("-4ms.json", "-1ms.json", ".png")):
             raise FileExistsError(f"Choose a fresh directory for {prefix}")

@@ -82,7 +82,9 @@ while the species, behavior, start, timesteps, decision interval, command
 schema, force recording, plant fingerprint, MuJoCo and NumPy versions, CPU
 architecture, Python and C library versions and the bytes of every source file
 that defines the rollout are unchanged. Otherwise the pair is simulated again.
-Deleting `zero_cache/` is always safe.
+The key records those files as the screening process imported them. If the
+checkout changes during a run, its later screens simulate the neutral pairs
+again and store none. Deleting `zero_cache/` is always safe.
 
 ## What counts as success
 
