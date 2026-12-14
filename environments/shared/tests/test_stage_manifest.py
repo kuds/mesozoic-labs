@@ -1218,6 +1218,11 @@ _RETIREMENT_TABLES = frozenset(
 )
 
 
+#: The roots whose Python modules the library scan reads (``tests/`` folders excluded): the library, and the
+#: notebooks' code, which moved from their cells into ``notebook_support/``.
+_LIBRARY_ROOTS = ("environments", "notebook_support")
+
+
 def _library_string_constants(root: Path) -> Iterator[tuple[str, int, str]]:
     """(path relative to *root*'s parent, line, value) for every string constant of ``root/**/*.py``.
 
@@ -1295,7 +1300,8 @@ class TestRetiredNamesAreNamedNowhere:
     (``gate_schema.RENAMED_GATE_KINDS`` and ``RENAMED_CURRICULUM_KEYS``), a hold report schema id or a stage file name,
     or that file's stem (``gate_schema.RENAMED_REPORT_SCHEMAS`` and ``RENAMED_ARTIFACT_NAMES``, decision D-D82's third
     change).  The loaders refuse them (above); here, no committed config value at any depth, no notebook constant or
-    ``@param`` option and no library string constant names one, so no shipped default, choice or code path leads to the
+    ``@param`` option and no string constant of the library or ``notebook_support/`` names one, so no shipped default,
+    choice or code path leads to the
     refusal, except the allowlisted uses of a name in another sense, each listed with its reason (the gate profile
     ``walk`` and its ``stand`` command family, decision D-D82 (3); the audit modes; dated records and ``recovery`` as
     the measured event, decision D-D82 (7)).  A ``[curriculum]`` key, a TOML key rather than a value, is covered by
@@ -1361,12 +1367,13 @@ class TestRetiredNamesAreNamedNowhere:
         assert hits == []
 
     def test_no_library_string_constant_names_a_retired_name(self):
+        """Every root in :data:`_LIBRARY_ROOTS` is scanned: ``notebook_support/`` holds the notebooks' code since it
+        moved out of their cells, and its modules call the refusals and read stage files as the library does."""
         names = _retired_names()
-        uses = [
-            (path, line, value)
-            for path, line, value in _library_string_constants(REPO_ROOT / "environments")
-            if value in names
-        ]
+        constants = [hit for root in _LIBRARY_ROOTS for hit in _library_string_constants(REPO_ROOT / root)]
+        # Not vacuous: each root is still there and holds code the scan reads.
+        assert {path.split("/", 1)[0] for path, _, _ in constants} == set(_LIBRARY_ROOTS)
+        uses = [(path, line, value) for path, line, value in constants if value in names]
         unexpected = [(path, line, value) for path, line, value in uses if (path, value) not in _OTHER_SENSE_CONSTANTS]
         assert unexpected == []
         # A moved label must not leave a retired name permitted at its old location.
