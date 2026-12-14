@@ -44,19 +44,25 @@ def load_swimmer() -> mujoco.MjModel:
 class AddedMass:
     """Split-step integrator for the swimmer's ellipsoids in uniform still water.
 
-    Construct once after setting the geometry and fluid coefficients. Pose,
-    velocity and water density are read every step, so resets, replay and dry
-    controls need no history. While opt.density > 0, construction and every step
-    or refresh refuse a current (nonzero opt.wind). Optional reaction recording
-    retains only the last solved force for inspection and never feeds it back to
-    the integrator.
+    Construct once after setting the geometry and fluid coefficients. That fixes
+    the participating geoms, their weights and the inertia slots: every step or
+    refresh refuses a later change to geom_fluid[:, 0], geom_fluid[:, 6:12] or
+    the set of participating geoms, so build a new solver after such an edit.
+    MuJoCo reads the drag and lift coefficients itself, so those may change.
+    Pose, velocity and water density are read every step, so resets, replay and
+    dry controls need no history. While opt.density > 0, construction and every
+    step or refresh refuse a current (nonzero opt.wind). Optional reaction
+    recording retains only the last solved force for inspection and never feeds
+    it back to the integrator.
     """
 
     def __init__(self, model: mujoco.MjModel, *, record_forces: bool = False):
         self.model = model
         self._require_still_water()
+        self._coefficients, self._participating = self._added_mass_inputs()
+        self._arrays = model.geom_fluid.tobytes(), model.body_mass.tobytes()
         fluid = model.geom_fluid
-        self.geoms = np.flatnonzero((fluid[:, 0] > 0) & (model.body_mass[model.geom_bodyid] > 0))
+        self.geoms = np.flatnonzero(self._participating)
         bodies = model.geom_bodyid[self.geoms]
         self.roots = model.body_rootid[bodies]
         # MuJoCo spatial vectors are angular first. geom_fluid stores mass before inertia.
@@ -125,6 +131,29 @@ class AddedMass:
                 "water-relative velocity in the bias, and a varying one also the (rho V + Lambda) dw/dt force"
             )
 
+    def _added_mass_inputs(self) -> tuple[np.ndarray, np.ndarray]:
+        # Columns 0 and 6-11 hold the interaction coefficient and virtual mass and inertia.
+        model = self.model
+        fluid = model.geom_fluid
+        participating = (fluid[:, 0] > 0) & (model.body_mass[model.geom_bodyid] > 0)
+        return fluid[:, [0, *range(6, 12)]], participating
+
+    def _require_fixed_added_mass(self) -> None:
+        # A byte comparison of the whole arrays keeps the common case cheap. Only
+        # after an edit, such as to a drag coefficient or a mass, compare the inputs.
+        arrays = self.model.geom_fluid.tobytes(), self.model.body_mass.tobytes()
+        if arrays == self._arrays:
+            return
+        coefficients, participating = self._added_mass_inputs()
+        if not (
+            np.array_equal(coefficients, self._coefficients) and np.array_equal(participating, self._participating)
+        ):
+            raise ValueError(
+                "geom_fluid[:, 0], geom_fluid[:, 6:12] or the participating geoms changed after AddedMass "
+                "fixed its geoms, weights and inertia slots; build a new solver"
+            )
+        self._arrays = arrays
+
     def _inertia_and_bias(self, data: mujoco.MjData) -> tuple[np.ndarray, np.ndarray]:
         # cdof and cdof_dot use world axes about the root's subtree COM.
         # Shift the twist to the geom centre and rotate into local axes.
@@ -165,6 +194,7 @@ class AddedMass:
         if data.model is not model:
             raise ValueError("AddedMass must use data from its own model")
         self._require_still_water()
+        self._require_fixed_added_mass()
         if not model.opt.density or not self.slots.size:
             if advance:
                 mujoco.mj_step(model, data)

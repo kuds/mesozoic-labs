@@ -100,7 +100,9 @@ Plain XML loading and native MuJoCo stepping alone omit the water acceleration r
 `home` keyframe and the mantle gyro, accelerometer and orientation support reset and diagnostics.
 The solver is for still water. While the density is positive it refuses a nonzero `opt.wind`,
 since a current would need the water-relative velocity and, if it varies, the (ρV + Λ)·dw/dt
-force on the displaced and added water mass.
+force on the displaced and added water mass. It fixes its geoms and their added-mass weights
+when built, so it refuses a later change to `geom_fluid[:, 0]`, `geom_fluid[:, 6:12]` or a body
+mass to or from zero. Build a new solver after such an edit. Density, drag and lift may change.
 
 ```python
 import mujoco

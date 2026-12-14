@@ -89,6 +89,41 @@ def test_refuses_a_current_in_water_but_not_in_the_native_fallback():
     np.testing.assert_array_equal(data.qvel, native.qvel)
 
 
+def test_refuses_stale_added_mass_inputs_but_follows_other_model_edits():
+    # The geom set, weights and inertia slots are fixed at construction. Zeroing the
+    # fins' virtual mass and inertia afterwards gave a 2.02 m straight, where a new
+    # solver gives 2.34 m.
+    model = load_swimmer()
+    solver = AddedMass(model)
+    data = mujoco.MjData(model)
+    blade = model.geom("left_blade").id
+    fin = model.geom_bodyid[blade]
+    fluid, mass = model.geom_fluid, model.body_mass
+    original = fluid.copy(), mass.copy()
+    # The interaction coefficient, the virtual mass and inertia, and a body's mass
+    # dropping to zero, which removes its geoms from the solver.
+    for array, index, value in ((fluid, (blade, 0), 0.5), (fluid, (blade, np.s_[6:12]), 0), (mass, fin, 0)):
+        array[index] = value
+        for solve in (solver.step, solver.forward):
+            with pytest.raises(ValueError, match="build a new solver"):
+                solve(data)
+        fluid[:], mass[:] = original
+    assert data.time == 0 and not data.qacc.any()
+    # MuJoCo reads drag and lift, masses, gravity compensation and density itself.
+    # After such edits, and after undoing a refused one, the solver matches a fresh one.
+    model.geom_fluid[blade, 1:6] = (0.3, 0.2, 0.4, 0.8, 0.1)
+    model.body_mass[fin] *= 1.1
+    model.body_gravcomp[1:] = 1
+    model.opt.density = 1000
+    fresh, other = AddedMass(model), mujoco.MjData(model)
+    data.ctrl[:] = other.ctrl[:] = (0.2, -0.1, -0.2, 0.1)
+    for _ in range(10):
+        solver.step(data)
+        fresh.step(other)
+    np.testing.assert_array_equal(data.qpos, other.qpos)
+    np.testing.assert_array_equal(data.qvel, other.qvel)
+
+
 def _local_velocities(model, initial, acceleration, dt):
     """Sample the moving geom frames along a path with the given instantaneous acceleration."""
     probe = mujoco.MjData(model)
