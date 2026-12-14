@@ -193,7 +193,7 @@ def train(
             "peak_vertical_error_m",
         )
     swimmer = task.factory(on_episode=record)
-    plant = plant_fingerprint(swimmer.model)
+    plant = plant_fingerprint(swimmer.model, task.species)
     with Monitor(swimmer, filename=str(output / "episodes"), info_keywords=keys) as env:
         if checkpoint:
             archive = checkpoint.read_bytes()

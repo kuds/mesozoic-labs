@@ -66,12 +66,15 @@ compiled 4 ms operating arrays: every `opt` field, masses, inertias, buoyancy,
 `geom_fluid`, actuator gains, biases and ranges, joint and DOF parameters,
 tendons and sites, including *Keuppia*'s jet lines. Each float is rounded to 12
 significant digits, and roundoff residues below 1e-12 of an array's largest
-entry count as zero, so Colab and a local machine agree. Continuing,
+entry count as zero, so Colab and a local machine agree. It also digests the
+code outside the compiled model: the added-mass solver, the map from an action
+to the controls and that map's constants. The code is compared token by token,
+so a change to comments, docstrings or formatting does not count. Continuing,
 warm-starting or screening a checkpoint whose fingerprint differs stops with
-the names of the changed arrays. Pass `--allow-plant-change`, or set
+the names of the changed arrays or code. Pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
 `screen.json` then records both fingerprints. A checkpoint saved before
-fingerprints loads with a warning that its physics cannot be checked. The
+fingerprints loads with a warning that its physics cannot be checked. The raw
 `physics.py` hash and git commit in the record are provenance only.
 
 The neutral controls give the same result at every screen of a run. The first

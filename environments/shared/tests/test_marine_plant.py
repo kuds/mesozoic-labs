@@ -1,8 +1,14 @@
 """The plant fingerprint a marine checkpoint records, and the check that guards its reuse."""
 
+import importlib.util
+import inspect
+import sys
+
 import numpy as np
 import pytest
 
+from examples.keuppia_levante import swim
+from examples.nanaimoteuthis_haggarti import hold, physics
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.shared import marine_plant
 from examples.shared.marine_plant import (
@@ -22,11 +28,11 @@ def _gated(fingerprint):
 
 @pytest.mark.parametrize("species", SPECIES)
 def test_every_environment_of_a_species_compiles_the_same_plant(species):
-    first, second = (_gated(plant_fingerprint(SwimmingEnv(species, "hold").model)) for _ in range(2))
+    first, second = (_gated(plant_fingerprint(SwimmingEnv(species, "hold").model, species)) for _ in range(2))
     assert first == second == _gated(current_plant(species))
     for behavior in BEHAVIORS:
         with Task(species, behavior).factory() as env:
-            assert _gated(plant_fingerprint(env.model)) == first
+            assert _gated(plant_fingerprint(env.model, species)) == first
     components = first["components"]
     for name in (
         "options.timestep",
@@ -39,6 +45,8 @@ def test_every_environment_of_a_species_compiles_the_same_plant(species):
         "dofs.dof_damping",
         "joints.jnt_range",
         "sites.site_pos",
+        "code.added_mass",
+        "code.controls",
     ):
         assert len(components[name]) == 16
     assert ("tendons.tendon_range" in components) == (species != FIN)
@@ -56,9 +64,9 @@ def test_provenance_is_recorded_but_never_compared():
 
 def _change(species, edit):
     with SwimmingEnv(species, "hold") as env:
-        before = plant_fingerprint(env.model)
+        before = plant_fingerprint(env.model, species)
         edit(env.model)
-        return plant_changes(before, plant_fingerprint(env.model))
+        return plant_changes(before, plant_fingerprint(env.model, species))
 
 
 def test_each_operating_array_names_itself_when_it_changes():
@@ -75,6 +83,49 @@ def test_each_operating_array_names_itself_when_it_changes():
     assert _change(FIN, flap_gain) == ["actuators.actuator_gainprm"]
     assert _change(SPECIES[1], jet_line) == ["sites.site_pos"]
     assert _change(FIN, lambda model: setattr(model.opt, "timestep", 0.001)) == ["options.timestep"]
+
+
+def _edited(patch, module, old, new, tmp_path):
+    """Load *module*'s source with one edit as a separate module, so its objects can replace the originals."""
+    source = inspect.getsource(module)
+    assert source.count(old) == 1, old
+    name = f"edited_{module.__name__.rpartition('.')[2]}_{len(list(tmp_path.iterdir()))}"
+    path = tmp_path / f"{name}.py"
+    path.write_text(source.replace(old, new), encoding="utf-8")
+    spec = importlib.util.spec_from_file_location(name, path)
+    edited = importlib.util.module_from_spec(spec)
+    patch.setitem(sys.modules, name, edited)
+    spec.loader.exec_module(edited)
+    return edited
+
+
+def test_the_solver_and_control_code_are_part_of_the_plant(tmp_path, monkeypatch):
+    """Code outside the compiled model is compared by its tokens, so only a change in behavior counts."""
+
+    def changes(species, module, attribute, old, new):
+        with SwimmingEnv(species, "hold") as env, monkeypatch.context() as patch:
+            before = plant_fingerprint(env.model, species)
+            patch.setattr(module, attribute, getattr(_edited(patch, module, old, new, tmp_path), attribute))
+            return plant_changes(before, plant_fingerprint(env.model, species))
+
+    bias = "            data.qfrc_applied[:] -= bias\n"
+    # Comments, docstrings and formatting leave the plant unchanged.
+    restyled = "            # Restyled.\n            data.qfrc_applied[ : ]  -=  bias  # as before\n"
+    assert changes(FIN, physics, "AddedMass", bias, restyled) == []
+    assert changes(FIN, physics, "AddedMass", '"""Advance one physics timestep', '"""Step') == []
+    # Dropping the moving-frame bias leaves every compiled array unchanged.
+    for species in SPECIES:
+        dropped = "            data.qfrc_applied[:] -= 0 * bias\n"
+        assert changes(species, physics, "AddedMass", bias, dropped) == ["code.added_mass"]
+    assert changes(FIN, hold, "fin_targets", "return 1.25 * values", "return 1.3 * values") == ["code.controls"]
+    jets = "JET_N * a[:3] / max(1.0, float(np.linalg.norm(a[:3])))"
+    assert changes(SPECIES[1], swim, "apply_action", jets, "JET_N * a[:3]") == ["code.controls"]
+    with SwimmingEnv(SPECIES[1], "hold") as env:
+        before = plant_fingerprint(env.model, SPECIES[1])
+        monkeypatch.setattr(swim, "JET_N", 2 * swim.JET_N)
+        assert plant_changes(before, plant_fingerprint(env.model, SPECIES[1])) == ["code.controls"]
+    with pytest.raises(PlantChangeError, match="code.controls changed"):
+        check_plant(before, plant_fingerprint(env.model, SPECIES[1]), allow=False)
 
 
 def test_last_ulp_differences_do_not_change_the_digest():
@@ -123,7 +174,9 @@ def test_a_checkpoint_from_before_fingerprints_loads_with_a_warning():
 def test_the_current_plant_is_computed_once_per_process(monkeypatch):
     calls = []
     original = marine_plant.plant_fingerprint
-    monkeypatch.setattr(marine_plant, "plant_fingerprint", lambda model: calls.append(1) or original(model))
+    monkeypatch.setattr(
+        marine_plant, "plant_fingerprint", lambda model, species: calls.append(1) or original(model, species)
+    )
     marine_plant._current_plant.cache_clear()
     try:
         assert current_plant(FIN) == current_plant(FIN)
@@ -146,4 +199,4 @@ def test_a_spawned_screen_worker_computes_the_same_plant(species):
 
 def test_fin_hold_environment_trains_on_the_shared_plant():
     with FinHoldEnv() as env:
-        assert _gated(plant_fingerprint(env.model)) == _gated(current_plant(FIN))
+        assert _gated(plant_fingerprint(env.model, FIN)) == _gated(current_plant(FIN))

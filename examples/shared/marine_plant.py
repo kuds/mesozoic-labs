@@ -1,8 +1,9 @@
-"""Fingerprint the compiled plant that a marine checkpoint was trained on. See SWIMMING.md.
+"""Fingerprint the plant that a marine checkpoint was trained on. See SWIMMING.md.
 
-Every checkpoint, ``settings.json`` and ``screen.json`` records the fingerprint.
-Continuing, warm-starting or screening a checkpoint refuses a different plant
-unless the caller allows the change.
+The plant is the compiled model, the added-mass solver that integrates it and the
+map from an action to the actuator controls. Every checkpoint, ``settings.json``
+and ``screen.json`` records the fingerprint. Continuing, warm-starting or
+screening a checkpoint refuses a different plant unless the caller allows the change.
 """
 
 import hashlib
@@ -20,7 +21,7 @@ import numpy as np
 # Private on purpose, like the digest snapshot harness: the plant contract's canonical
 # encoding rounds every float to 12 significant digits before hashing, so last-ulp
 # compiler roundoff on another platform (Colab or a local machine) does not change a digest.
-from environments.shared.plant_contract.digests import _semantic_digest
+from environments.shared.plant_contract.digests import _callable_semantics, _semantic_digest
 from environments.shared.plant_contract.physics_layer import compiled_physics_payload
 
 PLANT_SCHEMA = "marine.plant/v1"
@@ -57,6 +58,38 @@ def _components(model: mujoco.MjModel) -> dict:
     return components
 
 
+def _code(species: str) -> dict:
+    """The solver and the action-to-control map, which are Python rather than compiled arrays.
+
+    Normalized tokens ignore comments, docstrings and formatting. load_swimmer is
+    left out: its edits to the model are among the compiled arrays.
+    """
+    from examples.nanaimoteuthis_haggarti import hold, physics
+
+    from . import swim_observation
+
+    if species == "nanaimoteuthis_haggarti":
+        functions = [hold.fin_targets, swim_observation.stroke_phase]
+        constants = {"STROKE_PERIOD": swim_observation.STROKE_PERIOD}
+    else:
+        from examples.keuppia_levante import swim
+
+        functions = [swim.apply_action]
+        constants = {"JET_N": swim.JET_N, "TENDON_N": swim.TENDON_N}
+
+    def tokens(function) -> str:
+        return _callable_semantics(function)["tokens_sha256"]
+
+    return {
+        "code.added_mass": tokens(physics.AddedMass),
+        # Each action is held for one decision.
+        "code.controls": {
+            "functions": [tokens(function) for function in functions],
+            "constants": {**constants, "DECISION_S": swim_observation.DECISION_S},
+        },
+    }
+
+
 def _git_commit() -> str | None:
     try:
         result = subprocess.run(
@@ -67,13 +100,15 @@ def _git_commit() -> str | None:
     return result.stdout.strip() or None
 
 
-def plant_fingerprint(model: mujoco.MjModel) -> dict:
-    """Digest each compiled operating array. Only the digests are compared.
+def plant_fingerprint(model: mujoco.MjModel, species: str) -> dict:
+    """Digest each compiled operating array and the species' solver and control code.
 
-    The physics.py hash and the git commit are provenance only. A comment edit or
-    a new commit leaves the plant, and so the comparison, unchanged.
+    Only the digests are compared. The raw physics.py hash and the git commit are
+    provenance only. A comment edit or a new commit leaves the plant, and so the
+    comparison, unchanged.
     """
-    full = {name: _semantic_digest(PLANT_SCHEMA, value) for name, value in sorted(_components(model).items())}
+    components = {**_components(model), **_code(species)}
+    full = {name: _semantic_digest(PLANT_SCHEMA, value) for name, value in sorted(components.items())}
     return {
         "schema": PLANT_SCHEMA,
         "sha256": _semantic_digest(PLANT_SCHEMA, full).removeprefix("sha256:"),
@@ -90,7 +125,7 @@ def _current_plant(species: str) -> str:
 
     # Every behavior and the fin Hold environment build the same 4 ms operating plant.
     with SwimmingEnv(species, "hold") as env:
-        return json.dumps(plant_fingerprint(env.model))
+        return json.dumps(plant_fingerprint(env.model, species))
 
 
 def current_plant(species: str) -> dict:
