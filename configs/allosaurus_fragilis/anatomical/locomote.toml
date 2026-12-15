@@ -11,7 +11,8 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 #
 # The locomote stage states its own [env], [ppo] and [sac] (it extended the hold's until D-D62): extends is one level
 # deep and the follow nodes extend locomote (D-D5), so a locomote stage that extended the hold could not be their
-# parent.  The [ppo] and [sac] tables are the hold's as the locomote stage inherited them.
+# parent.  The [ppo] and [sac] tables are the hold's as the locomote stage inherited them (physics r2); the hold's
+# [ppo] moved to the low-noise recipe with physics r3, and the locomote stage's waits for its own screen.
 
 [env]
 # Alive and posture each pay up to one on a supported step. Energy charges
@@ -50,7 +51,7 @@ yaw_rate_max = 0.3
 # The tracking term: the Gaussian of D-D60, sigmas and tolerances at their speed_scale defaults.  2.5, the pilot
 # recipes' weight, on every model.
 tracking_weight = 2.5
-# Measured on this plant (2026-11-24), per step: the reference walk (scripts/reference_walk.py) under a command it
+# Measured on the torque plant (physics r2, 2026-11-24), per step: the reference walk (scripts/reference_walk.py) under a command it
 # matches (0.345 m/s along the spawn heading) earned 0.33 a step of the 2.5 and was in tolerance on 14% of its steps
 # after 2 s, though a one-stride trailing mean of its velocity tracks the command at 0.99 and in tolerance on 99% of
 # them: its within-stride lateral speed (RMS 0.18 m/s) is twice the 0.083 m/s velocity sigma and 0.067 m/s
@@ -61,7 +62,7 @@ tracking_weight = 2.5
 # with it (2026-11-26, the locomote panel's 20 cruise episodes): the matched reference walk earns 1.86 a step of the 2.5
 # (quality 0.80 after 2 s) and is in tolerance on 96% of its steps after the settle, so it clears the tracking
 # fraction and the speed ratio on 20/20 and fails only heading_settle, on its scripted start; the statue earns 0.004
-# before it falls.
+# before it falls (physics r2; the r3 statue stands to the horizon and earns no tracking, below).
 tracking_window_s = 1.31               # D-D64: the reference's 1.00 s stride at 0.345 m/s x (0.175/0.345)^-0.4
 # The cruise ramp (D-D62 (5)): training commands start at 0.25 x these speeds and reach them at 2M steps; the
 # evaluation env and the gate panels run the end state.  The same fixed 2M steps on every locomote stage: here 2M of the
@@ -74,6 +75,13 @@ cruise_ramp_timesteps = 2000000
 # Each is the hold's weight, from the hold.toml line named, wherever it differs from the [env] above (a weight
 # both share is paid anyway); test_walk_stand_block.py pins each one and lists every deliberate difference.
 drift_penalty_weight = 0.4             # hold.toml:7
+bilateral_support_weight = 0.5         # hold.toml:14
+leg_home_pose_weight = 0.5             # hold.toml:15
+action_saturation_weight = 0.5         # hold.toml:16
+action_jerk_weight = 1.0               # hold.toml:17
+floor_impact_weight = 1.0              # hold.toml:18
+airborne_substep_weight = 1.0          # hold.toml:19
+spin_penalty_weight = 0.1              # hold.toml:20
 
 [ppo]
 learning_rate = 0.0001
@@ -118,7 +126,7 @@ gait_limbs = 2
 min_alternation_index = 0.75            # Walkers 0.857-1.0, hops 0-0.058
 max_simultaneous_fraction = 0.15        # Walkers 0-0.043, hops 0.811-1.0
 max_hop_flight_fraction = 0.15          # Walkers 0-0.069, hops 0.323-0.49
-min_lead_swaps_per_stride = 1.0         # Walkers 1.38-2.16, hops 0-0.05; the reference walks 1.58-2.02 (gait v2)
+min_lead_swaps_per_stride = 1.0         # Walkers 1.38-2.16, hops 0-0.05; the reference walks 1.61-2.02 (gait v2; this model's 1.72 on r3, 1.58 on r2)
 max_foot_contact_fraction = 0.02        # 0 on every walker and hop but the robot's stacked feet (0.949-0.966)
 max_phantom_support_fraction = 0.05     # 0 on every walker and hop but the robot's (0.526-0.592)
 # The flight cap: Froude = v^2 / (g L) = 0.35^2 / (9.81 x 1.900) = 0.007 at the cruise (0.002 at the range's 0.175
@@ -130,7 +138,11 @@ max_phantom_support_fraction = 0.05     # 0 on every walker and hop but the robo
 max_flight_fraction = 0.05
 #
 # Training-loop keys, read by no gate: none.  Deliberately omit a collapse floor until learned-controller runs
-# establish a baseline.  The statue anchors none: on this stage it falls in every episode (40 episodes from seed
+# establish a baseline.  The statue anchors none.  On physics r3 (plant_versions note 28: position servos) it stands
+# every episode to the horizon and walks none: 40 episodes from seed 3042, 6784.91 +/- 2743.77, 3000 of 3000 steps,
+# 40 truncated (measured 2026-12-14 with the command below), its cruise episodes failing the speed and tracking bars
+# (test_locomotion_walk.py), so a policy must out-earn standing still with the tracking term.  On physics r2 it fell
+# in every episode (40 episodes from seed
 # 3042: 120.41 +/- 46.84, 86.3 of 3000 steps on average, 18 fallen and 22 body_contact; physics r2, measured
 # 2026-11-26 with environments/shared/scripts/zero_action_baseline.py --model-id allosaurus_fragilis anatomical
 # --stage 2 --episodes 40 --seed 3042; 122.87 +/- 46.64 under the per-step tracking of 2026-11-24, the same falls:

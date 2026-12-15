@@ -595,8 +595,9 @@ def _commanded_angle(entry: dict[str, Any], action: float) -> float:
     helper remains useful for endpoint display, fixtures, and legacy reports,
     but must still mirror ``home-keyframe-residual/v1`` on both sides of zero.
     Under ``home-keyframe-residual-softcubic/v1`` (the anatomical compsognathus
-    legs) it is exact at zero and at both endpoints only: the shaped residual
-    ``0.1 a + 0.9 a**3`` lies closer to home than this line between them.
+    legs at slope ``s`` 0.1, the Allosaurus legs at 0.05) it is exact at zero
+    and at both endpoints only: the shaped residual ``s a + (1 - s) a**3``
+    lies closer to home than this line between them.
     """
     clipped = float(np.clip(action, -1.0, 1.0))
     zero = float(
@@ -1162,9 +1163,10 @@ def constant_hold_actions(report: dict[str, Any]) -> tuple[float, ...]:
     ctrlrange spans differ about its home control; on the current trex plant
     that is neck/head pitch only, where the measured crossings put the bias
     near 0.01 degrees. Under ``home-keyframe-residual-softcubic/v1`` (the
-    anatomical compsognathus legs) they differ wherever a shaped action
-    varies, by ``2.7 * mean * variance`` of the residual before the span (for
-    a symmetric action distribution). If a plant makes the gap material,
+    anatomical compsognathus legs at slope ``s`` 0.1, the Allosaurus legs at
+    0.05) they differ wherever a shaped action varies, by
+    ``3 (1 - s) * mean * variance`` of the residual before the span (for a
+    symmetric action distribution: 2.7 and 2.85). If a plant makes the gap material,
     derive the hold by inverting the recorded per-actuator ``ctrl_mean``
     through the probed mapping instead.
     """

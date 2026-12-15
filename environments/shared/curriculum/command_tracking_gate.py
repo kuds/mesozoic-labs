@@ -576,7 +576,8 @@ PROVISIONAL_BIPED_GAIT_THRESHOLDS: dict[str, Any] = {
     "max_hop_flight_fraction": 0.15,
     # §4.3 A: walkers 1.38-2.16 (the compsognathus's 1.38 the tightest margin), hops 0-0.05, both as the probe's plain
     # sign change.  locomotion-gait/v2 counts through a dead band of 0.03 leg lengths, which can only remove swaps:
-    # the repository's reference walks read 1.58-2.02 under it, and the scripted statue hops 0, staggered or not.
+    # the repository's reference walks read 1.61-2.02 under it (the Allosaurus's torque-plant walk read 1.58; its
+    # physics-r3 servo walk reads 1.72), and the scripted statue hops 0, staggered or not.
     "min_lead_swaps_per_stride": 1.0,
     # §4.3 A: 0 on every walker and every Tyrannosaurus rex hop; the robot's stacked feet 0.949-0.966.
     "max_foot_contact_fraction": 0.02,

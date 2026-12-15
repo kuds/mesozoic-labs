@@ -22,6 +22,12 @@ FEMUR = (0.30, -0.015, -0.835)
 TIBIA = (-0.34, -0.035, -0.66)
 METATARSUS = (0.115, -0.01, -0.36)
 HIP_Z = 1.8995
+# Every leg servo saturates at its torque limit after this much position
+# error: kp = limit / SERVO_SATURATION_RAD.  A 1482 kg animal standing 1.9 m
+# tall tips over on a stiffness of about mgh = 27 kN.m/rad, so a softer servo
+# lets the zero-action statue fall (kp = limit / 0.17 rad, 24 kN.m/rad at the
+# MTP, tips backward as a rigid body); see configs/plant_versions.toml note 28.
+SERVO_SATURATION_RAD = 0.1
 
 
 def vec(values):
@@ -55,12 +61,15 @@ def make_legs(pelvis, actuator, sensors, bodies):
         foot = body(metatarsus, f"{prefix}_foot", mt, 5.6, (0.1, 0, -0.006), (0.028, 0.077, 0.092))
         for node in (thigh, shin, metatarsus, foot):
             bodies[node.get("name")] = node
-        for name, node, axis, bounds, damping, armature, limit in [
-            ("hip_roll", thigh, "1 0 0", (-0.38, 0.38), 110, 2.4, 9500),
-            ("hip_pitch", thigh, "0 1 0", (-0.76, 0.76), 100, 3.5, 12500),
-            ("knee", shin, "0 1 0", (-0.55, 1.08), 80, 2.5, 11000),
-            ("ankle", metatarsus, "0 1 0", (-1.10, 0.60), 48, 1.3, 8500),
-            ("mtp", foot, "0 1 0", (-0.95, 0.95), 18, 0.48, 4000),
+        # kv is critical damping of kp on the joint's own diagonal of the
+        # free-root mass matrix at the home keyframe (107.4, 112.8, 20.0, 2.73
+        # and 0.613 kg m2): 2 sqrt(kp I), rounded to three figures.
+        for name, node, axis, bounds, damping, armature, limit, kv in [
+            ("hip_roll", thigh, "1 0 0", (-0.38, 0.38), 110, 2.4, 9500, 6390),
+            ("hip_pitch", thigh, "0 1 0", (-0.76, 0.76), 100, 3.5, 12500, 7510),
+            ("knee", shin, "0 1 0", (-0.55, 1.08), 80, 2.5, 11000, 2970),
+            ("ankle", metatarsus, "0 1 0", (-1.10, 0.60), 48, 1.3, 8500, 964),
+            ("mtp", foot, "0 1 0", (-0.95, 0.95), 18, 0.48, 4000, 313),
         ]:
             full = f"{prefix}_{name}"
             ET.SubElement(
@@ -73,7 +82,16 @@ def make_legs(pelvis, actuator, sensors, bodies):
                 damping=str(damping),
                 armature=str(armature),
             )
-            ET.SubElement(actuator, "motor", name=full, joint=full, gear="1", ctrlrange=vec((-limit, limit)))
+            ET.SubElement(
+                actuator,
+                "position",
+                name=full,
+                joint=full,
+                kp=vec((limit / SERVO_SATURATION_RAD,)),
+                kv=str(kv),
+                ctrlrange=vec(bounds),
+                forcerange=vec((-limit, limit)),
+            )
         hidden_collision(
             thigh,
             f"{prefix}_thigh_collision",
@@ -268,7 +286,11 @@ def make_model():
     # Symmetric static inverse dynamics at the home pose, sharing the vertical
     # reaction force equally at the projected whole-animal centre of mass.
     left_hold = (445.91355, 995.32260, -898.16436, 1481.98689, 656.235045)
-    home_ctrl = (*left_hold, -left_hold[0], *left_hold[1:])
+    # Gravity preload: each servo's home target sits hold / kp past the home
+    # pose, so action zero commands the holding torque at the keyframe.
+    limits = (9500, 12500, 11000, 8500, 4000)
+    left_target = tuple(hold * SERVO_SATURATION_RAD / limit for hold, limit in zip(left_hold, limits))
+    home_ctrl = (*left_target, -left_target[0], *left_target[1:])
     ET.SubElement(
         ET.SubElement(root, "keyframe"),
         "key",

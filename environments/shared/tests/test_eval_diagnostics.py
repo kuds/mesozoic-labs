@@ -1655,7 +1655,8 @@ REAL_FOOT_FIELDS = {
 #: Every manifest model: its box-soled feet, whether they have digits, and its sagittal leg DC pairs (FOOT_SUPPORT
 #: and the actuated joints).
 REAL_TELEMETRY = {
-    ModelId("allosaurus_fragilis", "anatomical"): ((), False, ()),
+    # Position servos on every leg joint since physics r3, so one sagittal pair; no box sole.
+    ModelId("allosaurus_fragilis", "anatomical"): ((), False, (("l", "r"),)),
     ModelId("tyrannosaurus_rex", "anatomical"): (("r", "l"), True, (("l", "r"),)),
     ModelId("compsognathus_longipes", "anatomical"): (("r", "l"), True, (("l", "r"),)),
     ModelId("compsognathus_longipes", "robot"): (("r", "l"), False, (("l", "r"),)),
@@ -1667,6 +1668,11 @@ REAL_TELEMETRY = {
     ModelId("triceratops_horridus", "anatomical"): ((), False, ()),
     ModelId("triceratops_horridus", "robot"): ((), False, ()),
 }
+#: The models whose real evaluation holds a toppling action instead of zero, so the panel covers falls before the
+#: settle window ends and the windows they leave unmeasured: every servo target at its lower joint limit fells the
+#: Allosaurus (``fallen``, at step 36 from reset seed 0), long before its 200-step settle window ends.  Its statue
+#: stands since physics r3; its torque-plant statue fell on its own.
+REAL_FALLING_ACTION = {ModelId("allosaurus_fragilis", "anatomical"): -1.0}
 #: Every manifest model: its box-soled feet (FOOT_SUPPORT), the roll rails' feet -- the pad feet.
 REAL_RAIL_FEET = {model_id: feet for model_id, (feet, _digits, _pairs) in REAL_TELEMETRY.items()}
 
@@ -1721,7 +1727,8 @@ def _real_evaluation(
 
     Seeded: an unseeded reset draws a new spawn on every run, and some spawns fall before the settle window ends
     (the T. rex statue on reset seed 4 at step 178; the held left ankle on seeds 4 and 9), which leaves no
-    post-settle step to measure.  Allosaurus falls even at seed 0. The other statues stand through these short panels.
+    post-settle step to measure.  Every statue stands through these short panels at seed 0 (the Allosaurus's since
+    physics r3).  *action* may be a scalar, held on every actuator.
     """
     pytest.importorskip("stable_baselines3")
     pytest.importorskip("mujoco")
@@ -1763,7 +1770,7 @@ def _real_evaluation(
         deterministic=True,
     )
     nu = eval_env.action_space.shape[0]
-    held = np.zeros(nu, dtype=np.float32) if action is None else np.asarray(action, dtype=np.float32)
+    held = np.zeros(nu, dtype=np.float32) if action is None else np.broadcast_to(np.float32(action), (nu,))
     model = MagicMock()
     model.get_env.return_value = eval_env
     model.get_vec_normalize_env.return_value = None
@@ -2120,9 +2127,10 @@ def test_a_real_evaluation_records_each_models_roll_rails_and_termination_causes
     from environments.shared.config import load_stage_config
     from environments.shared.gait.stance_metrics import episode_stance_metrics
 
-    callback, data, traces, settle, _hook = _real_evaluation(model_id, tmp_path, monkeypatch)
-    # The Allosaurus zero-action controller falls before the settle window ends.
-    cause = "fallen" if model_id == ModelId("allosaurus_fragilis", "anatomical") else "truncated"
+    falling = REAL_FALLING_ACTION.get(model_id)
+    callback, data, traces, settle, _hook = _real_evaluation(model_id, tmp_path, monkeypatch, action=falling)
+    cause = "fallen" if falling is not None else "truncated"
+    assert all((trace.length <= settle) == (falling is not None) for trace in traces)
     assert callback.evaluations_termination_causes == [[cause, cause]]
     assert data[f"termination_{cause}"].tolist() == [2.0]
     assert [key for key in data.files if key.startswith("termination_")] == [f"termination_{cause}"]
@@ -2900,7 +2908,11 @@ class TestTheExtensionsOnARealEvaluation:
     def test_generic_telemetry_without_box_soles(self, tmp_path, monkeypatch, model_id):
         import csv
 
-        callback, data, traces, settle, hook_left = _real_evaluation(model_id, tmp_path, monkeypatch)
+        falling = REAL_FALLING_ACTION.get(model_id)
+        callback, data, traces, settle, hook_left = _real_evaluation(model_id, tmp_path, monkeypatch, action=falling)
+        # The toppling action keeps a fall before the settle window ends on this panel (the statues all stand).
+        assert any(not REAL_RAIL_FEET[falls] for falls in REAL_FALLING_ACTION), "no fall reaches this panel"
+        assert all((trace.length <= settle) == (falling is not None) for trace in traces)
         assert not hook_left and not callback.foot_pad_keys and not callback.foot_rail_keys
         with (tmp_path / "eval_episodes.csv").open(newline="") as handle:
             rows = list(csv.DictReader(handle))
@@ -2913,7 +2925,7 @@ class TestTheExtensionsOnARealEvaluation:
             assert data["screen_v2_episodes"][0] == len(traces)
             assert all(row["screen_v2_clean"] in ("0", "1") for row in rows)
         for row, trace in zip(rows, traces, strict=True):
-            # The Allosaurus statue falls before settling. A missing window stays unmeasured.
+            # A window an episode does not reach stays unmeasured.
             for key in (
                 "com_fore_aft_mean_m",
                 "floor_load_imbalance",

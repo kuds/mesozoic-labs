@@ -298,12 +298,28 @@ def test_a_stance_gated_stage_is_judged_by_the_stance_gate_on_the_statue(tmp_pat
     assert "FAILS — a statue clears this gate" not in out
 
 
-def test_a_falling_zero_action_baseline_does_not_diagnose_a_bad_gate(tmp_path, capsys):
-    """Allosaurus needs active control. A preflight records the failed 0° cell without claiming certification."""
-    from environments.shared.scripts.zero_action_baseline import preflight
+def test_a_falling_zero_action_baseline_does_not_diagnose_a_bad_gate(tmp_path, capsys, monkeypatch):
+    """A statue that falls gets no standing baseline. A preflight records the failed 0° cell without claiming
+    certification.  The Allosaurus statue stands on its physics r3 servos, so the preflight spawns it with reset noise
+    0.3, 60 times its hold's, which topples zero action before the horizon (seed 3042: at step 359), in both the
+    preflight's rollout and the hold check's."""
+    from environments.shared.scripts import zero_action_baseline as baseline_module
 
     model_id = ModelId("allosaurus_fragilis", "anatomical")
-    preflight([model_id], stage=1, episodes=1, seed=3042, model_id=model_id, log_base=tmp_path, run_dir=None)
+    falling = {"reset_noise_scale": 0.3}
+    real_load, real_build = baseline_module.load_stage_config, baseline_module.build_env
+
+    def load(name, stage, *args, **kwargs):
+        config = real_load(name, stage, *args, **kwargs)
+        return {**config, "env_kwargs": {**config["env_kwargs"], **falling}}
+
+    monkeypatch.setattr(baseline_module, "load_stage_config", load)
+    monkeypatch.setattr(
+        baseline_module, "build_env", lambda name, stage, **overrides: real_build(name, stage, **falling, **overrides)
+    )
+    baseline_module.preflight(
+        [model_id], stage=1, episodes=1, seed=3042, model_id=model_id, log_base=tmp_path, run_dir=None
+    )
     output = capsys.readouterr().out
     record = json.loads(next(tmp_path.rglob("*.json")).read_text())
     row = record["results"][model_id.species][model_id.embodiment]

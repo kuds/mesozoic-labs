@@ -2,6 +2,11 @@
 
 Compare along one axis at a time. Each cell starts fresh and scores its
 final policy on the same noisy Hold starts with its own frozen statistics.
+
+Since physics r3 the hold commits the lower start (``hold.toml``
+``policy_kwargs``). The "lower" cells train it as committed, and the
+"stock" cells raise only its log std to SB3's 0 (std 1.0), so every cell
+keeps the committed network.
 """
 
 from __future__ import annotations
@@ -22,8 +27,9 @@ from environments.shared.train_base import train
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 # Ten outputs at 5% of sigma RMS disagreement give KL = 0.0125.
-# Budget 0.002 loss there. Floor at a tenth of the smaller starting std.
-MIRROR = dict(symmetry="mirror_kl", symmetry_kappa=0.16, symmetry_sigma_floor=0.008, symmetry_mirror_critic=True)
+# Budget 0.002 loss there. main() floors sigma at a tenth of the smaller
+# starting std.
+MIRROR = dict(symmetry="mirror_kl", symmetry_kappa=0.16, symmetry_mirror_critic=True)
 
 
 def score(path, seeds, mapping):
@@ -70,11 +76,9 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     torch.set_num_threads(1)
     mapping = MirrorMap.load(MODEL, current_plant_identity(MODEL))
-    with build_env(MODEL, "hold") as env:
-        # One sigma approximately equals the median home torque as a
-        # fraction of each motor's symmetric limit (0.08165).
-        scale = np.median(np.abs(env._home_ctrl) / env.model.actuator_ctrlrange[:, 1])
-        log_std = round(float(np.log(scale)), 1)
+    committed = load_all_stages(MODEL)[1]["ppo_kwargs"].get("policy_kwargs", {})
+    # The smaller of the committed start and SB3's std 1.0.
+    sigma_floor = round(0.1 * min(1.0, float(np.exp(committed.get("log_std_init", 0.0)))), 4)
     for seed in args.seeds:
         for label, quiet, mirror in (
             ("stock", False, False),
@@ -84,10 +88,10 @@ def main():
         ):
             stages = load_all_stages(MODEL)
             ppo = stages[1]["ppo_kwargs"]
-            if quiet:
-                ppo["policy_kwargs"] = {"log_std_init": log_std}
+            if not quiet:
+                ppo["policy_kwargs"] = {**ppo.get("policy_kwargs", {}), "log_std_init": 0.0}
             if mirror:
-                ppo.update(MIRROR)
+                ppo.update(MIRROR, symmetry_sigma_floor=sigma_floor)
             directory = args.output / f"{seed}_{label}"
             train(
                 get_species_config(MODEL),

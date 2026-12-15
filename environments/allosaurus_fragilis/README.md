@@ -27,8 +27,8 @@ them.
   specimen UUVP 6000r. The tail makes up about half the length, and the whole animal is slightly shorter than
   published reconstructions of USNM 4734 and UUVP 6000. The standing center of mass lies just ahead of and below the
   hip, near a published genus-level estimate.
-- **Joints.** A free pelvis carries torque motors at each leg's hip roll, hip pitch, knee, ankle and toe joint. Two
-  tail yaw joints move passively against springs and dampers. The head, neck and arms move with the trunk.
+- **Joints.** A free pelvis carries a position servo at each leg's hip roll, hip pitch, knee, ankle and toe joint
+  (torque motors until physics r3). Two tail yaw joints move passively against springs and dampers. The head, neck and arms move with the trunk.
 - **Feet.** Digits II, III and IV fan forward, with III the longest, and each has its own contact surface. A pad under
   the metatarsophalangeal joints shares their load. The three forward toes pitch together on one joint. The hallux
   sits high on the inner metatarsus. One touch sensor per foot measures its floor load, and the friction cone is
@@ -46,7 +46,8 @@ The full review, with measurements, floor-contact results, sources and limits, i
 
 A scripted controller ([`scripts/reference_walk.py`](scripts/reference_walk.py)) shows that the model can stand and
 walk under its own motors. It reads the live body state, shifts weight to the stance foot and aims the swing foot at
-the next foothold, and it sends only joint torques. Gravity and floor contact determine the motion. Run it from the
+the next foothold. It solves for joint torques and sends each servo the target that delivers its torque over the
+control step. Gravity and floor contact determine the motion. Run it from the
 repository root:
 
 ```bash
@@ -60,7 +61,9 @@ per foot, the floor load on each pad and digit, forward travel and speed, step l
 and time with no foot loaded, contact slip, peak floor load, and the motion of the pelvis, head and tail. `--warmup`
 sets how many initial seconds the report leaves out, `--trace FILE.npz` saves the poses, foot positions and loads for
 video replay, and `--skin-clearance` measures the visible skin above the floor. The review lists the exact runs behind
-its tables, and [`data/reference_validation.json`](data/reference_validation.json) holds its measured data.
+its tables, and [`data/reference_validation.json`](data/reference_validation.json) holds its measured data, recorded
+on the torque plant of physics r2, as were the walk video and footfall figure (on r3 the reference walk reaches
+0.344 m/s and clears 0.049 m; `configs/plant_versions.toml` note 28).
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the stand and the walk, and the
 [walking replay](../../website/static/videos/allosaurus_fragilis_anatomical_reference_walk.mp4) shows the walk with
 its foot placement and measured foot loads.
@@ -80,8 +83,8 @@ pytest environments/allosaurus_fragilis/tests
 
 The species has no viewer or smoke-test script of its own, so MuJoCo's standalone viewer opens the model. It needs a
 display; on macOS, run it with `mjpython` instead of `python`. The tests stand in for a smoke test.
-`tests/test_environment.py` resets and steps the registered environment, checks that zero action gives the home
-torques and -1 and +1 the motor limits, and checks that only a supported arrival completes the walking course.
+`tests/test_environment.py` resets and steps the registered environment, checks that zero action commands the home
+servo targets and -1 and +1 the joint limits, and checks that only a supported arrival completes the walking course.
 `tests/test_reference_walk.py` checks that the reference controller balances and walks the registered environment
 through its motors, and `tests/test_anatomy.py` checks the leg lengths, the foot layout and the visible tissue.
 
@@ -116,8 +119,11 @@ Species notes:
 
 The [Hold and Locomote review](../../docs/reviews/ALLOSAURUS_HOLD_LOCOMOTE.md) reports matched
 simulator trials with the former touch-based check. Hold now checks ground forces under both feet at
-[six headings](../../docs/investigations/BIPED_HOLD_2026_12.md). Zero action falls before the
-scored window. To check the active reference, run
+[six headings](../../docs/investigations/BIPED_HOLD_2026_12.md). Since physics r3 zero action stands: on
+position servos the do-nothing statue is clean on all 40 seeds at all six headings, as on the Velociraptor and the
+T. rex, so the hold stage asks a policy to keep that stance under its own exploration noise
+([servo hold investigation](../../docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md)). On physics r2 zero action
+fell before the scored window. For scripted references, run
 `python -m environments.allosaurus_fragilis.scripts.audit_hold --controller balance --seed 3042`.
 Compare `--controller uneven` for a weight shift that keeps both feet down. Both are diagnostics.
 
@@ -130,7 +136,7 @@ hold stage runs none. Each locomote episode draws one request at reset and holds
 episode: a forward cruise at 0.175-0.35 m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in
 about 15% of episodes, an exactly zero command, which asks the animal to stand still. A Gaussian term pays tracking
 the commanded velocity and yaw rate (weight 2.5) and replaces the forward term, which the locomote stage sets to 0;
-on a zero command a stand block pays the hold stage's drift hold.
+on a zero command a stand block pays the hold stage's drift hold and hold-quality terms.
 The commanded speeds ramp from 25% to the full range over the first 2M training steps. A cruise has an 8 m
 course along its initial commanded heading. The environment reports `course_complete` once, when the pelvis
 advances 7.65 m (the course length less a 0.35 m tolerance) while at least one foot bears weight. The episode
@@ -140,10 +146,11 @@ The post-training `command_tracking/v1` panel checks cruise survival and success
 displacement, bilateral support and touchdown rate, and the biped gait clause with its flight cap.
 The bars are provisional. No controller has yet passed the committed panel (decision D-D62 (16)). The reference walk sways within its stride, so the tracking term and the gate score a moving
 command on the trailing mean of the last 1.31 s, the stride at half the cruise speed (`[commands] tracking_window_s`,
-decision D-D64). At a command it matches (0.345 m/s) the reference walk then reads tracking quality 0.80 (0.14 a step
-on its own), clears the in-tolerance fraction and the speed ratio, and fails `heading_settle` on 20 of 20, on its
-scripted start: a centred stride mean of its speed reaches the speed tolerance at about 2.70 s, so the gate's trailing
-window first reads in tolerance at about 3.5 s, after the 2.31 s allowance. Under command_mode
+decision D-D64). At a command it matches (0.345 m/s) the reference walk then reads tracking quality 0.80 (0.14-0.16 a
+step on its own), clears the in-tolerance fraction and the speed ratio, and fails `heading_settle` on 20 of 20, on its
+scripted start: the gate's trailing window first reads in tolerance at about 3.5 s (3.46-3.48 s on seeds 3042-3045),
+after the 2.31 s allowance. These are physics r3's figures, measured 2026-12-14 on the full walk panel; the r2 torque
+walk read the same, its centred stride mean of speed reaching the speed tolerance at about 2.70 s. Under command_mode
 "none" the course runs along the spawn heading while the forward weight is positive and ends the episode. The finish
 is a line across the heading, so a sideways offset neither prevents nor causes it. Until policy interface r2 an
 invisible target sat 8 m ahead and the course ended within 0.35 m of it; the scene now holds only the animal and the
@@ -152,8 +159,10 @@ floor. The hold deliverable is judged on supported standing instead; the catalog
 The observation reads no world heading: it uses projected gravity and the root velocity in a gravity-aligned heading
 frame, beside the joint state, the pelvis gyro and accelerometer, one load channel per foot and the command, 41 values
 in all. Policy interface r1 also read the target direction in pelvis coordinates and its distance (45 values), so its
-checkpoints do not load. Actions are offsets from the MJCF `home` torques: zero applies the home torques, and -1 and
-+1 reach each motor's limits.
+checkpoints do not load. Actions are offsets from the MJCF `home` servo targets, which already hold the standing torque:
+zero commands the home targets, and -1 and +1 reach each joint's limits. A soft cubic keeps small actions small (slope
+0.05 at home), as on the anatomical Compsognathus. Up to policy interface r2 actions were offsets from the home torques,
+and the plant contract refuses those checkpoints.
 
 The main reward groups:
 
@@ -164,6 +173,9 @@ The main reward groups:
   locomote stage sets to 0.
 - **Drift** (hold, and the locomote stage's zero command): a penalty on horizontal displacement from the starting
   point.
+- **Hold quality** (hold, and the locomote stage's zero command): bilateral foot support, the leg joints near home,
+  and penalties for saturated actions, action jerk, floor impacts above 1.4 body weights, airborne substeps and pelvis
+  spin. Each is off by default and set in `hold.toml`.
 - **Effort:** an energy penalty on the squared action.
 
 The weights are the `AllosaurusFragilisEnv` constructor defaults in [`base_env.py`](base_env.py), overridden by the

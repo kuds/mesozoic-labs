@@ -440,6 +440,15 @@ def _numerics_mismatch(fixture: dict[str, Any]) -> list[str]:
 
 GOLDEN = pilot_rollout_golden.load_fixture()
 PILOT_IDS = [pilot_rollout_golden.pilot_key(*spec[:3]) for spec in pilot_rollout_golden.PILOT_SPECS]
+#: The fixture each superseded pilot is replayed from (pilot_rollout_golden.SUPERSEDED_PILOTS), by key.
+SUPERSEDING = {
+    key: pilot_rollout_golden.load_fixture(path) for key, path in pilot_rollout_golden.SUPERSEDED_PILOTS.items()
+}
+
+
+def _replayed_from(key: str) -> dict[str, Any]:
+    """The fixture a pilot is replayed from: its own once its plant moved on purpose, else the golden."""
+    return SUPERSEDING.get(key, GOLDEN)
 
 
 @functools.lru_cache(maxsize=None)
@@ -456,10 +465,11 @@ def test_the_pilot_recipes_reproduce_the_rollouts_captured_before_the_move(spec)
     exact only in the numerics environment they were taken in (pilot_rollout_golden.py), so elsewhere this skips
     and the portable replay below is the guard.
     """
-    if mismatch := _numerics_mismatch(GOLDEN):
-        pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    expected, actual = GOLDEN["captures"][key], _pilot_capture(spec)
+    fixture = _replayed_from(key)
+    if mismatch := _numerics_mismatch(fixture):
+        pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
+    expected, actual = fixture["captures"][key], _pilot_capture(spec)
     assert actual["task_sha256"] == expected["task_sha256"], "the recipe's task moved"
     for index, (want, got) in enumerate(zip(expected["episodes"], actual["episodes"], strict=True)):
         assert (got["length"], got["ended_by"]) == (want["length"], want["ended_by"]), index
@@ -481,12 +491,13 @@ def test_the_pilot_recipes_reproduce_their_first_steps_on_any_machine(spec):
     command state and the tracking metrics; floats within a relative 1e-9, the rest exactly.  The task digest is
     compared too (it hashes the recipe's config, not a rollout).
     """
-    recorded = pilot_rollout_golden.portable_environment(GOLDEN["numerics_environment"])
-    running = pilot_rollout_golden.portable_environment()
-    if mismatch := sorted(key for key in recorded if recorded[key] != running[key]):
-        pytest.skip(f"the golden's {mismatch} differ here ({recorded} vs {running}); a step moves beyond tolerance")
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    expected, actual = GOLDEN["captures"][key], _pilot_capture(spec)
+    fixture = _replayed_from(key)
+    recorded = pilot_rollout_golden.portable_environment(fixture["numerics_environment"])
+    running = pilot_rollout_golden.portable_environment()
+    if mismatch := sorted(name for name in recorded if recorded[name] != running[name]):
+        pytest.skip(f"the golden's {mismatch} differ here ({recorded} vs {running}); a step moves beyond tolerance")
+    expected, actual = fixture["captures"][key], _pilot_capture(spec)
     assert actual["task_sha256"] == expected["task_sha256"], "the recipe's task moved"
     for index, (want, got) in enumerate(zip(expected["episodes"], actual["episodes"], strict=True)):
         differences = pilot_rollout_golden.portable_differences(want["portable"], got["portable"])
@@ -512,6 +523,18 @@ def test_the_portable_comparison_tolerates_the_last_bits_and_nothing_more():
     assert pilot_rollout_golden.portable_differences([row], changed(columns.index("info_keys_sha256"), "0" * 16))
     assert pilot_rollout_golden.portable_differences([row], changed(columns.index("command_event_id"), 0.0))
     assert pilot_rollout_golden.portable_differences([row], [])
+
+
+def test_a_superseded_pilot_is_replayed_from_the_tree_that_moved_its_plant():
+    """The Allosaurus pilot's own fixture holds that pilot alone, captured on the parent of the change that stood the
+    Allosaurus on position servos (physics r3), in the golden's layout; the golden keeps its earlier capture."""
+    assert set(pilot_rollout_golden.SUPERSEDED_PILOTS) == {"allosaurus_fragilis/anatomical/follow_direction"}
+    for key, fixture in SUPERSEDING.items():
+        assert key in GOLDEN["captures"], key
+        assert fixture["schema"] == pilot_rollout_golden.FIXTURE_SCHEMA and fixture["source_commit"] == "3056c98"
+        assert set(fixture["captures"]) == {key}
+        assert fixture["portable_columns"] == list(pilot_rollout_golden.PORTABLE_COLUMNS)
+        assert (fixture["reset_seed"], fixture["action_seed"]) == (GOLDEN["reset_seed"], GOLDEN["action_seed"])
 
 
 def test_the_golden_was_captured_before_the_move():

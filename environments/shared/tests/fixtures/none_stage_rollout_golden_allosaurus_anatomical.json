@@ -1,0 +1,214 @@
+{
+ "schema": "mesozoic.none-stage-rollout-golden/v1",
+ "source_commit": "3056c98",
+ "source_modified_files": ["CHANGELOG.md", "configs/allosaurus_fragilis/anatomical/hold.toml", "configs/allosaurus_fragilis/anatomical/locomote.toml", "configs/allosaurus_fragilis/anatomical/mirror_map.json", "configs/compsognathus_longipes/anatomical/locomote.toml", "configs/compsognathus_longipes/robot/locomote.toml", "configs/digest_snapshot.generated.txt", "configs/plant_manifest.generated.json", "configs/plant_versions.toml", "configs/tyrannosaurus_rex/anatomical/locomote.toml", "configs/velociraptor_mongoliensis/anatomical/locomote.toml", "docs/BEHAVIOR_RECIPES_PLAN.md", "docs/KNOWN_ISSUES.md", "docs/NEXT_STEPS.md", "docs/README.md", "docs/SPECIES_CATALOG.md", "docs/TRAINING_ARTIFACT_PRESENTATION.md", "docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md", "docs/investigations/BIPED_HOLD_2026_12.md", "environments/allosaurus_fragilis/README.md", "environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml", "environments/allosaurus_fragilis/anatomical/env.py", "environments/allosaurus_fragilis/base_env.py", "environments/allosaurus_fragilis/scripts/audit_hold.py", "environments/allosaurus_fragilis/scripts/build_anatomy.py", "environments/allosaurus_fragilis/scripts/compare_hold.py", "environments/allosaurus_fragilis/scripts/reference_walk.py", "environments/allosaurus_fragilis/tests/test_command_incentives.py", "environments/allosaurus_fragilis/tests/test_environment.py", "environments/allosaurus_fragilis/tests/test_hold_audit.py", "environments/allosaurus_fragilis/tests/test_hold_review.py", "environments/allosaurus_fragilis/tests/test_locomotion_walk.py", "environments/allosaurus_fragilis/tests/test_policy_probes.py", "environments/allosaurus_fragilis/tests/test_reward_accounting.py", "environments/allosaurus_fragilis/tests/test_walk_review.py", "environments/shared/curriculum/command_tracking_gate.py", "environments/shared/data/plant_manifest.generated.json", "environments/shared/reporting/stance_report.py", "environments/shared/scripts/zero_action_baseline.py", "environments/shared/tests/fixtures/phase_d_pilot_rollout_golden_allosaurus_anatomical.json", "environments/shared/tests/none_stage_rollout_golden.py", "environments/shared/tests/pilot_rollout_golden.py", "environments/shared/tests/test_curriculum_early_stopping.py", "environments/shared/tests/test_curriculum_policy_probe.py", "environments/shared/tests/test_episode_physics.py", "environments/shared/tests/test_eval_diagnostics.py", "environments/shared/tests/test_gait_pad_telemetry.py", "environments/shared/tests/test_gait_recorder.py", "environments/shared/tests/test_heading_free_observation.py", "environments/shared/tests/test_none_stage_rollout_golden.py", "environments/shared/tests/test_phase_d_command_plumbing.py", "environments/shared/tests/test_species_catalog.py", "environments/shared/tests/test_zero_action_baseline.py", "website/docs/models/allosaurus_fragilis/anatomical.mdx", "website/src/data/species.generated.json"],
+ "numerics_environment": {
+  "python": "CPython 3.13",
+  "libc": "glibc 2.39",
+  "machine": "x86_64",
+  "mujoco": "3.10.0",
+  "numpy": "2.5.3",
+  "numpy_cpu_features": ["AVX", "AVX2", "AVX512BF16", "AVX512BITALG", "AVX512BW", "AVX512CD", "AVX512DQ", "AVX512F", "AVX512FP16", "AVX512IFMA", "AVX512VBMI", "AVX512VBMI2", "AVX512VL", "AVX512VNNI", "AVX512VPOPCNTDQ", "AVX512_CLX", "AVX512_CNL", "AVX512_ICL", "AVX512_SKX", "AVX512_SPR", "BMI", "BMI2", "CX16", "F16C", "FMA3", "GFNI", "LAHF", "LZCNT", "MMX", "MOVBE", "POPCNT", "SSE", "SSE2", "SSE3", "SSE41", "SSE42", "SSSE3", "VAES", "VPCLMULQDQ", "X86_V2", "X86_V3", "X86_V4"]
+ },
+ "seeds": [42, 3042, 3043],
+ "steps": 300,
+ "action_kinds": ["zero", "random"],
+ "action_seed": 20261124,
+ "action_amplitude": 0.5,
+ "block_steps": 25,
+ "portable_steps": 2,
+ "portable_prefix": ["reward", "terminated", "truncated", "info_keys_sha256"],
+ "components": ["reward", "flags", "info", "observation", "reset"],
+ "spec": [
+  {
+   "species": "allosaurus_fragilis",
+   "embodiment": "anatomical",
+   "stage": "hold"
+  }
+ ],
+ "captures": {
+  "allosaurus_fragilis": {
+   "anatomical": {
+    "hold": {
+     "species": "allosaurus_fragilis",
+     "embodiment": "anatomical",
+     "stage": "hold",
+     "command_mode": "none",
+     "task_sha256": "sha256:7610eff499bdf718f178bf6ea46bb3662caf9dfc91eec0bd6de96a51ab20dcfe",
+     "info_keys": ["reward_alive", "reward_posture", "reward_forward", "reward_drift", "reward_energy", "reward_action_jerk", "reward_bilateral_support", "reward_leg_home_pose", "reward_action_saturation", "reward_floor_impact", "reward_airborne_substeps", "reward_spin", "action_jerk", "bilateral_support_quality", "leg_home_pose_error", "leg_home_pose_quality", "action_saturation", "peak_foot_force_bw", "airborne_substeps", "spin_instability", "reward_total", "forward_vel", "pelvis_height", "tilt_angle", "r_foot_contact", "l_foot_contact", "drift_distance", "course_complete", "r_foot_contact_duty", "l_foot_contact_duty", "bilateral_support_duty", "single_support_duty", "unsupported_duty", "r_foot_load_share", "l_foot_load_share", "foot_load_imbalance", "foot_load_asymmetry", "foot_load_balance", "step", "distance_traveled"],
+     "rollouts": {
+      "zero": {
+       "42": {
+        "seed": 42,
+        "action": "zero",
+        "rollout_sha256": "2266f10a0c068483b2bc50fa1b4ae2e1b944be0165cb09616d8f05547f0f8cd3",
+        "component_sha256": {
+         "reward": "90eb30967f163a34f7e7d5bc0790f5dd94ca089d070f9cfad8faeb53f9e97bab",
+         "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
+         "info": "c08ddf4f4385d497f97e2bbaab974724650de23588206b275517a0586f79ef0e",
+         "observation": "de1b5a5bb8b82558b7ff4cf6e2890c2f189038ae779f5826b7bea3e3336c9f84",
+         "reset": "165e7e87e7f51e54281c8c03ac6490a6ccfba08b117f3afdc2e009c1b0b29f22"
+        },
+        "block_sha256": ["2f9c109b3e222dfb", "ef46f3efae3faf2c", "ff62663bdfd528ee", "a31517e60fa415af", "797e6fcf7ef2bb7a", "ed15dc3196234a81", "417c312ded5721a6", "9cc792ea28506125", "76e11c915d8944e6", "a4be4336dfec8fe4", "6260e31f3086d8ed", "d6130f3306f51cbd"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 300,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 897.7091852262371,
+        "portable": [
+         [2.498335972866007, false, false, "c638d9007e192367", 1.0, 0.9999118523390411, 0.0, -2.3068102366756443e-05, -0.0, 0.0, 0.0, 0.4988817766729623, -0.0, -0.0, -0.0, -0.00043458804362968653, 0.0, 0.0, 0.005446609884236373, 0.9977635533459246, 0.0, 0.27277297261771977, 0.0, 0.04345880436296865, 2.498335972866007, 0.006320325800926937, 1.9026957700199074, 0.00017968252280647058, 0.0, 2836.946135546018, 5.76702559168911e-05, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 7.477653048419997e-05],
+         [2.591499172114014, false, false, "c638d9007e192367", 1.0, 0.9999509987511597, 0.0, -5.800528092426548e-05, -0.0, 0.0, 0.09341917205146608, 0.49875584803744666, -0.0, -0.0, -0.0, -0.0005688414451340637, 0.0, 0.18683834410293215, 0.005746436346838833, 0.9975116960748933, 0.0, 0.6899301367217581, 0.0, 0.056884144513406364, 2.591499172114014, 0.005506528551950459, 1.9017101533018357, 0.0006926755902665892, 1083.6623957970064, 3201.1165573408243, 0.0001450132023106637, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.2529097551236379, 0.747090244876362, 0.4941804897527241, 0.4941804897527241, 0.5058195102472759, 2, 0.00016198334862628413]
+        ]
+       },
+       "3042": {
+        "seed": 3042,
+        "action": "zero",
+        "rollout_sha256": "2799fc428e06ee7539aea795ba076e85da96c0e90546c4a54f27316cc0bc39f5",
+        "component_sha256": {
+         "reward": "5d361ca1da6048226e310a82aa866540760693c2c4d6b49f52f0fcf28147400e",
+         "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
+         "info": "903d74506e0e0a960580549bc5abaa1fee21a9a097cb3ae5db45bffcd107bdee",
+         "observation": "39d55b6ea4d99c4ac2c6209cfe2c66072cb7ac992959f7f2202cecefd5cfff5c",
+         "reset": "3a7c4a9bf92065d031a86c036022897a9f6a40b8f57aeff2af596a89db893596"
+        },
+        "block_sha256": ["f1e59b0c35596bbf", "beb6f0a89f612250", "07e09708e62e1185", "85320cea9593660c", "3eee3a28eb1fead2", "6bfedc7ca521fbdd", "00ecaf1e2c2e65bc", "b9c51c1e9fc2e1fd", "8cf82fd2f092807e", "9abc1d2d9d1b7dd2", "38dc5c3d481c3388", "4344c8c7b0c1e6a4"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 300,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 897.0712611562254,
+        "portable": [
+         [2.4983671456772543, false, false, "c638d9007e192367", 1.0, 0.9999013920520787, 0.0, -2.637387444241067e-05, -0.0, 0.0, 0.0, 0.4989892681358164, -0.0, -0.0, -0.0, -0.0004971406361983444, 0.0, 0.0, 0.005176182248997007, 0.9979785362716328, 0.0, 0.2553089619033535, 0.0, 0.04971406361983444, 2.4983671456772543, 0.00970386628589779, 1.902877235324036, 0.00020840039895293964, 0.0, 3179.7808756168497, 6.593468610602667e-05, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 8.588714550922824e-05],
+         [2.5420653896752876, false, false, "c638d9007e192367", 1.0, 0.9999424559110123, 0.0, -6.461367520286283e-05, -0.0, 0.0, 0.04443843759524904, 0.49835182161734953, -0.0, -0.0, -0.0, -0.0006027117731204695, 0.0, 0.08887687519049808, 0.006619721753064602, 0.9967036432346991, 0.0, 0.5643561981511819, 0.0, 0.060271177312046946, 2.5420653896752876, 0.007579683232781725, 1.9018739694388849, 0.0007972565040904073, 515.4858761048889, 3502.230299695579, 0.00016153418800715709, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.12830320847693685, 0.8716967915230631, 0.7433935830461262, 0.7433935830461262, 0.25660641695387376, 2, 0.00017848829651533055]
+        ]
+       },
+       "3043": {
+        "seed": 3043,
+        "action": "zero",
+        "rollout_sha256": "e170746d6773cc6be06ae3a0e038fe9eb73483384b884450b2f45182e3a7ed41",
+        "component_sha256": {
+         "reward": "b838676f2af1e614797a78ee02d0c4458ec354d1807506583dbd1cc9c72e154a",
+         "flags": "bafb77b46c20fec298188f12a5c84a1f19ee44da930e9b19d849e4eeb00564fc",
+         "info": "5b446f51389707af72904fa2aa51a9aabe85827b94b6e2f33ad47b4f8f87e272",
+         "observation": "158f76f042792a10bfd400661db8df51007a96598afb4a5f13feab23fa15295e",
+         "reset": "ec5da2365615ed0a4da9d52b6f7b8a77e8b4ffa6dc89f31b05be165ea26ab16a"
+        },
+        "block_sha256": ["55dc7fb920f49700", "616885af3f745c09", "aa27bdc89fd3f390", "56a888ec641923e9", "efdce31cb7e40ddb", "9edb5522136c327c", "01d4b239c717f45d", "1705702b5cfda7c2", "c47b63e0fd3fb035", "39b1efdfc87bd796", "de08905adc1fc22b", "58731f5fafb9383a"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 300,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 898.8293377008949,
+        "portable": [
+         [2.4993634510796863, false, false, "c638d9007e192367", 1.0, 0.9999882904169204, 0.0, -9.615419624837333e-06, -0.0, 0.0, 0.0, 0.4995775705881583, -0.0, -0.0, -0.0, -0.00019279450576777086, 0.0, 0.0, 0.003342821471563722, 0.9991551411763167, 0.0, 0.7412233278148412, 0.0, 0.019279450576777084, 2.4993634510796863, 0.0026264602891278095, 1.9006537576403324, 0.00013226381150860118, 0.0, 5255.76929874807, 2.403854906209333e-05, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 2.9984325251283862e-05],
+         [2.9490341833746374, false, false, "c638d9007e192367", 1.0, 0.9999941662388755, 0.0, -2.204609957361677e-05, -0.0, 0.0, 0.4495892383900023, 0.4995993036590651, -0.0, -0.0, -0.0, -0.00012647881373169546, 0.0, 0.8991784767800046, 0.003255921598833918, 0.9991986073181301, 0.0, 0.9339773114705091, 0.0, 0.012647881373169544, 2.9490341833746374, 0.003952847988126088, 1.900235239733725, 0.000305194506536966, 5215.235165324027, 6101.147479725057, 5.511524893404192e-05, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.46085708913401685, 0.5391429108659832, 0.07828582173196631, 0.07828582173196631, 0.9217141782680337, 2, 6.487544747998607e-05]
+        ]
+       }
+      },
+      "random": {
+       "42": {
+        "seed": 42,
+        "action": "random",
+        "rollout_sha256": "e1ea6b6dbb6f336ca09f74541fd990e954622d26c897fc62eae79a5b7df1f40b",
+        "component_sha256": {
+         "reward": "82a32c74a4f7de584aba8ff7a0f59d8ee0af545c01825ca560b5e92e9c607a8f",
+         "flags": "cd78b3c0b4fdbb6532f018ab8f1b232d4cd2177470d6759ee61dbadfa467f94f",
+         "info": "d4761b230f9fd6abada8c055fa3f1042fab3036988ecad92bd6b4f41a6314078",
+         "observation": "26c7d61c02c65cba636e003b439785424c420715ce9184462a107e75002f9fa1",
+         "reset": "6b0becab57a9543fa1d4aae621c2a6e81349050a9ef1feb5ed8064697e5ca79e"
+        },
+        "block_sha256": ["a9f1e673ecf2c004", "4212866ca1785904", "bf63d2986e36b1e1", "c18b357ef48e3794", "2f3f0650fb84cfe9", "762a196f6d55f044", "600e3f4d076b3ea0", "e7f527fd2d2ca3c5", "c4ffd449cc0c1830", "178fc986b477f7a4", "27289f502acc7419", "3a8e0d5478f677f1"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 205,
+          "ended_by": "terminated"
+         },
+         {
+          "start_step": 205,
+          "length": 95,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 511.0966434840474,
+        "portable": [
+         [2.496674312418907, false, false, "c638d9007e192367", 1.0, 0.9999080899523478, 0.0, -1.9871913834694304e-05, -0.001327948048710823, 0.0, 0.0, 0.49841905790893665, -0.0, -0.0, -0.0, -0.0003050154798321843, 0.0, 0.0, 0.006479083176794114, 0.9968381158178733, 0.0, 0.4764512019229195, 0.0, 0.030501547983218427, 2.496674312418907, 0.005027623024433622, 1.9027708654780306, 0.00012832231157984103, 0.0, 6470.377559161998, 4.967978458673576e-05, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 5.92739278324317e-05],
+         [-0.11513641099179175, false, false, "c638d9007e192367", 0.0, 0.0, -0.0, -9.046806610609843e-05, -0.0026009318232536314, 0.0, 0.0, 0.48855954886071906, -0.0, -0.0, -0.6, -0.0010045599631511041, 0.0, 0.0, 0.018140183251563476, 0.9771190977214381, 0.0, 0.2510546801301668, 3.0, 0.10045599631511042, -0.11513641099179175, -0.05834321112014807, 1.9018699808196384, 0.0006423871760960408, 0.0, 0.0, 0.00022617016526524608, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 2, 0.00046054480839465586]
+        ]
+       },
+       "3042": {
+        "seed": 3042,
+        "action": "random",
+        "rollout_sha256": "ac67872e16059d10e8cc4cc7aaf45fe40152679114dd6a196d8ffe835aab4274",
+        "component_sha256": {
+         "reward": "177d3d602ed72ac45af47282fc908af6e2b50e49c6a957b0166059433c74e97e",
+         "flags": "911dfad18f7f786f22ff2cf82dd168aa84675297f640dfb5be8f3ad443237965",
+         "info": "9104c8a085e40b2b0dfcba0f998616d6a399c9488a60d11ffc8a94be2d27e357",
+         "observation": "367b3c75664e467cd532b364fe3d6edf365fb48275ae271aa06ea0dedd19e087",
+         "reset": "77d11602ca6fdde2e2cde7c27bfbdc0239458027e0bf587559c2f970c3f5d3f5"
+        },
+        "block_sha256": ["a8df148179f63509", "93d5ade5df57d883", "561badf888485792", "4d55ebe186032eda", "1c4c185a85b12801", "310babb568ec174c", "c5b4470a9468c467", "bdcfbd8389f86f10", "3f53e608158a2c33", "d12534cf1aa5b832", "8de80ae84b97fac0", "52a768500067aeeb"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 229,
+          "ended_by": "terminated"
+         },
+         {
+          "start_step": 229,
+          "length": 71,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 455.08256946115296,
+        "portable": [
+         [2.4892197105810805, false, false, "c638d9007e192367", 1.0, 0.9998974409230765, -0.0, -2.769081757665849e-05, -0.0026640446484088895, 0.0, 0.0, 0.49299638429743065, -0.0, -0.0, -0.0, -0.0009823791734412436, 0.0, 0.0, 0.013790604688069648, 0.9859927685948613, 0.0, 0.6664138139972471, 0.0, 0.09823791734412435, 2.4892197105810805, -0.0038670998232255296, 1.902873786448092, 0.0004888526218933125, 0.0, 7339.383156665756, 6.922704394164623e-05, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 9.379620912953257e-05],
+         [2.507391182208292, false, false, "c638d9007e192367", 1.0, 0.9999291171937295, 0.0, -5.7536976902760244e-05, -0.0022489028424024582, 0.0, 0.01583426228146487, 0.4949151686244265, -0.0, -0.0, -0.0, -0.0009809260720234348, 0.0, 0.03166852456292974, 0.01170175199172861, 0.989830337248853, 0.0, 0.7622406364470322, 0.0, 0.09809260720234349, 2.507391182208292, 0.028629438653068745, 1.9023247944565425, 0.0006182064804145063, 183.6774424649925, 6448.893712427564, 0.0001438424422569006, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.027693248692779074, 0.9723067513072209, 0.9446135026144418, 0.9446135026144418, 0.05538649738555823, 2, 0.00032702295786463185]
+        ]
+       },
+       "3043": {
+        "seed": 3043,
+        "action": "random",
+        "rollout_sha256": "33b19f9ca670a523346585c7e5c1106a9f3633edbf24a5ba837079cadcf4a1eb",
+        "component_sha256": {
+         "reward": "3580467f1859c6b683b65869642682ba60c46a153dd8338632e8113acf857198",
+         "flags": "8e5d74bb3f1e41a9d100135af07f421fe4418082095f96068b5d13c7c7ff7362",
+         "info": "2eaaf7ac25e68f433b9310c915096fdd6517c52fe99864394f2f365d6d3e623c",
+         "observation": "ffb729e2c77267b2ae9e466a3181ae92adc5812c4b6f728fdc66e3a4df9ea886",
+         "reset": "ce22e183bfee23d7eb670dd4724e6d44a919e3dcd84ee00c4085f591cc97e9c8"
+        },
+        "block_sha256": ["14fe3af7ed411adc", "49db26de140b775f", "6d50846e2cb44aa7", "28c486c524824aec", "33e6a73efd93e006", "8ddd4811d6de408f", "054eb928ee018505", "4a42d0fe496de743", "a5c9dde6962acee2", "dee9f452d6b5783a", "0299e30ef47ddba7", "4bef30f62f354b5d"],
+        "episodes": [
+         {
+          "start_step": 0,
+          "length": 235,
+          "ended_by": "terminated"
+         },
+         {
+          "start_step": 235,
+          "length": 65,
+          "ended_by": "running"
+         }
+        ],
+        "reward_sum": 486.51609102196386,
+        "portable": [
+         [2.494755538928096, false, false, "c638d9007e192367", 1.0, 0.9999770509410639, -0.0, -8.551450751073986e-05, -0.0021910587698221206, 0.0, 0.0, 0.4987053079578921, -0.0, -0.0, -0.0, -0.0016502466935273562, 0.0, 0.0, 0.005858579754655807, 0.9974106159157842, 0.0, 0.917675319646436, 0.0, 0.1650246693527356, 2.494755538928096, -0.03777750845742952, 1.9005698929974908, 0.0007651855558073866, 0.0, 4657.2201983780315, 0.00021378626877684964, 0.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1, 0.0002928752173785164],
+         [2.774579608761003, false, false, "c638d9007e192367", 1.0, 0.9999375729215565, 0.0, -0.00014429905499950744, -0.001533578261733055, 0.0, 0.2781583541071091, 0.4989634096522099, -0.0, -0.0, -0.0, -0.0008018506031397441, 0.0, 0.5563167082142182, 0.005240891745857476, 0.9979268193044198, 0.0, 0.7819255659445198, 0.0, 0.0801850603139744, 2.774579608761003, 0.005457111878759822, 1.9002435813270895, 0.0021206783109315817, 5557.615605622201, 3226.6369076424658, 0.0003607476374987686, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.6326793995539085, 0.36732060044609155, 0.265358799107817, 0.265358799107817, 0.734641200892183, 2, 0.0004443316957639215]
+        ]
+       }
+      }
+     }
+    }
+   }
+  }
+ }
+}

@@ -286,8 +286,9 @@ def test_catalog_publishes_layered_plant_contract() -> None:
     # bodies, every observation heading-free) bumped all three on all seven.
     # The 60 cm Triceratops has revised mass and hardware placement. The fixed jaw and lids
     # change the policy's body inventory while preserving the observation and action widths.
+    # The Allosaurus stands on position servos (note 28): physics and policy r3, visual unchanged.
     expected_policy_revisions = {
-        ALLOSAURUS_FRAGILIS: 2,
+        ALLOSAURUS_FRAGILIS: 3,
         VELOCIRAPTOR_MONGOLIENSIS: 15,
         TYRANNOSAURUS_REX: 17,
         BRACHIOSAURUS_ALTITHORAX: 12,
@@ -298,7 +299,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         TRICERATOPS_HORRIDUS_ROBOT: 2,
     }
     expected_physics_revisions = {
-        ALLOSAURUS_FRAGILIS: 2,
+        ALLOSAURUS_FRAGILIS: 3,
         VELOCIRAPTOR_MONGOLIENSIS: 6,
         TYRANNOSAURUS_REX: 12,
         BRACHIOSAURUS_ALTITHORAX: 7,
@@ -471,7 +472,9 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
         # 0.60 x 3241.7 = 1945.0 -> 1950 nearest-10 (physics r6; 2000 on r5's 3341.0, 1850 on r4's 3091.3, 1710 on
         # 2842.8 before the 2026-11-06 [env], 1050 on the r2 plant).
         VELOCIRAPTOR_MONGOLIENSIS: 1950.0,
-        ALLOSAURUS_FRAGILIS: 1200.0,
+        # 0.60 x 2995.3 = 1797.2 -> 1800 nearest-10 (physics r3; 1200 on r2, 60% of a 2,000 ceiling its falling statue
+        # never reached).
+        ALLOSAURUS_FRAGILIS: 1800.0,
         COMPSOGNATHUS_LONGIPES_ROBOT: 1800.0,
         COMPSOGNATHUS_LONGIPES: 2740.0,
         BRACHIOSAURUS_ALTITHORAX: 1050.0,

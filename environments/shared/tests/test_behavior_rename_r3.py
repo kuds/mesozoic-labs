@@ -19,7 +19,7 @@ expected refusal is the library's own text (each class's ``test_one_full_text`` 
 one full text of its form: a ``[curriculum]`` key, a report schema id and a file
 name).  The cases are parametrized over this file's copies of the tables, which
 ``test_the_table_is_the_committed_one`` pins to the real ones, so that each case
-runs.  Each test fails on the tree before the change (3056c98), whose tables held
+runs.  Each test fails on the tree before the change (103322e), whose tables held
 none of these names.
 """
 

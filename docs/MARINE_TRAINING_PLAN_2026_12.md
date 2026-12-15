@@ -29,7 +29,7 @@ schema ids are `mesozoic.hold-gate-report/v7` (`hold_quality/v1` and every probe
 `hold_heading_probe.*`; the `[curriculum]` keys `min_clean_hold_lcb`, `hold_report_episodes` and `hold_probe_*`, values
 unchanged. Where this record names the old ones it records the names of its date; the old names are refused naming the
 new ones. D-D82's amendment of this date records what R3 renamed and measured, and cites
-`curriculum/gate_schema.py:581-587` at `3056c98` for §3.1's `:494-498`.
+`curriculum/gate_schema.py:581-587` at `103322e` for §3.1's `:494-498`.
 
 *Physics update, 2026-12-12.* The standalone swimmer and steering pilot now use the added-mass
 solver, revised fin coefficients, scaled servos and fixed net weight in §5. The

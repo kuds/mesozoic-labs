@@ -412,19 +412,20 @@ symmetric 0.03 rad hip pitch offset read -0.036 or +0.61 action units,
 depending on its direction.
 
 Positive is a rotation about the leftward axis by the right-hand rule. On the
-T. rex, Velociraptor, anatomical Compsognathus, Brachiosaurus and Dibothrosuchus,
-that is each joint's own positive direction. On the Compsognathus robot it is
+T. rex, Velociraptor, anatomical Compsognathus, Allosaurus, Brachiosaurus and
+Dibothrosuchus, that is each joint's own positive direction. On the Compsognathus robot it is
 the negative direction of every leg joint except the right hip pitch. The
 2026-10-11 T. rex run's mean action reads -3.2° at the ankle and -2.1° at
 the knee: its left ankle and left knee were commanded below the right ones.
 
-Under the anatomical Compsognathus's softcubic leg map, this is the target of
-the mean action rather than the mean target. The two differ by the map's
+Under the softcubic leg map of the anatomical Compsognathus and, since
+physics r3, the Allosaurus, this is the target of the mean action rather than
+the mean target. The two differ by the map's
 curvature times the tremor's variance. A pair is read only when both joints
 are unit-gear hinge position servos, so that a control value is an angle, and
-when both axes lie within about 45° of the leftward axis. Six models supply
-these pairs. Allosaurus and both Triceratops embodiments lack matching
-sagittal servo pairs under this rule.
+when both axes lie within about 45° of the leftward axis. Seven models supply
+these pairs, the Allosaurus since its physics r3 servos. Both Triceratops
+embodiments lack matching sagittal servo pairs under this rule.
 Each side's joints use the prefix of its `FOOT_SUPPORT` foot site
 (`r_knee`, or `right_knee` on the Compsognathus robot).
 
@@ -934,7 +935,7 @@ layout. A short episode may also end before the measurement window starts.
 | Dibothrosuchus elaphros | 20 / 4 / 3 | 5 | 25 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
 | Velociraptor mongoliensis | 8 / 4 / 3 (+2 other) | 4 | 12 | `tail_1_pitch`, `neck_pitch` | `skull` | the eight margins |
 | Brachiosaurus altithorax | 20 / 4 / 6 | 5 | 25 | `tail_1_pitch`, `neck_1_pitch` | `head` | the eight margins |
-| Allosaurus fragilis | 10 / 0 / 0 | 0 | 10 | `tail_base_yaw` | `head` | leg torque fraction, tail and neck_head groups, chord, margins, neck base |
+| Allosaurus fragilis | 10 / 0 / 0 | 0 | 10 | `tail_base_yaw` | `head` | tail and neck_head groups, chord, margins, neck base |
 | Triceratops horridus (Anatomical) | 16 / 6 / 4 | 0 | 22 | `tail_1_yaw`, `neck_yaw` | none | torque fractions, tail hinge angles, chord, margins, slip and head rates |
 | Triceratops horridus (Robot) | 12 / 0 / 0 | 0 | 16 | `tail_yaw`, `neck_pitch` | none | tail and neck_head groups, chord, margins and head rates |
 
@@ -2190,7 +2191,7 @@ require a matching pair of sagittal position servos.
 | Dibothrosuchus elaphros | yes | no | no | no | 2 |
 | Velociraptor mongoliensis | no | no | yes | no | 1 |
 | Brachiosaurus altithorax | no | no | no | no | 2 |
-| Allosaurus fragilis | no | no | no | no | 0 |
+| Allosaurus fragilis | no | no | yes | no | 1 |
 | Triceratops horridus (Anatomical) | no | no | yes | no | 0 |
 | Triceratops horridus (Robot) | no | no | yes | no | 0 |
 

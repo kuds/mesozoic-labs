@@ -636,8 +636,11 @@ def test_every_model_reads_its_roll_rails_as_the_gate_does(model_id):
     assert tuple(result) == layout.episode_keys()
     if not layout.feet:
         assert result == {}
-        # Brachiosaurus ellipsoids have a measurable tilt and no box corners.
-        assert math.isfinite(metrics.max_sole_tilt_deg) == (model_id.species == "brachiosaurus_altithorax")
+        # Brachiosaurus and Allosaurus ellipsoid pads have a measurable tilt and no box corners.  (The Allosaurus's
+        # statue stands past the settle window since physics r3; on its torque plant it fell at step 91, before it.)
+        assert math.isfinite(metrics.max_sole_tilt_deg) == (
+            model_id.species in ("brachiosaurus_altithorax", "allosaurus_fragilis")
+        )
         assert math.isnan(metrics.max_sole_corner_lift_m)
         return
     assert all(math.isfinite(value) for value in result.values())
