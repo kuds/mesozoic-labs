@@ -2,6 +2,7 @@
 
 from contextlib import closing
 
+import numpy as np
 import pytest
 
 from environments.allosaurus_fragilis.scripts import review_incentives as probe
@@ -56,9 +57,13 @@ def test_weak_initiation_and_nonwalking_counterexamples():
             assert rows["lateral_slide"]["trial"] > rows["lateral_slide"]["base"]
 
 
-def test_zero_fall_preserves_unobserved_requests():
+def test_early_fall_preserves_unobserved_requests():
+    # Action zero is a standing statue since physics r3 (configs/plant_versions.toml
+    # note 28), so the fall comes from a constant +1, which drives every servo to its
+    # upper joint limit and drops the animal well before the stop request.
     with closing(build_env(probe.MODEL, "locomote")) as env:
-        run = walk_stop_walk.run(env, 57041, 0.345, "zero")
+        collapse = np.ones(env.action_space.shape, dtype=np.float32)
+        run = walk_stop_walk.run(env, 57041, 0.345, "checkpoint", lambda obs: collapse)
     assert run["fell"] and not run["sequence_observed"]
     walk, stop, restart = run["segments"]
     assert not walk["complete"]

@@ -129,8 +129,8 @@ def _model_ranges(model_id: ModelId) -> tuple[tuple[str, tuple[float, float]], .
 
 
 def _all_ranges(model_id: ModelId) -> dict[str, tuple[float, float]]:
-    """Every key the model can take: kp and force only where it has servos and force limits (not Allosaurus); a
-    payload of up to a tenth of the animal."""
+    """Every key the model can take: kp and force only where it has servos and force limits; a payload of up to a
+    tenth of the animal."""
     return dict(_model_ranges(model_id))
 
 

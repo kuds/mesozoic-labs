@@ -54,7 +54,8 @@ def test_unilateral_support_can_sustain_both_positive_terms():
     with build_env(MODEL, "hold") as env:
         row = episode(env, "asymmetric", seed=1, settle_steps=200)
     assert row["truncated"] and not row["terminated"]
-    assert row["length"] == 1000 and row["return"] > 1800
+    # Physics r3's 3,000-point hold ceiling: it returns 2381.0 here (2026-12-14).
+    assert row["length"] == 1000 and row["return"] > 2300
     assert row["settle"]["steps"] == 200
     steady = row["steady"]
     assert steady["steps"] == 800
@@ -68,7 +69,7 @@ def test_touch_only_panels_advance_the_legacy_hold_but_cannot_certify_the_curren
     hold = load_stage_config(MODEL, "hold")
     current = CurriculumManager(MODEL, thresholds_from_configs({1: hold}))
     assert current.current_threshold.gate_kind == "hold_quality_heading/v1"
-    assert current.current_threshold.min_avg_reward == 1200
+    assert current.current_threshold.min_avg_reward == 1800
     assert "stance_probe_spawn_yaw_deg" not in hold["curriculum_kwargs"]
     curriculum = legacy_hold_curriculum(MODEL)
     assert "stance_probe_spawn_yaw_deg" not in gate_config_view(curriculum)["thresholds"]

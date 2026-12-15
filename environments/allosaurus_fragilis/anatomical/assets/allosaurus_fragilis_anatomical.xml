@@ -262,16 +262,16 @@
     </body>
   </worldbody>
   <actuator>
-    <motor name="l_hip_roll" joint="l_hip_roll" gear="1" ctrlrange="-9500 9500" />
-    <motor name="l_hip_pitch" joint="l_hip_pitch" gear="1" ctrlrange="-12500 12500" />
-    <motor name="l_knee" joint="l_knee" gear="1" ctrlrange="-11000 11000" />
-    <motor name="l_ankle" joint="l_ankle" gear="1" ctrlrange="-8500 8500" />
-    <motor name="l_mtp" joint="l_mtp" gear="1" ctrlrange="-4000 4000" />
-    <motor name="r_hip_roll" joint="r_hip_roll" gear="1" ctrlrange="-9500 9500" />
-    <motor name="r_hip_pitch" joint="r_hip_pitch" gear="1" ctrlrange="-12500 12500" />
-    <motor name="r_knee" joint="r_knee" gear="1" ctrlrange="-11000 11000" />
-    <motor name="r_ankle" joint="r_ankle" gear="1" ctrlrange="-8500 8500" />
-    <motor name="r_mtp" joint="r_mtp" gear="1" ctrlrange="-4000 4000" />
+    <position name="l_hip_roll" joint="l_hip_roll" kp="95000" kv="6390" ctrlrange="-0.38 0.38" forcerange="-9500 9500" />
+    <position name="l_hip_pitch" joint="l_hip_pitch" kp="125000" kv="7510" ctrlrange="-0.76 0.76" forcerange="-12500 12500" />
+    <position name="l_knee" joint="l_knee" kp="110000" kv="2970" ctrlrange="-0.55 1.08" forcerange="-11000 11000" />
+    <position name="l_ankle" joint="l_ankle" kp="85000" kv="964" ctrlrange="-1.1 0.6" forcerange="-8500 8500" />
+    <position name="l_mtp" joint="l_mtp" kp="40000" kv="313" ctrlrange="-0.95 0.95" forcerange="-4000 4000" />
+    <position name="r_hip_roll" joint="r_hip_roll" kp="95000" kv="6390" ctrlrange="-0.38 0.38" forcerange="-9500 9500" />
+    <position name="r_hip_pitch" joint="r_hip_pitch" kp="125000" kv="7510" ctrlrange="-0.76 0.76" forcerange="-12500 12500" />
+    <position name="r_knee" joint="r_knee" kp="110000" kv="2970" ctrlrange="-0.55 1.08" forcerange="-11000 11000" />
+    <position name="r_ankle" joint="r_ankle" kp="85000" kv="964" ctrlrange="-1.1 0.6" forcerange="-8500 8500" />
+    <position name="r_mtp" joint="r_mtp" kp="40000" kv="313" ctrlrange="-0.95 0.95" forcerange="-4000 4000" />
   </actuator>
   <sensor>
     <gyro name="pelvis_gyro" site="imu" />
@@ -281,6 +281,6 @@
     <touch name="l_foot_touch" site="l_foot" />
   </sensor>
   <keyframe>
-    <key name="home" qpos="0 0 1.8995 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="445.914 995.323 -898.164 1481.99 656.235 -445.914 995.323 -898.164 1481.99 656.235" />
+    <key name="home" qpos="0 0 1.8995 1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0" ctrl="0.00469383 0.00796258 -0.00816513 0.0174351 0.0164059 -0.00469383 0.00796258 -0.00816513 0.0174351 0.0164059" />
   </keyframe>
 </mujoco>

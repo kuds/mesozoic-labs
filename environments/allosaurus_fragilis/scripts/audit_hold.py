@@ -43,9 +43,13 @@ class AsymmetricBalance(ReferenceWalk):
     the inverse dynamics solve. The 8 cm offset is inside digit IV's 14 cm
     lateral reach. The left foot keeps a small positive allocation so the
     controller still solves for its contact. No writes to state or sensors.
+    On the position servos of physics r3 (configs/plant_versions.toml note 28)
+    a 0.999 share (transfer 0.499) on the outer pad fell at step 696 of seed 1;
+    0.99 stands all 1000 steps with 87% of the steady steps in single support
+    by the reward's 4% BW bar.
     """
 
-    load_transfer = 0.499
+    load_transfer = 0.49
     lateral_offset_m = 0.08
 
     def _plan_balance(self):

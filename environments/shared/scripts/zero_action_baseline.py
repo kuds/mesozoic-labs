@@ -246,8 +246,9 @@ def statue_stance_verdict(model_id: ModelId, stage: int, stage_cfg: dict, *, epi
     """The hold gate's verdict on the statue, for a stage that declares a hold kind.
 
     Use the same seeds and the stage's own contact criteria. When zero
-    action falls before the scored window (as on Allosaurus), keep the
-    diagnostic failures and check feasibility with an active controller.
+    action falls before the scored window (as on the Allosaurus's torque
+    plant, physics r2), keep the diagnostic failures and check feasibility
+    with an active controller.
 
     A stage that declares the six-heading certificate (``hold_quality_heading/v1``,
     D-D32) is preflighted at 0 degrees only to keep notebook startup short.

@@ -3355,6 +3355,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reports, handoff choices and replicates are refused for the new one, and
   they cannot seed a Locomote run. The gate, its bars, the 1950 reward rail,
   the physics and the policy interface are unchanged.
+- The Allosaurus stands on position servos (physics and policy interface
+  r3, `configs/plant_versions.toml` note 28). Every Allosaurus checkpoint
+  and VecNormalize file is refused, including the two stock hold runs of
+  2026-12-14, and every Allosaurus stage and behavior recipe has a new task
+  fingerprint. Train from the hold stage on the new plant. Do not
+  warm-start from a torque-plant checkpoint: its actions were torque
+  offsets. The hold stage's reward and PPO recipe changed with the plant;
+  historical returns compare only with runs of the same task.
 
 - Adult Triceratops now needs checkpoint selection and a six-heading
   hold report before a run can supply a certified parent. Repeat both
@@ -4069,6 +4077,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   did. The Locomote stand block follows the Hold's leg term (decision D-D62),
   so the Locomote statue reference is 927.2 and its floor 2225.3; Locomote
   still trains stock PPO.
+- **The Allosaurus holds on position servos.** Its ten leg joints are now
+  stiff servos preloaded with the standing torques, so zero action stands
+  and passes the six-heading hold check, as on the Velociraptor and
+  *T. rex*. Small actions stay small through a soft cubic. The hold stage
+  pays bilateral support, leg pose and smoothness terms, and its PPO
+  recipe starts exploration at std 0.10 instead of 1.0. The locomote stage
+  pays the same terms on zero commands. See
+  [the servo hold investigation](docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md).
 
 - The fin swimmer's added-mass solver updates MuJoCo's legacy `qM` through
   the engine's own `mapM2M` map instead of a hand-derived order, so it follows

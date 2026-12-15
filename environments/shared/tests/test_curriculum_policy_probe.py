@@ -154,6 +154,30 @@ class TestTheBank:
         assert com[("ankle_minus_0.03", 3042)] > com[("statue", 3042)] > com[("ankle_plus_0.03", 3042)]
         assert com[("ankle_minus_0.03", 3043)] > com[("statue", 3043)]
 
+    def test_an_env_class_bank_replaces_the_default_one(self, tmp_path, monkeypatch):
+        """``build_policy_probe_callback`` takes an env class's ``POLICY_PROBE_BANK`` over :data:`BANK_SPEC`, for a
+        model whose statue falls before the default states (none declares one since the Allosaurus's physics r3)."""
+        from environments.shared.policy_probe import BANK_SPEC, build_policy_probe_callback, build_state_bank
+        from environments.shared.species_registry import env_class
+
+        def probe():
+            return build_policy_probe_callback(
+                model_id=TYRANNOSAURUS_REX,
+                env_factory=_factory(),
+                stage_horizon=1000,
+                log_dir=tmp_path,
+                flush_every_calls=1,
+            )
+
+        assert probe().spec == BANK_SPEC
+        early = (("statue_early", 3042, 0.0, 9), ("statue", 3043, 0.0, 39))
+        monkeypatch.setattr(env_class(TYRANNOSAURUS_REX), "POLICY_PROBE_BANK", early, raising=False)
+        declared = probe()
+        assert declared.spec == early
+        bank = build_state_bank(declared.env_factory, TYRANNOSAURUS_REX, declared.spec, stage_horizon=1000)
+        assert bank.labels == ("statue_early", "statue")
+        assert bank.steps.tolist() == [9, 39] and bank.seeds.tolist() == [3042, 3043]
+
     def test_it_is_deterministic_and_the_horizon_changes_nothing_before_it(self, bank):
         from environments.shared.policy_probe import build_state_bank
 
