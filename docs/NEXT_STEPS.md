@@ -83,7 +83,7 @@ Start a new run (`RUN_ID = ""`): a run started after the second change
 old names and records the old keys, so it does not resume, re-enter or serve
 as `TRUNK_FROM` (the notebook names each old file and key). Nothing on Drive
 is migrated or renamed. No session started after the second change was still
-running when this change was made (the maintainer, <answer date>). Where
+running when this change was made (the maintainer, 2026-12-15). Where
 sections 2 and 3 and the dated notes name `stance_gate_report.*`,
 `stance_heading_report.*`, `stance_gate_probe_*` or the old keys, they give
 them as they were then. The T. rex hold gate digest moved to `6ebb324c`
