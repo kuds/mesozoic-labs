@@ -2017,13 +2017,13 @@
         "nu": 10,
         "dynamic_mass_kg": 1482.2,
         "plant_contract": {
-          "bundle_sha256": "sha256:113abf548b163795246f92a783770fdb2ea61e63f60d9104e70dc6c47d0d2e8f",
+          "bundle_sha256": "sha256:0fac635c506acce5f32de1b1e12420495c123fede28ae6706d06154707e226ad",
           "source_closure_sha256": "sha256:53473502ea521a0bda355b3b610eeb64ec66dfac2298023f7fd803ac13884288",
           "policy_interface": {
             "schema": "mesozoic.policy-interface/v1",
             "revision": 3,
             "observation_schema": "bipedal-heading-free/v1",
-            "sha256": "sha256:0e9dc8598982ea28ba33f35d799bfbff9a306befe56bedfc10d374c3a3ce31b0"
+            "sha256": "sha256:fe4bfb134423fa0f26d26b5befdf21bcbd99b21f48d14b0a74e37ebcc790b4ce"
           },
           "physics": {
             "schema": "mesozoic.mujoco-physics/v1",

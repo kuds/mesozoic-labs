@@ -251,9 +251,18 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         self._body_ground_geoms = set(self._root_subtree_geoms()) - foot_geoms
 
     def _scale_action(self, action: np.ndarray) -> np.ndarray:
+        """The soft-cubic residual about the home ctrl, its cube taken as two multiplications.
+
+        ``residual**3`` would go through numpy's ``power``, whose float32 and float64 results depend on the SIMD
+        code the machine dispatches: a tenth of the float32 cubes differ in their last bit between an AVX-512 host
+        and one without.  The stiff servos carry that bit into the root velocities, 1e-9 to 1e-8 relative at the
+        first step and up to 2e-7 by the fifth, past the portable pilot replay's 1e-9 tolerance.  Products are
+        rounded the same way everywhere.
+        """
         residual = np.clip(action, -1.0, 1.0)
         slope = self.residual_linear_slope
-        residual = np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * residual**3, residual)
+        cube = residual * residual * residual
+        residual = np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * cube, residual)
         lo, hi = self.model.actuator_ctrlrange.T
         span = np.where(residual < 0, self._home_ctrl - lo, hi - self._home_ctrl)
         return cast(np.ndarray, self._home_ctrl + residual * span)

@@ -78,7 +78,11 @@ to 3M steps it was clean on 0 of 40 every time, with mean returns of 312 to
   slope. At 0.1 the hold reached the horizon on 5 of 6 seeds at σ 0.10. At
   0.05 and at 0.03 it reached it on 6 of 6, and every slope fell at σ 0.20:
   the cubic term caps the tolerance near σ 0.15. The anatomical
-  Compsognathus uses 0.1.
+  Compsognathus uses 0.1. The cube is computed as a·a·a, not with numpy's
+  `power`. The last bit of `power` depends on the SIMD code the machine
+  runs. On a host without AVX-512, the stiff servos carried that bit into
+  the cross-machine pilot replay: 1e-9 to 1e-8 relative at the first step
+  and up to 2e-7 by the fifth, against a tolerance of 1e-9.
 - **Reference walk.** `scripts/reference_walk.py` still solves for joint
   torques. It now commands the target whose servo force averages to that
   torque over the 0.01 s control step, given the joint's velocity and
@@ -122,6 +126,8 @@ White action noise through the committed map, 20 seeds from 3042, heading 0:
 
 At σ 0.10 every episode fails the settle peak bar. The gate evaluates the
 deterministic policy, so this measures training rollouts, not certification.
+The table was measured again after the cube of §3 moved to products, and
+it is the same to the digits shown.
 
 On the locomote stage the statue stands every episode to the 3,000-step
 horizon: 6784.91 ± 2743.77 over 40 episodes from seed 3042. It walks
@@ -211,7 +217,7 @@ Each screen evaluated the deterministic policy on 40 episodes at 0°, every
 | Z | r2 torque plant, recipe-only change (§2) | 0/40 at all 12 evaluations to 3M (seed 42) |
 | P0 | r2 plant with an applied home PD prototype and a torque residual | 40/40 at every evaluation to 800k, both seeds |
 | S1 | servo prototype, soft cubic 0.05, alive and PPO recipe | 40/40 at 200k and 400k, both seeds; mean 1994-1996 to 600k |
-| P1 | the committed r3 code and `hold.toml` | 40/40 at all 15 evaluations to 3M, both seeds: see below |
+| P1 | the r3 code and `hold.toml`, before the cube of §3 moved to products | 40/40 at all 15 evaluations to 3M, both seeds: see below |
 
 P1 ran `python -m environments.shared.train --species allosaurus_fragilis
 --embodiment anatomical train --stage hold --timesteps 3000000 --seed <seed>
@@ -224,11 +230,14 @@ and 43 side by side, in 90 and 86 minutes:
 | 43 | 15, 200k to 3M | 40/40 at each | 2994.3-2997.3 | 2989.84 | 0.052 |
 
 Both end 1.8 above the statue's 2995.3, of a 3,000 ceiling. No evaluation
-came near the reward rail or the collapse backstop. P1 started before four
-later edits that leave its rollouts unchanged: the rails of §5, the spin
+came near the reward rail or the collapse backstop. P1 started before five
+later edits. Four leave its rollouts unchanged: the rails of §5, the spin
 diagnostic's key name (`spin_instability`, the peers'), the airborne term's
 divisor for a posed state (a stepped state has five rows either way) and
-the policy probe's bank.
+the policy probe's bank. The fifth takes the action map's cube as a·a·a,
+not with numpy's `power` (§3). That moves the last bit of some servo
+targets at each step, so P1, which ran policy interface `sha256:0e9dc859…`,
+does not replay bit for bit on the committed one (`sha256:fe4bfb13…`).
 
 Each final policy was then put through the six-heading hold check:
 `stance_gate_report.py --species allosaurus_fragilis --embodiment anatomical
@@ -250,6 +259,12 @@ worst cases on the 0° cell, given as seed 42 / seed 43, are:
 
 Actuator saturation is 0 in every episode. The spawn-grace peak, which is
 reported but not gated, reaches 1.69 / 1.51 body weights.
+
+The check was run again on the committed map, after the cube moved to
+products. The checkpoints are bound to the old policy-interface digest, so
+the report's identity check was skipped for that measurement alone. Both
+reports are the same line for line apart from that digest, and both still
+end `GATE: PASS`.
 
 These screens show that the policy keeps the statue's stance while it
 explores, and that the 3M policy keeps it at every heading. They do not show

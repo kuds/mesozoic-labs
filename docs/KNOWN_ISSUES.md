@@ -2898,8 +2898,8 @@ robustness, **LOW** = cosmetic / QoL.
   that the anatomical env had declared was removed. Still open:
   `heading_alignment`, `pelvis_angular_vel` and `pelvis_yaw_vel`, and the
   probe's bank-free columns when a statue falls. The info dict is now
-  `environments/allosaurus_fragilis/base_env.py:323-335` (the spin key at
-  :405-408), and the statue's r3 locomote baseline is
+  `environments/allosaurus_fragilis/base_env.py:331-343` (the spin key at
+  :413-416), and the statue's r3 locomote baseline is
   `configs/allosaurus_fragilis/anatomical/locomote.toml:141-144`; the line
   numbers before this update are commit `3056c98`'s.
 - **LOW** — **`provenance.json` gives every evaluation role 30 episodes,
