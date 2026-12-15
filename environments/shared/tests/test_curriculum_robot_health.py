@@ -120,7 +120,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
             cfg = configs[1]
             cfg["env_kwargs"]["max_episode_steps"] = 32
             cfg["ppo_kwargs"].update(n_steps=32, batch_size=32, n_epochs=1)
-            cfg["curriculum_kwargs"]["stance_report_episodes"] = 1
+            cfg["curriculum_kwargs"]["hold_report_episodes"] = 1
             model = train_base.train(
                 get_species_config(TRIKE),
                 configs,

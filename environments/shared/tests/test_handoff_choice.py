@@ -533,7 +533,7 @@ def test_the_stance_judge_refuses_a_choice_on_the_certification_seeds_another_ga
     heading_choice(tmp_path, seed_start=PUBLICATION_SEED_START + 1)
     refusals = stance_heading_report_refusals(HEADING_CURRICULUM, report, stage=1, stage_dir=tmp_path)
     assert any("sharing 39 seed(s)" in refusal for refusal in refusals), refusals
-    heading_choice(tmp_path, {**HEADING_CURRICULUM, "min_clean_stance_lcb": 0.7})
+    heading_choice(tmp_path, {**HEADING_CURRICULUM, "min_clean_hold_lcb": 0.7})
     refusals = stance_heading_report_refusals(HEADING_CURRICULUM, report, stage=1, stage_dir=tmp_path)
     assert any("was chosen under gate" in refusal for refusal in refusals), refusals
     heading_choice(tmp_path, task_sha256="sha256:" + "0" * 64)
@@ -626,8 +626,8 @@ def test_a_recorded_stance_choice_stands_until_its_gate_task_pairs_or_grid_chang
     assert problem() == "handoff_choice.json is absent"
     heading_choice(tmp_path, config["curriculum_kwargs"], task_sha256=task)
     assert problem() is None
-    assert problem(_stance_config(min_clean_stance_lcb=0.7)) == "it was made under another gate"
-    assert problem(_stance_config(stance_report_episodes=20)) == (
+    assert problem(_stance_config(min_clean_hold_lcb=0.7)) == "it was made under another gate"
+    assert problem(_stance_config(hold_report_episodes=20)) == (
         "its selection grid is not the one the stage's certificate size plans now"
     )
     heading_choice(tmp_path, config["curriculum_kwargs"], task_sha256="sha256:" + "0" * 64)
@@ -662,7 +662,7 @@ def test_ensure_handoff_choice_chooses_only_when_the_recorded_choice_does_not_st
     assert ensure(model_id=TYRANNOSAURUS_REX, stage=1, stage_config=config, model_dir=models) is not None
     assert ensure(model_id=TYRANNOSAURUS_REX, stage=1, stage_config=config, model_dir=models) is None
     assert len(calls) == 1
-    edited = _stance_config(min_clean_stance_lcb=0.7)
+    edited = _stance_config(min_clean_hold_lcb=0.7)
     assert ensure(model_id=TYRANNOSAURUS_REX, stage=1, stage_config=edited, model_dir=models) is not None
     assert len(calls) == 2
 

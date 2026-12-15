@@ -114,7 +114,7 @@ class TestTurn:
         assert turned["metrics"]["episode_length_mean"] == straight["metrics"]["episode_length_mean"] == 1000
         assert turned["metrics"]["reward_mean"] == pytest.approx(straight["metrics"]["reward_mean"], rel=1e-6)
         assert turned["episode_yaw_change_deg"][0] == pytest.approx(straight["episode_yaw_change_deg"][0], abs=1e-3)
-        assert probe_stem(turned) == "stance_gate_probe_heading"
+        assert probe_stem(turned) == "hold_gate_probe_heading"
         assert turned["spawn_yaw"] == {"kind": "spawn_yaw/v1", "yaw_deg": 90.0, "whole_scene": True}
 
 
@@ -201,14 +201,14 @@ class TestProbeTable:
         assert [row["whole_scene"] for row in payload["rows"]] == [False, False, True]
         assert payload["rows"][1]["policy"]["full_horizon_fraction"] == 0.2
         written = write_heading_probe(tmp_path, policy, statue, probe_episodes=2)
-        assert written["heading_probe_txt"].name == "stance_heading_probe.txt"
+        assert written["heading_probe_txt"].name == "hold_heading_probe.txt"
         assert written["heading_probe_json"].exists()
 
     @pytest.mark.parametrize("model_id", _FORMER_PROBE_MODELS, ids=str)
     def test_the_historical_probe_key_is_diagnostic(self, model_id):
-        assert "stance_probe_spawn_yaw_deg" in _DIAGNOSTIC_KEYS
+        assert "hold_probe_spawn_yaw_deg" in _DIAGNOSTIC_KEYS
         curriculum = legacy_hold_curriculum(model_id)
-        assert curriculum["stance_probe_spawn_yaw_deg"] == [-90.0, -45.0, 45.0, 90.0]
+        assert curriculum["hold_probe_spawn_yaw_deg"] == [-90.0, -45.0, 45.0, 90.0]
         assert declares_heading_probe(curriculum)
 
     @pytest.mark.parametrize(
@@ -219,7 +219,7 @@ class TestProbeTable:
     def test_every_legged_hold_requires_six_headings_without_a_separate_probe(self, model_id):
         curriculum = load_stage_config(model_id, "hold")["curriculum_kwargs"]
         assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
-        assert "stance_probe_spawn_yaw_deg" not in curriculum
+        assert "hold_probe_spawn_yaw_deg" not in curriculum
         assert not declares_heading_probe(curriculum)
 
 
@@ -344,7 +344,7 @@ class TestHandoffWarning:
     @pytest.mark.parametrize("payload", [None, [], "probe", 3.0], ids=repr)
     def test_a_record_that_is_not_an_object_warns_instead_of_raising(self, payload):
         (message,) = heading_probe_warnings(payload)
-        assert "is not a mesozoic.stance-heading-probe/v1 record" in message
+        assert "is not a mesozoic.hold-heading-probe/v2 record" in message
 
     def test_the_probe_text_carries_the_warning_and_the_json_is_unchanged(self):
         text, payload = render_heading_probe(*_sweeps(), probe_episodes=8)
@@ -356,7 +356,7 @@ class TestHandoffWarning:
         assert "not a gate result" in text
         # Report only: no key, no verdict, nothing a reader could gate on is added to the record.
         assert set(payload) == {"schema", "policy", "probe_episodes", "seed", "horizon", "note", "rows"}
-        assert payload["schema"] == "mesozoic.stance-heading-probe/v1"
+        assert payload["schema"] == "mesozoic.hold-heading-probe/v2"
         quiet, quiet_payload = render_heading_probe(*_sweeps(STANDS), probe_episodes=8)
         assert "HANDOFF WARNING" not in quiet and set(quiet_payload) == set(payload)
 
@@ -388,8 +388,7 @@ class TestHandoffWarning:
             save_stage_config(certified, 1, load_stage_config(model_id, "hold"), "PPO", model_id=model_id)
             (message,) = stage_heading_probe_warnings(certified)
             assert (
-                "stance_heading_report.json is missing although the stage declares the six-heading certificate"
-                in message
+                "hold_heading_report.json is missing although the stage declares the six-heading certificate" in message
             )
             assert stage_heading_probe_warnings(certified, declared=False) == [message]
 
@@ -416,7 +415,7 @@ class TestHandoffWarning:
         assert "is missing although the stage declares the heading probe" in message
         assert stage_heading_probe_warnings(declared, declared=False) == []
 
-        hold["curriculum_kwargs"].pop("stance_probe_spawn_yaw_deg")
+        hold["curriculum_kwargs"].pop("hold_probe_spawn_yaw_deg")
         undeclared = tmp_path / "undeclared"
         save_stage_config(undeclared, 1, hold, "PPO", model_id=model_id)
         assert stage_heading_probe_warnings(undeclared) == []
@@ -453,11 +452,11 @@ class TestHandoffWarning:
             load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "recover")["curriculum_kwargs"]
         )
         stance = {"gate_kind": "hold_quality/v2"}
-        assert declares_heading_probe({**stance, "stance_probe_spawn_yaw_deg": [0.0, "north", 90.0]})
-        assert declares_heading_probe({**stance, "stance_probe_spawn_yaw_deg": -45.0})
+        assert declares_heading_probe({**stance, "hold_probe_spawn_yaw_deg": [0.0, "north", 90.0]})
+        assert declares_heading_probe({**stance, "hold_probe_spawn_yaw_deg": -45.0})
         for raw in (None, [], [0.0], ["north"], [math.nan], [10**400]):
-            assert not declares_heading_probe({**stance, "stance_probe_spawn_yaw_deg": raw})
-        assert not declares_heading_probe({"gate_kind": "reward_and_length/v1", "stance_probe_spawn_yaw_deg": [90.0]})
+            assert not declares_heading_probe({**stance, "hold_probe_spawn_yaw_deg": raw})
+        assert not declares_heading_probe({"gate_kind": "reward_and_length/v1", "hold_probe_spawn_yaw_deg": [90.0]})
         assert not declares_heading_probe(None)
 
 
@@ -467,7 +466,7 @@ class TestTheCertificateReplacesTheProbe:
     the certificate re-derives to a pass, since a manual load reads no verdict."""
 
     def test_a_stance_with_the_heading_certificate_declares_no_probe(self):
-        heading = {"gate_kind": "hold_quality_heading/v1", "stance_probe_spawn_yaw_deg": [-90.0, 90.0]}
+        heading = {"gate_kind": "hold_quality_heading/v1", "hold_probe_spawn_yaw_deg": [-90.0, 90.0]}
         assert not declares_heading_probe(heading)
         assert declares_heading_probe({**heading, "gate_kind": "hold_quality/v2"})
 
@@ -480,7 +479,7 @@ class TestTheCertificateReplacesTheProbe:
         certified, v2 = tmp_path / "certified", tmp_path / "v2"
         stage_record(certified, HEADING_CURRICULUM)
         write_stance_heading_report(certified, heading_report(certified))
-        stage_record(v2, {**V2_CURRICULUM, "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]})
+        stage_record(v2, {**V2_CURRICULUM, "hold_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]})
         # Absent: the certified stage is silent even when told the probe was declared.
         assert stage_heading_probe_warnings(certified) == []
         assert stage_heading_probe_warnings(certified, declared=True) == []
@@ -501,7 +500,7 @@ class TestTheCertificateReplacesTheProbe:
 
         stage_dir = tmp_path / "hold"
         stage_record(stage_dir, HEADING_CURRICULUM)
-        path = stage_dir / "stance_heading_report.json"
+        path = stage_dir / "hold_heading_report.json"
         uncertified = "heading robustness is uncertified (hold_quality_heading/v1, D-D32)"
         # Missing, and a standing probe beside it changes nothing.
         write_heading_probe(stage_dir, *_sweeps(STANDS), probe_episodes=8)

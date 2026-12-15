@@ -167,7 +167,7 @@ STANCE_CURRICULUM_AT_1940: dict[str, Any] = {
 
 
 def _stance_report(curriculum: dict[str, Any], *, mean_reward: float = 1950.0, thresholds: bool = True) -> dict:
-    """A ``stance_gate_report.json`` as ``reporting.stance_report`` writes it: a PASS scored under *curriculum*."""
+    """A ``hold_gate_report.json`` as ``reporting.stance_report`` writes it: a PASS scored under *curriculum*."""
     report: dict[str, Any] = {
         "schema": "mesozoic.stance-gate-report/v2",
         "species": "tyrannosaurus_rex",
@@ -225,7 +225,7 @@ def _stance_stage_dir(tmp_path: Path, *, recorded: dict[str, Any], report: dict[
         + "\n",
         encoding="utf-8",
     )
-    (stage_dir / "stance_gate_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    (stage_dir / "hold_gate_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return stage_dir
 
 
@@ -335,7 +335,7 @@ class TestBackfill:
         recorded = read_gate_verdict(stage_dir)
         assert recorded["passed"] is True and recorded["gate_kind"] == "reward_and_length/v1"
 
-        with pytest.raises(BackfillError, match=r"stance_heading_report\.json is missing"):
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         assert read_gate_verdict(stage_dir) == recorded
 
@@ -516,12 +516,12 @@ class TestStanceReports:
         legacy = legacy_hold_curriculum(model_id)
         stage_dir = _stage_dir(tmp_path, model_id=model_id, curriculum=legacy, evidence=False)
         report = {**_stance_report(legacy), **model_id.record()}
-        (stage_dir / "stance_gate_report.json").write_text(json.dumps(report), encoding="utf-8")
+        (stage_dir / "hold_gate_report.json").write_text(json.dumps(report), encoding="utf-8")
         backfill_gate_verdict(stage_dir, gate="recorded")
         recorded = read_gate_verdict(stage_dir)
         assert recorded["passed"] is True and recorded["gate_kind"] == "hold_quality/v1"
 
-        with pytest.raises(BackfillError, match=r"stance_heading_report\.json is missing"):
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         assert read_gate_verdict(stage_dir) == recorded
 
@@ -546,7 +546,7 @@ class TestStanceReports:
         """The one real-world use of ``--gate current`` on a hold directory: refused, never a false
         certificate under the moved gate.  The trex hold stage now declares the six-heading certificate
         ``hold_quality_heading/v1`` (D-D32; ``hold_quality/v2`` from D-D24), whose arm admits only a
-        ``stance_heading_report.json`` the heading code scored on this handoff pair; the directory holds
+        ``hold_heading_report.json`` the heading code scored on this handoff pair; the directory holds
         none, and a v1 report scored under the 1940 rail (whose 1950 would also fail the current 2260
         rail) is not one under any name."""
         current = load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))[1]["curriculum_kwargs"]
@@ -554,22 +554,23 @@ class TestStanceReports:
         stage_dir = _stance_stage_dir(
             tmp_path, recorded=STANCE_CURRICULUM_AT_1940, report=_stance_report(STANCE_CURRICULUM_AT_1940)
         )
-        with pytest.raises(BackfillError, match=r"stance_heading_report\.json is missing"):
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         assert read_gate_verdict(stage_dir) is None
         # Renamed into the certificate's place, the v1 report is still refused by name.
-        (stage_dir / "stance_heading_report.json").write_text(
-            (stage_dir / "stance_gate_report.json").read_text(encoding="utf-8"), encoding="utf-8"
+        (stage_dir / "hold_heading_report.json").write_text(
+            (stage_dir / "hold_gate_report.json").read_text(encoding="utf-8"), encoding="utf-8"
         )
         with pytest.raises(BackfillError) as excinfo:
             backfill_gate_verdict(stage_dir, gate="current", force=True)
         message = str(excinfo.value)
         assert "cannot back a hold_quality_heading/v1 verdict under the current 'hold' block" in message
-        # The certificate schema was re-pinned from /v1 to /v2 (decision D-D33).
-        assert "not 'mesozoic.stance-heading-report/v2'" in message
+        # The certificate schema was re-pinned from /v1 to /v2 (decision D-D33); /v3 since decision D-D82 renamed the
+        # family (R3).
+        assert "not 'mesozoic.hold-heading-report/v3'" in message
         assert "notebook JUDGE branch" in message
         assert read_gate_verdict(stage_dir) is None
-        (stage_dir / "stance_heading_report.json").unlink()
+        (stage_dir / "hold_heading_report.json").unlink()
         # The same evidence still backfills under the gate it was scored under.
         backfill_gate_verdict(stage_dir, gate="recorded")
         assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(
@@ -736,9 +737,9 @@ class TestStanceV2Reports:
         assert verdict["stage_result"]["stance_statue_mean_reward"] == pytest.approx(1000.0)
 
     def test_a_tampered_v2_summary_block_is_overwritten_by_rederived_statistics(self, tmp_path):
-        """Regression (B5): tampered summary numbers in stance_gate_report.json must be replaced by re-derived stats."""
+        """Regression (B5): tampered summary numbers in hold_gate_report.json must be replaced by re-derived stats."""
         stage_dir = self._stage(tmp_path, n_clean=39, defect={"settle_airborne_substeps": 4.0})
-        path = stage_dir / "stance_gate_report.json"
+        path = stage_dir / "hold_gate_report.json"
         report = json.loads(path.read_text(encoding="utf-8"))
         honest_lcb = report["result"]["clean_lcb"]
         report["result"]["clean_lcb"] = 0.9999
@@ -762,7 +763,7 @@ class TestStanceV2Reports:
         from .stance_v2_helpers import V2_CURRICULUM
 
         def drop_later(stage_dir: Path) -> None:
-            path = stage_dir / "stance_gate_report.json"
+            path = stage_dir / "hold_gate_report.json"
             report = json.loads(path.read_text(encoding="utf-8"))
             for rows in (report["episode_evidence"], report["statue"]["episode_evidence"]):
                 for row in rows:
@@ -799,8 +800,8 @@ class TestStanceV2Reports:
 
     def test_a_missing_report_is_refused_and_writes_nothing(self, tmp_path):
         stage_dir = self._stage(tmp_path)
-        (stage_dir / "stance_gate_report.json").unlink()
-        with pytest.raises(BackfillError, match="stance_gate_report.json is missing"):
+        (stage_dir / "hold_gate_report.json").unlink()
+        with pytest.raises(BackfillError, match="hold_gate_report.json is missing"):
             backfill_gate_verdict(stage_dir)
         assert not (stage_dir / GATE_VERDICT_FILENAME).exists()
 
@@ -821,7 +822,7 @@ class TestStanceV2Reports:
 
     def test_a_v1_scored_report_in_a_v2_directory_is_refused(self, tmp_path):
         stage_dir = self._stage(tmp_path)
-        path = stage_dir / "stance_gate_report.json"
+        path = stage_dir / "hold_gate_report.json"
         report = json.loads(path.read_text(encoding="utf-8"))
         report["scored_gate_kind"] = "hold_quality/v1"
         path.write_text(json.dumps(report), encoding="utf-8")
@@ -855,7 +856,7 @@ class TestStanceV2Reports:
         (``test_a_failing_report_is_written_as_the_fail_it_re_derives_to``).
         """
         stage_dir = self._stage(tmp_path)
-        path = stage_dir / "stance_gate_report.json"
+        path = stage_dir / "hold_gate_report.json"
         report = json.loads(path.read_text(encoding="utf-8"))
         edit(report)
         path.write_text(json.dumps(report), encoding="utf-8")
@@ -899,7 +900,7 @@ class TestStanceHeadingCertificates:
         from .stance_heading_helpers import FALL
 
         stage_dir = self._stage(tmp_path, defects={(index, 90.0): FALL for index in range(2)})
-        path = stage_dir / "stance_heading_report.json"
+        path = stage_dir / "hold_heading_report.json"
         certificate = json.loads(path.read_text(encoding="utf-8"))
         honest = dict(certificate["result"])
         certificate["result"].update(n_seeds=400, clean_seed_fraction=1.0, clean_seed_lcb=0.99)
@@ -927,9 +928,9 @@ class TestStanceHeadingCertificates:
         from .stance_v2_helpers import V2_CURRICULUM, v2_report
 
         stage_dir = self._stage(tmp_path)
-        (stage_dir / "stance_heading_report.json").unlink()
+        (stage_dir / "hold_heading_report.json").unlink()
         write_stance_gate_report(stage_dir, v2_report(stage_dir, V2_CURRICULUM))
-        with pytest.raises(BackfillError, match=r"stance_heading_report\.json is missing"):
+        with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
             backfill_gate_verdict(stage_dir)
         assert not (stage_dir / GATE_VERDICT_FILENAME).exists()
 
@@ -944,7 +945,7 @@ class TestStanceHeadingCertificates:
 
     def test_a_hand_edited_cell_is_refused_not_raised(self, tmp_path):
         stage_dir = self._stage(tmp_path)
-        path = stage_dir / "stance_heading_report.json"
+        path = stage_dir / "hold_heading_report.json"
         certificate = json.loads(path.read_text(encoding="utf-8"))
         certificate["headings"][0]["episode_evidence"] = 1
         path.write_text(json.dumps(certificate), encoding="utf-8")

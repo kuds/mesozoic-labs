@@ -21,7 +21,11 @@ import re
 import pytest
 
 from environments.shared.curriculum import CurriculumManager, thresholds_from_configs
-from environments.shared.curriculum.gate_schema import GATE_SCHEMA_VERSION, GateSchemaError
+from environments.shared.curriculum.gate_schema import (
+    GATE_SCHEMA_VERSION,
+    GateSchemaError,
+    renamed_curriculum_key_message,
+)
 from environments.shared.model_id import ModelId
 
 #: A schema-valid recover gate declaration.  Threshold values are stand-ins:
@@ -270,25 +274,16 @@ class TestRetiredTaskSuccessGateFailsClosed:
 class TestRenamedGateNamesFailClosed:
     """A renamed gate kind or ``[curriculum]`` key (``gate_schema.RENAMED_GATE_KINDS`` and
     ``RENAMED_CURRICULUM_KEYS``) is refused by every reader that refuses a removed one, naming its replacement:
-    no reader accepts both names (decision D-D82 (5) and (6)).  The kind cases read the real table, which decision
-    D-D82 filled (``stance_quality/v1`` was renamed ``hold_quality/v1``); no ``[curriculum]`` key is renamed before
-    that decision's third PR, so a synthetic key is entered, renamed to a registered one."""
+    no reader accepts both names (decision D-D82 (5) and (6)).  The kind and key cases read the real tables, which
+    decision D-D82 filled: its second PR renamed ``stance_quality/v1`` ``hold_quality/v1``, and its third the
+    ``[curriculum]`` key ``min_clean_stance_lcb`` ``min_clean_hold_lcb`` (with the other keys that name the hold
+    behavior).  Only the import checks below enter synthetic entries."""
 
     KIND_MESSAGE = (
         "gate_kind 'stance_quality/v1' was renamed to 'hold_quality/v1' (decision D-D82); use 'hold_quality/v1' (no "
         "reader accepts both names, so a frozen record declaring the old one cannot be re-judged: retrain the stage)"
     )
-    KEY_MESSAGE = (
-        "[curriculum] key 'old_min_avg_reward' was renamed to 'min_avg_reward' (decision D-T1); use "
-        "'min_avg_reward' (no reader accepts both names, so a frozen record setting the old one cannot be "
-        "re-judged: retrain the stage)"
-    )
-
-    @pytest.fixture(autouse=True)
-    def _rename_synthetic_names(self, monkeypatch):
-        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS
-
-        monkeypatch.setitem(RENAMED_CURRICULUM_KEYS, "old_min_avg_reward", ("min_avg_reward", "D-T1"))
+    KEY_MESSAGE = renamed_curriculum_key_message("min_clean_stance_lcb")
 
     def test_every_reader_refuses_a_renamed_kind_naming_its_replacement(self, tmp_path, caplog):
         from environments.shared.curriculum.gate_schema import validate_gate_config
@@ -319,29 +314,29 @@ class TestRenamedGateNamesFailClosed:
 
         block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "reward_and_length/v1"}
         with pytest.raises(GateSchemaError) as caught:
-            validate_gate_config(1, dict(block, old_min_avg_reward=1.0), advancement_enabled=True)
+            validate_gate_config(1, dict(block, min_clean_stance_lcb=0.8), advancement_enabled=True)
         assert str(caught.value) == f"stage 1: {self.KEY_MESSAGE}."
         assert "unrecognised" not in str(caught.value)
 
-    def test_the_kind_comes_first_then_keys_sorted_across_both_tables(self, monkeypatch):
-        from environments.shared.curriculum.gate_schema import RENAMED_CURRICULUM_KEYS, retired_gate_declarations
+    def test_the_kind_comes_first_then_keys_sorted_across_both_tables(self):
+        from environments.shared.curriculum.gate_schema import retired_gate_declarations
 
-        monkeypatch.setitem(RENAMED_CURRICULUM_KEYS, "legacy_min_eval_episodes", ("min_eval_episodes", "D-T1"))
         messages = retired_gate_declarations(
             {
-                "old_min_avg_reward": 1.0,
+                "stance_probe_spawn_yaw_deg": [90.0],
                 "min_success_rate": 0.5,
-                "legacy_min_eval_episodes": 30,
+                "min_clean_stance_lcb": 0.8,
                 "gate_kind": "stance_quality/v1",
             }
         )
         assert [message.split(" was ", 1)[0] for message in messages] == [
             "gate_kind 'stance_quality/v1'",
-            "[curriculum] key 'legacy_min_eval_episodes'",
+            "[curriculum] key 'min_clean_stance_lcb'",
             "[curriculum] key 'min_success_rate'",
-            "[curriculum] key 'old_min_avg_reward'",
+            "[curriculum] key 'stance_probe_spawn_yaw_deg'",
         ]
-        assert messages[0] == self.KIND_MESSAGE and messages[3] == self.KEY_MESSAGE
+        assert messages[0] == self.KIND_MESSAGE and messages[1] == self.KEY_MESSAGE
+        assert messages[3] == renamed_curriculum_key_message("stance_probe_spawn_yaw_deg")
         assert "was removed with the hunt nodes (decision D-D59)" in messages[2]
 
     @pytest.mark.parametrize(

@@ -36,7 +36,7 @@ The panel **passes** when:
 * :func:`~environments.shared.curriculum.recovery_gate.binomial_lcb` (exact
   one-sided Clopper-Pearson, the bound ``recover_quality/v1`` certifies
   with) of ``k`` clean of ``n`` clears
-  ``min_clean_stance_lcb``;
+  ``min_clean_hold_lcb``;
 * the declared panel rails hold: the absolute ``min_avg_reward``, the
   statue-relative ``min_avg_reward_statue_ratio``, the optional
   ``min_full_horizon_fraction`` and the optional
@@ -292,7 +292,7 @@ STATUE_POLICY = "zero action (do-nothing reference)"
 STANCE_V2_REQUIRED_KEYS: frozenset[str] = frozenset(
     {
         "min_eval_episodes",
-        "min_clean_stance_lcb",
+        "min_clean_hold_lcb",
         "settle_steps",
         "min_all_feet_support",
         "max_touchdown_rate",
@@ -330,13 +330,15 @@ HORIZON_REASON = "horizon"
 #: (``reporting.stance_report``).  Defined here, beside the panel CSV
 #: contract below, because the judge and the backfill tool check it without
 #: importing the report module (which pulls the species registry); the
-#: report's own revision, distinct from the v1 report's
-#: ``mesozoic.stance-gate-report/v4`` so "report v2" is never "kind v2".
-#: Decision D-D33 bumped both report revisions, because both now name the
-#: model by ``species`` and ``embodiment``: the v1 report /v2 -> /v4 and this
-#: one /v3 -> /v5 (a plain "+1" would have given the v1 report this
-#: report's old /v3).
-STANCE_V2_REPORT_SCHEMA = "mesozoic.stance-gate-report/v5"
+#: report's own revision, distinct from the v1 report's, so "report v2" is
+#: never "kind v2".  Decision D-D33 bumped both report revisions, because both
+#: now name the model by ``species`` and ``embodiment``: the v1 report
+#: /v2 -> /v4 and this one /v3 -> /v5 (a plain "+1" would have given the v1
+#: report this report's old /v3).  Decision D-D82 renamed the family
+#: ``mesozoic.hold-gate-report`` in its third change, the number continuing
+#: past every number it used: this report /v5 -> /v6 and the v1 report
+#: /v4 -> /v7 (``gate_schema.RENAMED_REPORT_SCHEMAS``).
+STANCE_V2_REPORT_SCHEMA = "mesozoic.hold-gate-report/v6"
 
 
 def _finite_number(value: Any, *, key: str) -> float:
@@ -376,7 +378,7 @@ class StanceV2Thresholds:
     """
 
     min_eval_episodes: int
-    min_clean_stance_lcb: float
+    min_clean_hold_lcb: float
     settle_steps: int
     min_all_feet_support: float
     max_touchdown_rate: float
@@ -419,7 +421,7 @@ class StanceV2Thresholds:
         criterion the reader silently dropped would be the disabled-by-typo
         gate the schema exists to prevent.  ``min_eval_episodes`` must be a
         positive whole number, ``settle_steps`` a non-negative one, and
-        ``min_clean_stance_lcb`` strictly inside (0, 1): a bar of 0 is met by
+        ``min_clean_hold_lcb`` strictly inside (0, 1): a bar of 0 is met by
         ``binomial_lcb(0, n) = 0``, a panel with no clean episode, and no
         panel of 40 bounds above 0.928, so a bar at or above 1 is a typo
         that would refuse every policy; :data:`CRITERION_BAR_RANGES` bounds
@@ -458,10 +460,10 @@ class StanceV2Thresholds:
                 raise ValueError(
                     f"{STANCE_GATE_V2_KIND} threshold {key} must be at least {floor:g}, not {values[key]!r}: {why}"
                 )
-        lcb = values["min_clean_stance_lcb"]
+        lcb = values["min_clean_hold_lcb"]
         if not 0.0 < lcb < 1.0:
             raise ValueError(
-                f"{STANCE_GATE_V2_KIND} threshold min_clean_stance_lcb must lie strictly between 0 and 1, not "
+                f"{STANCE_GATE_V2_KIND} threshold min_clean_hold_lcb must lie strictly between 0 and 1, not "
                 f"{lcb!r}: 0 certifies a panel with no clean episode, and no finite panel bounds at 1"
             )
         return cls(**values)
@@ -795,9 +797,9 @@ def evaluate_stance_v2_gate(
             "specified at this panel size)"
         )
     clean_lcb = binomial_lcb(k, n) if n else math.nan
-    if not math.isfinite(clean_lcb) or clean_lcb < thresholds.min_clean_stance_lcb:
+    if not math.isfinite(clean_lcb) or clean_lcb < thresholds.min_clean_hold_lcb:
         failures.append(
-            f"clean_stance_lcb {clean_lcb:.4f} < {thresholds.min_clean_stance_lcb:.4f} ({k}/{n} episodes clean)"
+            f"clean_stance_lcb {clean_lcb:.4f} < {thresholds.min_clean_hold_lcb:.4f} ({k}/{n} episodes clean)"
         )
 
     n_full = sum(1 for row in rows if row.length >= horizon)
@@ -867,7 +869,7 @@ def evaluate_stance_v2_gate(
     )
 
 
-# ── the per-episode panel evidence (``stance_panel_selected.csv``) ──────────
+# ── the per-episode panel evidence (``hold_panel_selected.csv``) ──────────
 
 #: Columns every row stamps with one value for the whole panel: the handoff
 #: pair the panel was rolled on, the task it was rolled under (the report's
@@ -891,7 +893,7 @@ STANCE_V2_PANEL_STATUE_COLUMNS: tuple[str, ...] = (
     "statue_foot_load_share",
 )
 
-#: Column order of a ``hold_quality/v2`` panel's ``stance_panel_selected.csv``.
+#: Column order of a ``hold_quality/v2`` panel's ``hold_panel_selected.csv``.
 #: v1's columns first (its touch duties stay, report-only, so the two panels
 #: read side by side), then the classification, every
 #: :data:`~environments.shared.gait.stance_metrics.STANCE_METRIC_FIELDS` scalar
@@ -971,7 +973,7 @@ def _single_value(rows: list[dict[str, str]], column: str, *, path: Path) -> str
 
 
 def read_stance_v2_panel(csv_path: "str | Path") -> StanceV2PanelEvidence:
-    """Read a ``hold_quality/v2`` panel's ``stance_panel_selected.csv`` back into gate inputs.
+    """Read a ``hold_quality/v2`` panel's ``hold_panel_selected.csv`` back into gate inputs.
 
     Strict, because every consumer -- publication above all -- re-derives a
     verdict from what this returns: a file with no rows, a column of
@@ -1003,7 +1005,7 @@ def read_stance_v2_panel(csv_path: "str | Path") -> StanceV2PanelEvidence:
     if "yaw_deg" in columns:
         raise ValueError(
             f"{path} is not a {STANCE_GATE_V2_KIND} panel: it records a yaw_deg column, so it is a six-heading "
-            "certificate's grid (stance_heading_panel_selected.csv), whose rows are not one panel"
+            "certificate's grid (hold_heading_panel_selected.csv), whose rows are not one panel"
         )
     if not rows:
         raise ValueError(f"{path} holds no episode rows")

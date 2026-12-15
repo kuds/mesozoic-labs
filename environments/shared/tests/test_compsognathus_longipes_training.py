@@ -85,7 +85,7 @@ def smoke_configs(model_id):
         if config["curriculum_kwargs"].get("gate_kind") == "hold_quality_heading/v1":
             # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
             # diagnostic key, in no gate or recipe digest.
-            config["curriculum_kwargs"]["stance_report_episodes"] = 1
+            config["curriculum_kwargs"]["hold_report_episodes"] = 1
     return configs
 
 
@@ -407,9 +407,9 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     # Both embodiments now use the six-heading certificate. The 32-step smoke run ends
     # before the scored window opens, so neither can record a clean episode.
     assert runner.stage_configs[1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
-    assert not (directory / "stance_gate_report.json").exists()
-    assert not (directory / "stance_heading_probe.json").exists()
-    report = json.loads((directory / "stance_heading_report.json").read_text())
+    assert not (directory / "hold_gate_report.json").exists()
+    assert not (directory / "hold_heading_probe.json").exists()
+    report = json.loads((directory / "hold_heading_report.json").read_text())
     choice = json.loads((directory / "models" / "handoff_choice.json").read_text())
     assert choice["gate_kind"] == report["gate_kind"] == "hold_quality_heading/v1"
     assert choice["plan"]["seeds"] and set(choice["plan"]["seeds"]).isdisjoint(report["seeds"])

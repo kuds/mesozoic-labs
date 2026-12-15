@@ -13,7 +13,11 @@ _MIN_REWARD = {
 
 
 def legacy_hold_curriculum(model_id: ModelId) -> dict[str, Any]:
-    """Return a fresh copy of the model's last hold_quality/v1 curriculum, frozen at eac6097."""
+    """Return a fresh copy of the model's last hold_quality/v1 curriculum, frozen at eac6097.
+
+    Its probe key carries the name decision D-D82's third change (R3) gave it, ``hold_probe_spawn_yaw_deg``
+    (value unchanged): the curriculum is read by today's code, which refuses the old name.
+    """
     return {
         "gate_schema_version": 1,
         "gate_kind": "hold_quality/v1",
@@ -25,5 +29,5 @@ def legacy_hold_curriculum(model_id: ModelId) -> dict[str, Any]:
         "settle_steps": 200,
         "min_eval_episodes": 40,
         "required_consecutive": 3,
-        "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0],
+        "hold_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0],
     }

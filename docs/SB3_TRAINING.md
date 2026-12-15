@@ -200,7 +200,7 @@ counts as clean only when it passes every required heading.
 
 Section 6 shows the recorded hold result and available robot drive warnings.
 These warnings are advisory. For details, see `gate_verdict.json` and
-`stance_heading_report.json`. Preserve previous verdicts and completed bundles.
+`hold_heading_report.json`. Preserve previous verdicts and completed bundles.
 An older single-heading hold needs fresh checkpoint selection and six-heading
 certification with matching normalization statistics. Resuming an interrupted
 budget or backfilling a verdict cannot supply missing trials.

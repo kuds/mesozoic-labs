@@ -80,7 +80,7 @@ CURRICULUM: dict[str, Any] = {
     "gate_schema_version": 1,
     "gate_kind": STANCE_GATE_V2_KIND,
     "min_eval_episodes": EPISODES,
-    "min_clean_stance_lcb": 0.3,
+    "min_clean_hold_lcb": 0.3,
     "settle_steps": SETTLE_STEPS,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
@@ -214,7 +214,7 @@ def statue(tmp_path_factory: Any, nu: int) -> tuple[Path, dict[str, Any]]:
 
 
 def _written(stage_dir: Path) -> dict[str, Any]:
-    report: dict[str, Any] = json.loads((stage_dir / "stance_gate_report.json").read_text(encoding="utf-8"))
+    report: dict[str, Any] = json.loads((stage_dir / "hold_gate_report.json").read_text(encoding="utf-8"))
     return report
 
 
@@ -246,7 +246,7 @@ class TestThePanel:
         # Its pads are boxes, so their fore-aft centre of pressure is measured, and the text report lists it
         # as a report-only reading under a block that does not gate it.
         assert all(0.0 < row["max_sole_cop_fore_aft"] < 1.0 for row in report["episode_evidence"])
-        text = (stage_dir / "stance_gate_report.txt").read_text()
+        text = (stage_dir / "hold_gate_report.txt").read_text()
         assert "pad CoP fore-aft (|.| / half-length)" in text
         # The compsognathus declares no support span, so it has no whole-foot reading and the report lists none.
         assert all(math.isnan(row["max_foot_cop_fore_aft"]) for row in report["episode_evidence"])
@@ -264,8 +264,9 @@ class TestThePanel:
 
     def test_the_report_records_what_scored_it(self, statue):
         stage_dir, report = statue
-        # Re-pinned from /v3 when the report began naming the embodiment (decision D-D33).
-        assert report["schema"] == STANCE_V2_REPORT_SCHEMA == "mesozoic.stance-gate-report/v5"
+        # Re-pinned from /v3 to /v5 when the report began naming the embodiment (decision D-D33); /v6 since decision
+        # D-D82 renamed the family (R3).
+        assert report["schema"] == STANCE_V2_REPORT_SCHEMA == "mesozoic.hold-gate-report/v6"
         assert report["gate_kind"] == report["scored_gate_kind"] == STANCE_GATE_V2_KIND
         # The task the panel rolled is the one training records for this stage config.
         assert report["task_sha256"] == json.loads((stage_dir / "task_fingerprint.json").read_text())["task_sha256"]
@@ -279,7 +280,7 @@ class TestThePanel:
             "checkpoint_sha256": sha256_file(stage_dir / "models" / "robust_best_model.zip"),
             "normalization_sha256": sha256_file(stage_dir / "models" / "robust_best_model_vecnorm.pkl"),
         }
-        text = (stage_dir / "stance_gate_report.txt").read_text(encoding="utf-8")
+        text = (stage_dir / "hold_gate_report.txt").read_text(encoding="utf-8")
         assert "GATE: PASS" in text and "NOTE" not in text
         assert "max_actuator_saturation_fraction" in text and "statue reference" in text
 
@@ -453,7 +454,7 @@ def _declared_stage_config(model_id: ModelId, horizon: int) -> dict[str, Any]:
         **block,
         "gate_kind": STANCE_GATE_V2_KIND,
         "min_eval_episodes": EPISODES,
-        "min_clean_stance_lcb": 0.3,
+        "min_clean_hold_lcb": 0.3,
     }
     return config
 
@@ -520,7 +521,7 @@ class TestThePadCentreOfPressure:
         statue = _reclassified({"episode_evidence": statue_rows}, curriculum, horizon=TYRANNOSAURUS_REX_HORIZON)
         assert all(row["reasons"] == [] for row in statue)
         stance_report.write_stance_gate_report(tmp_path, report)
-        text = (tmp_path / "stance_gate_report.txt").read_text(encoding="utf-8")
+        text = (tmp_path / "hold_gate_report.txt").read_text(encoding="utf-8")
         assert "max_sole_cop_fore_aft" in text and "pad CoP fore-aft" not in text  # gated, so not report-only
         # The whole foot is measured on every episode and reported, never gated: no stage declares its key.
         assert all(math.isfinite(row["max_foot_cop_fore_aft"]) for row in report["episode_evidence"])
@@ -579,7 +580,7 @@ class TestThePadCentreOfPressure:
         )
         assert all(row["reasons"] == [] for row in statue)
         stance_report.write_stance_gate_report(tmp_path, report)
-        text = (tmp_path / "stance_gate_report.txt").read_text(encoding="utf-8")
+        text = (tmp_path / "hold_gate_report.txt").read_text(encoding="utf-8")
         # The block gates the window hop pair, so the text lists it with the criteria, not as report-only.
         assert "max_window_peak_floor_force_bw" in text and "window peak floor force (BW)" not in text
         passed, reasons = evaluate_stage_gate(
@@ -828,7 +829,7 @@ class TestPublication:
         from environments.shared.result_bundle.evidence import _validate_stance_v2_panel_evidence
 
         _validate_stance_v2_panel_evidence(
-            stage_dir / "stance_panel_selected.csv",
+            stage_dir / "hold_panel_selected.csv",
             {**CURRICULUM, **curriculum},
             env_kwargs=_stage_config()["env_kwargs"],
             stage=1,
@@ -853,7 +854,7 @@ class TestPublication:
         with pytest.raises(ResultBundleError, match="not the certified selected statistics"):
             self._validate(stage_dir, normalization="sha256:" + "0" * 64)
         with pytest.raises(ResultBundleError, match="publication gate fails hold_quality/v2"):
-            self._validate(stage_dir, min_clean_stance_lcb=0.5)
+            self._validate(stage_dir, min_clean_hold_lcb=0.5)
 
     def test_the_panel_is_bound_to_the_task_the_stage_recorded(self, statue):
         stage_dir, _ = statue
@@ -874,7 +875,7 @@ class TestPublication:
         stage_dir, _ = statue
         other = tmp_path / "other"
         shutil.copytree(stage_dir, other)
-        path = other / "stance_panel_selected.csv"
+        path = other / "hold_panel_selected.csv"
         text = path.read_text(encoding="utf-8").replace(MEASUREMENT_VERSION, "floor-truth/v0")
         path.write_text(text, encoding="utf-8")
         with pytest.raises(ResultBundleError, match="measured under 'floor-truth/v0'"):
@@ -887,7 +888,7 @@ class TestPublication:
         self._validate(stage_dir, max_sole_cop_fore_aft=0.8)
         other = tmp_path / "other"
         shutil.copytree(stage_dir, other)
-        path = other / "stance_panel_selected.csv"
+        path = other / "hold_panel_selected.csv"
         with path.open(newline="", encoding="utf-8") as source:
             reader = csv.DictReader(source)
             columns = [column for column in reader.fieldnames or [] if column != "max_sole_cop_fore_aft"]
@@ -915,7 +916,7 @@ class TestPublication:
         stage_dir, _ = statue
         other = tmp_path / "other"
         shutil.copytree(stage_dir, other)
-        path = other / "stance_panel_selected.csv"
+        path = other / "hold_panel_selected.csv"
         if column == "measurement_definition_sha256":
             # A panel-wide stamp: every row must carry the same value.
             with path.open(newline="", encoding="utf-8") as source:
@@ -942,13 +943,14 @@ class TestProbesAndHygiene:
         monkeypatch.setattr(stance_report, "run_panel", counted)
         report = _report(monkeypatch, tmp_path, np.zeros(nu), episodes=1, filter_actions_hz=5.0)
         assert panels == [False]  # one panel, unrecorded: no statue roll
-        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump is /v4.
-        assert report["schema"] == "mesozoic.stance-gate-report/v4"
+        # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
+        # decision D-D82 renamed the family (R3), past every number the family used.
+        assert report["schema"] == "mesozoic.hold-gate-report/v7"
         assert report["scored_gate_kind"] == "hold_quality/v1" and report["gate_kind"] == STANCE_GATE_V2_KIND
         assert "statue" not in report and "measurement" not in report
         written = stance_report.write_stance_gate_report(tmp_path, report)
         assert set(written) == {"stance_gate_report_txt", "stance_gate_report_json"}
-        assert not (tmp_path / "stance_panel_selected.csv").exists()
+        assert not (tmp_path / "hold_panel_selected.csv").exists()
         text = written["stance_gate_report_txt"].read_text(encoding="utf-8")
         assert "PROBE" in text and "scored the 'hold_quality/v1' criteria" in text
         passed, failures = _judge(tmp_path, report)

@@ -501,7 +501,7 @@ def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, 
     """Since D-D32 the floor-truth block is judged at six whole-scene headings: v2's keys, the certificate's kind."""
     assert curriculum["gate_kind"] == STANCE_HEADING_GATE_KIND
     assert validate_gate_config("hold", curriculum, advancement_enabled=True) == STANCE_HEADING_GATE_KIND
-    assert "stance_probe_spawn_yaw_deg" not in curriculum  # the certificate replaces the report-only probe
+    assert "hold_probe_spawn_yaw_deg" not in curriculum  # the certificate replaces the report-only probe
     v2_block = {**curriculum, "gate_kind": STANCE_GATE_V2_KIND}
     assert validate_gate_config("hold", v2_block, advancement_enabled=True) == STANCE_GATE_V2_KIND
     # No hop-or-fall rail: unchanged by the certificate (adding one is a separate threshold decision).
@@ -621,7 +621,7 @@ def test_the_settle_width_bar_is_about_three_times_the_statues_worst(curriculum)
 
 def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     n = curriculum["min_eval_episodes"]
-    bar = curriculum["min_clean_stance_lcb"]
+    bar = curriculum["min_clean_hold_lcb"]
     assert n == 40
     assert binomial_lcb(37, n) >= bar > binomial_lcb(36, n)
 

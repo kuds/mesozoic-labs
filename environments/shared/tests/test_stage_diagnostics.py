@@ -58,7 +58,7 @@ def test_missing_mismatched_and_refused_evidence_cannot_supply_statistics(tmp_pa
     report = heading_report(tmp_path)
     results = _judge(tmp_path, report)
     assert results["publication_gate_passed"]
-    path = tmp_path / "stance_heading_report.json"
+    path = tmp_path / "hold_heading_report.json"
     for bad in (None, "{", json.dumps({**report, "handoff": {}}), json.dumps({**report, "headings": [None]})):
         if bad is not None:
             path.write_text(bad)

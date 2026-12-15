@@ -1471,7 +1471,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
         )
         return "; ".join(recovery_criteria)
     # A hold_quality/v2 verdict is produced once, post-stage, from the
-    # floor-truth stance_gate_report.json rolled on the handoff pair at the
+    # floor-truth hold_gate_report.json rolled on the handoff pair at the
     # certification panel seeds (D-D23); the in-training manager refuses the
     # kind outright, so the consecutive-passes tail is not rendered. Every
     # declared per-episode criterion is listed under its key, because the
@@ -1479,7 +1479,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
     # "reward rail" so the generic path's "reward ≥ " stays unique to it.
     if gate.get("gate_kind") == "hold_quality/v2":
         stance_criteria = [
-            f"clean hold episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} "
+            f"clean hold episodes LCB95 ≥ {gate['min_clean_hold_lcb']:g} over ≥ {gate['min_eval_episodes']} "
             f"episodes (settle {gate['settle_steps']:g} steps)"
         ]
         per_episode = [
@@ -1497,22 +1497,22 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
         if gate.get("min_avg_reward_statue_ratio") is not None:
             stance_criteria.append(f"reward rail ≥ {gate['min_avg_reward_statue_ratio']:g} × the statue's")
         stance_criteria.append(
-            "verdict from the floor-truth stance_gate_report.json on the handoff pair (post-stage; fail-closed "
+            "verdict from the floor-truth hold_gate_report.json on the handoff pair (post-stage; fail-closed "
             "when absent)"
         )
         return "; ".join(stance_criteria)
     # A hold_quality_heading/v1 verdict (the six-heading certificate, D-D32)
-    # is produced once, post-stage, from stance_heading_report.json: the v2
+    # is produced once, post-stage, from hold_heading_report.json: the v2
     # criteria at every heading of the fixed whole-scene grid, each heading's
     # full v2 decision, and the bound on seeds clean at every heading -- so
-    # min_eval_episodes and min_clean_stance_lcb read as both the per-heading
+    # min_eval_episodes and min_clean_hold_lcb read as both the per-heading
     # and the grouped panel. No consecutive-passes tail, as for v2.
     if gate.get("gate_kind") == "hold_quality_heading/v1":
         heading_criteria = [
             f"seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ "
-            f"{gate['min_clean_stance_lcb']:g} over ≥ {gate['min_eval_episodes']} seeds (settle "
+            f"{gate['min_clean_hold_lcb']:g} over ≥ {gate['min_eval_episodes']} seeds (settle "
             f"{gate['settle_steps']:g} steps)",
-            f"at every heading, clean hold episodes LCB95 ≥ {gate['min_clean_stance_lcb']:g} over the same seeds",
+            f"at every heading, clean hold episodes LCB95 ≥ {gate['min_clean_hold_lcb']:g} over the same seeds",
         ]
         per_episode = [
             f"{key} {'≥' if key.startswith('min_') else '≤'} {gate[key]:g}"
@@ -1534,7 +1534,7 @@ def _format_advancement_gate(gate: dict[str, Any]) -> str:
             )
         heading_criteria.append(
             "handoff chosen by the gated statistic on a separate selection grid; "
-            "verdict from the six-heading stance_heading_report.json on that pair (post-stage; fail-closed "
+            "verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed "
             "when absent, never the yaw-zero panel)"
         )
         return "; ".join(heading_criteria)

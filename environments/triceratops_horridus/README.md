@@ -42,8 +42,8 @@ upright for ten seconds in all 40, but moved too far to pass any. The adult also
 panel with zero torque. These results describe the earlier 0° panel.
 To use a compatible checkpoint as a certified parent, repeat selection
 and certification. Keep `models/handoff_choice.json`, the checkpoint and
-its matching normalization file, `stance_heading_report.json` and
-`stance_heading_panel_selected.csv` together.
+its matching normalization file, `hold_heading_report.json` and
+`hold_heading_panel_selected.csv` together.
 
 The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
 

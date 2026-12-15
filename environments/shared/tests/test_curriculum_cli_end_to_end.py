@@ -78,7 +78,7 @@ SHORT_HOLD = (
     "hold.env.max_episode_steps=80",
     "hold.curriculum.settle_steps=16",
     "hold.curriculum.min_eval_episodes=2",
-    "hold.curriculum.min_clean_stance_lcb=0.2",
+    "hold.curriculum.min_clean_hold_lcb=0.2",
     "hold.curriculum.min_avg_reward=-1000000000",
 )
 # The CLI flags, all real arguments of the `curriculum` subparser.

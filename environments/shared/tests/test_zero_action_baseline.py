@@ -110,7 +110,7 @@ def _exec_preflight_cell(tmp_path, monkeypatch, run_dir, report_episodes=45):
     curriculum.log_base = tmp_path / "logs"
     curriculum.run_dir = run_dir
     curriculum.stage_configs = {
-        1: {"curriculum_kwargs": {"min_eval_episodes": 40, "stance_report_episodes": report_episodes}}
+        1: {"curriculum_kwargs": {"min_eval_episodes": 40, "hold_report_episodes": report_episodes}}
     }
     metrics = curriculum.baseline()
     saved = next(
@@ -419,7 +419,7 @@ def test_a_heading_certificate_stage_is_preflighted_at_its_zero_heading_cell_onl
     config["curriculum_kwargs"] = {
         **HEADING_CURRICULUM,
         "min_eval_episodes": 2,
-        "min_clean_stance_lcb": 0.2,
+        "min_clean_hold_lcb": 0.2,
         "settle_steps": 50,
         "max_sole_corner_lift_m": 0.003,
     }

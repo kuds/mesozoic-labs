@@ -440,7 +440,7 @@ def _make_stance_gated(run_dir: Path, stage: int = 1) -> None:
 
 
 def _write_stance_panel(run_dir: Path, rows: list[dict[str, Any]], stage: int = 1) -> Path:
-    path = run_dir / f"stage{stage}" / "stance_panel_selected.csv"
+    path = run_dir / f"stage{stage}" / "hold_panel_selected.csv"
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as destination:
         writer = csv.DictWriter(destination, fieldnames=list(STANCE_PANEL_FIELDNAMES))
@@ -508,7 +508,7 @@ def test_stance_gated_stage_refuses_publication_without_duty_evidence(
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     _make_stance_gated(run_dir)
 
-    with pytest.raises(ResultBundleError, match=r"stance_panel_selected\.csv is missing"):
+    with pytest.raises(ResultBundleError, match=r"hold_panel_selected\.csv is missing"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -740,7 +740,7 @@ def test_the_recorded_verdict_is_re_derived_not_trusted(
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     _make_stance_gated(run_dir)
     _write_stance_panel(run_dir, _stance_panel_rows(duty=0.2120))
-    (run_dir / "stage1" / "stance_gate_report.json").write_text(
+    (run_dir / "stage1" / "hold_gate_report.json").write_text(
         json.dumps({"gate_kind": "hold_quality/v1", "passed": True, "failures": []}),
         encoding="utf-8",
     )
@@ -1282,7 +1282,7 @@ def test_a_stance_v2_pass_without_its_panel_is_refused_not_published_on_the_rail
     config["curriculum_kwargs"] = block
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
-    with pytest.raises(ResultBundleError, match=r"hold_quality/v2.*stance_panel_selected\.csv is missing"):
+    with pytest.raises(ResultBundleError, match=r"hold_quality/v2.*hold_panel_selected\.csv is missing"):
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
@@ -1398,7 +1398,7 @@ def _write_stance_heading_grid(run_dir: Path, tmp_path: Path, stage: int = 1, **
     }
     scratch = tmp_path / "scratch_written"
     written = write_stance_heading_report(scratch, report)
-    target = run_dir / f"stage{stage}" / "stance_heading_panel_selected.csv"
+    target = run_dir / f"stage{stage}" / "hold_heading_panel_selected.csv"
     target.write_bytes(written["stance_heading_panel_csv"].read_bytes())
     return target
 
@@ -1437,7 +1437,7 @@ def test_a_stance_heading_pass_without_its_grid_is_refused_even_beside_a_v2_pane
     _write_stance_v2_panel(run_dir, tmp_path)
 
     with pytest.raises(
-        ResultBundleError, match=r"hold_quality_heading/v1.*stance_heading_panel_selected\.csv is missing"
+        ResultBundleError, match=r"hold_quality_heading/v1.*hold_heading_panel_selected\.csv is missing"
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
 
@@ -1447,7 +1447,7 @@ def test_a_stance_heading_pass_on_a_v2_panel_file_is_refused(tmp_path: Path, sta
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     _make_stance_heading_gated(run_dir)
     v2_path = _write_stance_v2_panel(run_dir, tmp_path)
-    (run_dir / "stage1" / "stance_heading_panel_selected.csv").write_bytes(v2_path.read_bytes())
+    (run_dir / "stage1" / "hold_heading_panel_selected.csv").write_bytes(v2_path.read_bytes())
 
     with pytest.raises(ResultBundleError, match="is not a hold_quality_heading/v1 panel"):
         _save_bundle(run_dir, stage_results, stage_configs)

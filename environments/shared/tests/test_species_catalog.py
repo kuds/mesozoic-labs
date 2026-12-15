@@ -496,7 +496,7 @@ def test_catalog_exports_effective_early_advancement_gates() -> None:
     # Floor-truth holds export the same keys at one or six headings,
     # including nulls for any optional criteria the model does not use.
     common_stance_v2: dict[str, float | None] = {key: None for key in _STANCE_V2_EXPORTED_KEYS} | {
-        "min_clean_stance_lcb": 0.80,
+        "min_clean_hold_lcb": 0.80,
         "min_all_feet_support": 0.98,
         "max_touchdown_rate": 0.25,
         "max_actuator_saturation_fraction": 0.10,
@@ -1656,7 +1656,7 @@ def test_walk_only_v4_summary_is_publishable(tmp_path: Path, monkeypatch: Any) -
         (
             "hold_quality/v2",
             {"mean_success_rate": 1.0},
-            {"min_clean_stance_lcb": 0.8},
+            {"min_clean_hold_lcb": 0.8},
             [("stance_clean_lcb", None, "ratio"), ("stance_clean_fraction", None, "percent")],
         ),
         ("none/v1", {"mean_success_rate": 1.0}, {}, []),
@@ -1715,17 +1715,17 @@ def test_a_stance_v2_stage_exports_and_renders_its_own_criteria() -> None:
     entry = load_stage_manifest(COMPSOGNATHUS_LONGIPES_ROBOT).resolve(1)
     v1_curriculum = legacy_hold_curriculum(COMPSOGNATHUS_LONGIPES_ROBOT)
     v1_gate = _advancement_gate(entry, v1_curriculum)
-    assert "min_clean_stance_lcb" not in v1_gate and "max_sole_corner_lift_m" not in v1_gate
+    assert "min_clean_hold_lcb" not in v1_gate and "max_sole_corner_lift_m" not in v1_gate
     gate = _advancement_gate(entry, {**V2_CURRICULUM, "min_avg_reward_statue_ratio": 0.6})
-    assert set(gate) - set(v1_gate) >= {"min_clean_stance_lcb", "settle_steps", "max_sole_corner_lift_m"}
-    assert gate["min_clean_stance_lcb"] == 0.8 and gate["min_support_geom_duty"] is None
+    assert set(gate) - set(v1_gate) >= {"min_clean_hold_lcb", "settle_steps", "max_sole_corner_lift_m"}
+    assert gate["min_clean_hold_lcb"] == 0.8 and gate["min_support_geom_duty"] is None
     text = _format_advancement_gate(gate)
     assert text.startswith("clean hold episodes LCB95 ≥ 0.8 over ≥ 40 episodes (settle 200 steps)")
     assert "min_all_feet_support ≥ 0.98" in text and "max_settle_peak_floor_force_bw ≤ 1.5" in text
     assert "min_foot_load_share_statue_ratio ≥ 0.8" in text
     assert "reward rail ≥ 0.6 × the statue's" in text
     assert "min_support_geom_duty" not in text  # undeclared criteria are not rendered
-    assert "consecutive passes" not in text and "verdict from the floor-truth stance_gate_report.json" in text
+    assert "consecutive passes" not in text and "verdict from the floor-truth hold_gate_report.json" in text
 
 
 def test_every_registered_gate_kind_has_a_headline() -> None:
@@ -2414,14 +2414,14 @@ def test_website_gate_formatter_mirrors_python() -> None:
         "episodes (settle ",
         "an episode is clean when it reaches the horizon with ",
         " × the statue's",
-        "verdict from the floor-truth stance_gate_report.json on the handoff pair (post-stage; fail-closed ",
+        "verdict from the floor-truth hold_gate_report.json on the handoff pair (post-stage; fail-closed ",
         "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ",
         "at every heading, clean hold episodes LCB95 ≥ ",
         " over the same seeds",
         " at every heading",
         " × the statue's at the same heading",
         "handoff chosen by the gated statistic on a separate selection grid; ",
-        "verdict from the six-heading stance_heading_report.json on that pair (post-stage; fail-closed ",
+        "verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed ",
         "handoff chosen by the gated statistic on a separate selection panel",
         "reward ≥ ",
         "episode length ≥ ",
@@ -2499,10 +2499,10 @@ def test_website_gate_formatter_mirrors_python() -> None:
         assert none_branch < recovery_branch < stance_v2_branch < heading_branch < command_branch < generic_path
         # The certificate's sentences belong to its own branch.
         assert heading_branch < body.index("seeds clean at all six headings") < generic_path
-        assert heading_branch < body.index("verdict from the six-heading stance_heading_report.json") < generic_path
+        assert heading_branch < body.index("verdict from the six-heading hold_heading_report.json") < generic_path
         # The floor-truth sentences belong to the hold_quality/v2 branch.
         assert stance_v2_branch < body.index("clean hold episodes LCB95 ≥ ") < generic_path
-        assert stance_v2_branch < body.index("verdict from the floor-truth stance_gate_report.json") < generic_path
+        assert stance_v2_branch < body.index("verdict from the floor-truth hold_gate_report.json") < generic_path
         # The consecutive-passes tail belongs to the generic path only.
         assert body.index(" consecutive passes") > generic_path
         assert body.index("verdict from the frozen gate_resolution.json") < stance_v2_branch

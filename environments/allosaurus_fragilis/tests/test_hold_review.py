@@ -70,9 +70,9 @@ def test_touch_only_panels_advance_the_legacy_hold_but_cannot_certify_the_curren
     current = CurriculumManager(MODEL, thresholds_from_configs({1: hold}))
     assert current.current_threshold.gate_kind == "hold_quality_heading/v1"
     assert current.current_threshold.min_avg_reward == 1800
-    assert "stance_probe_spawn_yaw_deg" not in hold["curriculum_kwargs"]
+    assert "hold_probe_spawn_yaw_deg" not in hold["curriculum_kwargs"]
     curriculum = legacy_hold_curriculum(MODEL)
-    assert "stance_probe_spawn_yaw_deg" not in gate_config_view(curriculum)["thresholds"]
+    assert "hold_probe_spawn_yaw_deg" not in gate_config_view(curriculum)["thresholds"]
     legacy = {**hold, "curriculum_kwargs": curriculum}
     manager = CurriculumManager(MODEL, thresholds_from_configs({1: legacy}))
     gate = manager.current_threshold.stance_thresholds()

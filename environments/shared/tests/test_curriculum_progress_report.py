@@ -161,7 +161,7 @@ class TestTheBalanceBlocks:
         plain = callback.record("training")
         assert "balance" not in plain and "forces" not in plain and "screen_v2" not in plain["evaluation"]
         callback.plateau_callback.rows = [{**row, **BALANCE_ROW} for row in callback.plateau_callback.rows]
-        callback.curriculum_kwargs = {**CURRICULUM, "min_clean_stance_lcb": 0.8, "max_hop_or_fall_episodes": 1}
+        callback.curriculum_kwargs = {**CURRICULUM, "min_clean_hold_lcb": 0.8, "max_hop_or_fall_episodes": 1}
         callback.eval_callback.evaluations_screen_v2 = [
             None,
             None,
@@ -598,7 +598,7 @@ def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
     stance["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=2)
     # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a diagnostic key,
     # in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
-    stance["curriculum_kwargs"]["stance_report_episodes"] = 1
+    stance["curriculum_kwargs"]["hold_report_episodes"] = 1
     run = root / "run"
     run.mkdir(parents=True)
     (run / "provenance.json").write_text(

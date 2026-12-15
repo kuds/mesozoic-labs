@@ -1616,7 +1616,7 @@ def test_widened_stage_dir_is_reusable_as_a_root_after_a_passed_verdict(widened,
     run_dir, stage_dir = certified_copy("certified", task_sha256=current_task)
     assert curriculum["gate_kind"] == "hold_quality_heading/v1"
     # Rule 8: the passed verdict alone is not the evidence.
-    with pytest.raises(AncestorReuseError, match=r"stance_heading_report\.json is absent or unreadable.*rule 8"):
+    with pytest.raises(AncestorReuseError, match=r"hold_heading_report\.json is absent or unreadable.*rule 8"):
         find(run_dir)
     _passing_certificate(stage_dir, curriculum, task_sha256=current_task, handoff=handoff)
     ancestor = find(run_dir)

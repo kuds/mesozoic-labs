@@ -70,7 +70,7 @@ timesteps = 11000000
 # Use the Triceratops robot's hold criteria with a separate check on registered foot support.
 # Zero action on physics r7, seeds 3042–3081 at all six headings, calibrates force, drift and load.
 min_eval_episodes = 40                  # Seeds per heading.
-min_clean_stance_lcb = 0.80             # At least 37/40 seeds clean at all six headings.
+min_clean_hold_lcb = 0.80             # At least 37/40 seeds clean at all six headings.
 min_full_horizon_fraction = 0.95        # Fraction reaching 1000 steps at each heading.
 settle_steps = 100                      # At 100 Hz, check settling on steps 10–99 and hold on 100–999.
 min_all_feet_support = 0.98             # Fraction of hold steps with all four legs loaded.

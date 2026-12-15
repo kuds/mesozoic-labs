@@ -1105,19 +1105,19 @@ class TestPrepareAlgKwargsWarnsOnAnEmptyTable:
 #: ``hold_quality/v2`` with the report-only heading probe declared (the maintainer's decision of 2026-10-11), the
 #: shape the probe-warning tests need now that D-D74 has replaced all biped yaw probes with certificates.
 _PRE_2026_11_06_PROBED_STANCE = {
-    "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "stance_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
+    "curriculum_kwargs": {"gate_kind": "hold_quality/v2", "hold_probe_spawn_yaw_deg": [-90.0, -45.0, 45.0, 90.0]}
 }
 
 
 def _write_heading_probe(stage_dir: Path, *, yaw_deg: float, policy_fraction: float) -> None:
-    """A one-row ``stance_heading_probe.json``: the whole scene turned *yaw_deg*, where the statue stands."""
+    """A one-row ``hold_heading_probe.json``: the whole scene turned *yaw_deg*, where the statue stands."""
     row = {"yaw_deg": yaw_deg, "whole_scene": True, "statue": {"full_horizon_fraction": 1.0}}
     probe = {
-        "schema": "mesozoic.stance-heading-probe/v1",
+        "schema": "mesozoic.hold-heading-probe/v2",
         "probe_episodes": 8,
         "rows": [{**row, "policy": {"full_horizon_fraction": policy_fraction}}],
     }
-    (stage_dir / "stance_heading_probe.json").write_text(json.dumps(probe), encoding="utf-8")
+    (stage_dir / "hold_heading_probe.json").write_text(json.dumps(probe), encoding="utf-8")
 
 
 class _MockCurriculum:
@@ -1877,7 +1877,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
             "gate_kind": "hold_quality_heading/v1",
             "gate_passed": True,
         }
-        assert by_id["hold"]["judged_by"] == "train_base.train_curriculum/stance_heading_report"
+        assert by_id["hold"]["judged_by"] == "train_base.train_curriculum/hold_heading_report"
         assert by_id["locomote"]["stage_result"] is None
         assert by_id["behavior"]["stage_result"] is None
 
@@ -2693,7 +2693,7 @@ class TestTrainRefusesAnUndeclaredParent:
         (warning,) = [r for r in caplog.records if r.levelno == logging.WARNING]
         assert warning.message.startswith(
             f"Stage recover enters on the handoff of {stance_dir}, whose heading probe warns: "
-            f"{stance_dir / 'stance_heading_report.json'} "
+            f"{stance_dir / 'hold_heading_report.json'} "
             + (
                 "does not re-derive to a passing certificate"
                 if certificate == "failing"

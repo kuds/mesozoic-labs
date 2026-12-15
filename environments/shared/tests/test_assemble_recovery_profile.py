@@ -86,11 +86,15 @@ EDITED_SINCE_MEASUREMENT = {
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
-    # identical, so the measured task is unchanged.  Comments reworded.
-    "configs/compsognathus_longipes/anatomical/hold.toml": "9c4da34d71082cd0f2608383bdfb6afe62c4fc7a0ca74648f551cb0ea56ac74a",
+    # identical, so the measured task is unchanged.  Comments reworded.  2026-12-10, decision D-D82 (R3): the
+    # anatomical file's min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every other
+    # [curriculum] value are identical (parsed TOML compared), so the measured task is unchanged.  Comments reworded.
+    "configs/compsognathus_longipes/anatomical/hold.toml": "58560eaebd393d684d095f7852632fb53867764ebe483ba80c1dc2d15410a3cb",
     # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
-    # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.
-    "configs/compsognathus_longipes/robot/hold.toml": "c917cdb535896ff2937f4d2a42e7bd4f9b553cc10afa847f684eadcc45162c7c",
+    # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.  2026-12-10,
+    # decision D-D82 (R3): its min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every
+    # other [curriculum] value are identical (parsed TOML compared), so the measured task is unchanged.
+    "configs/compsognathus_longipes/robot/hold.toml": "daca1e6a2f5b817df3e9ac742ffde737b418b01906ea48ba9ac4461641ec5972",
 }
 #: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
 #: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).

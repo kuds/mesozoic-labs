@@ -79,7 +79,7 @@ min_avg_reward = 1800.0                 # 60% of this robot's 3,000-point ceilin
 # Each heading must pass on its own. Only a seed clean at all six counts toward the bound.
 min_eval_episodes = 40
 min_full_horizon_fraction = 0.95        # At least 38/40 reach step 1,000 at each heading.
-min_clean_stance_lcb = 0.80             # A one-sided 95% bound requires 37/40 clean seeds.
+min_clean_hold_lcb = 0.80             # A one-sided 95% bound requires 37/40 clean seeds.
 required_consecutive = 3                # Retained for compatibility. Promotion uses the post-stage report.
 settle_steps = 200                      # 4 s settling, 16 s hold at 50 Hz.
 

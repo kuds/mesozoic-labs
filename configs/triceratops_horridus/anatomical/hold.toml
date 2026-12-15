@@ -52,7 +52,7 @@ gate_kind = "hold_quality_heading/v1"
 # See docs/investigations/ADULT_TRICERATOPS_HOLD_2026_12.md for the panels and commands.
 timesteps = 11000000
 min_eval_episodes = 40  # The same reset seeds at every heading.
-min_clean_stance_lcb = 0.80  # At least 37 of 40 seeds clean at all six headings.
+min_clean_hold_lcb = 0.80  # At least 37 of 40 seeds clean at all six headings.
 min_full_horizon_fraction = 0.95
 settle_steps = 75  # 0.75 s settling and 9.25 s scored hold.
 min_all_feet_support = 0.98

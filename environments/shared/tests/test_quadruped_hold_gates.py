@@ -36,7 +36,7 @@ def test_near_full_length_and_high_return_never_certify_a_quadruped_hold(model_i
     stage = load_stage_config(model_id, "hold")
     gate = stage["curriculum_kwargs"]
     assert gate["gate_kind"] == STANCE_HEADING_GATE_KIND
-    assert gate["min_clean_stance_lcb"] == 0.80
+    assert gate["min_clean_hold_lcb"] == 0.80
     assert gate["max_foot_contact_fraction"] == 0.02
     assert gate["max_phantom_support_fraction"] == 0.05
     assert gate["max_nonfoot_load_fraction"] == 0.02
@@ -162,7 +162,7 @@ def test_horizon_fraction_is_independent_of_the_clean_episode_bound(hold):
         panel = [clean] * completed + [short] * (40 - completed)
         result = evaluate_stance_v2_gate(panel, thresholds, horizon=horizon)
         assert result.n_full_horizon == result.n_clean == completed
-        assert (result.clean_lcb >= thresholds.min_clean_stance_lcb) == (completed >= 37)
+        assert (result.clean_lcb >= thresholds.min_clean_hold_lcb) == (completed >= 37)
         assert result.passed == (completed >= 38)
 
 

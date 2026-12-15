@@ -76,19 +76,19 @@ def render_hold_requirements(stage_config: Mapping[str, Any]) -> str:
     selection = plan["seeds"]
     n = len(selection)
     if not n:
-        return "Hold certification disabled by stance_report_episodes. This stage cannot certify."
+        return "Hold certification disabled by hold_report_episodes. This stage cannot certify."
     grid = plan["heading_grid_deg"]
     headings = ", ".join(f"{yaw:g}°" for yaw in grid)
     horizon = stage_config.get("env_kwargs", {}).get("max_episode_steps")
     duration = f"{horizon} steps" if horizon is not None else "the full horizon"
 
     # Invert the exact gate bound, without judging any run. A diagnostic panel can be too small.
-    target = thresholds.min_clean_stance_lcb
+    target = thresholds.min_clean_hold_lcb
     minimum = bisect_left(range(n + 1), target, key=lambda k: binomial_lcb(k, n))
     needed = f"≥ {minimum}/{n} clean" if minimum <= n else "unattainable with this many seeds"
     limits = thresholds.declared()
     episode = {key: limits.pop(key) for key in EPISODE_CRITERION_KEYS if key in limits}
-    panel = {k: v for k, v in limits.items() if k not in {"min_eval_episodes", "min_clean_stance_lcb", "settle_steps"}}
+    panel = {k: v for k, v in limits.items() if k not in {"min_eval_episodes", "min_clean_hold_lcb", "settle_steps"}}
     lines = [
         "Hold certification requirements",
         f"  {n} reset seed{'s' if n != 1 else ''} × {len(grid)} headings ({headings}) = {n * len(grid)} policy episodes per grid",

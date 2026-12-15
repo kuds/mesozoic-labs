@@ -53,7 +53,7 @@ def hold():
 
 
 def test_limits_and_clean_count_respond_to_configuration(hold):
-    hold["curriculum_kwargs"].update(min_eval_episodes=20, min_clean_stance_lcb=0.60, max_window_displacement_m=0.0008)
+    hold["curriculum_kwargs"].update(min_eval_episodes=20, min_clean_hold_lcb=0.60, max_window_displacement_m=0.0008)
     text = render_hold_requirements(hold)
     assert "120 policy episodes" in text and "2042–2061" in text and "3042–3061" in text
     assert "(LCB95) ≥ 0.6 (≥ 17/20 clean)" in text
@@ -63,11 +63,11 @@ def test_limits_and_clean_count_respond_to_configuration(hold):
 
 
 def test_short_diagnostic_panel_is_identified_as_insufficient(hold):
-    hold["curriculum_kwargs"]["stance_report_episodes"] = 1
+    hold["curriculum_kwargs"]["hold_report_episodes"] = 1
     text = render_hold_requirements(hold)
     assert "6 policy episodes" in text and "unattainable" in text and "at least 40" in text
     assert "37/40" not in text and "2/1 clean" not in text
-    hold["curriculum_kwargs"]["stance_report_episodes"] = 0
+    hold["curriculum_kwargs"]["hold_report_episodes"] = 0
     assert "disabled" in render_hold_requirements(hold)
 
 

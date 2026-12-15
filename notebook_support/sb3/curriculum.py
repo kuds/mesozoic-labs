@@ -509,9 +509,11 @@ class Curriculum:
                 record_trunk_run,
                 refuse_complete_run_session,
                 refuse_pre_rename_run,
+                refuse_pre_report_rename_run,
             )
 
             refuse_pre_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
+            refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
             refuse_complete_run_session(
                 RUN_DIR,
                 model_id=MODEL_ID,

@@ -63,7 +63,7 @@ BLOCK: dict[str, Any] = {
     "gate_schema_version": GATE_SCHEMA_VERSION,
     "gate_kind": STANCE_GATE_V2_KIND,
     "min_eval_episodes": 40,
-    "min_clean_stance_lcb": 0.80,
+    "min_clean_hold_lcb": 0.80,
     "settle_steps": 200,
     "min_all_feet_support": 0.98,
     "max_touchdown_rate": 0.25,
@@ -107,7 +107,7 @@ class TestRegistration:
         assert gate_schema._REQUIRED_THRESHOLD_KEYS[STANCE_GATE_V2_KIND] is STANCE_V2_REQUIRED_KEYS
         assert STANCE_V2_REQUIRED_KEYS == {
             "min_eval_episodes",
-            "min_clean_stance_lcb",
+            "min_clean_hold_lcb",
             "settle_steps",
             "min_all_feet_support",
             "max_touchdown_rate",
@@ -212,7 +212,7 @@ class TestFromCurriculum:
         """0 certifies a 0/40 panel (binomial_lcb(0, n) = 0); no 40-panel bounds at 1."""
         assert binomial_lcb(0, 40) == 0.0
         with pytest.raises(ValueError, match="strictly between 0 and 1"):
-            StanceV2Thresholds.from_curriculum({**BLOCK, "min_clean_stance_lcb": value})
+            StanceV2Thresholds.from_curriculum({**BLOCK, "min_clean_hold_lcb": value})
 
     @pytest.mark.parametrize(
         ("key", "value"),
@@ -505,13 +505,13 @@ class TestPanel:
         assert not evaluate_stance_v2_gate(nan_reward, thresholds(min_avg_reward=0.0), horizon=HORIZON).passed
         short = panel(clean, 36, length=999)
         fraction = evaluate_stance_v2_gate(
-            short, thresholds(min_full_horizon_fraction=0.95, min_clean_stance_lcb=0.5), horizon=HORIZON
+            short, thresholds(min_full_horizon_fraction=0.95, min_clean_hold_lcb=0.5), horizon=HORIZON
         )
         assert not fraction.passed and any("full_horizon_fraction 0.9000 < 0.9500" in f for f in fraction.failures)
 
     def test_the_hop_or_fall_rail_counts_only_early_ends_and_the_hop_or_fall_criteria(self, clean):
         """One hop or fall episode passes the rail at a bar of 1, a second refuses; a pad miss never counts."""
-        declared = thresholds(max_hop_or_fall_episodes=1, min_clean_stance_lcb=0.5)
+        declared = thresholds(max_hop_or_fall_episodes=1, min_clean_hold_lcb=0.5)
         hop = replace(clean, all_feet_support=0.6, window_displacement_m=1.3)
         fall = replace(clean, length=370)
         pad = replace(clean, max_sole_corner_lift_m=0.05)
@@ -734,7 +734,7 @@ class TestPanelEvidence:
         assert [episode.as_row() for episode in restored] == [clean.as_row()] * 3
         recorded = [name for name in STANCE_METRIC_FIELDS if name not in evidence.absent_metrics]
         # A block that does not declare the keys: the same verdict, bit for bit, as the panel measured today.
-        loose = {"min_eval_episodes": 3, "min_clean_stance_lcb": 0.1}
+        loose = {"min_eval_episodes": 3, "min_clean_hold_lcb": 0.1}
         assert unrecorded_criteria(thresholds(**loose), recorded) == ()
         earlier_result = evaluate_stance_v2_gate(evidence.episodes, thresholds(**loose), horizon=HORIZON)
         assert earlier_result == evaluate_stance_v2_gate(current.episodes, thresholds(**loose), horizon=HORIZON)
@@ -765,6 +765,6 @@ class TestPanelEvidence:
         evidence = read_stance_v2_panel(_write_panel(tmp_path / "panel.csv", clean, settle_airborne_substeps=""))
         assert math.isnan(evidence.episodes[0].settle_airborne_substeps)
         result = evaluate_stance_v2_gate(
-            evidence.episodes, thresholds(min_eval_episodes=3, min_clean_stance_lcb=0.1), horizon=HORIZON
+            evidence.episodes, thresholds(min_eval_episodes=3, min_clean_hold_lcb=0.1), horizon=HORIZON
         )
         assert result.n_clean == 0

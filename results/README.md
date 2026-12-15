@@ -124,7 +124,7 @@ holds a comma.
 | `passing_count` | no | How many units of the panel met the criterion: clean seeds for a hold certificate, WALK episodes for a gait judgement. |
 | `panel_size` | no | The panel's size, n; at least `passing_count`. |
 | `lower_bound` | no | The one-sided lower confidence bound on the passing rate that the verdict was decided on, from 0 to 1. |
-| `lower_bound_bar` | no | The bar that bound had to reach (a hold gate's `min_clean_stance_lcb`), from 0 to 1. |
+| `lower_bound_bar` | no | The bar that bound had to reach (a hold gate's `min_clean_hold_lcb`), from 0 to 1. |
 | `binding_bar` | no | The criterion that bound the verdict, the one the failing units failed, with its bar (`max_sole_cop_fore_aft 0.80`). |
 | `panel_seeds` | yes | The evaluation seeds or panel (`3042-3081`). |
 | `judging_commit` | yes | The commit of the tree the judging tool ran from, 7 to 40 lowercase hexadecimal digits. |
