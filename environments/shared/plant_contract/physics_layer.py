@@ -59,6 +59,15 @@ def _physics_geom_ids(model: mujoco.MjModel) -> np.ndarray:
 
 
 def _physics_payload(model: mujoco.MjModel, version: PlantVersion) -> dict[str, Any]:
+    return compiled_physics_payload(model)
+
+
+def compiled_physics_payload(model: mujoco.MjModel) -> dict[str, Any]:
+    """The physics layer of any compiled model, with or without a reviewed plant revision.
+
+    The marine checkpoints, which have no revision, fingerprint their plant from it
+    (``examples/shared/marine_plant.py``).
+    """
     _reject_unclassified_features(model)
     dynamics_geom_ids = _physics_geom_ids(model)
     payload: dict[str, Any] = {

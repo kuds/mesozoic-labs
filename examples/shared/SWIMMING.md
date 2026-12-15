@@ -50,12 +50,52 @@ adds a right dive and seed 2 a left climb.
 Supply a trusted `--checkpoint` and set `--timesteps 0` to evaluate the same
 behavior without training. For additional training, supply a positive number
 of new decisions.
-A Hold checkpoint can initialize another behavior of the same animal. Older
+A Hold checkpoint can initialize another behavior of the same animal. Hold never
+varied its three command inputs, so for `locomote` and `follow_direction` the
+warm start zeroes the weights and optimizer moments that read them. The new
+policy starts with Hold's actions under every command. Older
 horizontal-only `follow_direction` checkpoints used a different command layout.
 Start a new 3D run from Hold or from scratch. Training uses 4 ms physics steps.
 Every screen reloads a checkpoint and compares its deterministic actions with
 neutral controls on matched starts at 4 ms and 1 ms.
 The observations and subsequent policy actions depend on each integration.
+
+Each checkpoint records the fingerprint of the plant it trained on, and
+`settings.json` and `screen.json` record it too. The fingerprint digests the
+compiled 4 ms operating arrays: every `opt` field, masses, inertias, buoyancy,
+`geom_fluid`, actuator gains, biases and ranges, joint and DOF parameters,
+tendons and sites, including *Keuppia*'s jet lines. Each float is rounded to 12
+significant digits, and roundoff residues below 1e-12 of an array's largest
+entry count as zero, so Colab and a local machine agree. For `geom_fluid` the
+largest entry is taken per column, so *Keuppia*'s arm virtual inertias of about
+1e-12 m⁵ still count beside coefficients of order one. It also digests the
+code outside the compiled model: the added-mass solver, the map from an action
+to the controls and that map's constants. The code is compared token by token,
+so a change to comments, docstrings or formatting does not count. Continuing,
+warm-starting or screening a checkpoint whose fingerprint differs stops with
+the names of the changed arrays or code. Pass `--allow-plant-change`, or set
+`ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
+Every `screen.json` records the screened plant's fingerprint and the
+checkpoint's plant digest, so an allowed change stays visible. A checkpoint
+saved before fingerprints loads with a warning that its physics cannot be
+checked. The raw `physics.py` hash and git commit in the record are provenance
+only.
+
+The neutral controls give the same result at every screen of a run. The first
+screen stores each start's pair and its traces in `zero_cache/` in the run
+directory, and later screens copy them. A run that continues or evaluates a
+checkpoint also reads the cache of the run that saved it. An entry is used only
+while the species, behavior, start, timesteps, decision interval, command
+schema, force recording, plant fingerprint, MuJoCo and NumPy versions, machine
+type, Python and C library versions and the bytes of every source file that
+defines the rollout are unchanged. Otherwise the pair is simulated again. The
+key omits the BLAS kernel OpenBLAS selects for each CPU, which can move the last
+bits. After a Colab session resumes on a different CPU, a copied pair can differ
+from a fresh one: by at most 2.3e-14 relative, with the same verdicts, in the
+fin swimmer's pairs measured.
+The key records those files as the screening process imported them. If the
+checkout changes during a run, its later screens simulate the neutral pairs
+again and store none. Deleting `zero_cache/` is always safe.
 
 ## What counts as success
 

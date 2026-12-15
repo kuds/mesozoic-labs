@@ -19,6 +19,20 @@ def _restore_torch_threads():
     torch.set_num_threads(previous)
 
 
+@pytest.fixture
+def tiny_ppo(monkeypatch):
+    """Real PPO updates and dynamics on four-decision rollouts."""
+    import stable_baselines3 as sb3
+
+    class TinyRollout(sb3.PPO):
+        def __init__(self, *args, **kwargs):
+            if kwargs.get("_init_setup_model", True):
+                kwargs.update(n_steps=4, batch_size=4, n_epochs=1)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(sb3, "PPO", TinyRollout)
+
+
 @pytest.mark.parametrize("species", train_marine.SPECIES)
 @pytest.mark.parametrize("behavior", train_marine.BEHAVIORS)
 def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, species, behavior):
@@ -67,6 +81,9 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     )
     result = json.loads(capsys.readouterr().out)
     assert result["species"] == species and result["behavior"] == behavior
+    # The run's own checkpoints and screens agree on the plant.
+    plant = json.loads((tmp_path / "settings.json").read_text())["plant"]
+    assert result["plant"]["sha256"] == plant["sha256"] == result["checkpoint_plant_sha256"]
     assert result["policy"]["passed_both"] == 0 and result["total_decisions"] == 8
     assert (tmp_path / f"{behavior}.zip").is_file()
     assert (tmp_path / "checkpoints" / f"{behavior}-4.zip").is_file()
@@ -113,10 +130,12 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
         path = train_marine.train(fresh, 4, 43, source, task=target)
         assert train_marine._load_policy(path.read_bytes(), target).num_timesteps == 12
 
-        follow = train_marine.Task(species, "follow_direction")
-        with follow.factory() as swimmer:
-            policy = train_marine._load_policy(source.read_bytes(), follow, env=swimmer).policy
-            hold = train_marine._load_policy(source.read_bytes(), task).policy
+        hold = train_marine._load_policy(source.read_bytes(), task).policy
+        for behavior in ("locomote", "follow_direction"):
+            # Both moving tasks read live commands. Hold's command weights never received a gradient.
+            moving = train_marine.Task(species, behavior)
+            with moving.factory() as swimmer:
+                policy = train_marine._load_policy(source.read_bytes(), moving, env=swimmer).policy
             for branch in ("policy_net", "value_net"):
                 name = f"mlp_extractor.{branch}.0"
                 weight = policy.get_submodule(name).weight
@@ -126,7 +145,7 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
                     assert not torch.count_nonzero(policy.optimizer.state[weight][moment][:, -3:])
             # Activation of the new commands is a training operation only.
             with pytest.raises(ValueError, match="Checkpoint"):
-                train_marine._load_policy(source.read_bytes(), follow)
+                train_marine._load_policy(source.read_bytes(), moving)
 
 
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
@@ -281,3 +300,153 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
     params = stage_settings(session, stage)["hyperparameters"]
     for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
         assert params[key] == signature(sb3.PPO).parameters[key].default
+
+
+def test_settings_record_the_net_weight_each_plant_applies(tmp_path, monkeypatch, tiny_ppo):
+    """Keuppia has its own constant. Its settings must follow it even when the two species' values part."""
+    from examples.keuppia_levante import swim
+    from examples.nanaimoteuthis_haggarti import physics
+
+    monkeypatch.setattr(swim, "NET_WEIGHT_FRACTION", 2 * physics.NET_WEIGHT_FRACTION)
+    for species in train_marine.SPECIES:
+        task = train_marine.Task(species)
+        output = tmp_path / species
+        output.mkdir()
+        train_marine.train(output, 4, 43, task=task, checkpoint_every=0)
+        recorded = json.loads((output / "settings.json").read_text())["net_weight_fraction"]
+        with task.factory() as env:
+            applied = 1 - env.model.body_gravcomp[1:]
+        assert applied == pytest.approx(recorded, rel=1e-9, abs=0)
+
+
+def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, monkeypatch, capsys, tiny_ppo):
+    """Screens inside a run pass silently. A changed plant is refused by name unless allowed."""
+    import warnings
+
+    from stable_baselines3 import PPO
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, physics, report_plot
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+    from examples.shared import marine_plant
+
+    original = FinHoldEnv.step
+
+    def short(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    monkeypatch.setattr(FinHoldEnv, "step", short)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    fin = train_marine.FIN
+
+    def run(name, *options):
+        train_marine.main([fin, "--eval-seeds", "9001", "--output", str(tmp_path / name), *options])
+        return json.loads(capsys.readouterr().out)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        run("run", "--timesteps", "8", "--checkpoint-every", "4")
+    assert not [w for w in caught if "plant" in str(w.message)]
+    plant = marine_plant.current_plant(fin)
+    root = tmp_path / "run"
+    settings = json.loads((root / "settings.json").read_text())
+    assert settings["plant"] == plant and settings["parent_plant_sha256"] is None
+    for screen in (root / "checkpoints/hold-4/screen.json", root / "screen.json"):
+        record = json.loads(screen.read_text())
+        assert record["plant"] == plant and record["checkpoint_plant_sha256"] == plant["sha256"]
+    source = root / "hold.zip"
+    assert marine_plant.recorded_plant(source.read_bytes()) == plant
+    assert train_marine._load_policy(source.read_bytes(), train_marine.Task()).marine_plant == plant
+
+    # An archive saved before fingerprints still loads, and continues on the current plant.
+    old = tmp_path / "old.zip"
+    model = PPO.load(source, device="cpu")
+    del model.marine_plant
+    model.save(old)
+    with pytest.warns(UserWarning, match="no plant fingerprint"):
+        train_marine._load_policy(old.read_bytes(), train_marine.Task())
+    (tmp_path / "from_old").mkdir()
+    with pytest.warns(UserWarning, match="no plant fingerprint"):
+        train_marine.train(tmp_path / "from_old", 4, 43, old, checkpoint_every=0)
+    settings = json.loads((tmp_path / "from_old" / "settings.json").read_text())
+    assert settings["parent_plant_sha256"] is None and settings["plant"] == plant
+
+    # Doubling a servo gain makes a different plant.
+    marine_plant._current_plant.cache_clear()
+    monkeypatch.setitem(physics.GAINS, "flap", (2 * physics.GAINS["flap"][0], physics.GAINS["flap"][1]))
+    try:
+        changed = marine_plant.current_plant(fin)
+        assert marine_plant.plant_changes(plant, changed) == [
+            "actuators.actuator_biasprm",
+            "actuators.actuator_gainprm",
+        ]
+        # Neither a screen nor further training may use the old plant's policy.
+        for budget in ("0", "4"):
+            with pytest.raises(marine_plant.PlantChangeError, match="actuator_biasprm, actuators.actuator_gainprm"):
+                run(f"refused-{budget}", "--checkpoint", str(source), "--timesteps", budget)
+        (tmp_path / "warm").mkdir()
+        with pytest.raises(marine_plant.PlantChangeError, match="--allow-plant-change"):
+            train_marine.train(tmp_path / "warm", 4, 43, source, task=train_marine.Task(fin, "locomote"))
+        with pytest.warns(UserWarning, match="plant change is allowed"):
+            screen = run("allowed", "--checkpoint", str(source), "--timesteps", "0", "--allow-plant-change")
+        assert screen["plant"] == changed and screen["checkpoint_plant_sha256"] == plant["sha256"]
+        with pytest.warns(UserWarning, match="plant change is allowed"):
+            run("continued", "--checkpoint", str(source), "--timesteps", "4", "--allow-plant-change")
+        settings = json.loads((tmp_path / "continued" / "settings.json").read_text())
+        assert settings["parent_plant_sha256"] == plant["sha256"] and settings["plant"] == changed
+        assert marine_plant.recorded_plant((tmp_path / "continued" / "hold.zip").read_bytes()) == changed
+    finally:
+        marine_plant._current_plant.cache_clear()
+
+
+def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, capsys, tiny_ppo):
+    """Each start's zero-action pair is simulated once per run, then copied, and a continued run inherits it."""
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
+    from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
+
+    original = FinHoldEnv.step
+
+    def short(env, action):
+        if env.steps == 1:
+            env.data.warning.number[0] = 1
+        return original(env, action)
+
+    simulated = []
+    evaluate = evaluate_hold.evaluate_pair
+
+    def counted(kind, *args, **kwargs):
+        simulated.append((kind, args[1]))
+        return evaluate(kind, *args, **kwargs)
+
+    monkeypatch.setattr(FinHoldEnv, "step", short)
+    monkeypatch.setattr(evaluate_hold, "evaluate_pair", counted)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+
+    def run(name, *options):
+        root = tmp_path / name
+        train_marine.main(
+            [train_marine.FIN, "--eval-seeds", "9001", "8006", "--output", str(root), "--record-forces", *options]
+        )
+        capsys.readouterr()
+        return root
+
+    first = run("first", "--timesteps", "12", "--checkpoint-every", "4")
+    assert simulated == [("zero", 9001), ("zero", 8006)]
+    screens = [first / "checkpoints/hold-4", first / "checkpoints/hold-8", first]
+    for seed in (9001, 8006):
+        for ms in (4, 1):
+            name = f"evaluation/zero-{seed}-{ms}ms.json"
+            assert len({(screen / name).read_bytes() for screen in screens}) == 1
+    assert len(list((first / "zero_cache").glob("*.json"))) == 2
+    # The report reads every screen's traces, as before.
+    assert len((first / "reports/checkpoints.csv").read_text().splitlines()) == 1 + len(screens)
+
+    continued = run("continued", "--checkpoint", str(first / "checkpoints/hold-8.zip"), "--timesteps", "4")
+    evaluated = run("evaluated", "--checkpoint", str(first / "hold.zip"), "--timesteps", "0")
+    assert simulated == [("zero", 9001), ("zero", 8006)]
+    for root in (continued, evaluated):
+        assert {p.name for p in (root / "zero_cache").iterdir()} == {p.name for p in (first / "zero_cache").iterdir()}
+        assert (root / "evaluation/zero-8006-1ms.json").read_bytes() == (first / name).read_bytes()

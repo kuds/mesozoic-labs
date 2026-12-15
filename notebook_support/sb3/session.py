@@ -52,6 +52,8 @@ class TrainingConfig:
     eval_seeds: str = "9001 8006"
     workers: int = 2
     record_forces: bool = True
+    # Marine only: continue or screen a checkpoint trained on a different plant.
+    allow_plant_change: bool = False
 
     @property
     def checkpoint_interval(self) -> int:
@@ -718,6 +720,7 @@ def _check_curriculum_settings(config: TrainingConfig) -> None:
         "eval_seeds": "EVAL_SEEDS",
         "workers": "EVAL_WORKERS",
         "record_forces": "RECORD_FORCES",
+        "allow_plant_change": "ALLOW_PLANT_CHANGE",
     }
     overrides = [
         options[field.name]

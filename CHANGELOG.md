@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Plant fingerprints on swimmer checkpoints.** Every marine checkpoint,
+  `settings.json` and `screen.json` now record a fingerprint of the compiled
+  4 ms plant: every `opt` field, masses, inertias, buoyancy, `geom_fluid`,
+  actuator gains, biases and ranges, joint and DOF parameters, tendons and
+  sites, including *Keuppia*'s jet lines, plus digests of the added-mass
+  solver's code and the action-to-control maps. Continuing, warm-starting or
+  screening a checkpoint trained on a different plant stops with
+  `PlantChangeError` and names the changed arrays or code; the notebook's preflight
+  checks the same. Pass `--allow-plant-change`, or add
+  `"allow_plant_change": True` to `ADVANCED`, to accept a deliberate change.
+  A checkpoint saved before fingerprints loads with a warning. See
+  [the plant fingerprint](examples/shared/SWIMMING.md#run-a-screen).
+
+- **Swimmer screens reuse their neutral controls.** Every checkpoint screen
+  compares the policy with neutral controls on the same starts, and those
+  rollouts are identical at each screen of a run. The first screen now stores
+  each start's pair and traces in `zero_cache/` in the run directory, and later
+  screens copy them, also after a Colab resume and in a run that continues or
+  evaluates the checkpoint. An entry is used only while everything that
+  defines the rollout is unchanged, including the plant fingerprint, the
+  species' source files as the process imported them, the machine type and
+  the MuJoCo and NumPy versions. If the checkout is edited during a run, the
+  cache is off for the rest of that run. A warm two-seed screen of the fin
+  swimmer took 47 s instead of 92 s. On the same machine a cached pair is
+  byte-identical to a fresh one. On a different CPU, OpenBLAS can pick another
+  kernel and move the last bits (at most 2.3e-14 relative, with the same
+  verdicts, in the fin pairs measured). Deleting `zero_cache/` is always safe.
+  The training recipe and checkpoint interval are unchanged. See
+  [swimming tasks](examples/shared/SWIMMING.md#run-a-screen).
+
 - **Follow direction on land and in water.** All nine registered models can
   continue locomote with changing planar commands through the notebook or
   `curriculum --target follow`. The two experimental swimmers now track
@@ -4097,6 +4127,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recipe starts exploration at std 0.10 instead of 1.0. The locomote stage
   pays the same terms on zero commands. See
   [the servo hold investigation](docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md).
+
+- The fin swimmer's added-mass solver updates MuJoCo's legacy `qM` through
+  the engine's own `mapM2M` map instead of a hand-derived order, so it follows
+  MuJoCo if that layout changes. Both swimmers perform the same operations as
+  before, and every trajectory is bitwise unchanged.
 
 - Full Hold training now defaults to 11,000,000 timesteps for every species.
   The SB3 notebook and swimming CLI read both swimmers' Hold budgets from
@@ -8428,6 +8463,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- **The added-mass solver refuses a current** (no published number
+  changes). It projects absolute velocities into its bias, while MuJoCo
+  subtracts `opt.wind` before its own fluid terms, so a current in water gave
+  wrong forces without an error. With `opt.density > 0`, a nonzero `opt.wind`
+  now raises at construction and before every step. A current would need the
+  water-relative velocity and, if it varies, the (ρV + Λ)·dw/dt force, which
+  MuJoCo does not supply either. The density-0 fallback still accepts wind.
+
+- **The added-mass solver refuses coefficient edits it would ignore** (no
+  published number changes). It fixes its geoms, weights and inertia slots
+  when built, so a later change to `geom_fluid[:, 0]`, `geom_fluid[:, 6:12]`
+  or a body mass to or from zero was silently ignored: zeroing the fins'
+  virtual mass gave a 2.02 m straight where a new solver gives 2.34 m. Each
+  step now raises instead; build a new solver after such an edit. Density,
+  drag and lift coefficients, gravity compensation and other mass changes
+  remain allowed. See the
+  [swimmer guide](examples/nanaimoteuthis_haggarti/README.md#use-the-hydrodynamics-in-a-controller).
+
+- **Hold → Locomote warm starts neutralize Hold's command weights.** Hold
+  never varies its three command inputs, but only `follow_direction` warm
+  starts zeroed the weights and optimizer moments that read them. Locomote,
+  the main marine transfer, kept random initial weights, so the first command
+  moved the warm-started actions. Both moving behaviors now start with Hold's
+  actions under every command, as land warm starts do.
+
+- ***Keuppia* has its own net weight** (no published number changes). Its
+  open-water model borrowed *Nanaimoteuthis*'s `NET_WEIGHT_FRACTION`, which
+  comes from the fins' lift limit, and marine `settings.json` recorded that
+  value for both species. *Keuppia* now sets its own 0.05% in `swim.py`, the
+  same value, and `settings.json` records each species' own.
+  [The jet model](examples/keuppia_levante/OPEN_WATER.md) records it as an
+  unsourced assumption below the jet's 0.64% hover ceiling.
+
+- **Hold seed 9004's 4 ms failure was roundoff, not the timestep.** Scaling
+  the solver's added inertia by 1 ± 1e-15 to 1e-14 flips the archived hold
+  controller between pass and fail. All five perturbed 4 ms runs of seed 9004
+  pass, while seed 8006 fails all six 1 ms runs, a real timestep difference.
+  `docs/KNOWN_ISSUES.md` and the fin swimmer README now say so. Both
+  timesteps stay required, and finalists should be judged on small perturbed
+  ensembles. The script and table are in the
+  [hydrodynamics investigation](docs/investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14).
+
+- **The fin swimmer's `validation.json` recorded an old `physics.py` hash**
+  (`e660328e`, from before `e4e913f8`), and nothing compared the record with
+  the code. It is regenerated: only `physics_sha256` changes, and every metric
+  is bit-identical. The validator's new `--check` option repeats the 4 ms
+  trials and lists each field that differs from the record. Hashes, flags and
+  counts must be equal, and floats must agree within 1e-9 relative plus 1e-9
+  absolute. The open-water test applies the same rule. See
+  [run the swim trials](examples/nanaimoteuthis_haggarti/README.md#run-the-swim-trials).
 
 - CPU Colab sessions using OSMesa keep TensorBoard logging without
   loading TensorFlow's second copy of LLVM. Setup now tests the MuJoCo and

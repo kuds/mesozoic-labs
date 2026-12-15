@@ -44,6 +44,24 @@ def test_free_root_and_reproducible_commands(species, behavior):
         assert start["target_heading_deg"] < 0 < env.reset(seed=8006)[1]["target_heading_deg"]
 
 
+@pytest.mark.parametrize("species", SPECIES)
+@pytest.mark.parametrize("behavior", ["locomote", "follow_direction"])
+def test_live_commands_fill_exactly_the_columns_a_hold_warm_start_neutralizes(species, behavior):
+    """From one start, the command is the only input that a moving task changes."""
+    from environments.shared.command_frame import command_slice
+
+    with SwimmingEnv(species, behavior) as env, SwimmingEnv(species, "hold") as hold:
+        fast, _ = env.reset(seed=5, options={"target_heading_deg": 10.0, "target_speed_m_s": env.cruise})
+        slow, _ = env.reset(seed=5, options={"target_heading_deg": -10.0, "target_speed_m_s": env.cruise / 2})
+        station, _ = hold.reset(seed=5)
+    columns = set(range(len(fast))[command_slice(len(fast))])
+    for live in (fast, slow):
+        changed = set(np.flatnonzero(live != station))
+        assert changed and changed <= columns
+    assert set(np.flatnonzero(fast != slow)) <= columns
+    assert not station[sorted(columns)].any()
+
+
 def test_compatible_inputs_for_fin_hold_and_swimming():
     hold = FinHoldEnv()
     swim = SwimmingEnv(SPECIES[0], "locomote")

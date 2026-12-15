@@ -86,11 +86,13 @@ As on the project's anatomical *T. rex* and *Velociraptor*, the visible skin has
 across moving joints. The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
 The [surface generator](build_surfaces.py) samples the neutral bind pose, shapes the tissues and
 writes native MuJoCo skins and textures. To regenerate those assets, install the authoring
-dependencies and run the following commands from the repository root.
+dependencies and run the following commands from the repository root. The
+[validation record](validation.json) hashes the assets, so regenerate it afterwards.
 
 ```bash
 python -m pip install -e '.[test,viz]'
 python -m examples.nanaimoteuthis_haggarti.build_surfaces
+python -m examples.nanaimoteuthis_haggarti.validate --output examples/nanaimoteuthis_haggarti/validation.json
 ```
 
 ### Use the hydrodynamics in a controller
@@ -98,6 +100,11 @@ python -m examples.nanaimoteuthis_haggarti.build_surfaces
 Use the same model and solver for integration and for reading acceleration at a decision boundary.
 Plain XML loading and native MuJoCo stepping alone omit the water acceleration reaction. The
 `home` keyframe and the mantle gyro, accelerometer and orientation support reset and diagnostics.
+The solver is for still water. While the density is positive it refuses a nonzero `opt.wind`,
+since a current would need the water-relative velocity and, if it varies, the (ρV + Λ)·dw/dt
+force on the displaced and added water mass. It fixes its geoms and their added-mass weights
+when built, so it refuses a later change to `geom_fluid[:, 0]`, `geom_fluid[:, 6:12]` or a body
+mass to or from zero. Build a new solver after such an edit. Density, drag and lift may change.
 
 ```python
 import mujoco
@@ -125,7 +132,14 @@ python -m examples.nanaimoteuthis_haggarti.validate --timestep-factor 0.25 --out
 ```
 
 The first command saves the time series of poses for all four in-water trials. Both commands
-return a nonzero status if any check fails. For offscreen GIF rendering, install the project's
+return a nonzero status if any check fails. To confirm that the committed
+[`validation.json`](validation.json) still describes the checkout, run the validator with
+`--check`. It repeats the 4 ms trials and lists every field that differs. Input hashes, flags and
+counts must be equal. Floats must agree within 1e-9 relative plus 1e-9 absolute, because the
+metrics that symmetry makes zero are roundoff near 1e-16. The open-water test applies the same
+rule. The record hashes its inputs: `physics.py`, `strokes.py`, `model.xml`,
+`../shared/still_seawater.xml` and the visual assets. Regenerate it with `--output` after any edit
+to them, even one that changes no metric. For offscreen GIF rendering, install the project's
 viz extra and select a working MuJoCo OpenGL backend (for example EGL on Linux):
 
 ```bash
@@ -139,9 +153,14 @@ swimmer with a different body or stroke program.
 ### Diagnose motion and replay a failure
 
 Run these commands from a checkout. The [hold and cruise study](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md)
-has a small replay panel with a passing control and three timestep-sensitive cases. Each run uses
-the same starting state and controller at 4 ms and 1 ms. The controller reacts to each trajectory
-independently. Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
+has a small replay panel: a passing control, two hold starts whose verdicts differ between 4 ms
+and 1 ms, and a cruise start that misses the speed band on opposite sides at the two timesteps.
+Each run uses the same starting state and controller at 4 ms and 1 ms. The controller reacts to
+each trajectory independently. One pair of runs cannot tell a timestep effect from the closed
+loop's sensitivity to roundoff. A
+[perturbed ensemble](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)
+found hold 9004's difference to be roundoff and hold 8006's to be a real timestep difference.
+Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
 fixed, [replay each recorded fin target](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
 at both timesteps with feedback disabled.
 
@@ -286,16 +305,19 @@ Use `--checkpoint-every 0` for a final screen only. Each scheduled save follows 
 first completed PPO update at or beyond that point. If it coincides with the final
 update, only the final model is saved. Intermediate archives are named
 `checkpoints/hold-<total decisions>.zip` and their screens live in the matching
-directory without the extension. Each screen records the archive's SHA-256.
+directory without the extension. Each screen records the archive's SHA-256
+and the [plant fingerprint](../shared/SWIMMING.md#run-a-screen). A checkpoint
+trained on a different plant is refused unless you pass `--allow-plant-change`.
 To resume after interruption, use the latest complete archive with `--checkpoint`,
 a fresh output directory and an additional training budget. Checkpoint evaluation
 preserves the trainer's random generators.
 
 | File | How to use it |
 | --- | --- |
-| `settings.json` | Check the starting step, seed, parent checkpoint hash, PPO settings, timesteps and package versions, even before the first evaluation. |
+| `settings.json` | Check the starting step, seed, parent checkpoint and plant hashes, PPO settings, timesteps, the net weight fraction that species applies, the plant fingerprint and package versions, even before the first evaluation. |
 | `progress.json` | Inspect the latest update, current state, decision counts, training throughput and latest archive. Throughput excludes checkpoint evaluation. |
 | `learning.csv` | Compare reward components, exploration by joint, PPO clipping, approximate KL divergence, explained variance and losses across updates. Saved on the first update, each checkpoint and training end. |
+| `zero_cache/` | Neutral-fin pairs that later screens, and runs continuing a checkpoint, copy instead of simulating again. Safe to delete. |
 | `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |
 | `reports/report.png`, `reports/learning.png` | Compare checkpoints, fin loading and PPO updates. Refreshed at intermediate and final screens. The learning plot requires PPO update records. |
 | `reports/checkpoints.csv` | Compare policy pass counts and time to first violation on matched starts. Refreshed after every screen. |

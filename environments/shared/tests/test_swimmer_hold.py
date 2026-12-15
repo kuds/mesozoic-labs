@@ -34,6 +34,41 @@ def _check_short_hold(recheck, _replay_targets, seed, dt):
             assert info[field] == pytest.approx(row["trace"][metric][k], abs=1e-10)
 
 
+def test_roundoff_ensemble_scales_only_the_added_inertia_by_a_few_ulps():
+    check_with_judge(_check_roundoff_ensemble)
+
+
+def _check_roundoff_ensemble(recheck, _replay_targets):
+    from docs.investigations.swimmer_hydrodynamics_2026_12.roundoff_ensemble import scaled_added_inertia
+    from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+
+    model = load_swimmer()
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+    data.qvel[:] = 0.1
+    mujoco.mj_forward(model, data)
+    solver = AddedMass(model)
+    original = AddedMass._inertia_and_bias
+    added, bias = solver._inertia_and_bias(data)
+    with scaled_added_inertia(1e-15):
+        scaled, same = solver._inertia_and_bias(data)
+    assert AddedMass._inertia_and_bias is original
+    np.testing.assert_array_equal(scaled, added * (1 + 1e-15))
+    np.testing.assert_array_equal(same, bias)
+    assert np.any(scaled != added)
+    with scaled_added_inertia(0.0):
+        assert AddedMass._inertia_and_bias is original
+    with pytest.raises(RuntimeError), scaled_added_inertia(1e-14):
+        raise RuntimeError
+    assert AddedMass._inertia_and_bias is original
+    # Over a few decisions the perturbation stays at roundoff size. Only the closed loop amplifies it.
+    _, row = short_hold(recheck, 9004, 0.004)
+    with scaled_added_inertia(1e-15):
+        _, perturbed = short_hold(recheck, 9004, 0.004)
+    for metric in ("dz", "drift", "tilt"):
+        np.testing.assert_allclose(perturbed["trace"][metric], row["trace"][metric], rtol=0, atol=1e-12)
+
+
 def test_automatic_reset_reports_a_replayable_start():
     env = FinHoldEnv()
     env.reset(seed=17)

@@ -1,5 +1,7 @@
 """The notebook can check a swimmer configuration before Colab fetches its assets."""
 
+from dataclasses import replace
+
 import pytest
 
 from examples.shared import swimming
@@ -26,6 +28,7 @@ def test_sparse_checkout_choices_match_trainer():
         ({"checkpoint_every": -1}, "CHECKPOINT_EVERY"),
         ({"workers": 0}, "WORKERS"),
         ({"record_forces": "false"}, "RECORD_FORCES"),
+        ({"allow_plant_change": "yes"}, "ALLOW_PLANT_CHANGE"),
         ({"seed": -1}, "SEED"),
         ({"eval_seeds": ""}, "EVAL_SEEDS"),
         ({"eval_seeds": "1 -2"}, "EVAL_SEEDS"),
@@ -70,7 +73,9 @@ def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
     assert args[args.index("--workers") + 1] == "1"
     i = args.index("--eval-seeds")
     assert args[i + 1 : i + 3] == ["123", "456"]
-    assert "--record-forces" not in args
+    assert "--record-forces" not in args and "--allow-plant-change" not in args
+    marine_training.train(tmp_path, tmp_path / "logs", replace(config, allow_plant_change=True), in_colab=False)
+    assert "--allow-plant-change" in calls[-1][2]
 
 
 @pytest.mark.parametrize("species", swimming.SPECIES)
@@ -105,7 +110,8 @@ def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name
     with ZipFile(archive, "w") as z:
         z.writestr("data", '{"clip_range": 0.2, "n_epochs": 2}')
         z.writestr("policy.pth", b"not a policy")
-    checks = marine_training.preflight(tmp_path, config, in_colab=False)
+    with pytest.warns(UserWarning, match="no plant fingerprint"):
+        checks = marine_training.preflight(tmp_path, config, in_colab=False)
     assert checks["archive"].path == archive
     assert not checks["archive"].bytecode_members
     assert str(archive) in capsys.readouterr().out
@@ -123,6 +129,33 @@ def test_preflight_refuses_missing_or_corrupt_checkpoint(tmp_path, monkeypatch):
     (tmp_path / "missing.zip").write_text("invalid archive")
     with pytest.raises(PolicyLoadError, match="checkpoint metadata"):
         marine_training.preflight(tmp_path, config, in_colab=False)
+
+
+def test_preflight_refuses_a_checkpoint_from_another_plant_unless_allowed(tmp_path, monkeypatch, capsys):
+    import json
+    from zipfile import ZipFile
+
+    from examples.shared.marine_plant import PlantChangeError, current_plant
+
+    monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    species = swimming.SPECIES[1]
+    current = current_plant(species)
+    changed = dict(current, sha256="0" * 64, components=dict(current["components"]))
+    changed["components"]["sites.site_pos"] = "0" * 16
+    for name, data in (("same", {"marine_plant": current}), ("other", {"marine_plant": changed}), ("old", {})):
+        with ZipFile(tmp_path / f"{name}.zip", "w") as archive:
+            archive.writestr("data", json.dumps(data))
+    config = TrainingConfig(species=species, embodiment="anatomical", checkpoint="same.zip")
+    marine_training.preflight(tmp_path, config, in_colab=False)
+    assert f"plant {current['sha256'][:12]}" in capsys.readouterr().out
+    with pytest.raises(PlantChangeError, match="sites.site_pos changed"):
+        marine_training.preflight(tmp_path, replace(config, checkpoint="other"), in_colab=False)
+    with pytest.warns(UserWarning, match="plant change is allowed"):
+        marine_training.preflight(
+            tmp_path, replace(config, checkpoint="other", allow_plant_change=True), in_colab=False
+        )
+    with pytest.warns(UserWarning, match="no plant fingerprint"):
+        marine_training.preflight(tmp_path, replace(config, checkpoint="old"), in_colab=False)
 
 
 def test_baseline_rejects_a_masked_physics_failure_and_closes_the_env(monkeypatch):

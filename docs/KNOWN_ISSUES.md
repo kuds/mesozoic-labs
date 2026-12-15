@@ -3428,11 +3428,24 @@ changes. The native-force regression test guards against double counting on an e
 The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
 (2026-12 cephalopod physics review S1–S5 and S7)
 
-- **HIGH** — **controller results can depend on timestep.** At 4 ms the study's four-amplitude
-  hold controller drifted 8.00 m on seed 9004, versus 1.54 m at 1 ms. Both runs stayed within
-  the depth and tilt limits and produced no warnings. The solver rebuilds the projected inertia
-  and bias every step. Implicitfast still uses MuJoCo's native force derivatives. Re-run the
-  same seeds at 1 ms and require both timesteps to pass before certifying any trained policy.
+- **HIGH** — **closed-loop Hold results are sensitive to roundoff as well as to the timestep.**
+  Scaling the solver's added inertia by 1 ± 1e-15 to 1e-14, a few units in the last place and
+  about the size of a BLAS or platform difference, flips the study's four-amplitude hold
+  controller between pass and fail
+  ([roundoff ensemble](investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)).
+  The same perturbations change the open-loop trials' metrics by less than 1e-12 relative, or
+  by less than 5e-14 absolute for those near zero by symmetry, so the sensitivity is in the
+  feedback loop. Seed 9004's 8.00 m drift at 4 ms, against 1.54 m at 1 ms, was a roundoff
+  outlier: all five perturbed 4 ms runs passed, with 1.12–1.87 m. Seed 8006 shows a real
+  timestep difference: all six 1 ms runs failed on tilt (20.5–20.6°), while 4 of 6 runs at
+  4 ms passed. Keep requiring both timesteps to pass before certifying a trained policy
+  (decision 50). A single run cannot separate the two effects, and the checkpoint screens run
+  each start once per timestep, so the choice of best checkpoint partly depends on roundoff.
+  Judge finalists on small perturbed ensembles, a pass fraction over 3–5 replicates per start;
+  that change to the screens is planned separately. *Correction (2026-12-14):* this entry
+  attributed the 9004 result to the timestep. The
+  [recheck's dated text](investigations/swimmer_hydrodynamics_2026_12/README.md#feedback-across-the-same-14-starts)
+  of 2026-12-12 presented it as a timestep comparison without naming a cause.
 - **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
   coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
   original drag coefficients. Its projected area, wake interactions and the animal's density
@@ -3449,7 +3462,13 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   [open-water model](../examples/keuppia_levante/OPEN_WATER.md) splits a simulated jet into
   three force components with different lines of action. This can produce turning moments
   beyond those of a single rigid nozzle. The dry tendon measurements below do not establish
-  achievable thrust, turn rate or station keeping in water.
+  achievable thrust, turn rate or station keeping in water. The 0.05% net weight (1.17 mN,
+  `NET_WEIGHT_FRACTION` in [`swim.py`](../examples/keuppia_levante/swim.py)) is an unsourced
+  enabling assumption, set separately from *Nanaimoteuthis*'s lift-limited value. The
+  [literature survey](investigations/swimmer_hold_2026_12/LITERATURE.md) found no measured
+  octopus density (I1), and muscular coleoids that swim to stay up are 2–4% heavier than
+  seawater (answer 3). The jet can hover at most 15 mN / (0.23856 kg × 9.81 m/s²) = 0.64% of
+  the weight in air. Re-screen Hold whenever the value changes. (2026-12-14)
 - **HIGH** — **the historical tabletop reference creeps and its passive arms interpenetrate.** Default soft
   friction lets a loaded contact slide at a speed that rises with its load (about 0.3–1 mm/s across the task's
   tensions), so the published 1.26 mm return error is the 6 s reading of a tip still moving about 1.2 mm/s. Six passive-arm pairs overlap by up to 1.9 mm at the neutral pose, so the
@@ -3470,6 +3489,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
   disturbance that keeps acting through the scored second, such as a fluctuating current, with
   the controller re-measured against it. (2026-12 cephalopod physics review: PR-7)
+  *Update (2026-12-14):* the added-mass solver now refuses a current (a nonzero `opt.wind`
+  in water). It would first need the water-relative velocity in its bias and, for a varying
+  current, the (ρV + Λ)·dw/dt force, which MuJoCo does not supply either.
 
 ## Configs, docs & website
 

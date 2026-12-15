@@ -4,6 +4,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from examples.keuppia_levante.swim import load_swimmer as load_keuppia
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
 
@@ -62,6 +63,96 @@ def test_rejects_rk4_before_advancing_the_swimmer():
     with pytest.raises(ValueError, match="implicitfast or Euler"):
         AddedMass(model).step(data)
     assert data.time == 0
+
+
+def test_refuses_a_current_in_water_but_not_in_the_native_fallback():
+    # MuJoCo's fluid terms use velocity relative to opt.wind, but the solver's bias uses
+    # absolute velocity. opt is mutable, so the refusal must hold after construction too.
+    model = load_swimmer()
+    model.opt.wind[:] = (0.1, 0, 0)
+    with pytest.raises(ValueError, match="still water"):
+        AddedMass(model)
+    model.opt.wind[:] = 0
+    solver = AddedMass(model)
+    data = mujoco.MjData(model)
+    model.opt.wind[2] = -0.05
+    for solve in (solver.step, solver.forward):
+        with pytest.raises(ValueError, match="still water"):
+            solve(data)
+    assert data.time == 0 and not data.qacc.any()
+    # Without water the solver steps natively, and MuJoCo applies the wind itself.
+    model.opt.density = 0
+    native = mujoco.MjData(model)
+    for _ in range(5):
+        solver.step(data)
+        mujoco.mj_step(model, native)
+    np.testing.assert_array_equal(data.qpos, native.qpos)
+    np.testing.assert_array_equal(data.qvel, native.qvel)
+
+
+def test_refuses_stale_added_mass_inputs_but_follows_other_model_edits():
+    # The geom set, weights and inertia slots are fixed at construction. Zeroing the
+    # fins' virtual mass and inertia afterwards gave a 2.02 m straight, where a new
+    # solver gives 2.34 m.
+    model = load_swimmer()
+    solver = AddedMass(model)
+    data = mujoco.MjData(model)
+    blade = model.geom("left_blade").id
+    fin = model.geom_bodyid[blade]
+    fluid, mass = model.geom_fluid, model.body_mass
+    original = fluid.copy(), mass.copy()
+    # The interaction coefficient, the virtual mass and inertia, and a body's mass
+    # dropping to zero, which removes its geoms from the solver.
+    for array, index, value in ((fluid, (blade, 0), 0.5), (fluid, (blade, np.s_[6:12]), 0), (mass, fin, 0)):
+        array[index] = value
+        for solve in (solver.step, solver.forward):
+            with pytest.raises(ValueError, match="build a new solver"):
+                solve(data)
+        fluid[:], mass[:] = original
+    assert data.time == 0 and not data.qacc.any()
+    # MuJoCo reads drag and lift, masses, gravity compensation and density itself.
+    # After such edits, and after undoing a refused one, the solver matches a fresh one.
+    model.geom_fluid[blade, 1:6] = (0.3, 0.2, 0.4, 0.8, 0.1)
+    model.body_mass[fin] *= 1.1
+    model.body_gravcomp[1:] = 1
+    model.opt.density = 1000
+    fresh, other = AddedMass(model), mujoco.MjData(model)
+    data.ctrl[:] = other.ctrl[:] = (0.2, -0.1, -0.2, 0.1)
+    for _ in range(10):
+        solver.step(data)
+        fresh.step(other)
+    np.testing.assert_array_equal(data.qpos, other.qpos)
+    np.testing.assert_array_equal(data.qvel, other.qvel)
+
+
+@pytest.mark.parametrize("load", [load_swimmer, load_keuppia], ids=["nanaimoteuthis", "keuppia"])
+def test_legacy_inertia_is_mujocos_own_scatter_of_the_wet_inertia(load):
+    # MuJoCo 3.10 solves with the CSR M and fills the legacy qM for readers as
+    # qM[mapM2M] = M. The solver keeps that relation after adding water inertia,
+    # bit for bit as the row-wise lexsort it replaced.
+    model = load()
+    solver = AddedMass(model)
+    rows = np.repeat(np.arange(model.nv), model.M_rownnz)
+    lexsort = np.lexsort((-model.M_colind, rows))
+    data = mujoco.MjData(model)
+    rng = np.random.default_rng(3)
+    for _ in range(4):
+        mujoco.mj_resetData(model, data)
+        data.qvel[:] = rng.uniform(-0.4, 0.4, model.nv)
+        mujoco.mj_integratePos(model, data.qpos, data.qvel, 0.2)
+        mujoco.mj_forward(model, data)
+        dry = data.qM.copy()
+        np.testing.assert_array_equal(dry[model.mapM2M], data.M)
+        solver.forward(data)
+        assert not np.array_equal(data.qM, dry)
+        np.testing.assert_array_equal(data.qM[model.mapM2M], data.M)
+        np.testing.assert_array_equal(data.qM, data.M[lexsort])
+    # The solver follows the engine's map instead of assuming its layout.
+    shuffled = rng.permutation(model.nC)
+    model.mapM2M[:] = shuffled
+    solver = AddedMass(model)
+    solver.forward(data)
+    np.testing.assert_array_equal(data.qM[shuffled], data.M)
 
 
 def _local_velocities(model, initial, acceleration, dt):

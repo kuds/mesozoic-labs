@@ -1,10 +1,15 @@
 """Regression checks for a submerged free body and the giant's scripted fin trials."""
 
+import copy
+import json
+
 import mujoco
 import numpy as np
+import pytest
 
+from examples.nanaimoteuthis_haggarti import validate
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.nanaimoteuthis_haggarti.validate import MODES, run_validation
+from examples.nanaimoteuthis_haggarti.validate import MODES, RECORD_PATH, record_differences, run_validation
 from examples.shared.open_water import SwimTrace
 
 
@@ -43,6 +48,8 @@ def test_open_water_propulsion_and_mirrored_turns(tmp_path):
     output = tmp_path / "swim.npz"
     result = run_validation(output)
     assert result["passed"], {k: v for k, v in result["metrics"].items() if k != "locked"}
+    # The committed record, input hashes included, must describe this checkout (validate.py --check).
+    assert record_differences(result, json.loads(RECORD_PATH.read_text(encoding="utf-8"))) == []
     with np.load(output) as trace:
         assert set(trace.files) == {"time", *MODES}
         assert trace["time"][0] == 0 and np.isclose(trace["time"][-1], result["duration_s"])
@@ -61,6 +68,70 @@ def test_open_water_propulsion_and_mirrored_turns(tmp_path):
     assert 9.7 < left["yaw_deg"] < 10.1
     np.testing.assert_allclose(left["yaw_deg"], -right["yaw_deg"], atol=1e-6)
     np.testing.assert_allclose(left["lateral_m"], -right["lateral_m"], atol=1e-6)
+
+
+def test_record_check_wants_equal_hashes_and_floats_within_tolerance(monkeypatch, capsys):
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    computed = copy.deepcopy(record)
+    straight = computed["metrics"]["straight"]
+    # Roundoff passes: a symmetric metric of about 1e-16 needs the absolute tolerance.
+    straight["lateral_m"] = 5e-10
+    straight["forward_m"] *= 1 + 5e-10
+    assert record_differences(computed, record) == []
+    straight["forward_m"] *= 1 + 1e-8
+    straight["max_cross_track_m"] = 2e-9
+    computed["physics_sha256"] = computed["physics_sha256"][:-1] + "0"
+    computed["visual_sha256"]["surfaces.xml"] = "0" * 64
+    computed["checks"]["left_turn"] = False
+    computed["metrics"]["left"]["max_contacts"] = 1
+    computed["solver"] = "native"
+    del computed["timestep_s"]
+    differences = record_differences(computed, record)
+    assert [line.split(":")[0] for line in differences] == [
+        "checks.left_turn",
+        "metrics.left.max_contacts",
+        "metrics.straight.forward_m",
+        "metrics.straight.max_cross_track_m",
+        "physics_sha256",
+        "solver",
+        "timestep_s",
+        "visual_sha256.surfaces.xml",
+    ]
+    assert "solver: computed 'native', not recorded" in differences
+    assert "timestep_s: recorded 0.004, not computed" in differences
+
+    # --check prints the differences and exits nonzero, without the physics in this test.
+    monkeypatch.setattr(validate, "run_validation", lambda trajectory, timestep_factor: computed)
+    assert validate.main(["--check"]) == 1
+    out = capsys.readouterr().out
+    assert "validation.json differs from this checkout in 8 field(s)" in out
+    assert f"physics_sha256: recorded {record['physics_sha256']!r}" in out
+    monkeypatch.setattr(validate, "run_validation", lambda trajectory, timestep_factor: record)
+    assert validate.main(["--check"]) == 0
+    assert "validation.json matches this checkout" in capsys.readouterr().out
+    # The record is at 4 ms, so a 1 ms run cannot be checked against it.
+    with pytest.raises(SystemExit) as refused:
+        validate.main(["--check", "--timestep-factor", "0.25"])
+    assert refused.value.code == 2
+
+
+def test_check_reads_the_record_before_output_replaces_it(tmp_path, monkeypatch, capsys):
+    """--check --output validation.json regenerates the record and still lists what changed."""
+    record = json.loads(RECORD_PATH.read_text(encoding="utf-8"))
+    stale = copy.deepcopy(record)
+    stale["metrics"]["straight"]["forward_m"] += 0.5
+    # A checkout whose record is stale, with run_validation's result standing in for this one.
+    path = tmp_path / "examples" / "nanaimoteuthis_haggarti" / RECORD_PATH.name
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps(stale), encoding="utf-8")
+    monkeypatch.setattr(validate, "MODEL_PATH", path.with_name("model.xml"))
+    monkeypatch.setattr(validate, "RECORD_PATH", path)
+    monkeypatch.setattr(validate, "run_validation", lambda trajectory, timestep_factor: record)
+    assert validate.main(["--check", "--output", str(path)]) == 1
+    out = capsys.readouterr().out
+    assert "differs from this checkout in 1 field(s)" in out and "metrics.straight.forward_m" in out
+    assert json.loads(path.read_text(encoding="utf-8")) == record
+    assert validate.main(["--check", "--output", str(path)]) == 0
 
 
 def test_native_fluid_forces_still_omit_the_added_mass_acceleration_term():
