@@ -12,23 +12,50 @@ from environments.shared.model_id import ModelId
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 
 
-def test_allosaurus_gym_home_and_torque_endpoints():
+def test_allosaurus_gym_home_and_target_endpoints():
+    """Action zero commands the home keyframe's preloaded servo targets and +-1 the joint limits; in between the
+    soft-cubic residual (home-keyframe-residual-softcubic/v1) moves the target by ``s*a + (1 - s)*a**3`` of the span
+    on each side of home."""
     with gym.make(MODEL.gym_id, reset_noise_scale=0) as wrapped:
         env = wrapped.unwrapped
         observation, _ = wrapped.reset(seed=42)
         assert wrapped.observation_space.contains(observation)
-        for level, torque in (
-            (-1.0, env.model.actuator_ctrlrange[:, 0]),
-            (0.0, env.model.key("home").ctrl),
-            (1.0, env.model.actuator_ctrlrange[:, 1]),
-        ):
-            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), torque, atol=1e-8)
+        low, high = env.model.actuator_ctrlrange.T
+        home = env.model.key("home").ctrl
+        assert env.action_mapping == "home-keyframe-residual-softcubic/v1"
+        for level, target in ((-1.0, low), (0.0, home), (1.0, high)):
+            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), target, atol=1e-8)
+        slope = env.residual_linear_slope
+        for level, span in ((-0.5, home - low), (0.5, high - home)):
+            shaped = slope * level + (1.0 - slope) * level**3
+            np.testing.assert_allclose(env._scale_action(np.full(env.model.nu, level)), home + shaped * span, atol=1e-8)
         observation, reward, terminated, truncated, info = wrapped.step(np.zeros(env.model.nu, dtype=np.float32))
         assert wrapped.observation_space.contains(observation)
         assert not terminated and not truncated
         assert min(info["r_foot_contact"], info["l_foot_contact"]) > 0
         components = [value for key, value in info.items() if key.startswith("reward_") and key != "reward_total"]
         assert reward == pytest.approx(sum(components))
+
+
+def test_the_action_map_takes_its_cube_by_multiplication():
+    """Bit for bit over the policy's float32 actions, the soft cubic's ``a**3`` is two products, which round the
+    same way on every machine.  numpy's ``power`` does not: a tenth of its float32 cubes differ in the last bit
+    between an AVX-512 host and one without, and the stiff servos carry that bit into the portable pilot replay
+    (test_phase_d_command_plumbing.py): 1e-9 to 1e-8 relative at its first step and up to 2e-7 by its fifth, against
+    a 1e-9 tolerance.  ``power`` also differs from the products on a quarter or more of these cubes on any one
+    machine, so a return to it fails here wherever the suite runs."""
+    with gym.make(MODEL.gym_id, reset_noise_scale=0) as wrapped:
+        env = wrapped.unwrapped
+        wrapped.reset(seed=42)
+        low, high = env.model.actuator_ctrlrange.T
+        slope = env.residual_linear_slope
+        actions = np.random.default_rng(0).uniform(-1.0, 1.0, size=(256, env.model.nu)).astype(np.float32)
+        for action in actions:
+            shaped = np.where(
+                env._shaped_residual_mask, slope * action + (1.0 - slope) * (action * action * action), action
+            )
+            span = np.where(shaped < 0, env._home_ctrl - low, high - env._home_ctrl)
+            np.testing.assert_array_equal(env._scale_action(action), env._home_ctrl + shaped * span)
 
 
 def test_observation_is_heading_free_and_targetless():

@@ -1242,6 +1242,11 @@ robustness, **LOW** = cosmetic / QoL.
   brachiosaurus-stance-reward-ceiling-no-headroom,
   compsognathus-baseline-warning-on-statue-optimal-stance,
   allosaurus-statue-baselines-vacuous-for-torque-plant)
+  *Update (2026-12-14).* The Allosaurus comparison is no longer vacuous: on
+  physics r3 its statue stands (2995.27 ± 1.47 over 40 hold episodes) and
+  passes the six-heading hold check. Its hold now has the statue-optimal
+  case of the other bipeds, so the false "worse-than-trivial" warning
+  applies to it too.
 - **LOW** — **The touchdown alternation diagnostic can stay high while stationary.**
   The biped and quadruped helpers order simultaneous contacts and retain
   their history until later contacts replace it. A single landing can
@@ -1906,6 +1911,18 @@ robustness, **LOW** = cosmetic / QoL.
   cmp-exploration-start-uncalibrated-quadrupeds-allosaurus,
   compsognathus-robot-falls-under-any-exploration-noise)
 
+  *Update (2026-12-14).* The Allosaurus is calibrated. Physics r3
+  (`configs/plant_versions.toml` note 28) stands it on position servos, and
+  its hold starts at std 0.10 (`log_std_init = -2.3`,
+  `configs/allosaurus_fragilis/anatomical/hold.toml`). Under white action noise
+  its statue reaches the horizon on 20/20 seeds at σ 0.10, 16/20 at 0.15 and
+  3/20 at 0.20. It has no noise-tolerance test yet. Its spawn basin is
+  narrow. The hold spawns at `reset_noise_scale` 0.005, where the statue
+  stands on 20/20 seeds. The Velociraptor and T. rex spawn at 0.05, where
+  the Allosaurus statue stands on 2/20: it rocks back off its toes onto the
+  heel pads (`docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md` §7).
+  The robot and the two quadrupeds remain open.
+
 - **MEDIUM** — **locomotion gates average per-episode means, so a policy that
   lunges and falls passes (executed 2026-09-28).** An episode's speed is the
   mean of its per-step `info["forward_vel"]` (`evaluation.py:105-123`), the
@@ -2227,6 +2244,8 @@ robustness, **LOW** = cosmetic / QoL.
   and reward gates. A six-heading check can use absolute limits without
   a standing zero-action reference. Allosaurus uses those limits and
   tests their feasibility on a scripted balance controller.
+  *Update (2026-12-14).* On physics r3 the Allosaurus statue stands and
+  clears every limit: 40 of 40 seeds clean at all six headings.
   (2026-11 notebook review:
   cmp-allosaurus-heading-probe-on-heading-free-plant)
 
@@ -2823,6 +2842,9 @@ robustness, **LOW** = cosmetic / QoL.
   line beside the touch one. (2026-11 notebook review:
   allosaurus-v1-report-hardcoded-statue-duty,
   compsognathus-v1-report-touch-bilateral-and-hardcoded-statue)
+  *Update (2026-12-14).* On physics r3 (`configs/plant_versions.toml` note 28)
+  the Allosaurus statue stands every episode on both feet (40 of 40 at all six
+  headings). The literals are still a T. rex panel's, so the fix stands.
 - **LOW** — **the training-history report draws T. rex's actuator list
   and exploration reference on every model (read from the code
   2026-11-26).** In `reporting/training_history.py`, `KEY_ACTUATORS =
@@ -2867,6 +2889,19 @@ robustness, **LOW** = cosmetic / QoL.
   name it in the guide with the pages it cannot fill.
   (2026-11 notebook review: training-history-pages-not-model-or-role-aware,
   policy-probe-never-builds-allosaurus)
+  *Update (2026-12-14).* Physics r3 moved the Allosaurus' legs to unit-gear
+  position servos and stood its statue up (`configs/plant_versions.toml` note
+  28). `sagittal_leg_dc_pairs` now finds its hip-pitch, knee and ankle pairs.
+  The hold, and the locomote stand block on a zero command, pay
+  `spin_penalty_weight` and record `spin_instability`. The policy probe builds
+  the default ten-row bank on both stages: the early bank of steps 9 and 39
+  that the anatomical env had declared was removed. Still open:
+  `heading_alignment`, `pelvis_angular_vel` and `pelvis_yaw_vel`, and the
+  probe's bank-free columns when a statue falls. The info dict is now
+  `environments/allosaurus_fragilis/base_env.py:331-343` (the spin key at
+  :413-416), and the statue's r3 locomote baseline is
+  `configs/allosaurus_fragilis/anatomical/locomote.toml:141-144`; the line
+  numbers before this update are commit `3056c98`'s.
 - **LOW** — **`provenance.json` gives every evaluation role 30 episodes,
   whatever ran, and a hold's checkpoint-selection evaluations are unpaired
   (read from the code 2026-11-26).** `initialize_result_bundle` writes one
@@ -2968,6 +3003,11 @@ robustness, **LOW** = cosmetic / QoL.
   the ablation. (2026-11 notebook review:
   fu-offline-analysis-tools-species-coverage-allosaurus-torque-plant-in-servo-reports,
   fu-offline-analysis-tools-species-coverage-robot-hardware-tools-misdrive-or-skip)
+  *Update (2026-12-14).* Since physics r3 the Allosaurus' ten actuators are
+  position servos with radian ctrlranges and forceranges
+  (`allosaurus_fragilis_anatomical.xml:265-274`). The degree conversion and
+  the servo-only table now apply to it, and its torque-motor items are closed.
+  The relative-asset failure (`textures/hide.png`) remains.
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
   needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`
@@ -3784,7 +3824,14 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     (`configs/allosaurus_fragilis/anatomical/hold.toml:11-18`, copied into
     the locomote stage, `locomote.toml:78-85`); neither its README nor its model page
     calls it untuned, and its policy probe never runs (the Allosaurus entry
-    under Infrastructure).
+    under Infrastructure). *Update (2026-12-14):* since physics r3 it stands
+    on position servos, its hold has the low-noise recipe of
+    `docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md` (`hold.toml:22-35`),
+    screened to 3M steps on two seeds (both final policies pass the
+    six-heading report), and its policy probe runs. Only the locomote
+    `[ppo]` (`locomote.toml:86-89`) keeps the r2 hold's three keys, pending
+    its own screen. The line numbers before this update are commit
+    `3056c98`'s.
 
   Fix: a per-node `status` in `stages.toml` (tuned, pilot or held, with a
   reason and a doc link), printed in the chain table, a warning or refusal

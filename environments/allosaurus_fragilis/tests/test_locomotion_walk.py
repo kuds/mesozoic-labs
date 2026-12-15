@@ -13,8 +13,15 @@ At a moving command the tracking term, the metrics and the gate read the trailin
   stride mean of its speed reaches the speed tolerance at about 2.70 s, so the gate's trailing window first reads in
   tolerance at 3.46-3.49 s (seeds 3042-3045), after the 2.31 s allowance (1 s + 0 + the 1.31 s window).  Its stand
   episodes pass (5/5).
-- The statue (the zero action) falls in every episode, cruise and stand (about 90 of 3000 steps): 0.0041 tracking
-  a step, and it FAILS the locomote gate.
+- The statue (the zero action) fell in every episode, cruise and stand (about 90 of 3000 steps) on the torque
+  motors of physics r2: 0.0041 tracking a step, and it FAILED the locomote gate.  Since physics r3 (position servos,
+  configs/plant_versions.toml note 28) it stands: on seeds 3042 and 3043 (cruise) and 3052 (stand), measured
+  2026-12-14, every episode holds all 3000 steps, the stand episode passes, a cruise step earns 0.0000 tracking,
+  and both cruise episodes fail on speed, tracking and gait bars, so it still FAILS the locomote gate.  The
+  reference walk's figures above are physics r2's; on r3 its servo targets (``ReferenceWalk.control``) read the
+  same on the full panel (2026-12-14): quality 0.800-0.801 after 2 s (0.14-0.16 per step), in tolerance after the
+  settle 0.958-0.959, speed ratio 1.001-1.002, heading_settle failing on 20/20 alone (first in tolerance at 3.46-3.48 s
+  on seeds 3042-3045) and the stand episodes passing (5/5).
 
 The tests below roll reduced panels of the same plan (its first cruise seeds and first stand seed).
 """
@@ -178,14 +185,18 @@ def test_the_reference_walk_clears_the_tracking_bars_and_fails_only_heading_sett
     assert not result.passed
 
 
-def test_the_statue_falls_and_fails_the_walk_gate():
-    """On the committed panel's seeds 3042, 3043 (cruise) and 3052 (stand) the statue falls within 100 steps, earns
-    under 0.01 tracking a step, and every episode fails."""
+def test_the_statue_stands_and_fails_the_walk_gate():
+    """On the committed panel's seeds 3042, 3043 (cruise) and 3052 (stand) the statue holds every episode to its
+    horizon (physics r3), passes the stand episode, earns under 0.01 tracking a cruise step and fails both cruise
+    episodes on their speed and tracking bars, so it fails the gate."""
     rollout, result, _ = _roll(_walk(), cruise=2, stand=1, controller=_statue)
     assert not result.passed
     for index, episode in enumerate(rollout.episodes):
         rows = rollout.steps[index]
-        assert episode.fall and episode.length < 100
-        assert "horizon" in _reasons(result, index)
+        assert not episode.fall and episode.length == episode.horizon
+        reasons = _reasons(result, index)
         if episode.family == "cruise":
             assert np.mean([row["reward_tracking"] for row in rows]) < 0.01
+            assert {"min_cruise_speed_ratio", "min_cruise_tracking_fraction"} <= reasons
+        else:
+            assert not reasons

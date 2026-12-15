@@ -39,11 +39,13 @@ def test_a_full_length_hold_can_pass_the_touch_check_while_unloading_a_leg():
 
     stage = load_stage_config(audit_hold.MODEL, "hold")
     thresholds = StanceV2Thresholds.from_curriculum(stage["curriculum_kwargs"])
-    assert not thresholds.declares_statue_criteria()  # zero action falls before the scoring window
+    assert not thresholds.declares_statue_criteria()  # a D-D74 biped: no statue panel (no statue ratio)
+    # Physics r3's 3,000-point hold ceiling: balance returns 2973.3 and uneven 2685.1 here (2026-12-14).
+    floors = {"balance": 2900.0, "uneven": 2600.0}
     with build_env(audit_hold.MODEL, "hold") as env:
-        for control in ("balance", "uneven"):
+        for control, floor in floors.items():
             row, metrics = audit_hold._record_episode(env, control, 3042, thresholds.settle_steps, -90.0)
-            assert row["length"] == 1000 and row["return"] > 1900
+            assert row["length"] == 1000 and row["return"] > floor
             assert row["steady"]["v1_unsupported"] == 0.0 and metrics.all_feet_support == 1.0
             failures = classify_stance_episode(metrics, thresholds, horizon=1000)
             if control == "balance":

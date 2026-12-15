@@ -1,14 +1,18 @@
 """Straight, slow, level-ground reference for the free-root Allosaurus.
 
 Initialize after reset and forward kinematics. Every 10 ms send control(data)
-to the ten joint motors. The controller reads the live state and returns
-torques in N·m. All motion and contact forces are integrated by MuJoCo.
+to the ten joint servos. The controller reads the live state, solves for
+joint torques in N·m (torque(data)) and returns the servo targets whose force
+averages those torques over the next control interval (control()). All motion
+and contact forces are integrated by MuJoCo.
 """
 
 from __future__ import annotations
 
 import mujoco
 import numpy as np
+
+from environments.allosaurus_fragilis.base_env import AllosaurusFragilisEnv
 
 SIDES = ("r", "l")
 PERIOD = 1.0
@@ -43,6 +47,8 @@ class ReferenceWalk:
         self.qpos = model.jnt_qposadr[joints]
         self.dofs = model.jnt_dofadr[joints]
         self.passive = np.setdiff1d(np.arange(model.nv), self.dofs)
+        # The solved joint accelerations of the last torque() call, for control().
+        self.qacc = np.zeros(len(self.dofs))
         self.neutral = model.qpos0[self.qpos]
         self.sites = [model.site(f"{s}_foot").id for s in SIDES]
         self.pelvis = model.body("pelvis").id
@@ -135,8 +141,8 @@ class ReferenceWalk:
             np.r_[self.acceleration[index], 0],
         )
 
-    def control(self, data: mujoco.MjData) -> np.ndarray:
-        """Return signed joint torques. Hold the result for CONTROL_INTERVAL."""
+    def torque(self, data: mujoco.MjData) -> np.ndarray:
+        """Return signed joint torques in N·m, solved at the current state."""
         m = self.model
         n = m.nv
         feet, foot_velocity, foot_accel, shares, swing, center, velocity, accel = self._targets(data.time - self.start)
@@ -236,13 +242,54 @@ class ReferenceWalk:
                 break
             worst_pad = active[pulls[np.argmin(forces[pulls])]] // 3
             active = active[active // 3 != worst_pad]
+        self.qacc = solution[:n][self.dofs]
         torque = (mass @ solution[:n] + bias - self.mass * (reaction @ forces))[self.dofs]
-        return np.asarray(np.clip(torque, *m.actuator_ctrlrange.T))
+        return np.asarray(np.clip(torque, *m.actuator_forcerange.T))
+
+    def control(self, data: mujoco.MjData) -> np.ndarray:
+        """Return the servo targets that pay the reference torque over the next control interval.
+
+        Each servo applies ``kp (ctrl - q) - kv qdot`` (configs/plant_versions.toml
+        note 28), and a target is held for CONTROL_INTERVAL ``T`` while the
+        joint moves.  Along the solved motion ``q + qdot t + qacc t**2 / 2``
+        the servo's force averages the reference torque over the interval when
+        ``ctrl = q + qdot T / 2 + qacc T**2 / 6 + (torque + kv (qdot + qacc T / 2)) / kp``.
+        A target that paid it only at the interval's start (``q + (torque +
+        kv qdot) / kp``) let a fast swing hip shed about a third of its torque
+        by the interval's end, and the swing foot cleared the floor by 1 cm
+        instead of 5.  Targets are clipped to the joint range the ctrlrange
+        spans.
+        """
+        m = self.model
+        kp = m.actuator_gainprm[:, 0]
+        kv = -m.actuator_biasprm[:, 2]
+        q, qdot = data.qpos[self.qpos], data.qvel[self.dofs]
+        torque = self.torque(data)
+        accel, interval = self.qacc, CONTROL_INTERVAL
+        target = q + qdot * interval / 2 + accel * interval**2 / 6 + (torque + kv * (qdot + accel * interval / 2)) / kp
+        return np.asarray(np.clip(target, *m.actuator_ctrlrange.T))
 
     def action(self, data: mujoco.MjData) -> np.ndarray:
-        """Return the reference torque as a normalized Gym home-keyframe residual."""
+        """Return the reference servo targets as a normalized Gym action.
+
+        The env's map (home-keyframe-residual-softcubic/v1) spans each shaped
+        residual ``b = s a + (1 - s) a**3`` from the preloaded home target to the
+        ctrlrange ends, so the span is undone first and then the cubic, by its
+        one real root.
+        """
         home = self.model.key("home").ctrl
         lower, upper = self.model.actuator_ctrlrange.T
         delta = self.control(data) - home
         span = np.where(delta < 0, home - lower, upper - home)
-        return np.asarray(np.divide(delta, span, out=np.zeros_like(delta), where=span > 0))
+        shaped = np.clip(np.divide(delta, span, out=np.zeros_like(delta), where=span > 0), -1.0, 1.0)
+        return inverse_soft_cubic(shaped, AllosaurusFragilisEnv.residual_linear_slope)
+
+
+def inverse_soft_cubic(shaped: np.ndarray, slope: float) -> np.ndarray:
+    """The ``a`` in [-1, 1] with ``slope * a + (1 - slope) * a**3 = shaped`` (Cardano's one real root)."""
+    if slope >= 1.0:
+        return np.asarray(shaped, dtype=np.float64)
+    p = slope / (1.0 - slope)
+    q = -np.asarray(shaped, dtype=np.float64) / (1.0 - slope)
+    root = np.sqrt(q**2 / 4.0 + p**3 / 27.0)
+    return np.asarray(np.clip(np.cbrt(-q / 2.0 + root) + np.cbrt(-q / 2.0 - root), -1.0, 1.0))

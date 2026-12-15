@@ -714,8 +714,9 @@ def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
 #: to 1 s + 150): trex 0.349 on its r10 plant (0.441 on r9; 0.356 on r8, before the elliptic cone of D-D29),
 #: compsognathus 0.293 on its shorter r3 metatarsal cushion (r2 0.173, r1 0.464), its robot 0.319, dibothrosuchus
 #: 0.618 on its r3 cushions (0.758 on the wider r2 pads).
-#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole), brachiosaurus
-#: (ellipsoids, whose one contact sits where the authored pitch puts it) and the Triceratops robot (capsule soles).
+#: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole), allosaurus and
+#: brachiosaurus (ellipsoids, whose one contact sits where the authored pitch puts it) and the Triceratops robot
+#: (capsule soles).
 STATUE_COP_FORE_AFT_CEILING = {
     ALLOSAURUS_FRAGILIS: None,
     TYRANNOSAURUS_REX: 0.47,
@@ -742,17 +743,11 @@ def test_each_standing_controller_loads_its_registered_support_geoms(envs, model
     zero = np.zeros(env.model.nu)
     with SubstepContactRecorder(env, Morphology.from_env(env, model_id)) as recorder:
         env.reset(seed=3042)
-        # The Allosaurus has torque motors. Holding stance needs a feedback
-        # command even at the home angles. Its other peers have position servos.
-        controller = None
-        if model_id == ALLOSAURUS_FRAGILIS:
-            from environments.allosaurus_fragilis.scripts.reference_walk import ReferenceWalk
-
-            controller = ReferenceWalk(env.model, env.data, walking=False)
+        # Every model's standing controller is the zero action: its statue.  (The Allosaurus's needed the
+        # reference walk's balance controller on its torque plant; since physics r3 its servos hold the stance.)
         for _ in range(settle + 150):
-            action = zero if controller is None else controller.action(env.data)
-            env.step(action)
-            recorder.end_step(action, 0.0)
+            env.step(zero)
+            recorder.end_step(zero, 0.0)
         trace = recorder.end_episode(truncated=True)
     result = episode_stance_metrics(trace, settle_steps=settle)
     assert result.nonfoot_load_fraction == 0.0

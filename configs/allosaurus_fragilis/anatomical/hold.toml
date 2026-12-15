@@ -7,11 +7,32 @@ forward_vel_weight = 0.0
 drift_penalty_weight = 0.4
 max_episode_steps = 1000
 reset_noise_scale = 0.005
+# Hold-quality terms (AllosaurusFragilisEnv._hold_quality_terms), settings at their constructor defaults.
+# Measured on the physics r3 statue in docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md: the statue keeps
+# 0.998 of each paid term (2995.3 of the 3,000-point ceiling), and the statue under PPO's starting noise (sigma 0.10)
+# scores 2896.3, 99 below it, a tenth of the alive bonus.
+bilateral_support_weight = 0.5          # Both feet at 0.40 BW each (5800 N); the uneven reference keeps 0.76.
+leg_home_pose_weight = 0.5              # Ten leg hinges about home, tolerance 0.10 rad with a broad pull.
+action_saturation_weight = 0.5          # |action| past 0.9: the bang-bang actuation of the r2 runs.
+action_jerk_weight = 1.0
+floor_impact_weight = 1.0               # Foot force past 1.4 BW (the gate's settle bar is 1.5), capped at 1 BW.
+airborne_substep_weight = 1.0           # Substeps with both feet at or below 0.1 N.
+spin_penalty_weight = 0.1
 
 [ppo]
-learning_rate = 0.0001
+# After the Velociraptor's hold recipe: learning rate 3e-5 on a cosine schedule to 5e-6, gamma 0.98, target_kl 0.03,
+# a [512, 256] network and log std -2.3 (the T. rex starts at -1.5 on a linear schedule).  The raptor's entropy bonus
+# (ent_coef 0.005 to 0 by 7M) and its mirror-KL (since 2026-12-14) are left out, as the r3 screens ran.  Exploration
+# starts at sigma 0.10, inside the r3 statue's noise tolerance: under white action noise it reaches the horizon on
+# 20/20 seeds at sigma 0.10, 16/20 at 0.15 and 3/20 at 0.20 (clean on 20/20 at 0.05).  The r2 runs used sigma 1.0.
+learning_rate = 3.0e-5
+learning_rate_end = 5.0e-6
+lr_schedule = "cosine"
 n_steps = 2048
 batch_size = 128
+gamma = 0.98
+target_kl = 0.03
+policy_kwargs = { net_arch = [512, 256], log_std_init = -2.3 }
 
 [sac]
 learning_rate = 0.0003
@@ -21,7 +42,13 @@ batch_size = 256
 gate_schema_version = 1
 gate_kind = "hold_quality_heading/v1"   # Six whole-scene headings per seed (D-D74).
 timesteps = 11000000
-min_avg_reward = 1200.0                 # 60% of the 2,000-point standing ceiling.
+min_avg_reward = 1800.0                 # The panel's reward rail, as on the Velociraptor and T. rex: physics r3 makes the
+                                        # statue the reward optimum, so the rail sits at 0.60 x its standing reward
+                                        # (collapse_peak_floor_reference below: 0.60 x 2995.3 = 1797.2 -> 1800) and only
+                                        # rejects a policy that discarded most of the available return.  Was 1200, 60%
+                                        # of the 2,000-point ceiling of the r2 reward, which the r2 statue never reached
+                                        # (it fell).  The floor-truth bars below catch the hacks; as a D-D74 biped the
+                                        # hold reads no statue panel of its own (no min_avg_reward_statue_ratio).
 
 # Calibration and failure controls in docs/investigations/BIPED_HOLD_2026_12.md.
 # Each heading must pass on its own. Only a seed clean at all six counts toward the bound.
@@ -45,8 +72,8 @@ max_phantom_support_fraction = 0.05     # Touch without ground load.
 max_nonfoot_load_fraction = 0.01
 max_episode_yaw_change_deg = 25.0
 
-# Physics r2. Zero action falls. Use the scripted balance reference to check the
-# absolute bounds, without dividing by a missing post-settle zero-action load.
+# Absolute bounds, checked against the scripted balance reference on physics r2, where zero action
+# fell.  The r3 statue (zero action) clears every one of them on the full panel.
 max_window_displacement_m = 0.10
 max_settle_stance_width_change_m = 0.050
 max_settle_peak_floor_force_bw = 1.5
@@ -56,4 +83,17 @@ min_support_geom_duty = 0.50
 min_support_geom_coverage = 0.80
 max_sole_tilt_excess_deg = 10.0
 
-# Deliberately omit a collapse floor until learned runs establish a baseline.
+# The collapse backstop, the Velociraptor's and T. rex's settings, anchored on the r3 statue.
+collapse_peak_floor_fraction = 0.45     # The backstop arms once a peak clears 0.45 x the reference below, 1347.9.
+collapse_peak_warmup_timesteps = 1000000 # Evaluations before 1M cannot SET the peak: the untrained policy stands like the
+                                         # statue, and the exploration dip after it must not read as a collapse.
+collapse_peak_floor_reference = 2995.3  # The zero-action statue's standing reward on physics r3 with the [env] above:
+                                        # 2995.27 +/- 1.47, 40/40 full horizon, seeds 3042-3081, measured 2026-12-14 with
+                                        # `zero_action_baseline.py --model-id allosaurus_fragilis anatomical --episodes 40
+                                        # --seed 3042`; the six-heading certificate run on it (`stance_gate_report.py
+                                        # --zero-action`) agrees (2995.3 at every heading, 240/240 clean).  Re-measure it
+                                        # whenever a reward weight OR the plant changes.
+statue_constants_physics_revision = 3   # The physics revision the statue-derived constants above were measured on.
+collapse_min_evals = 10                 # Backstop early-stop: wait ~1M steps (10 evals x 100k) before it can fire.
+collapse_patience = 10                  # Require 10 consecutive raw per-eval mean drops.
+collapse_drop_fraction = 0.5            # Only raw means >50% below the robust rolling-median peak count.

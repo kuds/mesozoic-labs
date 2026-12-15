@@ -12,6 +12,10 @@ episode while shifting most of their weight onto one leg. The new
 checks rejected all 480 uneven holds. The remaining 240 trials tested
 Allosaurus without active balance. It fell every time.
 
+*Update (2026-12-14).* Physics r3 stands the Allosaurus on position
+servos. Without active balance it now passes all 240 trials
+([servo hold](ALLOSAURUS_HOLD_SERVOS_2026_12.md)).
+
 ## What counts as a pass
 
 The same 40 reset seeds run at −90°, −45°, 0°, 45°, 90° and 180°. The
