@@ -39,13 +39,13 @@ alive_bonus = 1.75                                # Setting 4 sweep: all best en
 # without the terms; the airborne term's -0.59 takes most of the margin), so surviving pays at every sigma
 # measured and none of the terms pays a noisy policy to fall sooner; averaged with the fall penalty in, it is
 # -0.50 at sigma 1.0 (-0.01 without the terms), where every episode falls within about 63 steps.
-# No term here is paid on the episode step. The T-Rex's settled stance width (paid after step 200, on in its
-# committed hold stage), its lateral lean and settled leg target (off on main) and the screens' stagger and CoP band
-# are step-gated or settle-referenced, and the T-Rex's tail habit was traced in part to that hidden clock: the
-# critic reads the step from the tail angle (the 2026-10-30 why-probe and the critic-phase screen, on the
-# never-merged branches claude/handoff-day-2026-10-30 and claude/records-phase-screen). None is ported; [ppo] critic_phase
-# reads a plain 200-step clock here (no stance_width_settle_steps; critic_phase.DEFAULT_SETTLE_STEPS, D-D79). No
-# clock does not rule a tail habit out: the r2 audit hold parked tail_1_pitch at its stop with none.
+# One term here is gated on the episode step: since 2026-12-12 floor impact charges from 2.0 BW, not 3.0, on steps 10-99
+# (floor_impact_settle_*, below). The T-Rex's committed hold pays its settled stance width (D-D27, 2026-10-07) and its
+# lateral lean, stagger and CoP band (2026-11-06) only from step 200; on the never-merged r10 run branch, which paid the
+# same four, the tail habit was traced in part (inferred) to that hidden clock, its critic reading the step from the tail
+# angle (2026-10-30 why-probe, 2026-10-31 phase screen; claude/handoff-day-2026-10-30, claude/records-phase-screen).
+# None of the four is ported; [ppo] critic_phase reads a plain 200-step clock here (D-D79) whose settled flag marks step
+# 200, not 100. No clock does not rule a tail habit out: the r2 audit hold parked tail_1_pitch at its stop with none.
 # Physics r5 (the life-size plant, plant_versions note 22; the maintainer's decision of 2026-11-08) re-measured
 # every constant below on its statue (zero action, this [env], reset noise 0.05, seeds 3042-3081, and out of
 # sample 3082-3121 and 7042-7081) and its noise start (clip(N(0, sigma)) commands, seeds 3042+i, stream

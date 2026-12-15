@@ -1,34 +1,44 @@
 """The critic's episode phase: ``[ppo] critic_phase = true`` (off by default; no committed stage config sets it;
 the SB3 notebook's ``CRITIC_PHASE`` writes it, on any model).
 
-Why.  On the T. rex hold (``TyrannosaurusRexAnatomicalEnv``) one reward term of the committed hold is paid only
-after the settle: ``reward_stance_width`` under ``stance_width_reference = "settled"``, while
-``_step_count > stance_width_settle_steps`` (200).  The lateral-lean term has the same gate in code but weight 0 in
-the committed hold; the never-merged r10 run branch on which this option was screened also paid stagger and
-CoP-band terms on that gate (four in all).  The observation carries no clock.  The working explanation of
-the tail habit on that branch, inferred and not established, is that the critic read a slowly creeping input (the
-tail_3 pitch angle, observation 6) as one, and that the policy gradient paid the actor for raising the tail.  A CPU
-screen of 2026-10-31 gave the critic alone the episode phase and the tail climb stopped in that screen.  A
-three-seed GPU round on the run branch's recipe (2026-11-01/02) read "consistent with the phase critic removing the
-habit, not confirmatory" (its pre-registered test did not separate the arms).  Whether the committed recipe forms
-the habit is not measured.  This module makes the phase a training option: the critic, and only the critic, also
-reads three features of the env's own per-episode step counter ``k`` (``BaseDinoEnv._step_count`` when the
-observation was made):
+Why.  On the T. rex hold (``TyrannosaurusRexAnatomicalEnv``) four reward terms of the committed hold are paid only
+after the settle, while ``_step_count > stance_width_settle_steps`` (200): ``reward_stance_width`` under
+``stance_width_reference = "settled"`` (D-D27, 2026-10-07) and, since the stance-landing decision of 2026-11-06,
+``reward_lateral_lean``, ``reward_stance_stagger`` and ``reward_stance_cop_band``; width and lean also need both
+feet supported (``foot_terms_min_support_force``).  The never-merged r10 run branch on which this option was
+screened paid the same four on that gate.  The observation carries no clock.  The working explanation of the tail
+habit on that branch, inferred and not established, is that the critic read a slowly creeping input (the tail_3
+pitch angle, observation 6) as one, and that the policy gradient paid the actor for raising the tail.  A CPU screen
+of 2026-10-31 gave the critic alone the episode phase and the tail climb stopped in that screen.  A three-seed GPU
+round on the run branch's recipe (2026-11-01/02) read "consistent with the phase critic removing the habit, not
+confirmatory": its pre-registered test failed for a procedural reason (a phase run's output was read before the
+switch-off runs started, against its pinned blinding rule), and the as-if-blind reading was p 1/20.  Without the
+phase, the run branch's recipe formed the habit on physics r10 (the round of 2026-10-27/28: seed 42 railed the
+tail-tip actuator, seed 60 parked it, seed 80 saturated its neck instead); the stance certified on 2026-11-08
+trained with the phase on, and the T. rex's plant has changed since (physics r12 on ``main`` since 2026-11-27).
+This module makes the phase a training option: the critic, and only the critic, also reads three features of the
+env's own per-episode step counter ``k`` (``BaseDinoEnv._step_count`` when the observation was made):
 
     ramp      min(k, S) / S
     settled   1 if k >= S else 0
     discount  gamma ** max(0, S - k)
 
 ``S`` is the env's ``stance_width_settle_steps`` (read from the env instances, never restated) and ``gamma`` the
-stage's PPO discount: the screen's definition (S 200, gamma 0.98 on the hold), the same float arithmetic.  Only
-the T. rex and the anatomical Compsognathus envs gate a reward on a settle step; every other model's env has no
-``stance_width_settle_steps``, and there ``S`` is :data:`DEFAULT_SETTLE_STEPS` (200), so the option trains on every
-model (the maintainer's request of 2026-11-28).  There the phase is a plain clock of the episode's first ``S``
-steps, which no reward term is gated on.  No
-off-by-one: ``BaseDinoEnv.step`` increments ``_step_count`` before it builds the observation and the reward, so the
-observation returned with ``_step_count == k`` is followed by the reward of step ``k + 1``, which the gates pay iff
-``k + 1 > S``, i.e. ``k >= S`` -- ``settled``; the first gated reward is ``S - k`` steps after the next one, so its
-weight in ``V(o_k)`` is ``gamma ** (S - k)`` -- ``discount``.  A reset observation has ``k = 0``.
+stage's PPO discount: the screen's definition (S 200, gamma 0.98 on the hold), the same float arithmetic.  Only the
+T. rex and the anatomical Compsognathus envs have a ``stance_width_settle_steps``, the settle step their gates read;
+every other model's env has none, and there ``S`` is :data:`DEFAULT_SETTLE_STEPS` (200), so the option trains on
+every model (the maintainer's request of 2026-11-28).  There the phase is a plain clock of the episode's first ``S``
+steps, and no reward term is gated on step ``S``.  The Velociraptor gates one on an earlier step (since 2026-12-12):
+its floor impacts are charged from ``floor_impact_settle_threshold_bw`` (2.0 body weights) rather than
+``floor_impact_threshold_bw`` (3.0) on the rewards that follow ``k`` = 10 to 99 (after the 0.10 s reset grace,
+through ``floor_impact_settle_steps``, 100, set to match its ``[curriculum] settle_steps``), on every step of its
+hold stage and, in its locomote and follow_direction stages, only on stand steps (an exactly zero live command,
+whose ``[commands.stand_weights]`` block is the only place those stages pay ``floor_impact_weight``).  ``settled``
+and ``discount`` do not mark that end (``ramp`` is 0.5 at ``k`` = 100).  No off-by-one: ``BaseDinoEnv.step``
+increments ``_step_count`` before it builds the observation and the reward, so the observation returned with
+``_step_count == k`` is followed by the reward of step ``k + 1``, which the T. rex's and Compsognathus's settle
+gates open iff ``k + 1 > S``, i.e. ``k >= S`` -- ``settled``; the first gated reward is ``S - k`` steps after the
+next one, so its weight in ``V(o_k)`` is ``gamma ** (S - k)`` -- ``discount``.  A reset observation has ``k = 0``.
 
 How (the SB3 classes are in :mod:`environments.shared.critic_phase_ppo`).  The phase is a side input of the
 critic, separate from the actor's observation: the policy interface -- the model's ``observation_space``, the
@@ -63,9 +73,10 @@ PHASE_WIDTH = len(PHASE_FEATURES)
 #: The env attribute that holds the reward gates' settle step (``TyrannosaurusRexEnv`` and
 #: ``CompsognathusLongipesAnatomicalEnv``; no other model's env has one).
 SETTLE_ATTRIBUTE = "stance_width_settle_steps"
-#: The settle step of an env without :data:`SETTLE_ATTRIBUTE`: the 200 steps both settle-gated rewards use, and the
-#: ``[curriculum] settle_steps`` of four of the seven hold gates that declare one (the Velociraptor's is 100, the
-#: Triceratops robot's 24 and the adult Triceratops's 75).
+#: The settle step of an env without :data:`SETTLE_ATTRIBUTE`: the 200 steps the T. rex's (bar its recover stage's
+#: 140) and the Compsognathus's settle gates use, and the ``[curriculum] settle_steps`` of four of the nine hold gates
+#: (the Velociraptor's, the Brachiosaurus's and the Dibothrosuchus's are 100, the Triceratops robot's 24 and the adult
+#: Triceratops's 75).
 DEFAULT_SETTLE_STEPS = 200
 #: The SB3 checkpoint attribute (JSON) that records the phase a checkpoint's critic reads.
 CHECKPOINT_ATTRIBUTE = "mesozoic_critic_phase"
