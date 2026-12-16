@@ -1345,7 +1345,9 @@ is the trace's row k - 1):
 | `<actuator>_joint_pos`, `<actuator>_joint_vel` | The driven joint's position and velocity after the step (empty for another transmission) |
 | `<actuator>_force`, `<actuator>_force_frac` | `data.actuator_force` after the step (the last substep's) and its fraction of the force limit on that side, as the balance telemetry computes it (empty without a limit) |
 
-`episode_trace.json` (`mesozoic.episode-trace/v1`) records the inputs and,
+`episode_trace.json` (`mesozoic.episode-trace/v2`; v2 computes the saturation
+fractions through the gate's own reduction, so a window with a non-finite
+command reads `null` as the gate reads it unmeasured) records the inputs and,
 per episode, the length, return, termination and the gate's two saturation
 fractions over every actuator, and per traced actuator over the gate's
 window (steps `settle_steps` to the end, at `SATURATION_ABS` 0.99): the

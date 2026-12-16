@@ -22,9 +22,9 @@ from environments.shared.curriculum.stance_heading_gate import (
     HeadingEpisode,
     evaluate_stance_heading_gate,
 )
-from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import SubstepContactRecorder
+from environments.shared.gait.reductions import saturated_shares
 from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
@@ -76,6 +76,12 @@ class UnevenBalance(AsymmetricBalance):
 REFERENCES = {"balance": ReferenceWalk, "walk": ReferenceWalk, "asymmetric": AsymmetricBalance, "uneven": UnevenBalance}
 
 
+def _max_share(actions):
+    """The largest per-motor share of *actions* at ``|a| >= SATURATION_ABS`` (the gate's reduction); None unmeasured."""
+    shares = saturated_shares(actions)
+    return None if shares is None else float(shares.max())
+
+
 def _summarize(trace, steps, section):
     """Use touch minima for v1, direct substep contacts for floor loads."""
     rows = steps[section]
@@ -100,7 +106,7 @@ def _summarize(trace, steps, section):
         if loads.sum()
         else None,
         "max_touch_vs_leg_floor_min_N": float(np.max(np.abs(trace.touch[section] - trace.leg_floor_min[section]))),
-        "max_motor_saturation_fraction": float((np.abs(trace.action[section]) >= SATURATION_ABS).mean(axis=0).max()),
+        "max_motor_saturation_fraction": _max_share(trace.action[section]),
         "max_drift_m": max(row["drift_distance"] for row in rows),
         "max_tilt_rad": max(row["tilt_angle"] for row in rows),
         "tail_yaw_range_deg": np.degrees(np.ptp(trace.joint_qpos[section, :2], axis=0)).tolist(),

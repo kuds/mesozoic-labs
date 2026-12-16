@@ -371,6 +371,11 @@ def _nanmean(values: Sequence[float] | np.ndarray) -> float:
     return float(finite.mean()) if finite.size else NAN
 
 
+def _saturated_share(shares: np.ndarray | None, nu: int) -> np.ndarray:
+    """The shared reduction's per-actuator shares as the probe stores them (float32); NaN when unmeasured."""
+    return np.full(nu, np.nan, dtype=np.float32) if shares is None else np.asarray(shares, dtype=np.float32)
+
+
 def rollout_action_shares(actions: np.ndarray, means: np.ndarray, low: np.ndarray, high: np.ndarray) -> dict[str, Any]:
     """The ``rollout_*`` arrays of one row from (N, nu) sampled actions and the policy's means at the same steps.
 
@@ -380,7 +385,7 @@ def rollout_action_shares(actions: np.ndarray, means: np.ndarray, low: np.ndarra
     below *low*, and the means' average, median and 95th percentile; NaN
     with no row.  ``rollout_rows`` is N.
     """
-    from .gait.constants import SATURATION_ABS
+    from .gait.reductions import saturated_shares
 
     actions = np.asarray(actions)
     means = np.asarray(means, dtype=np.float64)
@@ -398,7 +403,7 @@ def rollout_action_shares(actions: np.ndarray, means: np.ndarray, low: np.ndarra
         "rollout_rows": np.int64(rows),
         "rollout_action_clip_high_share": share(actions > high),
         "rollout_action_clip_low_share": share(actions < low),
-        "rollout_action_saturated_share": share(np.abs(clipped) >= SATURATION_ABS),
+        "rollout_action_saturated_share": _saturated_share(saturated_shares(clipped), nu),
         "rollout_mu_beyond_high_share": share(means > high),
         "rollout_mu_beyond_low_share": share(means < low),
         "rollout_mu_mean": np.asarray(means.mean(axis=0), dtype=np.float32),

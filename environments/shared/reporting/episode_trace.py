@@ -83,6 +83,7 @@ from ..curriculum.stance_heading_gate import FROZEN_VECNORMALIZE_MODE
 from ..file_io import atomic_write_csv, atomic_write_json
 from ..gait.balance_telemetry import actuator_force_fraction, actuator_force_limits
 from ..gait.constants import SATURATION_ABS
+from ..gait.reductions import saturated_shares
 from ..model_id import ModelId
 from ..policy_loading import PolicyLoadError, load_sb3_checkpoint
 from ..species_names import model_display_name
@@ -90,8 +91,10 @@ from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
 from ..stance_diagnostics import ActuatorLayout, policy_raw_mean
 
-#: Bumped when the summary's field meanings change.
-TRACE_SCHEMA = "mesozoic.episode-trace/v1"
+#: Bumped when the summary's field meanings change.  v2: the saturation fractions go through the gate's own
+#: reduction (``gait.reductions.saturated_shares``), so a window with a non-finite command is unmeasured (``None``,
+#: as the gate reads NaN) instead of counting that step unsaturated; every finite window reads as in v1.
+TRACE_SCHEMA = "mesozoic.episode-trace/v2"
 #: The summary the writer puts beside the per-episode CSVs.
 TRACE_SUMMARY_JSON = "episode_trace.json"
 #: The second, looser threshold the summary counts at: the satdiag's ">= 0.9" (a command on its way to the rail).
@@ -359,7 +362,8 @@ def summarize_episode(
     command = trace.values["command"]
     raw = trace.values["raw_mean"]
     window_command = np.abs(command[window])
-    saturated = (window_command >= SATURATION_ABS).mean(axis=0) if window_command.shape[0] else None
+    # The gate's reduction and NaN rule: None for an empty window or one with a non-finite command.
+    saturated = saturated_shares(command[window])
     actuators: dict[str, Any] = {}
     for index in selected:
         column_command = command[:, index]

@@ -86,7 +86,10 @@ EDITED_SINCE_MEASUREMENT = {
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
     # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
     # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.
-    "environments/compsognathus_longipes/anatomical/env.py": "94a6545f6bec72ac9a515c2af600574442b1a1c7e0400d6d8733c98bf04ab758",
+    # 2026-12-16 (PR #773): action_saturation_threshold's default is reward_functions.ACTION_SATURATION_RAMP_START
+    # (0.9, the same value) and its [0, 1) check is validate_action_saturation_threshold (the same check and message);
+    # every digest is unchanged and both profiles re-assemble (--check).
+    "environments/compsognathus_longipes/anatomical/env.py": "3da3c25e8ebd972180045d63dfbca0a89e939a0d0a24cb3a03ebabbeaacbfaee",
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are

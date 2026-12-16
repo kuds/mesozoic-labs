@@ -201,6 +201,32 @@ def test_the_raw_means_extremes_are_the_windows_and_the_reset_transient_is_kept_
     assert short["actuators"]["a"]["raw_mean_episode_max"] == 1.30
 
 
+def test_the_saturation_fractions_follow_the_gates_reduction_and_nan_rule():
+    """v2: the gate's shared reduction; a window with a non-finite command is unmeasured, as the gate reads it."""
+    from environments.shared.gait.reductions import saturated_shares
+
+    settle, length = 2, 8
+    command = np.zeros((length, 2))
+    command[settle:5, 0] = 1.0
+    command[settle:, 1] = -0.995
+    values = {name: np.zeros((length, 2)) for name in episode_trace.TRACE_FIELDS}
+    values["command"] = command
+    trace = episode_trace.EpisodeTrace(seed=0, reward=np.zeros(length), values=values)
+    entry = episode_trace.summarize_episode(
+        trace, names=["a", "b"], settle_steps=settle, horizon=length, selected=[0, 1]
+    )
+    shares = saturated_shares(command[settle:])
+    assert entry["actuators"]["a"]["saturated_fraction"] == shares[0] == 0.5
+    assert entry["max_actuator_saturation_fraction"] == 1.0 and entry["mean_actuator_saturation_fraction"] == 0.75
+    command[6, 0] = np.nan
+    unmeasured = episode_trace.summarize_episode(
+        trace, names=["a", "b"], settle_steps=settle, horizon=length, selected=[0]
+    )
+    assert unmeasured["max_actuator_saturation_fraction"] is None
+    assert unmeasured["actuators"]["a"]["saturated_fraction"] is None
+    assert episode_trace.TRACE_SCHEMA == "mesozoic.episode-trace/v2"
+
+
 def test_a_hold_replaces_the_command_and_keeps_the_policys_raw_mean(checkpoint, deterministic):
     report, traces = build_episode_trace(
         TYRANNOSAURUS_REX,
