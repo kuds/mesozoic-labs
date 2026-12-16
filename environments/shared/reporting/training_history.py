@@ -159,6 +159,13 @@ SATURATION_RULE_EPISODES = 10
 #: actuator behind each episode's max_actuator_saturation_fraction, that fraction, and the share of its saturated
 #: window steps commanded positive.
 ACTUATOR_COLUMN, ACTUATOR_FRACTION_COLUMN, ACTUATOR_SHARE_COLUMN = SATURATED_ACTUATOR_COLUMNS[:3]
+#: A stage with no screen (no ``screen_v2_reasons``: locomote, follow_direction, recover) is flagged from its
+#: report-window columns instead (``eval_diagnostics.SETTLED_SATURATION_COLUMNS``, the saturating actuator after
+#: the reset transient): an episode whose ``settled_saturated_actuator_fraction`` exceeds this bar, every hold
+#: gate's ``max_actuator_saturation_fraction`` bar.  Report only: no such stage's gate reads saturation.
+SETTLED_PREFIX = "settled_"
+SETTLED_FRACTION_COLUMN = f"{SETTLED_PREFIX}{ACTUATOR_FRACTION_COLUMN}"
+REPORT_SATURATION_BAR = 0.10
 #: A flagged episode whose row records no actuator: its window was unmeasured (a NaN fraction fails the bar), or the
 #: row was written before the column existed (an empty fraction cell: a resumed run's earlier rows).
 UNMEASURED_ACTUATOR = "(unmeasured)"
@@ -188,6 +195,16 @@ ROLLOUT_SHARES: dict[str, tuple[str, str]] = {
     "rollout_action_clip": ("rollout_action_clip_high_share", "rollout_action_clip_low_share"),
     "rollout_mu_beyond": ("rollout_mu_beyond_high_share", "rollout_mu_beyond_low_share"),
 }
+#: ``diagnostics.npz`` (``diagnostics.DiagnosticsCallback``): its per-actuator saturated shares per training rollout,
+#: written for every model and both algorithms (PPO: per rollout buffer, the Gaussian sample before the clip; SAC:
+#: per ``train_freq`` block, the tanh-squashed sample), so a run whose probe is absent (SAC) or built no bank still
+#: has them.  Only these keys and ``timesteps`` are read.
+DIAGNOSTICS_FILENAME = "diagnostics.npz"
+DIAGNOSTICS_SHARES: dict[str, tuple[str, str]] = {
+    "training_saturated": ("action_saturated_high_share", "action_saturated_low_share"),
+}
+#: Every drawn per-actuator, per-rollout share: the probe's and the diagnostics file's.
+_SHARE_KEYS: dict[str, tuple[str, str]] = {**ROLLOUT_SHARES, **DIAGNOSTICS_SHARES}
 #: An actuator's share at one bound is drawn by name once it reaches this at any rollout; the rest are summarised.
 ROLLOUT_SHARE_LEVEL = 0.01
 #: At most this many (actuator, bound) series are named per panel, the highest peak first.
@@ -368,6 +385,7 @@ _BODY_COLUMN = re.compile(
     "|".join(
         [
             rf".+{re.escape(_body.COMMAND_SUFFIX)}",
+            rf".+{re.escape(_body.SATURATED_SHARE_SUFFIX)}",
             "actuators_at_rail",
             "actuators_parked",
             r"tail_\d+_(?:pitch|yaw)_mean_deg",
@@ -622,19 +640,20 @@ def saturation_sign(share: float) -> str:
     return "+" if share == 1.0 else "-" if share == 0.0 else "+/-"
 
 
-def named_actuator(row: Mapping[str, str]) -> str:
+def named_actuator(row: Mapping[str, str], prefix: str = "") -> str:
     """The actuator a saturation-flagged row names, with its sign (``tail_3_pitch_act +``), or why it names none.
 
     :data:`NOT_RECORDED_ACTUATOR` when the row's fraction cell is empty (the
     row predates the column), :data:`UNMEASURED_ACTUATOR` when it names no
-    actuator (an unmeasured window reads NaN, which fails the bar).
+    actuator (an unmeasured window reads NaN, which fails the bar).  *prefix*
+    ``settled_`` reads the report-window columns (:data:`SETTLED_PREFIX`).
     """
-    if not (row.get(ACTUATOR_FRACTION_COLUMN) or "").strip():
+    if not (row.get(f"{prefix}{ACTUATOR_FRACTION_COLUMN}") or "").strip():
         return NOT_RECORDED_ACTUATOR
-    name = (row.get(ACTUATOR_COLUMN) or "").strip()
+    name = (row.get(f"{prefix}{ACTUATOR_COLUMN}") or "").strip()
     if not name:
         return UNMEASURED_ACTUATOR
-    return f"{name} {saturation_sign(_number(row.get(ACTUATOR_SHARE_COLUMN)))}"
+    return f"{name} {saturation_sign(_number(row.get(f'{prefix}{ACTUATOR_SHARE_COLUMN}')))}"
 
 
 def tally(counts: Iterable[Mapping[str, int] | None]) -> dict[str, int]:
@@ -779,6 +798,13 @@ def reduce_evaluations(
             if ACTUATOR_COLUMN in present:
                 flagged = [row for row in judged if SATURATION_REASON in reason_keys(row.get("screen_v2_reasons"))]
                 named.append(tally([{named_actuator(row): 1} for row in flagged]) if judged else None)
+        elif SETTLED_FRACTION_COLUMN in present:
+            # No screen: flag from the report window, over every episode that measured it.
+            fractions = [_number(row.get(SETTLED_FRACTION_COLUMN)) for row in group]
+            measured = [row for row, value in zip(group, fractions) if math.isfinite(value)]
+            flagged = [row for row, value in zip(group, fractions) if value > REPORT_SATURATION_BAR]
+            saturated.append(float(len(flagged)) if measured else math.nan)
+            named.append(tally([{named_actuator(row, SETTLED_PREFIX): 1} for row in flagged]) if measured else None)
         if "return" in present:
             mean_return.append(_stats([_number(row.get("return")) for row in group])["mean"])
     out["episodes"] = np.asarray(episodes, dtype=float)
@@ -791,6 +817,10 @@ def reduce_evaluations(
         out["saturated"] = np.asarray(saturated, dtype=float)
         if ACTUATOR_COLUMN in present:
             out["flagged_actuators"] = named
+    elif SETTLED_FRACTION_COLUMN in present:
+        out["saturated"] = np.asarray(saturated, dtype=float)
+        out["flagged_actuators"] = named
+        out["saturation_source"] = SETTLED_FRACTION_COLUMN
     if "return" in present:
         out["mean_return"] = np.asarray(mean_return, dtype=float)
     for rail in RAIL_COLUMNS:
@@ -1107,6 +1137,28 @@ def read_rollout_shares(path: Path) -> dict[str, np.ndarray] | None:
         shares = {key: np.asarray(data[key], dtype=float) for key in ROLLOUT_ARRAYS}
         shares["timesteps"] = np.asarray(data["update_timesteps"], dtype=np.int64)
         shares["rollout_rows"] = np.asarray(data["rollout_rows"], dtype=np.int64)
+    return shares
+
+
+def read_training_saturation(path: Path) -> dict[str, np.ndarray] | None:
+    """``diagnostics.npz``'s per-rollout, per-actuator saturated shares (:data:`DIAGNOSTICS_SHARES`).
+
+    ``timesteps``, the two (rollouts, actuators) arrays, and ``rollout_rows``
+    (1 where the rollout's row is measured, 0 for a NaN row: a resumed file's
+    rows from before the arrays).  ``None`` when the file holds neither (a run
+    from before them) or they do not align with ``timesteps``.  Nothing is
+    unpickled.
+    """
+    keys = DIAGNOSTICS_SHARES["training_saturated"]
+    with np.load(path, allow_pickle=False) as data:
+        if not all(key in data.files for key in ("timesteps", *keys)):
+            return None
+        shares = {key: np.asarray(data[key], dtype=float) for key in keys}
+        steps = np.asarray(data["timesteps"], dtype=np.int64)
+    if any(values.ndim != 2 or len(values) != len(steps) for values in shares.values()):
+        return None
+    shares["timesteps"] = steps
+    shares["rollout_rows"] = np.isfinite(shares[keys[0]]).all(axis=1).astype(np.int64)
     return shares
 
 
@@ -1528,7 +1580,7 @@ def rollout_series(
     the per-rollout maximum over every other series (``None`` when none is
     left) and how many actuators those others cover.
     """
-    high, low = (np.asarray(shares[k], dtype=float) for k in ROLLOUT_SHARES[key])
+    high, low = (np.asarray(shares[k], dtype=float) for k in _SHARE_KEYS[key])
     candidates: list[tuple[float, int, int, str, np.ndarray]] = []
     for index, name in enumerate(names):
         for side, (sign, values) in enumerate((("+", high[:, index]), ("-", low[:, index]))):
@@ -1542,6 +1594,33 @@ def rollout_series(
         return [(c[3], c[4]) for c in named], None, 0
     others = _row_max(np.column_stack([c[4] for c in rest]))
     return [(c[3], c[4]) for c in named], others, len({c[1] for c in rest})
+
+
+def training_saturation_summary(run: "RunHistory") -> dict[str, Any]:
+    """The JSON's ``training_saturation``: per actuator, the peak and last measured share at each bound."""
+    shares = run.training_saturation
+    if shares is None:
+        return {"recorded": False, "why": run.training_saturation_why}
+    high_key, low_key = DIAGNOSTICS_SHARES["training_saturated"]
+    measured = np.flatnonzero(shares["rollout_rows"] > 0)
+    last = int(measured[-1]) if measured.size else None
+    per_actuator: dict[str, Any] = {}
+    for index, name in enumerate(run.training_saturation_actuators):
+        entry: dict[str, Any] = {}
+        for sign, key in (("+", high_key), ("-", low_key)):
+            values = shares[key][:, index]
+            finite = values[np.isfinite(values)]
+            entry[f"max{sign}"] = float(finite.max()) if finite.size else None
+            entry[f"last{sign}"] = float(values[last]) if last is not None else None
+        per_actuator[name] = entry
+    return {
+        "recorded": True,
+        "source": f"{DIAGNOSTICS_FILENAME} {high_key} / {low_key}",
+        "threshold": SATURATION_ABS,
+        "rollouts": int(len(shares["timesteps"])),
+        "rollouts_measured": int(measured.size),
+        "per_actuator": per_actuator,
+    }
 
 
 def rollout_summary(run: "RunHistory", *, level: float = ROLLOUT_SHARE_LEVEL) -> dict[str, Any]:
@@ -1745,6 +1824,11 @@ class RunHistory:
     rollout_why: str | None = None
     rollout_actuators: list[str] = field(default_factory=list)
     rollout_actuator_source: str = ""
+    #: ``diagnostics.npz``'s per-actuator saturated shares (:func:`read_training_saturation`), why they are absent,
+    #: and the actuators they are labelled with.
+    training_saturation: dict[str, np.ndarray] | None = field(default=None, repr=False)
+    training_saturation_why: str | None = None
+    training_saturation_actuators: list[str] = field(default_factory=list)
     absent: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     #: Per evaluation, its full-horizon rows of eval_episodes.csv (kept for the band counts and the gait ledger; never
@@ -2040,9 +2124,16 @@ def load_run_history(
         run.saturation = saturation_alarms(
             run.steps.tolist(), saturated.tolist(), episodes=None if episodes is None else episodes.tolist()
         )
+        if run.evaluations.get("saturation_source") == SETTLED_FRACTION_COLUMN:
+            run.saturation["rule"] = run.saturation["rule"].replace(
+                f"list {SATURATION_REASON} in screen_v2_reasons",
+                f"have {SETTLED_FRACTION_COLUMN} > {REPORT_SATURATION_BAR:g} (no screen on this stage: the "
+                "report window after the reset transient, eval_diagnostics.REPORT_SETTLE_S)",
+            )
+            run.saturation["source"] = SETTLED_FRACTION_COLUMN
         name_alarms(run)
     else:
-        run.saturation = {"computed": False, "why": "no screen_v2_reasons column"}
+        run.saturation = {"computed": False, "why": f"no screen_v2_reasons or {SETTLED_FRACTION_COLUMN} column"}
 
     table = _read_csv(stage / TRAIN_EPISODES_FILENAME)
     if table is not None:
@@ -2104,6 +2195,29 @@ def load_run_history(
         run.rollout_actuators = labels if labels else [f"actuator[{i}]" for i in range(width)]
     else:
         run.absent.append(f"rollout clip shares: {run.rollout_why}")
+    diagnostics = stage / DIAGNOSTICS_FILENAME
+    if not diagnostics.is_file():
+        run.training_saturation_why = f"no {DIAGNOSTICS_FILENAME}"
+    else:
+        try:
+            run.training_saturation = read_training_saturation(diagnostics)
+        except Exception as exc:  # noqa: BLE001 - an unreadable file is an absent series
+            run.errors.append(f"{DIAGNOSTICS_FILENAME}: {type(exc).__name__}: {exc}")
+            run.training_saturation_why = f"{DIAGNOSTICS_FILENAME} could not be read"
+        else:
+            if run.training_saturation is None:
+                run.training_saturation_why = (
+                    f"{DIAGNOSTICS_FILENAME} has no per-actuator saturated shares (written before them)"
+                )
+    if run.training_saturation is not None:
+        width = int(run.training_saturation[DIAGNOSTICS_SHARES["training_saturated"][0]].shape[1])
+        if run.actuators is not None and len(run.actuators) == width:
+            labels = list(run.actuators)
+        else:
+            labels = actuator_names(run.model_id, width, plant=run.plant)[0] or []
+        run.training_saturation_actuators = labels if labels else [f"actuator[{i}]" for i in range(width)]
+    else:
+        run.absent.append(f"training saturation shares: {run.training_saturation_why}")
     checkpoints: Mapping[str, Any] = progress["checkpoints"] if isinstance(progress.get("checkpoints"), Mapping) else {}
     for kind in ("robust_best", "best"):
         step = checkpoints.get(f"{kind}_model_timesteps")
@@ -3075,6 +3189,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "plant": run.plant,
             "policy_std": std,
             "rollout_shares": rollout_summary(run),
+            "training_saturation": training_saturation_summary(run),
             "checkpoint_table": checkpoint_rows(run, marks),
             "judge_k3": run.k3,
             "exploration": exploration_summary(run),
@@ -3326,7 +3441,10 @@ PAGES: tuple[PageSpec, ...] = (
         "Actuator saturation and force",
         "A saturation flag is an episode whose screen_v2_reasons lists max_actuator_saturation_fraction: some actuator "
         "was commanded at |action| >= 0.99 on more than the stage's bar fraction of its post-settle window steps (the "
-        "metric is the largest per-actuator fraction). An evaluation with >= 5 such episodes is flagged (the scorers' "
+        "metric is the largest per-actuator fraction); on a stage with no screen (locomote, follow_direction, "
+        f"recover) it is an episode whose settled_saturated_actuator_fraction, the same metric over the report window "
+        f"after the reset transient, exceeds {REPORT_SATURATION_BAR:g}, and the actuator is settled_saturated_actuator. "
+        "An evaluation with >= 5 such episodes is flagged (the scorers' "
         "rule, set on 10-episode evaluations{saturation_note}); two flagged evaluations in a row are an alarm (dotted "
         "line; on a comparison's strip, a triangle). Each flagged episode names its actuator, eval_episodes.csv's "
         "saturated_actuator: the one with the largest fraction (the lowest index on a tie), with its sign (+: every "
@@ -3342,7 +3460,11 @@ PAGES: tuple[PageSpec, ...] = (
         "flagged episodes' colour above, else one no flagged actuator holds); grey: the largest share of every other "
         "actuator and bound. A comparison draws each run's largest actuator share per rollout, its two bounds summed "
         "(as policy_probe/rollout_*_share_max in TensorBoard), with the actuator it traces at its peak beside the "
-        "run's name. Never smoothed{rollout_note}.",
+        "run's name. Never smoothed{rollout_note}. The last panel is diagnostics.npz's (DiagnosticsCallback, "
+        f"written for every model and both algorithms, so it is drawn where the probe is absent, as under SAC, or "
+        f"built no bank): each actuator's share of the rollout's sampled actions at |action| >= {SATURATION_ABS:g}, "
+        "the gate's threshold, split by sign; under PPO a rollout is the buffer and the sample is the Gaussian's "
+        "before the clip, under SAC a train_freq block of tanh-squashed samples{training_note}.",
         (
             Quantity(
                 "saturated",
@@ -3383,6 +3505,14 @@ PAGES: tuple[PageSpec, ...] = (
                 "rollout_mu_beyond",
                 "Training rollouts: share of each actuator's policy mean actions beyond a bound (+ above the high "
                 "bound, - below the low one), per rollout",
+                "share of rollout steps",
+                "rollout",
+                None,
+            ),
+            Quantity(
+                "training_saturated",
+                f"Training rollouts (diagnostics.npz, every model and algorithm): share of each actuator's sampled "
+                f"actions at |action| >= {SATURATION_ABS:g} (+ at the high bound, - at the low one), per rollout",
                 "share of rollout steps",
                 "rollout",
                 None,
@@ -3645,7 +3775,9 @@ BODY_PAGES: tuple[PageSpec, ...] = (
         "(more than 10% of its window steps at |command| >= 0.99, signed by the majority of those steps) and PARKED "
         "(not at rail, |window mean| >= 0.60), by actuator and sign, stacked: an episode naming several actuators "
         "is counted once for each, so a bar can exceed the evaluation's episodes. Descriptive classes (the tail "
-        "screen's), never a verdict, never smoothed." + _BODY_NOTE,
+        "screen's), never a verdict, never smoothed. The last panel is each actuator's own share of window steps at "
+        "|command| >= 0.99 (<actuator>_saturated_share, the gate's per-actuator fraction, whose largest is "
+        "saturated_actuator_fraction), so an actuator below the 10% rail is visible too." + _BODY_NOTE,
         (
             Quantity(
                 f"<leg actuator>{_body.COMMAND_SUFFIX}",
@@ -3682,6 +3814,14 @@ BODY_PAGES: tuple[PageSpec, ...] = (
                 "Full-horizon episodes per evaluation with an actuator parked, by actuator and sign (parked_actuators)",
                 "episodes, once per actuator",
                 "actuators",
+            ),
+            Quantity(
+                f"<actuator>{_body.SATURATED_SHARE_SUFFIX}",
+                f"Each actuator's share of window steps at |command| >= {SATURATION_ABS:g}; {_FH}",
+                "fraction of window steps",
+                spread=None,
+                members=(f"re:.+{re.escape(_body.SATURATED_SHARE_SUFFIX)}",),
+                strip_suffix=_body.SATURATED_SHARE_SUFFIX,
             ),
         ),
     ),
@@ -4875,13 +5015,20 @@ def _draw_k3_strips(axis: Any, context: _Context, quantity: Quantity) -> bool:
     return drawn
 
 
-def _rollout_gap(run: RunHistory) -> str:
+def _share_source(run: RunHistory, key: str) -> tuple[dict[str, np.ndarray] | None, list[str]]:
+    """The per-rollout arrays a share panel *key* draws, and their actuator labels: the probe's or diagnostics'."""
+    if key in DIAGNOSTICS_SHARES:
+        return run.training_saturation, run.training_saturation_actuators
+    return run.rollout_shares, run.rollout_actuators
+
+
+def _rollout_gap(run: RunHistory, key: str = "rollout_action_clip") -> str:
     """The rollouts of *run* its ``rollout_*`` arrays did not measure (0 buffer rows), in words; ``""`` for none.
 
     The leading ones are a resumed session's rows from a file written before the arrays; a later one is a rollout
-    whose buffer pass failed.
+    whose buffer pass failed.  *key* picks the arrays (:func:`_share_source`).
     """
-    shares = run.rollout_shares
+    shares, _names = _share_source(run, key)
     if shares is None:
         return ""
     measured = np.flatnonzero(shares["rollout_rows"] > 0)
@@ -4922,11 +5069,11 @@ def _rollout_colours(context: _Context, labels: Sequence[str]) -> dict[str, str]
 def _draw_rollout_single(axis: Any, context: _Context, quantity: Quantity) -> bool:
     """One run's named (actuator, bound) shares per rollout (+ solid, - dashed) and the rest's maximum in grey."""
     run = context.runs[0]
-    shares = run.rollout_shares
+    shares, labels = _share_source(run, quantity.key)
     if shares is None:
         return False
     x = shares["timesteps"] / 1e6
-    named, others, count = rollout_series(shares, run.rollout_actuators, quantity.key)
+    named, others, count = rollout_series(shares, labels, quantity.key)
     colours = _rollout_colours(context, [label for label, _ in named])
     peak = 0.0
     for label, values in named:
@@ -4939,7 +5086,7 @@ def _draw_rollout_single(axis: Any, context: _Context, quantity: Quantity) -> bo
         finite = others[np.isfinite(others)]
         peak = max(peak, float(finite.max()) if finite.size else 0.0)
     _rollout_axis(axis, peak)
-    gap = _rollout_gap(run)
+    gap = _rollout_gap(run, quantity.key)
     if gap:
         axis.text(0.006, 0.94, gap, transform=axis.transAxes, fontsize=8.5, va="top", color=_MUTED)
     if not named:
@@ -4960,16 +5107,16 @@ def _draw_rollout_compare(axis: Any, context: _Context, quantity: Quantity) -> l
     """Each run's largest actuator share per rollout, its two bounds summed (never smoothed), with its peak's actuator."""
     ends: list[tuple] = []
     peak = 0.0
-    unrecorded = [run.label for run in context.runs if run.rollout_shares is None]
+    unrecorded = [run.label for run in context.runs if _share_source(run, quantity.key)[0] is None]
     notes = [f"not recorded: {', '.join(unrecorded)}"] if unrecorded else []
-    notes += [f"{run.label}: {gap}" for run in context.runs if (gap := _rollout_gap(run))]
+    notes += [f"{run.label}: {gap}" for run in context.runs if (gap := _rollout_gap(run, quantity.key))]
     for row, note in enumerate(notes):
         axis.text(0.006, 0.94 - 0.09 * row, note, transform=axis.transAxes, fontsize=8.5, va="top", color=_MUTED)
     for index, run in enumerate(context.runs):
-        shares = run.rollout_shares
+        shares, labels = _share_source(run, quantity.key)
         if shares is None:
             continue
-        high, low = (np.asarray(shares[key], dtype=float) for key in ROLLOUT_SHARES[quantity.key])
+        high, low = (np.asarray(shares[key], dtype=float) for key in _SHARE_KEYS[quantity.key])
         values = _row_max(high + low)
         x = shares["timesteps"] / 1e6
         colour, style = context.colours[index], context.styles[index]
@@ -4980,7 +5127,7 @@ def _draw_rollout_compare(axis: Any, context: _Context, quantity: Quantity) -> l
         top = int(finite[np.argmax(values[finite])])
         peak = max(peak, float(values[top]))
         # The actuator the line traces at its peak rollout (the lowest index on a tie), once it reaches the level.
-        actuator = run.rollout_actuators[int(np.nanargmax(high[top] + low[top]))]
+        actuator = labels[int(np.nanargmax(high[top] + low[top]))]
         named = f" ({actuator})" if values[top] >= ROLLOUT_SHARE_LEVEL else ""
         ends.append((float(x[finite[-1]]), float(values[finite[-1]]), f"{run.label}{named}", colour, style))
     if ends:
@@ -5385,6 +5532,8 @@ def _page_figure(spec: PageSpec, context: _Context, *, title: str, dpi: int, wid
             column = (
                 NAMED_CLASS_COLUMNS.get(quantity.key, ACTUATOR_COLUMN)
                 if quantity.kind == "actuators"
+                else f"{DIAGNOSTICS_FILENAME} {' / '.join(DIAGNOSTICS_SHARES[quantity.key])}"
+                if quantity.kind == "rollout" and quantity.key in DIAGNOSTICS_SHARES
                 else f"{POLICY_PROBE_FILENAME} {quantity.key}_*"
                 if quantity.kind == "rollout"
                 else "the left and right <foot>_hip_roll_mean_deg"
@@ -6533,6 +6682,13 @@ def render_pages(
             f" ({'this run' if len(runs) == 1 else ', '.join(gaps)}: some rollouts not measured, said on the panel: "
             f"a resume kept rows from a {POLICY_PROBE_FILENAME} written before the arrays, or a buffer pass failed)"
         )
+    untrained = [run.label for run in runs if run.training_saturation is None]
+    training_note = (
+        ""
+        if not untrained
+        else f" ({'this run' if len(runs) == 1 else ', '.join(untrained)}: no per-actuator shares in "
+        f"{DIAGNOSTICS_FILENAME}, a run from before them, so that panel is absent)"
+    )
     unposed = [run.label for run in runs if "head_tip_height_mean_m" not in run.evaluations.get("columns", {})]
     posture_parts = []
     if unposed:
@@ -6587,6 +6743,7 @@ def render_pages(
     fields = {
         "episodes": episodes,
         "rollout_note": rollout_note,
+        "training_note": training_note,
         "band": _band_text(runs, "lower", "upper"),
         "pad_band": _band_text(runs, "pad_lower", "pad_upper"),
         "saturation_note": saturation_note,

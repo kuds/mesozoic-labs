@@ -19,6 +19,12 @@ from environments.shared.stance_diagnostics import (
 
 logger = logging.getLogger(__name__)
 
+#: ``diagnostics.npz``'s per-actuator saturation series, each (rollouts, actuators): per training rollout, the share
+#: of each actuator's sampled actions at ``>= +SATURATION_ABS`` (high) and ``<= -SATURATION_ABS`` (low).  Neither
+#: name begins ``rollout_``, ``term_`` or ``algo_``, prefixes other readers take as their own.
+SATURATED_HIGH_KEY = "action_saturated_high_share"
+SATURATED_LOW_KEY = "action_saturated_low_share"
+
 try:
     import numpy as _np
 except ImportError:
@@ -287,6 +293,8 @@ class DiagnosticsCallback(_BaseCallback):
         self._step_infos = {k: [] for k in self.REWARD_KEYS + self.INFO_KEYS}
         self._rollout_samples = 0
         self._step_actions: list = []
+        # The same actions as (samples, actuators) rows (views of the arrays above), for the per-actuator shares.
+        self._step_action_rows: list = []
         self._rollout_terminations: Counter = Counter()
         self._history_timesteps: list[int] = []
         self._history = {k: [] for k in self.INFO_KEYS}
@@ -309,6 +317,10 @@ class DiagnosticsCallback(_BaseCallback):
         self._history_algo: dict[str, list[float]] = {}
         self._history_action_abs_mean: list[float] = []
         self._history_action_std: list[float] = []
+        # Per rollout, each actuator's share of sampled actions at +/- action_saturation_threshold (rows aligned with
+        # _history_timesteps; None for a resumed file's row that did not record them).
+        self._history_action_saturated_high: list = []
+        self._history_action_saturated_low: list = []
         # Throttle for diagnostics.npz rewrites (see _on_rollout_end).
         self.save_interval_seconds = save_interval_seconds
         self._last_save_time: float | None = None
@@ -346,7 +358,10 @@ class DiagnosticsCallback(_BaseCallback):
         # loops, so this works uniformly for both algorithms.
         actions = self.locals.get("actions")
         if actions is not None and _np is not None:
-            self._step_actions.append(_np.asarray(actions, dtype=float).reshape(-1))
+            taken = _np.asarray(actions, dtype=float)
+            self._step_actions.append(taken.reshape(-1))
+            if taken.ndim >= 1 and taken.shape[-1] > 0:
+                self._step_action_rows.append(taken.reshape(-1, taken.shape[-1]))
         return True
 
     def _on_rollout_end(self) -> None:
@@ -490,7 +505,11 @@ class DiagnosticsCallback(_BaseCallback):
             # appended in the same rollout-end pass.
             self._history_action_abs_mean.append(abs_mean)
             self._history_action_std.append(float(_np.std(acts)))
+            high, low = self._saturated_shares_by_sign()
+            self._history_action_saturated_high.append(high)
+            self._history_action_saturated_low.append(low)
         self._step_actions = []
+        self._step_action_rows = []
 
         # PPO post-update (clipped) gradient norm.  Scoped to PPO: SAC runs
         # several separate optimizers, so a single global norm is meaningless.
@@ -634,6 +653,28 @@ class DiagnosticsCallback(_BaseCallback):
         )
         return keep
 
+    def _saturated_shares_by_sign(self) -> tuple[Any, Any]:
+        """This rollout's per-actuator shares of sampled actions at ``>= +threshold`` and ``<= -threshold``.
+
+        ``gait.reductions.saturated_steps`` (the gate's indicator, at :attr:`action_saturation_threshold`) split by
+        the sample's sign, over every sample of the rollout (PPO: the buffer's n_steps x n_envs; SAC: one
+        ``train_freq`` block).  The samples are SB3's ``self.locals["actions"]``: under PPO the Gaussian sample
+        before the clip, under SAC the tanh-squashed sample (always in bounds, so "pre-clip" does not apply).
+        ``(None, None)`` when the rows cannot be stacked (no samples, or widths that differ); NaN rows when a sample
+        is not finite.
+        """
+        rows = self._step_action_rows
+        if not rows or len({row.shape[-1] for row in rows}) != 1:
+            return None, None
+        from environments.shared.gait.reductions import saturated_steps
+
+        stacked = _np.concatenate(rows)
+        mask = saturated_steps(stacked, self.action_saturation_threshold)
+        if mask is None:
+            nan = _np.full(stacked.shape[-1], _np.nan)
+            return nan, nan.copy()
+        return (mask & (stacked > 0)).mean(axis=0), (mask & (stacked < 0)).mean(axis=0)
+
     def _prior_diagnostics_state(self, arrays: dict, max_timesteps: int | None) -> dict[str, Any]:
         """The history attributes :meth:`seed_prior_diagnostics` sets from a prior file's *arrays*.
 
@@ -679,6 +720,16 @@ class DiagnosticsCallback(_BaseCallback):
         state["_history_heading_std"] = series("heading_alignment_std", length, keep)
         state["_history_action_abs_mean"] = series("action_abs_mean", length, keep)
         state["_history_action_std"] = series("action_std", length, keep)
+
+        def matrix(name: str) -> list:
+            # A per-actuator series is 2-D (rows aligned with timesteps); one the file lacks keeps its rows unknown.
+            values = arrays.get(name)
+            if values is None or values.ndim != 2 or len(values) != length or values.dtype.kind not in "biuf":
+                return [None] * keep
+            return [_np.asarray(row, dtype=float) for row in values[:keep]]
+
+        state["_history_action_saturated_high"] = matrix(SATURATED_HIGH_KEY)
+        state["_history_action_saturated_low"] = matrix(SATURATED_LOW_KEY)
         if self.record_rollout_counts:
             state["_history_rollout_episodes"] = series("rollout_episodes", length, keep, whole=True)
             state["_history_rollout_falls"] = series("rollout_falls", length, keep, whole=True)
@@ -764,6 +815,16 @@ class DiagnosticsCallback(_BaseCallback):
             # mis-align against `timesteps`.
             if len(series) == len(self._history_timesteps):
                 save_dict[name] = _np.array(series)
+        for name, rows in (
+            (SATURATED_HIGH_KEY, self._history_action_saturated_high),
+            (SATURATED_LOW_KEY, self._history_action_saturated_low),
+        ):
+            # 2-D, (rollouts, actuators): written only once some row is known, every row the same width, and the
+            # rows aligned with timesteps like the series above; an unknown row (a resumed file's) reads NaN.
+            widths = {len(row) for row in rows if row is not None}
+            if len(rows) == len(self._history_timesteps) and len(widths) == 1:
+                width = widths.pop()
+                save_dict[name] = _np.array([_np.full(width, _np.nan) if row is None else row for row in rows])
         for name, counts in (
             ("rollout_episodes", self._history_rollout_episodes),
             ("rollout_falls", self._history_rollout_falls),

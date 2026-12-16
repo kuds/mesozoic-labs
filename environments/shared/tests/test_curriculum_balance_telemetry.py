@@ -113,8 +113,10 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     reward_support_geom_coverage reward_tail reward_tail_home_pose reward_total
     rl_foot_contact rr_foot_contact single_support_duty spin_instability tail_instability
     term_timesteps tilt_angle timesteps torso_height unsupported_duty
+    action_saturated_high_share action_saturated_low_share
     """.split()
 )
+# The last two: DiagnosticsCallback's per-actuator saturated shares, (rollouts, actuators), written for every run.
 #: This change's ``gate_progress.npz`` keys on this run, the reward-term split and the screen's per-criterion
 #: counts aside (derived from the base's ``term_`` keys and the stage's declared criteria below).
 ADDED_GATE_PROGRESS_KEYS = frozenset(
@@ -491,7 +493,8 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
         header, rows = list(reader.fieldnames or []), list(reader)
     first, last = header.index("neck_pitch_act_command_mean"), header.index("head_yaw_rate_rms_dps")
     body = header[first : last + 1]
-    assert last == len(header) - 1 and len(body) == 118 and header[first - 1] == "l_hip_roll_max_abs_deg"
+    # 118 before the 15 <actuator>_saturated_share columns (one per T. rex actuator) joined the commands.
+    assert last == len(header) - 1 and len(body) == 133 and header[first - 1] == "l_hip_roll_max_abs_deg"
     gate = _keys(full / "gate_progress.npz")
     assert not set(body) & set(gate)
 
