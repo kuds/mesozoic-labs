@@ -251,8 +251,53 @@ def test_action_bound_report_measures_pre_clip_policy_mean_while_stepping_clippe
         ]
     )
     out = capsys.readouterr().out
-    assert "Raw (pre-clip) action statistics" in out
+    # The deterministic mean is labelled as such, never as the stochastic-sample diagnostics/ scalars (#B17 follow-up).
+    assert "Policy command statistics (deterministic policy mean, before the clip)" in out
+    assert "Raw (pre-clip) action statistics" not in out
+    assert "(diagnostics/raw_action_saturation)" not in out
+    assert "not diagnostics/raw_action_saturation: that counts stochastic training samples" in out
+    assert "stage hold:" in out
     assert "|a| > 1             100.0% of components" in out
     assert "abs max             3.0000" in out
     assert all(np.all(np.abs(a) <= 1.0) for a in stepped_actions)
     assert closed == {"env": 1, "norm": 1}
+
+
+@pytest.mark.parametrize("stage", ["follow_direction", "recover", "2"])
+def test_action_bound_report_accepts_the_stage_manifest_names(monkeypatch, capsys, stage):
+    """Stages are named as the manifest names them (or by legacy number), not only 1-2."""
+    import numpy as np
+
+    built: list[object] = []
+
+    class _FakeActionSpace:
+        shape = (1,)
+
+    class _FakeEnv:
+        action_space = _FakeActionSpace()
+
+        def reset(self, seed=None):
+            return np.zeros(2, dtype=np.float32), {}
+
+        def step(self, action):
+            return np.zeros(2, dtype=np.float32), 0.0, False, True, {}
+
+        def close(self):
+            pass
+
+    def _build(_model_id, resolved):
+        built.append(resolved)
+        return _FakeEnv()
+
+    monkeypatch.setattr(action_bound_report, "build_env", _build)
+    monkeypatch.setattr(action_bound_report, "actuator_names", lambda _env, n: [f"act_{i}" for i in range(n)])
+    action_bound_report.main(["--species", "tyrannosaurus_rex", "--embodiment", "anatomical", stage, "--episodes", "1"])
+    expected = "locomote" if stage == "2" else stage
+    assert built == [expected]
+    assert f"stage {expected}: untrained Gaussian" in capsys.readouterr().out
+
+
+def test_action_bound_report_rejects_an_unknown_stage(capsys):
+    with pytest.raises(SystemExit):
+        action_bound_report.main(["--species", "tyrannosaurus_rex", "--embodiment", "anatomical", "hunt"])
+    assert "has no stage" in capsys.readouterr().err

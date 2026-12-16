@@ -1216,7 +1216,7 @@ neither caused by this review and neither breaking CI today:
 # 1743.73 +/- 1275.54 recorded at configs/trex/stage1_balance.toml:142)
 python environments/shared/scripts/zero_action_baseline.py trex --episodes 40 --seed 3042
 
-# Untrained-Gaussian action saturation  (reproduces action_bound_report.py:46-52)
+# Untrained-Gaussian action saturation  (reproduces action_bound_report.py:51-57)
 python environments/shared/scripts/action_bound_report.py trex 1 --std 1.0 \
     --episodes 10 --seed 3042
 #   |a| > 1     32.3% of components
