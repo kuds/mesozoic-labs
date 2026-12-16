@@ -423,6 +423,7 @@ _TRANSITION_REWARD_SETTINGS = frozenset(
         "stance_cop_band_min_load_share",
         "stance_width_reference",
         "stance_width_settle_steps",
+        "stance_terms_gate",
         "foot_terms_min_support_force",
         "floor_impact_threshold_bw",
         "floor_impact_settle_threshold_bw",

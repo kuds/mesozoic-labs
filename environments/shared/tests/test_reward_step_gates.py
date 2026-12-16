@@ -31,6 +31,8 @@ every stage, this module checks:
    (:data:`_NOT_STEP_COUNTS`). An attribute follows it when, at steps 5 and 30 of some rollout, it is an int equal to
    ``k`` or ``k - 1`` (or those times the physics substeps) or a float equal to ``k * dt`` or ``(k - 1) * dt``,
    anywhere in the env's attributes: nested objects, dicts and sequences, not arrays.
+5. Screen MST-1's two arms on the T. rex hold (decision D-D83 (5)) declare no step gate, and checks 2 and 3 pass
+   on them (:data:`_MST1_ARMS`).
 
 The grid holds the first steps, a few fixed steps (50, 300, 400, 600, 999), the known settle steps, the step-like
 settings of a freshly reset env (an int attribute named ``*_step`` or ``*_steps``, a duration named ``*_s`` over the
@@ -577,6 +579,27 @@ def test_the_memory_check_sees_the_settled_latch() -> None:
     before = _score(snapshot, 199, memory=True).memory
     at = _score(snapshot, 200, memory=True).memory
     assert before["_stance_width_target"] != at["_stance_width_target"]
+
+
+#: Screen MST-1's arms on the T. rex hold (decision D-D83 (5)): the lean, stagger and CoP band terms paid from
+#: step 1 (stance_terms_gate "state"), with the width term dropped (M) or centred on the home keyframe at a smaller
+#: spawn noise (M').  M's reference is moot at weight 0; "keyframe" keeps the latch from writing its unused target
+#: at step 200, which check 3 would see.
+_MST1_ARMS = {
+    "M": {"stance_terms_gate": "state", "stance_width_weight": 0.0, "stance_width_reference": "keyframe"},
+    "M-prime": {"stance_terms_gate": "state", "stance_width_reference": "keyframe", "reset_noise_scale": 0.01},
+}
+
+
+@pytest.mark.parametrize("arm", sorted(_MST1_ARMS))
+def test_the_step_free_stance_arms_declare_no_gate_and_need_none(arm: str) -> None:
+    model_id = ModelId("tyrannosaurus_rex", "anatomical")
+    key = (str(model_id), f"hold MST-1 {arm}")
+    if key not in _ENVS:
+        _ENVS[key] = build_env(model_id, "hold", **_MST1_ARMS[arm])
+    env = _ENVS[key]
+    assert env.reward_step_gates() == ()
+    assert _check_step_free(model_id, f"hold (MST-1 arm {arm})", env), f"MST-1 arm {arm}: no state was scored"
 
 
 @pytest.mark.parametrize(

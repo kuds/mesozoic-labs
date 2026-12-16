@@ -240,8 +240,16 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
                 "stance_cop_band_min_load_share",
             ),
         ),
+        # The stance terms' gate (8g-8i in _compute_reward): "state" drops their settle step gate.
+        ("stance_terms_gate", "settle", ("stance_terms_gate",)),
     )
     _STANCE_WIDTH_REFERENCES = ("keyframe", "settled")
+    # When the lateral lean bonus, the stagger penalty and the CoP band pay:
+    # "settle" from step stance_width_settle_steps + 1 (the stance-landing
+    # decision of 2026-11-06), "state" from step 1, each keeping only the gates
+    # its state sets (the lean's foot-support gate, the band's per-foot load
+    # guard).  "state" is screen MST-1's step-free arm (decision D-D83 (5)).
+    _STANCE_TERMS_GATES = ("settle", "state")
     _ACTION_PENALTY_SOURCES = ("filtered", "raw")
     # A foot (or the pair) reads as airborne at or below this touch force, in
     # N: the floor-truth library's contact threshold (gait.constants
@@ -331,6 +339,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         stance_cop_band_tolerance: float = 0.357,
         stance_cop_band_full_price_load_share: float = 0.25,
         stance_cop_band_min_load_share: float = 0.35,
+        stance_terms_gate: str = "settle",
         nosedive_termination_threshold: float = 0.62,
         # Environment settings
         # The value the evidence supports.  Both bounds moved down by 0.05 with
@@ -449,6 +458,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         self.stance_cop_band_tolerance = stance_cop_band_tolerance
         self.stance_cop_band_full_price_load_share = stance_cop_band_full_price_load_share
         self.stance_cop_band_min_load_share = stance_cop_band_min_load_share
+        self.stance_terms_gate = stance_terms_gate
         # The band's per-step contact reader (floor_contact/step_cop.py), built on first use when the band is on.
         self._cop_band_reader: Any = None
         self.nosedive_termination_threshold = nosedive_termination_threshold
@@ -529,6 +539,10 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             raise ValueError(
                 "stance_cop_band_full_price_load_share and stance_cop_band_min_load_share must satisfy "
                 "0 <= full_price_load_share < min_load_share < 0.5"
+            )
+        if self.stance_terms_gate not in self._STANCE_TERMS_GATES:
+            raise ValueError(
+                f"stance_terms_gate must be one of {self._STANCE_TERMS_GATES}, got {self.stance_terms_gate!r}"
             )
         if self.leg_home_pose_reference not in self._LEG_HOME_POSE_REFERENCES:
             raise ValueError(
@@ -1053,8 +1067,10 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         is latched to the animal's own width at step S and the term pays from
         step S + 1 (D-D27); the lateral lean bonus, the stagger penalty and the
         CoP band pay from step S + 1 (the stance-landing decision of
-        2026-11-06).  The latch happens at step S whatever the live command,
-        so on a command stage it can catch a walking stance.
+        2026-11-06) unless ``stance_terms_gate`` is ``"state"``, which pays
+        them from step 1 and declares none of them.  The latch happens at step S
+        whatever the live command, so on a command stage it can catch a walking
+        stance.
         """
         settle = self.stance_width_settle_steps
         gates = []
@@ -1072,7 +1088,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             ("stance_stagger_weight", "reward_stance_stagger"),
             ("stance_cop_band_weight", "reward_stance_cop_band"),
         ):
-            if self._reward_weight_in_use(weight):
+            if self.stance_terms_gate == "settle" and self._reward_weight_in_use(weight):
                 gates.append(
                     RewardStepGate(
                         term,
@@ -1081,6 +1097,10 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
                     )
                 )
         return tuple(gates)
+
+    def _stance_terms_settled(self) -> bool:
+        """Whether the lean bonus, the stagger penalty and the CoP band may pay this step (stance_terms_gate)."""
+        return self.stance_terms_gate == "state" or self._step_count > self.stance_width_settle_steps
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""
@@ -1318,8 +1338,9 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # info keys exist only then).  A Gaussian bonus on the whole-body
         # centre of mass's offset from the foot-site midpoint along the
         # heading frame's left axis (_com_lateral_offset), paid only after the
-        # settle (step > stance_width_settle_steps) and only while both feet
-        # carry foot_terms_min_support_force.  Until decision D-D62 it was
+        # settle (step > stance_width_settle_steps; from step 1 under
+        # stance_terms_gate = "state") and only while both feet carry
+        # foot_terms_min_support_force.  Until decision D-D62 it was
         # also paid only while the command was zero; the stand block
         # (BaseDinoEnv._stand_block) generalizes that gate to every species:
         # a live stage pays a standing term at a zero command through its
@@ -1346,7 +1367,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             reward_lateral_lean, lateral_lean_quality = _reward_lateral_lean_pure(
                 np.asarray(com_lateral_offset), self.lateral_lean_tolerance_m, self.lateral_lean_weight
             )
-            lean_gate = self._step_count > self.stance_width_settle_steps and all(feet_supported)
+            lean_gate = self._stance_terms_settled() and all(feet_supported)
             info["com_lateral_offset_m"] = com_lateral_offset
             info["lateral_lean_quality"] = float(lateral_lean_quality)
             info["reward_lateral_lean"] = float(reward_lateral_lean) if lean_gate else 0.0
@@ -1356,7 +1377,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # Gaussian PENALTY on the fore-aft stagger of the two foot sites along
         # the pelvis heading (_foot_stagger), centred on 0 (the statue's
         # window mean |stagger| is 2.0 mm), paid only after the settle (step >
-        # stance_width_settle_steps); a live stage pays it at a zero command
+        # stance_width_settle_steps; from step 1 under stance_terms_gate =
+        # "state"); a live stage pays it at a zero command
         # through its stand block (8g).  Not
         # gated on support: a penalty that a lifted foot escaped would pay the
         # policy to unload a foot.  -w (1 - exp(-(s/tol)^2)); the stagger
@@ -1372,7 +1394,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             reward_stance_stagger, stagger_quality = _reward_stance_stagger_pure(
                 np.asarray(foot_stagger), self.stance_stagger_tolerance_m, self.stance_stagger_weight
             )
-            stagger_gate = self._step_count > self.stance_width_settle_steps
+            stagger_gate = self._stance_terms_settled()
             info["foot_stagger_m"] = foot_stagger
             info["stance_stagger_quality"] = float(stagger_quality)
             info["reward_stance_stagger"] = float(reward_stance_stagger) if stagger_gate else 0.0
@@ -1396,7 +1418,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # the per-foot maximum, less than a loaded foot u out of band when
         # g > exp(-(u / tolerance)^2) (at the defaults from share 0.30 for
         # u 0.3, never at 0.25 or below).  Paid only after the settle, like
-        # the stagger term (and like it a stand-block term of a live stage,
+        # the stagger term (and like it from step 1 under stance_terms_gate =
+        # "state", and a stand-block term of a live stage,
         # 8g).  -w mean_feet
         # (1 - q); every reading is fore-aft, the guard is per foot and the
         # mean is symmetric, so the term is exactly mirror-invariant.
@@ -1455,7 +1478,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
                 exponents.append(-(scaled * scaled))
             gaussian = np.exp(exponents).tolist()
             band_quality = [guard * value if guard > 0.0 else 0.0 for guard, value in zip(guards, gaussian)]
-            band_gate = self._step_count > self.stance_width_settle_steps
+            band_gate = self._stance_terms_settled()
             for index, label in enumerate(("r", "l")):
                 foot_cop, foot_loaded, pad_cop, pad_loaded, _limb, digit_share = feet[index]
                 info[f"{label}_cop_band_foot_cop"] = foot_cop if foot_loaded else 0.0
