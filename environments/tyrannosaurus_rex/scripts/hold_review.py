@@ -19,9 +19,9 @@ import numpy as np
 from environments.shared.config import build_env, load_stage_config
 from environments.shared.curriculum.stance_gate_v2 import StanceV2Thresholds, classify_stance_episode, reason_key
 from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
-from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.gait.morphology import Morphology
 from environments.shared.gait.recorder import SubstepContactRecorder
+from environments.shared.gait.reductions import saturated_shares
 from environments.shared.gait.stance_metrics import episode_stance_metrics, saturated_actuator, spawn_grace_steps
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
@@ -153,7 +153,7 @@ def measure(
         neck_error_rad=np.mean(samples["neck_posture_error"]),
         tail_speed_rad_s=np.mean(samples["tail_instability"]),
         worst_saturated=env.model.actuator(sat.actuator).name if sat.actuator is not None else "",
-        filtered_saturation=(np.abs(applied) >= SATURATION_ABS).mean(axis=0).max() if applied.size else None,
+        filtered_saturation=float(shares.max()) if (shares := saturated_shares(applied)) is not None else None,
         max_joint_limit_duty=(trace.joint_limit_torque != 0).mean(axis=(0, 1)).max(),
         raw_jerk=np.square(np.diff(trace.action, n=2, axis=0)).sum(),
         filtered_jerk=np.square(np.diff(filtered, n=2, axis=0)).sum(),
