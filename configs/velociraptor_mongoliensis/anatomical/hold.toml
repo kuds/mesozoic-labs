@@ -247,8 +247,10 @@ target_kl = 0.03                                # Early-stop PPO epochs on high 
 # pair 20261213_231737 / _223108 at 100k; their 11M finals 0/40, the left MTP pad unloaded). The screens ran the older
 # stance_quality_heading/v1 gate on a task without floor_impact_settle_*, so only seeds certified on this config count.
 # As on the T-Rex the critic phase stays a launch switch (the SB3 notebook's CRITIC_PHASE): no committed stage sets
-# [ppo] critic_phase. Launch every hold-certification seed with CRITIC_PHASE = True to train the screened recipe
-# (hyperparameters_sha256.PPO 08ac74b7; 18fa72a2 without it), the same on both seeds: replication needs equal digests.
+# [ppo] critic_phase. The screens ran it on (hyperparameters_sha256.PPO 08ac74b7). The first certification seed on this
+# config, 20261215_160857 (seed 42), ran it off (18fa72a2) and certified: 40/40 at every heading, robust_best_model at
+# 10.2M, no actuator saturated or parked. Launch the second seed with CRITIC_PHASE = False too (decision D-D83 (7),
+# 2026-12-16): replication needs equal digests.
 symmetry = "mirror_kl"
 symmetry_kappa = 0.3
 symmetry_sigma_floor = 0.01

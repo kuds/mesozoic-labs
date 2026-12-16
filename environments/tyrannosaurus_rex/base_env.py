@@ -109,6 +109,7 @@ from environments.shared.reward_functions import (
 from environments.shared.reward_functions import (
     reward_target_centered_height as _reward_target_centered_height_pure,
 )
+from environments.shared.reward_step_gates import RewardStepGate, paid_on_stand_steps_only
 
 
 def progress_quality(velocity_error: float, yaw_rate_error: float, command_speed: float, yaw_sigma: float) -> float:
@@ -1043,6 +1044,43 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         return progress_quality(
             metrics["tracking_error_v"], metrics["tracking_error_yaw"], float(speed), self.tracking_yaw_rate_sigma
         )
+
+    def reward_step_gates(self) -> tuple[RewardStepGate, ...]:
+        """The settle-gated stance terms (decision D-D83): each pays nothing until ``stance_width_settle_steps``.
+
+        Declared while its weight is in use, here or in the stand block, where
+        it keeps its gate: under the settled reference the stance width target
+        is latched to the animal's own width at step S and the term pays from
+        step S + 1 (D-D27); the lateral lean bonus, the stagger penalty and the
+        CoP band pay from step S + 1 (the stance-landing decision of
+        2026-11-06).  The latch happens at step S whatever the live command,
+        so on a command stage it can catch a walking stance.
+        """
+        settle = self.stance_width_settle_steps
+        gates = []
+        if self.stance_width_reference == "settled" and self._reward_weight_in_use("stance_width_weight"):
+            gates.append(
+                RewardStepGate(
+                    "reward_stance_width",
+                    settle,
+                    f"target latched to the current stance width at step {settle} (whatever the command), "
+                    f"paid from step {settle + 1}{' on stand steps only' if paid_on_stand_steps_only(self, 'stance_width_weight') else ''}",
+                )
+            )
+        for weight, term in (
+            ("lateral_lean_weight", "reward_lateral_lean"),
+            ("stance_stagger_weight", "reward_stance_stagger"),
+            ("stance_cop_band_weight", "reward_stance_cop_band"),
+        ):
+            if self._reward_weight_in_use(weight):
+                gates.append(
+                    RewardStepGate(
+                        term,
+                        settle,
+                        f"paid from step {settle + 1}{' on stand steps only' if paid_on_stand_steps_only(self, weight) else ''}",
+                    )
+                )
+        return tuple(gates)
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""

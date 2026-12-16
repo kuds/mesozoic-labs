@@ -115,7 +115,8 @@ Species notes:
 - **Mirror-symmetric hold (2026-12-14).** The hold trains with mirror-symmetric PPO, the mirror-KL part of the T. rex's
   hold recipe: the four `[ppo]` symmetry keys with the committed map
   `configs/velociraptor_mongoliensis/anatomical/mirror_map.json`, and the leg home-pose term at weight 1.0 and tolerance
-  0.05. Launch hold-certification seeds with the notebook's `CRITIC_PHASE = True`, the same on both seeds, and the
+  0.05. Launch hold-certification seeds with the notebook's `CRITIC_PHASE = False`, the same on both seeds (the first
+  seed certified that way on 2026-12-16; decision D-D83), and the
   locomote session that follows with `CRITIC_PHASE = False` (the locomote recipe declares no critic phase, and the
   switch would re-phase the critic on the warm start); the
   [mirror-symmetry page](https://mesozoiclabs.com/docs/training/mirror-symmetry) has the evidence. Regenerate the map

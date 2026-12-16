@@ -24,6 +24,7 @@ from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.model_id import ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
+from environments.shared.reward_step_gates import RewardStepGate, paid_on_stand_steps_only
 
 
 class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
@@ -454,6 +455,26 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         else:
             loaded = self._support_geoms_loaded()
         return np.asarray(loaded.reshape(2, -1).mean(axis=1))
+
+    def reward_step_gates(self) -> tuple[RewardStepGate, ...]:
+        """The settled stance width (decision D-D83), declared while its weight is in use, the stand block's included.
+
+        Under the settled reference the width target is latched to the
+        current stance width at step ``stance_width_settle_steps`` S, whatever
+        the live command or a push, and the term pays from step S + 1; the
+        spawn reference pays from step 1 against the spawn's width.
+        """
+        if self.stance_width_reference != "settled" or not self._reward_weight_in_use("stance_width_weight"):
+            return ()
+        settle = self.stance_width_settle_steps
+        return (
+            RewardStepGate(
+                "reward_stance_width",
+                settle,
+                f"target latched to the current stance width at step {settle} (whatever the command or a push), "
+                f"paid from step {settle + 1}{' on stand steps only' if paid_on_stand_steps_only(self, 'stance_width_weight') else ''}",
+            ),
+        )
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         # Jerk BEFORE the legacy reward: its smoothness term rotates the
