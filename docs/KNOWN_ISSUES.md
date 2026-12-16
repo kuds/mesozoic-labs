@@ -2988,17 +2988,16 @@ robustness, **LOW** = cosmetic / QoL.
     Allosaurus "Error opening file 'textures/hide.png'", on the robot "Error
     opening file 'meshes/roll_motor_bottom.stl'"). It now loads by path
     (`MjModel.from_xml_path`, `report`), and both models load and print rows.
-    Its default panel was four of the nine models (the velociraptor, T. rex,
-    brachiosaurus and dibothrosuchus, `DEFAULT_MODEL_IDS`), and its table
-    lists position servos only, so a torque-motor plant prints no actuator
-    row.
-  - The scripted gait that report drives (`gait_commands`,
-    `environments/shared/actuator_bounds.py`) gives a leg
+    Its default panel is now every manifest model (`DEFAULT_MODEL_IDS`, was
+    four), and a torque-motor plant (the Triceratops anatomical) prints its
+    motors' normalized-torque saturation instead of an empty table.
+  - *(Fixed 2026-12-16.)* The scripted gait that report drives
+    (`gait_commands`, `environments/shared/actuator_bounds.py`) gave a leg
     actuator its phase by name prefix (`r_`, `l_` or a quadruped's `fr_`,
-    `fl_`, `rr_`, `rl_`). The robot's twelve actuators are named `left_*_act`
-    and `right_*_act`, so none matches: every one gets the 0.4× in-phase
-    wiggle meant for non-leg actuators, and the report would measure no
-    alternating gait.
+    `fl_`, `rr_`, `rl_`), which matched none of the robot's `left_*_act` /
+    `right_*_act` servos (nor the Triceratops' `left_fore_*` motors). The
+    phases now come from the model's `Morphology` (`leg_phases`), and are
+    bit-identical to the prefix rule's on the seven models it handled.
   - `scripts/observation_ablation_report.py` holds a slice table for the T.
     rex alone (`SLICES`, :85-90) and exits "no observation slice table" on
     every other model (:208-209).
