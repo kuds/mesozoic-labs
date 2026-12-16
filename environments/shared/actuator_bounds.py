@@ -25,7 +25,7 @@ def position_actuator_ids(model: Any) -> list[int]:
     ids = []
     for i in range(model.nu):
         kp = model.actuator_gainprm[i, 0]
-        # Motors (e.g. claw) have gainprm[0] == gear and no position bias.
+        # Motors (e.g. the Triceratops' torque motors) have gainprm[0] == gear and no position bias.
         if model.actuator_biasprm[i, 1] < 0 and kp > 0:
             ids.append(i)
     return ids

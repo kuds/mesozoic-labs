@@ -4,7 +4,8 @@ Measures what fraction of simulation steps each position actuator spends
 at its ``forcerange`` cap, under (a) settling with the XML home-keyframe
 controls and (b) scripted
 gait excitation (alternating legs for bipeds, diagonal-pair trot for the
-brachiosaurus), and how much the bounded plant diverges from an
+quadrupeds: the brachiosaurus, the dibothrosuchus and the Triceratops
+robot), and how much the bounded plant diverges from an
 unbounded copy under identical commands. Written for the stage-2
 locomotion investigation (docs/investigations/STAGE2_RECOMMENDATIONS.md):
 spike-cap ``forcerange`` sizing validated only against home-control settling
@@ -86,7 +87,7 @@ def report(model_id: ModelId, hz=GAIT_HZ, amplitude=GAIT_AMPLITUDE, steps=2500):
     print(f"{'actuator':26s} {'kp':>6s} {'forcerange':>10s} {'home':>8s} {'gait':>8s}")
     for i in np.argsort(-clip_gait):
         if not is_position[i]:
-            continue  # motors (claw) pin their gear force by construction
+            continue  # a motor's force is its command times its gear: no position-servo cap
         kp = model.actuator_gainprm[i, 0]
         fr = model.actuator_forcerange[i, 1]
         print(f"{names[i]:26s} {kp:6.0f} {fr:10.0f} {clip_home_control[i]:8.1%} {clip_gait[i]:8.1%}")

@@ -3,8 +3,9 @@
 
 The action space is ``Box(-1, 1)``, but SB3's Gaussian policy is unbounded, so
 the sampled action routinely lands outside it.  SB3 clips before stepping the
-environment -- at ``on_policy_algorithm.py:214-218`` and ``policies.py:379``
-(inside ``predict``) -- so the plant and the reward both see an in-bound
+environment -- in ``OnPolicyAlgorithm.collect_rollouts`` and in
+``BasePolicy.predict`` (``on_policy_algorithm.py:216`` and ``policies.py:379``
+in Stable-Baselines3 2.9.0) -- so the plant and the reward both see an in-bound
 action.  What the clip hides is how hard the policy is pushing
 against the bound, and that is what this script measures.
 
@@ -20,7 +21,8 @@ Four of them are **pre-clip** and one is **post-clip**, which is easy to
 misread:
 
 * ``action_mean``, ``action_std``, ``action_abs_max``, ``action_saturation``
-  come from ``diagnostics.py:210``, which reads ``self.locals["actions"]`` --
+  come from ``DiagnosticsCallback._on_step`` (``environments/shared/diagnostics.py``),
+  which reads ``self.locals["actions"]`` --
   SB3's raw Gaussian sample, before the clip.
 * ``action_delta`` arrives by a different route: it is returned by
   ``reward_action_smoothness`` from *inside* the env, so it is computed on the
@@ -189,8 +191,8 @@ def main(argv: list[str]) -> None:
     print("computed on in-bound actions.  What saturation costs is control")
     print("resolution, not reward -- a saturated component's gradient moves the")
     print("policy mean without moving the plant.")
-    print("\nSeparately, base_env.py:783 passes the raw action to _get_reward_info")
-    print("while line 765 clips for ctrl.  Harmless under SB3,")
+    print("\nSeparately, base_env.step passes the unclipped action to the reward")
+    print("(_reward_with_command_tracking) while _scale_action clips it for ctrl.  Harmless under SB3,")
     print("but a direct caller that skips the clip is charged energy and")
     print("smoothness for magnitude the plant never sees.  This script clips.")
 
