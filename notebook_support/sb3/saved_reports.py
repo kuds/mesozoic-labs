@@ -58,6 +58,17 @@ class _Report:
     record: dict
 
 
+#: The training-history pages that show actuator saturation: the gate's saturation flags with the actuator each names
+#: and the training rollouts' per-actuator shares, then each actuator's commands, at-rail episodes and saturated share.
+SATURATION_FIGURES: tuple[str, ...] = ("02_saturation.png", "13_commands.png")
+
+
+def saturation_figures(stage_dir: Path, prefix: str = "") -> tuple["Media", ...]:
+    """The stage's saturation pages (:data:`SATURATION_FIGURES`) that exist, as selectable figures."""
+    pages = _artifact(Path(stage_dir) / "figures" / "training_history")
+    return _media(_saved_files(pages / name for name in SATURATION_FIGURES), prefix)
+
+
 def _saved_files(paths: Iterable[Path]) -> tuple[Path, ...]:
     return tuple(path for path in paths if _artifact(path).is_file())
 
@@ -101,6 +112,8 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         stage = _artifact(find_stage_dir(root, target.reference))
         figures = _artifact(stage / "figures")
         charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
+        # The actuator saturation and at-rail pages of the stage's training history (report only), where drawn.
+        charts += [figures / "training_history" / name for name in SATURATION_FIGURES]
         replays = _videos(stage)
     return _Report(summary, _saved_files(charts), replays, record)
 

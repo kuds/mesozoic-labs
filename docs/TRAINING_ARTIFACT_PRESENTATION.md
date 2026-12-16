@@ -63,6 +63,18 @@ from `progress.json`. Evaluation and training rollout measurements can come
 from different steps. Warnings are advisory. A missing measurement gives no
 information about saturation.
 
+After every stage, whatever its gate, section 6 also prints an actuator
+saturation block (`reporting.saturation_summary`) read from the stage's
+`eval_episodes.csv` at its last evaluation: the top three actuators by their
+share of post-settle window steps at `|command| >= 0.99`, each with its sign,
+its worst episode and the episodes over 10%. A stage whose gate has no settle
+window (locomote, follow_direction, recover) reads the report window that
+starts 1 s after the reset instead, and a model whose env filters the command
+(the T. rex, the Triceratops robot) adds the share after the filter. The
+block is report only. The live plots and a saved report also show the
+training history's `02_saturation.png` and `13_commands.png` where they were
+drawn.
+
 To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
 gate verdict and individual heading trials together. Backfill can only use
 evidence already recorded under the applicable gate. A completed bundle
