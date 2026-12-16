@@ -118,6 +118,7 @@ from ..curriculum.stance_heading_gate import (
 )
 from ..diagnostics import with_terminal_reward
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
+from ..gait.constants import SATURATION_ABS
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
     STANCE_METRIC_FOOT_FIELDS,
@@ -4065,7 +4066,7 @@ def actuator_indices_matching(report: dict[str, Any], patterns: "tuple[str, ...]
     )
 
 
-def saturated_actuator_indices(report: dict[str, Any], threshold: float = 0.99) -> tuple[int, ...]:
+def saturated_actuator_indices(report: dict[str, Any], threshold: float = SATURATION_ABS) -> tuple[int, ...]:
     """Indices whose commanded pose sits at or beyond *threshold* of the action range.
 
     A saturated actuator has no headroom in one direction, so it cannot

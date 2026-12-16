@@ -17,8 +17,9 @@ Modules, bottom-up:
 * :mod:`~environments.shared.gait.events` -- the down state and debounced
   touchdowns, windows in seconds; pure numpy;
 * :mod:`~environments.shared.gait.reductions` -- evaluation windows, finite
-  statistics and horizontal foot distances shared by metrics and telemetry,
-  using only numpy and the standard library.
+  statistics, horizontal foot distances and the command-saturation indicator
+  shared by metrics and telemetry,
+  using only numpy, the standard library and the pure constants;
 * :mod:`~environments.shared.gait.morphology` -- feet, legs, support geoms,
   soles and body weight read off a live env, with each embodiment class's
   explicit ``FOOT_SUPPORT`` entry (``support_entry``), re-exported from

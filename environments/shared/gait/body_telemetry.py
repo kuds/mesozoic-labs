@@ -115,7 +115,16 @@ import numpy as np
 from .balance_telemetry import actuator_force_fraction, actuator_force_limits, episode_force_limits, heading_frames
 from .constants import SATURATION_ABS
 from .posture_telemetry import AXIS_MIN_ALIGNMENT, HEAD_TIP_SITES, PostureJoint
-from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min, finite_rms, finite_values
+from .reductions import (
+    NAN,
+    check_settle,
+    finite_max,
+    finite_mean,
+    finite_min,
+    finite_rms,
+    finite_values,
+    saturated_steps,
+)
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -574,7 +583,8 @@ def _commands(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, se
     if actions.ndim != 2 or actions.shape[1] != len(names) or not actions.size or not np.isfinite(actions).all():
         return
     means = actions.mean(axis=0)
-    saturated = np.abs(actions) >= SATURATION_ABS
+    saturated = saturated_steps(actions, SATURATION_ABS)
+    assert saturated is not None  # the window is non-empty and finite (above)
     rail = saturated.mean(axis=0) > RAIL_STEP_SHARE
     for index, name in enumerate(names):
         out[f"{name}{COMMAND_SUFFIX}"] = float(means[index])

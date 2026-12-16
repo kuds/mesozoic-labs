@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.stance_diagnostics import (
     STANCE_INFO_KEYS,
     derive_stance_info,
@@ -266,7 +267,7 @@ class DiagnosticsCallback(_BaseCallback):
         self,
         log_dir=None,
         verbose=0,
-        action_saturation_threshold=0.99,
+        action_saturation_threshold=SATURATION_ABS,
         save_interval_seconds=60.0,
     ):
         if _SB3_AVAILABLE:
@@ -480,7 +481,7 @@ class DiagnosticsCallback(_BaseCallback):
             # command) is recorded at the top of this method, and recording
             # this one under the same key silently overwrote it every rollout.
             # This one reads self.locals["actions"] — SB3's pre-clip, pre-filter
-            # Gaussian sample — at the hard 0.99 threshold, so the two disagree
+            # Gaussian sample — at the hard SATURATION_ABS (0.99) threshold, so the two disagree
             # by construction.
             saturation = float(_np.mean(_np.abs(acts) >= self.action_saturation_threshold))
             self.logger.record("diagnostics/raw_action_saturation", _sanitize(saturation))

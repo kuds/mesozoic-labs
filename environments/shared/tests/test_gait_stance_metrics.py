@@ -634,6 +634,20 @@ def test_a_saturated_command_is_measured_at_the_saturation_threshold():
     assert result.mean_actuator_saturation_fraction == pytest.approx(0.5)
 
 
+def test_the_shared_saturation_reduction_is_per_actuator_at_the_measurement_threshold():
+    """``reductions.saturated_shares``: the share of steps at ``|a| >= SATURATION_ABS`` per actuator, None unmeasured."""
+    actions = np.array([[0.99, -1.0, 0.0], [0.5, -0.99, 0.989], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
+    shares = reductions.saturated_shares(actions)
+    assert shares is not None
+    assert shares.tolist() == [0.5, 0.75, 0.0]
+    mask = reductions.saturated_steps(actions)
+    assert mask is not None and np.array_equal(mask.mean(axis=0), shares)
+    assert reductions.saturated_shares(actions, threshold=0.5).tolist() == [0.75, 0.75, 0.25]
+    assert reductions.saturated_shares(np.zeros((0, 3))) is None
+    assert reductions.saturated_shares(np.array([[np.nan, 1.0]])) is None
+    assert reductions.saturated_shares(np.array([1.0, 0.2])).tolist() == [1.0, 0.0]
+
+
 def test_saturation_is_unmeasured_when_a_window_step_has_no_action():
     trace = statue_trace()
     action = trace.action.copy()

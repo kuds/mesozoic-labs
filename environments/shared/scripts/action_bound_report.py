@@ -28,7 +28,7 @@ misread:
   ``reward_action_smoothness`` from *inside* the env, so it is computed on the
   post-clip action.
 
-This script reports the pre-clip family at the same 0.99 threshold
+This script reports the pre-clip family at the same 0.99 threshold (``SATURATION_ABS``)
 ``DiagnosticsCallback`` uses, so its output is directly comparable to the
 ``diagnostics/raw_action_saturation`` scalar already in tensorboard -- but
 offline, per-actuator, and without waiting for a run to finish. (The env's
@@ -74,12 +74,14 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 
 from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 
-# Matches DiagnosticsCallback.action_saturation_threshold, so the figures here
-# are directly comparable to diagnostics/raw_action_saturation.
-SATURATION_THRESHOLD = 0.99
+# The gate's command-saturation threshold, which DiagnosticsCallback's
+# action_saturation_threshold also defaults to, so the figures here are
+# directly comparable to diagnostics/raw_action_saturation.
+SATURATION_THRESHOLD = SATURATION_ABS
 
 
 def actuator_names(env, n_actuators: int) -> list[str]:
