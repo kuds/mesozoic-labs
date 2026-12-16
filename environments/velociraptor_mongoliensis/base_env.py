@@ -84,6 +84,7 @@ import numpy as np
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.heading_observation import heading_free_root_segments
+from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
 )
@@ -231,7 +232,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         support_conditioned_alive_fraction: float = 0.0,
         action_jerk_weight: float = 0.0,
         action_saturation_weight: float = 0.0,
-        action_saturation_threshold: float = 0.9,
+        action_saturation_threshold: float = ACTION_SATURATION_RAMP_START,
         leg_home_pose_weight: float = 0.0,
         leg_home_pose_tolerance: float = 0.35,
         # The T-Rex's D-D27 contact terms and its tail pose term (
@@ -337,8 +338,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             raise ValueError("foot_contact_saturation_force must be positive")
         if not 0.0 <= self.support_conditioned_alive_fraction <= 1.0:
             raise ValueError("support_conditioned_alive_fraction must be in [0, 1]")
-        if not 0.0 <= self.action_saturation_threshold < 1.0:
-            raise ValueError("action_saturation_threshold must be in [0, 1)")
+        validate_action_saturation_threshold(self.action_saturation_threshold)
         if self.leg_home_pose_tolerance <= 0.0:
             raise ValueError("leg_home_pose_tolerance must be positive")
 

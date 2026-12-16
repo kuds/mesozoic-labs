@@ -78,6 +78,7 @@ from environments.shared.direction_commands import (
     DirectionCommandState,
 )
 from environments.shared.heading_observation import body_to_world, heading_free_root_segments, world_to_heading
+from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
 )
@@ -303,7 +304,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         tail_home_pose_weight: float = 0.0,
         tail_home_pose_tolerance: float = 0.10,
         action_saturation_weight: float = 0.0,
-        action_saturation_threshold: float = 0.9,
+        action_saturation_threshold: float = ACTION_SATURATION_RAMP_START,
         leg_home_pose_broad_fraction: float = 0.0,
         leg_home_pose_broad_scale: float = 6.0,
         foot_flatness_weight: float = 0.0,
@@ -471,8 +472,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             )
         if self.tail_home_pose_tolerance <= 0.0:
             raise ValueError("tail_home_pose_tolerance must be positive")
-        if not 0.0 <= self.action_saturation_threshold < 1.0:
-            raise ValueError("action_saturation_threshold must be in [0, 1)")
+        validate_action_saturation_threshold(self.action_saturation_threshold)
         if not 0.0 <= self.leg_home_pose_broad_fraction <= 1.0:
             raise ValueError("leg_home_pose_broad_fraction must be in [0, 1]")
         if self.leg_home_pose_broad_scale <= 1.0:
