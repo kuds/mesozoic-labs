@@ -6,6 +6,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from environments.shared.actuator_bounds import CLIP_EPS
 from environments.shared.file_io import atomic_write_json
 
 from .physics import NET_WEIGHT_FRACTION, AddedMass
@@ -157,8 +158,10 @@ class MotionTrace:
         speed = (forward - self.samples[-1]["forward_m"]) / self.decision_s if self.samples else 0.0
         time_s = len(self.samples) * self.decision_s
         limits = model.actuator_forcerange
+        # At the cap as the land plant report counts it (actuator_bounds.CLIP_EPS: 0.999 of the forcerange end),
+        # so this torque-limit fraction and the swimmers' force_cap_share compare.
         saturated = model.actuator_forcelimited & (
-            (self.forces <= limits[:, 0] + 1e-6) | (self.forces >= limits[:, 1] - 1e-6)
+            (self.forces <= CLIP_EPS * limits[:, 0]) | (self.forces >= CLIP_EPS * limits[:, 1])
         )
         position = data.qpos[self.indices]
         self.samples.append(

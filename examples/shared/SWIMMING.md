@@ -211,3 +211,12 @@ forcerange cap (`<actuator>_force_cap_share`, `saturated_force`).
 ranks the latest policy episodes' shares under `saturation`, and the
 notebook prints the top three after the screen. No reward, task or plant
 fingerprint reads them.
+
+For the plant itself, `python -m examples.shared.swim_plant_report` drives each
+swimmer in still water for 5 s under a scripted command (the Nanaimoteuthis
+fin amplitudes held at 0.8; the Keuppia's forward jet at 0.8 with the arm bend
+swinging at 1 Hz) and prints each actuator's share at its cap: the fin servos
+per physics substep at 0.999 of their forcerange, the Keuppia's motors per
+decision at 0.999 of their limit. It is the swimmers' counterpart of the land
+models' `actuator_saturation_report.py`. The Nanaimoteuthis Hold's
+`<joint>_limit_fraction` and `any_limit_fraction` use the same 0.999 band.

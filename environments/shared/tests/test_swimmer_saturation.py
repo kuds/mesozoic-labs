@@ -81,3 +81,26 @@ def test_a_recorded_fin_episode_carries_its_force_cap_shares():
     }
     assert all(0.0 <= value <= 1.0 for value in shares.values())
     assert not any(key.endswith("_force_cap_share") for key in info)  # the info dict (and so the reward) is untouched
+
+
+@pytest.mark.parametrize("species", ["nanaimoteuthis_haggarti", "keuppia_levante"])
+def test_the_swimmer_plant_report_prints_a_row_per_actuator(species, capsys):
+    from examples.shared.swim_plant_report import report
+
+    result = report(species, seconds=0.5)
+    out = capsys.readouterr().out
+    assert f"{species} actuator saturation over 0.5 s (5 decisions)" in out
+    assert len(result.names) == len(result.shares) and all(0.0 <= share <= 1.0 for share in result.shares)
+    for name in result.names:
+        assert any(line.startswith(name) for line in out.splitlines())
+    if species == "keuppia_levante":
+        assert "normalized torque" in out and set(result.kinds) == {"motor"}
+    else:
+        assert set(result.kinds) == {"servo"}
+
+
+def test_a_full_amplitude_jet_reaches_its_limit():
+    from examples.shared.swim_plant_report import measure
+
+    result = measure("keuppia_levante", seconds=0.3, amplitude=1.0)
+    assert result.shares[result.names.index("jet_forward")] == 1.0
