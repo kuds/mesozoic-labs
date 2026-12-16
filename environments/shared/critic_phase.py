@@ -1,5 +1,5 @@
 """The critic's episode phase: ``[ppo] critic_phase = true`` (off by default; no committed stage config sets it;
-the SB3 notebook's ``CRITIC_PHASE`` writes it, on any model).
+the SB3 notebook's ``CRITIC_PHASE`` writes it, on the chain nodes whose env declares a step gate, decision D-D83).
 
 Why.  On the T. rex hold (``TyrannosaurusRexAnatomicalEnv``) four reward terms of the committed hold are paid only
 after the settle, while ``_step_count > stance_width_settle_steps`` (200): ``reward_stance_width`` under
@@ -28,9 +28,14 @@ stage's PPO discount: the screen's definition (S 200, gamma 0.98 on the hold), t
 T. rex and the anatomical Compsognathus envs have a ``stance_width_settle_steps``, the settle step their gates read;
 every other model's env has none, and there ``S`` is :data:`DEFAULT_SETTLE_STEPS` (200), so the option trains on
 every model (the maintainer's request of 2026-11-28).  There the phase is a plain clock of the episode's first ``S``
-steps, and no reward term is gated on step ``S``.  The Velociraptor gates one on an earlier step (since 2026-12-12):
-its floor impacts are charged from ``floor_impact_settle_threshold_bw`` (2.0 body weights) rather than
-``floor_impact_threshold_bw`` (3.0) on the rewards that follow ``k`` = 10 to 99 (after the 0.10 s reset grace,
+steps, and no reward term is gated on step ``S``.  Since decision D-D83 (2026-12-16) each env declares the reward
+terms that read the step count (``BaseDinoEnv.reward_step_gates``, :mod:`environments.shared.reward_step_gates`;
+``environments/shared/tests/test_reward_step_gates.py`` holds the declarations to the reward), and the notebook's
+switch sets the option only on the chain nodes that declare one: a step-free stage keeps a stock critic.  ``S`` is
+unchanged by the declarations, and a stage config may still set the option on any stage.  The Velociraptor gates a
+reward term on an earlier step (since 2026-12-12): its floor impacts are charged from
+``floor_impact_settle_threshold_bw`` (2.0 body weights) rather than ``floor_impact_threshold_bw`` (3.0) on the
+rewards that follow ``k`` = 10 to 99 (after the 0.10 s reset grace,
 through ``floor_impact_settle_steps``, 100, set to match its ``[curriculum] settle_steps``), on every step of its
 hold stage and, in its locomote and follow_direction stages, only on stand steps (an exactly zero live command,
 whose ``[commands.stand_weights]`` block is the only place those stages pay ``floor_impact_weight``).  ``settled``

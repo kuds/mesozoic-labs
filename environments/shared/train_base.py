@@ -434,7 +434,9 @@ def _critic_phase_drop_record(
             f"refusing to load {load_path}: the checkpoint's critic reads the episode phase ({record!r}) and stage "
             f"{stage} declares no [ppo] critic_phase; the phase inputs are dropped only at a warm start across the "
             f"node's edge (initialize_next_stage from its declared parent), and this load ({task_load_mode}) "
-            "crosses none"
+            "crosses none. If the stage was trained at another commit (since decision D-D83 the notebook's "
+            "CRITIC_PHASE phases only nodes that declare a step gate), check out the commit the stage records (the "
+            "notebook's REPO_REF), or train it again in a fresh run"
         )
     return dict(record)
 

@@ -29,6 +29,36 @@ from notebook_support.sb3 import saved_reports
 from notebook_support.sb3.session import TrainingSession, log_directory
 
 
+def apply_critic_phase_switch(chain: Any, stage_configs: dict[Any, dict[str, Any]], env_class: Any) -> list[str]:
+    """The notebook's ``CRITIC_PHASE = True``: ``[ppo] critic_phase = true`` on the *chain* nodes that need it (D-D83).
+
+    A node needs it when its env, built from the node's own ``env_kwargs``, declares a reward term that reads the
+    episode step count (``reward_step_gates``). A node whose reward is step-free keeps a stock critic, because no
+    clock is left to explain. Writes *stage_configs* in place, prints which nodes the switch reached and which it did
+    not, and returns the ids of the nodes it set.
+    """
+    from environments.shared.reward_step_gates import last_gated_step, stage_reward_step_gates
+
+    phased: dict[str, int] = {}
+    step_free: list[str] = []
+    for node in chain:
+        gates = stage_reward_step_gates(env_class, stage_configs[node.reference])
+        if gates:
+            stage_configs[node.reference].setdefault("ppo_kwargs", {})["critic_phase"] = True
+            phased[node.id] = last_gated_step(gates)
+        else:
+            step_free.append(node.id)
+    if phased:
+        named = [f"{node_id} (step gates through step {last})" for node_id, last in phased.items()]
+        print(f"Critic phase on: [ppo] critic_phase = true on {named}")
+    if step_free:
+        print(
+            f"Critic phase not applied to {step_free}: no reward term there reads the step count (D-D83), so their "
+            "critic stays stock"
+        )
+    return list(phased)
+
+
 class Curriculum:
     """A fresh run context for one configured behavior."""
 
@@ -404,12 +434,12 @@ class Curriculum:
         # it is a prerequisite of the behavior in the main selector.
         TARGET_NODE = MANIFEST.resolve(MANUAL_NODE) if MANUAL_NODE is not None else MANIFEST.resolve_behavior(BEHAVIOR)
         CHAIN = (TARGET_NODE,) if MANUAL_NODE is not None else MANIFEST.chain_for(TARGET_NODE.id)
-        # CRITIC_PHASE (configuration cell): [ppo] critic_phase = true on every node of the chain, before anything records or
-        # trains a stage config. Off, STAGE_CONFIGS is the TOMLs' exactly.
+        # CRITIC_PHASE (configuration cell): [ppo] critic_phase = true on every node of the chain whose env declares a
+        # reward term that reads the episode step count (decision D-D83: reward_step_gates), before anything records or
+        # trains a stage config. A node whose reward is step-free trains a stock critic: no clock is left to explain.
+        # Off, STAGE_CONFIGS is the TOMLs' exactly.
         if CRITIC_PHASE:
-            for _node in CHAIN:
-                STAGE_CONFIGS[_node.reference].setdefault("ppo_kwargs", {})["critic_phase"] = True
-            print(f"Critic phase on: [ppo] critic_phase = true on {[_node.id for _node in CHAIN]}")
+            apply_critic_phase_switch(CHAIN, STAGE_CONFIGS, EnvClass)
         # RETRAIN_FROM (D-A19) names a chain node by its manifest id: it and every
         # node below it train here even when a certified copy exists.
         RETRAIN_NODE = MANIFEST.resolve(RETRAIN_FROM) if RETRAIN_FROM else None

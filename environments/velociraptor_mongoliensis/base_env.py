@@ -93,6 +93,7 @@ from environments.shared.reward_functions import (
 from environments.shared.reward_functions import (
     reward_soft_home_pose as _reward_soft_home_pose_pure,
 )
+from environments.shared.reward_step_gates import RewardStepGate, paid_on_stand_steps_only
 
 
 class VelociraptorMongoliensisEnv(BaseDinoEnv):
@@ -663,6 +664,28 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         ).astype(np.float32)
 
         return obs
+
+    def reward_step_gates(self) -> tuple[RewardStepGate, ...]:
+        """The settle window of the floor-impact charge (decision D-D83), declared while its weight is in use.
+
+        Under ``floor_impact_settle_threshold_bw`` the floor impact is charged
+        from that threshold, not ``floor_impact_threshold_bw``, on reward steps
+        after the 0.10 s reset grace through ``floor_impact_settle_steps``
+        (zero-based steps grace..settle - 1, the judge's settle window); the
+        grace steps and every later step use the episode threshold.
+        """
+        if self.floor_impact_settle_threshold_bw is None or not self._reward_weight_in_use("floor_impact_weight"):
+            return ()
+        settle = self.floor_impact_settle_steps
+        return (
+            RewardStepGate(
+                "reward_floor_impact",
+                settle,
+                f"charged from {self.floor_impact_settle_threshold_bw:g} BW on steps {self._impact_grace_steps + 1}-"
+                f"{settle}, from {self.floor_impact_threshold_bw:g} BW on every other step"
+                f"{'; on stand steps only' if paid_on_stand_steps_only(self, 'floor_impact_weight') else ''}",
+            ),
+        )
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         """Compute reward and breakdown for logging."""

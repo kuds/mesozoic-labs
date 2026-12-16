@@ -466,9 +466,10 @@ STANCE_BARS = {
 
 
 def test_the_critic_phase_reads_the_default_settle_clock_and_no_stage_or_recipe_turns_it_on():
-    """The robot env defines no stance_width_settle_steps, so [ppo] critic_phase, which the SB3 notebook's
-    CRITIC_PHASE writes on any model since main 02d5551e (decision D-D79 (3)), reads the plain clock of
-    DEFAULT_SETTLE_STEPS: 200 control steps, 4 s of the 20 s episode.  No stage or recipe sets the option."""
+    """The robot env defines no stance_width_settle_steps, so [ppo] critic_phase, which a stage config may set, reads
+    the plain clock of DEFAULT_SETTLE_STEPS: 200 control steps, 4 s of the 20 s episode.  The SB3 notebook's
+    CRITIC_PHASE wrote it on any model from main 02d5551e (decision D-D79 (3)); since decision D-D83 it writes it only
+    on nodes that declare a step gate, and the robot declares none.  No stage or recipe sets the option."""
     env = _stage("hold")
     try:
         assert not hasattr(env.unwrapped, critic_phase.SETTLE_ATTRIBUTE)
