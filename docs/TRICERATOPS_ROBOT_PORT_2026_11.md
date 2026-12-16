@@ -274,7 +274,8 @@ tree):
   edits replace lines one for one), but `configs/brachiosaurus_altithorax/anatomical/stance.toml:75-95` now carries
   the new collapse counts, and the SB3 notebook's cells 15 and 20 (§8.6) keep theirs.
 - **What commit 5 takes into account.** (1) §8.3's robot env defines no `stance_width_settle_steps`, so
-  `[ppo] critic_phase` there, which the SB3 notebook's `CRITIC_PHASE` writes on any model, reads a plain clock of
+  `[ppo] critic_phase` there, which the SB3 notebook's `CRITIC_PHASE` wrote on any model until D-D83 (2026-12-16;
+  since then only on nodes that declare a step gate, and the robot declares none), reads a plain clock of
   `DEFAULT_SETTLE_STEPS` = 200 control steps, 4 s of the robot's 20 s episode at 50 Hz. A warm start into a walk that
   declares it re-phases a critic that reads no phase; a stance trained with the phase hands it on unchanged, since
   both robot stages read that clock and discount at 0.99 (`[ppo] gamma`, `stance.toml:49`, `locomotion.toml:99`), so

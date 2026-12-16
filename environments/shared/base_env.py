@@ -75,6 +75,7 @@ from .reward_functions import reward_lean_aware_posture as _reward_lean_aware_po
 from .reward_functions import reward_nosedive as _reward_nosedive_pure
 from .reward_functions import reward_posture as _reward_posture_pure
 from .reward_functions import reward_speed_penalty as _reward_speed_penalty_pure
+from .reward_step_gates import RewardStepGate
 
 # Fallback settle target in METRES, used only when a species has no keyframe to
 # read an authored contact depth from.  Reset normally settles to the home
@@ -660,6 +661,28 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         finally:
             for name, value in saved.items():
                 setattr(self, name, value)
+
+    def _reward_weight_in_use(self, name: str) -> bool:
+        """Whether the reward weight *name* is nonzero on some step: in the constructor's weights or the stand block's."""
+        return float(getattr(self, name, 0.0) or 0.0) != 0.0 or float(self._stand_weights.get(name, 0.0)) != 0.0
+
+    def reward_step_gates(self) -> tuple[RewardStepGate, ...]:
+        """The reward terms whose rule reads the episode step count, under this env's configuration (decision D-D83).
+
+        Empty here: no shared reward term reads ``_step_count``.  The shared
+        action filter does, to seed itself from the first action
+        (``_step_count == 0``), so on a filtered stage the first reward
+        prices the unfiltered command; that first-step initialisation, and
+        the tracking window's fill, are not step gates (the module docstring
+        of :mod:`environments.shared.reward_step_gates` lists what a
+        declaration does not cover).  A species env whose
+        reward does overrides this, one :class:`~environments.shared.reward_step_gates.RewardStepGate`
+        per term, counting a term the stand block alone pays
+        (:meth:`_reward_weight_in_use`).  The SB3 notebook's ``CRITIC_PHASE``
+        and ``test_reward_step_gates`` read it
+        (:mod:`environments.shared.reward_step_gates`).
+        """
+        return ()
 
     def _forward_reference_2d(self) -> np.ndarray:
         """The unit horizontal direction the forward, heading and lateral reward terms read as forward.

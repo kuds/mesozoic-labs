@@ -220,10 +220,12 @@ this recipe with the critic's episode phase on certified late checkpoints,
 seeds; the same leg term without the mirror loss did not. The screens trained
 on a branch and were judged on an older version of the gate, so only seeds
 trained on this config count. As on the T. rex, the critic phase stays a
-launch switch: launch each certification seed with `CRITIC_PHASE = True`, and
-both seeds the same way, because replication pairs runs by their recipe digest
-(`run.hyperparameters_sha256`). The locomote stage pays the hold's leg term on
+launch switch. The first certification seed on this config trained with it off
+(`CRITIC_PHASE = False`) and certified on 2026-12-16, a late checkpoint at
+10.2M steps, so the second seed trains with it off too (decision D-D83):
+replication pairs runs by their recipe digest (`run.hyperparameters_sha256`). The locomote stage pays the hold's leg term on
 its stand episodes (decision D-D62) and trains stock PPO from the hold; launch
 it with `CRITIC_PHASE = False`, since the switch writes `critic_phase` into
-every node of the chain and the warm start would re-phase the critic under a
-recipe digest nobody committed.
+every chain node whose reward reads the step count (decision D-D83), which
+here is both the hold and the locomote node, and the warm start would re-phase
+the critic under a recipe digest nobody committed.

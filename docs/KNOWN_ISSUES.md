@@ -2461,6 +2461,93 @@ robustness, **LOW** = cosmetic / QoL.
   about 28 % of each step, was fixed by a cached lookup table,
   `BaseDinoEnv._ground_geom_table`.)
 
+- **MEDIUM** — **reward rules on three models read the episode step count, which no
+  observation carries (2026-12-16, decision D-D83).** Each env now declares them
+  (`BaseDinoEnv.reward_step_gates`, `environments/shared/reward_step_gates.py`), and
+  `environments/shared/tests/test_reward_step_gates.py` fails on a step gate that is not
+  on its allowlist, which may only shrink. The test re-scores the state the reward finds
+  inside `step()` on a grid of step counts, so a gate whose window falls between the grid's
+  points is not seen, and neither is a new rule inside a declared term's own window.
+  - T. rex, all four stages: under `stance_width_reference = "settled"` the width target
+    is latched to the stance at step S and paid from step S + 1, and the lean, stagger and
+    centre-of-pressure-band terms are paid from step S + 1 (S 200; 140 on recover). In
+    locomote and follow_direction they are paid only on stand steps.
+  - Velociraptor, hold and, on stand steps only, locomote and follow_direction: floor
+    impacts are charged from 2.0 body weights on steps 11-100 and from 3.0 on every other
+    step.
+  - Compsognathus, anatomical, all four stages: the settled width latch at step 200.
+
+  A critic without a clock cannot tell step S from step S + 1, so its value error around
+  the gate is a candidate cause of the T. rex's tail and neck habit (the history is in
+  `environments/shared/critic_phase.py`). Until the gates are removed, the SB3 notebook's
+  `CRITIC_PHASE` puts the critic phase on exactly these nodes and leaves every other node
+  stock. D-D83 means to remove the gates, starting with the T. rex hold screen MST-1.
+- **MEDIUM** — **follow_direction latches the settled width while the animal walks
+  (T. rex and anatomical Compsognathus; 2026-12-16, decision D-D83).** The latch fires
+  at step S whatever the command. Most follow_direction episodes open walking (84.7 % of
+  6,000 resets drew a walking command first, which runs past the latch), so a later stop
+  is scored against a width taken mid-stride. The step-gate guard allowlists the case.
+- **LOW** — **the anatomical Compsognathus recover stage latches its width target inside a
+  push (2026-12-16, decision D-D83).** The latch fires at step 200 whether or not a push is
+  under way. The second push starts within 12 steps of step 200 and lasts 10 steps, so the
+  force is on at the latch in about 42 % of episodes (200,000 drawn schedules), and the
+  stand after the push is scored against a pushed stance. A step-free width (D-D83 (1)),
+  such as the fixed keyframe width of the T. rex screen's arm M′, would remove it.
+- **LOW** — **the Triceratops robot's guided stride reads the step count in its action
+  mapping (2026-12-16).** `TriceratopsHorridusRobotEnv._step_body` passes `_step_count * dt` to
+  `guided_control` when `reference_drive` is set: 0.50 on the locomote stage and on
+  follow_direction, which inherits it through `extends`. The dynamics follow a clock that
+  the observation does not carry, and so does the reward: `reward_energy` and
+  `reward_smoothness` price the guided, filtered target, so at a moving command they move
+  with the guide's 55-step period, by about 1e-3 a step, with no last step. A
+  `RewardStepGate` cannot express a gate with no last step, and the critic phase's
+  200-step ramp would not explain a 55-step period, so `reward_step_gates` declares nothing
+  for it. The step-gate guard holds the action the reward priced, so it does not move the
+  guide's clock and does not see it.
+- **LOW** — **the drift terms measure from a hidden anchor (2026-12-16).** `_drift_anchor_2d`
+  is the spawn position, or under a live command the root's position when the current
+  command event began. The observation carries neither, so the drift penalty reads memory
+  that the policy cannot see. It is not a step count, so the step-gate guard does not see it.
+- **LOW** — **other step-derived inputs to the reward or the dynamics that no declaration
+  covers (2026-12-16).** None is a step gate under D-D83, and the step-gate guard does not
+  see them:
+  - Schedules drawn at reset and advanced by `step()`: push start steps, which move only the
+    dynamics, and the command controller's switches (it reads `_step_count * dt`), which
+    reach the reward through the command. The policy sees a command once it switches, not
+    when the switch is due.
+  - The command-tracking window (D-D64): at a moving command `reward_tracking` averages the
+    samples since reset until the window fills, `min(k, N)` of them (`N` 55-240 steps by
+    model). D-D65 (3) accepted that window fill.
+  - First-step initialisation: the shared action filter seeds itself from the first action
+    (`_step_count == 0`), so on the T. rex and the Triceratops robot the first reward prices
+    the unfiltered command; the smoothness and jerk terms charge nothing until they hold one
+    and two earlier actions.
+- **LOW** — **an interrupted run of a step-free model trained with `CRITIC_PHASE = True` before
+  D-D83 cannot be resumed in place at a later commit (2026-12-16).** From 2026-11-28
+  (D-D79 (3)) to D-D83 the switch phased every chain node. It now leaves the nodes of the
+  Brachiosaurus, Dibothrosuchus, Allosaurus, the Compsognathus robot and both Triceratops
+  models stock, so their switch-on recipe digest is the stock one, and a same-stage resume
+  of a node trained with the phase is refused (`CriticPhaseError`, then the recipe-digest
+  check). Continue such a node with `REPO_REF` set to its recorded `git_commit`, or train it
+  again in a fresh run. A seed trained that way does not pair with later seeds. No such
+  run is recorded; the T. rex, Velociraptor and anatomical Compsognathus digests are
+  unchanged.
+
+- **MEDIUM** — **the Velociraptor hold policy chatters at the control rate's Nyquist
+  frequency (2026-12-16, review of run `20261215_160857`).** From the 4.4M-step evaluation
+  on, the deterministic policy's action swings up and down about its mean on alternate
+  control steps (49.2-49.7 Hz at the 0.01 s step; lag-1 autocorrelation -0.999), on every
+  one of the run's 67 later evaluations. The Velociraptor has no action filter. It is
+  largest on the ankles (action AC rms 0.066-0.131 against under 0.011 before; 0.092 at
+  8.5M, 0.080 at 10.2M, 0.068 at 11M) and also present on hip pitch, neck yaw and both
+  claws. All three handoff candidates carry it, including the certified
+  `robust_best_model`. The body filters it to about 0.055 deg of joint motion and 0.4 N of
+  foot-force ripple, it costs about 0.9 reward an episode, the stochastic training
+  rollouts hide it, and no gate criterion measures it. Not yet known: its cause, whether
+  the phase-on screens and the T. rex show it, and whether it matters for locomote or a
+  build. The run's `gate_progress.npz` (`action_ac_rms_per_actuator`,
+  `action_freq_hz`) shows it.
+
 ## Infrastructure
 
 - **LOW** — `metrics.py` `velocity_consistency` explodes when mean velocity
@@ -3910,8 +3997,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   (`configs/tyrannosaurus_rex/anatomical/hold.toml:558-563`). Of the cases
   the repository documents as PPO-only, only the resume is refused (cell 18,
   :1225-1231). Under SAC:
-  - `CRITIC_PHASE = True` writes `[ppo] critic_phase = true` into every chain
-    node and prints "Critic phase on" (cell 9, :606-609; cell 6 prints it
+  - `CRITIC_PHASE = True` writes `[ppo] critic_phase = true` into chain nodes
+    (every node until decision D-D83, 2026-12-16; since then those whose env
+    declares a step gate) and prints "Critic phase on" (cell 9, :606-609; cell 6 prints it
     too, :260), but SAC reads only its `[sac]` table
     (`train_base.py:552-553`), so the switch does nothing (the configuration
     cell refuses it under SAC since decision D-D79, 2026-11-28);
@@ -4197,9 +4285,12 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   later still, when the first node built its training env, on every model
   whose env defines no `stance_width_settle_steps` (the velociraptor, the
   notebook's default model, the brachiosaurus, the dibothrosuchus, the
-  Compsognathus robot and the Allosaurus); it now trains on every model
-  (`critic_phase.DEFAULT_SETTLE_STEPS`), and the configuration cell refuses
-  `BEHAVIOR = "auto"` and `CRITIC_PHASE` under SAC before anything is written. Fix: one `MODEL` dropdown of the
+  Compsognathus robot and the Allosaurus); it then trained on every model
+  (`critic_phase.DEFAULT_SETTLE_STEPS`), and since decision D-D83 (2026-12-16)
+  it sets the option only on the nodes whose env declares a step gate (the
+  T. rex, the Velociraptor and the anatomical Compsognathus) and leaves the
+  other six models stock. The configuration cell refuses `BEHAVIOR = "auto"`
+  and `CRITIC_PHASE` under SAC before anything is written. Fix: one `MODEL` dropdown of the
   seven model ids; `@param` on the other knobs, with the decision prose in the
   markdown cell; one call before cell 8 writes anything that validates
   `BEHAVIOR`, `RETRAIN_FROM`, a pinned `TRUNK_FROM` and `CRITIC_PHASE` against

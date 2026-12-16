@@ -630,6 +630,16 @@ date (section 1's note of this date, and the note after D-D38's below).*
 `6ebb324c` (was `1a2fa8ca`); the steps below use it. Its task `2624c86a` and
 recipe `c64211e8` are unchanged.*
 
+*2026-12-16 (decision D-D83): the T. rex hold certification pair below is
+paused and not to be launched yet. Screen MST-1 runs first: the hold on its
+recipe without the phase (`054ab483`, `CRITIC_PHASE = False`), seeds 42, 60
+and 80, 4M steps each, in two step-free arms. Arm M pays the lean, stagger
+and centre-of-pressure-band terms on foot support alone and drops the width
+term, at reset noise 0.05. Arm M′ pays the same three the same way and the
+width against the keyframe width from step 1, at reset noise 0.01. D-D83
+records the screen's pre-registered readings. The pair is launched after
+MST-1 is read, on the committed recipe or on an arm that passes.*
+
 1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
    `certification_seeds = 2`; hold task `2624c86a`, gate `6ebb324c`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).
@@ -879,8 +889,20 @@ recipe `c64211e8` are unchanged.*
    trains stock PPO. The locomote session that follows the hold keeps
    `CRITIC_PHASE = False`: the committed locomote recipe declares no `[ppo]
    critic_phase`, and with the switch on the notebook writes it into every
-   chain node and the warm start re-phases the critic under a recipe digest
-   nobody committed (D-D79 (3)), as on the T. rex.*
+   chain node (since D-D83 every node that declares a step gate, which the
+   locomote node does) and the warm start re-phases the critic under a
+   recipe digest nobody committed (D-D79 (3)), as on the T. rex.*
+
+   *2026-12-16 (decision D-D83 (7)): the first seed launched with
+   `CRITIC_PHASE = False` (`18fa72a2`) and certified. That is run
+   `20261215_160857` (seed 42, commit `0e5a4c66`): 40/40 seeds clean at
+   every heading (LCB 0.928), handing off `robust_best_model` at 10.2M
+   steps, 9.7 above the statue on the certificate panel, with no actuator
+   saturated or parked and the left MTP pad loaded on every window step.
+   Launch the second seed with `CRITIC_PHASE = False` as well, so that the
+   two pair. Switch both to `CRITIC_PHASE = True` if the second seed forms
+   a one-actuator command habit, fails, or hands off an early or sub-statue
+   checkpoint.*
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
    r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
