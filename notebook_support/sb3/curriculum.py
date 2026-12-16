@@ -2261,6 +2261,8 @@ class Curriculum:
             ):
                 draw = partial(plot, [(stage_ref, stage_dir)], self.stage_configs, self.config.algorithm)
                 items.append(saved_reports.Media(f"{stage_id} · {title}", Path(stage_dir), draw))
+            # Actuator saturation and at-rail pages, drawn with the stage's training history (report only).
+            items.extend(saved_reports.saturation_figures(Path(stage_dir), f"{stage_id} · "))
         return tuple(items)
 
     def replays(self) -> tuple[saved_reports.Media, ...]:

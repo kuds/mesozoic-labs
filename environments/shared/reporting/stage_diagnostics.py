@@ -86,6 +86,13 @@ def print_stage_diagnostics(
             if isinstance(failures, list):
                 for reason in failures[:3]:
                     print(f"  - {reason}")
+    try:
+        from .saturation_summary import render_saturation_summary
+
+        if block := render_saturation_summary(stage_dir):
+            print(block)
+    except Exception as exc:  # noqa: BLE001 - a saturation summary must never prevent bundle publication.
+        print(f"Actuator saturation summary unavailable ({type(exc).__name__}).")
     if model_id.embodiment == "robot":
         try:
             from .robot_summary import render_robot_health_summary

@@ -12,6 +12,8 @@ from typing import Any
 
 import numpy as np
 
+from .constants import SATURATION_ABS
+
 NAN = float("nan")
 
 
@@ -54,6 +56,38 @@ def finite_column_means(values: np.ndarray) -> np.ndarray:
     count = finite.sum(axis=0)
     total = np.where(finite, values, 0.0).sum(axis=0)
     return np.where(count > 0, total / np.maximum(count, 1), np.nan)
+
+
+def saturated_steps(actions: Any, threshold: float = SATURATION_ABS) -> np.ndarray | None:
+    """(T, nu) ``|action| >= threshold`` per step and actuator; ``None`` (unmeasured): empty, or a sample is not finite.
+
+    The one command-saturation indicator: the gate's
+    ``max_actuator_saturation_fraction``, the ledger's saturating actuator and
+    its at-rail classes, and the training telemetry's per-actuator shares all
+    reduce through it, at :data:`~.constants.SATURATION_ABS` unless a caller
+    names another threshold.  The caller picks the window (a post-settle
+    slice, a rollout's samples); this function never trims one.
+    """
+    actions = np.asarray(actions, dtype=np.float64)
+    if not actions.size or not np.all(np.isfinite(actions)):
+        return None
+    saturated: np.ndarray = np.abs(actions) >= threshold
+    return saturated
+
+
+def saturated_shares(actions: Any, threshold: float = SATURATION_ABS) -> np.ndarray | None:
+    """(nu,) per actuator, the share of the (T, nu) window's steps at ``|action| >= threshold``; ``None`` unmeasured.
+
+    :func:`saturated_steps` averaged over the steps (axis 0), so a share read
+    here and a fraction read from the mask agree bit for bit.
+    """
+    saturated = saturated_steps(actions, threshold)
+    if saturated is None:
+        return None
+    if saturated.ndim < 2:
+        saturated = saturated.reshape(1, -1)
+    shares: np.ndarray = saturated.mean(axis=0)
+    return shares
 
 
 def pair_distances(positions: np.ndarray) -> np.ndarray:

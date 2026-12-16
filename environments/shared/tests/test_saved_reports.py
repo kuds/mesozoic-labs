@@ -229,3 +229,32 @@ def test_selected_item_rechecks_links_even_after_listing(screen, shown):
     with pytest.raises(ValueError, match="linked"):
         item.show()
     assert not shown
+
+
+def test_a_saved_report_shows_the_stage_saturation_pages_where_drawn(tmp_path, shown):
+    """The training history's saturation and commands pages are shown inline after the stage's own charts."""
+    (tmp_path / "training_summary.txt").write_text("Saved run")
+    record = {**ROBOT.record(), "target_deliverable": "2"}
+    (tmp_path / "provenance.json").write_text(json.dumps(record))
+    figures = tmp_path / "02_locomote" / "figures"
+    (figures / "training_history").mkdir(parents=True)
+    (figures / "training_curves.png").touch()
+    (figures / "training_history" / "13_commands.png").touch()  # 02_saturation.png not drawn: skipped
+    display_report(tmp_path, ROBOT, "locomote")
+    assert shown == [
+        (figures / "training_curves.png", {}),
+        (figures / "training_history" / "13_commands.png", {}),
+    ]
+
+
+def test_saturation_figures_lists_the_drawn_pages_as_media(tmp_path):
+    from notebook_support.sb3.saved_reports import SATURATION_FIGURES, saturation_figures
+
+    pages = tmp_path / "figures" / "training_history"
+    pages.mkdir(parents=True)
+    assert saturation_figures(tmp_path) == ()
+    for name in SATURATION_FIGURES:
+        (pages / name).touch()
+    media = saturation_figures(tmp_path, "hold · ")
+    assert [item.label for item in media] == ["hold · 02_saturation.png", "hold · 13_commands.png"]
+    assert [item.path for item in media] == [pages / name for name in SATURATION_FIGURES]

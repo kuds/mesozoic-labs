@@ -63,6 +63,18 @@ from `progress.json`. Evaluation and training rollout measurements can come
 from different steps. Warnings are advisory. A missing measurement gives no
 information about saturation.
 
+After every stage, whatever its gate, section 6 also prints an actuator
+saturation block (`reporting.saturation_summary`) read from the stage's
+`eval_episodes.csv` at its last evaluation: the top three actuators by their
+share of post-settle window steps at `|command| >= 0.99`, each with its sign,
+its worst episode and the episodes over 10%. A stage whose gate has no settle
+window (locomote, follow_direction, recover) reads the report window that
+starts 1 s after the reset instead, and a model whose env filters the command
+(the T. rex, the Triceratops robot) adds the share after the filter. The
+block is report only. The live plots and a saved report also show the
+training history's `02_saturation.png` and `13_commands.png` where they were
+drawn.
+
 To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
 gate verdict and individual heading trials together. Backfill can only use
 evidence already recorded under the applicable gate. A completed bundle
@@ -807,6 +819,8 @@ evaluation could not align with its episodes reads empty.
 | `return`, `length`, `full_horizon`, `cause` | The episode's return and length (in `evaluations.npz`'s order), 1 when it reached the horizon, and how it ended: `truncated`, the env's `termination_reason`, or `terminated` |
 | `screen_v2_clean`, `screen_v2_reasons` | Where the screen runs: 1 when the episode met every bar the screen applies, and the bars it failed, `;`-joined |
 | `saturated_actuator`, `saturated_actuator_fraction`, `saturated_actuator_positive_share`, `saturated_actuator_ties`, `actuators_saturated` | Where the recorder runs: the actuator behind the episode's `max_actuator_saturation_fraction` and its sign. The name (text; empty when no actuator saturates or the window is unmeasured) of the actuator with the largest fraction of post-settle window steps at `\|action\| >= 0.99`, the lowest index on a tie; that fraction, the screen's metric bit for bit (the same window, threshold and NaN rule: 0 when nothing saturates, `nan` unmeasured); the share of its saturated steps commanded positive (1: all at +1, 0: all at -1; `nan` when none is named); the other actuators tied at that fraction; and the actuators with at least one saturated window step. Report only, in this file only |
+| `settled_window_start_step`, `settled_saturated_actuator`, `settled_saturated_actuator_fraction`, `settled_saturated_actuator_positive_share`, `settled_saturated_actuator_ties`, `settled_actuators_saturated` | Only on a stage whose gate declares no settle window (locomote, follow_direction, recover: `settle_steps` 0, so the columns above include the reset transient): the same five over a report window that starts `eval_diagnostics.REPORT_SETTLE_S` (1 s) after the reset, and that start step. Report only, in this file only; no gate reads them, and the columns above keep their whole-episode values |
+| `filtered_saturated_actuator`, `filtered_saturated_actuator_fraction` | Only on a model whose env low-passes the policy's command (`action_filter_cutoff_hz` > 0: the T. rex, the Triceratops robot), since the gate reads the command before the filter: the actuator with the largest share of window steps at `\|command\| >= 0.99` after the filter (recomputed from the recorded command with the env's own `action_filter.apply_low_pass`, seeded with the first action) and that share, over the gate's window (the report window on a stage without one). An actuation delay is not modelled. Report only |
 | `spawn_stance_width_change_m`, `<label>_spawn_tilt_deg` | Where the recorder runs: at the episode's first substep, the largest change of a foot pair's horizontal distance from the home pose (m), and each box sole's tilt (degrees). In this file only |
 | `<label>_sole_cop_fore_aft`, `<label>_sole_cop_fore_aft_gate`, `<label>_digit_share`, `<label>_foot_cop_fore_aft`, `<label>_foot_cop_fore_aft_gate`, `<label>_toe_margin_nm`, `<label>_sole_tilt_deg`, `<label>_sole_corner_lift_m` | Per foot, where it has them: the episode values whose full-horizon means `gate_progress.npz` holds |
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |
@@ -903,6 +917,7 @@ On the T. rex (names below are the T. rex's; 118 columns):
 |---|---|
 | `<actuator>_command_mean` (15, model order) | (1a) The window mean of the deterministic command the policy sent (`EpisodeTrace.action`, clipped to [-1, 1]), + toward the actuator's `ctrlrange` upper end. It is the policy's command before the env's action filter: on the T. rex a 10 Hz first-order low-pass (`action_filter_cutoff_hz`) sits between it and `ctrl`, which leaves the window means within 0.001 [measured] but not the step-to-step change (below). Window-step weighted over an evaluation they are its `action_dc_per_actuator` (to 1e-12; tested in the suite and on the inertness proof's real run). NaN when a window step has no action |
 | `actuators_at_rail`, `rail_actuators` | The actuators whose share of window steps at `|command| >= 0.99` exceeds 0.10 (the tail screen's tail-up flag), and their names, `;`-joined in model order, each suffixed `+` or `-` by the sign of most of its saturated steps (ties `+`) |
+| `<actuator>_saturated_share` | Per actuator in model order, after the four summary columns: its share of window steps at `\|command\| >= 0.99` (`gait.reductions.saturated_shares`, the gate's per-actuator fraction, so the largest is `saturated_actuator_fraction` bit for bit), recorded below the 0.10 rail too |
 | `actuators_parked`, `parked_actuators` | The actuators not at rail whose `|window mean| >= 0.60` (the tail screen's PARKED line), suffixed by the mean's sign. Descriptive classes, never a verdict (a clean holding state reads PARKED) |
 | `tail_1_pitch_mean_deg`, `tail_1_yaw_mean_deg`, `tail_2_pitch_mean_deg`, `tail_3_pitch_mean_deg` | (1b) Per `tail_<n>_pitch` / `tail_<n>_yaw` hinge, actuated or passive: the window mean of its angle from home, signed once at the keyframe so + raises the tail tip (pitch) or moves it to the animal's left (yaw; the T. rex's `tail_1_yaw` reads with sign -1) |
 | `tail_tip_chord_mean_deg`, `_min_deg`, `_max_deg` | The angle above horizontal of the chord from the tail's base (the first tail hinge's anchor, fixed in the root frame and carried by the recorded root pose) to the `tail_tip` site, + tip above base |
@@ -1087,6 +1102,18 @@ term every hold stage pays (`action_jerk_weight`): the env emitted it,
 but nothing recorded it. It reaches TensorBoard
 (`diagnostics/reward_action_jerk`) and the post-training results CSV
 (`eval_reward_action_jerk`) as the other reward terms do.
+`diagnostics.npz` also gains `action_saturated_high_share` and
+`action_saturated_low_share`, each (rollouts, actuators) with rows aligned
+with `timesteps`: per training rollout, each actuator's share of SB3's
+sampled actions (`self.locals["actions"]`) at `>= +0.99` and `<= -0.99`
+(`SATURATION_ABS`, the gate's threshold). They are written for every model
+and both algorithms, so a run with no `policy_probe.npz` (SAC) or whose
+probe built no state bank still records per-actuator training saturation.
+Under PPO a row is one rollout buffer of Gaussian samples before the clip;
+under SAC a row is one `train_freq` block of tanh-squashed samples, so
+"pre-clip" does not apply there. A resume keeps the prior file's rows (a
+prior file without them reads NaN rows). The names avoid the `rollout_`,
+`term_` and `algo_` prefixes other readers enumerate.
 
 ## The policy probe: `policy_probe.npz`
 
@@ -1542,7 +1569,7 @@ nothing else (`reporting/training_history.py`).
 | Page | What it draws, against the training step |
 |---|---|
 | Outcomes | Clean episodes (`screen_v2_clean`), falls (shorter than the horizon) and the mean return per evaluation, and the training falls per 262,144-step window of `train_episodes.csv` (`cause` not `truncated`; the stochastic policy's); with `--judged`, the stance5 replication judge's K3 readout (below) |
-| Saturation | The episodes per evaluation listing `max_actuator_saturation_fraction` in `screen_v2_reasons`; those episodes by the actuator each names (`saturated_actuator`) and its sign; `saturated_actuator_fraction` (mean and worst episode) against the stage's `max_actuator_saturation_fraction` bar; `actuator_force_frac_max` against its limit of 1; and, per training rollout from `policy_probe.npz`, each actuator's share of sampled actions clipped at a bound and of the policy's means beyond one |
+| Saturation | The episodes per evaluation listing `max_actuator_saturation_fraction` in `screen_v2_reasons` (on a stage with no screen, the episodes whose `settled_saturated_actuator_fraction` exceeds 0.10, named by `settled_saturated_actuator`); those episodes by the actuator each names (`saturated_actuator`) and its sign; `saturated_actuator_fraction` (mean and worst episode) against the stage's `max_actuator_saturation_fraction` bar; `actuator_force_frac_max` against its limit of 1; and, per training rollout from `policy_probe.npz`, each actuator's share of sampled actions clipped at a bound and of the policy's means beyond one; and, per training rollout from `diagnostics.npz` (every model, PPO and SAC), each actuator's share of sampled actions at `\|action\| >= 0.99`, split by sign |
 | Whole-foot CoP | Per foot, the signed `<label>_foot_cop_fore_aft` with the reward band's edges; the full-horizon episodes with either foot's window mean outside the band; the report-only `max_foot_cop_fore_aft` |
 | Pad CoP and the pad rail | Per foot, the signed `<label>_sole_cop_fore_aft` with the pad band's edges; the rail's own `max_sole_cop_fore_aft` (mean and worst episode) against its bar; the full-horizon episodes over that bar; those outside the pad band |
 | Digits and margins | Per foot, `<label>_digit_share` and `<label>_toe_margin_nm` |
@@ -1553,7 +1580,7 @@ nothing else (`reporting/training_history.py`).
 | Policy std | `exp(log_std)` per actuator at the checkpoint zips in `models/` (`robust_best`, `best`, final, and at most 12 periodic ones evenly spaced), with the number read of those chosen |
 | Head posture | `head_tip_height_mean_m` (mean), `head_tip_height_min_m` (mean and the lowest episode), `neck_pitch_mean_deg` and `head_pitch_mean_deg` (+ nose down), with the `head_clearance` reward's target height where the stage records one (`reward_weights.head_clearance_target`), dotted. Report only: no gate reads them |
 | Hip roll | Per foot, `<label>_hip_roll_mean_deg` (+ abduction) and `<label>_hip_roll_max_abs_deg` (mean and the worst episode). Report only |
-| Commands (`13_commands`) | Each actuator's `<actuator>_command_mean` (legs, tail, and neck/head/other on three panels; a left-right pair in one colour, right solid, left dashed), with the parked line at +/-0.60 (dotted) and the rails at +/-1 (dashed); per evaluation, the full-horizon episodes with an actuator at rail and parked, by actuator and sign (`rail_actuators`, `parked_actuators`), stacked |
+| Commands (`13_commands`) | Each actuator's `<actuator>_command_mean` (legs, tail, and neck/head/other on three panels; a left-right pair in one colour, right solid, left dashed), with the parked line at +/-0.60 (dotted) and the rails at +/-1 (dashed); per evaluation, the full-horizon episodes with an actuator at rail and parked, by actuator and sign (`rail_actuators`, `parked_actuators`), stacked; each actuator's `<actuator>_saturated_share` |
 | Tail and body (`14_tail_body`) | `tail_tip_chord_mean_deg` shaded from the lowest episode's window minimum to the highest's window maximum; the `tail_<n>_<pitch\|yaw>_mean_deg` hinges; `root_height_mean_m` and `root_height_min_m`; `root_pitch_mean_deg` and `root_roll_mean_deg`, each shaded over its episodes' window range |
 | Energy (`15_energy`) | Per actuator group (legs, tail, neck_head, other where present): absolute work (log), net work, peak power (log), torque RMS as a fraction of the force limit, command jitter; each leg's absolute work (log) |
 | Drift and slip (`16_drift_slip`) | `window_displacement_fore_aft_m` and `_lateral_m`; `window_path_length_m` beside `window_displacement_m`; `window_yaw_change_signed_deg`; per foot, `<label>_slip_m` and `<label>_site_travel_m` (log) |

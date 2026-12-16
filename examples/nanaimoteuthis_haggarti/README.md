@@ -338,6 +338,9 @@ continued testing only. Use separate unseen starts for any later certification.
 `clip_fraction` measures PPO's probability ratio clipping. In the episode report,
 `action_bound_fraction` counts applied commands at a bound and
 `any_limit_fraction` counts physics steps when a servo reached its torque limit.
+The report-only `<action>_saturated_share` and, with `--record-forces`,
+`<actuator>_force_cap_share` columns break those down per actuator (see
+[SWIMMING.md](../shared/SWIMMING.md)).
 Check both flaps and both pitch joints. A high limit fraction alone does not
 establish why a trial failed. The recorded successful scripted Hold also uses
 large torques. Compare signed drift and depth in the strokes preceding the miss.

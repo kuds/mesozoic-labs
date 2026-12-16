@@ -147,30 +147,36 @@ def _out(trace=None, layout=None, settle=SETTLE):
 class TestTheColumns:
     def test_the_columns_come_in_the_specs_order(self):
         columns = _layout().columns()
-        assert columns[:8] == (
+        # The commands: the four means, the summary, then (since the per-actuator saturation shares were added) the
+        # four <actuator>_saturated_share columns; everything after them moves by four.
+        assert columns[:12] == (
             "r_leg_act_command_mean",
             "l_leg_act_command_mean",
             "tail_act_command_mean",
             "neck_act_command_mean",
             *COMMAND_SUMMARY_COLUMNS,
+            "r_leg_act_saturated_share",
+            "l_leg_act_saturated_share",
+            "tail_act_saturated_share",
+            "neck_act_saturated_share",
         )
-        posture = columns[8:21]
+        posture = columns[12:25]
         assert posture[:3] == ("tail_1_pitch_mean_deg", "tail_1_yaw_mean_deg", "tail_2_pitch_mean_deg")
         assert posture[3:6] == TAIL_CHORD_COLUMNS and "root_pitch_mean_deg" not in posture
-        energy = columns[21:42]
+        energy = columns[25:46]
         assert energy[:6] == tuple(f"legs_{name}" for name in ENERGY_FIELDS)
         assert energy[-3:] == ("action_delta_mean", "r_leg_work_abs_j", "l_leg_work_abs_j")
-        drift = columns[42:54]
+        drift = columns[46:58]
         assert drift[:6] == DRIFT_COLUMNS and drift[6:9] == ("r_slip_m", "r_slip_speed_max_mps", "r_site_travel_m")
-        assert columns[54:58] == (
+        assert columns[58:62] == (
             "tail_1_pitch_stop_share",
             "tail_1_pitch_stop_torque_mean_nm",
             "r_knee_stop_share",
             "r_knee_stop_torque_mean_nm",
         )
-        assert columns[58:66] == MARGIN_COLUMNS and columns[66:72] == ANGULAR_MOMENTUM_COLUMNS
-        assert columns[72] == "tail_base_force_down_mean_n" and columns[-4:] == HEAD_RATE_COLUMNS
-        assert len(set(columns)) == len(columns) == 86
+        assert columns[62:70] == MARGIN_COLUMNS and columns[70:76] == ANGULAR_MOMENTUM_COLUMNS
+        assert columns[76] == "tail_base_force_down_mean_n" and columns[-4:] == HEAD_RATE_COLUMNS
+        assert len(set(columns)) == len(columns) == 90
         # Without the balance group, the root's pitch mean joins the posture columns, before its range.
         pitched = _layout(root_pitch_mean=True).posture_columns()
         assert pitched[pitched.index("root_pitch_mean_deg") + 1] == "root_pitch_min_deg"
@@ -195,6 +201,23 @@ class TestCommands:
         assert out["actuators_at_rail"] == 1.0 and out["rail_actuators"] == "l_leg_act-"
         assert abs(out["r_leg_act_command_mean"]) >= PARKED_COMMAND_ABS
         assert out["actuators_parked"] == 2.0 and out["parked_actuators"] == "r_leg_act+;neck_act-"
+
+    def test_per_actuator_saturated_shares_match_the_gate_reduction(self):
+        """Each actuator's share of window steps at |command| >= SATURATION_ABS, below the rail as well."""
+        from environments.shared.gait.reductions import saturated_shares
+        from environments.shared.gait.stance_metrics import saturated_actuator
+
+        trace = _body_trace()
+        out = _out(trace)
+        expected = saturated_shares(np.asarray(trace.action, dtype=np.float64)[SETTLE:])
+        names = _layout().actuator_names
+        assert [out[f"{name}_saturated_share"] for name in names] == expected.tolist()
+        assert out["l_leg_act_saturated_share"] == pytest.approx(0.25)
+        # The largest is the episode's saturated_actuator_fraction, bit for bit.
+        assert (
+            max(out[f"{name}_saturated_share"] for name in names)
+            == saturated_actuator(trace, settle_steps=SETTLE).fraction
+        )
 
     def test_a_rail_tie_reads_plus_and_a_missing_action_reads_nan(self):
         trace = _body_trace()

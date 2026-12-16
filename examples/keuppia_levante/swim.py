@@ -76,6 +76,24 @@ def load_swimmer() -> mujoco.MjModel:
     )
 
 
+#: The six torque motors in model order: the three pull-only arm tendons, then the three jet components.
+MOTOR_NAMES = ("pull_A", "pull_B", "pull_C", *ACTION_NAMES[:3])
+
+
+def normalized_motor_commands(actions) -> np.ndarray:
+    """(T, 6) each motor's command as a fraction of its limit (``TENDON_N`` / ``JET_N``), from (T, 4) actions.
+
+    Report only: the same map as :func:`apply_action` (which stays the plant's hashed control code), written
+    for a recorded trace so its normalized-torque saturation can be read without the simulation.  A tendon
+    reads 0 to 1 (pull only); a jet component -1 to 1, the three sharing one budget.
+    """
+    a = np.asarray(actions, dtype=float).reshape(-1, 4)
+    bend = a[:, 3]
+    tendons = np.stack([np.maximum(bend, 0), np.maximum(-bend, 0), np.maximum(-bend, 0)], axis=1)
+    jets = a[:, :3] / np.maximum(1.0, np.linalg.norm(a[:, :3], axis=1))[:, None]
+    return np.concatenate([tendons, jets], axis=1)
+
+
 def apply_action(model: mujoco.MjModel, data: mujoco.MjData, action, step: int) -> None:
     """Set the three body-frame jet components and pull one side of the tendon fan."""
     a = np.asarray(action, dtype=float)
