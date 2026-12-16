@@ -2,8 +2,9 @@
 
 Measures what fraction of simulation steps each actuator spends at its cap,
 under (a) settling with the XML home-keyframe controls and (b) scripted gait
-excitation (alternating legs for bipeds, diagonal-pair trot for the
-quadrupeds: the brachiosaurus, the dibothrosuchus and both Triceratops), and
+excitation about the home-keyframe controls (alternating legs for bipeds,
+diagonal-pair trot for the quadrupeds: the brachiosaurus, the dibothrosuchus
+and both Triceratops; a swing past a ctrlrange end is held there), and
 how much the bounded plant diverges from an unbounded copy under identical
 commands. The legs, their sides and fore/hind are read off each model's
 :class:`~environments.shared.gait.morphology.Morphology`, not its actuator
@@ -185,7 +186,7 @@ def report(model_id: ModelId, hz=GAIT_HZ, amplitude=GAIT_AMPLITUDE, seconds=DEFA
 
     print(
         f"\n{model_id} actuator saturation over {seconds:g} s = {result.steps} steps of {dt:g} s "
-        f"({hz} Hz, {amplitude:.0%} amplitude gait excitation)"
+        f"({hz} Hz, {amplitude:.0%} amplitude gait excitation about the home controls)"
     )
     print(f"under the gait the body {fall}; 'standing' is the gait column before the fall")
     print(f"{'actuator':36s} {'type':>5s} {'kp':>9s} {'cap':>9s} {'home':>7s} {'gait':>7s} {'standing':>8s}")

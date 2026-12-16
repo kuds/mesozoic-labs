@@ -89,26 +89,43 @@ def env_leg_phases(env: Any, model_id: Any = None) -> np.ndarray:
     return leg_phases(unwrapped.model, Morphology.from_env(unwrapped, model_id))
 
 
-def gait_commands(
-    model: Any, t: int, phases: np.ndarray, hz: float = GAIT_HZ, amplitude: float = GAIT_AMPLITUDE
-) -> np.ndarray:
-    """Scripted sinusoidal gait ctrl vector at step ``t``.
+def home_controls(model: Any) -> np.ndarray:
+    """(nu,) the controls the excitation swings about: the ``home`` keyframe's (else keyframe 0's).
 
-    Leg actuators (a finite entry of *phases*, :func:`leg_phases`) run
-    full-amplitude alternating/trot sinusoids; everything else gets a
-    :data:`NON_LEG_AMPLITUDE`-amplitude wiggle, about the ctrlrange midpoint.
+    A model with no keyframe swings about its ctrlrange midpoints.  The home
+    control is where the plant stands, so the swing measures the headroom the
+    standing animal has; the midpoint can sit up to 0.89 of the half-range away
+    from it (the Compsognathus).
     """
     lo = model.actuator_ctrlrange[:, 0]
     hi = model.actuator_ctrlrange[:, 1]
-    mid, amp = (lo + hi) / 2, (hi - lo) / 2
+    if not model.nkey:
+        return np.asarray((lo + hi) / 2, dtype=np.float64)
+    key = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
+    return np.asarray(model.key_ctrl[key if key >= 0 else 0], dtype=np.float64).copy()
+
+
+def gait_commands(
+    model: Any, t: int, phases: np.ndarray, hz: float = GAIT_HZ, amplitude: float = GAIT_AMPLITUDE
+) -> np.ndarray:
+    """Scripted sinusoidal gait ctrl vector at step ``t``, about the home controls (:func:`home_controls`).
+
+    Leg actuators (a finite entry of *phases*, :func:`leg_phases`) run
+    sinusoids of *amplitude* times the ctrlrange half-span, alternating/trot;
+    everything else gets a :data:`NON_LEG_AMPLITUDE` wiggle.  A swing past a
+    ctrlrange end is held at that end (as MuJoCo clamps a limited control).
+    """
+    lo = model.actuator_ctrlrange[:, 0]
+    hi = model.actuator_ctrlrange[:, 1]
+    amp = (hi - lo) / 2
+    centre = home_controls(model)
     phase = 2 * np.pi * hz * t * model.opt.timestep
-    ctrl = mid.copy()
+    ctrl = centre.copy()
     for i in range(model.nu):
         leg = float(phases[i])
-        # Element by element, with the scalar sine, so the excitation is bit-identical to the name-prefix rule's.
         s = np.sin(phase + leg) if np.isfinite(leg) else NON_LEG_AMPLITUDE * np.sin(phase)
-        ctrl[i] = mid[i] + amplitude * amp[i] * s
-    return np.asarray(ctrl)
+        ctrl[i] = centre[i] + amplitude * amp[i] * s
+    return np.asarray(np.clip(ctrl, lo, hi))
 
 
 def at_cap(model: Any, data: Any) -> np.ndarray:
