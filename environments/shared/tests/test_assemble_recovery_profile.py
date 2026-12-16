@@ -56,7 +56,10 @@ EDITED_SINCE_MEASUREMENT = {
     # and the committed recovery profiles still reassemble byte for byte.
     # The shared validator now rejects array-valued reward settings. Both measured
     # models still receive the scalar default 0.0 for the optional progress fraction.
-    "environments/shared/base_env.py": "1f5b855451694bd6ad7c735f879bfd5372b737dfa9fdd1a28a516cc1b3dd7d59",
+    # 2026-12-16, decision D-D83: two methods added (reward_step_gates, which returns no gate here, and
+    # _reward_weight_in_use), read by the CI guard and the notebook's CRITIC_PHASE switch; step(), reset() and the
+    # reward never call them, so every digest is unchanged and both profiles re-assemble (--check).
+    "environments/shared/base_env.py": "3ffdc05b95218711c1041493a058fbc3f5001058c7068e0aa42069d6ee23213f",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",
@@ -81,8 +84,9 @@ EDITED_SINCE_MEASUREMENT = {
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
     "environments/shared/recovery_evaluation.py": "befc14f7e0a9b23fcf86ed46588e27c97f1f4cc116929f4b7280ad5f6ee0c504",
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
-    # wording); executable tokens identical.
-    "environments/compsognathus_longipes/anatomical/env.py": "7e1326c0f9476aaf35b479b6e657b33dff025a41846a8c7842bacb41a32edde0",
+    # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
+    # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.
+    "environments/compsognathus_longipes/anatomical/env.py": "94a6545f6bec72ac9a515c2af600574442b1a1c7e0400d6d8733c98bf04ab758",
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are

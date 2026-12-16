@@ -550,7 +550,7 @@ def test_the_guard_sees_each_allowlisted_gate_when_undeclared(
 @pytest.mark.parametrize(
     "stage", [entry.id for entry in load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical")).stages]
 )
-def test_the_velociraptor_snapshots_see_its_settle_charge(stage: str) -> None:
+def test_the_velociraptor_mongoliensis_snapshots_see_its_settle_charge(stage: str) -> None:
     """Some snapshot is charged differently at the Velociraptor's last settle step than one step later.
 
     The settle and episode charges differ only on a landing whose peak floor force lies between the settle threshold
