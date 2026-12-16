@@ -93,7 +93,7 @@ def _morphology(env, model_id):
         [sys.executable, "-m", "environments.shared.scripts.actuator_saturation_report", "--help"],
         [sys.executable, "environments/velociraptor_mongoliensis/scripts/actuator_saturation_report.py", "--help"],
     ],
-    ids=["path", "module", "velociraptor-wrapper"],
+    ids=["path", "module", "species-wrapper"],
 )
 def test_the_documented_entry_points_run(command):
     done = subprocess.run(command, cwd=REPOSITORY_ROOT, capture_output=True, text=True, timeout=300, check=False)
