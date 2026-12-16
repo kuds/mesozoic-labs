@@ -634,9 +634,11 @@ recipe `c64211e8` are unchanged.*
 paused and not to be launched yet. Screen MST-1 runs first: the hold on its
 recipe without the phase (`054ab483`, `CRITIC_PHASE = False`), seeds 42, 60
 and 80, 4M steps each, in two step-free arms. Arm M pays the lean, stagger
-and centre-of-pressure-band terms on foot support alone and drops the width
-term, at reset noise 0.05. Arm M′ pays the same three the same way and the
-width against the keyframe width from step 1, at reset noise 0.01. D-D83
+and centre-of-pressure-band terms from step 1, each under only the gate its
+state sets (the lean's two-foot support gate, the band's per-foot load guard;
+the stagger has none), and drops the width term, at reset noise 0.05. Arm M′
+pays the same three the same way and the width against the keyframe width
+from step 1, at reset noise 0.01. D-D83
 records the screen's pre-registered readings. The pair is launched after
 MST-1 is read, on the committed recipe or on an arm that passes.*
 
