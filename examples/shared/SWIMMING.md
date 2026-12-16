@@ -193,3 +193,21 @@ direction, including its elevation, or the initial heading at station. Buoyancy,
 weight and any recovery push are separate. Positive actuator work sums positive force times actuator velocity
 times timestep per actuator. This measures mechanical work on the animal and
 excludes jet pumping losses and the energy carried off by the water.
+
+**Actuator saturation (report only).** Every screen also records, per episode
+in `reports/episodes.csv`, each action's share of completed decisions at
+`|a| >= 0.99` (`<action>_saturated_share`, the land gates' `SATURATION_ABS`,
+through the shared `gait.reductions` check), and names the most saturated one
+(`saturated_action`, `saturated_action_fraction`). The Keuppia has torque
+motors with no force limit, so its six motors also get normalized-torque
+saturation: the share of decisions whose command reaches 0.999 of the motor's
+limit (`<motor>_torque_saturated_share`, `saturated_motor`), read from the
+actions through `keuppia_levante.swim.normalized_motor_commands`, the same
+map as `apply_action`. With `--record-forces` each force-limited actuator
+(the Nanaimoteuthis fin servos) also gets the share of substeps at its
+forcerange cap (`<actuator>_force_cap_share`, `saturated_force`).
+`learning.csv` adds each action's share per training rollout
+(`<action>_saturated_share`, `action_saturated_share_max`). `summary.json`
+ranks the latest policy episodes' shares under `saturation`, and the
+notebook prints the top three after the screen. No reward, task or plant
+fingerprint reads them.

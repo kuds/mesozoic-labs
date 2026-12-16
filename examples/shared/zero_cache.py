@@ -45,6 +45,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 ROLLOUT_SOURCES = (
     "environments/__init__.py",
     "environments/shared/__init__.py",
+    "environments/shared/actuator_bounds.py",
     "environments/shared/command_frame.py",
     "environments/shared/direction_commands.py",
     "environments/shared/file_io.py",
