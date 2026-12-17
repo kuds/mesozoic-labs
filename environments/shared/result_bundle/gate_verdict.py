@@ -6,10 +6,9 @@ verdict that lives with the checkpoint it judged.  Today the verdict lives
 only in run-level ``collected_results.csv`` / ``summary.json``; this file
 puts it beside the handoff pair and hash-binds it to them.
 
-Where it lives: the STAGE DIRECTORY ROOT beside ``stage_config.json`` —
-never under ``models/`` (retention pruning must never touch it) and never
-in the staged ``figures/`` / ``replays/`` tree
-(``stage_layout.iter_replay_files`` must never enumerate it).
+The verdict belongs to the stage's evaluation evidence. Legacy stages
+keep the record at the stage root. Handoff paths remain relative to that
+root in either layout so pruning and media repair leave it alone.
 
 Who writes it (Phase A, decision D-A5): ``generate_stage_artifacts``
 (post-stage, evidence-backed) and ``train_curriculum``'s in-training
@@ -54,6 +53,7 @@ from typing import Any, Mapping
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
+from ..run_layout import stage_file
 from .errors import ResultBundleError
 from .hashing import gate_config_sha256, sha256_file
 
@@ -220,7 +220,7 @@ def write_gate_verdict(
     gate_config: Mapping[str, Any],
     stage_result: "Mapping[str, Any] | None" = None,
 ) -> Path:
-    """Atomically write ``gate_verdict.json`` into *stage_dir*'s root.
+    """Atomically write ``gate_verdict.json`` with the stage's evaluation evidence.
 
     *stage* is the entry's canonical reference (int for a legacy stage, the
     id otherwise — the same value ``stage_config.json['stage']`` and the
@@ -267,7 +267,7 @@ def write_gate_verdict(
         "stage_result": projected,
     }
     text = json.dumps(record, indent=2, sort_keys=True, default=_json_default) + "\n"
-    target = root / GATE_VERDICT_FILENAME
+    target = stage_file(root, GATE_VERDICT_FILENAME)
     atomic_write_text(target, text)
     return target
 
@@ -282,7 +282,7 @@ def read_gate_verdict(stage_dir: "str | Path") -> "dict[str, Any] | None":
     of ``gate``: a verdict whose recorded gate was edited after judging is
     malformed, not a verdict for some other gate.
     """
-    path = Path(stage_dir) / GATE_VERDICT_FILENAME
+    path = stage_file(stage_dir, GATE_VERDICT_FILENAME)
     if not path.is_file():
         return None
     try:

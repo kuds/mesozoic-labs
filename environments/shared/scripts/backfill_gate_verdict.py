@@ -104,6 +104,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from environments.shared.model_id import EMBODIMENTS, ModelId
+from environments.shared.run_layout import RunLayout, StageLayout, stage_file
 from environments.shared.species_names import require_model_id, species_ids
 
 logger = logging.getLogger(__name__)
@@ -164,7 +165,7 @@ def selected_evidence_metrics(
     from environments.shared.reporting.formatting import parse_optional_bool
     from environments.shared.result_bundle import sha256_file
 
-    path = stage_dir / SELECTED_EVIDENCE_CSV
+    path = stage_file(stage_dir, SELECTED_EVIDENCE_CSV)
     if not path.is_file():
         return None
     with path.open(newline="", encoding="utf-8") as handle:
@@ -280,7 +281,7 @@ def backfill_gate_verdict(
         raise BackfillError(f"{stage_path} is not a stage directory")
     # A complete bundle is immutable: a verdict added or rewritten in one of its stage directories stops its
     # manifest verifying. Refused before anything is read or written, and --force does not lift it.
-    run_path = stage_path.resolve().parent
+    run_path = RunLayout.for_stage(stage_path.resolve()).run_dir
     try:
         bundle_status = read_bundle_status(run_path)
     except ResultBundleError as exc:
@@ -297,13 +298,17 @@ def backfill_gate_verdict(
             "promoted). Nothing was written, and --force does not apply. Its verdicts stay as published; a trunked "
             "run that refuses one (reuse rule 7) trains the node itself."
         )
-    verdict_path = stage_path / GATE_VERDICT_FILENAME
+    layout = StageLayout(stage_path)
+    verdict_path = layout.file(GATE_VERDICT_FILENAME)
+    config_path = layout.file("stage_config.json")
+    hold_path = layout.file("hold_gate_report.json")
+    evaluations = layout.file("evaluations.npz")
     if verdict_path.is_file() and not force:
         raise BackfillError(f"{verdict_path} already exists; pass --force to re-derive it from the evidence")
 
-    record = _load_json(stage_path / "stage_config.json", what="stage_config.json")
+    record = _load_json(config_path, what="stage_config.json")
     if not isinstance(record, Mapping):
-        raise BackfillError(f"{stage_path / 'stage_config.json'} must hold a JSON object")
+        raise BackfillError(f"{config_path} must hold a JSON object")
     # A record that names its model whole is the directory's model, and an
     # override must agree with it; the override is for a record that names
     # no model or half of one (decision D-D33).
@@ -332,7 +337,7 @@ def backfill_gate_verdict(
     # [curriculum] key in the record, is read by nothing.  Refused under both --gate modes, so before --gate
     # current replaces the recorded block.
     renamed = renamed_record_notes(
-        [name for name in RENAMED_ARTIFACT_NAMES if (stage_path / name).is_file()], recorded_block
+        [name for name in RENAMED_ARTIFACT_NAMES if layout.file(name).is_file()], recorded_block
     )
     if renamed:
         raise BackfillError(
@@ -361,10 +366,10 @@ def backfill_gate_verdict(
     # reference only to label the record; a semantic id is fine.
     stage_for_results: Any = entry.reference
 
-    handoff = select_handoff_checkpoint(stage_path / "models")
+    handoff = select_handoff_checkpoint(layout.checkpoints)
     if handoff is None:
         raise BackfillError(
-            f"{stage_path / 'models'} has no complete handoff pair (a checkpoint with its matched _vecnorm.pkl)"
+            f"{layout.checkpoints} has no complete handoff pair (a checkpoint with its matched _vecnorm.pkl)"
         )
     handoff_name, model_stem, normalization = handoff
     model_zip = Path(model_stem + ".zip")
@@ -382,12 +387,12 @@ def backfill_gate_verdict(
     command_report: dict[str, Any] | None = None
     rederived_command: CommandTrackingResult | None = None
     if gate_kind == STANCE_GATE_KIND:
-        stance_report = _load_json(stage_path / "hold_gate_report.json", what="hold_gate_report.json")
+        stance_report = _load_json(hold_path, what="hold_gate_report.json")
         if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{stage_path / 'hold_gate_report.json'} must hold a JSON object")
+            raise BackfillError(f"{hold_path} must hold a JSON object")
         stance_report = dict(stance_report)
         _require_stance_report_scored_this_gate(
-            stance_report, curriculum, report_path=stage_path / "hold_gate_report.json", stage_id=entry.id, gate=gate
+            stance_report, curriculum, report_path=hold_path, stage_id=entry.id, gate=gate
         )
         logger.warning(
             "The hold report records no checkpoint path; the verdict binds to the handoff pair selected now "
@@ -395,9 +400,9 @@ def backfill_gate_verdict(
             handoff_name,
         )
     elif gate_kind == STANCE_GATE_V2_KIND:
-        stance_report = _load_json(stage_path / "hold_gate_report.json", what="hold_gate_report.json")
+        stance_report = _load_json(hold_path, what="hold_gate_report.json")
         if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{stage_path / 'hold_gate_report.json'} must hold a JSON object")
+            raise BackfillError(f"{hold_path} must hold a JSON object")
         stance_report = dict(stance_report)
         # The judge's own admissibility check, run here so a report that does
         # not describe this gate, measurement, handoff or task -- or that
@@ -411,12 +416,12 @@ def backfill_gate_verdict(
         )
         if refusals:
             raise BackfillError(
-                f"{stage_path / 'hold_gate_report.json'} cannot back a {gate_kind} verdict under the {gate} "
+                f"{hold_path} cannot back a {gate_kind} verdict under the {gate} "
                 f"{entry.id!r} block: {'; '.join(refusals)}. Re-judge the node through the notebook JUDGE branch "
                 "/ generate_stage_artifacts, which rolls a fresh panel on the handoff pair under the current gate"
             )
     elif gate_kind == STANCE_HEADING_GATE_KIND:
-        certificate_path = stage_path / STANCE_HEADING_REPORT_JSON
+        certificate_path = layout.file(STANCE_HEADING_REPORT_JSON)
         stance_report = _load_json(certificate_path, what=STANCE_HEADING_REPORT_JSON)
         if not isinstance(stance_report, Mapping):
             raise BackfillError(f"{certificate_path} must hold a JSON object")
@@ -436,7 +441,7 @@ def backfill_gate_verdict(
                 "generate_stage_artifacts, which rolls the six-heading certificate on the handoff pair"
             )
     elif gate_kind == COMMAND_TRACKING_GATE_KIND:
-        report_path = stage_path / COMMAND_TRACKING_REPORT_JSON
+        report_path = layout.file(COMMAND_TRACKING_REPORT_JSON)
         loaded = _load_json(report_path, what=COMMAND_TRACKING_REPORT_JSON)
         if not isinstance(loaded, Mapping):
             raise BackfillError(f"{report_path} must hold a JSON object")
@@ -464,7 +469,7 @@ def backfill_gate_verdict(
     run_block = record.get("run") if isinstance(record.get("run"), Mapping) else {}
     timesteps = run_block.get("timesteps", 0) if isinstance(run_block, Mapping) else 0
     stage_results: dict[str, Any]
-    if (stage_path / "evaluations.npz").is_file():
+    if evaluations.is_file():
         stage_results = build_stage_results_from_eval_data(
             stage_path, stage_for_results, stage_config, timesteps=int(timesteps or 0)
         )
@@ -480,7 +485,7 @@ def backfill_gate_verdict(
     selected = selected_evidence_metrics(stage_path, model_zip=model_zip, normalization=normalization_path)
     if selected is not None:
         stage_results.update(selected)
-    elif stance_report is None and command_report is None and not (stage_path / "evaluations.npz").is_file():
+    elif stance_report is None and command_report is None and not evaluations.is_file():
         raise BackfillError(
             f"{stage_path} holds neither {SELECTED_EVIDENCE_CSV} nor evaluations.npz, so there is no measurement "
             f"to judge {gate_kind!r} on"

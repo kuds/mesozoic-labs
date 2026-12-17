@@ -276,6 +276,7 @@ from typing import Any, TypeAlias, cast
 import numpy as np
 
 from environments.shared.model_id import ModelId
+from environments.shared.run_layout import StageLayout
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.stage_manifest import StageEntry, StageManifest
 
@@ -483,10 +484,11 @@ def handoff_pair(stage_dir: Path) -> tuple[str, Path, Path]:
     """``(name, checkpoint, statistics)``: the handoff ``select_handoff_checkpoint`` picks in ``<stage_dir>/models``."""
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
 
-    handoff = select_handoff_checkpoint(stage_dir / "models")
+    checkpoints = StageLayout(stage_dir).checkpoints
+    handoff = select_handoff_checkpoint(checkpoints)
     if handoff is None:
         raise NoiseScanError(
-            f"{stage_dir / 'models'} holds no complete handoff pair (robust_best_model or best_model, each with "
+            f"{checkpoints} holds no complete handoff pair (robust_best_model or best_model, each with "
             "its _vecnorm.pkl); name a pair with --model and --vecnorm"
         )
     name, stem, vecnorm = handoff

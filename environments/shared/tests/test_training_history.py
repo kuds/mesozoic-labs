@@ -149,6 +149,30 @@ def _stage(tmp_path: Path, *, saturated: list[int] | None = None, name: str = "r
 
 
 class TestReductions:
+    def test_structured_stage_joins_training_records_to_the_run_and_checkpoint(self, tmp_path):
+        from environments.shared.reporting.saturation_summary import render_saturation_summary
+
+        source = _stage(tmp_path)
+        root = tmp_path / "run_b"
+        stage = root / "stages" / "01_hold"
+        for folder in ("config", "training", "evaluation", "checkpoints"):
+            (stage / folder).mkdir(parents=True)
+        (root / "provenance.json").write_text('{"artifact_layout":"stages/v1","report_layout":"run/v1"}')
+        (source / "stage_config.json").rename(stage / "config/stage_config.json")
+        for name in ("eval_episodes.csv", "train_episodes.csv"):
+            (source / name).rename(stage / "training" / name)
+        (stage / "training/progress.json").write_text('{"status":"complete"}')
+        (stage / "checkpoints/stage1_2048_steps.zip").touch()
+        (stage / "evaluation/handoff_in_training.json").write_text('{"selected":"stage1_2048_steps","timesteps":2048}')
+
+        run = th.load_run_history(stage, read_std=False)
+        assert run.label == "run_b"
+        assert run.seed == 42 and run.status == "complete"
+        assert run.steps.tolist() == [STEP, 2 * STEP, 3 * STEP, 4 * STEP]
+        assert run.training is not None
+        assert run.saved_checkpoints[0]["timesteps"] == STEP
+        assert "Selected checkpoint stage1_2048_steps at 2,048 steps" in render_saturation_summary(stage)
+
     def test_counts_per_evaluation(self, tmp_path):
         run = th.load_run_history(_stage(tmp_path), read_std=False)
         assert run.steps.tolist() == [STEP, 2 * STEP, 3 * STEP, 4 * STEP]
@@ -971,7 +995,8 @@ class TestPolicyStd:
         assert th.checkpoint_kind(Path("robust_best_model.zip")) == ("robust_best", None)
         assert th.checkpoint_kind(Path("stage1_final.zip")) == ("final", None)
         assert th.checkpoint_kind(Path("stage1_vecnormalize_123_steps.pkl")) is None
-        assert th.read_policy_std(tmp_path / "absent")["skipped"] == "no models/ directory"
+        for name in ("models", "checkpoints"):
+            assert th.read_policy_std(tmp_path / name)["skipped"] == f"no {name}/ directory"
 
     def test_actuator_names_follow_the_model(self):
         pytest.importorskip("mujoco")

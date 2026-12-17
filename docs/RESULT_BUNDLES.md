@@ -74,25 +74,54 @@ that trained its hold:
 
 ```text
 <run-id>/
+├── README.md                    # links to the generated page and inventory
 ├── provenance.json
 ├── plant_identity.json
 ├── trunk_run.json               # the trunk the notebook session resolved (mesozoic.trunk-run/v1)
 ├── zero_action_baseline.json    # the zero-action preflight's copy of this model's statue baseline
-├── collected_results.csv
-├── summary.json                 # written whenever >= 1 deliverable is certified
 ├── training_summary.txt
-├── artifact_manifest.json       # status marker (complete / partial / failed); written last
-├── 01_hold/                     # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
-│   ├── stage_config.json
-│   ├── gate_verdict.json        # per-node verdict, hash-bound to the handoff pair
-│   ├── evaluation_final.csv
-│   ├── evaluation_selected.csv
-│   └── models/
-└── 03_locomote/                 # the locomote stage, the last since D-D59; 02 is recover, off this chain
+├── publication/
+│   ├── collected_results.csv
+│   ├── summary.json             # written when at least one deliverable is certified
+│   └── artifact_manifest.json   # complete, partial or failed, written last
+├── reports/                     # generated views, outside the sealed bundle
+│   ├── summary.md
+│   ├── index.json
+│   ├── 01_hold/                 # figures, replays and media_status.json
+│   └── 03_locomote/
+└── stages/
+    ├── 01_hold/
+    │   ├── config/              # stage_config.json, fingerprints and plant identity
+    │   ├── training/            # progress.json, episode logs and diagnostics
+    │   ├── checkpoints/         # policies, normalization files and handoff_choice.json
+    │   └── evaluation/
+    │       ├── gate_verdict.json
+    │       ├── evaluation_final.csv
+    │       ├── evaluation_selected.csv
+    │       ├── hold_heading_report.json
+    │       └── hold_heading_panel_selected.csv
+    └── 03_locomote/             # 02 is recover, off this chain
 ```
 
-The same locomote run with its hold reused from the trunk run holds the same run
-files and an `ancestors/hold/` record:
+New notebook runs record two independent fields in `provenance.json`.
+
+- `"artifact_layout": "stages/v1"` places stages in `stages/` and the
+  result CSV, canonical summary and manifest in `publication/`. All paths
+  in the manifest remain relative to the run root. Without this marker,
+  stages and publication files stay at the run root and policies stay in
+  each stage's `models/` directory.
+- `"report_layout": "run/v1"` lets you rebuild `reports/summary.md` and
+  `reports/index.json` or [repair media](SB3_TRAINING.md#repair-media-and-publish-a-bundle)
+  even after publication. The manifest still covers the root `README.md`
+  and all training records. Without this marker, media stay in the stage
+  directories and pages under `<model>/reports/<tree>/<run-id>/report.md`.
+
+Keep the complete run directory together. Reopening an older run preserves
+both layouts. See the [Drive layout](DRIVE_LAYOUT.md#the-run-level) for
+the path mapping and [how to locate files in code](DRIVE_LAYOUT.md#the-placement-rule).
+
+When the locomote run reuses its hold from the trunk run, an
+`ancestors/hold/` record replaces the local hold stage and its media.
 
 ```text
 <run-id>/
@@ -104,7 +133,7 @@ files and an `ancestors/hold/` record:
 │       ├── stage_config.json
 │       ├── task_fingerprint.json
 │       └── plant_identity.json
-└── 03_locomote/
+└── stages/03_locomote/
 ```
 
 A run written before decision D-D59 removed the hunt nodes may also hold a
@@ -123,11 +152,12 @@ published (`tests/test_publish_cell.py`,
 The run's report shows the node as reused and names the stage directory as
 not published ([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
 
-`gate_verdict.json` (`mesozoic.gate-verdict/v2`) lives in the stage
-directory root beside `stage_config.json` and records the node's verdict with
-the SHA-256 of the handoff checkpoint and its VecNormalize sidecar; it is what
-makes a node reusable as an ancestor by a later run. Pre-Phase-A bundles have
-none, and the audit does not require it. A run judged before Phase A
+In a new stage, `evaluation/gate_verdict.json` (`mesozoic.gate-verdict/v2`)
+records the verdict, the paths of the handoff checkpoint and VecNormalize
+sidecar relative to the stage, and both files' SHA-256 digests.
+`config/stage_config.json` records the original training settings.
+Older runs keep both records at the stage root. Pre-Phase-A bundles lack
+the verdict, which the audit allows for those runs. A run judged before Phase A
 therefore cannot serve as a `--trunk-from` / `trunk_from` trunk until its
 stage directories are re-judged — by `generate_stage_artifacts`, or by
 `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`,
@@ -256,8 +286,9 @@ parent's own handoff name plus byte-identical `<stage_label>_final.*` copies
 `provenance.json`, `gate_resolution.json`, `evaluations.npz`, `metrics.json`
 or periodic checkpoints — the widened node is re-paneled before it certifies.
 
-Completed bundles are immutable. Start a new run ID rather than replacing a
-checkpoint, stage result, seed role, or other captured experiment setting. The
+The training records in a completed bundle are immutable. Start a new run ID
+to change a checkpoint, stage result, seed role or other captured experiment
+setting. The
 SB3 notebook enforces this before training: a session whose `run_id` names a
 run with a `complete` bundle and which would judge or train a node there is
 refused at the end of the chain resolver, before anything is written, with the
@@ -299,13 +330,33 @@ names the file; that bundle needs a new run ID.
 
 ## Source of truth
 
-`summary.json` is the canonical public result. `collected_results.csv` is
-generated from the same normalized stage values, with resolved
-hyperparameters added for analysis. README and website tables are generated
-from the summary.
+`publication/summary.json` is the canonical result for a new run.
+`publication/collected_results.csv` uses the same normalized stage values
+and adds the resolved hyperparameters for analysis. A promoted summary
+feeds the README and website tables.
 
 Do not manually copy metrics among JSON, CSV, and documentation. The bundle
 validator treats disagreements as conflicts.
+
+### Which gate judged the checkpoint?
+
+A later judgement may apply a different gate or stricter thresholds than
+training used. The exporter and evidence audit both use
+`result_bundle.judgement.resolve_judgement`. For a publishable `stages/v1`
+run, each local stage needs the complete `gate` snapshot and its matching
+`gate_sha256` in the verdict. The resolver checks the model, stage, task
+fingerprint, pass decision and selected checkpoint pair against the
+recorded judgement. The audit uses the judged thresholds to reproduce a
+pass from the corresponding evidence. For example, a hold judged at six
+headings needs the six-heading panel even if it trained under a single-heading gate.
+
+The summary stage and CSV row identify the judged gate with `gate_kind`,
+`gate_schema_version` and `gate_sha256`. Compare `training_gate_kind` and
+`training_gate_sha256` to see whether the training gate differed. The CSV's
+threshold columns describe the judgement. Its `curriculum_*` columns
+preserve the training settings. Older stages that predate gate snapshots
+use the recorded training settings. An incomplete or contradictory snapshot
+fails validation.
 
 ## Provenance captured at run time
 
@@ -313,6 +364,9 @@ validator treats disagreements as conflicts.
 
 - run ID, species and embodiment (two fields; provenance schema 2), algorithm,
   and backend;
+- `artifact_layout` and `report_layout` by default on a fresh run.
+  Initializing provenance in an existing stage tree keeps the original
+  layout and manifest coverage.
 - repository URL, exact commit, dirty state, and patch hash when dirty;
 - training and evaluation seed roles, and the `certification_panel` role
   (decision D-B17): the start seed of the registered 40-seed panel block
@@ -350,19 +404,18 @@ validator treats disagreements as conflicts.
   reference rows must be the parent checkpoint the stage entered on, on the
   same seeds.  The stage directory also holds `command_tracking_report.json`
   and its text form, which the post-stage judge admits, and
-  `models/handoff_choice.json`, the handoff chosen by the gated statistic on
+  `checkpoints/handoff_choice.json`, the handoff chosen by the gated statistic on
   a selection panel from seed 2042 that shares no seed with the
   certification panel (the judge refuses a choice whose recorded selection
   plan does), which `select_handoff_checkpoint` honors.
-  `command_tracking_trace.csv` (the step rows of the chart episodes, rolled
-  again after the verdict, each stamped with the checkpoint digest it was
-  rolled on) and
-  `figures/command_tracking.png` and `figures/command_gate_progress.png`
-  (drawn into a local staging directory and copied into `figures/` with
-  `atomic_copy` on the notebook and CLI paths alike; a figure whose draw
-  raises or is interrupted has its partial file removed before the copy,
-  and a runtime killed mid-draw copies nothing, so a half-written png never
-  lands) are report-only: publication neither binds nor reads them.
+  The stage retains `command_tracking_trace.csv`, the step rows of the chart
+  episodes rolled again after the verdict and stamped with the checkpoint
+  digest. The manifest hashes this trace when present. Both the notebook
+  and CLI draw `command_tracking.png` and `command_gate_progress.png` in a
+  local staging directory and use `atomic_copy` to publish finished files to
+  the stage's media folder under `figures/`. A failed or interrupted draw
+  leaves no partial PNG there. The gate decision uses neither the trace nor
+  the figures.
   The role is bound per evidence file, not through
   `evaluation_protocols` (its name deliberately lacks "evaluation"), and it
   may equal the publication seed;
@@ -496,7 +549,7 @@ out (off the chain, or below the failed node), and a node whose verdict
 passed but whose stage directory no longer hands on the pair the verdict
 hashes (`select_handoff_checkpoint`, as the chain loop's reuse checks it; on
 the command-driven locomote stage, the six-heading hold and the recover stage the pair
-its handoff choice, `models/handoff_choice.json`, names, decisions D-D61 and
+its handoff choice, `checkpoints/handoff_choice.json`, names, decisions D-D61 and
 D-D80). The locomote node
 re-enters from its `command_tracking/v1` verdict, and the writer re-derives
 its pass from `command_tracking_panel_selected.csv`. A run that never wrote a
@@ -512,8 +565,8 @@ runtime the trainer appends its session to a `partial` run's
 ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publisher rebuilds the bundle
 over it.
 
-`publication_gate_passed` is the promotion decision recomputed from the fixed
-publication evaluation and the frozen stage thresholds. A recorded pass must
+`publication_gate_passed` records the decision under the
+[judged gate](#which-gate-judged-the-checkpoint). A recorded pass must
 be reproducible from the evidence; a recorded failure is bound to its
 evidence but is not re-judged, and can never be certified. Training-time
 `required_consecutive` settings describe chronological evaluation batches and
@@ -555,13 +608,20 @@ summary), and `canonical-conflict` (any error — including a summary whose
 `bundle_status` disagrees with the manifest, or a summary under a failed
 manifest).
 
-The manifest hashes files present when the exporter runs, and promotion rejects
-undeclared files. If artifacts are added manually, regenerate the manifest
-before promotion. The SB3 notebook flushes Google Drive before an automatic
+The manifest hashes the run's files at export. Its location must match
+`artifact_layout`. A manifest at the other location, even a second copy,
+is a conflict. Promotion rejects undeclared artifacts. For `run/v1` only,
+the writer and verifier skip the run's
+top-level `reports/` directory. The manifest must cover `provenance.json`
+and cannot declare a generated report, even through a symbolic link. A
+`reports/` directory nested inside a stage or added to an unmarked run
+remains subject to the usual checks.
+
+The SB3 notebook flushes Google Drive before an automatic
 runtime disconnect, and in Colab without Drive (`USE_GOOGLE_DRIVE = False`,
 whose runs live only on the VM's disk) it never disconnects automatically
 (`notebook_runtime.disconnect_runtime`). The session remembers whether any
-run used the VM's disk, even after Drive is enabled again. The report tools refuse an output directory
+run used the VM's disk, even after Drive is enabled again. Standalone report tools refuse an output directory
 inside a run (`result_bundle.refuse_output_inside_run`:
 `stance_gate_report.py --out-dir`, `episode_trace_report.py --out-dir`,
 `warm_start_noise_scan.py --out-dir`,
@@ -613,13 +673,14 @@ never creates that directory) or when the table has no rows, and then leaves
 any earlier table as it was; a model no longer in the table also keeps its
 earlier file. Without the ledger file it saves the table with no offline rows.
 Whenever the logs directory exists, rows or none, the same cell also rebuilds
-each model's `reports/` tree (below).
+the run pages, file inventories and model indexes.
 
 The table is a view, rebuilt from the run folders and the ledger each time
 the notebook saves it, and nothing reads it back. It is not a promotion record:
-a run is promoted only through its bundle, as above. Each model's `reports/`
-tree beside it is the other derived view, one row per run and a page per run
-([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
+a run is promoted only through its bundle, as above. Each model's
+`reports/INDEX.md` links to the page for each run in either
+[report layout](DRIVE_LAYOUT.md#the-reports-tree). The same rows are in
+`reports/index.json` at the model level.
 
 ## Public result paths
 

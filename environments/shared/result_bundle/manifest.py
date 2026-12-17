@@ -8,10 +8,12 @@ from __future__ import annotations
 import fnmatch
 import json
 import logging
-from collections.abc import Sequence
-from pathlib import Path, PurePosixPath
+import os
+from collections.abc import Iterator, Sequence
+from pathlib import Path
 from typing import Any, Mapping
 
+from ..run_layout import CHECKPOINTS_DIRNAME, REPORTS_DIRNAME, ReportLayoutError, RunLayout
 from . import hashing
 from .constants import (
     ARTIFACT_MANIFEST_SCHEMA_VERSION,
@@ -19,6 +21,7 @@ from .constants import (
     DEFAULT_PROVENANCE_NAME,
 )
 from .errors import ResultBundleError
+from .naming import _portable_relative_path
 
 # Imported by name, not through the module: `provenance` is also used as a local
 # variable here, so `provenance.x()` would shadow it. Patch these at this module.
@@ -49,7 +52,67 @@ def _is_ignored_litter(path: Path, run_path: Path) -> bool:
     return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in _IGNORED_LITTER_NAMES)
 
 
-def read_bundle_status(run_dir: str | Path, *, manifest_name: str = DEFAULT_MANIFEST_NAME) -> str | None:
+def _reports_dir(layout: RunLayout) -> Path | None:
+    """Only the layout recorded in the run's hashed provenance can exempt reports."""
+    try:
+        return layout.reports_dir if layout.uses_run_reports else None
+    except ValueError as exc:
+        raise ResultBundleError(str(exc)) from exc
+
+
+def _artifact_path(run_path: Path, relative: str, reports: Path | None) -> Path:
+    """Resolve a declaration without accepting a report, including through a link."""
+    portable = _portable_relative_path(relative, field="manifest path")
+    if not portable.parts or portable.as_posix() != relative:
+        raise ResultBundleError(f"manifest path must be a normalized relative POSIX path: {relative!r}")
+    path = run_path / relative
+    if reports is not None and reports in path.parents:
+        raise ResultBundleError(f"derived reports cannot be bundle artifacts: {relative}")
+    try:
+        resolved = path.resolve()
+        resolved.relative_to(run_path)
+    except ValueError as exc:
+        raise ResultBundleError(f"manifest path escapes run directory: {relative}") from exc
+    except (OSError, RuntimeError) as exc:
+        raise ResultBundleError(f"cannot resolve manifest path {relative}: {exc}") from exc
+    if reports is not None and reports in resolved.parents:
+        raise ResultBundleError(f"derived reports cannot be bundle artifacts: {relative}")
+    return resolved
+
+
+def _bundle_files(run_path: Path, manifest_path: Path, reports: Path | None) -> Iterator[Path]:
+    """The inventory shared by publication, verification and re-entry.
+
+    Prune only the run's own derived tree, before listing it. A stage's
+    reports/ and a legacy run's reports/ are both ordinary evidence.
+    """
+
+    def failed(error: OSError) -> None:
+        raise ResultBundleError(f"cannot list bundle artifacts: {error}") from error
+
+    for directory, subdirs, filenames in os.walk(run_path, onerror=failed):
+        parent = Path(directory)
+        if reports is not None and parent == run_path and REPORTS_DIRNAME in subdirs:
+            subdirs.remove(REPORTS_DIRNAME)
+        for name in filenames:
+            path = parent / name
+            if path != manifest_path and not _is_ignored_litter(path, run_path) and path.is_file():
+                yield path
+
+
+def _manifest_location(layout: RunLayout, name: str) -> Path:
+    """Locate the seal without allowing a marker change to hide a complete bundle."""
+    if name != DEFAULT_MANIFEST_NAME:
+        return layout.run_dir / name
+    try:
+        return layout.manifest_path
+    except ReportLayoutError as exc:
+        raise ResultBundleError(str(exc)) from exc
+
+
+def read_bundle_status(
+    run_dir: str | Path, *, manifest_name: str = DEFAULT_MANIFEST_NAME, layout: RunLayout | None = None
+) -> str | None:
     """The status *run_dir*'s artifact manifest records, read without verifying the bundle.
 
     ``None`` when the run holds no manifest (a fresh run, or one that stopped
@@ -61,7 +124,7 @@ def read_bundle_status(run_dir: str | Path, *, manifest_name: str = DEFAULT_MANI
     Nothing is hashed or written; a ``complete`` marker that no longer
     verifies still reads ``"complete"``.
     """
-    manifest_path = Path(run_dir) / manifest_name
+    manifest_path = _manifest_location(layout or RunLayout(Path(run_dir)), manifest_name)
     if not manifest_path.exists():
         return None
     try:
@@ -94,9 +157,8 @@ def refuse_output_inside_run(
 ) -> None:
     """Refuse an output path inside any run, a checkpoint's stage or a protected copy.
 
-    The manifest hashes every file under a run directory (:func:`run_directory`)
-    and verification rejects a file it did not list, so a report written into a
-    published run makes it fail.  *inputs* are the checkpoint files the tool
+    Unlisted evidence fails verification. The derived reports directory of
+    a new run is reserved for its report writer. *inputs* are the checkpoint files the tool
     reads (``None`` entries are skipped); one inside a ``models/`` directory
     also protects that directory's stage directory, by the layout, for a run
     without ``provenance.json``: a report there can replace the stage's own
@@ -109,9 +171,8 @@ def refuse_output_inside_run(
     run = run_directory(target)
     if run is not None:
         raise ResultBundleError(
-            f"refusing to write {target} inside the run directory {run}: the result bundle's manifest "
-            "(result_bundle/manifest.py) hashes every file there, and verification rejects a file it did not "
-            "list. Pass an output directory outside the run."
+            f"refusing to write {target} inside the run directory {run}: verification rejects unlisted "
+            "artifacts and the reports directory is reserved. Pass an output directory outside the run."
         )
     for directory in protected_dirs:
         protected = Path(directory).resolve()
@@ -124,7 +185,7 @@ def refuse_output_inside_run(
         if source is None:
             continue
         models = Path(source).resolve().parent
-        if models.name == "models" and target.is_relative_to(models.parent):
+        if models.name in {"models", CHECKPOINTS_DIRNAME} and target.is_relative_to(models.parent):
             raise ResultBundleError(
                 f"refusing to write {target} inside the stage directory {models.parent} of {source}: a report "
                 "there can replace the stage's own evidence, which the gate judge reads. Pass an output directory "
@@ -138,7 +199,7 @@ def build_artifact_manifest(
     status: str,
     manifest_name: str = DEFAULT_MANIFEST_NAME,
 ) -> dict[str, Any]:
-    """Hash every file in a run into a manifest mapping without writing it.
+    """Hash the run's evidence into a manifest mapping without writing it.
 
     Call only after all writers have finished. A unique temporary file
     could belong to another process or a remote writer. Never delete it
@@ -148,11 +209,15 @@ def build_artifact_manifest(
         raise ResultBundleError(f"invalid bundle status: {status!r}")
     run_path = Path(run_dir).resolve()
     provenance = load_provenance(run_path)
-    manifest_path = run_path / manifest_name
+    layout = RunLayout(run_path, provenance)
+    reports = _reports_dir(layout)
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     entries: list[dict[str, Any]] = []
-    for path in sorted(run_path.rglob("*")):
-        if not path.is_file() or path == manifest_path or _is_ignored_litter(path, run_path):
-            continue
+    for path in sorted(_bundle_files(run_path, manifest_path, reports)):
+        relative = path.relative_to(run_path).as_posix()
+        if path.is_symlink():
+            _artifact_path(run_path, relative, reports)
         if fnmatch.fnmatchcase(path.name, ".*.json.tmp"):
             # Before unique staging names, _write_json left e.g. .summary.json.tmp.
             path.unlink()
@@ -163,7 +228,6 @@ def build_artifact_manifest(
                 f"cannot finalize the bundle while {path} exists. Wait for writers to finish "
                 "and retry. Remove the temporary only if its writer has stopped."
             )
-        relative = path.relative_to(run_path).as_posix()
         entries.append(
             {
                 "path": relative,
@@ -185,9 +249,9 @@ def write_artifact_manifest(
     status: str,
     manifest_name: str = DEFAULT_MANIFEST_NAME,
 ) -> Path:
-    """Hash every file in a run and write the completion marker last."""
+    """Hash the evidence in a run and write the completion marker last."""
     manifest = build_artifact_manifest(run_dir, status=status, manifest_name=manifest_name)
-    return hashing._write_json(Path(run_dir).resolve() / manifest_name, manifest)
+    return hashing._write_json(_manifest_location(RunLayout(Path(run_dir).resolve()), manifest_name), manifest)
 
 
 def manifest_disagreements(
@@ -204,9 +268,14 @@ def manifest_disagreements(
     would have to re-hash.  The bundle writer uses it to decide whether a
     complete manifest that no longer verifies may be rebuilt over (only its
     own regenerated artifacts disagree) or certifies a changed artifact.
+    A complete bundle may only exempt reports if its saved provenance
+    still matches the manifest.
     """
     run_path = Path(run_dir).resolve()
-    manifest_path = run_path / manifest_name
+    layout = RunLayout(run_path)
+    reports = _reports_dir(layout)
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     files = manifest.get("files")
     entries = [entry for entry in files if isinstance(entry, Mapping)] if isinstance(files, list) else []
     declared: set[str] = set()
@@ -216,10 +285,9 @@ def manifest_disagreements(
         if not isinstance(relative, str) or not relative:
             continue
         declared.add(relative)
-        path = (run_path / relative).resolve()
         try:
-            path.relative_to(run_path)
-        except ValueError:
+            path = _artifact_path(run_path, relative, reports)
+        except ResultBundleError:
             disagreements.add(relative)
             continue
         if (
@@ -228,9 +296,19 @@ def manifest_disagreements(
             or hashing.sha256_file(path) != entry.get("sha256")
         ):
             disagreements.add(relative)
-    for path in run_path.rglob("*"):
-        if not path.is_file() or path == manifest_path or _is_ignored_litter(path, run_path):
-            continue
+    # A re-export may replace damaged derived files, including provenance.
+    # Never let a new marker in that damaged file exempt previously unlisted
+    # content and silently switch the layout of a sealed legacy bundle.
+    if (
+        reports is not None
+        and manifest.get("status") == "complete"
+        and (DEFAULT_PROVENANCE_NAME not in declared or DEFAULT_PROVENANCE_NAME in disagreements)
+    ):
+        raise ResultBundleError(
+            "completed result bundle is immutable: cannot exempt reports when the manifest does not "
+            f"verify {DEFAULT_PROVENANCE_NAME}"
+        )
+    for path in _bundle_files(run_path, manifest_path, reports):
         if fnmatch.fnmatchcase(path.name, _STALE_TEMPORARY_NAME):
             continue
         relative = path.relative_to(run_path).as_posix()
@@ -252,8 +330,50 @@ def verify_artifact_manifest(
     bundle writer validates the manifest it is about to write, so a failed
     validation never leaves a completion marker behind.
     """
-    run_path = Path(run_dir).resolve()
-    manifest_path = run_path / manifest_name
+    return _audit_manifest(
+        Path(run_dir).resolve(),
+        verify_hashes=True,
+        reject_unlisted=reject_unlisted,
+        manifest_name=manifest_name,
+        prospective_manifest=prospective_manifest,
+    )
+
+
+def verify_report_layout(run_dir: str | Path) -> None:
+    """Check that a sealed bundle permits regenerating its in-run reports.
+
+    Check the manifest's paths and the provenance hash. Large checkpoints
+    and episode ledgers need no rehash just to check this permission.
+    """
+    _audit_manifest(
+        Path(run_dir).resolve(),
+        verify_hashes=False,
+        reject_unlisted=False,
+        prospective_manifest=None,
+        require_reports=True,
+    )
+
+
+def _audit_manifest(
+    run_path: Path,
+    *,
+    verify_hashes: bool,
+    reject_unlisted: bool,
+    prospective_manifest: Mapping[str, Any] | None,
+    manifest_name: str = DEFAULT_MANIFEST_NAME,
+    require_reports: bool = False,
+) -> dict[str, Any]:
+    """Check declarations even in a metadata-only audit.
+
+    In particular, the provenance that allows a report tree must be
+    covered by the manifest before any file can be exempted.
+    """
+    layout = RunLayout(run_path)
+    reports = _reports_dir(layout)
+    if require_reports and reports is None:
+        raise ResultBundleError(f"run has no in-run report layout: {run_path}")
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     manifest: Any
     if prospective_manifest is not None:
         manifest = dict(prospective_manifest)
@@ -262,7 +382,7 @@ def verify_artifact_manifest(
             raise ResultBundleError(f"missing {manifest_name}: {manifest_path}")
         try:
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             raise ResultBundleError(f"cannot read artifact manifest {manifest_path}: {exc}") from exc
     if not isinstance(manifest, dict) or manifest.get("schema_version") != ARTIFACT_MANIFEST_SCHEMA_VERSION:
         raise ResultBundleError(f"unsupported artifact manifest schema: {manifest_path}")
@@ -281,33 +401,26 @@ def verify_artifact_manifest(
         relative = entry.get("path")
         if not isinstance(relative, str) or not relative or relative in declared:
             raise ResultBundleError(f"invalid or duplicate manifest path: {relative!r}")
-        portable_path = PurePosixPath(relative)
-        if portable_path.is_absolute() or any(part in {"", ".", ".."} for part in portable_path.parts):
-            raise ResultBundleError(f"manifest path must be a normalized relative POSIX path: {relative!r}")
-        path = (run_path / relative).resolve()
-        try:
-            path.relative_to(run_path)
-        except ValueError as exc:
-            raise ResultBundleError(f"manifest path escapes run directory: {relative}") from exc
+        path = _artifact_path(run_path, relative, reports)
+        declared.add(relative)
+        if not verify_hashes and not (reports is not None and relative == DEFAULT_PROVENANCE_NAME):
+            continue
         if not path.is_file():
             raise ResultBundleError(f"manifest artifact is missing: {relative}")
         if path.stat().st_size != entry.get("size_bytes"):
             raise ResultBundleError(f"artifact size mismatch: {relative}")
         if hashing.sha256_file(path) != entry.get("sha256"):
             raise ResultBundleError(f"artifact hash mismatch: {relative}")
-        declared.add(relative)
 
-    if reject_unlisted:
+    if reports is not None and DEFAULT_PROVENANCE_NAME not in declared:
+        raise ResultBundleError(f"manifest must declare {DEFAULT_PROVENANCE_NAME} for the run report layout")
+    if verify_hashes and reject_unlisted:
         # Everything the writer would have hashed must be declared, so a
         # leftover such as a crashed write's `.summary.json.tmp` (never
         # hashed) or a file added later surfaces here rather than riding
         # along inside an "immutable" bundle.  Litter is ignored on both
         # sides, so it can neither be declared nor be undeclared.
-        actual = {
-            path.relative_to(run_path).as_posix()
-            for path in run_path.rglob("*")
-            if path.is_file() and path != manifest_path and not _is_ignored_litter(path, run_path)
-        }
+        actual = {path.relative_to(run_path).as_posix() for path in _bundle_files(run_path, manifest_path, reports)}
         undeclared = sorted(actual - declared)
         if undeclared:
             raise ResultBundleError(f"undeclared bundle artifacts: {undeclared}")

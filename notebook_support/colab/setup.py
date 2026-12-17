@@ -228,7 +228,7 @@ def _check_renderer(has_gpu: bool) -> None:
         )
         print(
             f"WARNING: MuJoCo could not render a frame with MUJOCO_GL={os.environ['MUJOCO_GL']} ({probe_failure}). "
-            "Training and the gates are unaffected, but each node's replays will fail (its media_status.json "
-            "records how), and a run whose target passes is sealed complete without them: a complete bundle is "
-            f"immutable, so media repair cannot add them afterwards. {render_remedy}."
+            "Training and the gates are unaffected. Replay failures are recorded in media_status.json. "
+            "For new curriculum runs, choose repair on a working runtime to regenerate replays after publication. "
+            f"Older runs need repair before the bundle is complete. {render_remedy}."
         )

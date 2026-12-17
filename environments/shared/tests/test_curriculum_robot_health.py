@@ -141,8 +141,12 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     threads = torch.get_num_threads()
     try:
         torch.set_num_threads(1)
-        enabled = tmp_path / "full"
-        full = run(enabled, True)
+        run_dir = tmp_path / "full"
+        run_dir.mkdir()
+        (run_dir / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+        stage_dir = run_dir / "stages" / "01_hold"
+        full = run(stage_dir, True)
+        enabled = stage_dir / "training"
         off = run(tmp_path / "plain", False)
     finally:
         torch.set_num_threads(threads)
@@ -183,6 +187,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     with path.open() as file:
         rows = list(csv.DictReader(file))
     assert len(rows) == 2 * 2 * 12
+    assert {r["run_dir"] for r in rows} == {"full"}
     assert {r["hardware_digest"] for r in rows} == {digest}
     assert all(r["coverage"] == "measured" for r in rows)
     assert all(r["demand_coverage"] == "verified" for r in rows)
@@ -192,7 +197,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     assert rows[0]["effective_upper_nm"] != rows[12]["effective_upper_nm"]
     assert not any((tmp_path / "plain" / name).exists() for name in ROBOT_FILES)
     resumed = object.__new__(StageAwareEvalCallback)
-    resumed.robot_health = RobotEvaluation(TRIKE, 1, enabled, None)
+    resumed.robot_health = RobotEvaluation(TRIKE, 1, enabled, None, run_dir=run_dir)
     resumed._ledger = SimpleNamespace(seed_prior=lambda *a, **kw: 0, write=lambda: False)
     resumed.seed_prior_record(enabled, max_timesteps=32)
     assert resumed.flush_records()

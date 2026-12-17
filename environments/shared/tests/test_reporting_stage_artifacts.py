@@ -18,6 +18,47 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 class TestBuildStageResultsFromEvalData:
     """Tests for build_stage_results_from_eval_data."""
 
+    def test_structured_stage_reads_training_and_writes_only_evaluation_evidence(self, tmp_path):
+        import numpy as np
+
+        from environments.shared.reporting import save_evaluation_episodes
+        from environments.shared.reporting.gates import _current_task_sha256
+        from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY
+
+        (tmp_path / "provenance.json").write_text(json.dumps({ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT}))
+        stage = tmp_path / "stages" / "01_balance"
+        for folder in ("config", "checkpoints", "training"):
+            (stage / folder).mkdir(parents=True)
+        config = {"name": "Balance", "description": "Stand", "plant_identity": plant_identity().to_dict()}
+        (stage / "config" / "stage_config.json").write_text(json.dumps(config))
+        task = "sha256:" + "a" * 64
+        (stage / "config" / "task_fingerprint.json").write_text(json.dumps({"task_sha256": task}))
+        (stage / "training" / "metrics.json").write_text('{"training_duration_seconds": 23.5}')
+        np.savez(stage / "training" / "evaluations.npz", results=[[5, 7]], ep_lengths=[[6, 8]], timesteps=[300])
+        for name in ("robust_best_model.zip", "robust_best_model_vecnorm.pkl"):
+            (stage / "checkpoints" / name).write_bytes(b"checkpoint")
+
+        result = build_stage_results_from_eval_data(stage, 1, config, timesteps=300)
+        assert result["model_path"] == str(stage / "checkpoints" / "robust_best_model")
+        assert result["plant_identity"] == config["plant_identity"]
+        assert result["duration_seconds"] == 23.5
+        assert result["mean_reward"] == 6
+        assert _current_task_sha256(stage) == task
+
+        path = save_evaluation_episodes(
+            stage,
+            rewards=[6],
+            lengths=[7],
+            forward_velocities=[0],
+            distances=[0],
+            successes=[],
+            evaluation_seed=42,
+            checkpoint_label="selected",
+        )
+        assert path == stage / "evaluation" / "evaluation_selected.csv"
+        assert path.is_file()
+        assert {p.name for p in stage.iterdir()} == {"config", "checkpoints", "training", "evaluation"}
+
     def test_builds_from_evaluations_npz(self, tmp_path):
         import numpy as np
 

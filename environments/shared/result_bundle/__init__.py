@@ -77,6 +77,7 @@ from .manifest import (
     refuse_output_inside_run,
     run_directory,
     verify_artifact_manifest,
+    verify_report_layout,
     write_artifact_manifest,
 )
 from .naming import _normalize_plant_identity, canonical_algorithm, canonical_backend
@@ -146,6 +147,7 @@ __all__ = [
     "validate_result_bundle",
     "verdict_is_reusable",
     "verify_artifact_manifest",
+    "verify_report_layout",
     "write_artifact_manifest",
     "write_gate_verdict",
 ]

@@ -61,8 +61,8 @@ from that layout:
 * :mod:`~environments.shared.reporting.run_index` — what a run holds, read
   back without touching it: each file's role, the run's state, its report
   page and the per-model run index, behind ``scripts/run_report.py``, which
-  writes them under ``<model>/reports/``, outside every run; report only, so
-  import it by path
+  writes new run pages in ``<run>/reports/`` and the model index in ``<model>/reports/``.
+  See ``run_layout.RunLayout`` for the layout selected by each run.
 """
 
 from __future__ import annotations

@@ -302,7 +302,7 @@ STAGE_CONFIG_SELF_PARSERS = {
     "environments/shared/curriculum/gate_resolver.py::_resolution_model_id",
     # The bundle writer, audit and evidence reader refuse a bad record with their own errors.
     "environments/shared/reporting/bundles.py::save_result_bundle",
-    "environments/shared/result_bundle/audit.py::audit_result_bundle",
+    "environments/shared/result_bundle/audit.py::_audit_result_bundle",
     "environments/shared/result_bundle/evidence.py::validate_evaluation_evidence",
     # The stage-results builder raises on an unreadable or non-object record rather than reading
     # it as absent (an absent file or key leaves plant_identity out).
@@ -338,16 +338,14 @@ def test_only_the_listed_functions_parse_the_stage_config_themselves():
 
 
 #: Functions that read some OTHER record leniently with their own ``try``, outside the rule
-#: below's purpose (none of them reads ``stage_config.json``); ``audit_result_bundle``, which
+#: below's purpose (none of them reads ``stage_config.json``); ``_audit_result_bundle``, which
 #: records every unreadable bundle file, ``stage_config.json`` included (S5 in the list above), as
 #: an audit error; and the shared reader itself.
 OTHER_LENIENT_JSON_READERS = {
     "environments/shared/file_io.py::read_json_object",
-    "environments/shared/result_bundle/audit.py::audit_result_bundle",
+    "environments/shared/result_bundle/audit.py::_audit_result_bundle",
     "environments/shared/curriculum/baseline_watch.py::read_zero_action_baseline",
     "environments/shared/harnesses/freeze_recovery_gate.py::_validated_recovery_resolution",
-    "environments/shared/result_bundle/provenance.py::initialize_result_bundle",
-    "environments/shared/result_bundle/reentry.py::_provenance_training_seed",
     "environments/shared/task_fingerprint.py::read_checkpoint_attribute",
 }
 

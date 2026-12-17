@@ -21,6 +21,7 @@ from typing import Any
 
 from .direction_commands import stand_weights_of
 from .model_id import ModelId
+from .run_layout import RunLayout, StageLayout, stage_file
 from .species_names import model_display_name
 from .stage_manifest import StageManifestError, stage_display_name, stage_label
 
@@ -124,7 +125,7 @@ def plot_training_curves(
 
         for stage_num, stage_dir in stage_dirs:
             stage_dir = Path(stage_dir)
-            eval_log = stage_dir / "evaluations.npz"
+            eval_log = stage_file(stage_dir, "evaluations.npz")
             if not eval_log.exists():
                 logger.info("No evaluation log found for stage %s.", stage_num)
                 continue
@@ -181,7 +182,7 @@ def plot_training_curves(
                 )
 
             # Tilt angle and forward velocity from diagnostics
-            diag_log = stage_dir / "diagnostics.npz"
+            diag_log = stage_file(stage_dir, "diagnostics.npz")
             if diag_log.exists():
                 with np.load(diag_log) as diag:
                     if "tilt_angle" in diag and "timesteps" in diag:
@@ -390,7 +391,7 @@ def plot_diagnostics_graphs(
 
         for stage_num, stage_dir in stage_dirs:
             stage_dir = Path(stage_dir)
-            diag_log = stage_dir / "diagnostics.npz"
+            diag_log = stage_file(stage_dir, "diagnostics.npz")
             if not diag_log.exists():
                 continue
             with np.load(diag_log) as diag:
@@ -501,7 +502,7 @@ def plot_diagnostics_graphs(
 
         for stage_num, stage_dir in stage_dirs:
             stage_dir = Path(stage_dir)
-            diag_log = stage_dir / "diagnostics.npz"
+            diag_log = stage_file(stage_dir, "diagnostics.npz")
             if not diag_log.exists():
                 continue
             with np.load(diag_log) as diag:
@@ -616,7 +617,7 @@ def plot_foot_contacts(
     # under FR/FL labels)
     is_quadruped = False
     for _, stage_dir in stage_dirs:
-        diag_log = Path(stage_dir) / "diagnostics.npz"
+        diag_log = stage_file(stage_dir, "diagnostics.npz")
         if diag_log.exists():
             with np.load(diag_log) as diag:
                 if _has_finite(diag, "rr_foot_contact") or _has_finite(diag, "rl_foot_contact"):
@@ -634,7 +635,7 @@ def plot_foot_contacts(
     try:
         for stage_num, stage_dir in stage_dirs:
             stage_dir = Path(stage_dir)
-            diag_log = stage_dir / "diagnostics.npz"
+            diag_log = stage_file(stage_dir, "diagnostics.npz")
             if not diag_log.exists():
                 continue
             with np.load(diag_log) as diag:
@@ -752,7 +753,7 @@ def plot_stance_diagnostics(
     )
     available: set[str] = set()
     for _, stage_dir in stage_dirs:
-        diag_path = Path(stage_dir) / "diagnostics.npz"
+        diag_path = stage_file(stage_dir, "diagnostics.npz")
         if diag_path.exists():
             with np.load(diag_path) as diag:
                 if "timesteps" in diag and diag["timesteps"].size:
@@ -779,7 +780,7 @@ def plot_stance_diagnostics(
 
         stage_labels: list[str] = []
         for stage_num, stage_dir in stage_dirs:
-            diag_path = Path(stage_dir) / "diagnostics.npz"
+            diag_path = stage_file(stage_dir, "diagnostics.npz")
             if not diag_path.exists():
                 continue
             with np.load(diag_path) as diag:
@@ -885,7 +886,7 @@ def plot_gate_progress(
     import matplotlib.pyplot as plt
     import numpy as np
 
-    path = Path(stage_dir) / "gate_progress.npz"
+    path = stage_file(stage_dir, "gate_progress.npz")
     if not path.is_file():
         return None
     with np.load(path) as data:
@@ -919,7 +920,7 @@ def plot_gate_progress(
                 if model_id is not None and not live_command:
                     from .curriculum.baseline_watch import read_zero_action_baseline
 
-                    statue = read_zero_action_baseline(Path(stage_dir).parent, model_id)
+                    statue = read_zero_action_baseline(RunLayout.for_stage(stage_dir).run_dir, model_id)
                 if statue is not None:
                     axis.axhline(statue, color="0.4", linestyle=":", label=f"zero action {statue:.0f}")
                 axis.set_ylabel("reward")
@@ -1016,7 +1017,7 @@ def _command_tracking_history(stage_dir: Path) -> "tuple[Any, Any] | None":
     """``(timesteps, in-tolerance fraction)`` from the stage's ``diagnostics.npz``, or ``None`` when not recorded."""
     import numpy as np
 
-    path = stage_dir / "diagnostics.npz"
+    path = stage_file(stage_dir, "diagnostics.npz")
     if not path.is_file():
         return None
     with np.load(path) as data:
@@ -1174,13 +1175,15 @@ def plot_command_tracking(
     )
 
     stage_dir = Path(stage_dir)
-    report = read_json_object(stage_dir / COMMAND_TRACKING_REPORT_JSON) or {}
-    trace = read_command_tracking_trace(stage_dir / COMMAND_TRACKING_TRACE_CSV) or []
+    layout = StageLayout(stage_dir)
+    report = read_json_object(layout.file(COMMAND_TRACKING_REPORT_JSON)) or {}
+    trace_path = layout.file(COMMAND_TRACKING_TRACE_CSV)
+    trace = read_command_tracking_trace(trace_path) or []
     current = trace_rows_of(trace, report)
     if len(current) != len(trace):
         logger.warning(
             "%s: %d of %d trace rows were not rolled on the report's handoff checkpoint; they are not drawn",
-            stage_dir / COMMAND_TRACKING_TRACE_CSV,
+            trace_path,
             len(trace) - len(current),
             len(trace),
         )
@@ -1470,19 +1473,21 @@ def plot_command_gate_progress(
     from .task_fingerprint import read_checkpoint_attribute
 
     stage_dir = Path(stage_dir)
-    report = read_json_object(stage_dir / COMMAND_TRACKING_REPORT_JSON)
+    layout = StageLayout(stage_dir)
+    report = read_json_object(layout.file(COMMAND_TRACKING_REPORT_JSON))
     if report is None:
         return None
     profile = str(report.get("profile"))
     thresholds = _mapping(report.get("thresholds"))
     result = _mapping(report.get("result"))
-    choice = read_json_object(stage_dir / "models" / HANDOFF_CHOICE_FILENAME) or {}
+    checkpoints = layout.checkpoints
+    choice = read_json_object(checkpoints / HANDOFF_CHOICE_FILENAME) or {}
 
     candidates: list[tuple[str, int | None, dict[str, Any]]] = []
     for entry in choice.get("candidates") or ():
         if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
             continue
-        steps = read_checkpoint_attribute(stage_dir / "models" / f"{entry['name']}.zip", "num_timesteps")
+        steps = read_checkpoint_attribute(checkpoints / f"{entry['name']}.zip", "num_timesteps")
         candidates.append((entry["name"], int(steps) if isinstance(steps, (int, float)) else None, entry))
     candidates.sort(key=lambda item: (item[1] is None, item[1] if item[1] is not None else 0))
     checkpoint = _mapping(report.get("handoff")).get("checkpoint")

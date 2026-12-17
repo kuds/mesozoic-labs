@@ -60,6 +60,9 @@ def test_initialize_result_bundle_is_idempotent_and_rejects_reuse(
     assert second.read_bytes() == first_bytes
 
     provenance = json.loads(first.read_text(encoding="utf-8"))
+    assert provenance["report_layout"] == "run/v1"
+    readme = (run_dir / "README.md").read_text(encoding="utf-8")
+    assert "reports/summary.md" in readme and "reports/index.json" in readme
     assert provenance["repository_commit"] == _COMMIT
     assert provenance["algorithm"] == "PPO"
     assert provenance["backend"] == "stable-baselines3"
@@ -324,6 +327,39 @@ def _resume_run_kwargs() -> dict[str, Any]:
     }
 
 
+def test_report_only_session_checks_identity_without_rewriting_provenance(tmp_path, stable_provenance, monkeypatch):
+    run = tmp_path / "run"
+    kwargs = _resume_run_kwargs()
+    with pytest.raises(ResultBundleError, match="missing provenance"):
+        initialize_result_bundle(run, **kwargs, record_session=False)
+    assert not run.exists()
+    path = initialize_result_bundle(run, **kwargs)
+    manifest = write_artifact_manifest(run, status="partial")
+    before = path.read_bytes(), manifest.read_bytes()
+    monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "fresh-runtime")
+    assert initialize_result_bundle(run, **kwargs, record_session=False) == path
+    with pytest.raises(ResultBundleError, match="different run"):
+        initialize_result_bundle(run, **{**kwargs, "seed": 43}, record_session=False)
+    assert (path.read_bytes(), manifest.read_bytes()) == before
+    result_bundle.verify_artifact_manifest(run)
+
+
+def test_resume_keeps_an_unmarked_runs_layout(tmp_path, stable_provenance, monkeypatch):
+    run = tmp_path / "run"
+    kwargs = _resume_run_kwargs()
+    run.mkdir()
+    readme = run / "README.md"
+    readme.write_text("Existing notes", encoding="utf-8")
+    path = initialize_result_bundle(run, **kwargs)
+    assert readme.read_text(encoding="utf-8") == "Existing notes"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["report_layout"]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "fresh-runtime")
+    initialize_result_bundle(run, **kwargs)
+    assert "report_layout" not in json.loads(path.read_text(encoding="utf-8"))
+
+
 def test_fresh_session_resume_appends_a_session_record_without_drift(
     tmp_path: Path,
     stable_provenance: None,
@@ -474,7 +510,7 @@ def test_complete_bundle_with_a_resumed_session_audits_canonical_valid(
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
     initial_token = result_bundle_provenance._PROCESS_SESSION_TOKEN
-    initialize_result_bundle(run_dir, **kwargs)
+    initialize_result_bundle(run_dir, structured=False, **kwargs)
     monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "f" * 32)
     initialize_result_bundle(run_dir, **(kwargs | {"captured_at": "2026-07-19T09:00:00+00:00"}))
 
@@ -516,7 +552,7 @@ def test_fresh_process_reexport_of_a_complete_bundle_records_no_session(
     """
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
-    initialize_result_bundle(run_dir, **kwargs)
+    initialize_result_bundle(run_dir, structured=False, **kwargs)
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     save_kwargs: dict[str, Any] = {
         "backend": "stable-baselines3",
@@ -627,6 +663,7 @@ def test_summary_date_is_derived_from_immutable_capture_time(
         hardware="Google Colab",
         plant_identity=_plant_identity(),
         run_id="stable-date",
+        structured=False,
         captured_at="2020-02-03T23:59:59+00:00",
     )
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")

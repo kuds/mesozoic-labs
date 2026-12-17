@@ -68,7 +68,12 @@ Select **Runtime → Run all**. The notebook installs dependencies, trains the m
 displays the report and disconnects when results are safe on Drive.
 
 Colab saves to [Google Drive](docs/DRIVE_LAYOUT.md) under `MyDrive/mesozoic-labs/logs/` by default.
-To reopen a saved run, select `MODE = "view"` and set `REPORT_DIR` to its absolute directory path.
+Open `reports/summary.md` inside a new run for results, figures and replays.
+For registered models, new runs keep checkpoints under
+`stages/<stage>/checkpoints/` and the [result bundle](docs/RESULT_BUNDLES.md)
+summary, CSV and manifest in `publication/`.
+To reopen a saved run in the notebook, select `MODE = "view"` and set
+`REPORT_DIR` to the absolute path of the run directory above `reports/`.
 For interactive work, turn off `AUTO_DISCONNECT` and follow the [section-by-section guide](docs/SB3_TRAINING.md#run-all-or-work-section-by-section).
 
 <!-- BEGIN GENERATED: NOTEBOOKS -->

@@ -18,6 +18,8 @@ from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_SUMMARY_KEYS
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
+from ..result_schema import GATE_IDENTITY_FIELDS
+from ..run_layout import RunLayout
 from .formatting import _optional_metric, format_duration_hms, parse_optional_bool
 
 
@@ -106,12 +108,9 @@ def _canonical_stage_summary(result: Mapping[str, Any]) -> dict[str, Any]:
         "stage_passed": passed,
         "publication_gate_passed": passed,
     }
-    # Provenance for the verdict above: which gate it was earned under
-    # (review SS5), as recorded by _apply_stage_gate (and, in older records,
-    # by the JAX stage writer D-D17 retired) from the stage's curriculum
-    # config.  Omitted — not nulled — for a producer that predates the key,
-    # so a reader can tell "unrecorded" from "declared none".
-    for key in ("gate_kind", "gate_schema_version"):
+    # A stage may be judged under new thresholds after training. Carry both
+    # identities where available, preserving absent keys on older records.
+    for key in GATE_IDENTITY_FIELDS:
         if key in result:
             stage_summary[key] = result[key]
     selected_metrics = {
@@ -279,8 +278,7 @@ def save_results_json(
     :func:`save_result_bundle` workflow publishes ``summary.json`` whenever
     at least one deliverable is certified.
     """
-    results_path = Path(results_dir)
-    results_path.mkdir(parents=True, exist_ok=True)
+    layout = RunLayout(Path(results_dir), provenance)
     summary = build_result_summary(
         stage_results_list,
         model_id,
@@ -295,7 +293,7 @@ def save_results_json(
         result_date=result_date,
         plant_identity=plant_identity,
     )
-    summary_path = results_path / "summary.json"
+    summary_path = layout.summary_json
     # Atomic on Drive/GCS mounts, like the bundle writers (review ER5).
     atomic_write_text(summary_path, _json.dumps(summary, indent=2, sort_keys=True) + "\n")
     return summary_path

@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..model_id import ModelId
+from ..run_layout import stage_file
 from .recovery_gate import (
     RecoveryGateResult,
     RecoveryGateThresholds,
@@ -141,12 +142,12 @@ def write_gate_resolution(stage_dir: "str | Path", resolution: Mapping[str, Any]
     """
     from ..file_io import atomic_write_json
 
-    return atomic_write_json(Path(stage_dir) / "gate_resolution.json", dict(resolution), sort_keys=True)
+    return atomic_write_json(stage_file(stage_dir, "gate_resolution.json"), dict(resolution), sort_keys=True)
 
 
 def require_gate_resolution(stage_dir: "str | Path", *, current_task_sha256: str) -> dict[str, Any]:
     """Load the stage's resolution, blocking on absence or staleness."""
-    path = Path(stage_dir) / "gate_resolution.json"
+    path = stage_file(stage_dir, "gate_resolution.json")
     if not path.is_file():
         raise GateResolutionError(
             f"no gate_resolution.json in {stage_dir}: the null baselines have not been measured "
@@ -264,7 +265,7 @@ def _resolution_model_id(
             identities.add(named)
     if stage_dir is not None:
         for name in ("task_fingerprint.json", "stage_config.json"):
-            path = Path(stage_dir) / name
+            path = stage_file(stage_dir, name)
             if not path.is_file():
                 continue
             try:

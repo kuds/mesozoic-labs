@@ -8,6 +8,7 @@ from typing import Any
 from ..curriculum.progress_report import PROGRESS_FILENAME
 from ..file_io import read_json_object
 from ..gait.balance_telemetry import FORCE_LIMIT_FRACTION
+from ..run_layout import stage_file
 from .formatting import _optional_metric
 
 
@@ -116,7 +117,7 @@ def _panel(panel: dict[str, Any], *, training: bool) -> list[str]:
 
 def render_robot_health_summary(stage_dir: Path) -> str:
     """Latest evaluation and nonempty rollout from progress.json, when available."""
-    progress = read_json_object(stage_dir / PROGRESS_FILENAME) or {}
+    progress = read_json_object(stage_file(stage_dir, PROGRESS_FILENAME)) or {}
     health = progress.get("robot_health")
     if not isinstance(health, dict):
         return ""

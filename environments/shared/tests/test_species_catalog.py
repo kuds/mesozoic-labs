@@ -1201,9 +1201,18 @@ def test_published_verdicts_carry_gate_provenance(
     assert "| Yes |" not in rendered
 
 
+def test_catalog_rejects_a_gate_change_in_the_stage_row_alone(tmp_path: Path, monkeypatch: Any) -> None:
+    summary = _tyrannosaurus_rex_historical_summary()
+    summary["stages"]["1"]["gate_kind"] = "hold_quality_heading/v1"
+
+    with pytest.raises(CatalogError, match=r"provenance\.deliverables\.1\.gate_kind .* disagrees"):
+        _build_result_from(tmp_path, monkeypatch, summary)
+
+
 def test_a_verdict_under_the_current_gate_renders_as_a_bare_pass(tmp_path: Path, monkeypatch: Any) -> None:
     summary = _tyrannosaurus_rex_historical_summary()
     summary["stages"]["1"]["gate_kind"] = "hold_quality_heading/v1"
+    summary["provenance"]["deliverables"]["1"]["gate_kind"] = "hold_quality_heading/v1"
 
     result = _build_result_from(tmp_path, monkeypatch, summary)
 
@@ -1212,10 +1221,9 @@ def test_a_verdict_under_the_current_gate_renders_as_a_bare_pass(tmp_path: Path,
     assert _format_verdict(stages["hold"]) == "Yes"
     assert stages["locomote"]["gate_retired"] is True
     assert _format_verdict(stages["locomote"]) == "passed retired gate (reward gate)"
-    # The stage row's recorded gate relabels no deliverable: each is published under the gate its own record
-    # names (the reward gate here), certified as its record says.
+    # Hold and locomote each retain their own judged gate.
     assert [(row["stage_key"], row["gate_kind"], row["certified"]) for row in result["deliverables"]] == [
-        ("1", "reward_and_length/v1", True),
+        ("1", "hold_quality_heading/v1", True),
         ("2", "reward_and_length/v1", True),
     ]
     assert (result["primary_deliverable"], result["target_deliverable"]) == ("2", "2")

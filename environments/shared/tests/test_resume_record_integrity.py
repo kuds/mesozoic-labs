@@ -154,6 +154,19 @@ class TestOnlyAContinuationResumesInPlace:
     checkpoint's, into the interrupted directory would rewrite the node's records from a fresh step counter, so
     it is refused before anything is written."""
 
+    def test_structured_training_records_from_inside_the_stages_directory(self, tmp_path, monkeypatch):
+        from environments.shared.train_base import _stage_training_records
+
+        (tmp_path / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+        stages = tmp_path / "stages"
+        records = ["training/evaluations.npz", "training/train_episodes.csv", "checkpoints/stage1_final.zip"]
+        for record in records:
+            path = stages / "01_hold" / record
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        monkeypatch.chdir(stages)
+        assert _stage_training_records(Path("01_hold"), "stage1") == records
+
     @staticmethod
     def _interrupted_stage(tmp_path: Path, record: str) -> tuple[Path, Path]:
         stage_dir = tmp_path / "run" / "01_hold"
@@ -1012,8 +1025,9 @@ def one_torch_thread():
     torch.set_num_threads(previous)
 
 
+@pytest.mark.parametrize("structured", [False, True], ids=["legacy", "structured"])
 def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
-    tmp_path, monkeypatch, one_torch_thread
+    tmp_path, monkeypatch, one_torch_thread, structured
 ):
     """The real entry point twice over the Compsognathus hold stage: the second session seeds the first's
     diagnostics.npz up to the resumed checkpoint and sets the file it replaces aside, and the re-saved
@@ -1031,7 +1045,13 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
 
     configs = copy.deepcopy(load_all_stages(COMPSOGNATHUS_LONGIPES))
     configs[1]["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=1)
-    out = tmp_path / "01_hold"
+    if structured:
+        (tmp_path / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+        out = tmp_path / "stages" / "01_hold"
+        training, checkpoints, config = out / "training", out / "checkpoints", out / "config"
+    else:
+        out = tmp_path / "01_hold"
+        training, checkpoints, config = out, out / "models", out
     common: dict[str, Any] = {
         "species_cfg": get_species_config(COMPSOGNATHUS_LONGIPES),
         "stage_configs": configs,
@@ -1049,14 +1069,20 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
 
     monkeypatch.setattr(config_module, "get_git_commit", lambda: "1" * 40)
     train_base.train(total_timesteps=1024, label="first", **common)
-    first_diagnostics = (out / "diagnostics.npz").read_bytes()
-    with np.load(out / "diagnostics.npz") as data:
+    if structured:
+        assert {p.name for p in out.iterdir()} == {"checkpoints", "config", "training"}
+        assert (config / "plant_identity.json").is_file()
+        assert (config / "task_fingerprint.json").is_file()
+        assert (training / "progress.json").is_file()
+        assert (training / "train_episodes.csv").is_file()
+    first_diagnostics = (training / "diagnostics.npz").read_bytes()
+    with np.load(training / "diagnostics.npz") as data:
         first_rows = data["timesteps"].tolist()
         first_height = data["pelvis_height"].tolist()
     assert first_rows == [256, 512, 768, 1024]
-    for stale in (out / "models").glob("stage1_final*"):
+    for stale in checkpoints.glob("stage1_final*"):
         stale.unlink()  # the interruption: the session never reached its final save
-    checkpoint = out / "models" / "stage1_512_steps.zip"
+    checkpoint = checkpoints / "stage1_512_steps.zip"
 
     before = _listing(out)
     with pytest.raises(ResumeRefusedError, match="SAC --load under resume_same_stage cannot continue"):
@@ -1080,16 +1106,16 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
         failing.setattr(train_base, "_create_or_load_model", refused_at_load)
         with pytest.raises(RuntimeError, match="the load failed after the save"):
             train_base.train(total_timesteps=512, load_path=str(checkpoint), **common)
-    assert "resume_sessions" not in json.loads((out / "stage_config.json").read_text())["run"]
+    assert "resume_sessions" not in json.loads((config / "stage_config.json").read_text())["run"]
 
     train_base.train(total_timesteps=512, load_path=str(checkpoint), **{**common, "save_freq": 256})
 
-    with np.load(out / "diagnostics.npz") as data:
+    with np.load(training / "diagnostics.npz") as data:
         assert data["timesteps"].tolist() == [256, 512, 768, 1024]
         assert data["pelvis_height"].tolist()[:2] == pytest.approx(first_height[:2])
-    [aside] = sorted(out.glob("diagnostics.prior_*.npz"))
+    [aside] = sorted(training.glob("diagnostics.prior_*.npz"))
     assert aside.read_bytes() == first_diagnostics
-    record = json.loads((out / "stage_config.json").read_text())
+    record = json.loads((config / "stage_config.json").read_text())
     assert record["git_commit"] == "1" * 40
     run = record["run"]
     assert run["timesteps"] == 1024 and run["label"] == "first"

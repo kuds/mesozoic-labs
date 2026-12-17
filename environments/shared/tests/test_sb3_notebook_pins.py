@@ -1284,7 +1284,7 @@ class TestAutoTrunk:
             ("trunk_dir", "TRUNK_DIR"),
         ):
             assert _keyword_source(src, complete, keyword) == value, keyword
-        imported, pre_rename, pre_report_rename, refused, recorded = guard.body
+        imported, pre_rename, pre_report_rename, training_guard = guard.body
         assert isinstance(imported, ast.ImportFrom) and [alias.name for alias in imported.names] == [
             "record_trunk_run",
             "refuse_complete_run_session",
@@ -1298,6 +1298,10 @@ class TestAutoTrunk:
         assert isinstance(pre_report_rename, ast.Expr) and ast.unparse(pre_report_rename) == (
             "refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)"
         ), "the pre-report-rename refusal (decision D-D82, R3) comes second, before refuse_complete_run_session"
+        assert isinstance(training_guard, ast.If) and ast.unparse(training_guard.test) == (
+            "not (REPAIR_MEDIA and RunLayout(RUN_DIR).uses_run_reports)"
+        ), "only a repair confined to derived reports skips the training guard and trunk write"
+        refused, recorded = training_guard.body
         assert isinstance(refused, ast.Expr) and refused.value is complete, "then the complete-run refusal"
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"
@@ -1726,7 +1730,10 @@ class TestJudgeBranch:
             passed[marker] = _keyword_source(cell_src, call, "evaluate") if "evaluate" in _keyword_names(call) else None
         assert passed == {CHAIN_CELL_MARKER: None, MANUAL_CELL_MARKER: None, RESUME_CELL_MARKER: "False"}
 
-    def test_train_stage_without_evaluate_trains_the_same_and_skips_only_the_evaluation(self, tmp_path, capsys):
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_train_stage_without_evaluate_trains_the_same_and_skips_only_the_evaluation(
+        self, tmp_path, capsys, structured
+    ):
         """Executed (cleanup CU-6): the infrastructure cell's real ``train_stage``, with ``train_base.train`` and the
         evaluation stubbed. ``evaluate=False`` makes the same ``train`` call and the same prints as the default and
         skips exactly ``evaluate_stage_checkpoints`` (up to 60 episodes and both ``evaluation_*.csv`` files, which the
@@ -1773,7 +1780,10 @@ class TestJudgeBranch:
             "EVALUATION_SEED": 3042,
         }
         exec_top_level_def(_cell(INFRA_CELL_MARKER), "train_stage", namespace)
-        stage_dir = tmp_path / stage_dirname(model_id, 2)
+        if structured:
+            (tmp_path / "provenance.json").write_text('{"artifact_layout": "stages/v1"}')
+        stage_dir = (tmp_path / "stages" if structured else tmp_path) / stage_dirname(model_id, 2)
+        checkpoints = stage_dir / ("checkpoints" if structured else "models")
 
         evaluated_tuple = namespace["train_stage"](2, 1_000, run_dir=tmp_path, task_load_mode="resume_same_stage")
         printed = capsys.readouterr().out
@@ -1792,7 +1802,7 @@ class TestJudgeBranch:
         skipped = namespace["train_stage"](
             2, 1_000, run_dir=tmp_path, task_load_mode="resume_same_stage", evaluate=False
         )
-        assert skipped == (model, None, str(stage_dir / "models" / f"{stage_label(2)}_final"), stage_dir, None, None)
+        assert skipped == (model, None, str(checkpoints / f"{stage_label(2)}_final"), stage_dir, None, None)
         assert len(evaluated) == 1, "no evaluation without evaluate"
         assert len(trained) == 2 and trained[0] == trained[1], "the training itself is the same"
         assert trained[0][1]["save_freq"] == 16_384
@@ -3083,9 +3093,11 @@ class TestResumeCell:
         ``TRUNK_DIR`` is *trunk_dir* (cleanup ROW-4/6, decision 4 (a)). With *folder* the pair is written in the run
         folder of that name (a folder of a run from before decision D-D82, ``01_stance``) instead of the node's own."""
         from environments.shared.config import load_all_stages
+        from environments.shared.run_layout import RunLayout, StageLayout
         from environments.shared.stage_manifest import stage_dirname, stage_label
 
-        models = tmp_path / (folder or stage_dirname(model_id, reference)) / "models"
+        stage = RunLayout(tmp_path).stages_dir / (folder or stage_dirname(model_id, reference))
+        models = StageLayout(stage).checkpoints
         models.mkdir(parents=True, exist_ok=True)
         label = stage_label(reference)
         if steps is not None:
@@ -3123,13 +3135,17 @@ class TestResumeCell:
         exec(compile(src, "sb3_resume", "exec"), namespace)
         return made
 
-    def test_resume_uses_only_the_unspent_custom_budget(self, tmp_path):
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_resume_uses_only_the_unspent_custom_budget(self, tmp_path, structured):
         from environments.shared.stage_manifest import stage_dirname
 
         model_id = ModelId("compsognathus_longipes", "robot")
-        stage = tmp_path / stage_dirname(model_id, 1)
-        stage.mkdir()
-        (stage / "stage_config.json").write_text(json.dumps({"run": {"timesteps": 150_000}}))
+        if structured:
+            (tmp_path / "provenance.json").write_text('{"artifact_layout": "stages/v1"}')
+        stage = (tmp_path / "stages" if structured else tmp_path) / stage_dirname(model_id, 1)
+        config_dir = stage / "config" if structured else stage
+        config_dir.mkdir(parents=True)
+        (config_dir / "stage_config.json").write_text(json.dumps({"run": {"timesteps": 150_000}}))
         [call] = self._run_resume_cell(tmp_path, model_id, "hold", 1, 1, steps=100_000, total_timesteps=150_000)
         assert call["timesteps"] == 50_000
         with pytest.raises(ValueError, match="TOTAL_TIMESTEPS = 150000"):

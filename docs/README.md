@@ -31,7 +31,8 @@ past a couple of files get their own subdirectory (`investigations/`,
   promotion validation.
 - [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md) — the tree the notebooks write under
   `MyDrive/mesozoic-labs/logs/`: the model, run and stage levels with each
-  file's writer and readers, the derived `reports/` tree, the older layouts,
+  file's writer and readers, stage folders, publication files, per-run
+  reports, model indexes, older layouts,
   the `RUN_ID` rules, the placement rule and retention.
 - [TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md) explains how to
   interpret training reports, checkpoint choices, figures and replays.

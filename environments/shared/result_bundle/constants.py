@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from ..paths import REPOSITORY_ROOT as REPOSITORY_ROOT
+from ..run_layout import DEFAULT_MANIFEST_NAME as DEFAULT_MANIFEST_NAME
+from ..run_layout import DEFAULT_PROVENANCE_NAME as DEFAULT_PROVENANCE_NAME
 
 ARTIFACT_MANIFEST_SCHEMA_VERSION = 1
 #: 2 (decision D-D33): the provenance names its model by ``species`` and
 #: ``embodiment``, and the default ``run_id`` includes the embodiment.
 PROVENANCE_SCHEMA_VERSION = 2
-DEFAULT_MANIFEST_NAME = "artifact_manifest.json"
-DEFAULT_PROVENANCE_NAME = "provenance.json"
 
 #: Certified ancestors reused from another run (BEHAVIOR_RECIPES_PLAN §4.2):
 #: ``<run_dir>/ancestors/<stage_id>/ancestor.json`` plus verbatim copies of

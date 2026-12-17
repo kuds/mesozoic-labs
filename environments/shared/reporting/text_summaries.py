@@ -14,6 +14,7 @@ from typing import Any
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
+from ..run_layout import stage_file
 from ..species_names import model_display_name
 from ..stage_manifest import stage_display_name
 from .formatting import format_duration
@@ -101,7 +102,7 @@ def write_stage_summary(
     """
     from ..config import get_library_version
 
-    summary_path = Path(stage_dir) / "stage_summary.txt"
+    summary_path = stage_file(stage_dir, "stage_summary.txt")
     mean_len = results_dict.get("mean_episode_length", 0)
     std_len = results_dict.get("std_episode_length", 0)
     sim_dt = results_dict.get("sim_dt", 0.01)

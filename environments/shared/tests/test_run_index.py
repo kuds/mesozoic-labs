@@ -1,7 +1,7 @@
 """The read-side run reports and the per-model run index (the maintainer's decision of 2026-11-26).
 
 ``reporting/run_index.py`` reads a run and ``scripts/run_report.py`` writes its report folder and the model's index
-under ``<model>/reports/``, outside every run.  These tests pin, over runs the generation and bundle test helpers
+at the paths selected by the run's provenance.  These tests pin, over runs the generation and bundle test helpers
 build in every layout generation and for several models (the Compsognathus robot, a quadruped and the bipeds):
 
 * the classification of every file a run holds, with no ``unclassified`` row, from the files a real 64-step
@@ -10,7 +10,7 @@ build in every layout generation and for several models (the Compsognathus robot
 * sizes and digests copied from ``artifact_manifest.json``, with every file hasher patched to fail;
 * a report of a run with a reused ancestor linking the trunk run's report, and the index's grouping and order;
 * the script's refusals, its whole-folder replacement (the old folder kept when a build fails), and that it writes
-  nothing inside a run;
+  nothing inside a legacy run;
 * that the declared-but-absent probe rule is the one ``stage_artifacts._run_stance_probes`` rolls by;
 * the notebook wiring: the SB3 helper never raises, ``save_run_bundle`` and the verify cell write the report, the
   storage cell prints the index's first lines, and the Drive summary notebook never walks ``reports/`` and rebuilds
@@ -211,9 +211,11 @@ def _files(root: Path) -> dict[str, tuple[bytes, int]]:
     }
 
 
-def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = None) -> None:
+def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = None, run_reports: bool = False) -> None:
+    """Most historical fixtures exercise the original unmarked layout."""
     initialize_result_bundle(
         run_dir,
+        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",
@@ -225,6 +227,12 @@ def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = N
         run_id=f"{model_id.species}-{model_id.embodiment}-{run_dir.name}",
         captured_at=captured_at,
     )
+    if not run_reports:
+        path = run_dir / "provenance.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        if record.pop("report_layout", None):
+            path.write_text(json.dumps(record), encoding="utf-8")
+            (run_dir / "README.md").unlink()
 
 
 def _verdict(
@@ -743,6 +751,130 @@ def test_the_manifest_disagreeing_with_the_files_is_a_warning(tmp_path):
 
 
 # ---------------------------------------------------------------------------------------------- reports and index
+def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_path, monkeypatch):
+    model_id = DIBOTHROSUCHUS_ELAPHROS
+    logs = tmp_path / "logs"
+    model = model_id.path(logs)
+    run = _run(logs, model_id)
+    initialize_result_bundle(
+        run,
+        structured=False,
+        model_id=model_id,
+        algorithm="PPO",
+        backend="stable-baselines3",
+        seed=42,
+        evaluation_episodes=3,
+        evaluation_seeds=[101, 102, 103],
+        parallel_envs=4,
+        hardware="test-cpu",
+        plant_identity=_plant_identity(model_id),
+        run_id=f"{model_id.species}-{model_id.embodiment}-stable-baselines3-ppo-test",
+    )
+    stage = stage_dirname(model_id, 1)
+    folder = run / "reports"
+    media = folder / stage
+    (media / "figures" / "training_history").mkdir(parents=True)
+    (media / "replays").mkdir()
+    (media / "figures" / "chart.png").write_bytes(b"chart")
+    (media / "figures" / "training_history" / "training_history.html").write_text("history", encoding="utf-8")
+    video = media / "replays" / "stage1.mp4"
+    video.write_bytes(b"video")
+    steps = {"figures": {"status": "done"}, "replays": {"status": "done", "files": [video.name]}}
+    (media / "media_status.json").write_text(
+        json.dumps({"schema": "media_status/v1", "steps": steps}), encoding="utf-8"
+    )
+    _complete_bundle(
+        run,
+        algorithm="PPO",
+        backend="stable-baselines3",
+        dirname=lambda ref: stage_dirname(model_id, ref),
+        model_id=model_id,
+    )
+    before = _files(run)
+    assert b"reports/summary.md" in before["README.md"][0]
+    assert run_index.report_dir_for(run, model) == folder
+    monkeypatch.setattr(run_report, "_replace_folder", lambda *args: pytest.fail("media must stay in place"))
+    written = run_report.write_run_report(run)
+    assert written["report"] == folder / "summary.md"
+    assert written["index"] == folder / "index.json"
+    assert not (model / "reports" / "ppo").exists()
+    assert f"(<../ppo/{run.name}/reports/summary.md>)" in written["model_index"].read_text(encoding="utf-8")
+    page = written["report"].read_text(encoding="utf-8")
+    assert f"(<{stage}/replays/stage1.mp4>)" in page
+    assert f"(<{stage}/figures/training_history/training_history.html>)" in page
+    index = json.loads(written["index"].read_text(encoding="utf-8"))
+    entries = {entry["path"]: entry for entry in index["files"]}
+    assert set(entries) == set(before)
+    assert entries["README.md"]["role"] == "summary_text"
+    for file, role in (
+        ("figures/chart.png", "figure"),
+        ("figures/training_history/training_history.html", "training_history"),
+        ("replays/stage1.mp4", "replay"),
+        ("media_status.json", "media_status"),
+    ):
+        entry = entries[f"reports/{stage}/{file}"]
+        assert (entry["role"], entry["stage"], entry["hash_source"]) == (role, "hold", "none")
+    assert run_index.classify(f"reports/{stage}/gate_verdict.json") == (None, run_index.UNCLASSIFIED)
+    assert run_report.write_run_report(run).unchanged == set(written)
+    assert before.items() <= _files(run).items()
+    result_bundle.validate_result_bundle(run)
+
+    # A missing video invalidates the earlier "done" status, never the bundle.
+    video.unlink()
+    written = run_report.write_run_report(run)
+    page = written["report"].read_text(encoding="utf-8")
+    assert f"reports/{stage}/media_status.json" in page and '"repair_media": True' in page
+    assert "stage1.mp4" not in page
+    assert _files(run)["artifact_manifest.json"] == before["artifact_manifest.json"]
+    result_bundle.validate_result_bundle(run)
+
+
+@pytest.mark.parametrize("new_trunk", [True, False])
+def test_a_model_index_and_reused_node_link_across_report_layouts(tmp_path, new_trunk):
+    from .result_bundle_helpers import _write_ancestor_record
+
+    logs = tmp_path / "logs"
+    model_id = VELOCIRAPTOR_MONGOLIENSIS
+    model = model_id.path(logs)
+    trunk = _run(logs, model_id, run_id="trunk-run")
+    child = _run(logs, model_id, run_id="child")
+    _provenance(trunk, model_id, run_reports=new_trunk)
+    _provenance(child, model_id, run_reports=not new_trunk)
+    _write_ancestor_record(child, 1, source_run_dir=trunk)
+    new, old = (trunk, child) if new_trunk else (child, trunk)
+    legacy = _files(old)
+    written = run_report.write_model_reports(model)
+    assert not written.failed
+    shared = model / "reports"
+    current_page = new / "reports" / "summary.md"
+    old_page = shared / "ppo" / old.name / "report.md"
+    assert set(written.reports) == {current_page, old_page}
+    assert _files(old) == legacy
+    origin, page = (current_page, old_page) if new_trunk else (old_page, current_page)
+    relative = Path(os.path.relpath(origin, page.parent)).as_posix()
+    assert f"reused from [ppo/trunk-run/stage1](<{relative}>)" in page.read_text(encoding="utf-8")
+    rows = run_index.build_model_index(model)
+    assert {(shared / row["report"]).resolve() for row in rows} == set(written.reports)
+    assert set(run_report.write_model_reports(model).unchanged) == set(written.reports)
+
+
+def test_report_writer_refuses_an_unverified_layout_change_and_symlinked_output(tmp_path):
+    run, _ = _state_run("complete", tmp_path / "logs")
+    path = run / "provenance.json"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert "report_layout" not in record
+    record["report_layout"] = "run/v1"
+    path.write_text(json.dumps(record), encoding="utf-8")
+    with pytest.raises(run_report.RunReportError, match="mismatch: provenance.json"):
+        run_report.write_run_report(run)
+    assert not (run / "reports").exists()
+    (run / "reports").symlink_to(run / "01_hold", target_is_directory=True)
+    before = _files(run)
+    with pytest.raises(run_report.RunReportError, match="symbolic link"):
+        run_report.write_run_report(run)
+    assert _files(run) == before
+
+
 def test_a_reused_node_links_the_trunk_runs_report(tmp_path):
     logs = tmp_path / "logs"
     run_dir = _run(logs, VELOCIRAPTOR_MONGOLIENSIS, run_id="20261102_000000")
@@ -2005,10 +2137,11 @@ def test_the_notebook_helper_writes_the_report_and_never_raises(tmp_path, monkey
     assert _files(run_dir) == before
 
 
-def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys):
+@pytest.mark.parametrize("run_reports", [True, False])
+def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys, run_reports):
     logs = tmp_path / "logs"
     run_dir = _run(logs, VELOCIRAPTOR_MONGOLIENSIS)
-    _provenance(run_dir, VELOCIRAPTOR_MONGOLIENSIS)
+    _provenance(run_dir, VELOCIRAPTOR_MONGOLIENSIS, run_reports=run_reports)
     _verdict(run_dir / "01_hold", VELOCIRAPTOR_MONGOLIENSIS, 1, passed=True)
     order: list[str] = []
     namespace = _helpers_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, LOG_BASE=logs)
@@ -2033,7 +2166,9 @@ def test_save_run_bundle_writes_the_report_after_the_bundle(tmp_path, capsys):
     exec_top_level_def(step_source("prepare_trainer"), "save_run_bundle", namespace)
     namespace["save_run_bundle"]([], model_id=VELOCIRAPTOR_MONGOLIENSIS)
     assert order == ["bundle", "report"]
-    assert (VELOCIRAPTOR_MONGOLIENSIS.path(logs) / "reports" / "ppo" / run_dir.name / "report.md").is_file()
+    legacy_page = VELOCIRAPTOR_MONGOLIENSIS.path(logs) / "reports" / "ppo" / run_dir.name / "report.md"
+    assert legacy_page.is_file() is not run_reports
+    assert (run_dir / "reports" / "summary.md").is_file() is run_reports
     capsys.readouterr()
 
 

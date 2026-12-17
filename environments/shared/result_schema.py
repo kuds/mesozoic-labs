@@ -100,6 +100,10 @@ RETIRED_RESULT_SCHEMA_VERSIONS: Mapping[int, str] = {
     4: "schema 3 and 4 summaries name species IDs decision D-D33 retired",
 }
 ALLOWED_BUNDLE_STATUSES = frozenset({"complete", "partial", "failed"})
+#: The judged gate and the gate recorded at training, shared by summary and CSV exports.
+#: Stages predating this distinction may carry only the first two fields or neither.
+GATE_BINDING_FIELDS = ("gate_sha256", "training_gate_kind", "training_gate_sha256")
+GATE_IDENTITY_FIELDS = ("gate_kind", "gate_schema_version", *GATE_BINDING_FIELDS)
 #: The stage-row success rates a canonical summary must carry but may leave
 #: null: a model that declares no success keys (the hunt's were removed by
 #: decision D-D59) records no success flag, so its rate is null rather than a
@@ -1458,6 +1462,16 @@ def validate_result_summary(
             raise ResultSchemaError(f"publication_gate_passed for canonical {prefix} must be a boolean")
         if canonical_provenance and raw_stage.get("publication_gate_passed") != raw_stage.get("stage_passed"):
             raise ResultSchemaError(f"publication_gate_passed for canonical {prefix} must match stage_passed")
+        if any(field in raw_stage for field in GATE_BINDING_FIELDS):
+            for field in GATE_IDENTITY_FIELDS:
+                if field not in raw_stage:
+                    raise ResultSchemaError(f"{field} is required for {prefix} with a recorded gate identity")
+            for field in ("gate_sha256", "training_gate_sha256"):
+                _require_sha256(raw_stage[field], field=f"{field} for {prefix}")
+            for field in ("gate_kind", "training_gate_kind"):
+                _optional_nonempty_string(raw_stage[field], field=f"{field} for {prefix}")
+            if raw_stage["gate_schema_version"] is not None:
+                _require_positive_int(raw_stage["gate_schema_version"], field=f"gate_schema_version for {prefix}")
         # Every stage records its verdict honestly, and the per-deliverable
         # certification below decides what is published.
 
@@ -1506,6 +1520,11 @@ def validate_result_summary(
             if entry.id not in stage_key_by_id:
                 raise ResultSchemaError(
                     f"provenance.deliverables in {label} names stage {key!r}, which the summary does not record"
+                )
+            stage = raw_stages[stage_key_by_id[entry.id]]
+            if "gate_kind" in stage and stage["gate_kind"] != deliverables[key]["gate_kind"]:
+                raise ResultSchemaError(
+                    f"provenance.deliverables.{key}.gate_kind in {label} disagrees with the stage's judged gate"
                 )
             claimed = _recorded_verdict(deliverables[key], key=key, field=f"provenance.deliverables in {label}")
             actual = recomputed[stage_key_by_id[entry.id]]

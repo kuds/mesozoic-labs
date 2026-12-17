@@ -71,7 +71,9 @@ canonical `summary.json` whenever at least one deliverable is certified,
 derives `collected_results.csv` from the same normalized metrics, binds
 selected and terminal claims to episode-level evidence, records the selected
 checkpoint (and SB3 normalization state) for every stage, and writes an
-artifact manifest last. See
+artifact manifest last. In new runs these three publication files live in
+`publication/`. Keep the whole run for validation, including `provenance.json`,
+`stages/` and any `ancestors/` records. See
 [`docs/RESULT_BUNDLES.md`](../docs/RESULT_BUNDLES.md), and
 [`docs/DRIVE_LAYOUT.md`](../docs/DRIVE_LAYOUT.md) for where each file sits on
 Drive.

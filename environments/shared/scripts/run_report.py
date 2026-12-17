@@ -1,97 +1,20 @@
-"""Write a run's report and its model's run index, outside every run (the maintainer's decision of 2026-11-26).
-
-Report only, and read-only on runs.  A run directory holds dozens of files
-in three layout generations, and until now the only way to learn what a run
-holds (its state, each node's verdict, its certificate, which probes ran,
-where its figures and replays are) was to open them one by one on Drive.
-This tool reads a run's small records and its artifact manifest and writes
-one page for it, and one index of every run of the model::
+"""Write a run's summary and file index, then update the model's list of runs.
 
     python -m environments.shared.scripts.run_report RUN_DIR [--model-dir MODEL_DIR]
     python -m environments.shared.scripts.run_report --model-dir LOG_BASE/<species>/<embodiment>
 
-The first form writes RUN_DIR's report folder and rebuilds its model's index;
-the model directory is RUN_DIR's by the layout (``<model>/<tree>/<run_id>``,
-or ``<model>/<run>`` for a flat run from before 2026-03-31 or a command-line
-curriculum run; ``reporting.run_index.model_dir_of``) unless ``--model-dir``
-names it.  Both paths are resolved first, so ``.`` and a bare run id typed
-inside a tree work.  The second form writes the report folder of every run of
-every tree of the model (``run_index.discover_runs``; runs that reused no
-trunk first, so a reused node's link to its trunk's report resolves), then
-the index: the backfill for runs already on Drive, which the Drive summary
-notebook's last cell runs for every model.
+The first form reports on one run. The second refreshes every run of the
+model, starting with trunk runs so that the links to reused stages resolve.
 
-Layout: the tree sits beside the model's run trees, never inside a run, and
-is never hashed::
+New runs keep ``reports/summary.md`` and ``reports/index.json`` alongside their
+stage media. Each text file is replaced atomically when its content changes.
+A sealed run must have the layout recorded in its hashed provenance. The
+writer checks that record without hashing checkpoints or evaluation files.
 
-    LOG_BASE/<species>/<embodiment>/reports/
-        INDEX.md                         one row per run, grouped by state, newest first
-        index.json                       the same rows ("mesozoic.model-index/v1")
-        <algo>[_screen|_quick_test]/<run_id>/
-            report.md                    the run's page: its state, a row per node, the certificate and
-                                         probe lines, its figures, training history and replays, warnings
-            index.json                   every file of the run, with its stage, role, size and the digest
-                                         artifact_manifest.json records ("mesozoic.run-index/v1")
-
-The run states are ``complete``, ``partial`` and ``failed`` (the status the
-run's manifest records), ``bundle_unreadable``, and without a manifest
-``judged_no_bundle``, ``post_training_cut``, ``training_cut`` and ``empty``;
-the index adds ``unreadable`` for a run whose records raised while it read
-them.  ``reporting/run_index.py`` defines each from the files a run holds.
-A run whose recorded plant is not the model's current one is *stranded*
-(``run_index.plant_drift``): its page and its index row say so, and its page
-names no step that re-enters or re-rolls it.  Every run written before
-decision D-D59 is (``configs/plant_versions.toml``, note 24), and keeps the
-stage directory of the hunt it trained, which still reads as its stage.  A
-run whose ``provenance.json`` records another plant identity only in fields
-no checkpoint depends on (``run_index.reentry_drift``) is not stranded, but
-the storage cell refuses to re-enter it, so its page names no such step
-either.  Where the plant contract cannot be imported (MuJoCo is not
-installed), every page is still written and says the current plant cannot
-be read.
-
-What it writes: only under ``<model_dir>/reports/``, and only what changed.
-The tool owns ``report.md`` and ``index.json`` in each run's report folder
-and the two index files.  A run's report folder is replaced whole: built in
-a hidden temporary folder beside it, then renamed over it, so a build that
-fails keeps the old folder; anything else a report folder holds (another
-tool's output) is copied into the new folder, and the tool prints its name.
-Report-only output of your own is best kept in a folder of ``reports/`` that
-is no run's report folder (``reports/<tree>/<run_id>.probes/``, say), which
-the tool never touches; nor does it touch a report folder whose run is gone,
-which is left as it is and no longer indexed.  A temporary folder a lost
-runtime left beside a report folder is removed on the next build (the old
-folder put back first when the report folder itself is missing).  The two
-index files are each replaced atomically (``file_io``).  A file whose new
-text equals the old is not rewritten, so an unchanged run costs Drive no
-write and no trash.
-
-Refusals, before anything is written: a RUN_DIR that is no run
-(``run_index.is_run_dir``), a run that is not inside the model directory, a
-model directory that is no ``<species>/<embodiment>`` directory, that is a
-run tree or ``reports/``, that is or lies inside a run of any generation,
-and an output inside any run directory
-(``result_bundle.refuse_output_inside_run``: a run's manifest hashes every
-file under it, and verification rejects a file it did not list).  It prints
-what it wrote, and what was already up to date.
-
-Cost: it opens only small records (``provenance.json``, ``trunk_run.json``,
-``stage_config.json``, ``gate_verdict.json``, ``ancestor.json``, the
-certificate and probe ``.txt`` reports, never their JSON, and a
-``plant_identity.json`` for a run whose ``provenance.json`` records no plant),
-the committed generated plant manifest once, and the artifact manifest, and
-lists the run's files.  Nothing is hashed: sizes and digests
-are copied from ``artifact_manifest.json``, and a run without one gets its
-sizes from the listing and no digest.  Each index rebuild (every call of the
-first form: the SB3 notebook's every ``save_run_bundle`` and its verify
-cell) also reads, for every other run of the model, its manifest's status,
-its ``provenance.json`` and each stage's ``gate_verdict.json``, with a
-directory listing per run and stage (and, for a run of the certification
-tree, each stage's ``stage_config.json``, for ``run_exclusions``): a few
-small reads per run, which grows with the model's run count.  A partial,
-cut-off, legacy or empty run is a state the page names, with the next step
-for an unfinished one; a file that cannot be read is a warning on the run's
-page, never a failure.
+Older runs keep ``<model>/reports/<run path>/report.md`` and ``index.json``.
+These folders are replaced as a unit, carrying over unrelated entries.
+The shared ``<model>/reports/INDEX.md`` and ``index.json`` link to both layouts.
+The report states and artifact roles are defined in ``reporting/run_index.py``.
 """
 
 from __future__ import annotations
@@ -110,7 +33,13 @@ from typing import Sequence
 from environments.shared.file_io import atomic_write_text, default_dir_mode
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index
-from environments.shared.result_bundle import ANCESTORS_DIRNAME, ResultBundleError, refuse_output_inside_run
+from environments.shared.result_bundle import (
+    ANCESTORS_DIRNAME,
+    ResultBundleError,
+    refuse_output_inside_run,
+    verify_report_layout,
+)
+from environments.shared.run_layout import ReportLayoutError, RunLayout, report_directory
 
 _NOTHING_WRITTEN = "Nothing has been written."
 _PASS_MODEL = "pass --model-dir LOG_BASE/<species>/<embodiment>"
@@ -176,16 +105,16 @@ def _refuse(run_dir: "Path | None", model_dir: Path) -> None:
                 f"collected_results.csv and no stage directory; {hint}. {_NOTHING_WRITTEN}"
             )
         try:
-            run_index.report_dir_for(run_dir, model_dir)
+            RunLayout(run_dir).relative_to_model(model_dir)
         except ValueError as exc:
             raise RunReportError(
                 f"{run_dir} is not a run inside the model directory {model_dir} ({exc}); pass --model-dir "
                 f"LOG_BASE/<species>/<embodiment> for it. {_NOTHING_WRITTEN}"
             ) from exc
-    reports = model_dir / run_index.REPORTS_DIRNAME
     try:
+        reports = report_directory(model_dir, run_index.REPORTS_DIRNAME)
         refuse_output_inside_run(reports)
-    except ResultBundleError as exc:
+    except (ResultBundleError, ValueError) as exc:
         raise RunReportError(f"{exc} {_NOTHING_WRITTEN}") from exc
 
 
@@ -296,6 +225,17 @@ def _replace_folder(target: Path, files: dict[str, str]) -> tuple[bool, list[str
     return True, carried
 
 
+def _write_documents(written: Written, texts: dict[str, str]) -> None:
+    """Update a page and its JSON index without replacing their media or sibling directories."""
+    for path in written.values():
+        if path.is_symlink() or path.parent.is_symlink():
+            raise RunReportError(f"Report output must not be a symbolic link: {path}")
+    for name, text in texts.items():
+        _clear_stale_temporaries(written[name])
+        if not _write_text_if_changed(written[name], text):
+            written.unchanged.add(name)
+
+
 def _write_model_index(model: Path, summaries: "dict[str, dict] | None" = None) -> Written:
     rows = run_index.build_model_index(model, summaries=summaries)
     reports = model / run_index.REPORTS_DIRNAME
@@ -306,17 +246,14 @@ def _write_model_index(model: Path, summaries: "dict[str, dict] | None" = None) 
         "model_index": run_index.render_model_index(model, rows),
         "model_index_json": json.dumps(run_index.model_index_document(model, rows), indent=2) + "\n",
     }
-    for name, text in texts.items():
-        _clear_stale_temporaries(written[name])
-        if not _write_text_if_changed(written[name], text):
-            written.unchanged.add(name)
+    _write_documents(written, texts)
     return written
 
 
 def write_run_report(
     run_dir: "str | Path", *, model_dir: "str | Path | None" = None, rebuild_index: bool = True
 ) -> Written:
-    """Write *run_dir*'s report folder (``report.md`` and ``index.json``) whole, then rebuild its model's index.
+    """Write the summary and file index of *run_dir*, then rebuild its model's index.
 
     *model_dir* defaults to ``run_index.model_dir_of``; both are resolved.
     Returns the paths, ``report`` and ``index`` (and ``model_index`` and
@@ -326,26 +263,34 @@ def write_run_report(
     run = Path(run_dir).resolve()
     model = Path(model_dir).resolve() if model_dir is not None else run_index.model_dir_of(run)
     _refuse(run, model)
-    folder = run_index.report_dir_for(run, model)
-    built = run_index.build_run_index(run, model_dir=model)
+    try:
+        built = run_index.build_run_index(run, model_dir=model)
+        summary = built["summary"]
+        if summary["uses_run_reports"] and (
+            summary["state"] == run_index.BUNDLE_UNREADABLE or summary["manifest_status"] is not None
+        ):
+            verify_report_layout(run)
+    except (ReportLayoutError, ResultBundleError) as exc:
+        raise RunReportError(f"{exc} {_NOTHING_WRITTEN}") from exc
+    report = model / summary["report_path"]
+    folder = report.parent
     page = run_index.render_run_report(run, model_dir=model, report_dir=folder, index=built)
     document = {key: value for key, value in built.items() if key != "summary"}
-    changed, kept = _replace_folder(
-        folder,
-        {
-            run_index.REPORT_FILENAME: page,
-            run_index.INDEX_JSON_FILENAME: json.dumps(document, indent=2) + "\n",
-        },
-    )
-    written = Written(report=folder / run_index.REPORT_FILENAME, index=folder / run_index.INDEX_JSON_FILENAME)
-    written.kept = kept
-    written._summary = built["summary"]
-    if not changed:
-        written.unchanged.update(("report", "index"))
-    elif kept:
-        print(f"kept in {folder} (not written by run_report, carried into the rebuilt folder): {', '.join(kept)}")
+    texts = {"report": page, "index": json.dumps(document, indent=2) + "\n"}
+    written = Written(report=report, index=folder / run_index.INDEX_JSON_FILENAME)
+    written._summary = summary
+    if summary["uses_run_reports"]:
+        # The folder may contain gigabytes of video. Only replace the two documents.
+        _write_documents(written, texts)
+    else:
+        changed, kept = _replace_folder(folder, {written[key].name: text for key, text in texts.items()})
+        written.kept = kept
+        if not changed:
+            written.unchanged.update(texts)
+        elif kept:
+            print(f"kept in {folder} (not written by run_report, carried into the rebuilt folder): {', '.join(kept)}")
     if rebuild_index:
-        index = _write_model_index(model, {built["summary"]["path"]: built["summary"]})
+        index = _write_model_index(model, {summary["path"]: summary})
         written.update(index)
         written.unchanged |= index.unchanged
     return written
@@ -366,8 +311,8 @@ def write_model_reports(model_dir: "str | Path") -> ModelReports:
 
     Runs that reused no trunk node (no ``ancestors/``) go first, so a
     reused node's link to its trunk run's report resolves.  A run whose
-    report cannot be built keeps its old folder and is listed in
-    ``failed``; the others and the index are written all the same.
+    report cannot be built is listed in ``failed``. Other runs and the model
+    index are refreshed independently.
     """
     model = Path(model_dir).resolve()
     _refuse(None, model)

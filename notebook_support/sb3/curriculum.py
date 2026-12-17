@@ -275,6 +275,7 @@ class Curriculum:
         from environments.shared.plant_contract import current_plant_identity
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
+        from environments.shared.run_layout import RunLayout
 
         # These two seeds cover ordinary evaluations. The hold selection and
         # certification grids use their own fixed seeds shown in the plan.
@@ -304,6 +305,8 @@ class Curriculum:
             plant_identity=PLANT_IDENTITY.to_dict(),
             run_id=_run_id,
             repository_root=repo_root,
+            # A report-only repair checks identity without appending to a partial bundle's provenance.
+            record_session=not (action == "repair" and RunLayout(_run_dir).uses_run_reports),
         )
         # Only a run whose provenance accepted this session becomes this runtime's run: a
         # refused RUN_ID (another run's seed or plant) never reaches the memo.
@@ -413,11 +416,13 @@ class Curriculum:
         MODEL_ID = self.model_id
         PLANT_IDENTITY = self.plant_identity
         QUICK_TEST = self.config.quick_test
+        REPAIR_MEDIA = self.config.repair_media
         RETRAIN_FROM = self.config.retrain_from
         RUN_DIR = self.run_dir
         SPECIES_CFG = self.species_cfg
 
         from environments.shared import reporting
+        from environments.shared.run_layout import RunLayout
 
         TRUNK_SELECTION = None
         EnvClass = SPECIES_CFG.env_class
@@ -544,15 +549,19 @@ class Curriculum:
 
             refuse_pre_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
             refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
-            refuse_complete_run_session(
-                RUN_DIR,
-                model_id=MODEL_ID,
-                chain=CHAIN,
-                target=TARGET_NODE,
-                retrain_from=RETRAIN_NODE,
-                trunk_dir=TRUNK_DIR,
-            )
-            print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))
+            # Derived media repair never trains a node or changes the trunk recorded by training.
+            if not (REPAIR_MEDIA and RunLayout(RUN_DIR).uses_run_reports):
+                refuse_complete_run_session(
+                    RUN_DIR,
+                    model_id=MODEL_ID,
+                    chain=CHAIN,
+                    target=TARGET_NODE,
+                    retrain_from=RETRAIN_NODE,
+                    trunk_dir=TRUNK_DIR,
+                )
+                print(
+                    record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower())
+                )
 
         self.stage_configs = STAGE_CONFIGS
         self.manifest = MANIFEST
@@ -719,6 +728,7 @@ class Curriculum:
             Returns (model, best_model_path, final_model_path, stage_dir, vecnorm_save_path, stage_results); without the
             evaluation, (model, None, final_model_path, stage_dir, None, None).
             """
+            from environments.shared.run_layout import RunLayout, StageLayout
             from environments.shared.stage_manifest import stage_display_name
             from notebook_support.sb3.experiment import evaluation_interval
 
@@ -750,7 +760,7 @@ class Curriculum:
                 )
             # Directory names sort in curriculum order and carry the id (01_hold,
             # 02_recover, ...); files inside keep their stage_label prefixes.
-            stage_dir = Path(run_dir) / stage_dirname(MODEL_ID, stage)
+            stage_dir = RunLayout(Path(run_dir)).stages_dir / stage_dirname(MODEL_ID, stage)
             config = STAGE_CONFIGS[stage]
             print(f"{'=' * 60}")
             print(f"Node {NODE.id} (stage {stage}): {stage_display_name(stage, config['name'])} ({ALGORITHM})")
@@ -787,7 +797,7 @@ class Curriculum:
                 save_on_interrupt=False,
                 on_progress=progress_for(NODE.id),
             )
-            final_path = stage_dir / "models" / f"{stage_label(stage)}_final"
+            final_path = StageLayout(stage_dir).checkpoints / f"{stage_label(stage)}_final"
             print(f"\nFinal model saved to: {final_path}.zip")
 
             # Without the evaluation: the trained model and its final path, and None for what only the evaluation
@@ -832,10 +842,10 @@ class Curriculum:
             print(summary_text)
 
         def write_run_report_quietly():
-            """Write this run's report folder and rebuild the model's run index, under <model>/reports/, outside every run.
+            """Refresh the run's report and the model's index without changing training evidence.
 
-            Best-effort (environments/shared/scripts/run_report.py, which reads the run and writes nothing in it): any
-            failure, a library from before the tool included, prints one warning line and never stops the session.
+            New reports live inside the run. Older runs keep their mirrored report beside the model index.
+            Reporting errors print one warning and never stop the session.
             """
             try:
                 from environments.shared.scripts.run_report import write_run_report
@@ -965,6 +975,7 @@ class Curriculum:
                 refuse_trunk_other_than_recorded,
                 refuse_write_into_complete_run,
             )
+            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout
             from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
             from notebook_support.sb3.experiment import recorded_checkpoint_interval
 
@@ -992,12 +1003,12 @@ class Curriculum:
             stage_res = entry_res.reference
             budget_res = node_budget(stage_res)
             label_res = stage_label(stage_res)
-            stage_dir_res = RUN_DIR / stage_dirname(MODEL_ID, stage_res)
+            stage_dir_res = RunLayout(RUN_DIR).stages_dir / stage_dirname(MODEL_ID, stage_res)
             if not stage_dir_res.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, stage_res)
                 if _note is not None:
                     raise RuntimeError(f"STAGE_OVERRIDE={RESUME_STAGE!r}: {_note}. Start a new run (a fresh RUN_ID).")
-            model_dir_res = stage_dir_res / "models"
+            model_dir_res = StageLayout(stage_dir_res).checkpoints
 
             # A node that holds a verdict or an intact final pair has nothing to resume, whatever its
             # periodic checkpoints say (an early stop, or an N_ENVS that does not divide the
@@ -1036,7 +1047,9 @@ class Curriculum:
                     "To keep the run's target, interrupt the run before the chain loop (section 6) starts. "
                     "Restore the original BEHAVIOR and select Run all again. A finished node is skipped."
                 )
-                recorded_target_res = (read_json_object(RUN_DIR / "provenance.json") or {}).get("target_deliverable")
+                recorded_target_res = (read_json_object(RUN_DIR / DEFAULT_PROVENANCE_NAME) or {}).get(
+                    "target_deliverable"
+                )
                 if recorded_target_res is not None and str(recorded_target_res) != target_res.key:
                     print(
                         f"WARNING: this run's provenance.json records the target deliverable {recorded_target_res!r}, and "
@@ -1242,6 +1255,7 @@ class Curriculum:
             sha256_file,
             unjudged_stage_dir,
         )
+        from environments.shared.run_layout import RunLayout, StageLayout, stage_file
         from environments.shared.stage_manifest import stage_display_name
         from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -1257,10 +1271,11 @@ class Curriculum:
                     "kernel. Check the settings and select Run all again."
                 )
             TRUNK_DIR = _selection.run_dir
+        stages_dir = RunLayout(Path(RUN_DIR)).stages_dir
         for NODE in CHAIN:
             stage = NODE.reference
             config = STAGE_CONFIGS[stage]
-            stage_dir = Path(RUN_DIR) / stage_dirname(MODEL_ID, stage)
+            stage_dir = stages_dir / stage_dirname(MODEL_ID, stage)
             if not stage_dir.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, stage)
                 if _note is not None:
@@ -1364,7 +1379,7 @@ class Curriculum:
                     stage_result = ancestor.verdict.get("stage_result")
                     if not isinstance(stage_result, dict):
                         raise RuntimeError(
-                            f"{ancestor.stage_dir / 'gate_verdict.json'} records no stage_result to re-enter the bundle with"
+                            f"{stage_file(ancestor.stage_dir, 'gate_verdict.json')} records no stage_result to re-enter the bundle with"
                         )
                     NODE_RESULTS[NODE.id] = dict(stage_result)
                     completed_stages.append((stage, ancestor.stage_dir))
@@ -1400,7 +1415,7 @@ class Curriculum:
 
             # What the stage directory already holds decides between JUDGE and TRAIN.
             # An existing verdict the reuse rule refused is never retrained over.
-            model_dir = stage_dir / "models"
+            model_dir = StageLayout(stage_dir).checkpoints
             final_stem = model_dir / f"{stage_label(stage)}_final"
             final_vecnorm = f"{final_stem}_vecnorm.pkl"
             verdict = read_gate_verdict(stage_dir)
@@ -1509,7 +1524,7 @@ class Curriculum:
                         f"{NODE.id!r} is judged by the frozen-null gate {gate_kind}, whose brace null needs a parent "
                         "checkpoint, but it is a root of the manifest"
                     )
-                if gate_kind in FROZEN_NULL_GATE_KINDS and not (stage_dir / "gate_resolution.json").exists():
+                if gate_kind in FROZEN_NULL_GATE_KINDS and not stage_file(stage_dir, "gate_resolution.json").exists():
                     assert parent_handoff is not None
                     print(f"Freezing the {gate_kind} resolution for {NODE.id!r} (statue + brace null panels)...")
                     freeze_recovery_gate(
@@ -1617,6 +1632,7 @@ class Curriculum:
         SPECIES_CFG = self.species_cfg
         STAGE_CONFIGS = self.stage_configs
         TARGET_NODE = self.target_node
+        write_run_report_quietly = self.write_run_report_quietly
 
         # ===== REGENERATE MISSING MEDIA — opt-in =====
 
@@ -1638,6 +1654,7 @@ class Curriculum:
                 read_bundle_status,
                 read_gate_verdict,
             )
+            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, stage_file
             from environments.shared.stage_manifest import stage_dir_candidates
 
             # The library of 2026-12-10 that first had this cell raised the task-or-gate refusal as a plain ValueError: at a
@@ -1646,6 +1663,9 @@ class Curriculum:
                 _repair_reporting, "StageConfigMismatchError", None
             ) or type("StageConfigMismatchError", (ValueError,), {})
             _repair_run = Path(RUN_DIR)
+            _repair_provenance = read_json_object(_repair_run / DEFAULT_PROVENANCE_NAME)
+            _layout = RunLayout(_repair_run, provenance=_repair_provenance)
+            _repair_stages = _layout.stages_dir
             # The nodes the publish cell publishes, walked as it walks them: root first, an ancestor this run reused from
             # another run skipped (its media are that run's), and stopping after the first FAILED verdict. Nothing is written
             # while the walk reads.
@@ -1660,8 +1680,8 @@ class Curriculum:
                 # In any layout generation, as the publish cell finds a stage directory.
                 _repair_names = stage_dir_candidates(MODEL_ID, _repair_entry.reference)
                 _repair_dir = next(
-                    (_repair_run / name for name in _repair_names if (_repair_run / name).is_dir()),
-                    _repair_run / _repair_names[0],
+                    (_repair_stages / name for name in _repair_names if (_repair_stages / name).is_dir()),
+                    _repair_stages / _repair_names[0],
                 )
                 _repair_reused = _repair_run / ANCESTORS_DIRNAME / _repair_entry.id / ANCESTOR_RECORD_NAME
                 if _repair_entry.id != TARGET_NODE.id and _repair_reused.is_file():
@@ -1687,18 +1707,18 @@ class Curriculum:
                     _repair_failed = _repair_entry.id
                     break
 
-            # Nor is a run regenerated whose publication the publish cell refuses for a verdict it would leave out (a node
-            # off the chain, or below the failed one, as the manual cell writes them): said, and nothing written.
+            # Only legacy bundles must publish the regenerated files and every judged node together.
             for _repair_entry in MANIFEST.stages:
                 if (
                     _repair_todo
+                    and not _layout.uses_run_reports
                     and _repair_entry.id not in _repair_judged_ids
                     and _repair_entry.id not in _repair_reused_ids
                 ):
                     _other_verdicts = [
-                        _repair_run / name / GATE_VERDICT_FILENAME
+                        _path
                         for name in stage_dir_candidates(MODEL_ID, _repair_entry.reference)
-                        if (_repair_run / name / GATE_VERDICT_FILENAME).is_file()
+                        if (_path := stage_file(_repair_stages / name, GATE_VERDICT_FILENAME)).is_file()
                     ]
                     if _other_verdicts:
                         _repair_where = (
@@ -1714,21 +1734,20 @@ class Curriculum:
                         )
                         _repair_todo = []
 
-            # A completed bundle cannot take new media.
-            if _repair_todo and read_bundle_status(RUN_DIR) == "complete":
+            if _repair_todo and not _layout.uses_run_reports and read_bundle_status(RUN_DIR) == "complete":
                 print(
                     f"WARNING: nothing regenerated: run {_repair_run.name!r}'s result bundle is complete, and a complete bundle "
                     f"is immutable, so the media of {', '.join(entry.id for entry, _, _ in _repair_todo)} cannot be added to it. "
                     "Remove repair_media from ADVANCED."
                 )
                 _repair_todo = []
-            # Nor is a run regenerated that the publish cell, which must declare the new files, would refuse as retargeted.
-            _repair_target = (read_json_object(_repair_run / "provenance.json") or {}).get("target_deliverable")
+            # Never regenerate media under another target.
+            _repair_target = (_repair_provenance or {}).get("target_deliverable")
             if _repair_todo and _repair_target is not None and str(_repair_target) != TARGET_NODE.key:
                 raise RuntimeError(
                     f"Regenerating this run's media is refused before anything is written: its provenance.json records the "
-                    f"target deliverable {_repair_target!r}, and BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}, so the "
-                    "publisher would refuse to declare the new files. Restore the original BEHAVIOR and select Run all."
+                    f"target deliverable {_repair_target!r}, and BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}. "
+                    "Restore the original BEHAVIOR and select Run all."
                 )
 
             _repair_done, _repair_unfinished = [], []
@@ -1737,7 +1756,10 @@ class Curriculum:
             # at its training commit); and one refused for a cause its warning names (fixed here).
             _repair_replays_left, _repair_figures_left, _repair_refused, _repair_errors = [], [], [], []
             for _repair_entry, _repair_dir, _repair_missing in _repair_todo:
-                print(f"{_repair_entry.id}: regenerating its {' and '.join(_repair_missing)} in {_repair_dir}")
+                print(
+                    f"{_repair_entry.id}: regenerating its {' and '.join(_repair_missing)} in "
+                    f"{_layout.stage_reports(_repair_dir)}"
+                )
                 _repair_drawn = set(_repair_missing)
                 _repair_record: dict[str, Any] | None
                 try:
@@ -1816,7 +1838,13 @@ class Curriculum:
                     f"WARNING: {', '.join(_repair_errors)} was not regenerated (above): fix the cause its warning names, then "
                     "retry the repair."
                 )
-            if _repair_replays_left or _repair_figures_left or _repair_refused or _repair_errors:
+            if _layout.uses_run_reports and _repair_todo:
+                if _repair_done:
+                    print(f"Regenerated the media of {', '.join(_repair_done)}. No need to republish the bundle.")
+                # A configuration refusal happens before rendering and leaves the entire report untouched.
+                if _repair_done or _repair_replays_left or _repair_figures_left:
+                    write_run_report_quietly()
+            elif _repair_replays_left or _repair_figures_left or _repair_refused or _repair_errors:
                 # Publishing a run whose target passed seals it complete: the media it lacks then are given up for good.
                 print(
                     (f"Regenerated the media of {', '.join(_repair_done)}. " if _repair_done else "")
@@ -1838,9 +1866,7 @@ class Curriculum:
                     "Select Run all so the result bundle declares the new files."
                 )
             elif not _repair_unfinished:
-                print(
-                    "Nothing regenerated: no node judged in this run lacks its figures or replays, or its bundle is complete."
-                )
+                print("Nothing regenerated.")
 
     def publish(self) -> None:
         BEHAVIOR = self.config.behavior
@@ -1873,6 +1899,7 @@ class Curriculum:
                 sha256_file,
                 validate_result_bundle,
             )
+            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout, stage_file
             from environments.shared.stage_manifest import stage_dir_candidates
 
             _publish_run = Path(RUN_DIR)
@@ -1894,7 +1921,9 @@ class Curriculum:
             # Nor is the run retargeted: the target its last bundle recorded is the one BEHAVIOR must resolve to (a run that
             # never wrote a bundle records none). A shallower target would drop the nodes below it from a bundle sealed
             # complete under it, which then stays immutable.
-            _publish_target = (read_json_object(_publish_run / "provenance.json") or {}).get("target_deliverable")
+            _publish_provenance = read_json_object(_publish_run / DEFAULT_PROVENANCE_NAME)
+            _publish_stages = RunLayout(_publish_run, provenance=_publish_provenance).stages_dir
+            _publish_target = (_publish_provenance or {}).get("target_deliverable")
             if _publish_target is not None and str(_publish_target) != TARGET_NODE.key:
                 _publish_target_id = _publish_ids.get(str(_publish_target), str(_publish_target))
                 raise RuntimeError(
@@ -1907,7 +1936,7 @@ class Curriculum:
             # publish: RUN_ID names the wrong run, or RUN_ID = "" in a fresh runtime let the storage cell open a new one.
             # Running the chain loop on it would train the whole chain into that run.
             if not (_publish_run / ANCESTORS_DIRNAME).is_dir() and not any(
-                (_publish_run / name).is_dir()
+                (_publish_stages / name).is_dir()
                 for _publish_stage in MANIFEST.stages
                 for name in stage_dir_candidates(MODEL_ID, _publish_stage.reference)
             ):
@@ -1929,8 +1958,8 @@ class Curriculum:
                 # In any layout generation, as the reuse rule finds a stage directory (stage_dir_candidates).
                 _publish_names = stage_dir_candidates(MODEL_ID, _publish_entry.reference)
                 _publish_dir = next(
-                    (_publish_run / name for name in _publish_names if (_publish_run / name).is_dir()),
-                    _publish_run / _publish_names[0],
+                    (_publish_stages / name for name in _publish_names if (_publish_stages / name).is_dir()),
+                    _publish_stages / _publish_names[0],
                 )
                 _publish_record = _publish_run / ANCESTORS_DIRNAME / _publish_entry.id / ANCESTOR_RECORD_NAME
                 if _publish_entry.id != TARGET_NODE.id and _publish_record.is_file():
@@ -1952,7 +1981,7 @@ class Curriculum:
                     )
                 if not isinstance(_publish_verdict.get("stage_result"), dict):
                     raise RuntimeError(
-                        f"{_publish_dir / GATE_VERDICT_FILENAME} records no stage_result to re-enter the bundle with. Nothing "
+                        f"{stage_file(_publish_dir, GATE_VERDICT_FILENAME)} records no stage_result to re-enter the bundle with. Nothing "
                         "has been written. Only for an incomplete run with admissible evidence, "
                         "run environments/shared/scripts/backfill_gate_verdict.py --force on that directory. "
                         "A single-heading hold needs fresh selection and six-heading certification. See section 6."
@@ -1967,9 +1996,9 @@ class Curriculum:
                 if _publish_entry.id in _publish_judged or _publish_entry.id in _publish_reused:
                     continue
                 _publish_left = [
-                    _publish_run / name / GATE_VERDICT_FILENAME
+                    _path
                     for name in stage_dir_candidates(MODEL_ID, _publish_entry.reference)
-                    if (_publish_run / name / GATE_VERDICT_FILENAME).is_file()
+                    if (_path := stage_file(_publish_stages / name, GATE_VERDICT_FILENAME)).is_file()
                 ]
                 if _publish_left:
                     _publish_where = (
@@ -2018,10 +2047,11 @@ class Curriculum:
                 # A passed verdict re-enters only while its stage hands on the pair the verdict hashes, as the chain loop's
                 # reuse of a node of this run checks it (find_certified_ancestor, rule 5): the pair select_handoff_checkpoint
                 # picks now, which on the locomote and follow stages, the six-heading hold and the recover stage is the pair
-                # its handoff choice (models/handoff_choice.json) names (decisions D-D61, D-D80). A failed verdict is published
+                # its handoff choice (handoff_choice.json) names (decisions D-D61, D-D80). A failed verdict is published
                 # as the chain loop's write published it.
                 if _publish_verdict["passed"]:
-                    _publish_handoff = select_handoff_checkpoint(_publish_dir / "models")
+                    _publish_checkpoints = StageLayout(_publish_dir).checkpoints
+                    _publish_handoff = select_handoff_checkpoint(_publish_checkpoints)
                     _publish_pair = (
                         None
                         if _publish_handoff is None
@@ -2036,7 +2066,8 @@ class Curriculum:
                             f"Publishing this run is refused before anything is written: {_publish_id!r} passed its gate "
                             f"in run {_publish_run.name!r} on the pair {_publish_verdict.get('checkpoint')!r}, but its stage "
                             f"directory hands on {_publish_now} now (select_handoff_checkpoint, which on the locomote and follow stages, the "
-                            "six-heading hold and the recover stage follows models/handoff_choice.json), so the chain loop's reuse refuses the node and the bundle would "
+                            f"six-heading hold and the recover stage follows {_publish_checkpoints.name}/handoff_choice.json), "
+                            "so the chain loop's reuse refuses the node and the bundle would "
                             "certify a pair the chain does not hand on. Restore the original matched pair from a trusted "
                             "backup or certify the new pair in a fresh run. Preserve the original verdict."
                         )
@@ -2133,13 +2164,14 @@ class Curriculum:
                 read_gate_verdict,
                 refuse_write_into_complete_run,
             )
+            from environments.shared.run_layout import RunLayout, stage_file
 
             _manual_entry = MANIFEST.resolve(MANUAL_NODE)
             # A complete bundle is immutable: refused here, before the freeze or the training below writes anything.
             refuse_write_into_complete_run(RUN_DIR, what=f"The manual node {_manual_entry.id!r}")
             _manual_stage = _manual_entry.reference
             _manual_config = STAGE_CONFIGS[_manual_stage]
-            _manual_dir = Path(RUN_DIR) / stage_dirname(MODEL_ID, _manual_stage)
+            _manual_dir = RunLayout(Path(RUN_DIR)).stages_dir / stage_dirname(MODEL_ID, _manual_stage)
             if not _manual_dir.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, _manual_stage)
                 if _note is not None:
@@ -2160,7 +2192,10 @@ class Curriculum:
 
             # A frozen-null kind (recover) pre-registers its gate before training,
             # exactly as the chain loop does.
-            if _manual_gate_kind in FROZEN_NULL_GATE_KINDS and not (_manual_dir / "gate_resolution.json").exists():
+            if (
+                _manual_gate_kind in FROZEN_NULL_GATE_KINDS
+                and not stage_file(_manual_dir, "gate_resolution.json").exists()
+            ):
                 print(f"Freezing the {_manual_gate_kind} resolution for {_manual_entry.id!r}...")
                 freeze_recovery_gate(
                     _manual_dir,

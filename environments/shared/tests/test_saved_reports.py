@@ -15,6 +15,8 @@ from notebook_support.sb3.saved_reports import (
     display_summary,
     plots,
     replays,
+    saturation_figures,
+    stage_replays,
     validate_report,
 )
 
@@ -134,6 +136,55 @@ def test_view_requires_an_absolute_run_directory_and_saved_summary(tmp_path):
         validate_report(tmp_path, ROBOT, "hold")
 
 
+@pytest.mark.parametrize("structured", [False, True])
+def test_run_reports_read_media_and_metrics_from_the_recorded_layout(tmp_path, shown, capsys, structured):
+    record = {**ROBOT.record(), "run_id": "run", "target_deliverable": "2", "report_layout": "run/v1"}
+    publication = tmp_path
+    stages = tmp_path
+    if structured:
+        record["artifact_layout"] = "stages/v1"
+        publication = tmp_path / "publication"
+        stages = tmp_path / "stages"
+        publication.mkdir()
+        (tmp_path / "summary.json").write_text("stale")
+    (tmp_path / "provenance.json").write_text(json.dumps(record))
+    (tmp_path / "training_summary.txt").write_text("Original text")
+    metrics = {"stage_passed": True, "selected_model_reward": 19}
+    (publication / "summary.json").write_text(json.dumps({**record, "stages": {"2": metrics}}))
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "summary.json").write_text("untrusted")
+    overview = reports / "summary.md"
+    overview.write_text("# Overview\n[Chart](02_locomote/figures/training_curves.png)")
+    stage = stages / "02_locomote"
+    # Reports may be missing or rebuilt. Never fall back to stale media in a marked run's stage.
+    for folder in (stage, reports / stage.name, reports / "01_hold"):
+        (folder / "figures/training_history").mkdir(parents=True)
+        (folder / "figures/training_curves.png").touch()
+        (folder / "figures/training_history/02_saturation.png").touch()
+        (folder / "replays").mkdir()
+        (folder / "replays/best.mp4").touch()
+    selection = (tmp_path, ROBOT, "locomote")
+    assert display_summary(*selection)["metrics"] == metrics
+    assert overview.read_text() in capsys.readouterr().out
+    assert not shown, "relative links in imported Markdown are plain text"
+    target = reports / stage.name
+    assert [item.path for item in plots(*selection)] == [
+        target / "figures/training_curves.png",
+        target / "figures/training_history/02_saturation.png",
+    ]
+    assert [item.path for item in replays(*selection)] == [target / "replays/best.mp4"]
+    # A stage reused from another run still resolves its original report tree.
+    assert stage_replays(stage, "reused")[0].path == target / "replays/best.mp4"
+    assert saturation_figures(stage)[0].path == target / "figures/training_history/02_saturation.png"
+    overview.unlink()
+    assert display_summary(*selection)["metrics"] == metrics
+    assert "Original text" in capsys.readouterr().out
+    overview.symlink_to(tmp_path / "training_summary.txt")
+    with pytest.raises(ValueError, match="linked"):
+        validate_report(*selection)
+
+
 def test_saved_sections_can_be_repeated_out_of_order_without_training(screen, shown):
     (screen / "evaluation").mkdir()
     plots = [screen / "reports/report.png", screen / "reports/learning.png"]
@@ -248,7 +299,7 @@ def test_a_saved_report_shows_the_stage_saturation_pages_where_drawn(tmp_path, s
 
 
 def test_saturation_figures_lists_the_drawn_pages_as_media(tmp_path):
-    from notebook_support.sb3.saved_reports import SATURATION_FIGURES, saturation_figures
+    from notebook_support.sb3.saved_reports import SATURATION_FIGURES
 
     pages = tmp_path / "figures" / "training_history"
     pages.mkdir(parents=True)

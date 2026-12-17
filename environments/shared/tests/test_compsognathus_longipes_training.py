@@ -26,6 +26,7 @@ from environments.shared.plant_contract import (  # noqa: E402
 )
 from environments.shared.reporting import generate_stage_artifacts  # noqa: E402
 from environments.shared.result_bundle import sha256_file  # noqa: E402
+from environments.shared.run_layout import RunLayout, StageLayout  # noqa: E402
 from environments.shared.species_registry import get_species_config  # noqa: E402
 from environments.shared.task_fingerprint import (  # noqa: E402
     MODEL_TASK_ATTRIBUTE,
@@ -355,9 +356,10 @@ def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(t
     from environments.shared.stage_manifest import stage_dirname
 
     runner = _recovery_curriculum(tmp_path, MODEL_IDS[0], "ppo")
-    directory = runner.run_dir / stage_dirname(runner.model_id, "recover")
-    directory.mkdir()
-    (directory / "gate_resolution.json").write_text("{}")
+    directory = RunLayout(runner.run_dir).stages_dir / stage_dirname(runner.model_id, "recover")
+    config_dir = StageLayout(directory).config
+    config_dir.mkdir(parents=True)
+    (config_dir / "gate_resolution.json").write_text("{}")
 
     def forbidden(**kwargs):
         pytest.fail("an existing but invalid recover gate resolution must refuse before training")
@@ -365,7 +367,7 @@ def test_notebook_recovery_refuses_invalid_existing_resolution_before_training(t
     runner.node_handoff["hold"] = {
         "model": "unused_hold",
         "vecnorm": "unused_vecnorm.pkl",
-        "stage_dir": runner.run_dir / stage_dirname(runner.model_id, 1),
+        "stage_dir": RunLayout(runner.run_dir).stages_dir / stage_dirname(runner.model_id, 1),
         "run_dir": runner.run_dir,
         "run_id": None,
         "model_sha256": "sha256:" + "0" * 64,
@@ -407,10 +409,11 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     # Both embodiments now use the six-heading certificate. The 32-step smoke run ends
     # before the scored window opens, so neither can record a clean episode.
     assert runner.stage_configs[1]["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
-    assert not (directory / "hold_gate_report.json").exists()
-    assert not (directory / "hold_heading_probe.json").exists()
-    report = json.loads((directory / "hold_heading_report.json").read_text())
-    choice = json.loads((directory / "models" / "handoff_choice.json").read_text())
+    layout = StageLayout(directory)
+    assert not (layout.evaluation / "hold_gate_report.json").exists()
+    assert not (layout.evaluation / "hold_heading_probe.json").exists()
+    report = json.loads((layout.evaluation / "hold_heading_report.json").read_text())
+    choice = json.loads((layout.checkpoints / "handoff_choice.json").read_text())
     assert choice["gate_kind"] == report["gate_kind"] == "hold_quality_heading/v1"
     assert choice["plan"]["seeds"] and set(choice["plan"]["seeds"]).isdisjoint(report["seeds"])
     assert report["handoff"]["checkpoint_sha256"] == sha256_file(Path(selected + ".zip"))
@@ -506,7 +509,9 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
         evidence = panels["evidence"]
         assert kwargs["recovery_successes_by_seed"] == evidence.successes_by_seed()
         for kind, expected in (("episodes", evidence.episodes), ("shoves", evidence.shoves)):
-            with (kwargs["stage_dir"] / f"recovery_{kind}_policy.csv").open(newline="") as source:
+            with (StageLayout(kwargs["stage_dir"]).evaluation / f"recovery_{kind}_policy.csv").open(
+                newline=""
+            ) as source:
                 rows = list(csv.DictReader(source))
             assert len(rows) == len(expected)
             assert {int(row["panel_seed"]) for row in rows} == {3042}
@@ -546,6 +551,8 @@ def test_actual_notebook_training_stance_and_recovery_reports(model_id, algorith
     recovery_results = runner.node_results["recover"]
     assert not recovery_results["publication_gate_passed"]
     assert recovery_results["gate_failures"]
-    assert runner.completed_stages == [("recover", runner.run_dir / stage_dirname(model_id, "recover"))]
+    assert runner.completed_stages == [
+        ("recover", RunLayout(runner.run_dir).stages_dir / stage_dirname(model_id, "recover"))
+    ]
     assert "recover" not in runner.node_handoff  # a failed node never feeds the chain
     assert runner.node_handoff["hold"]["model"] == selected  # the chain still starts from hold

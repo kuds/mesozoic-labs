@@ -84,6 +84,7 @@ from .plant_contract import (
     validate_recorded_identity,
 )
 from .policy_loading import load_sb3_model
+from .run_layout import RunLayout, StageLayout, stage_file
 from .species_config import SpeciesConfig as SpeciesConfig
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
@@ -244,9 +245,9 @@ def _refuse_resume_seed_change(
     and evaluation history from the prior session's record, so a resume
     under another seed would rank the prior evaluations' mean against
     another panel's and rewrite the record's ``run.seed``.  The run's seed is
-    read from this directory's ``stage_config.json``, else from the one beside
-    the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
-    CLI's default resume, which mints a fresh one, seeds its history from).
+    read from this stage's ``stage_config.json``, else from the stage that
+    supplied the checkpoint. The CLI defaults to a fresh directory and
+    seeds its history from that stage.
     A stage whose evaluations are not reseeded is untouched; a record that
     names no ``run.seed`` is not refused for a seed change.  A
     *continuation* (``_is_resume_continuation``: the stage's own periodic
@@ -276,7 +277,7 @@ def _refuse_resume_seed_change(
             and _reseeds_command_free_evaluation(stage_config)
         ):
             raise ValueError(
-                f"{stage_dir / 'stage_config.json'} records no run.evaluation_seed: the stage was trained before "
+                f"{stage_file(stage_dir, 'stage_config.json')} records no run.evaluation_seed: the stage was trained before "
                 "decision D-D80, when its in-training evaluations drew new episodes each time, and continuing it "
                 "would carry best_model and robust_best_model over from those draws while every evaluation after "
                 "it rolls one panel. Train the stage again: in the notebook in a fresh run (a new RUN_ID), on the "
@@ -284,7 +285,7 @@ def _refuse_resume_seed_change(
             )
         if isinstance(recorded, int) and not isinstance(recorded, bool) and recorded != seed:
             raise ValueError(
-                f"{stage_dir / 'stage_config.json'} records run.seed {recorded}, and this same-stage resume of a "
+                f"{stage_file(stage_dir, 'stage_config.json')} records run.seed {recorded}, and this same-stage resume of a "
                 f"stage whose in-training evaluation is reseeded was given seed {seed}: its in-training evaluation "
                 f"panel is drawn from the run's seed, so a resume under another one would rank the prior "
                 f"evaluations against another panel (decisions D-D62 (20), D-D80). Resume with --seed {recorded} "
@@ -324,7 +325,7 @@ def _rephase_recorder(log_path: Path) -> "Callable[[dict[str, Any]], None] | Non
     """What records a warm start's critic re-phase in *log_path*'s ``stage_config.json`` (``None`` without one)."""
     from .config import STAGE_CONFIG_FILENAME, record_run_entry
 
-    if not (Path(log_path) / STAGE_CONFIG_FILENAME).is_file():
+    if not stage_file(log_path, STAGE_CONFIG_FILENAME).is_file():
         return None
 
     def record(report: dict[str, Any]) -> None:
@@ -734,7 +735,7 @@ def _prepare_alg_kwargs(
 
     # TensorBoard buffering
     local_tb_dir = None
-    gcs_tb_path = log_path / "tensorboard"
+    gcs_tb_path = StageLayout(log_path).training / "tensorboard"
     if use_tensorboard:
         if _is_remote_mount_path(log_path):
             local_tb_dir = _make_local_tb_dir(gcs_tb_path)
@@ -809,7 +810,7 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     """The training records of stage *stage_lbl* that *stage_dir* holds, as paths relative to it, else ``[]``.
 
     The files a session rewrites from its own history alone when nothing seeds it: ``evaluations.npz``, the
-    evaluation- and training-episode ledgers, and in ``models/`` the stage's periodic checkpoints
+    evaluation- and training-episode ledgers, and the stage's periodic checkpoints
     (``<stage_lbl>_<steps>_steps.zip``), its final checkpoint and the two best-model pairs.
     """
     from .eval_diagnostics import EVAL_LEDGER_FILENAME
@@ -817,19 +818,20 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     from .robot_eval import ROBOT_FILES
     from .rollout_ledger import TRAIN_LEDGER_FILENAME
 
+    layout = StageLayout(stage_dir)
     found = [
-        name
+        path.relative_to(layout.stage_dir).as_posix()
         for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, *ROBOT_FILES)
-        if (stage_dir / name).is_file()
+        if (path := layout.training / name).is_file()
     ]
-    models = stage_dir / "models"
+    models = layout.checkpoints
     if models.is_dir():
         for path in sorted(models.glob("*.zip")):
             stem = path.name[: -len(".zip")]
             match = _PERIODIC_CHECKPOINT_RE.match(stem)
             periodic = match is not None and match.group(1) == stage_lbl
             if periodic or stem in ("best_model", "robust_best_model", f"{stage_lbl}_final"):
-                found.append(f"models/{path.name}")
+                found.append(path.relative_to(layout.stage_dir).as_posix())
     return found
 
 
@@ -1347,6 +1349,9 @@ def _build_core_callbacks(
     # statistics in the same step: the EvalCallback's copy into the eval env
     # and its best-model pair, the robust pair and the periodic checkpoints.
     callbacks: list[Any] = [CommandIdentityCallback(eval_env=eval_env)]
+    run_dir = RunLayout.for_stage(log_path).run_dir
+    training_dir = StageLayout(log_path).training
+    training_dir.mkdir(parents=True, exist_ok=True)
 
     # EvalCallback rewrites evaluations.npz in place on every eval; on a
     # Drive/GCS FUSE mount that streaming rewrite can be observed — or
@@ -1419,7 +1424,8 @@ def _build_core_callbacks(
         # The stage dir, not the local scratch eval dir: gate_progress.npz is
         # the artifact a human (or a Drive reader) checks mid-run, so it has
         # to land beside diagnostics.npz rather than in a temp directory.
-        gate_progress_dir=log_path,
+        gate_progress_dir=training_dir,
+        run_dir=run_dir,
         # The model the eval env runs: the pad telemetry and the sagittal leg DC
         # in gate_progress.npz read its feet and leg joints (None records neither).
         model_id=model_id,
@@ -1442,7 +1448,7 @@ def _build_core_callbacks(
     )
     callbacks.append(eval_callback)
     callbacks.append(plateau_callback)
-    callbacks.append(PublishEvalArtifactsCallback(eval_callback, publish_dir=log_path))
+    callbacks.append(PublishEvalArtifactsCallback(eval_callback, publish_dir=training_dir))
     # Risk-adjusted (mean - std) checkpoint alongside SB3's mean-reward
     # best_model; next-stage loading prefers it when present.  On a live
     # stage it reads the evaluation callback's plan and scores by family.
@@ -1512,7 +1518,7 @@ def _build_core_callbacks(
         )
     )
 
-    callbacks.append(_DiagCB(log_dir=str(log_path), verbose=verbose))
+    callbacks.append(_DiagCB(log_dir=str(training_dir), verbose=verbose))
 
     # Report-only: one row per training episode in train_episodes.csv (its
     # outcome, the post-settle centre of mass and root pitch, the
@@ -1524,7 +1530,7 @@ def _build_core_callbacks(
     training_ledger_cb = build_training_ledger_callback(
         model_id=model_id,
         stage_config=stage_config,
-        log_dir=log_path,
+        log_dir=training_dir,
         flush_every_calls=checkpoint_stride,
         verbose=verbose,
     )
@@ -1541,7 +1547,7 @@ def _build_core_callbacks(
         model_id=model_id,
         env_factory=policy_probe_env_factory,
         stage_horizon=int(stage_config.get("env_kwargs", {}).get("max_episode_steps", 1000)),
-        log_dir=log_path,
+        log_dir=training_dir,
         flush_every_calls=checkpoint_stride,
         verbose=verbose,
     )
@@ -1580,7 +1586,7 @@ def _build_core_callbacks(
     baseline_cb = (
         build_baseline_progress_callback(
             eval_callback,
-            run_dir=Path(log_path).parent if log_path is not None else None,
+            run_dir=run_dir,
             model_id=model_id,
             stage_config=stage_config,
             total_timesteps=total_timesteps,
@@ -2244,12 +2250,12 @@ def _train_stage_body(
         # included) keeps the whole run.  The default CLI resume mints
         # a FRESH stage directory, so when the current one has no record yet,
         # fall back to the interrupted stage directory the checkpoint came
-        # from (<stage_dir>/models/<ckpt> — two levels up).
+        # from (two levels up from the checkpoint).
         # `resuming` implies load_path is set; the assert narrows the type.
         assert load_path is not None
         seed_candidates = [
-            Path(log_path) / "evaluations.npz",
-            Path(load_path).resolve().parent.parent / "evaluations.npz",
+            stage_file(log_path, "evaluations.npz"),
+            stage_file(Path(load_path).resolve().parent.parent, "evaluations.npz"),
         ]
         seed_path = next((p for p in seed_candidates if p.exists()), seed_candidates[0])
         if seed_path == seed_candidates[1]:
@@ -2388,7 +2394,7 @@ def _train_stage_body(
     # recover_quality/v1 stage (D-D80) hands on the checkpoint its gated
     # statistic chooses, not the reward-chosen one: each complete candidate
     # (robust_best_model, best_model, the final pair) is rolled on the
-    # selection panel and models/handoff_choice.json records the winner,
+    # selection panel and handoff_choice.json records the winner,
     # which select_handoff_checkpoint honors from here on.  Never after an
     # interruption: an interrupted node is unjudged, and is chosen when judged.
     from .reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
@@ -2679,10 +2685,13 @@ def train(
             child_stage=entry.reference,
             artifact=str(load_path),
         )
-        # The probe rolled the stage's handoff, the pair select_handoff_checkpoint picks in
-        # <stage_dir>/models/; it describes no other checkpoint there.
-        loaded = Path(load_path)
-        handoff = _select_handoff_checkpoint(loaded.parent) if loaded.parent.name == "models" else None
+        # The probe describes only the stage's selected handoff checkpoint.
+        loaded = Path(load_path).absolute()
+        handoff = (
+            _select_handoff_checkpoint(loaded.parent)
+            if loaded.parent == StageLayout(loaded.parent.parent).checkpoints
+            else None
+        )
         if handoff is not None and loaded.name.removesuffix(".zip") == handoff[0]:
             _warn_on_heading_probe_handoff(loaded.parent.parent, stage=entry.id)
     if load_path and task_load_mode == "resume_same_stage":
@@ -2782,7 +2791,7 @@ def train(
     )
 
     log_path.mkdir(parents=True, exist_ok=True)
-    model_dir = log_path / "models"
+    model_dir = StageLayout(log_path).checkpoints
     model_dir.mkdir(exist_ok=True)
 
     logger.info("Log directory: %s", log_path)
@@ -2933,7 +2942,7 @@ def _report_hpt_metrics(
     plant_identity: PlantIdentity | None = None,
     post_eval_episodes: int | None = None,
 ):
-    """Write the stage's metrics to ``<log_path>/metrics.json``.
+    """Write the stage's training metrics to ``metrics.json``.
 
     ``train()`` calls it only with ``report_metrics=True``, i.e. for the CLI
     ``train`` subcommand; the notebook's ``train_stage`` passes ``False``, and the notebook
@@ -2982,7 +2991,7 @@ def _report_hpt_metrics(
     if seed is not None:
         aux_metrics["seed"] = seed
 
-    eval_npz_path = Path(log_path) / "evaluations.npz"
+    eval_npz_path = stage_file(log_path, "evaluations.npz")
     if eval_npz_path.exists():
         with _np.load(str(eval_npz_path)) as eval_data:
             eval_rewards = eval_data["results"]
@@ -3061,7 +3070,7 @@ def _report_hpt_metrics(
     from .file_io import atomic_write_json
 
     # Written atomically, and as before with no trailing newline (CU-3).
-    metrics_path = atomic_write_json(Path(log_path) / "metrics.json", aux_metrics, trailing_newline=False)
+    metrics_path = atomic_write_json(stage_file(log_path, "metrics.json"), aux_metrics, trailing_newline=False)
     logger.info("Metrics sidecar written to: %s", metrics_path)
 
 
@@ -3916,8 +3925,9 @@ def train_curriculum(
             _warn_on_heading_probe_handoff(parent_node.stage_dir, stage=entry.id)
         # The warm-start drop's record (a phase parent into a node without [ppo] critic_phase), or its refusal,
         # before the node's stage directory exists.
+        stage_dir = RunLayout(base_dir).stages_dir / stage_dirname(model_id, stage)
         warm_start_record = _warm_start_record(
-            base_dir / stage_dirname(model_id, stage),
+            stage_dir,
             critic_phase_dropped=_critic_phase_drop_record(
                 config,
                 stage=stage,
@@ -3939,13 +3949,12 @@ def train_curriculum(
             load_path=load_path,
         )
 
-        stage_dir = base_dir / stage_dirname(model_id, stage)
         # D-A20: the curriculum has no resume mode, so a stage directory
         # that already records a stage is never written into.  The mode
         # passed is the one recorded below (a root loads nothing).
         refuse_occupied_stage_dir(stage_dir, task_load_mode="initialize_next_stage" if load_path else None)
-        stage_dir.mkdir(exist_ok=True)
-        model_dir = stage_dir / "models"
+        stage_dir.mkdir(parents=True, exist_ok=True)
+        model_dir = StageLayout(stage_dir).checkpoints
         model_dir.mkdir(exist_ok=True)
 
         save_stage_config(
@@ -4236,7 +4245,7 @@ def _record_stage_result(
     best_mean_episode_length: float | str = ""
     last_mean_reward: float | str = ""
     last_mean_episode_length: float | str = ""
-    eval_npz = stage_dir / "evaluations.npz"
+    eval_npz = stage_file(stage_dir, "evaluations.npz")
     if eval_npz.exists():
         with _np.load(str(eval_npz)) as eval_data:
             eval_rewards = eval_data["results"]

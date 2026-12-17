@@ -779,7 +779,10 @@ class TestPlotGateProgress:
         before = sorted(path.relative_to(run) for path in run.rglob("*"))
         for inside in (run / "figure.png", stage_dir / "figures" / "gate_progress.png"):
             assert script.main([str(stage_dir), "--out", str(inside)]) == 2
-            assert "result_bundle/manifest.py" in capsys.readouterr().err
+            message = capsys.readouterr().err
+            assert str(inside.resolve()) in message
+            assert "verification rejects unlisted artifacts" in message
+            assert "outside the run" in message
         assert sorted(path.relative_to(run) for path in run.rglob("*")) == before  # nothing written into the run
         assert script.main([str(tmp_path / "missing")]) == 1
 

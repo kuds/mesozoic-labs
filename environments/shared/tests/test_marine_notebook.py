@@ -936,15 +936,22 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
     assert "256 / 512 timesteps" in out and " 1 / 512 timesteps" not in out
 
 
-def test_existing_directories_are_only_candidates_and_evaluation_is_configurable(notebook, monkeypatch):
+def test_existing_directories_are_only_candidates_and_evaluation_is_configurable(notebook, monkeypatch, capsys):
     from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
     current = ns["repo_root"] / "experiment"
     earlier = ns["repo_root"] / "source"
-    for run in (current, earlier):
-        for name in ("01_hold", "02_locomote"):
-            (run / name / "models").mkdir(parents=True)
+    # A fresh run can reuse a prerequisite from an older run in the same session.
+    stages = current / "stages"
+    for name in ("01_hold", "02_locomote"):
+        (stages / name / "checkpoints").mkdir(parents=True)
+        (earlier / name / "models").mkdir(parents=True)
+    (current / "provenance.json").write_text('{"artifact_layout":"stages/v1"}')
+    (stages / "01_hold" / "checkpoints" / "current.zip").touch()
+    (stages / "01_hold" / "evaluation").mkdir()
+    (stages / "01_hold" / "evaluation" / "gate_verdict.json").touch()
+    (earlier / "01_hold" / "models" / "earlier.zip").touch()
 
     def resolve(driver):
         _resolved(driver, ("hold", "locomote"))
@@ -973,9 +980,12 @@ def test_existing_directories_are_only_candidates_and_evaluation_is_configurable
     _select(ns, BEHAVIOR="locomote", USE_GOOGLE_DRIVE=False, AUTO_DISCONNECT=False)
     _run(ns, OPEN, REPORT, EVAL_EPISODES=4)
     assert ns["CHECKPOINT_SOURCES"] == {
-        "hold": {"current": current / "01_hold", "prerequisite": earlier / "01_hold"},
-        "locomote": {"current": current / "02_locomote"},
+        "hold": {"current": stages / "01_hold", "prerequisite": earlier / "01_hold"},
+        "locomote": {"current": stages / "02_locomote"},
     }
+    output = capsys.readouterr().out
+    assert "current.zip" in output and "earlier.zip" in output
+    assert "verdict recorded: True" in output
     assert ns["STAGE_RESULTS"]["hold"]["source_run"] == "source"
     assert ns["STAGE_RESULTS"]["locomote"]["decision"] == "judge"
     assert calls == [4] and ns["EVALUATION"]["metrics"]["mean_total_reward"] == 2.5

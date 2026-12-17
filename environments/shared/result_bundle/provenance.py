@@ -20,6 +20,14 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ..constants import PUBLICATION_SEED_START
 from ..model_id import ModelId
+from ..run_layout import (
+    ARTIFACT_LAYOUT,
+    ARTIFACT_LAYOUT_KEY,
+    README_FILENAME,
+    REPORT_LAYOUT,
+    REPORT_LAYOUT_KEY,
+    RunLayout,
+)
 from . import constants, hashing
 from .constants import (
     _DEPENDENCY_PACKAGES,
@@ -223,6 +231,8 @@ def initialize_result_bundle(
     run_id: str | None = None,
     repository_root: str | Path | None = None,
     captured_at: str | None = None,
+    record_session: bool = True,
+    structured: bool = True,
 ) -> Path:
     """Capture immutable run identity before training starts.
 
@@ -245,6 +255,11 @@ def initialize_result_bundle(
     the run appends ``{"session_token", "resumed_at"}`` plus an
     ``environment_drift`` mapping when its environment differs from the one
     originally captured.
+
+    Fresh runs group stage records and publication outputs. Set ``structured=False``
+    for a producer that still writes flat stages. Existing directories retain their layout.
+    Use ``record_session=False`` to check an existing run's identity before
+    rebuilding derived reports. It never creates or updates run records.
     """
     if not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
         raise ResultBundleError("training seed must be a non-negative integer")
@@ -315,18 +330,16 @@ def initialize_result_bundle(
     normalized_plant_identity = _normalize_plant_identity(plant_identity, model_id=model_id)
 
     run_path = Path(run_dir)
-    run_path.mkdir(parents=True, exist_ok=True)
     provenance_path = run_path / DEFAULT_PROVENANCE_NAME
-    if repository_root is None:
-        repository = constants.REPOSITORY_ROOT
-    else:
-        repository = Path(repository_root).resolve()
-    current_repository_state = _repository_state(repository)
-    current_python_version = platform.python_version()
-    current_platform = platform.platform()
-    current_dependency_versions = _dependency_versions()
+    if record_session:
+        run_path.mkdir(parents=True, exist_ok=True)
+        repository = constants.REPOSITORY_ROOT if repository_root is None else Path(repository_root).resolve()
+        current_repository_state = _repository_state(repository)
+        current_python_version = platform.python_version()
+        current_platform = platform.platform()
+        current_dependency_versions = _dependency_versions()
 
-    if provenance_path.exists():
+    if not record_session or provenance_path.exists():
         existing = load_provenance(run_path)
         expected_identity = {
             **model_id.record(),
@@ -347,6 +360,8 @@ def initialize_result_bundle(
         }
         if mismatches:
             raise ResultBundleError(f"run directory already belongs to a different run: {mismatches}")
+        if not record_session:
+            return provenance_path
 
         recorded_sessions = existing.get("sessions")
         if not isinstance(recorded_sessions, list):
@@ -358,23 +373,19 @@ def initialize_result_bundle(
             # byte-identical.
             return provenance_path
 
-        manifest_path = run_path / constants.DEFAULT_MANIFEST_NAME
-        if manifest_path.exists():
-            try:
-                manifest_status = json.loads(manifest_path.read_text(encoding="utf-8")).get("status")
-            except (OSError, ValueError):
-                manifest_status = None
-            if manifest_status == "complete":
-                # The run is finished: a fresh process touching it is a
-                # read-only re-export, not a resumed session.  Mutating the
-                # provenance here would stale the complete manifest's hash and
-                # the summary's embedded copy, wedging the bundle as
-                # canonical-conflict.  Identity was already validated above.
-                _logger.info(
-                    "run %s is already complete; not recording a new session for this process",
-                    existing.get("run_id"),
-                )
-                return provenance_path
+        from .manifest import read_bundle_status
+
+        if read_bundle_status(run_path, layout=RunLayout(run_path, existing)) == "complete":
+            # The run is finished: a fresh process touching it is a
+            # read-only re-export, not a resumed session.  Mutating the
+            # provenance here would stale the complete manifest's hash and
+            # the summary's embedded copy, wedging the bundle as
+            # canonical-conflict.  Identity was already validated above.
+            _logger.info(
+                "run %s is already complete; not recording a new session for this process",
+                existing.get("run_id"),
+            )
+            return provenance_path
 
         # A fresh process resuming the run.  Environment fields may legitimately
         # differ (unpinned clone and reinstall in a new runtime); the top-level
@@ -436,7 +447,17 @@ def initialize_result_bundle(
         "config_hash": None,
         **current_repository_state,
     }
-    return hashing._write_json(provenance_path, provenance)
+    # The publisher can capture provenance for the first time in an existing
+    # stage tree. Keep every file in that run under the original hash rules.
+    fresh = all(child.name == README_FILENAME for child in run_path.iterdir())
+    if fresh:
+        provenance[REPORT_LAYOUT_KEY] = REPORT_LAYOUT
+        if structured:
+            provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT
+    hashing._write_json(provenance_path, provenance)
+    if fresh:
+        RunLayout(run_path, provenance).write_readme()
+    return provenance_path
 
 
 def load_provenance(run_dir: str | Path) -> dict[str, Any]:
@@ -446,7 +467,7 @@ def load_provenance(run_dir: str | Path) -> dict[str, Any]:
         raise ResultBundleError(f"missing {DEFAULT_PROVENANCE_NAME}: {path}")
     try:
         value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, ValueError) as exc:
         raise ResultBundleError(f"cannot read provenance file {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise ResultBundleError(f"provenance file must contain an object: {path}")

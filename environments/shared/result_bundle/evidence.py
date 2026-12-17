@@ -17,15 +17,17 @@ from typing import Any, Mapping, Sequence
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message, retired_gate_declarations
+from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message
 from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
+from ..run_layout import StageLayout
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
+from .judgement import resolve_judgement
 
 _logger = logging.getLogger(__name__)
 
@@ -125,6 +127,8 @@ def compare_summary_to_csv(
     tolerance: float = 1e-6,
 ) -> list[str]:
     """Return contradictions between canonical summary and derived CSV."""
+    from ..result_schema import GATE_BINDING_FIELDS, GATE_IDENTITY_FIELDS
+
     path = Path(csv_path)
     with path.open(newline="", encoding="utf-8") as source:
         rows = list(csv.DictReader(source))
@@ -194,6 +198,16 @@ def compare_summary_to_csv(
                 f"stage {stage} command_profile differs: summary={stage_summary_value.get('command_profile')!r} "
                 f"csv={row.get('command_profile')!r}"
             )
+        # A legacy CSV described the training gate even on a re-judged stage.
+        # New exports label both identities. A mixed run can contain both
+        # types of rows, so a CSV header alone does not opt a stage in.
+        if any(key in stage_summary_value or row.get(key) for key in GATE_BINDING_FIELDS):
+            for key in GATE_IDENTITY_FIELDS:
+                expected = stage_summary_value.get(key)
+                if key not in stage_summary_value or row.get(key) != ("" if expected is None else str(expected)):
+                    problems.append(f"stage {stage} {key} differs: summary={expected!r} csv={row.get(key)!r}")
+            if (row.get("curriculum_gate_kind") or "") != (stage_summary_value.get("training_gate_kind") or ""):
+                problems.append(f"stage {stage} CSV curriculum_gate_kind differs from training_gate_kind")
         expected_passed = stage_summary_value.get("stage_passed")
         actual_passed = _optional_csv_bool(row.get("stage_passed"))
         if expected_passed != actual_passed:
@@ -1215,7 +1229,8 @@ def _validate_recovery_panel_evidence(
     from ..curriculum.gate_schema import same_threshold
 
     kind = RECOVERY_GATE_KIND
-    resolution_path = stage_dir / "gate_resolution.json"
+    layout = StageLayout(stage_dir)
+    resolution_path = layout.file("gate_resolution.json")
     if not resolution_path.is_file():
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but gate_resolution.json is missing, so its frozen null "
@@ -1247,7 +1262,7 @@ def _validate_recovery_panel_evidence(
                 f"resolved at {spec.get(key)!r}"
             )
 
-    panel_path = stage_dir / "recovery_episodes_policy.csv"
+    panel_path = layout.file("recovery_episodes_policy.csv")
     if not panel_path.is_file():
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so its pushed-panel "
@@ -1443,11 +1458,12 @@ def validate_evaluation_evidence(
         if not isinstance(stage_summary, Mapping):
             raise ResultBundleError(f"summary is missing stage {stage}")
         stage_dir = find_stage_dir(run_path, stage)
+        layout = StageLayout(stage_dir)
         # A folder named with the stage's retired id is explained, never read (decision D-D82 (5)).
         if not stage_dir.is_dir() and (note := retired_stage_dir_note(run_path, stage)) is not None:
             raise ResultBundleError(f"stage {stage}: {note}")
         selected_aggregates = _evaluation_evidence_aggregates(
-            stage_dir / "evaluation_selected.csv",
+            layout.file("evaluation_selected.csv"),
             checkpoint_label="selected",
             expected_episodes=expected_episodes,
             evaluation_seeds=evaluation_seeds,
@@ -1498,18 +1514,37 @@ def validate_evaluation_evidence(
             label="selected",
             metric_map=selected_metric_map,
         )
-        config_path = find_stage_dir(run_path, stage) / "stage_config.json"
+        config_path = layout.file("stage_config.json")
         try:
             config_value = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise ResultBundleError(f"cannot read publication gate config for stage {stage}: {exc}") from exc
         if not isinstance(config_value, Mapping):
             raise ResultBundleError(f"publication gate config for stage {stage} must be an object")
-        curriculum = config_value.get("curriculum", config_value.get("curriculum_kwargs", {}))
-        if not isinstance(curriculum, Mapping):
-            raise ResultBundleError(f"publication gate config for stage {stage} must contain a curriculum object")
+        deliverables = provenance.get("deliverables")
+        deliverable = _stage_mapping_entry(
+            deliverables if isinstance(deliverables, Mapping) else None,
+            stage_entry,
+            stage_key,
+            model_id=summary_model_id,
+        )
+        judgement = resolve_judgement(
+            stage_dir,
+            run_dir=run_path,
+            model_id=summary_model_id,
+            entry=stage_entry,
+            config=config_value,
+            claim=stage_summary,
+            require_snapshot=layout.structured,
+            passed=stage_summary.get("stage_passed") is True,
+            selected=certified if isinstance(certified, Mapping) else None,
+            deliverable=deliverable if isinstance(deliverable, Mapping) else None,
+        )
+        if layout.structured and not judgement.fields.keys() <= stage_summary.keys():
+            raise ResultBundleError(f"stage {stage} summary is missing the recorded gate identity")
+        curriculum = judgement.curriculum
         _check_stage_training_record(
-            find_stage_dir(run_path, stage),
+            stage_dir,
             stage=stage,
             stage_summary=stage_summary,
             config_value=config_value,
@@ -1536,13 +1571,6 @@ def validate_evaluation_evidence(
         # collected_results.csv and artifact_manifest.json stop at stage 2
         # while stage 3's own artifacts were written in full.
         gate_kind = curriculum.get("gate_kind")
-        # A retired gate kind or key (decision D-D59: task_success/v1,
-        # min_success_rate and the rest) is refused whatever the recorded
-        # verdict: no arm below re-derives it, and the legacy loop would
-        # certify a hunt stage on the thresholds it has left.
-        retired = retired_gate_declarations(curriculum)
-        if retired:
-            raise ResultBundleError(f"stage {stage} publication gate config: " + "; ".join(retired))
         # A none/v1 stage (the recover pilot) has no criteria to re-derive,
         # but its verdict is still bound: the placeholder gate REFUSES to
         # pass, so a summary claiming stage_passed=True beside it is a
@@ -1556,13 +1584,6 @@ def validate_evaluation_evidence(
         # Defence in depth beside the schema's own rule: a deliverable the
         # provenance calls certified must have a recorded pass; a failed
         # node is bound to its evidence but never certified.
-        deliverables = provenance.get("deliverables")
-        deliverable = _stage_mapping_entry(
-            deliverables if isinstance(deliverables, Mapping) else None,
-            stage_entry,
-            stage_key,
-            model_id=summary_model_id,
-        )
         if (
             isinstance(deliverable, Mapping)
             and deliverable.get("certified") is True
@@ -1583,7 +1604,7 @@ def validate_evaluation_evidence(
         # A frozen recover-gate resolution (``gate_resolution.json``) registers
         # the panel it was judged on; its start seed must be the declared
         # certification panel (D-B17), whatever the recorded verdict.
-        resolution_path = find_stage_dir(run_path, stage) / "gate_resolution.json"
+        resolution_path = layout.file("gate_resolution.json")
         if resolution_path.is_file():
             _check_resolution_panel_seed(resolution_path, stage=stage, panel_seed_start=certification_panel_seed)
         if recorded_pass and gate_kind == STANCE_GATE_KIND:
@@ -1601,7 +1622,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             _validate_stance_panel_evidence(
-                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
+                layout.file("hold_panel_selected.csv"),
                 curriculum,
                 # `save_stage_config` names the env block `reward_weights`;
                 # `env_kwargs` is the in-memory name the same dict carries.
@@ -1623,7 +1644,7 @@ def validate_evaluation_evidence(
                 )
             recorded_task = config_value.get("task_fingerprint")
             _validate_stance_v2_panel_evidence(
-                find_stage_dir(run_path, stage) / "hold_panel_selected.csv",
+                layout.file("hold_panel_selected.csv"),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,
@@ -1648,7 +1669,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the certificate's rows are bound to that seed block"
                 )
             _validate_stance_heading_panel_evidence(
-                find_stage_dir(run_path, stage) / STANCE_HEADING_PANEL_CSV,
+                layout.file(STANCE_HEADING_PANEL_CSV),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,
@@ -1670,7 +1691,7 @@ def validate_evaluation_evidence(
                 )
             run_block = config_value.get("run")
             _validate_command_tracking_panel_evidence(
-                find_stage_dir(run_path, stage) / COMMAND_TRACKING_PANEL_CSV,
+                layout.file(COMMAND_TRACKING_PANEL_CSV),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,
@@ -1692,7 +1713,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the recovery panel rows are bound to that seed block"
                 )
             _validate_recovery_panel_evidence(
-                find_stage_dir(run_path, stage),
+                stage_dir,
                 curriculum,
                 stage=stage,
                 panel_seed_start=certification_panel_seed,
@@ -1731,7 +1752,7 @@ def validate_evaluation_evidence(
                         f"evidence={actual:.6g} threshold={threshold:.6g}"
                     )
         final_aggregates = _evaluation_evidence_aggregates(
-            find_stage_dir(run_path, stage) / "evaluation_final.csv",
+            layout.file("evaluation_final.csv"),
             checkpoint_label="final",
             expected_episodes=expected_episodes,
             evaluation_seeds=evaluation_seeds,

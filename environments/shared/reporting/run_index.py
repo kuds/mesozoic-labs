@@ -1,34 +1,10 @@
-"""What a run directory holds, read back without touching it: the per-run report and the per-model index.
+"""Read a run's small records to build its report and the model index.
 
-The maintainer chose "reports and index" on 2026-11-26: a derived tree beside
-the run trees of each model, never inside a run, never hashed, rebuilt whole::
-
-    LOG_BASE/<species>/<embodiment>/
-    ├── <algo>/<run_id>/ ...             the runs (environments/shared/run_tree.py)
-    ├── <algo>_screen/<run_id>/ ...
-    ├── <algo>_quick_test/<run_id>/ ...
-    └── reports/
-        ├── INDEX.md                     one row per run of the model, grouped by state, newest first
-        ├── index.json                   the same rows (MODEL_INDEX_SCHEMA)
-        └── <algo>[_screen|_quick_test]/<run_id>/
-            ├── report.md                the one page for a run
-            └── index.json               every file of the run (RUN_INDEX_SCHEMA)
-
-A run's report folder mirrors the run's path under the model directory, so a
-run directly in the model directory (a flat ``<algo>_<YYYYMMDD_HHMMSS>/`` run
-from before 2026-03-31, or a command-line ``curriculum_<timestamp>/`` run,
-``train_base.train_curriculum``'s default) has its folder at
-``reports/<run name>/``.  ``scripts/run_report.py`` writes the tree; this
-module only reads.  The tool owns ``report.md`` and ``index.json`` of each
-report folder and the two index files; anything else in a report folder is
-carried into each rebuilt folder, and a folder of ``reports/`` that is no
-run's report folder is never touched.
-
-Placement rule (part of the same decision): a stage directory's root holds
-only files some reader names by a fixed path, plus the ledgers; report-only
-output goes in ``figures/``, ``replays/`` or this out-of-run ``reports/`` tree;
-a new stage-root file needs a fixed-path reader.  Nothing inside a run, and no
-manifest rule, changes: this module opens files for reading only.
+New runs keep their summary, file index and generated media in the run's
+``reports/`` directory. Historical runs keep their pages in a mirror of the
+run path under ``<model>/reports/``. The model index links to both layouts.
+``run_layout.RunLayout`` selects the paths from provenance. This module reads
+the records and ``scripts/run_report.py`` writes the pages.
 
 Run states (:func:`run_state`), from the files a run holds:
 
@@ -147,9 +123,25 @@ from ..result_bundle import (
     read_gate_verdict,
 )
 
-# The manifest's own litter rule, so the index lists exactly what the manifest would hash.
+# Ignore the same filesystem litter as the manifest.
 from ..result_bundle.manifest import _is_ignored_litter
 from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
+from ..run_layout import (
+    CHECKPOINTS_DIRNAME,
+    CONFIG_DIRNAME,
+    EVALUATION_DIRNAME,
+    LEGACY_REPORT_FILENAME,
+    PUBLICATION_DIRNAME,
+    README_FILENAME,
+    STAGES_DIRNAME,
+    SUMMARY_FILENAME,
+    TRAINING_DIRNAME,
+    RunLayout,
+    StageLayout,
+    stage_file,
+)
+from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
+from ..run_layout import REPORTS_DIRNAME as REPORTS_DIRNAME
 from ..run_tree import run_kind_of, run_tree_names
 from ..stage_manifest import (
     LEGACY_STAGE_IDS,
@@ -163,17 +155,13 @@ from . import stage_layout
 from .media_runtime import (
     MEDIA_STATUS_FILENAME,
     UNFINISHED_MEDIA_STATUSES,
-    read_media_status,
+    media_coverage_in,
+    read_media_status_in,
     unfinished_media_entries,
 )
 
-#: The derived tree beside a model's run trees.
-REPORTS_DIRNAME = "reports"
-#: A run's page, in its report folder.
-REPORT_FILENAME = "report.md"
-#: The model's index page and its JSON twin, in ``reports/``; a run's file index is also ``index.json``.
 INDEX_MD_FILENAME = "INDEX.md"
-INDEX_JSON_FILENAME = "index.json"
+REPORT_FILENAME = LEGACY_REPORT_FILENAME
 RUN_INDEX_SCHEMA = "mesozoic.run-index/v1"
 MODEL_INDEX_SCHEMA = "mesozoic.model-index/v1"
 
@@ -333,7 +321,7 @@ UNCLASSIFIED = "unclassified"
 ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # Run level.  provenance.json: result_bundle/provenance.initialize_result_bundle (the training session, before
     # training) and update_provenance (the bundle writer).  trunk_run.json: result_bundle/trunk_record.
-    ("run", "provenance.json", "provenance"),
+    ("run", DEFAULT_PROVENANCE_NAME, "provenance"),
     ("run", "trunk_run.json", "provenance"),
     # reporting/bundles.save_result_bundle: plant_identity.json, collected_results.csv (csv_output.save_results_csv),
     # summary.json (whenever a deliverable is certified) and artifact_manifest.json, written last
@@ -342,9 +330,10 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("run", "plant_identity.json", "fingerprint"),
     ("run", "collected_results.csv", "bundle"),
     ("run", "summary.json", "bundle"),
-    ("run", "artifact_manifest.json", "bundle"),
+    ("run", DEFAULT_MANIFEST_NAME, "bundle"),
     # reporting/text_summaries.write_training_summary.
     ("run", "training_summary.txt", "summary_text"),
+    ("run", README_FILENAME, "summary_text"),
     # scripts/zero_action_baseline.preflight copies the model's baseline into the run; curriculum/baseline_watch
     # reads it during training.
     ("run", "zero_action_baseline.json", "baseline"),
@@ -414,7 +403,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # The media steps' record (media_runtime.MediaStatus, written by stage_artifacts' figure and replay steps, from
     # generate_stage_artifacts and regenerate_stage_media): each step's start, host and outcome.  Read by
     # build_run_index, which warns of a step that did not finish, and by the SB3 notebook's media repair step.
-    ("stage", "media_status.json", "media_status"),
+    ("stage", MEDIA_STATUS_FILENAME, "media_status"),
     # reporting/text_summaries.write_stage_summary.
     ("stage", "stage_summary.txt", "summary_text"),
     # Written during training: SB3's EvalCallback (published by train_base's PublishEvalArtifactsCallback);
@@ -558,8 +547,27 @@ def classify(path: str, *, model_id: "ModelId | None" = None) -> tuple["str | No
     parts = PurePosixPath(path).parts
     if len(parts) == 1:
         return None, _role_in("run", parts[0])
+    if len(parts) == 2 and parts[0] == PUBLICATION_DIRNAME:
+        role = _role_in("run", parts[1])
+        return None, role if role == "bundle" else UNCLASSIFIED
+    if len(parts) >= 4 and parts[0] == STAGES_DIRNAME:
+        stage_id = _stage_id(parts[1], model_id)
+        if stage_id is None:
+            return None, UNCLASSIFIED
+        if parts[2] == CHECKPOINTS_DIRNAME:
+            return stage_id, _role_in("stage", "/".join(("models", *parts[3:])))
+        if parts[2] in (CONFIG_DIRNAME, EVALUATION_DIRNAME, TRAINING_DIRNAME):
+            return stage_id, _role_in("stage", "/".join(parts[3:]))
+        return stage_id, UNCLASSIFIED
     if parts[0] == ANCESTORS_DIRNAME and len(parts) == 3:
         return parts[1], _role_in("ancestor", parts[2])
+    if parts[0] == REPORTS_DIRNAME and len(parts) >= 3:
+        # Generated files may describe a stage but never stand in for its evidence.
+        stage_id = _stage_id(parts[1], model_id)
+        role = _role_in("stage", "/".join(parts[2:]))
+        if stage_id and role in {"figure", "training_history", "replay", "media_status"}:
+            return stage_id, role
+        return None, UNCLASSIFIED
     stage_id = _stage_id(parts[0], model_id)
     if stage_id is None:
         return None, UNCLASSIFIED
@@ -612,16 +620,9 @@ def model_dir_of(run_dir: "str | Path") -> Path:
 
 
 def report_dir_for(run_dir: "str | Path", model_dir: "str | Path") -> Path:
-    """The run's report folder: ``<model_dir>/reports/`` and the run's path under *model_dir*.
-
-    Raises ``ValueError`` for a run that is not inside *model_dir*, or is
-    *model_dir* itself.
-    """
+    """Resolve the report folder for either layout, including unreadable legacy records."""
     run, model = Path(run_dir).resolve(), Path(model_dir).resolve()
-    relative = run.relative_to(model)
-    if not relative.parts or relative.parts[0] == REPORTS_DIRNAME:
-        raise ValueError(f"{run} is no run under {model}")
-    return model / REPORTS_DIRNAME / relative
+    return RunLayout(run, read_json_object(run / DEFAULT_PROVENANCE_NAME) or {}).report_path(model).parent
 
 
 def discover_runs(model_dir: "str | Path") -> list[Path]:
@@ -681,7 +682,7 @@ def _stage_dirs(run_dir: Path, model_id: "ModelId | None") -> list[tuple[str, Pa
 
 
 def _holds_checkpoint(stage_dir: Path) -> bool:
-    models = stage_dir / "models"
+    models = StageLayout(stage_dir).checkpoints
     try:
         names = [path.name for path in models.iterdir() if path.is_file()] if models.is_dir() else []
     except OSError:
@@ -689,19 +690,20 @@ def _holds_checkpoint(stage_dir: Path) -> bool:
     return any(_role_in("stage", f"models/{name}") == "checkpoint" for name in names)
 
 
-def _state(run_dir: Path, stage_dirs: Sequence[tuple[str, Path]], warnings: list[str]) -> "tuple[str, str | None]":
+def _state(layout: RunLayout, stage_dirs: Sequence[tuple[str, Path]], warnings: list[str]) -> "tuple[str, str | None]":
     """The run's state and the status its manifest records (``None`` without one)."""
+    run_dir = layout.run_dir
     try:
-        status = read_bundle_status(run_dir)
+        status = read_bundle_status(run_dir, layout=layout)
     except ResultBundleError as exc:
         warnings.append(_without_run_path(exc, run_dir.resolve()))
         return BUNDLE_UNREADABLE, None
     if status is not None:
         return status, status
     directories = [directory for _, directory in stage_dirs]
-    if any((directory / GATE_VERDICT_FILENAME).is_file() for directory in directories):
+    if any(stage_file(directory, GATE_VERDICT_FILENAME).is_file() for directory in directories):
         return JUDGED_NO_BUNDLE, None
-    if any((directory / name).is_file() for directory in directories for name in _EVALUATION_CSVS):
+    if any(stage_file(directory, name).is_file() for directory in directories for name in _EVALUATION_CSVS):
         return POST_TRAINING_CUT, None
     if any(_holds_checkpoint(directory) for directory in directories):
         return TRAINING_CUT, None
@@ -723,7 +725,7 @@ def _unjudged(nodes: Sequence[Mapping[str, Any]], own: Mapping[str, Path]) -> li
         directory = own.get(node["id"])
         if directory is None or node["dir"] is None or node["retired"] or node["verdict"] != "not judged":
             continue
-        if any((directory / name).is_file() for name in _EVALUATION_CSVS):
+        if any(stage_file(directory, name).is_file() for name in _EVALUATION_CSVS):
             found.append({"id": node["id"], "dir": directory.name, "state": POST_TRAINING_CUT})
         elif _holds_checkpoint(directory):
             found.append({"id": node["id"], "dir": directory.name, "state": TRAINING_CUT})
@@ -734,7 +736,8 @@ def run_state(run_dir: "str | Path") -> str:
     """The state of the run at *run_dir*: one of :data:`RUN_STATES` (the module docstring has the rules)."""
     run = Path(run_dir).resolve()
     provenance = read_json_object(run / DEFAULT_PROVENANCE_NAME)
-    return _state(run, _stage_dirs(run, _model_id_of(run, None, provenance, [])), [])[0]
+    layout = RunLayout(run, provenance or {})
+    return _state(layout, _stage_dirs(layout.stages_dir, _model_id_of(run, None, provenance, [])), [])[0]
 
 
 def _layout(stage_dirs: Sequence[tuple[str, Path]]) -> str:
@@ -838,7 +841,7 @@ def _run_plant(
     if isinstance(recorded, Mapping):
         return recorded
     for directory in (run_dir, *(stage_dir for _, stage_dir in stage_dirs)):
-        identity = read_json_object(directory / "plant_identity.json")
+        identity = read_json_object(stage_file(directory, "plant_identity.json"))
         if identity is not None:
             return identity
     return None
@@ -998,7 +1001,7 @@ def _recorded_curriculum(
     stage_dir: Path, cache: "dict[Path, Mapping[str, Any] | None] | None" = None
 ) -> "Mapping[str, Any] | None":
     """The ``[curriculum]`` block the stage's ``stage_config.json`` records (read once per stage), or ``None``."""
-    record = _cached(cache, stage_dir / "stage_config.json") or {}
+    record = _cached(cache, stage_file(stage_dir, "stage_config.json")) or {}
     block = record.get("curriculum", record.get("curriculum_kwargs"))
     return block if isinstance(block, Mapping) else None
 
@@ -1058,7 +1061,8 @@ def _renamed_names_warning(stage_dir: Path, curriculum: "Mapping[str, Any] | Non
     consult), in ``gate_schema.renamed_record_notes``'s words.  Reads no file, so an own and a kept stage directory
     share it.
     """
-    notes = renamed_record_notes([name for name in RENAMED_ARTIFACT_NAMES if (stage_dir / name).is_file()], curriculum)
+    layout = StageLayout(stage_dir)
+    notes = renamed_record_notes([name for name in RENAMED_ARTIFACT_NAMES if layout.file(name).is_file()], curriculum)
     if not notes:
         return None
     return (
@@ -1098,13 +1102,13 @@ def _own_node(
                 " (the run is stranded besides)"
                 if stranded
                 else "; re-judge the stage, e.g. `python -m environments.shared.scripts.backfill_gate_verdict "
-                f"<run>/{stage_dir.name} --force` (it refuses a run whose bundle is complete)"
+                f"<run>/{stage_dir.relative_to(run_dir).as_posix()} --force` (it refuses a run whose bundle is complete)"
             )
         )
         verdict = None
         node["verdict"] = "unreadable"
     if cache is not None:
-        cache[stage_dir / GATE_VERDICT_FILENAME] = verdict
+        cache[stage_file(stage_dir, GATE_VERDICT_FILENAME)] = verdict
     if verdict is not None:
         node.update(
             verdict="PASS" if verdict["passed"] else "FAIL",
@@ -1128,19 +1132,26 @@ def _own_node(
     renamed = _renamed_names_warning(stage_dir, curriculum)
     if renamed is not None:
         warnings.append(renamed)
+    evaluation = StageLayout(stage_dir).evaluation
     for name in CERTIFICATE_REPORTS:
-        if (stage_dir / name).is_file():
-            text = _read_text(stage_dir / name, warnings, f"{stage_dir.name}/{name}")
+        path = evaluation / name
+        if path.is_file():
+            text = _read_text(path, warnings, path.relative_to(run_dir).as_posix())
             node["certificate"] = {
-                "path": f"{stage_dir.name}/{name}",
+                "path": path.relative_to(run_dir).as_posix(),
                 "line": _certificate_line(text) if text is not None else "unreadable",
             }
             break
     for label, name in PROBE_REPORTS.items():
-        if (stage_dir / name).is_file():
-            text = _read_text(stage_dir / name, warnings, f"{stage_dir.name}/{name}")
+        path = evaluation / name
+        if path.is_file():
+            text = _read_text(path, warnings, path.relative_to(run_dir).as_posix())
             node["probes"].append(
-                {"label": label, "path": f"{stage_dir.name}/{name}", "line": _probe_line(text) if text else ""}
+                {
+                    "label": label,
+                    "path": path.relative_to(run_dir).as_posix(),
+                    "line": _probe_line(text) if text else "",
+                }
             )
     if node["certificate"] is not None:
         _expect_probes(node, stage_dir, curriculum, warnings, None if stranded else rerun, stranded=stranded)
@@ -1391,7 +1402,7 @@ def _nodes(
             node = _reused_node(stage_id, records[stage_id], run_dir, warnings, detail=detail, stranded=stranded)
             if stage_id in own:
                 node["own_dir"] = own[stage_id].name
-                kept = _cached(cache, own[stage_id] / GATE_VERDICT_FILENAME) if detail else None
+                kept = _cached(cache, stage_file(own[stage_id], GATE_VERDICT_FILENAME)) if detail else None
                 passed = kept.get("passed") if kept is not None else None
                 node["own_verdict"] = ("PASS" if passed else "FAIL") if isinstance(passed, bool) else None
                 # Explained from its old-named files alone: the warning does not consult its stage_config.json.
@@ -1437,13 +1448,18 @@ def _exclusion(
         reason = excluded_commit_reason(provenance.get("repository_commit"))
         if reason is not None:
             return f"{DEFAULT_PROVENANCE_NAME}: {reason}"
+    layout = RunLayout(run_dir, provenance or {})
     try:
-        children = sorted(child for child in run_dir.iterdir() if child.is_dir())
+        children = sorted(child for child in layout.stages_dir.iterdir() if child.is_dir())
     except OSError:
         return None
     for child in children:
-        config = _cached(cache, child / "stage_config.json")
-        reason = excluded_stage_records_reason(child.name, config, _cached(cache, child / GATE_VERDICT_FILENAME))
+        if layout.is_report_tree(child):
+            continue
+        config = _cached(cache, stage_file(child, "stage_config.json"))
+        reason = excluded_stage_records_reason(
+            child.name, config, _cached(cache, stage_file(child, GATE_VERDICT_FILENAME))
+        )
         if reason is not None:
             return reason
     return None
@@ -1485,14 +1501,23 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     bundle (``complete``, ``partial`` or ``failed``): a save that stopped
     before its manifest leaves them recorded in ``provenance.json`` alone.
     """
-    warnings: list[str] = []
     provenance = read_json_object(run_dir / DEFAULT_PROVENANCE_NAME)
+    layout = RunLayout(run_dir, provenance or {})
+    with layout.reading_stages():
+        return _summarize(layout, model_dir, provenance, detail=detail)
+
+
+def _summarize(
+    layout: RunLayout, model_dir: Path, provenance: Mapping[str, Any] | None, *, detail: bool
+) -> dict[str, Any]:
+    run_dir = layout.run_dir
+    warnings: list[str] = []
     if provenance is None and (run_dir / DEFAULT_PROVENANCE_NAME).exists():
         warnings.append(f"{DEFAULT_PROVENANCE_NAME} cannot be read, or holds no JSON object")
     model_id = _model_id_of(run_dir, model_dir, provenance, warnings)
     manifest = _manifest_of(model_id)
-    stage_dirs = _stage_dirs(run_dir, model_id)
-    state, status = _state(run_dir, stage_dirs, warnings)
+    stage_dirs = _stage_dirs(layout.stages_dir, model_id)
+    state, status = _state(layout, stage_dirs, warnings)
     relative = run_dir.resolve().relative_to(model_dir.resolve())
     rerun = {"model_id": model_id, "run_path": relative.as_posix()} if detail else None
     cache: dict[Path, Mapping[str, Any] | None] = {}
@@ -1521,19 +1546,16 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     # stage directory an ancestors/ record stands for is not published, and the repair step skips it.
     not_published = {node["own_dir"] for node in nodes if node.get("own_dir")}
     judged_by = {node["dir"]: node.get("judged_by") for node in nodes if node.get("dir")}
-    unfinished_media = (
-        [
-            path.name
-            for _, path in stage_dirs
-            if path.name not in not_published
-            and any(
-                status in UNFINISHED_MEDIA_STATUSES or status == NO_MEDIA_RECORD
-                for status, _ in stage_media_gaps(path, judged_by.get(path.name))
-            )
-        ]
+    media_gaps = (
+        {path.name: _media_gaps_in(layout.stage_reports(path), judged_by.get(path.name)) for _, path in stage_dirs}
         if detail
-        else []
+        else {}
     )
+    unfinished_media = [
+        name
+        for name, gaps in media_gaps.items()
+        if name not in not_published and any(outcome in UNFINISHED_MEDIA_STATUSES for outcome, _ in gaps)
+    ]
     deliverables = _deliverables(provenance, manifest)
     sealed = status is not None
     primary_key = provenance.get("primary_deliverable") if provenance is not None else None
@@ -1570,6 +1592,11 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
         "provenance_plant": isinstance(provenance_plant, Mapping),
         "unjudged": unjudged,
         "unfinished_media": unfinished_media,
+        "media_gaps": media_gaps,
+        "uses_run_reports": layout.uses_run_reports,
+        "report_path": layout.report_path(model_dir).relative_to(model_dir).as_posix(),
+        "manifest_path": (layout.publication_dir / DEFAULT_MANIFEST_NAME).relative_to(run_dir).as_posix(),
+        "uses_stages": layout.uses_stages,
         "manifest_status": status,
         "started": _started(provenance, run_dir),
         "target": _key_id(target_key, manifest) if target_key is not None else None,
@@ -1585,7 +1612,7 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     }
 
 
-def _listing(run_dir: Path, warnings: list[str]) -> dict[str, int]:
+def _listing(run_dir: Path, warnings: list[str], *, uses_run_reports: bool) -> dict[str, int]:
     """Every file under *run_dir* (run-relative POSIX path -> size), skipping the manifest's litter."""
     files: dict[str, int] = {}
 
@@ -1595,6 +1622,15 @@ def _listing(run_dir: Path, warnings: list[str]) -> dict[str, int]:
     for directory, _subdirectories, names in os.walk(run_dir, onerror=failed):
         for name in names:
             path = Path(directory) / name
+            # Never index the index, its companion page, or an interrupted refresh.
+            if (
+                uses_run_reports
+                and path.parent == run_dir / REPORTS_DIRNAME
+                and (
+                    name in {SUMMARY_FILENAME, INDEX_JSON_FILENAME} or (name.startswith(".") and name.endswith(".tmp"))
+                )
+            ):
+                continue
             if _is_ignored_litter(path, run_dir):
                 continue
             try:
@@ -1604,9 +1640,9 @@ def _listing(run_dir: Path, warnings: list[str]) -> dict[str, int]:
     return dict(sorted(files.items()))
 
 
-def _manifest_entries(run_dir: Path, warnings: list[str]) -> "dict[str, Mapping[str, Any]] | None":
+def _manifest_entries(manifest_path: Path, warnings: list[str]) -> "dict[str, Mapping[str, Any]] | None":
     """The manifest's entries by path (through ``file_io.read_json_object``), or ``None`` with a warning."""
-    manifest = read_json_object(run_dir / DEFAULT_MANIFEST_NAME)
+    manifest = read_json_object(manifest_path)
     files = manifest.get("files") if manifest is not None else None
     if not isinstance(files, list):
         warnings.append(f"{DEFAULT_MANIFEST_NAME} records no file list; its files are listed without digests")
@@ -1644,8 +1680,10 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     summary = _run_summary(run, model)
     warnings = summary["warnings"]
     model_id = ModelId.from_record(summary["model"]) if summary["model"] is not None else None
-    listed = _listing(run, warnings)
-    manifest = _manifest_entries(run, warnings) if summary["manifest_status"] is not None else None
+    listed = _listing(run, warnings, uses_run_reports=summary["uses_run_reports"])
+    manifest = (
+        _manifest_entries(run / summary["manifest_path"], warnings) if summary["manifest_status"] is not None else None
+    )
     entries = []
     for path, size in listed.items():
         stage, role = classify(path, model_id=model_id)
@@ -1673,13 +1711,8 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
             f"{len(unclassified)} file(s) no writer names: {_named(unclassified)} (when a writer does write one, add "
             "its name and the writer to run_index.ARTIFACT_ROLES)"
         )
-    # A stage whose figure or replay step did not finish (media_runtime.MediaStatus), or a stage the notebook judged
-    # that holds no media record and lacks its media: the step, how it ended and the remedy, so a run that lost its
-    # media says so on its page rather than by what is missing.  The remedy writes into the run, so it holds only
-    # for a run a notebook session re-enters whose bundle is readable and not complete (a complete bundle is
-    # immutable).  A `warned` step finished (a pair skipped for want of its statistics), and the repair step does
-    # not draw it again.
-    if summary["manifest_status"] == "complete":
+    # Only the marked layout separates regenerable media from sealed evidence.
+    if summary["manifest_status"] == "complete" and not summary["uses_run_reports"]:
         remedy = (
             "the run's bundle is complete, and a complete bundle is immutable, so the media repair step refuses it "
             "and the run keeps the media it has"
@@ -1688,19 +1721,22 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
         remedy = CLOSED_RUN_MEDIA_NOTE
     elif summary["state"] == BUNDLE_UNREADABLE:
         remedy = UNREADABLE_BUNDLE_MEDIA_NOTE
+    elif summary["uses_run_reports"]:
+        remedy = (
+            'add `"repair_media": True` and `"run_id": "' + run.name + '"` to `ADVANCED` in the SB3 notebook '
+            "to rebuild the missing media under `reports/` without changing the training records"
+        )
     else:
         remedy = MEDIA_REPAIR_REMEDY
     own_dirs = {node["own_dir"] for node in summary["nodes"] if node.get("own_dir")}
-    judged = {node["dir"]: node.get("judged_by") for node in summary["nodes"] if node.get("dir")}
-    for name in sorted({PurePosixPath(path).parts[0] for path in listed} - set(retired_folders)):
-        has_record = f"{name}/{MEDIA_STATUS_FILENAME}" in listed
-        if not has_record and name not in judged:
-            continue
-        where = f"{name}/{MEDIA_STATUS_FILENAME}" if has_record else f"{name}/"
-        for status, line in stage_media_gaps(run / name, judged.get(name)):
+    for name, gaps in summary["media_gaps"].items():
+        prefix = f"{REPORTS_DIRNAME}/{name}" if summary["uses_run_reports"] else name
+        record_path = f"{prefix}/{MEDIA_STATUS_FILENAME}"
+        where = record_path if record_path in listed else f"{prefix}/"
+        for status, line in gaps:
             if name in own_dirs:
                 note = NOT_PUBLISHED_MEDIA_NOTE
-            elif status in UNFINISHED_MEDIA_STATUSES or status == NO_MEDIA_RECORD:
+            elif status in UNFINISHED_MEDIA_STATUSES:
                 note = remedy
             else:
                 note = WARNED_MEDIA_NOTE
@@ -1765,19 +1801,28 @@ def stage_media_gaps(stage_dir: Path, judged_by: "str | None") -> list[tuple[str
     step.  Any other stage without one says nothing: the command-line
     curriculum's judge draws no replays.
     """
-    record = read_media_status(stage_dir)
-    if record is not None:
-        return unfinished_media_entries(record)
+    return _media_gaps_in(stage_layout.reports_dir(stage_dir), judged_by)
+
+
+def _media_gaps_in(directory: Path, judged_by: "str | None") -> list[tuple[str, str]]:
     from .stage_artifacts import GATE_VERDICT_JUDGED_BY
 
-    if judged_by != GATE_VERDICT_JUDGED_BY:
+    if judged_by != GATE_VERDICT_JUDGED_BY and not (directory / MEDIA_STATUS_FILENAME).is_file():
         return []
-    figures = stage_layout.figures_dir(stage_dir)
-    has_figures = (figures.is_dir() and any(path.is_file() for path in figures.rglob("*.png"))) or any(
-        path.is_file() for path in stage_dir.glob("*.png")
-    )
-    has_replays = any(path.suffix == ".mp4" for path in stage_layout.iter_replay_files(stage_dir))
-    missing = [name for name, held in (("figures", has_figures), ("replays", has_replays)) if not held]
+    record = read_media_status_in(directory)
+    if record is None and judged_by != GATE_VERDICT_JUDGED_BY:
+        return []
+    coverage = media_coverage_in(directory, record)
+    if record is not None:
+        steps = dict(record["steps"])
+        for step, status in coverage.items():
+            entry = steps.get(step)
+            recorded = entry.get("status") if isinstance(entry, dict) else None
+            if status in {"missing", "partial"} and status != recorded:
+                # A later loss supersedes an earlier success or skipped-pair warning.
+                steps[step] = {"status": status, "detail": "published files are missing on disk"}
+        return unfinished_media_entries({"steps": steps})
+    missing = [name for name, status in coverage.items() if status == "missing"]
     if not missing:
         return []
     return [
@@ -1799,7 +1844,7 @@ def _next_step(summary: Mapping[str, Any]) -> str:
     run without a bundle whose figures or replays did not finish somewhere
     (``summary["unfinished_media"]``) is sent to the media repair step first
     (:data:`MEDIA_FIRST_STEP`): the step after it can seal the run complete,
-    and a complete bundle can no longer take them.
+    and legacy bundles cannot accept new media after that.
     """
     unjudged = summary["unjudged"]
     if summary["state"] != JUDGED_NO_BUNDLE or not unjudged:
@@ -1821,12 +1866,12 @@ def render_run_report(
     report_dir: "str | Path | None" = None,
     index: "Mapping[str, Any] | None" = None,
 ) -> str:
-    """The run's ``report.md``: its state, a row per node, the certificate and probe lines, its files, its warnings.
+    """The run's page: its state, a row per node, the certificate and probe lines, its files, its warnings.
 
     *index* is :func:`build_run_index`'s result (built when omitted).  Links
     are relative to *report_dir*, the folder the page is written to (run-
     relative paths when it is ``None``); a node reused from another run links
-    to the trunk run's report in *model_dir*'s ``reports/`` tree.
+    to the trunk run's report in either layout.
     """
     run = Path(run_dir).resolve()
     model = Path(model_dir).resolve() if model_dir is not None else model_dir_of(run)
@@ -1901,8 +1946,8 @@ def render_run_report(
         lines.append(f"Trunk run (`{TRUNK_RECORD_NAME}`): `{summary['trunk'] or 'none'}`.")
     lines += [
         "",
-        "Built from the run's files by `python -m environments.shared.scripts.run_report`, which reads the run and "
-        "writes nothing in it; this page is rebuilt whole.",
+        "Built from the run's files by `python -m environments.shared.scripts.run_report`. "
+        "Rebuilding this page leaves the training records unchanged.",
         "",
         "## Nodes",
         "",
@@ -1914,8 +1959,8 @@ def render_run_report(
                 origin = node["reused_from"]
                 shown = f"{origin['run'] or origin['run_id'] or 'another run'}/{origin['stage_dir'] or node['id']}"
                 if origin["run"] is not None and start is not None:
-                    trunk_report = model / REPORTS_DIRNAME / origin["run"] / REPORT_FILENAME
-                    if trunk_report.is_file():
+                    trunk_report = _existing_report(model / origin["run"], model)
+                    if trunk_report is not None:
                         shown = _link(shown, _relative(trunk_report, start))
                     else:
                         shown += " (its report is not built yet)"
@@ -1925,6 +1970,8 @@ def render_run_report(
                 handoff = _cell(node["handoff"])
                 verdict = node["verdict"]
             directory = f"{node['own_dir']} (not published)" if node.get("own_dir") else node["dir"]
+            if directory and summary["uses_stages"]:
+                directory = f"{STAGES_DIRNAME}/{directory}"
             lines.append(
                 f"| {_cell(node['id'])} | {_cell(directory)} | {verdict} | {_cell(node['gate_kind'])} | {handoff} |"
             )
@@ -2021,7 +2068,14 @@ def render_run_report(
         lines.append("")
     hashed = sum(1 for entry in files if entry["hash_source"] == "manifest")
     later = [entry for entry in files if entry["hash_source"] != "manifest" and entry["path"] != DEFAULT_MANIFEST_NAME]
-    if hashed:
+    if summary["uses_run_reports"]:
+        generated = sum(entry["path"].startswith(f"{REPORTS_DIRNAME}/") for entry in files)
+        lines.append(
+            f"`{INDEX_JSON_FILENAME}` lists {len(files)} files, including {generated} generated files under "
+            f"`{REPORTS_DIRNAME}/` outside the manifest. It omits this page and the index itself. "
+            f"{hashed} files have digests from `{summary['manifest_path']}`."
+        )
+    elif hashed:
         lines.append(
             f"`{INDEX_JSON_FILENAME}` beside this page lists the run's {len(files)} files: {hashed} with the size and "
             f"digest `{DEFAULT_MANIFEST_NAME}` records"
@@ -2039,13 +2093,17 @@ def render_run_report(
     return "\n".join(lines) + "\n"
 
 
-def _report_of(path: str, model_dir: Path) -> "str | None":
-    """The run's ``report.md`` relative to ``reports/``, or ``None`` while it has none."""
-    report = Path(path) / REPORT_FILENAME
-    return report.as_posix() if (model_dir / REPORTS_DIRNAME / report).is_file() else None
+def _existing_report(run: Path, model_dir: Path) -> Path | None:
+    """Find a page for a reused node or a row whose run could not be read."""
+    try:
+        page = RunLayout(run).report_path(model_dir)
+        return page if page.is_file() else None
+    except (ValueError, OSError):
+        return None
 
 
 def _row(summary: Mapping[str, Any], model_dir: Path) -> dict[str, Any]:
+    page = model_dir / summary["report_path"]
     return {
         "run_id": summary["run_id"],
         "path": summary["path"],
@@ -2062,7 +2120,7 @@ def _row(summary: Mapping[str, Any], model_dir: Path) -> dict[str, Any]:
         "handoff": summary["handoff"],
         "excluded": summary["excluded"],
         "stranded": summary["stranded"],
-        "report": _report_of(summary["path"], model_dir),
+        "report": _relative(page, model_dir / REPORTS_DIRNAME) if page.is_file() else None,
     }
 
 
@@ -2074,6 +2132,7 @@ def _unreadable_row(run_dir: Path, model_dir: Path, error: Exception) -> dict[st
             relative = run_dir.relative_to(model_dir)
         except ValueError:
             relative = Path(run_dir.name)
+    page = _existing_report(model_dir / relative, model_dir)
     return {
         "run_id": run_dir.name,
         "path": relative.as_posix(),
@@ -2090,7 +2149,7 @@ def _unreadable_row(run_dir: Path, model_dir: Path, error: Exception) -> dict[st
         "handoff": None,
         "excluded": None,
         "stranded": None,
-        "report": _report_of(relative.as_posix(), model_dir),
+        "report": _relative(page, model_dir / REPORTS_DIRNAME) if page is not None else None,
         "error": f"{type(error).__name__}: {error}",
     }
 
@@ -2103,7 +2162,7 @@ def build_model_index(
     Groups follow :data:`INDEX_STATES`; within a group, the run that started
     last comes first (its provenance's ``captured_at``, else the timestamp
     in its name), and a run with no start time after them, by name.
-    ``report`` is the run's ``report.md`` relative to ``reports/``, or
+    ``report`` is the run's page relative to ``<model>/reports/``, or
     ``None`` while it has none.  Each run is read without detail (the
     module docstring's cost), except one whose summary *summaries* gives
     already (by its path under *model_dir*: a report just built).  A run
@@ -2157,7 +2216,7 @@ def render_model_index(model_dir: "str | Path", rows: Sequence[Mapping[str, Any]
         f"# Runs of {title}",
         "",
         f"{len(rows)} run(s): {tally}. Built by `python -m environments.shared.scripts.run_report` from the runs under "
-        "this model's directory, which it only reads; rebuilt whole. Each state is defined in "
+        "this model's directory. Each state is defined in "
         "`environments/shared/reporting/run_index.py`.",
     ]
     for state in INDEX_STATES:

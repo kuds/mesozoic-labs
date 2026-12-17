@@ -17,6 +17,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
+from ..run_layout import RunLayout, stage_file
 from .formatting import _optional_metric, parse_optional_bool
 
 logger = logging.getLogger(__name__)
@@ -25,8 +26,8 @@ logger = logging.getLogger(__name__)
 def command_tracking_columns(curriculum: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
     """The results-CSV columns a ``command_tracking/v1`` row adds (decision D-D61), and only such a row.
 
-    The profile, the certifying bars the row would otherwise not show (every
-    bar is also in its ``curriculum_*`` column), each judged family's
+    The profile, the certifying bars (which may differ from those recorded
+    during training in ``curriculum_*`` columns), each judged family's
     episode and success counts and bounds as the post-stage judgement
     re-derived them (the ``command_*`` stage-result keys,
     ``command_tracking_report.COMMAND_TRACKING_STAGE_RESULT_KEYS``), and the
@@ -239,7 +240,7 @@ def build_results_csv_rows(
 ) -> list[dict[str, Any]]:
     """Build CSV rows from the same stage-result values used by JSON export."""
     from ..result_bundle import canonical_algorithm, canonical_backend
-    from ..result_schema import RESULT_SCHEMA_VERSION
+    from ..result_schema import GATE_IDENTITY_FIELDS, RESULT_SCHEMA_VERSION
     from .summaries import _stage_reference
 
     public_algorithm = canonical_algorithm(algorithm)
@@ -287,7 +288,8 @@ def build_results_csv_rows(
                 continue
             else:
                 row[f"{algorithm_key}_{key}"] = val
-        for key, val in cfg.get("curriculum_kwargs", {}).items():
+        training = cfg.get("curriculum_kwargs", {})
+        for key, val in training.items():
             row[f"curriculum_{key}"] = val
 
         # ── Metrics ─────────────────────────────────────────────────
@@ -318,27 +320,27 @@ def build_results_csv_rows(
         row["selected_model_mean_distance"] = _optional_metric(r.get("best_model_distance"), digits=3)
         row["selected_model_success_rate"] = _optional_metric(r.get("best_model_success_rate"), digits=4)
 
-        # Curriculum thresholds
-        cur = cfg.get("curriculum_kwargs", {})
+        # A re-judgement can change both the gate and its thresholds. The
+        # bundle resolves this block from the verdict before either export.
+        # Older results carry only the training curriculum.
+        cur = r.get("judged_curriculum", training)
+        row.update({key: r[key] for key in GATE_IDENTITY_FIELDS if key in r})
+        row.setdefault("gate_kind", cur.get("gate_kind", ""))
         row["reward_threshold"] = cur.get("min_avg_reward", "")
         row["ep_length_threshold"] = cur.get("min_avg_episode_length", "")
         row["forward_vel_threshold"] = cur.get("min_avg_forward_vel", "")
         # hold_quality/v1. Without these a hold-gated stage exports only
         # its reward RAIL, reading as though reward were the gate.
-        row["gate_kind"] = cur.get("gate_kind", "")
         row["full_horizon_fraction_threshold"] = cur.get("min_full_horizon_fraction", "")
         row["unsupported_duty_ceiling"] = cur.get("max_unsupported_duty", "")
         row["unsupported_duty_ucb_ceiling"] = cur.get("max_unsupported_duty_ucb", "")
-        if cur.get("gate_kind") == STANCE_GATE_V2_KIND:
-            # hold_quality/v2: the certifying bar and the panel it is
-            # specified at, so the row does not read as gated on its rail
-            # (every v2 criterion is also in its curriculum_* column).  Only
-            # on a v2 row, so every other kind's row keeps its columns.
+        if row["gate_kind"] == STANCE_GATE_V2_KIND:
+            # Include the certifying bar and panel size on v2 rows.
             row["clean_stance_lcb_threshold"] = cur.get("min_clean_hold_lcb", "")
             row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
             row["stance_clean_count"] = _optional_metric(r.get("stance_clean_count"))
             row["stance_clean_lcb"] = _optional_metric(r.get("stance_clean_lcb"), digits=4)
-        elif cur.get("gate_kind") == STANCE_HEADING_GATE_KIND:
+        elif row["gate_kind"] == STANCE_HEADING_GATE_KIND:
             # The six-heading certificate (D-D32): the same bar and panel
             # size, which here state both each heading's panel and the
             # grouped one, and what the certificate measured -- the seeds
@@ -348,7 +350,7 @@ def build_results_csv_rows(
             row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
             row["stance_heading_clean_seeds"] = _optional_metric(r.get("stance_heading_clean_seeds"))
             row["stance_heading_clean_seed_lcb"] = _optional_metric(r.get("stance_heading_clean_seed_lcb"), digits=4)
-        elif cur.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+        elif row["gate_kind"] == COMMAND_TRACKING_GATE_KIND:
             # command_tracking/v1 (D-D61): the profile, its certifying bars and
             # each family's counts and bounds, so the row does not read as
             # gated on a reward it never declares.  Only on such a row.
@@ -382,8 +384,7 @@ def save_results_csv(
     Hyperparameters are retained for cross-run comparison, while every metric shared
     with ``summary.json`` is derived from the same in-memory stage results.
     """
-    run_path = Path(run_dir)
-    run_path.mkdir(parents=True, exist_ok=True)
+    layout = RunLayout(Path(run_dir), provenance)
     rows = build_results_csv_rows(
         stage_results_list,
         stage_configs,
@@ -398,7 +399,7 @@ def save_results_csv(
     plant_columns = sorted({key for row in rows for key in row if key.startswith("plant_")})
     return write_results_csv(
         rows,
-        run_path / "collected_results.csv",
+        layout.results_csv,
         fixed_columns=[
             "schema_version",
             "run_id",
@@ -480,7 +481,7 @@ def save_evaluation_episodes(
     if counts == {0}:
         raise ValueError("evaluation evidence must contain at least one episode")
 
-    output = Path(stage_dir) / f"evaluation_{checkpoint_label}.csv"
+    output = stage_file(stage_dir, f"evaluation_{checkpoint_label}.csv")
     output.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for index, (reward, length, forward_velocity, distance, success) in enumerate(

@@ -426,6 +426,23 @@ class TestReplayWorker:
 
 
 class TestMediaStatus:
+    def test_deleted_outputs_and_interrupted_attempts_require_repair(self, tmp_path):
+        stage = tmp_path / "01_hold"
+        stage.mkdir()
+        (tmp_path / "provenance.json").write_text('{"report_layout": "run/v1"}')
+        status = MediaStatus(stage)
+        figures = stage_layout.figures_dir(stage, create=True)
+        replays = stage_layout.replays_dir(stage, create=True)
+        (figures / "curve.png").write_bytes(b"png")
+        (replays / "selected.mp4").write_bytes(b"video")
+        status.finish("figures", {}, "done", files=["figures/curve.png", "figures/history.png"])
+        status.finish("replays", {}, "done", files=["selected.mp4", "final.mp4"])
+        assert media_runtime.media_coverage(stage) == {"figures": "partial", "replays": "partial"}
+        status.start("replays")
+        (figures / "history.png").write_bytes(b"png")
+        assert media_runtime.media_coverage(stage) == {"figures": "done", "replays": "started"}
+        assert missing_stage_media(stage) == ("replays",)
+
     def test_each_step_records_its_start_host_and_outcome(self, tmp_path):
         status = MediaStatus(tmp_path)
         entry = status.start("replays", mode="process", timeout_s=60.0)
@@ -1023,6 +1040,73 @@ class TestWorkerGuards:
 
 
 class TestRegenerateStageMedia:
+    @pytest.mark.parametrize("status", ["complete", "partial", "failed"])
+    def test_repair_refuses_a_layout_marker_added_after_sealing(self, tmp_path, status):
+        from environments.shared.result_bundle import ResultBundleError, write_artifact_manifest
+
+        stage = tmp_path / "01_hold"
+        _stage_inputs(stage)
+        provenance = tmp_path / "provenance.json"
+        provenance.write_text('{"run_id":"legacy"}', encoding="utf-8")
+        _judge(stage, _mock_species(), generate_graphs=False, record_videos=False)
+        write_artifact_manifest(tmp_path, status=status)
+        provenance.write_text('{"run_id":"legacy","report_layout":"run/v1"}', encoding="utf-8")
+        with pytest.raises(ResultBundleError, match="mismatch: provenance.json"):
+            regenerate_stage_media(_mock_species(), STAGE_CONFIG, 1, "ppo", stage, 42)
+        assert not (tmp_path / "reports").exists()
+
+    def test_repair_of_a_sealed_run_only_changes_its_reports(self, tmp_path):
+        from environments.shared.result_bundle import verify_artifact_manifest, write_artifact_manifest
+
+        run = tmp_path / "run"
+        stage = run / "01_hold"
+        _stage_inputs(stage)
+        (run / "provenance.json").write_text('{"run_id":"run","report_layout":"run/v1"}')
+        _judge(stage, _mock_species(), generate_graphs=False, record_videos=False)
+        write_artifact_manifest(run, status="complete")
+        before = {path: path.read_bytes() for path in run.rglob("*") if path.is_file()}
+
+        def record(*args, output_dir, label, **kwargs):
+            (Path(output_dir) / f"{label}.mp4").write_bytes(b"video")
+
+        with _inline_recorder(VELOCIRAPTOR_MONGOLIENSIS, MagicMock(side_effect=record)):
+            regenerate_stage_media(_mock_species(), STAGE_CONFIG, 1, "ppo", stage, 42, replay_isolation="inline")
+        assert missing_stage_media(stage) == ()
+        assert (run / "reports/01_hold/replays/selected.mp4").is_file()
+        assert (run / "reports/01_hold/figures/training_curves.png").is_file()
+        assert (run / "reports/01_hold/media_status.json").is_file()
+        assert {path: path.read_bytes() for path in before} == before
+        verify_artifact_manifest(run)
+
+    def test_repair_does_not_roll_a_missing_trace_into_evidence(self, tmp_path):
+        from environments.shared.file_io import sha256_file
+        from environments.shared.reporting.stage_artifacts import write_command_tracking_figures
+
+        stage = tmp_path / "02_locomote"
+        _stage_inputs(stage)
+        (tmp_path / "provenance.json").write_text('{"report_layout":"run/v1"}')
+        handoff = {
+            "checkpoint": "best_model.zip",
+            "checkpoint_sha256": sha256_file(stage / "models/best_model.zip"),
+            "normalization_sha256": sha256_file(stage / "models/best_model_vecnorm.pkl"),
+        }
+        with (
+            patch("environments.shared.reporting.command_tracking_trace.roll_command_trace") as roll,
+            patch("environments.shared.visualization.plot_command_tracking"),
+            patch("environments.shared.visualization.plot_command_gate_progress"),
+        ):
+            write_command_tracking_figures(
+                model_id=VELOCIRAPTOR_MONGOLIENSIS,
+                stage=2,
+                stage_config={"curriculum_kwargs": {"gate_kind": "command_tracking/v1"}},
+                stage_dir=stage,
+                figures_out=stage_layout.figures_dir(stage),
+                report={"handoff": handoff},
+                keep_trace=True,
+            )
+        roll.assert_not_called()
+        assert not (stage / "command_tracking_trace.csv").exists()
+
     def _judged(self, tmp_path: Path) -> Path:
         stage_dir = tmp_path / "20261210_000000" / "01_hold"
         _stage_inputs(stage_dir)
@@ -1041,6 +1125,19 @@ class TestRegenerateStageMedia:
         (stage / "replays").mkdir()
         (stage / "replays" / "x_selected_stance.csv").write_text("t\n")
         assert missing_stage_media(stage) == ("replays",)
+
+    def test_a_skipped_pair_is_only_retried_if_a_published_file_disappears(self, tmp_path):
+        from environments.shared.reporting import run_index
+
+        status = MediaStatus(tmp_path)
+        (tmp_path / "figure.png").write_bytes(b"png")
+        status.finish("figures", {}, "done", files=["figure.png"])
+        status.finish("replays", {}, "warned", warnings=1, first_warning="no matched pair", files=[])
+        assert missing_stage_media(tmp_path) == ()
+        assert [code for code, _ in run_index.stage_media_gaps(tmp_path, None)] == ["warned"]
+        status.finish("replays", {}, "warned", warnings=1, first_warning="skipped final", files=["selected.mp4"])
+        assert missing_stage_media(tmp_path) == ("replays",)
+        assert [code for code, _ in run_index.stage_media_gaps(tmp_path, None)] == ["missing"]
 
     def test_a_step_whose_last_attempt_did_not_finish_is_missing_whatever_it_left(self, tmp_path):
         (tmp_path / "figures").mkdir()
@@ -1115,10 +1212,16 @@ class TestRegenerateStageMedia:
         media_status = (stage_dir / MEDIA_STATUS_FILENAME).read_bytes()
         with pytest.raises(ResultBundleError, match="whose result bundle is complete"):
             regenerate_stage_media(_mock_species(), STAGE_CONFIG, 1, "ppo", stage_dir, 42)
+        # A provenance file inside the stage must not hide the sealed parent.
+        (stage_dir / "provenance.json").write_text("{}")
         # However the stage directory is named: from inside it, as ".".
         monkeypatch.chdir(stage_dir)
         with pytest.raises(ResultBundleError, match="whose result bundle is complete"):
             regenerate_stage_media(_mock_species(), STAGE_CONFIG, 1, "ppo", Path("."), 42)
+        # Passing a run root directly as a stage cannot bypass the guard either.
+        (stage_dir.parent / "artifact_manifest.json").rename(stage_dir / "artifact_manifest.json")
+        with pytest.raises(ResultBundleError, match="whose result bundle is complete"):
+            regenerate_stage_media(_mock_species(), STAGE_CONFIG, 1, "ppo", stage_dir, 42)
         assert (stage_dir / MEDIA_STATUS_FILENAME).read_bytes() == media_status
 
     def test_a_stage_judged_on_another_task_is_refused_before_anything_is_written(self, tmp_path):
@@ -1300,6 +1403,7 @@ def test_a_run_whose_manifest_cannot_be_read_restores_it_before_any_repair(tmp_p
     _current_fixture_plant(monkeypatch)
     run_dir, _ = _state_run("bundle_unreadable", tmp_path / "logs")
     stage_dir = run_dir / "01_hold"
+    (stage_layout.figures_dir(stage_dir, create=True) / "training_curves.png").write_bytes(b"figure")
     status = MediaStatus(stage_dir)
     status.finish("figures", status.start("figures"), "done")
     status.finish("replays", status.start("replays"), "timeout", detail="no frame rendered for 600 s")
@@ -1343,7 +1447,9 @@ def test_the_run_index_offers_no_repair_for_a_complete_run(tmp_path):
     model_id = VELOCIRAPTOR_MONGOLIENSIS
     run_dir = _run_dir(tmp_path, model_id, run_id="20261209_184126")
     configs = _judged_run(run_dir, model_id, (1,))
-    status = MediaStatus(run_dir / stage_dirname(model_id, 1))
+    stage_dir = run_dir / stage_dirname(model_id, 1)
+    (stage_layout.figures_dir(stage_dir, create=True) / "training_curves.png").write_bytes(b"figure")
+    status = MediaStatus(stage_dir)
     status.finish("figures", status.start("figures"), "done")
     status.finish("replays", status.start("replays"), "crashed", detail="the worker died of SIGSEGV")
     _publish(_namespace(run_dir, model_id, "hold", configs))

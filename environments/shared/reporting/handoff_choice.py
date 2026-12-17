@@ -26,7 +26,7 @@ and recover choosers roll candidates that are one policy once
 (``robust_best_model`` and ``best_model`` are often the same checkpoint, saved
 twice) and choose without a panel when every candidate is one policy; the
 command chooser rolls each candidate.  The choice is written to
-``models/handoff_choice.json`` (``curriculum.checkpoints.write_handoff_choice``),
+``handoff_choice.json`` beside the checkpoints (``curriculum.checkpoints.write_handoff_choice``),
 which ``select_handoff_checkpoint`` honours, so every reader of the handoff
 follows it; the chosen pair is then certified on the certification panel,
 whose draws played no part in the choice.  Choosing and certifying on one
@@ -89,7 +89,7 @@ def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" 
 
     Each ``(name, stem, vecnorm path)``, only when both its ``.zip`` and its
     ``_vecnorm.pkl`` exist; *final_stem* is the final checkpoint's stem
-    (``models/<stage_label>_final``), skipped when ``None``.
+    (``<stage_label>_final`` in the checkpoint directory), skipped when ``None``.
     """
     directory = Path(model_dir)
     stems = [directory / name for name in HANDOFF_CANDIDATE_NAMES]
@@ -98,7 +98,7 @@ def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" 
     candidates: list[tuple[str, str, str]] = []
     for stem in stems:
         if stem.parent.resolve() != directory.resolve():
-            raise ValueError(f"the candidate {stem} is not in {directory}; a handoff is a pair in the stage's models/")
+            raise ValueError(f"the candidate {stem} is not in {directory}, the stage's checkpoint directory")
         zip_path, vecnorm_path = Path(f"{stem}.zip"), Path(f"{stem}_vecnorm.pkl")
         if zip_path.is_file() and vecnorm_path.is_file() and stem.name not in {name for name, _, _ in candidates}:
             candidates.append((stem.name, str(stem), str(vecnorm_path)))
@@ -508,7 +508,7 @@ def recorded_choice_problem(
 ) -> str | None:
     """Why the stage's recorded choice must be made again (``None``: it stands), for the kinds of D-D80.
 
-    It stands when ``models/handoff_choice.json`` is valid
+    It stands when ``handoff_choice.json`` alongside the checkpoints is valid
     (``checkpoints.recorded_handoff_choice``), was made under the gate kind,
     gate and task the stage declares now, still ranks exactly the stage's
     pairs (``checkpoints.handoff_choice_candidates_problem``), scored every

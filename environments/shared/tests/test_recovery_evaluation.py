@@ -12,6 +12,7 @@ of skipping.
 from __future__ import annotations
 
 import csv
+import json
 
 import numpy as np
 import pytest
@@ -100,9 +101,15 @@ class TestPanelHarness:
         with pytest.raises(ValueError, match="perturbation-enabled"):
             _roll(env, "policy")
 
-    def test_evidence_csvs_round_trip(self, tmp_path):
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_evidence_csvs_round_trip(self, tmp_path, structured):
         evidence = _roll(_pushed_env(), "policy")
-        paths = write_recovery_evidence(tmp_path, evidence)
+        stage = tmp_path / "02_recover"
+        if structured:
+            (tmp_path / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+            stage = tmp_path / "stages" / stage.name
+        paths = write_recovery_evidence(stage, evidence)
+        assert {p.parent for p in paths.values()} == {stage / "evaluation" if structured else stage}
         with paths["shoves"].open() as source:
             rows = list(csv.DictReader(source))
         assert len(rows) == len(evidence.shoves)

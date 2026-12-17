@@ -126,10 +126,15 @@ done by `environments/shared/scripts/widen_checkpoint.py`, never by hand and nev
 
 ```bash
 python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage hold \
-    --from-stage-dir <parent run>/01_hold --to-stage-dir <new run>/01_hold \
+    --from-stage-dir <parent run>/stages/01_hold --to-stage-dir <new run>/01_hold \
     [--label L] [--parent-run-id ID] [--allow-legacy-plant] [--max-revision-gap N]
 # or the explicit pair: --model <zip> --vecnorm <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T
 ```
+
+Use `<parent run>/01_hold` for a parent with the older flat layout. Keep
+the parent run's `provenance.json` with its stages. The new destination in
+this example has no provenance yet, so the tool creates a flat stage.
+Opening that destination in the notebook preserves its layout.
 
 - **The identity gate.** The parent archive's recorded plant identity must be the current plant at most
   `max_revision_gap` interface-only revisions behind (default 1 — exactly r → r+1, the Phase C bump alone;
@@ -152,7 +157,7 @@ python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_r
   and a stamped sidecar of a legacy (unstamped) archive must record the parent's species, embodiment and width.
 - **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
   the parent's run: `models/<handoff>.zip` + `models/<handoff>_vecnorm.pkl` under the parent's own handoff name
-  (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `models/handoff_choice.json` chose its
+  (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `handoff_choice.json` chose its
   final pair, a locomote stage or since decision D-D80 a six-heading hold or a recover stage, gets that one pair as
   `models/<stage_label>_final.*`), byte-identical `models/<stage_label>_final.*` copies (what the
   SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`

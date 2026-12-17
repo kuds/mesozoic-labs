@@ -1,10 +1,10 @@
 """A stage's training history read back from its ledgers, drawn as pages of graphs (report only).
 
-A stage directory holds one row per evaluation episode (``eval_episodes.csv``)
-and one per training episode (``train_episodes.csv``), beside
-``stage_config.json``, ``progress.json``, ``plant_identity.json`` and the
-checkpoints in ``models/`` (``docs/TRAINING_ARTIFACT_PRESENTATION.md`` defines
-every column).  This module reduces them per evaluation and draws them against
+The episode ledgers (``eval_episodes.csv`` and ``train_episodes.csv``) and
+``progress.json`` live in ``training/``, the stage and plant records in
+``config/``, and the saved policies in ``checkpoints/``. StageLayout also
+reads older flat stages. ``docs/TRAINING_ARTIFACT_PRESENTATION.md`` defines
+the columns. This module reduces them per evaluation and draws them against
 the training step, for one run or overlaid for several:
 
 - the outcome counts: episodes, falls, clean episodes (``screen_v2_clean``),
@@ -36,7 +36,7 @@ the training step, for one run or overlaid for several:
   report-only columns no gate reads (``gait.posture_telemetry``);
 - the training falls per window of ``train_episodes.csv``;
 - the per-actuator policy standard deviation ``exp(log_std)`` at the
-  checkpoint zips in ``models/``;
+  saved checkpoint zips;
 - per training rollout, from ``policy_probe.npz``'s ``rollout_*`` arrays,
   each actuator's share of sampled actions clipped at a bound and of the
   policy's mean actions beyond one: the training-side twin of the
@@ -53,7 +53,7 @@ the training step, for one run or overlaid for several:
   the checkpoint zips) beside K3's noise falls from the judge files named
   (``17_exploration_k3``);
 - the observation normalization's drift per checkpoint, from the
-  VecNormalize pickles in ``models/`` and the probe's per-update statistics
+  saved VecNormalize pickles and the probe's per-update statistics
   (``18_obs_normalization``);
 - the gait ledger (``20_gait_ledger`` and the JSON's ``gait_ledger`` block,
   :func:`gait_ledger`): over the last :data:`GAIT_LEDGER_EVALUATIONS`
@@ -92,7 +92,7 @@ run directory).  Nothing reads its output back.  From a checkpoint zip it reads
 only the ``log_std`` tensor of ``policy.pth`` (``torch.load(...,
 weights_only=True)``) and, for a named checkpoint, ``num_timesteps`` from the
 JSON ``data`` member (:func:`~environments.shared.task_fingerprint.read_checkpoint_attribute`).
-The only pickles it opens are the VecNormalize pickles in ``models/``,
+The only pickles it opens are the saved VecNormalize pickles,
 through :class:`_StubUnpickler`, which resolves numpy's array helpers to
 records of their arguments and the classes such a pickle names to inert
 stand-ins, and refuses every other global: no numpy, SB3 or gymnasium code
@@ -130,6 +130,7 @@ from ..gait.constants import SATURATION_ABS
 from ..gait.posture_telemetry import HEAD_POSTURE_COLUMNS, HIP_ROLL_FIELDS
 from ..gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from ..model_id import ModelId
+from ..run_layout import RunLayout, StageLayout, stage_file
 
 logger = logging.getLogger(__name__)
 
@@ -140,7 +141,6 @@ TRAIN_EPISODES_FILENAME = "train_episodes.csv"
 PROGRESS_FILENAME = "progress.json"
 STAGE_CONFIG_FILENAME = "stage_config.json"
 PLANT_IDENTITY_FILENAME = "plant_identity.json"
-MODELS_DIRNAME = "models"
 #: The policy probe's file (``policy_probe.py``); only its per-rollout ``rollout_*`` arrays are read.
 POLICY_PROBE_FILENAME = "policy_probe.npz"
 #: The files a report writes into its output directory.
@@ -300,13 +300,13 @@ NOT_RECORDED: tuple[str, ...] = (
     "foot only, so the outside-band count reads that mean against the band's edges.",
     "The commanded leg offsets (leg_dc_*) and the per-foot heel moment margin (<foot>_heel_margin_nm) are kept in "
     "gate_progress.npz only, not in eval_episodes.csv.",
-    "Per-actuator std is read at the checkpoints kept in models/ only; between them nothing is recorded here "
+    "Per-actuator std is read at saved checkpoints only; between them nothing is recorded here "
     "(policy_probe.npz holds it per update where the run kept that file; the exploration page reads it there).",
     "The body columns (commands, tail and body posture, energy, drift and slip, joint stops, the centre of mass and "
     "momentum, base wrenches, head rate) are recorded per episode only in ledgers written since they were added; an "
     "older run's are absent series, and a model without a part (no tail, no neck) reads nan there. K3 is read from "
     "the judge's files only (--judged): the k3_panel.json a run wrote before the in-run K3 panel was retired "
-    "(2026-11-26) is not read. The normalization page reads the VecNormalize pickles kept in models/ only.",
+    "(2026-11-26) is not read. The normalization page reads only saved VecNormalize pickles.",
     "The per-rollout clip shares are the training rollouts' (sampled actions, and the policy's means at the same "
     "observations), from policy_probe.npz only where the run kept it and wrote its rollout_* arrays; an older run's "
     "are absent series. The JSON keeps each actuator's peak and last values; the per-rollout series are in the file.",
@@ -1094,7 +1094,7 @@ def read_policy_std(
     """
     result: dict[str, Any] = {"available": 0, "read": 0, "checkpoints": [], "skipped": None, "errors": []}
     if not models_dir.is_dir():
-        result["skipped"] = f"no {MODELS_DIRNAME}/ directory"
+        result["skipped"] = f"no {models_dir.name}/ directory"
         return result
     kept = list_checkpoints(models_dir, progress=progress)
     order = {"robust_best": 0, "best": 1, "final": 2}
@@ -1103,7 +1103,7 @@ def read_policy_std(
     chosen = named + _spaced(periodic, max_periodic)
     result["available"] = len(chosen)
     if not chosen:
-        result["skipped"] = f"no checkpoint zip in {MODELS_DIRNAME}/"
+        result["skipped"] = f"no checkpoint zip in {models_dir.name}/"
         return result
     try:
         import torch  # noqa: F401
@@ -1565,7 +1565,7 @@ def obs_normalization(
                 "pickle_checks_equal": sum(1 for c in checks if c["equal_float32"]),
             }
     if not stats and out["probe"] is None:
-        out["why"] = "no VecNormalize pickle in models/ and no policy_probe.npz statistics"
+        out["why"] = "no VecNormalize pickle and no policy_probe.npz statistics"
     return out
 
 
@@ -1685,7 +1685,7 @@ def plant_check(stage: Path, model_id: ModelId | None, record: Mapping[str, Any]
     """
     from ..paths import REPOSITORY_ROOT
 
-    identity = read_json_object(stage / PLANT_IDENTITY_FILENAME)
+    identity = read_json_object(stage_file(stage, PLANT_IDENTITY_FILENAME))
     source = PLANT_IDENTITY_FILENAME
     recorded = (record or {}).get("plant_identity")
     if identity is None and isinstance(recorded, Mapping):
@@ -1935,9 +1935,9 @@ def apply_reference_band(runs: Sequence[RunHistory], edges: Mapping[str, float] 
             set_band_edges(run, edges, f"reference edges ({text}); this run does not pay the band")
 
 
-def _robot_rows(run: RunHistory, filename: str, identity: str) -> Iterable[tuple[int, str, dict[str, Any]]]:
+def _robot_rows(run: RunHistory, path: Path, identity: str) -> Iterable[tuple[int, str, dict[str, Any]]]:
     """Stream one optional ledger in evaluation order. A broken file leaves the others readable."""
-    path = run.stage_dir / filename
+    filename = path.name
     if not path.is_file():
         return
     run.files[filename] = True
@@ -1952,7 +1952,7 @@ def _robot_rows(run: RunHistory, filename: str, identity: str) -> Iterable[tuple
         run.errors.append(f"{filename}: {exc}")
 
 
-def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
+def _robot_health_history(run: RunHistory, training: Path) -> list[dict[str, Any]]:
     """Join the optional ledgers by timestep, keeping one evaluation in memory even across a v1 resume."""
     if run.model_id is not None and run.model_id.embodiment != "robot":
         return []
@@ -1970,11 +1970,11 @@ def _robot_health_history(run: RunHistory) -> list[dict[str, Any]]:
         ROBOT_PART_FILENAME: "part",
         ROBOT_POWER_FILENAME: "power_status",
     }
-    if not any((run.stage_dir / name).is_file() for name in files):
+    if not any((training / name).is_file() for name in files):
         return []
     counts = {int(step): int(n) for step, n in zip(run.steps, run.evaluations.get("episodes", []))}
     panels: dict[int, list[dict[str, Any]]] = {}
-    streams = (_robot_rows(run, name, identity) for name, identity in files.items())
+    streams = (_robot_rows(run, training / name, identity) for name, identity in files.items())
     merged = heapq.merge(*streams, key=lambda item: item[0])
     for step, group in groupby(merged, key=lambda item: item[0]):
         # A resumed run can change the hardware references. Keep legacy rows
@@ -2030,15 +2030,23 @@ def load_run_history(
     page.  *gait_evaluations*: how many of the last evaluations the gait ledger's lines pool (:func:`gait_ledger`).
     """
     stage = Path(stage_dir)
-    run = RunHistory(stage_dir=stage, label=label or stage.resolve().parent.name or stage.name, group=group)
-    names = (EVAL_EPISODES_FILENAME, TRAIN_EPISODES_FILENAME, STAGE_CONFIG_FILENAME, PROGRESS_FILENAME)
-    run.files = {name: (stage / name).is_file() for name in names}
-    run.files[PLANT_IDENTITY_FILENAME] = (stage / PLANT_IDENTITY_FILENAME).is_file()
-    run.files[f"{MODELS_DIRNAME}/"] = (stage / MODELS_DIRNAME).is_dir()
+    layout = StageLayout(stage)
+    run = RunHistory(
+        stage_dir=stage, label=label or RunLayout.for_stage(stage.resolve()).run_dir.name or stage.name, group=group
+    )
+    names = (
+        EVAL_EPISODES_FILENAME,
+        TRAIN_EPISODES_FILENAME,
+        STAGE_CONFIG_FILENAME,
+        PROGRESS_FILENAME,
+        PLANT_IDENTITY_FILENAME,
+    )
+    run.files = {name: layout.file(name).is_file() for name in names}
+    run.files[f"{layout.checkpoints.name}/"] = layout.checkpoints.is_dir()
     run.absent += [name for name, present in run.files.items() if not present]
 
-    record = read_json_object(stage / STAGE_CONFIG_FILENAME) or {}
-    progress = read_json_object(stage / PROGRESS_FILENAME) or {}
+    record = read_json_object(layout.file(STAGE_CONFIG_FILENAME)) or {}
+    progress = read_json_object(layout.file(PROGRESS_FILENAME)) or {}
     species, embodiment = record.get("species", progress.get("species")), record.get("embodiment")
     embodiment = embodiment if embodiment is not None else progress.get("embodiment")
     if isinstance(species, str) and isinstance(embodiment, str):
@@ -2077,7 +2085,7 @@ def load_run_history(
     if not record:
         run.absent.append("stage_config.json: no bars or band recorded")
 
-    table = _read_csv(stage / EVAL_EPISODES_FILENAME)
+    table = _read_csv(layout.file(EVAL_EPISODES_FILENAME))
     if table is not None:
         header, rows = table
         run.feet = foot_labels(header)
@@ -2143,7 +2151,7 @@ def load_run_history(
     else:
         run.saturation = {"computed": False, "why": f"no screen_v2_reasons or {SETTLED_FRACTION_COLUMN} column"}
 
-    table = _read_csv(stage / TRAIN_EPISODES_FILENAME)
+    table = _read_csv(layout.file(TRAIN_EPISODES_FILENAME))
     if table is not None:
         run.training = reduce_training(*table, window=training_window)
         if run.training is None:
@@ -2151,14 +2159,14 @@ def load_run_history(
 
     run.saved_checkpoints = [
         {key: value for key, value in entry.items() if key != "path"}
-        for entry in list_checkpoints(stage / MODELS_DIRNAME, progress=progress)
+        for entry in list_checkpoints(layout.checkpoints, progress=progress)
     ]
     for entry in run.saved_checkpoints:
         if entry["kind"] != "periodic":
             run.checkpoint_steps.setdefault(entry["kind"], entry["timesteps"])
     run.plant = plant_check(stage, run.model_id, record)
     if read_std:
-        run.policy_std = read_policy_std(stage / MODELS_DIRNAME, progress=progress)
+        run.policy_std = read_policy_std(layout.checkpoints, progress=progress)
         if run.policy_std.get("skipped"):
             run.absent.append(f"policy std: {run.policy_std['skipped']}")
         run.errors += run.policy_std.get("errors", [])
@@ -2169,7 +2177,7 @@ def load_run_history(
             run.actuator_source = f"checkpoints of different widths {sorted(widths)}"
     else:
         run.policy_std = {"available": 0, "read": 0, "checkpoints": [], "skipped": "not requested", "errors": []}
-    probe = stage / POLICY_PROBE_FILENAME
+    probe = layout.file(POLICY_PROBE_FILENAME)
     if not probe.is_file():
         run.rollout_why = f"no {POLICY_PROBE_FILENAME}"
     else:
@@ -2203,7 +2211,7 @@ def load_run_history(
         run.rollout_actuators = labels if labels else [f"actuator[{i}]" for i in range(width)]
     else:
         run.absent.append(f"rollout clip shares: {run.rollout_why}")
-    diagnostics = stage / DIAGNOSTICS_FILENAME
+    diagnostics = layout.file(DIAGNOSTICS_FILENAME)
     if not diagnostics.is_file():
         run.training_saturation_why = f"no {DIAGNOSTICS_FILENAME}"
     else:
@@ -2237,7 +2245,7 @@ def load_run_history(
             run.errors.append(f"judge K3: {run.k3['why']}")
     try:
         run.obs_norm = obs_normalization(
-            stage / MODELS_DIRNAME, final_step=run.final_step, probe=run.probe, model_id=run.model_id
+            layout.checkpoints, final_step=run.final_step, probe=run.probe, model_id=run.model_id
         )
     except Exception as exc:  # noqa: BLE001 - a report must not fail on one page's input
         run.obs_norm = {"checkpoints": [], "probe": None, "errors": [f"{type(exc).__name__}: {exc}"]}
@@ -2245,7 +2253,7 @@ def load_run_history(
     if run.obs_norm.get("why"):
         run.absent.append(f"normalization drift: {run.obs_norm['why']}")
     run.gait_ledger = _safe_gait_ledger(run, gait_evaluations)
-    run.robot_health = _robot_health_history(run)
+    run.robot_health = _robot_health_history(run, layout.training)
     return run
 
 
@@ -5372,7 +5380,7 @@ def _single_handles(context: _Context) -> tuple[list[Any], list[str]]:
         )
     if run.saved_checkpoints:
         handles.append(Line2D([], [], linestyle="none", marker="^", color=_INK_2, markersize=6))
-        labels.append(f"checkpoint kept in models/ ({len(run.saved_checkpoints)})")
+        labels.append(f"saved checkpoint ({len(run.saved_checkpoints)})")
     return handles, labels
 
 
@@ -6191,7 +6199,7 @@ def _normalization_figure(context: _Context, *, title: str, dpi: int, width: flo
     figure, axes = _two_panel_figure(
         context,
         title=title,
-        subtitle="Observation normalization drift per checkpoint, from the VecNormalize pickles in models/ (float64)",
+        subtitle="Observation normalization drift per checkpoint, from the saved VecNormalize pickles (float64)",
         panels=panels,
         dpi=dpi,
         width=width,
@@ -6208,7 +6216,7 @@ def _normalization_figure(context: _Context, *, title: str, dpi: int, width: flo
             _absent(
                 axis,
                 "; ".join(reasons)
-                or "fewer than two VecNormalize pickles in models/ (or no probe bank row): nothing to compare",
+                or "fewer than two saved VecNormalize pickles (or no probe bank row): nothing to compare",
             )
         _draw_marks(axis, context, top=index == 0)
         _legend(axis)
@@ -6778,7 +6786,7 @@ def render_pages(
             sources = sorted({run.actuator_source for run in runs if run.actuator_source})
             caption = (
                 "exp(log_std) of each checkpoint's policy.pth (robust_best, best, final and up to "
-                f"{POLICY_STD_MAX_PERIODIC} periodic checkpoints kept in models/), in action units, log scale. Solid "
+                f"{POLICY_STD_MAX_PERIODIC} saved periodic checkpoints), in action units, log scale. Solid "
                 "lines join adjacent periodic checkpoints only; a dotted connector crosses a longer gap, where "
                 "nothing was read. Actuator names: " + ("; ".join(sources) or "none") + "."
             )
@@ -6794,7 +6802,7 @@ def render_pages(
                 "Exploration std of the leg actuators beside K3",
                 _exploration_figure,
                 "Above: each leg actuator's exploration noise exp(log_std), from policy_probe.npz at every PPO update "
-                "where the run kept it (float32), else from the checkpoint zips kept in models/ (at most "
+                "where the run kept it (float32), else from the saved checkpoint zips (at most "
                 f"{POLICY_STD_MAX_PERIODIC} periodic and the named ones); a left-right pair in one colour (right "
                 "solid, left dashed), drawn once when the two are bitwise equal throughout (the mirror-symmetric "
                 f"PPO ties them); dashed: {EXPLORATION_REFERENCE_STD:g}, the stance3 design's line-2 floor on hip "
@@ -6812,7 +6820,7 @@ def render_pages(
                 NORMALIZATION_PAGE,
                 "Observation normalization drift per checkpoint",
                 _normalization_figure,
-                "From each periodic and the final VecNormalize pickle in models/ (the pairs the judges load), read "
+                "From each periodic and the final VecNormalize pickle (the pairs the judges load), read "
                 "through a stub unpickler that resolves numpy's array helpers to records and SB3's and gymnasium's "
                 "classes to inert stand-ins, runs none of their code and decodes the statistics from their raw bytes "
                 "as plain numbers (nothing else is unpickled): per checkpoint and observation dimension, the change "
@@ -7220,7 +7228,7 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         f"<style>{_CSS}</style></head><body><main>",
         f"<h1>{html.escape(title)}</h1>",
         '<p class="sub">Training history read back from each stage directory\'s ledgers '
-        "(eval_episodes.csv, train_episodes.csv, stage_config.json, progress.json, plant_identity.json, models/)"
+        "(eval_episodes.csv, train_episodes.csv, stage_config.json, progress.json, plant_identity.json, checkpoint files)"
         + (", and the judge files named per run (--judged)" if any(run.get("judge_k3") for run in runs) else "")
         + ". "
         f"Report only: nothing reads this page back. Generated {html.escape(document['generated_at'])}; the numbers "

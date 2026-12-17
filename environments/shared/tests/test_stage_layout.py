@@ -17,6 +17,32 @@ def _touch(path: Path, content: bytes = b"x") -> Path:
 
 
 class TestDirectoryAccessors:
+    def test_marked_run_routes_only_generated_artifacts_to_reports(self, tmp_path):
+        stage = tmp_path / "01_hold"
+        stage.mkdir()
+        _touch(stage / "evaluation_selected.csv")
+        _touch(stage / "old.mp4")
+        _touch(tmp_path / "provenance.json", b'{"report_layout": "run/v1"}')
+        root = tmp_path / "reports" / stage.name
+        assert stage_layout.figures_dir(stage) == root / "figures"
+        assert stage_layout.replays_dir(stage) == root / "replays"
+        assert stage_layout.training_history_dir(stage) == root / "figures" / "training_history"
+        assert not root.exists()
+        with stage_layout.staged_artifacts(stage) as staging:
+            _touch(stage_layout.training_history_dir(staging) / "training_history.json")
+            _touch(stage_layout.replays_dir(staging) / "new.mp4")
+        assert (root / "figures/training_history/training_history.json").is_file()
+        assert list(stage_layout.iter_replay_files(stage)) == [root / "replays/new.mp4"]
+        assert {path.name for path in stage.iterdir()} == {"evaluation_selected.csv", "old.mp4"}
+
+    def test_a_reports_folder_alone_cannot_change_an_older_run(self, tmp_path):
+        stage = tmp_path / "01_hold"
+        _touch(tmp_path / "provenance.json", b'{"run_id": "older"}')
+        _touch(tmp_path / "reports" / stage.name / "replays/new.mp4")
+        original = _touch(stage / "replays/original.mp4")
+        assert stage_layout.reports_dir(stage) == stage
+        assert list(stage_layout.iter_replay_files(stage)) == [original]
+
     def test_dirs_are_not_created_unless_asked(self, tmp_path):
         assert stage_layout.figures_dir(tmp_path) == tmp_path / "figures"
         assert stage_layout.replays_dir(tmp_path) == tmp_path / "replays"
@@ -110,6 +136,34 @@ class TestPublishTree:
 
 
 class TestStagedArtifacts:
+    def test_the_report_directory_is_rechecked_after_rendering(self, tmp_path):
+        stage = tmp_path / "01_hold"
+        stage.mkdir()
+        _touch(tmp_path / "provenance.json", b'{"report_layout": "run/v1"}')
+        publication = stage_layout.Publication()
+        with stage_layout.staged_artifacts(stage, publication=publication) as staging:
+            _touch(staging / "figures" / "page.png")
+            (tmp_path / "reports").mkdir()
+            (tmp_path / "reports" / stage.name).symlink_to(stage, target_is_directory=True)
+        assert not (stage / "figures").exists()
+        assert publication.failed and not publication.files
+
+    @pytest.mark.parametrize("subdir", ["replays", "figures", "figures/training_history"])
+    def test_a_symlink_cannot_redirect_a_copy_into_the_stage(self, tmp_path, subdir):
+        stage = tmp_path / "01_hold"
+        stage.mkdir()
+        _touch(tmp_path / "provenance.json", b'{"report_layout": "run/v1"}')
+        link = tmp_path / "reports" / stage.name / subdir
+        link.parent.mkdir(parents=True)
+        link.symlink_to(stage, target_is_directory=True)
+        evidence = _touch(stage / "evidence.csv", b"original")
+        publication = stage_layout.Publication()
+        with stage_layout.staged_artifacts(stage, publication=publication) as staging:
+            _touch(staging / subdir / "evidence.csv", b"changed")
+        assert publication.files == []
+        assert publication.failed == [f"{subdir}/evidence.csv"]
+        assert evidence.read_bytes() == b"original"
+
     def test_writes_land_in_the_stage_dir_on_exit(self, tmp_path):
         stage_dir = tmp_path / "stage1"
         stage_dir.mkdir()

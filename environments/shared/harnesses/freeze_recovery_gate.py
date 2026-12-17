@@ -84,6 +84,7 @@ from environments.shared.recovery_evaluation import (
     write_recovery_evidence,
     zero_action_controller,
 )
+from environments.shared.run_layout import RunLayout, stage_file
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -488,7 +489,7 @@ def _validated_recovery_resolution(
     # with the fingerprint derived from the committed config, rolling a
     # panel would waste 40 episodes on a verdict the gate is going to
     # refuse anyway — refuse now, with the same staleness framing.
-    recorded_fp = Path(stage_dir) / "task_fingerprint.json"
+    recorded_fp = stage_file(stage_dir, "task_fingerprint.json")
     if recorded_fp.exists():
         try:
             recorded_sha = json.loads(recorded_fp.read_text(encoding="utf-8")).get("task_sha256")
@@ -803,13 +804,13 @@ def _refuse_a_judged_or_published_stage(stage_dir: Path) -> None:
     does not lift either); raises ``ValueError`` and reads only."""
     from environments.shared.result_bundle import ResultBundleError, read_bundle_status
 
-    if (stage_dir / JUDGED_STAGE_FILE).is_file():
+    if stage_file(stage_dir, JUDGED_STAGE_FILE).is_file():
         raise ValueError(
             f"{stage_dir} holds {JUDGED_STAGE_FILE}: a judged node's gate resolution is the one its verdict was "
             "judged against, so it is never re-frozen (--replace does not apply). A new resolution belongs to a "
             "new attempt, in a fresh run directory."
         )
-    run_path = stage_dir.resolve().parent
+    run_path = RunLayout.for_stage(stage_dir.resolve()).run_dir
     try:
         status = read_bundle_status(run_path)
     except ResultBundleError as exc:
@@ -863,7 +864,7 @@ def freeze_recovery_gate(
         raise ValueError("recovery episodes must be a positive integer")
     stage_dir = Path(stage_dir)
     _refuse_a_judged_or_published_stage(stage_dir)
-    existing = stage_dir / "gate_resolution.json"
+    existing = stage_file(stage_dir, "gate_resolution.json")
     if existing.is_file() and not replace:
         raise ValueError(
             f"{existing} already exists: a frozen gate resolution is replaced deliberately, never as a "

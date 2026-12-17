@@ -33,6 +33,7 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.file_io import read_json_object
+from environments.shared.run_layout import stage_file
 
 # Signals worth comparing between two runs, in report order.  Each entry is
 # (npz key, display label, n_actuators-normalized?).
@@ -73,7 +74,7 @@ def _window_means(values):
 def _n_actuators(stage_dir: Path) -> int | None:
     """Read the action dimension from the stage's saved plant identity."""
     for name in ("stage_config.json", "plant_identity.json"):
-        blob = read_json_object(stage_dir / name)
+        blob = read_json_object(stage_file(stage_dir, name))
         if blob is None:
             continue
         plant = blob.get("plant_identity", blob)
@@ -89,13 +90,13 @@ class Run:
     def __init__(self, label: str, stage_dir: Path):
         self.label = label
         self.stage_dir = stage_dir
-        diag_path = stage_dir / "diagnostics.npz"
+        diag_path = stage_file(stage_dir, "diagnostics.npz")
         if not diag_path.exists():
             raise SystemExit(f"{diag_path} not found")
         with np.load(str(diag_path)) as diag_npz:
             self.diag = {k: np.array(diag_npz[k]) for k in diag_npz.files}
         self.n_act = _n_actuators(stage_dir)
-        eval_path = stage_dir / "evaluations.npz"
+        eval_path = stage_file(stage_dir, "evaluations.npz")
         if eval_path.exists():
             with np.load(str(eval_path)) as eval_npz:
                 self.evals: dict[str, np.ndarray] | None = {k: np.array(eval_npz[k]) for k in eval_npz.files}

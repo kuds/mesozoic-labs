@@ -242,6 +242,21 @@ class TestTheChartTrace:
         assert all(row["in_tolerance"] for row in rows[50:]), "a stand that holds still"
         assert {row["episode_seed"] for row in rows} == {cruise.seed, stand.seed}
 
+    def test_structured_stage_keeps_the_chart_trace_with_the_certificate(self, tmp_path):
+        source = _stage_dir(tmp_path)
+        _choose(source)
+        report = _report(source, _panel())
+        (tmp_path / "provenance.json").write_text('{"artifact_layout":"stages/v1","report_layout":"run/v1"}')
+        stage = tmp_path / "stages/02_locomote"
+        written = write_command_tracking_report(stage, report)
+        episodes = _chart_episodes()
+        steps = [_steps(cruise=episode.family == CRUISE_FAMILY) for episode in episodes]
+        rows = trace_rows(episodes, steps, MEASUREMENT, report=report)
+        trace = write_command_tracking_trace(stage, rows)
+        assert all(path.parent == stage / "evaluation" and path.is_file() for path in written.values())
+        assert trace == stage / "evaluation" / COMMAND_TRACKING_TRACE_CSV
+        assert read_command_tracking_trace(trace) == rows
+
     def test_a_chart_episode_is_the_certified_one_only_when_its_record_is_the_reports(self, tmp_path):
         directory = _stage_dir(tmp_path)
         _choose(directory)

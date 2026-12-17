@@ -55,14 +55,15 @@ naming the way out:
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
 from ..config import read_recorded_stage_config
 from ..curriculum.gate_schema import RENAMED_ARTIFACT_NAMES, renamed_record_notes
+from ..file_io import read_json_object
 from ..model_id import ModelId
+from ..run_layout import RunLayout, stage_file
 from ..stage_manifest import retired_stage_dir_note, stage_dir_candidates, stage_dirname
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME, TRUNK_RECORD_NAME
 from .errors import ResultBundleError
@@ -128,13 +129,18 @@ def complete_run_writes(
     run_path = Path(run_dir)
     writes: list[str] = []
     for entry in chain:
-        if (run_path / stage_dirname(model_id, entry.reference) / GATE_VERDICT_FILENAME).is_file():
+        if stage_file(
+            RunLayout(run_path).stages_dir / stage_dirname(model_id, entry.reference), GATE_VERDICT_FILENAME
+        ).is_file():
             continue
         held_as_record = (
             entry.id != target.id
             and trunk_dir is not None
             and (run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME).is_file()
-            and not any((run_path / name).is_dir() for name in stage_dir_candidates(model_id, entry.reference))
+            and not any(
+                (RunLayout(run_path).stages_dir / name).is_dir()
+                for name in stage_dir_candidates(model_id, entry.reference)
+            )
         )
         if not held_as_record:
             writes.append(entry.id)
@@ -212,7 +218,9 @@ def refuse_pre_rename_run(
         return
     notes: list[str] = []
     for node in chain:
-        if any((run_path / name).is_dir() for name in stage_dir_candidates(model_id, node.reference)):
+        if any(
+            (RunLayout(run_path).stages_dir / name).is_dir() for name in stage_dir_candidates(model_id, node.reference)
+        ):
             continue
         for within in (None, ANCESTORS_DIRNAME):
             note = retired_stage_dir_note(run_path, node.reference, within=within)
@@ -245,7 +253,7 @@ def renamed_stage_notes(stage_dir: "str | Path") -> list[str]:
         return []
     record = read_recorded_stage_config(path) or {}
     block = record.get("curriculum", record.get("curriculum_kwargs"))
-    present = [name for name in RENAMED_ARTIFACT_NAMES if (path / name).is_file()]
+    present = [name for name in RENAMED_ARTIFACT_NAMES if stage_file(path, name).is_file()]
     return [f"{path.name}/{note}" for note in renamed_record_notes(present, block if isinstance(block, dict) else None)]
 
 
@@ -276,7 +284,7 @@ def refuse_pre_report_rename_run(
         return
     notes: list[str] = []
     for node in chain:
-        folders = [run_path / name for name in stage_dir_candidates(model_id, node.reference)]
+        folders = [RunLayout(run_path).stages_dir / name for name in stage_dir_candidates(model_id, node.reference)]
         folders.append(run_path / ANCESTORS_DIRNAME / node.id)
         for folder in folders:
             for note in renamed_stage_notes(folder):
@@ -322,15 +330,6 @@ def _run_block(stage_dir: Path) -> "dict[str, Any] | None":
     return run if isinstance(run, dict) else None
 
 
-def _provenance_training_seed(run_path: Path) -> Any:
-    """The ``training_seed`` *run_path*'s ``provenance.json`` records; None when it is absent or unreadable."""
-    try:
-        provenance = json.loads((run_path / DEFAULT_PROVENANCE_NAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return provenance.get("training_seed") if isinstance(provenance, dict) else None
-
-
 def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
     """Refuse a *seed* other than the ``run.seed`` a widened root of *run_dir* kept from its parent (D-C14).
 
@@ -347,13 +346,17 @@ def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
     run_path = Path(run_dir)
     if not run_path.is_dir():
         return
-    minted = _provenance_training_seed(run_path)
-    for config_path in sorted(run_path.glob("*/stage_config.json")):
-        run = _run_block(config_path.parent)
+    provenance = read_json_object(run_path / DEFAULT_PROVENANCE_NAME) or {}
+    minted = provenance.get("training_seed")
+    layout = RunLayout(run_path, provenance)
+    for stage in sorted(layout.stages_dir.glob("*")):
+        if layout.is_report_tree(stage) or not stage.is_dir():
+            continue
+        run = _run_block(stage)
         if run is None or WIDENED_FROM_RUN_ID not in run:
             continue
         recorded = run.get("seed")
-        held = f"{config_path.parent.name} in {run_path} holds a root widened from run {run[WIDENED_FROM_RUN_ID]!r}"
+        held = f"{stage.name} in {run_path} holds a root widened from run {run[WIDENED_FROM_RUN_ID]!r}"
         if not isinstance(recorded, int) or isinstance(recorded, bool):
             raise ResultBundleError(
                 f"{held} without an integer run seed ({recorded!r}): a widened root keeps its parent's run facts, "
@@ -367,7 +370,7 @@ def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
                 "run, so this run can never publish the widened root (decision D-C14). The storage cell refused "
                 "before writing anything, but no SEED fixes this run: widen the parent again into a run id no run "
                 f"uses yet (widen_checkpoint --to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/"
-                f"{config_path.parent.name}), then set RUN_ID to that id and SEED = {recorded}."
+                f"{stage.name}), then set RUN_ID to that id and SEED = {recorded}."
             )
         if recorded != seed:
             raise ResultBundleError(
@@ -412,9 +415,9 @@ def refuse_trunk_over_unjudged_widened_root(
     root = chain[0]
     if root.id == target.id or (retrain_from is not None and retrain_from.id == root.id):
         return
-    stage_dir = Path(run_dir) / stage_dirname(model_id, root.reference)
+    stage_dir = RunLayout(Path(run_dir)).stages_dir / stage_dirname(model_id, root.reference)
     run = _run_block(stage_dir)
-    if run is None or WIDENED_FROM_RUN_ID not in run or (stage_dir / GATE_VERDICT_FILENAME).is_file():
+    if run is None or WIDENED_FROM_RUN_ID not in run or stage_file(stage_dir, GATE_VERDICT_FILENAME).is_file():
         return
     raise ResultBundleError(
         f"{stage_dir} holds {root.id!r} widened from run {run[WIDENED_FROM_RUN_ID]!r} and not judged yet, and this "
@@ -531,10 +534,10 @@ def unjudged_stage_dir(run_dir: "str | Path", *, model_id: ModelId, entry: "Stag
     ``stage_config.json`` run block, only then) and writes nothing.
     """
     run_path = Path(run_dir)
-    stage_dir = run_path / stage_dirname(model_id, entry.reference)
-    if (stage_dir / GATE_VERDICT_FILENAME).is_file():
+    stage_dir = RunLayout(run_path).stages_dir / stage_dirname(model_id, entry.reference)
+    if stage_file(stage_dir, GATE_VERDICT_FILENAME).is_file():
         return None
-    if not any((stage_dir / "models").glob("*.zip")):
+    if not any(stage_file(stage_dir, "models").glob("*.zip")):
         return None
     record = run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME
     if record.is_file():

@@ -14,9 +14,17 @@ the same 40 seeds at six headings. Each heading must pass its own checks,
 and at least 37 seeds must be clean at every heading. The
 [species catalog](SPECIES_CATALOG.md) lists the criteria for each model.
 
-For a certified hold, `models/handoff_choice.json` names the checkpoint
-and its normalization file. Read `hold_heading_report.json` for the
-decision and `hold_heading_panel_selected.csv` for individual trials.
+Examples use `RUN` for the directory containing `provenance.json` and
+`RUN/stages/01_hold/` for its locally trained hold. In a new notebook run,
+the stage's `config/` folder holds saved settings, `training/` holds
+progress and logs, `checkpoints/` holds policies and normalization files,
+and `evaluation/` holds decisions and trial data. Older runs and standalone
+CLI stages use `models/` for checkpoints and keep records at the stage root.
+See the [path mapping](DRIVE_LAYOUT.md#the-run-level) before copying a run.
+
+For a certified hold, `checkpoints/handoff_choice.json` names the checkpoint
+and its normalization file. Read `evaluation/hold_heading_report.json` for the
+decision and `evaluation/hold_heading_panel_selected.csv` for individual trials.
 Earlier adult Triceratops runs used a single heading. To qualify an older
 compatible checkpoint, repeat selection and certification at six headings.
 
@@ -94,6 +102,13 @@ remains immutable. For a new training attempt, choose a fresh explicit
 
 ## Shared replay layout
 
+In this guide, `figures/`, `replays/` and `media_status.json` are relative
+to a stage's media folder. For a run with `"report_layout": "run/v1"` in
+`provenance.json`, look in `<run>/reports/<stage_dir>/`, for example
+`reports/01_hold/replays/`. Older runs use `<run>/<stage_dir>/`. The
+[Drive layout](DRIVE_LAYOUT.md#the-reports-tree) shows where to find the
+run page, inventory and stage records in either layout.
+
 Hold and recover stages use the same replay outputs for every model.
 When both checkpoint pairs are present and rendering dependencies are
 available, each stage writes eight files under `replays/`:
@@ -112,14 +127,16 @@ final checkpoint and its own statistics. Missing pairs and rendering
 failures are reported through the existing artifact-generation logging, and
 the stage's `media_status.json` records how the replay step ended: `warned`
 for a pair skipped for want of its matched statistics (a second attempt would
-skip it again, so nothing records it again), `failed` for a replay that
-raised, such as a renderer error, and `crashed` or `timeout` for the child
+skip it again, so nothing records it again), `partial` if only some files
+were copied, `failed` for a rendering error or failure to copy any file,
+and `crashed` or `timeout` for the child
 process the replays render in (it is stopped only when it renders no frame
 and writes no file for 10 minutes, so a slow CPU runtime finishes its
-replays). The run index warns of each; for `failed`, `crashed`, `timeout` or
-a step left `started`, the [SB3 training workflow](SB3_TRAINING.md) with `"repair_media": True` records them
-again while the run's result bundle is not complete (a complete bundle is
-immutable, so a run whose target passed keeps the replays it has).
+replays). The run index warns about these outcomes. Use
+[media repair](SB3_TRAINING.md#repair-media-and-publish-a-bundle) after
+a failed or interrupted step, a partial copy or a loss of recorded files.
+Repair works on completed `run/v1` runs because the manifest excludes
+their generated media. Older runs allow repair only before completion.
 An unpaired final checkpoint is skipped, just like an unpaired selected
 checkpoint, rather than silently replayed with unnormalized observations.
 
@@ -292,7 +309,7 @@ term, so its CSV has these errors but no env `leg_home_pose_error`.
 
 ## Evaluation telemetry: `gate_progress.npz`
 
-Each training stage directory holds `gate_progress.npz` beside
+Each stage's `training/` folder holds `gate_progress.npz` beside
 `diagnostics.npz` and `evaluations.npz`. `StageGatePlateauCallback`
 (`environments/shared/eval_diagnostics.py`) rewrites it after every periodic
 evaluation (every `eval_freq` steps, 100,000 by default since 2026-11-28, 50,000 before). It is measured on the
@@ -718,15 +735,20 @@ against millions of steps.
    solid) and achieved (`leg_q_`, dashed).
 
 It is drawn after the other figures in its own guard, so a failure costs
-this figure only. To plot a run while it trains, from a copy of its stage
-directory (a Drive download): `python
-environments/shared/scripts/plot_gate_progress.py <stage_dir> [--out
-PNG]`. It reads the bars from the copy's `stage_config.json` and writes
+this figure only. To plot a hold while training, keep `provenance.json`
+and the `stages/` folder together when downloading a run. From the
+repository root, pass the stage directory to the script.
+
+```bash
+python -m environments.shared.scripts.plot_gate_progress RUN/stages/01_hold
+```
+
+It reads the bars from `config/stage_config.json` and writes
 `gate_progress_<stage dir name>.png` in the current directory. Both the
 default path and `--out` must be outside the input stage and every run
 directory (a directory holding `provenance.json`), including other runs.
-The check follows symbolic links. A result bundle's manifest hashes every
-file there, and verification rejects a file it did not list.
+The check follows symbolic links. Verification rejects undeclared bundle
+artifacts, and the run's `reports/` tree is reserved for automatic output.
 
 ### The command-tracking figures
 
@@ -768,7 +790,7 @@ never raises; each figure is in its own guard):
   view. One panel per gated statistic (walk: the cruise survival and success
   bounds and the stand success fraction; follow: the survival and success
   bounds, and the paired difference when declared), each with every handoff
-  candidate's value on the selection panel (`models/handoff_choice.json`;
+  candidate's value on the selection panel (`checkpoints/handoff_choice.json`;
   filled for a candidate that passed), in the order training saved them, the
   certified handoff's value on the certification panel as a star, and the
   bar; and a panel counting the certification episodes that failed each
@@ -780,22 +802,22 @@ The figures describe the judgement that drew them. The writer first removes
 the trace and both figures an earlier judgement left, and draws nothing
 when this judgement built no report (the panel could not be rolled, and the
 gate failed closed). Both paths draw the two figures into a local staging
-directory and copy them into the stage's `figures/` with `atomic_copy`:
+directory and copy them into `figures/` in the stage's media folder with `atomic_copy`:
 the notebook's post-stage pipeline (`generate_stage_artifacts`) and the
 command-line curriculum's post-training judge alike, so a runtime that dies
 mid-draw leaves no half-written png on a Drive mount. The copy runs even
 when a draw raises or is interrupted (Ctrl-C, a Colab interrupt), so the
-writer first removes the failed figure's partial file: the stage's
-`figures/` then holds no copy of that figure. Each trace row carries
+writer first removes the failed figure's partial file. The trace stays in
+the stage directory beside the verdict. Repair on a `run/v1` run reuses
+the saved trace if available and never writes one. Each trace row carries
 the checkpoint digest it was rolled on, and the tracking figure draws only
 the rows of the report's handoff, so a trace of another pair never appears
-as this one's. Nothing reads the trace or the figures: they are
-report-only.
+as this one's. Neither the trace nor the figures affect the gate decision.
 
 ## Evaluation episodes: `eval_episodes.csv`
 
 `gate_progress.npz` keeps one value per evaluation, a mean over its
-episodes. Each stage directory also holds `eval_episodes.csv`, one row per
+episodes. The `training/` folder also holds `eval_episodes.csv`, one row per
 evaluation episode (`StageAwareEvalCallback` with
 `environments/shared/episode_ledger.py`), on every model. It is rewritten
 atomically on the checkpoint cadence (in the calls a periodic checkpoint is
@@ -1326,8 +1348,8 @@ checkpoint, offline and report-only:
 ```bash
 python -m environments.shared.scripts.episode_trace_report \
     --species tyrannosaurus_rex --embodiment anatomical \
-    --model RUN/01_hold/models/stage1_2097152_steps.zip \
-    --vecnorm RUN/01_hold/models/stage1_vecnormalize_2097152_steps.pkl \
+    --model RUN/stages/01_hold/checkpoints/stage1_2097152_steps.zip \
+    --vecnorm RUN/stages/01_hold/checkpoints/stage1_vecnormalize_2097152_steps.pkl \
     --seed 3042 --episodes 3 --actuators tail --out-dir scratch/trace
 ```
 
@@ -1388,8 +1410,7 @@ nearest ancestor holding `provenance.json`) or inside the stage directory of
 the checkpoint or its statistics. The trace shares
 `result_bundle.refuse_output_inside_run` with `stance_gate_report.py`,
 `warm_start_noise_scan.py`, `harnesses/recovery_offdist_panel.py`,
-`plot_gate_progress.py` and `plot_training_history.py`. A result bundle's
-manifest hashes every file under the run. The trace changes no gate, reward,
+`plot_gate_progress.py` and `plot_training_history.py`. The trace changes no gate, reward,
 observation, action, task, checkpoint selection or plant, and the digest
 snapshot does not move. It traces the training heading only, not the
 certificate's turned headings.
@@ -1506,16 +1527,16 @@ as a session of its own, never inside a training session.
 
 ## Training progress: `progress.json`
 
-Each training stage directory also holds `progress.json`, a small
+Each stage's `training/` folder also holds `progress.json`, a small
 human-readable snapshot of the stage, so a run can be checked mid-run
 without opening the binary `.npz` files. On the T. rex it is about 8 KB
 before any warning (7.8 KB measured on a short hold run, which wrote
 4.6 KB without the balance, force, policy and training-rollout blocks
 below); each warning it keeps adds 0.6 to 0.9 KB, and it keeps the
 newest ten, so it stays under about 17 KB. On Colab, open it from
-Drive (`MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json`).
+Drive (`MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/stages/<stage_dir>/training/progress.json`).
 `TrainingProgressCallback` (`environments/shared/curriculum/progress_report.py`)
-rewrites it atomically (a temporary file in the stage directory, then
+rewrites it atomically (a temporary file beside the progress file, then
 `os.replace`, safe on a Drive mount) when training starts, after every
 periodic evaluation and when training ends. It reads what the evaluation
 callbacks already recorded (the evaluation history, the latest
@@ -1552,7 +1573,7 @@ every key and type the file had before is kept.
 | `policy` | PPO stages: the policy probe's latest row, its `policy_probe/*` scalars (without the prefix) and `update_timesteps` |
 | `training_rollouts` | The training episodes that ended in the last 262,144 steps (`window_timesteps`): `episodes`, `falls` (episodes that did not reach the time limit, a task stage's success terminations included), `fall_fraction`, `com_fore_aft_mean_m` over them, `com_fore_aft_last_falls_m` and `force_limited_fraction_falls` over the falls, and per foot with touch shares `touch_shares` (`pad`, each digit, `digits`; each a mean of the episodes' shares); then this session's `episodes_total` and `falls_total` |
 | `history` | The last 5 evaluations, oldest first: the `evaluation` fields but the causes and the screen, with each rail's `_mean` and `_over_bar_fraction`, and the screen's `screen_v2_clean_count` and `screen_v2_clean_lcb`, where recorded |
-| `checkpoints` | `latest_periodic_timesteps` (the newest periodic checkpoint in `models/`, by its name), `periodic_timesteps` (every periodic checkpoint kept, sorted: the newest few and, under the archive rule below, one per interval), `best_model_timesteps` and `best_mean_reward` (SB3's mean-reward best), `robust_best_model_timesteps` and `robust_best_score` (the robust tracker's score: mean minus one standard deviation; on a live-command stage the family-aware score of decision D-D62, each family's mean minus one standard deviation weighted at the stage's family probabilities, cruise 1 - p and stand p, on the families each evaluation rolled, so the step is the evaluation whose score the tracker saved at). A best checkpoint whose evaluation a resume dropped from the history reads `null`, while its score (`best_mean_reward`, `robust_best_score`) keeps the value the resumed tracker carried over |
+| `checkpoints` | `latest_periodic_timesteps` (the newest periodic checkpoint in `checkpoints/`, by its name), `periodic_timesteps` (every periodic checkpoint kept, sorted: the newest few and, under the archive rule below, one per interval), `best_model_timesteps` and `best_mean_reward` (SB3's mean-reward best), `robust_best_model_timesteps` and `robust_best_score` (the robust tracker's score: mean minus one standard deviation; on a live-command stage the family-aware score of decision D-D62, each family's mean minus one standard deviation weighted at the stage's family probabilities, cruise 1 - p and stand p, on the families each evaluation rolled, so the step is the evaluation whose score the tracker saved at). A best checkpoint whose evaluation a resume dropped from the history reads `null`, while its score (`best_mean_reward`, `robust_best_score`) keeps the value the resumed tracker carried over |
 | `warnings_total`, `warnings` | How many advisories this session has raised, and the newest 10 in step order, each `{"timesteps", "source", "message"}`: `posture_drift` and `posture_trend` (each with `rails`), `evaluation_plateau`, `zero_action_baseline` and `hop_watch`. Each also appears as a warning line in the training output. A resumed session counts its own |
 
 ## Training history pages: `plot_training_history.py`
@@ -1565,6 +1586,14 @@ draw them from the ledgers above:
     python -m environments.shared.scripts.plot_training_history STAGE_DIR [STAGE_DIR ...] --out DIR \
         [--labels ...] [--groups ...] [--mark-steps 4194304 ... final] [--title ...] \
         [--reference-band LOWER UPPER PAD_LOWER PAD_UPPER] [--judged JUDGED_DIR ...] [--gait-evaluations K]
+
+Use the same stage path as the gate progress plot. For example, compare
+the hold stages of two runs with
+
+```bash
+python -m environments.shared.scripts.plot_training_history \
+    RUN_A/stages/01_hold RUN_B/stages/01_hold --out scratch/hold_history
+```
 
 One stage directory gives that run's pages; several give a comparison (at
 most eight runs, with distinct labels), one colour per seed (else per run)
@@ -1590,7 +1619,7 @@ nothing else (`reporting/training_history.py`).
 | Sole roll | `max_sole_tilt_deg` and `max_sole_corner_lift_m` against their bars, and the full-horizon episodes over each |
 | Floor forces | Per foot, `<label>_shear_over_normal` and `<label>_cone_use_mean` |
 | Asymmetry | `leg_q_<left>_minus_<right>_<joint>_deg` for hip pitch, knee and ankle, plus left minus right hip roll (both positive in abduction). Quadrupeds have separate front and rear panels. A mirror-symmetric posture reads 0. |
-| Policy std | `exp(log_std)` per actuator at the checkpoint zips in `models/` (`robust_best`, `best`, final, and at most 12 periodic ones evenly spaced), with the number read of those chosen |
+| Policy std | `exp(log_std)` per actuator at the checkpoint zips in `checkpoints/` (`robust_best`, `best`, final, and at most 12 periodic ones evenly spaced), with the number read of those chosen |
 | Head posture | `head_tip_height_mean_m` (mean), `head_tip_height_min_m` (mean and the lowest episode), `neck_pitch_mean_deg` and `head_pitch_mean_deg` (+ nose down), with the `head_clearance` reward's target height where the stage records one (`reward_weights.head_clearance_target`), dotted. Report only: no gate reads them |
 | Hip roll | Per foot, `<label>_hip_roll_mean_deg` (+ abduction) and `<label>_hip_roll_max_abs_deg` (mean and the worst episode). Report only |
 | Commands (`13_commands`) | Each actuator's `<actuator>_command_mean` (legs, tail, and neck/head/other on three panels; a left-right pair in one colour, right solid, left dashed), with the parked line at +/-0.60 (dotted) and the rails at +/-1 (dashed); per evaluation, the full-horizon episodes with an actuator at rail and parked, by actuator and sign (`rail_actuators`, `parked_actuators`), stacked; each actuator's `<actuator>_saturated_share` |
@@ -1598,7 +1627,7 @@ nothing else (`reporting/training_history.py`).
 | Energy (`15_energy`) | Per actuator group (legs, tail, neck_head, other where present): absolute work (log), net work, peak power (log), torque RMS as a fraction of the force limit, command jitter; each leg's absolute work (log) |
 | Drift and slip (`16_drift_slip`) | `window_displacement_fore_aft_m` and `_lateral_m`; `window_path_length_m` beside `window_displacement_m`; `window_yaw_change_signed_deg`; per foot, `<label>_slip_m` and `<label>_site_travel_m` (log) |
 | Exploration and K3 (`17_exploration_k3`) | The leg actuators' exploration std over training (below) beside K3's noise falls from the judge files (`--judged`) |
-| Normalization (`18_obs_normalization`) | The observation normalization's drift per checkpoint, from the VecNormalize pickles in `models/` (below) |
+| Normalization (`18_obs_normalization`) | The observation normalization's drift per checkpoint, from the VecNormalize pickles in `checkpoints/` (below) |
 | Body dynamics (`19_body_dynamics`) | The four MjData-derived extras: each limited joint's stop share and mean stop torque (only joints ever on a stop), the tail-base and neck-base pitch moment and load, the CoM's and capture point's toe and heel margins, the centroidal angular momentum RMS, the head's angular-rate RMS |
 | Gait ledger (`20_gait_ledger`) | The gait columns over the run's last 6 evaluations (`--gait-evaluations`), as text lines, and each per evaluation (its median): `window_yaw_change_signed_deg` (+ left) led by its same-sign share, since it runs from the settle step to the episode end and so includes steering toward the task's target ("magnitude includes target steering"); `window_displacement_lateral_m`; the `leg_q_<left>_minus_<right>_<joint>_deg` offsets (window-mean angle from home, + = left above right); the right-over-left `<foot>_leg_work_abs_j` and `<foot>_slip_m` ratios (per episode, then the median); `root_roll_mean_deg` (+ right side down); `saturated_actuator` and `saturated_actuator_fraction`; each `<joint>_stop_share`; `head_angular_rate_rms_dps`. Report-only flags on a locomote stage only, each bar a choice set on three seeds and three hand-built walks: VEER (same-sign share >= 0.8; only that half of the gait report's bar, with no turn-rate bar, so a consistent turn of any size fires it), ASYMMETRY (`<foot>_leg_work_abs_j` max/min > 1.3, a proxy for the gait report's leg-power bar), LEAN (\|roll\| > 2 deg), ON STOP (`<joint>_stop_share` > 0.05). The numbers, their trend and the rules are the JSON's per-run `gait_ledger` block; a column the ledger lacks is listed as absent, and a run with no full-horizon evaluation episode says so |
 
@@ -1655,7 +1684,7 @@ evaluation (`evaluations.flagged_actuators`), per alarm
 final, `best` and `robust_best` checkpoints are read from their own
 evaluation's rows. An older ledger without the columns is an absent series,
 said in the page's caption. One run's pages mark every alarm, `robust_best`,
-`best` and each checkpoint kept in `models/`; a comparison's line panels mark
+`best` and each checkpoint kept in `checkpoints/`; a comparison's line panels mark
 each run's first alarm in its colour. Every page marks the `--mark-steps`
 checkpoints. From a checkpoint zip the report reads only `policy.pth`'s
 `log_std` (`torch.load(..., weights_only=True)`) and, for a named checkpoint,
@@ -1793,7 +1822,7 @@ column, a line per run.
   in-run panel was retired (2026-11-26) is not read.
 - **Normalization** (`18_obs_normalization`). From each periodic
   (`<prefix>_vecnormalize_<steps>_steps.pkl`) and the final
-  (`<prefix>_final_vecnorm.pkl`) VecNormalize pickle in `models/`, the pairs
+  (`<prefix>_final_vecnorm.pkl`) VecNormalize pickle in `checkpoints/`, the pairs
   the judges load, read through a stub unpickler: it resolves numpy's
   dtype, array, protocol-5 buffer and scalar reconstruction to records of
   their arguments and the classes such a pickle names (SB3's `VecNormalize`
@@ -1837,9 +1866,10 @@ that stage into `figures/training_history/`
 `training_history.html` and `training_history.json`, as
 `plot_training_history.py STAGE_DIR` draws them with its defaults (one run,
 no `--mark-steps`; the alarms, `robust_best`, `best` and the kept
-checkpoints are marked as on any one-run page). The SB3 training notebook
-therefore holds it for every node it trains or judges, and the bundle saved
-after the node declares and hashes it like the other figures.
+checkpoints are marked as on any one-run page). For `run/v1` runs, open
+`<run>/reports/<stage_dir>/figures/training_history/training_history.html`.
+Older runs store the report in the stage directory and their manifests
+cover it like the other figures.
 
 - **When.** After the verdict is recorded (`gate_verdict.json`) and
   `stage_summary.txt` is written, after `figures/gate_progress.png`, and
@@ -1857,8 +1887,8 @@ after the node declares and hashes it like the other figures.
   drawn.** Publishing only creates or replaces files, never deletes them,
   as for every other figure. So when a stage is judged again in the same
   directory and its report fails, or the stage has no ledger, the previous
-  judging's `figures/training_history/` stays in place, and the bundle
-  declares it. When a single page fails, the new HTML and JSON leave it
+  judging's `figures/training_history/` stays in place. When a single page
+  fails, the new HTML and JSON leave it
   out, but the previous judging's PNG of that page stays beside them. The
   JSON says which copy is which: its `generated_at`, and each run's
   `last_step`, `final_step` and `progress_written_at`, show when and from
@@ -1882,20 +1912,18 @@ after the node declares and hashes it like the other figures.
   2.0 MB, the JSON 0.68 MB (every reduced column's statistics per
   evaluation) [measured, 4-vCPU host].
 
-The library writes it, not the script. `plot_training_history.py` refuses
-an `--out` inside a run directory to keep manual writes out of runs: a
-file added to a saved run is one its manifest does not list. The stage-end
-report is the library's own artifact step: `generate_stage_artifacts`
+`plot_training_history.py` refuses an `--out` inside any run directory,
+including its generated reports. For the stage-end report, `generate_stage_artifacts`
 calls `training_history.load_run_history` and `write_report` directly,
 before the notebook saves the bundle, as it draws every other figure. Use
 the script for any other view: a run still training, a comparison, marked
-checkpoints, or a run from before this step. The notebook does not display
-the pages inline; open `training_history.html` from the stage directory.
+checkpoints, or a run from before this step. Open `training_history.html` in
+the stage's media folder for the full set of pages.
 
 ## The handoff's in-training score: `handoff_in_training.json`
 
 A hold certificate scores the handoff checkpoint (the pair
-`models/handoff_choice.json` names on a six-heading hold since decision
+`checkpoints/handoff_choice.json` names on a six-heading hold since decision
 D-D80, else `robust_best_model` first) on its own panel, but nothing beside it said at which in-training
 evaluation that checkpoint was saved, or how it scored there. Whenever a
 hold gate (any of its kinds) or the `command_tracking/v1` report scores
@@ -1935,7 +1963,7 @@ It is a sidecar, not a key of the certificate: a failure inside the
 certificate's own guard fails the stage closed, so nothing new runs there.
 It never raises, nothing reads it back, and the certificate's bytes, its
 verdict and `gate_verdict.json` are the same with or without it. It sits in
-the stage directory before the result bundle is built, so the bundle's
+the stage's `evaluation/` folder before the result bundle is built, so the bundle's
 manifest lists it with the other artifacts.
 
 ## Onset checkpoints: the archive rule
@@ -2013,7 +2041,7 @@ could have used a prior reset's limits. Historical files stay as recorded.
    drive, command family and 0.025 m/s speed bin. A gap in coverage breaks
    the streak. Training workers also report between evaluations, with
    warnings limited to one per kind per 10,000 timesteps.
-2. In the stage directory join `eval_robot_health.csv` to `eval_episodes.csv`
+2. In `training/` join `eval_robot_health.csv` to `eval_episodes.csv`
    by `timesteps` and zero-based `episode`. The robot file has one row per
    drive and episode, schema `mesozoic.robot-health/v3`. Check the panel
    seed, worker index, within-worker episode ordinal, model revision,

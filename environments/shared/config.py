@@ -47,6 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from .file_io import read_json_object
 from .paths import REPOSITORY_ROOT as _REPO_ROOT
+from .run_layout import StageLayout, stage_file
 
 if TYPE_CHECKING:
     from .model_id import ModelId
@@ -697,7 +698,7 @@ def read_recorded_stage_config(stage_dir: str | Path) -> dict[str, Any] | None:
     writer, audit, evidence and ancestor readers, the recover-gate identity
     check, the stage-results builder and the backfill and widen tools.
     """
-    return read_json_object(Path(stage_dir) / STAGE_CONFIG_FILENAME)
+    return read_json_object(stage_file(stage_dir, STAGE_CONFIG_FILENAME))
 
 
 def read_stage_duration(stage_dir: str | Path) -> float | None:
@@ -732,7 +733,7 @@ def record_stage_duration(stage_dir: str | Path, duration_seconds: float) -> Pat
     seconds = float(duration_seconds)
     if isinstance(duration_seconds, bool) or not math.isfinite(seconds) or seconds < 0.0:
         raise ValueError(f"duration_seconds must be a finite non-negative number, not {duration_seconds!r}")
-    path = Path(stage_dir) / STAGE_CONFIG_FILENAME
+    path = stage_file(stage_dir, STAGE_CONFIG_FILENAME)
     if not path.is_file():
         raise FileNotFoundError(f"cannot record the stage duration: no stage_config.json in {stage_dir}")
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -764,7 +765,7 @@ def record_run_entry(stage_dir: str | Path, key: str, value: Any) -> Path:
         run_block = {}
     run_block[str(key)] = value
     data["run"] = run_block
-    path = Path(stage_dir) / STAGE_CONFIG_FILENAME
+    path = stage_file(stage_dir, STAGE_CONFIG_FILENAME)
     atomic_write_text(path, json.dumps(data, indent=2) + "\n")
     return path
 
@@ -794,7 +795,7 @@ def record_resume_session(
     data = read_recorded_stage_config(stage_dir)
     if data is None:
         raise FileNotFoundError(f"cannot record the resume session: no readable stage_config.json in {stage_dir}")
-    path = Path(stage_dir) / STAGE_CONFIG_FILENAME
+    path = stage_file(stage_dir, STAGE_CONFIG_FILENAME)
     lineage = _checkpoint_lineage(load_path, "resume_same_stage")
     run_block = data.get("run")
     if not isinstance(run_block, dict):
@@ -857,7 +858,8 @@ def refuse_occupied_stage_dir(stage_dir: str | Path, *, task_load_mode: str | No
     node further is a new attempt, in a fresh run directory.
     """
     directory = Path(stage_dir)
-    found = [name for name in STAGE_DIR_OCCUPANCY_FILES if (directory / name).is_file()]
+    layout = StageLayout(directory)
+    found = [name for name in STAGE_DIR_OCCUPANCY_FILES if layout.file(name).is_file()]
     judged = JUDGED_STAGE_FILE in found
     if not found or (task_load_mode == "resume_same_stage" and not judged):
         return
@@ -1102,7 +1104,7 @@ def ignored_hyperparameter_edits(config: dict[str, Any], algorithm: str, ancesto
 
     What reusing a certified ancestor ignores (decision D-A21): reuse carries
     the ancestor's recorded recipe, so an edit made since is named, never
-    applied.  Reads ``<ancestor_stage_dir>/stage_config.json`` and delegates
+    applied.  Reads the ancestor's ``stage_config.json`` and delegates
     to :func:`hyperparameter_diff`; an ancestor whose record cannot be read —
     missing, not UTF-8, not JSON, or JSON that is not an object — is reported
     as ``["<unreadable stage_config.json>"]`` rather than silently trusted.
@@ -1468,15 +1470,16 @@ def save_stage_config(
     # Atomic, like record_stage_duration's rewrite: a same-stage resume reads
     # this file back (its duration and parent edge), and a reclaim mid-write
     # would otherwise leave it truncated (CU-3; the bytes are unchanged).
-    out_path = atomic_write_json(stage_dir / STAGE_CONFIG_FILENAME, data)
+    layout = StageLayout(stage_dir)
+    out_path = atomic_write_json(layout.file(STAGE_CONFIG_FILENAME), data)
     if plant_identity is not None:
         from .plant_contract import write_plant_identity
 
-        write_plant_identity(stage_dir / "plant_identity.json", plant_identity)
+        write_plant_identity(layout.file("plant_identity.json"), plant_identity)
     if task_fingerprint is not None:
         from .task_fingerprint import write_task_fingerprint
 
-        write_task_fingerprint(stage_dir / "task_fingerprint.json", task_fingerprint)
+        write_task_fingerprint(layout.file("task_fingerprint.json"), task_fingerprint)
     return out_path
 
 

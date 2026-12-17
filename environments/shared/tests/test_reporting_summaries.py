@@ -14,6 +14,24 @@ from .reporting_helpers import make_stage_result, plant_identity
 class TestSaveResultsJson:
     """Tests for save_results_json (machine-readable JSON output)."""
 
+    @pytest.mark.parametrize("recorded", [False, True])
+    def test_marked_run_puts_both_exports_in_publication(self, tmp_path, recorded):
+        from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY
+
+        provenance = {ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT}
+        if recorded:
+            (tmp_path / "provenance.json").write_text(json.dumps(provenance))
+        model = ModelId("velociraptor_mongoliensis", "anatomical")
+        results = [make_stage_result(1)]
+        supplied = None if recorded else provenance
+        summary = save_results_json(results, model, "PPO", 42, tmp_path, provenance=supplied)
+        collected = save_results_csv(results, {1: {}}, model, "PPO", 42, tmp_path, provenance=supplied)
+        assert summary == tmp_path / "publication" / "summary.json"
+        assert collected == tmp_path / "publication" / "collected_results.csv"
+        for path in (summary, collected):
+            assert path.is_file()
+            assert not (tmp_path / path.name).exists()
+
     def test_creates_json_file(self, tmp_path):
         results = [make_stage_result(1)]
         path = save_results_json(
@@ -222,6 +240,45 @@ class TestSaveResultsJson:
 
 class TestGateKindProvenance:
     """Review SS5: a stage_passed travels with the gate kind it was earned under."""
+
+    @pytest.mark.parametrize("training_kind", ["hold_quality/v2", "hold_quality_heading/v1", None])
+    def test_rejudgement_keeps_training_settings_and_exports_judged_thresholds(self, tmp_path, training_kind):
+        from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+        from environments.shared.reporting.summaries import _canonical_stage_summary
+        from environments.shared.result_bundle import compare_summary_to_csv
+
+        training = {"min_clean_hold_lcb": 0.7, "min_avg_reward": 1.0}
+        if training_kind:
+            training.update(gate_kind=training_kind, gate_schema_version=1)
+        judged = {"gate_kind": "hold_quality_heading/v1", "gate_schema_version": 1, "min_clean_hold_lcb": 0.8}
+        result = make_stage_result(
+            gate_kind=judged["gate_kind"],
+            gate_schema_version=1,
+            gate_sha256=gate_config_sha256(gate_config_view(judged)),
+            training_gate_kind=training_kind,
+            training_gate_sha256=gate_config_sha256(gate_config_view(training)),
+            judged_curriculum=judged,
+            stance_heading_clean_seeds=37,
+        )
+        model = ModelId("velociraptor_mongoliensis", "anatomical")
+        path = save_results_csv([result], {1: {"curriculum_kwargs": training}}, model, "PPO", 42, tmp_path)
+        with path.open(newline="") as source:
+            row = next(csv.DictReader(source))
+        assert row["training_gate_kind"] == (training_kind or "")
+        assert row["curriculum_min_clean_hold_lcb"] == "0.7"
+        assert row["curriculum_min_avg_reward"] == "1.0"
+        assert row["gate_kind"] == judged["gate_kind"]
+        assert row["clean_stance_lcb_threshold"] == "0.8"
+        assert row["reward_threshold"] == ""
+        assert row["stance_heading_clean_seeds"] == "37" and "stance_clean_count" not in row
+        assert row["gate_sha256"] != row["training_gate_sha256"]
+        stage = _canonical_stage_summary(result)
+        assert stage["gate_sha256"] == row["gate_sha256"]
+        assert stage["training_gate_sha256"] == row["training_gate_sha256"]
+        assert compare_summary_to_csv({"stages": {"1": stage}}, path) == []
+        for key in ("gate_kind", "gate_schema_version", "training_gate_kind", "gate_sha256", "training_gate_sha256"):
+            edited = {"stages": {"1": {**stage, key: "changed"}}}
+            assert any(key in error for error in compare_summary_to_csv(edited, path))
 
     def test_gate_kind_travels_with_the_verdict(self, tmp_path):
         results = [make_stage_result(1, gate_kind="reward_and_length/v1", gate_schema_version=1)]

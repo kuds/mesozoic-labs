@@ -161,6 +161,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Sequence
 
 from .file_io import read_json_object
 from .model_id import ModelId
+from .run_layout import ReportLayoutError, RunLayout, stage_file
 
 if TYPE_CHECKING:
     from .plant_contract import PlantIdentity
@@ -541,7 +542,11 @@ def _find_certified_ancestor(
     # that opted in, the record of a reuse, followed to the run that
     # certified the node (D-A23).
     candidates = stage_dir_candidates(model_id, entry.reference)
-    stage_dir = next((run_path / name for name in candidates if (run_path / name).is_dir()), None)
+    try:
+        stages = RunLayout(run_path).stages_dir
+    except ReportLayoutError as exc:
+        raise AncestorReuseError(str(exc)) from exc
+    stage_dir = next((stages / name for name in candidates if (stages / name).is_dir()), None)
     if stage_dir is None:
         record_name = f"{ANCESTORS_DIRNAME}/{entry.id}/{ANCESTOR_RECORD_NAME}"
         record_path = run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME
@@ -628,7 +633,7 @@ def _find_certified_ancestor(
     record = read_recorded_stage_config(stage_dir) or {}
     block = record.get("curriculum", record.get("curriculum_kwargs"))
     renamed = renamed_record_notes(
-        [name for name in RENAMED_ARTIFACT_NAMES if (stage_dir / name).is_file()],
+        [name for name in RENAMED_ARTIFACT_NAMES if stage_file(stage_dir, name).is_file()],
         block if isinstance(block, Mapping) else None,
     )
     if renamed:
@@ -677,7 +682,7 @@ def _find_certified_ancestor(
     _check_chain(stage_dir, entry=entry, parent_model_sha256=parent_model_sha256)
 
     # (5) The handoff pair selected NOW re-hashes to the verdict's digests.
-    handoff = select_handoff_checkpoint(stage_dir / "models")
+    handoff = select_handoff_checkpoint(stage_file(stage_dir, "models"))
     if handoff is None:
         raise AncestorReuseError(
             f"{stage_dir}/models has no complete handoff pair (a checkpoint with its matched _vecnorm.pkl)"
@@ -749,7 +754,7 @@ def _check_heading_certificate(
 
     if current_gate_config.get("gate_kind") != STANCE_HEADING_GATE_KIND:
         return
-    path = stage_dir / STANCE_HEADING_REPORT_JSON
+    path = stage_file(stage_dir, STANCE_HEADING_REPORT_JSON)
     certificate = read_json_object(path)
     if certificate is None:
         raise AncestorReuseError(
@@ -855,7 +860,7 @@ def record_ancestor(child_run_dir: "str | Path", ancestor: CertifiedAncestor) ->
         )
     target.mkdir(parents=True, exist_ok=True)
     for name in ANCESTOR_COPIED_FILES:
-        source = ancestor.stage_dir / name
+        source = stage_file(ancestor.stage_dir, name)
         if source.is_file():
             atomic_copy(source, target / name)
     atomic_write_text(record_path, json.dumps(record, indent=2, sort_keys=True) + "\n")
@@ -1020,7 +1025,9 @@ def _recorded_seed(stage_config: "Mapping[str, Any] | None") -> "int | None":
 
 def _recorded_plant_identity(stage_dir: Path, run_dir: Path) -> "dict[str, Any] | None":
     """The plant identity a stage recorded: its sidecar, the run's, else the handoff checkpoint's attribute."""
-    identity = read_json_object(stage_dir / "plant_identity.json") or read_json_object(run_dir / "plant_identity.json")
+    identity = read_json_object(stage_file(stage_dir, "plant_identity.json")) or read_json_object(
+        run_dir / "plant_identity.json"
+    )
     if identity is not None:
         return identity
     from .curriculum.checkpoints import select_handoff_checkpoint
@@ -1028,7 +1035,7 @@ def _recorded_plant_identity(stage_dir: Path, run_dir: Path) -> "dict[str, Any] 
     from .task_fingerprint import read_checkpoint_attribute
 
     try:
-        handoff = select_handoff_checkpoint(stage_dir / "models")
+        handoff = select_handoff_checkpoint(stage_file(stage_dir, "models"))
     except OSError:
         return None
     if handoff is None:
@@ -1055,8 +1062,9 @@ def _older_interface_root(
     from .run_exclusions import excluded_run_reason
     from .stage_manifest import stage_dir_candidates
 
+    stages = RunLayout(run_dir).stages_dir
     stage_dir = next(
-        (run_dir / name for name in stage_dir_candidates(model_id, root.reference) if (run_dir / name).is_dir()), None
+        (stages / name for name in stage_dir_candidates(model_id, root.reference) if (stages / name).is_dir()), None
     )
     if stage_dir is None or excluded_run_reason(run_dir, stage_dir) is not None:
         return None
@@ -1189,8 +1197,12 @@ def _identity_mismatch(
                 return f"{run_dir} was trained with {recorded}, not {wanted}"
     if wanted is None:
         return None
+    try:
+        stages = RunLayout(run_dir).stages_dir
+    except ReportLayoutError as exc:
+        return str(exc)
     stage_dir = next(
-        (run_dir / name for name in stage_dir_candidates(model_id, root.reference) if (run_dir / name).is_dir()), None
+        (stages / name for name in stage_dir_candidates(model_id, root.reference) if (stages / name).is_dir()), None
     )
     if stage_dir is None:
         return None
@@ -1364,7 +1376,7 @@ def select_trunk(
                 hint = _older_interface_root(
                     run_dir, run_id, model_id=model_id, root=root_entry, plant_identity=plant_identity
                 )
-            except OSError:
+            except (OSError, ReportLayoutError):
                 hint = None
             if hint is not None:
                 older.append(hint)
