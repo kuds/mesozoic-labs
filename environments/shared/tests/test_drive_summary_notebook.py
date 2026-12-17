@@ -5,10 +5,7 @@ import, scan and display cells over logs that exercise every route through the s
 The tree holds a complete run and one whose summary no longer matches its manifest
 in today's layout (``<run_id>/stages/NN_<stage id>/``), a partial and a failed run with stages
 directly under the run root, an older flat run and a March 2026 sweep. The walk also finds an
-interrupted run without a published bundle, which the audit quarantines. The ``sweeps/`` branch
-of ``discover_runs`` keeps ``sweeps/<algorithm>_<timestamp>/`` out of the run walk (the cleanup
-plan's section 7). This last format from the sweep command retired in PR-A yields no rows
-(the 2026-08 gap review's NB2, retired by D-D17 without a fix).
+interrupted run without a published bundle, which the audit quarantines. Retired sweeps must yield no rows or audits.
 
 Section 9's cell saves the table to ``runs_summary.csv`` with the repository's offline judgements
 (``reporting.runs_summary``, tested by itself in ``test_reporting_runs_summary.py``); its test runs the
@@ -37,7 +34,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.reporting import save_result_bundle
 from environments.shared.result_bundle import initialize_result_bundle, write_artifact_manifest
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
-from notebook_support.drive_summary import discover_runs, scan_logs
+from notebook_support.drive_summary import scan_logs
 
 from .notebook_cells import REPO_ROOT, cell_index, code_cell, code_cell_sources
 from .result_bundle_helpers import _complete_bundle, _complete_bundle_inputs, _plant_identity
@@ -216,7 +213,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     _interrupted_run(logs / "velociraptor_mongoliensis" / "anatomical" / interrupted)
     _legacy_run(logs / "velociraptor_mongoliensis" / "anatomical" / legacy)
     _legacy_sweep(logs / "velociraptor_mongoliensis" / "anatomical" / sweep)
-    # NB2, accepted: no row from a sweep folder without the stage<N>_ prefix, and no run either.
+    # Both old sweep layouts must be ignored even though their CSVs look like run markers.
     unread_sweep = logs / "velociraptor_mongoliensis" / "anatomical" / "sweeps" / "ppo_20260828_143000"
     unread_sweep.mkdir()
     (unread_sweep / "collected_results.csv").write_text(
@@ -236,7 +233,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
 
     out = capsys.readouterr().out
     # The Velociraptor runs end at locomote. The T. rex run also has recovery and direction following.
-    assert "Found 11 stage results across 5 runs/sweeps." in out
+    assert "Found 9 stage results across 4 training runs." in out
     assert "Skipped top-level directories (not a species of the manifest; not read): pre_rename_tree" in out
     assert namespace["SKIPPED_DIRS"] == ["pre_rename_tree"]
     assert set(zip(namespace["df"]["species"], namespace["df"]["embodiment"])) == {
@@ -269,8 +266,6 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
             for s in (1, 2)
         ),
         ("velociraptor_mongoliensis", legacy, "1", "Stance", "True", "training", sb3, "legacy-unverified"),
-        ("velociraptor_mongoliensis", sweep, "1", "Stance", "True", "sweep", sb3, "sweep"),
-        ("velociraptor_mongoliensis", sweep, "1", "Stance", "False", "sweep", sb3, "sweep"),
     ]
     assert sorted(rows) == sorted(expected)
     df = namespace["df"]
@@ -287,7 +282,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert set(df.loc[df["bundle_status"] == "legacy-unverified", "library_version"]) == {"0.3.0"}
     assert set(df.loc[df["bundle_status"] == "failed", "backend_version"]) == {"test-backend-1.0"}
     assert bundled["backend_version"].astype(bool).all()
-    assert df["best_mean_reward"].notna().all() and df.loc[df["source"] == "training", "timesteps"].notna().all()
+    assert df["best_mean_reward"].notna().all() and df["timesteps"].notna().all()
     # The scanner reads these from summary.json with .get(), so a renamed key would give None, not an error.
     summary_metrics = [
         "best_mean_reward",
@@ -354,6 +349,21 @@ def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_ki
         assert any(reason in error for error in audit["errors"])
 
 
+def test_drive_scan_refuses_to_export_a_partial_listing_when_a_run_tree_is_unreadable(tmp_path, monkeypatch):
+    tree = ModelId("velociraptor_mongoliensis", "anatomical").path(tmp_path) / "ppo"
+    _legacy_run(tree / "20261001_000000")
+    iterdir = Path.iterdir
+
+    def listed(path):
+        if path == tree:
+            raise PermissionError("unreadable tree")
+        return iterdir(path)
+
+    monkeypatch.setattr(Path, "iterdir", listed)
+    with pytest.raises(PermissionError, match="unreadable tree"):
+        scan_logs(tmp_path)
+
+
 def test_malformed_records_are_quarantined_without_interrupting_the_scan(tmp_path, stable_provenance):
     pytest.importorskip("pandas")
     logs = tmp_path / "logs"
@@ -373,7 +383,7 @@ def test_malformed_records_are_quarantined_without_interrupting_the_scan(tmp_pat
     assert "stage" in str(scan.audits[str(failed)]["errors"])
 
 
-def test_scan_legacy_sources_keep_gate_precedence_and_sweep_trial_fields(tmp_path):
+def test_scan_legacy_sources_keep_gate_precedence_and_ignore_sweep_analysis(tmp_path):
     pytest.importorskip("pandas")
     logs = tmp_path / "logs"
     model_dir = ModelId("velociraptor_mongoliensis", "anatomical").path(logs)
@@ -390,13 +400,11 @@ def test_scan_legacy_sources_keep_gate_precedence_and_sweep_trial_fields(tmp_pat
         encoding="utf-8",
     )
     first = scan_logs(logs)
-    training, trial = first.rows
+    (training,) = first.rows
+    assert set(first.audits) == {str(legacy)}
     assert training["stage_passed"] is True and training["best_mean_reward"] == 12.0
     assert training["training_duration_seconds"] == 3723 and training["mean_success_rate"] == 0.85
     assert training["mean_forward_vel"] == 0.432
-    assert trial["stage"] == "recover" and trial["stage_passed"] is False
-    assert trial["source"] == "sweep-analysis" and trial["run_path"] == f"sweeps/{sweep.name}"
-    assert trial["sac_gamma"] == 0.99 and trial["best_mean_reward"] == 20.123
 
     # The CSV's gate overrides the NPZ history. Repeated scans cannot alter the earlier result.
     (legacy / "collected_results.csv").write_text(
@@ -453,7 +461,6 @@ def test_a_pre_rename_run_is_discovered_and_its_retired_folders_are_named_once(
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
 
     out = capsys.readouterr().out
-    assert discover_runs(run.parent.parent) == ([run], [])
     assert {record["run_path"]: record["status"] for record in namespace["BUNDLE_AUDITS"].values()} == {
         run_path: "legacy-unverified"
     }
@@ -487,21 +494,19 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     rows = [
         {
             **model_id.record(),
-            "source": source,
-            "run_dir": f"ppo/{source}_{index}",
+            "source": "training",
+            "run_kind": "certify",
+            "run_dir": f"ppo/training_{index}",
             "algorithm": "PPO",
             "library_version": "test",
             "run_date": "2026-10-08",
-            "trial_id": "t1",
             "stage": 1,
             "stage_name": name,
             "stage_passed": index != 0,
             "best_mean_reward": float(index),
         }
         for model_id in model_ids()
-        for index, (source, name) in enumerate(
-            (("training", "balance"), ("training", "hold"), ("training", "stance"), ("sweep", None))
-        )
+        for index, name in enumerate(("balance", "hold", "stance", None))
     ]
     frame = pd.DataFrame(rows)
     before = frame.copy(deep=True)
@@ -510,14 +515,13 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     exec(compile(code_cell(DRIVE_SUMMARY_PATH, "import pandas as pd"), "summary_imports", "exec"), namespace)
     for marker in ("Training runs pivot", "styled =", "Settings vs Outcome", "Combined CSV across all models"):
         exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
-    # Both old and new records occupy the same Hold column in each pivot: the pre-manifest ``balance`` record and a
-    # ``hold`` row (and the sweep's row with no name). A row recorded as ``stance`` keeps a Stance column of its own
-    # (decision D-D82: a retired id is shown as recorded, never aliased), which only the training pivot has.
-    for pivot, stage_columns in zip(displayed[:2], (["stage1 (Hold)", "stage1 (Stance)"], ["stage1 (Hold)"])):
-        assert set(pivot["species"]) == set(labels.values())
-        assert [column for column in pivot if column.startswith("stage1")] == stage_columns
-        assert not any("balance" in column for column in pivot)
-    details = displayed[2].data
+    # Balance and unnamed stages share a Hold column with current records.
+    # A retired stage ID stays distinct (decision D-D82).
+    pivot = displayed[0]
+    assert set(pivot["species"]) == set(labels.values())
+    assert [column for column in pivot if column.startswith("stage1")] == ["stage1 (Hold)", "stage1 (Stance)"]
+    assert not any("balance" in column for column in pivot)
+    details = displayed[1].data
     assert set(details["stage_name"]) == {"Hold", "Stance"}
     assert list(details["stage_name"]) == ["Hold", "Hold", "Stance", "Hold"] * len(model_ids())
     assert set(details["species"]) == set(labels.values())
@@ -531,7 +535,7 @@ def test_display_and_export_cells_align_historical_stance_names_without_rewritin
     # One file per model, in its own directory (decision D-D33).
     for model_id in model_ids():
         assert (model_id.path(tmp_path) / "runs_summary.csv").is_file()
-        assert (model_id.path(tmp_path) / "sweeps" / "sweeps_summary.csv").is_file()
+        assert not (model_id.path(tmp_path) / "sweeps").exists()
 
 
 #: A synthetic offline judgement of a T. rex run: a six-heading certificate's PASS.
@@ -573,13 +577,14 @@ def _write_ledger(path: Path) -> Path:
 
 
 def _training_rows():
-    """Two training stages of the T. rex run and one legacy sweep trial of the anatomical Compsognathus."""
+    """Two training stages of the T. rex run and one of the anatomical Compsognathus."""
     common = {"algorithm": "PPO", "library_version": "test", "run_date": "2026-10-08", "stage_name": "stance"}
     return [
         {
             **ModelId("tyrannosaurus_rex", "anatomical").record(),
             **common,
             "source": "training",
+            "run_kind": "certify",
             "run_dir": "ppo/20260101_000000",
             "run_path": "ppo/20260101_000000",
             "stage": stage,
@@ -591,13 +596,12 @@ def _training_rows():
         {
             **ModelId("compsognathus_longipes", "anatomical").record(),
             **common,
-            "source": "sweep",
-            "run_dir": "sweeps/stage1_ppo_20260315_101500",
-            "trial_id": "t1",
+            "source": "training",
+            "run_kind": "certify",
+            "run_dir": "ppo/20260315_101500",
             "stage": 1,
             "stage_passed": False,
             "best_mean_reward": 7.0,
-            "quality_score": 0.5,
         }
     ]
 
@@ -605,9 +609,9 @@ def _training_rows():
 @pytest.mark.parametrize(
     "runs,ledger,logs,expected",
     [
-        (True, True, True, {"training": 2, "sweep": 1, "offline": 2}),
+        (True, True, True, {"training": 3, "offline": 2}),
         (False, True, True, {"offline": 2}),
-        (True, False, True, {"training": 2, "sweep": 1}),
+        (True, False, True, {"training": 3}),
         (True, True, False, None),
         (False, False, True, None),
     ],
@@ -657,10 +661,10 @@ def test_the_export_cell_saves_the_table_with_the_offline_judgements(
     tyrannosaurus = pd.read_csv(ModelId("tyrannosaurus_rex", "anatomical").path(logs_dir) / "runs_summary.csv")
     assert list(tyrannosaurus["source"]) == [s for s in ("training", "training", "offline", "offline") if s in expected]
     if runs:
-        sweeps = pd.read_csv(
-            ModelId("compsognathus_longipes", "anatomical").path(logs_dir) / "sweeps" / "sweeps_summary.csv"
-        )
-        assert list(sweeps["trial_id"]) == ["t1"] and "judged_on" not in sweeps
+        compso = ModelId("compsognathus_longipes", "anatomical").path(logs_dir)
+        second = pd.read_csv(compso / "runs_summary.csv")
+        assert list(second["run_dir"]) == ["ppo/20260315_101500"] and "judged_on" not in second
+        assert "trial_id" not in table
     if ledger:
         offline = table[table["source"] == "offline"]
         assert list(offline["verdict"]) == ["PASS", "MIXED"] and list(offline["stage"]) == ["1", "2"]
@@ -708,10 +712,7 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     for index in indexes:
         exec(compile(sources[index], f"drive_summary_{index}", "exec"), namespace)
 
-    discovered_runs, discovered_sweeps = discover_runs(model_dir)
-    assert discovered_runs == [prov_only]
-    assert len(discovered_sweeps) == 1
-    assert len(namespace["BUNDLE_AUDITS"]) == 1
+    assert set(namespace["BUNDLE_AUDITS"]) == {str(prov_only)}
     assert len(namespace["QUARANTINED_RUNS"]) == 1
 
     # A bad stage link in a structured run must not prevent the other runs from being listed.
@@ -726,20 +727,19 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     assert len(namespace["QUARANTINED_RUNS"]) == 2
     redirected.rename(tmp_path / "moved")
 
-    # Re-running the discovery and normalization cells must not accumulate stale audits or double-prefix sweeps/.
+    # Re-running the discovery and normalization cells must not accumulate stale audits.
     for index in indexes[-2:]:
         exec(compile(sources[index], f"drive_summary_rerun_{index}", "exec"), namespace)
     assert len(namespace["BUNDLE_AUDITS"]) == 1
     assert len(namespace["QUARANTINED_RUNS"]) == 1
-    sweep_paths = set(namespace["df"].loc[namespace["df"]["source"] == "sweep", "run_dir"])
-    assert sweep_paths == {"sweeps/stage1_ppo_20260315_101500"}
+    assert namespace["df"].empty
 
     # Each directory name remains legal as a run ID. A lone verdict counts as a marker.
     named_runs = [model_dir / "ppo" / name for name in ("publication", "reports", "stages")]
     for run in named_runs:
         (run / "01_hold").mkdir(parents=True)
         (run / "01_hold" / "gate_verdict.json").touch()
-    assert discover_runs(model_dir)[0] == [prov_only, *named_runs]
+    assert set(scan_logs(logs).audits) == {str(run) for run in (prov_only, *named_runs)}
 
 
 def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
@@ -748,6 +748,7 @@ def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
         {
             **ModelId("tyrannosaurus_rex", "anatomical").record(),
             "source": "training",
+            "run_kind": "certify",
             "run_dir": "ppo/20261201_000000",
             "algorithm": "PPO",
             "library_version": "0.4.0",

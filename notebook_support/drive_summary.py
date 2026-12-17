@@ -1,9 +1,8 @@
-"""Read the training runs and historical sweeps under one logs directory.
+"""Read the training runs under one logs directory.
 
-The model index and the Drive table recognize the same run directories. The
-table additionally handles old sweep folders and quarantines bundles whose
-evidence or recorded identity conflicts with their location. Nothing is
-written, including when the scan runs outside Colab.
+The Drive table and model index share run discovery. The table quarantines
+bundles whose evidence or recorded identity conflicts with their location.
+The scanner never writes to the logs directory.
 """
 
 from __future__ import annotations
@@ -19,22 +18,14 @@ from zipfile import BadZipFile
 import numpy as np
 
 from environments.shared.config import read_recorded_stage_config
-from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import evaluate_recorded_gate, parse_optional_bool
-from environments.shared.reporting.run_index import is_run_dir
+from environments.shared.reporting.run_index import discover_runs
 from environments.shared.result_bundle import audit_result_bundle, load_provenance, renamed_stage_notes
 from environments.shared.result_metrics import summary_metric_columns
 from environments.shared.run_exclusions import excluded_run_reason
-from environments.shared.run_layout import (
-    PUBLICATION_DIRNAME,
-    REPORTS_DIRNAME,
-    STAGES_DIRNAME,
-    ReportLayoutError,
-    RunLayout,
-    stage_file,
-)
-from environments.shared.run_tree import CERTIFY, RUN_TREES, SCREEN, run_kind_of, run_placement_error
+from environments.shared.run_layout import ReportLayoutError, RunLayout, stage_file
+from environments.shared.run_tree import CERTIFY, SCREEN, run_kind_of, run_placement_error
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import (
     find_stage_dir,
@@ -44,7 +35,6 @@ from environments.shared.stage_manifest import (
 )
 
 Row = dict[str, Any]
-_SWEEP = re.compile(r"stage(\d+)_(.+?)_(\d{8}_\d{6})")
 _RUN = re.compile(r"(?:(.+?)_)?(\d{8}_\d{6})")
 
 
@@ -58,35 +48,6 @@ class DriveScan:
     skipped_dirs: list[str] = field(default_factory=list)
     retired_stage_dirs: list[tuple[Path, str]] = field(default_factory=list)
     renamed_records: list[tuple[Path, str]] = field(default_factory=list)
-
-
-def discover_runs(model_dir: Path) -> tuple[list[Path], list[Path]]:
-    """Find runs and legacy sweep trials separately, without descending into run artifacts."""
-    runs: list[Path] = []
-    sweeps: list[Path] = []
-
-    def visit(path: Path, depth: int) -> None:
-        if depth > 6 or path.name.startswith(".") or not path.is_dir():
-            return
-        if path.name in (REPORTS_DIRNAME, STAGES_DIRNAME, PUBLICATION_DIRNAME):
-            # These names are also valid run IDs under an algorithm tree.
-            if depth != 1 or path.parent.name not in RUN_TREES:
-                return
-        if depth == 0 and path.name == "zero_action_baselines":
-            return
-        if path.name == "sweeps":
-            sweeps.extend(child for child in sorted(path.iterdir()) if _SWEEP.fullmatch(child.name) and child.is_dir())
-        elif _SWEEP.fullmatch(path.name):
-            sweeps.append(path)
-        elif is_run_dir(path):
-            runs.append(path)
-        else:
-            for child in sorted(path.iterdir()):
-                visit(child, depth + 1)
-
-    for child in sorted(model_dir.iterdir()):
-        visit(child, 0)
-    return runs, sweeps
 
 
 def _stage_notes(scan: DriveScan, layout: RunLayout) -> None:
@@ -114,13 +75,8 @@ def scan_logs(logs_dir: Path) -> DriveScan:
     scan.skipped_dirs = sorted(path.name for path in logs_dir.iterdir() if path.is_dir() and path.name not in species)
     for model in models:
         model_dir = model.path(logs_dir)
-        if not model_dir.is_dir():
-            continue
-        runs, sweeps = discover_runs(model_dir)
-        for run in runs:
+        for run in discover_runs(model_dir, max_depth=6, strict=True):
             _scan_run(scan, model, run, run.relative_to(model_dir).as_posix())
-        for sweep in sweeps:
-            scan.rows.extend(_sweep_rows(model, sweep))
     return scan
 
 
@@ -154,7 +110,7 @@ def _scan_run(scan: DriveScan, model: ModelId, run: Path, relative: str) -> None
         scan.quarantined.append(record)
 
 
-def _csv_rows(path: Path, *, require_stage: bool = False) -> list[Row]:
+def _csv_rows(path: Path, *, require_stage: bool) -> list[Row]:
     """Preserve the notebook's numeric CSV inference and normalize missing cells."""
     if not path.is_file() or not path.stat().st_size:
         return []
@@ -333,7 +289,6 @@ _METRICS = (
     "timesteps",
     "training_duration_seconds",
 )
-_THRESHOLDS = ("reward_threshold", "ep_length_threshold", "forward_vel_threshold")
 
 
 def _config_block(config: Row, key: str) -> Row:
@@ -400,65 +355,6 @@ def _legacy_rows(model: ModelId, run: Path, common: Row, by_stage: dict[int | st
                 "ep_length_threshold": curriculum.get("min_avg_episode_length"),
                 "forward_vel_threshold": curriculum.get("min_avg_forward_vel"),
                 "stage_passed": metrics.get("stage_passed"),
-            }
-        )
-    return rows
-
-
-def _sweep_rows(model: ModelId, sweep: Path) -> list[Row]:
-    """A retired Ray Tune sweep is a table of trials and has no run kind or gate audit."""
-    match = _SWEEP.fullmatch(sweep.name)
-    assert match is not None
-    stage, algorithm, timestamp = match.groups()
-    algorithm = algorithm.upper()
-    path = sweep / "collected_results.csv"
-    if not path.is_file():
-        path = sweep / "post_sweep_analysis.csv"
-    meta = read_json_object(sweep / "best_trial_config.json") or {}
-    relative = f"sweeps/{sweep.name}"
-    common = {
-        **model.record(),
-        "algorithm": algorithm,
-        "backend": _backend(algorithm),
-        "library_version": meta.get("library_version", ""),
-        "run_date": _run_date(timestamp),
-        "run_dir": relative,
-        "run_path": relative,
-        "run_id": "",
-        "run_kind": "",
-        "source": "sweep" if path.name == "collected_results.csv" else "sweep-analysis",
-        "bundle_status": "sweep",
-        "bundle_manifest_status": None,
-        "bundle_errors": "",
-        "bundle_warnings": "",
-    }
-    rows = []
-    try:
-        trials = _csv_rows(path)
-    except (OSError, ValueError):
-        return []
-    for row in trials:
-        metrics: Row = {}
-        for key in (*_METRICS, *_THRESHOLDS, "quality_score", "quality_rank"):
-            try:
-                metrics[key] = float(row[key]) if row.get(key) is not None else None
-            except (ValueError, TypeError):
-                metrics[key] = None
-        rows.append(
-            {
-                **common,
-                **metrics,
-                "trial_id": str(row.get("trial_id") or ""),
-                "stage": _stage_key(row.get("stage") or stage),
-                "stage_name": row.get("stage_name", ""),
-                "seed": row.get("seed", ""),
-                "n_envs": row.get("n_envs", ""),
-                "stage_passed": parse_optional_bool(row.get("stage_passed")),
-                **{
-                    key: value
-                    for key, value in row.items()
-                    if key.startswith(("ppo_", "sac_", "env_", "curriculum_")) and value is not None
-                },
             }
         )
     return rows

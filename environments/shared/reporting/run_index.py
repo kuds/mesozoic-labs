@@ -624,19 +624,26 @@ def report_dir_for(run_dir: "str | Path", model_dir: "str | Path") -> Path:
     return RunLayout(run, read_json_object(run / DEFAULT_PROVENANCE_NAME) or {}).report_path(model).parent
 
 
-def discover_runs(model_dir: "str | Path", *, max_depth: int = 1) -> list[Path]:
+def discover_runs(model_dir: "str | Path", *, max_depth: int = 1, strict: bool = False) -> list[Path]:
     """Find flat and nested runs in path order, stopping at each run's root.
 
     The model index visits the model and its immediate trees. The Drive
     reader can also search historical runs filed under extra directories.
     Skip archived sweeps and generated outputs even if they contain CSVs.
+    In strict mode an unreadable tree stops the scan before a partial
+    listing can replace the Drive table.
     """
+    root = Path(model_dir)
+    if not root.is_dir():
+        return []
     runs: list[Path] = []
 
     def visit(parent: Path, depth: int) -> None:
         try:
             children = sorted(parent.iterdir())
         except OSError:
+            if strict or depth == 0:
+                raise
             return
         # In a managed tree even a name like "reports" can be a run ID.
         managed = depth == 1 and parent.name in RUN_TREES
@@ -650,7 +657,7 @@ def discover_runs(model_dir: "str | Path", *, max_depth: int = 1) -> list[Path]:
             elif depth < max_depth:
                 visit(entry, depth + 1)
 
-    visit(Path(model_dir), 0)
+    visit(root, 0)
     return runs
 
 
