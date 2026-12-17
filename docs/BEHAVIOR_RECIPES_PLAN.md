@@ -928,8 +928,7 @@ chain loop judges the widened root before it consults the trunk
 short is refused as an interrupted node, and a root widened into a run that
 already holds it as an `ancestors/` record is refused when it is an ancestor
 of `BEHAVIOR`'s node, naming a new run id.
-`refuse_trunk_over_unjudged_widened_root` stays exported, and the notebook no
-longer calls it.
+The notebook uses `unjudged_stage_dir`. The compatibility export for older notebooks has since been removed.
 ROW-4/6 landed as #591 on 2026-10-03.
 
 **Normalization of the command slice.** `[probe]` A constant-zero dim

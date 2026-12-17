@@ -181,7 +181,7 @@ derived support measurements unavailable.
   (`<label>_floor_down`). Missing readings are blank. A foot touching another
   foot can register touch without supporting any weight on the ground.
 - **Gait** uses `alternation_ratio` for the environment's touchdown history
-  where available. `contact_asymmetry` is a historical alias. The history
+  where available. Older reports called this `contact_asymmetry`. The history
   can persist while standing still. Use the command panel for walking quality.
 
 Rollout means appear in `diagnostics.npz` and TensorBoard's `diagnostics/`.

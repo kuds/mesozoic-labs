@@ -20,6 +20,29 @@ together. The notebook checks the selected combination before training.
 | Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote`, `follow_direction` | PPO or SAC |
 | `nanaimoteuthis_haggarti` and `keuppia_levante` | `hold`, `locomote`, `recover`, `follow_direction` | PPO |
 
+## Updating a saved notebook
+
+Use the notebook and training code from the same Git revision. The current
+Colab setup requires `notebook_support/colab/install.py`. To rerun a historical
+experiment, open the notebook at the experiment's recorded commit and set
+`REPO_REF` to that commit. Review the following changes before copying settings
+into the current notebook.
+
+| Earlier setting | Current control |
+| --- | --- |
+| `quick_test=True` | Select `RUN_KIND = "quick_test"` and clear the land model's budget. |
+| `repair_media`, `publish_run` | Choose `MODE = "repair"` or `MODE = "publish"` on the form. |
+| `resume_stage`, `manual_node` | Choose the mode and set `STAGE_OVERRIDE`. |
+| `manual_load_path`, `checkpoint` | Set `CHECKPOINT_PATH` in the chosen mode. |
+| `decisions`, `manual_timesteps` | Use `TOTAL_TIMESTEPS`. The old default of 512 applied to swimmers. Leave the field blank for a land model's default. |
+| `workers` | Use `EVAL_WORKERS` for swimmer evaluation. |
+
+Current training requires a managed run with `"artifact_layout": "stages/v1"`
+and `"report_layout": "run/v1"` in its provenance. For an older run, use
+`MODE = "view"` to read its results or the original revision to resume it in
+place. Start a fresh run ID to train with current code. Keep the original
+provenance, checkpoint pairs and manifest intact.
+
 ## Run all or work section by section
 
 Choose `MODE` in section 2 before selecting **Run all**. The same sections
@@ -285,7 +308,7 @@ Only pin the original revision in section 1 if it supplies compatible notebook
 helpers. An older notebook may lack the checks that protect existing records.
 
 For a saved recipe, select `MODE = "resume"` on the form and use
-`stage_override` in `ADVANCED`. Older recipes using `resume_stage` still work.
+`stage_override` in `ADVANCED`.
 Remove any `retrain_from` or `run_label` overrides.
 
 ```python
@@ -322,12 +345,8 @@ the widened stage before consulting a trunk.
 Reopen the run with its original settings, including the target
 behavior and `RUN_ID`. If a judged stage lacks figures or replays, fix any
 renderer error and choose `MODE = "repair"`. Select **Run all** or run
-the repair cell in section 6 after preparing the run. The corresponding
-override is shown below.
-
-```python
-ADVANCED = {"run_id": "locomote_seed42", "repair_media": True}
-```
+the repair cell in section 6 after preparing the run. Set `RUN_ID` on the form
+or supply `ADVANCED = {"run_id": "locomote_seed42"}`.
 
 Check `provenance.json` for `"report_layout": "run/v1"`.
 
@@ -339,11 +358,7 @@ Check `provenance.json` for `"report_layout": "run/v1"`.
 
 To publish an incomplete run, select `MODE = "publish"` and use **Run all**.
 This also works if a session ended before the bundle write or another seed
-certified later. If using overrides, replace the repair example with this one.
-
-```python
-ADVANCED = {"run_id": "locomote_seed42", "publish_run": True}
-```
+certified later. Keep the same `RUN_ID` when switching from repair to publish.
 
 Publication rebuilds the training summary and [result bundle](RESULT_BUNDLES.md)
 from the run's records. It checks the gate and handoff recorded by the

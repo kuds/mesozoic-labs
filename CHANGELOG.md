@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] — Into the Wild
 
+### Breaking changes to training and reporting
+
+- Train managed runs in the current `stages/v1` layout. For older runs, open
+  the saved reports or use the original revision for in-place training.
+  The trainer requires stage manifest v2 with explicit dependencies.
+- Update [saved notebook settings](docs/SB3_TRAINING.md#updating-a-saved-notebook)
+  and use the installer from the same revision. Marine heading pilots
+  require `--behavior heading_pilot`.
+- New exports require Stable-Baselines3 PPO or SAC. Use `save_result_bundle`
+  in place of `save_results_json`. The Drive summary skips archived sweeps.
+- Import CLI, evaluation and policy-loading helpers directly from their
+  owning modules. The old notebook's widened-root refusal has been removed.
+- Read `alternation_ratio`, `mean_forward_vel` and `mean_success_rate`
+  directly. Post-training quality metrics use matching normalization
+  statistics, including when falling back to the live final model.
+
 ### Added
 
 - **Plant fingerprints on swimmer checkpoints.** Every marine checkpoint,
@@ -110,7 +126,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   include floor force and contact state. Quadruped touch summaries include
   the hind feet, and training history separates front and rear asymmetry.
   Stance plots use the recorded signals for each model. The touchdown metric
-  is `alternation_ratio`, with `contact_asymmetry` retained for old readers.
+  is `alternation_ratio`.
 - **Replay geometry correction.** New biped CSVs report planar `stance_width`
   and heading-relative `stance_lateral_width` and fore-aft offset.
   See [the artifact guide](docs/TRAINING_ARTIFACT_PRESENTATION.md#biped-feet-and-leg-joints)
