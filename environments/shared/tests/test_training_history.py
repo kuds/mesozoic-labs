@@ -1585,10 +1585,49 @@ class TestRender:
         )
         assert status == 0, capsys.readouterr().err
         pngs = sorted(out.glob("*.png"))
-        assert [p.stem for p in pngs] == th.page_names()
+        # Keep the report contract independent of the page registry and the module split.
+        assert (
+            [p.stem for p in pngs]
+            == th.page_names()
+            == [
+                "01_outcomes",
+                "02_saturation",
+                "03_foot_cop",
+                "04_pad_cop",
+                "05_digits_margins",
+                "06_balance",
+                "07_sole_roll",
+                "08_floor_forces",
+                "09_asymmetry",
+                "10_policy_std",
+                "11_head_posture",
+                "12_hip_roll",
+                "13_commands",
+                "14_tail_body",
+                "15_energy",
+                "16_drift_slip",
+                "17_exploration_k3",
+                "18_obs_normalization",
+                "19_body_dynamics",
+                "20_gait_ledger",
+            ]
+        )
         assert all(p.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" for p in pngs)
         document = json.loads((out / th.JSON_FILENAME).read_text(), parse_constant=_no_constant)
-        assert document["schema"] == th.SCHEMA and document["errors"] == []
+        assert document["schema"] == th.SCHEMA == "mesozoic.training-history/v1"
+        assert document["errors"] == [] and document["pages"] == [p.name for p in pngs]
+        assert set(document) == {
+            "schema",
+            "generated_at",
+            "title",
+            "report_only",
+            "marks",
+            "rules",
+            "not_recorded",
+            "runs",
+            "pages",
+            "errors",
+        }
         record = document["runs"][0]
         assert record["saturation"]["first_alarm_at"] == 3 * STEP
         assert record["evaluations"]["clean"] == [9, 4, 3, 10]
