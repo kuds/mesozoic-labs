@@ -65,7 +65,7 @@ def _run(ns, *markers, **settings):
 
 def _stub_saved_report(monkeypatch, calls):
     for step in ("display_summary", "validate_report"):
-        monkeypatch.setattr(saved_reports, step, lambda *args, step=step: calls.append(step))
+        monkeypatch.setattr(saved_reports, step, lambda *args, step=step, **kwargs: calls.append(step))
     for step in ("plots", "replays"):
         monkeypatch.setattr(saved_reports, step, lambda *args, step=step: calls.append("display_" + step) or ())
 
@@ -196,15 +196,34 @@ def test_shared_budget_reaches_the_plan_and_the_trainer(notebook, species, budge
 
 
 @pytest.mark.parametrize("species", SPECIES)
-@pytest.mark.parametrize("behavior", ["locomote", "follow_direction", "recover"])
-def test_other_behaviors_keep_their_default_rollout(notebook, species, behavior):
+@pytest.mark.parametrize("behavior", BEHAVIORS)
+def test_default_form_and_cli_launch_identical_runs(notebook, species, behavior, monkeypatch):
+    from unittest.mock import Mock
+
+    from examples.shared import train_marine
+
     ns, calls = notebook
     _select(ns, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     (stage,) = ns["PLAN"]
-    assert stage.budget == 512
-    [(_, _, args)] = calls
-    assert args[args.index("--timesteps") + 1] == "512"
+    assert stage.budget == (11_000_000 if behavior == "hold" else 512)
+    [(root, _, args)] = calls
+
+    def parsed(directory, options):
+        train = Mock(return_value=directory / "policy.zip")
+        screen = Mock(return_value={"policy": {"passed_both": 0}})
+        monkeypatch.setattr(train_marine, "train", train)
+        monkeypatch.setattr(train_marine, "screen", screen)
+        monkeypatch.setattr(train_marine.Task, "report", Mock(return_value={"selected": None}))
+        train_marine.main(["--output", str(directory), *options])
+        # Exclude only the output path, its callback and its on-disk cache.
+        return (
+            train.call_args.args[1:],
+            {k: v for k, v in train.call_args.kwargs.items() if k != "on_checkpoint"},
+            {k: v for k, v in screen.call_args.kwargs.items() if k != "zero_cache"},
+        )
+
+    assert parsed(root / "notebook", args) == parsed(root / "cli", [species, "--behavior", behavior])
 
 
 @pytest.mark.parametrize(
@@ -788,7 +807,7 @@ def test_checkpoint_resume_and_independent_report_cells(notebook, monkeypatch):
     assert args[args.index("--checkpoint") + 1] == "/saved/policy.zip"
     assert args[args.index("--checkpoint-every") + 1] == "512"
     assert args[args.index("--workers") + 1] == "1"
-    assert "--record-forces" not in args
+    assert "--no-record-forces" in args
     with pytest.raises(RuntimeError, match="preceding sections"):
         _run(ns, TRAIN)
     _run(ns, "session.replays()", "session.plots()", "session.plots()", "session.verify()", FINISH)

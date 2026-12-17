@@ -1,1 +1,1 @@
-"""Training sessions, experiment settings and report readers for the SB3 notebook."""
+"""Training sessions, experiment settings and report readers shared by the CLI and the SB3 notebook."""

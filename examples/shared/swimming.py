@@ -10,6 +10,7 @@ import numpy as np
 
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
+from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.hold import DEPTH_M, DRIFT_M, TILT_DEG, _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
@@ -17,9 +18,6 @@ from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
 
-FIN = "nanaimoteuthis_haggarti"
-SPECIES = (FIN, "keuppia_levante")
-BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
 # The second command slot is now vertical speed for follow_direction. An older
 # horizontal policy has the same input width but was never trained on this task.
 FOLLOW_COMMAND_SCHEMA = "marine.follow_direction/v2"

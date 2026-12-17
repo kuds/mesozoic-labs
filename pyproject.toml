@@ -82,7 +82,8 @@ all = [
 include-package-data = false
 
 [tool.setuptools.packages.find]
-include = ["environments*", "configs*"]
+# The managed CLI and Colab use the same session. The installer and Drive notebook stay in the checkout.
+include = ["environments*", "configs*", "notebook_support.sb3"]
 # Test modules depend on fixtures, examples and notebooks in a source checkout.
 exclude = ["environments.*.tests", "environments.*.tests.*"]
 

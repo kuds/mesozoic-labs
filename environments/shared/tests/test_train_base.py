@@ -1272,6 +1272,8 @@ class _MockCurriculum:
             "derive_stage_task_fingerprint",
             lambda **kwargs: {} if task_sha256 is None else {"task_sha256": task_sha256},
         )
+        # This walk stubs out checkpoint writes. TestOneStageBody exercises the real parent check with archives.
+        monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr(plant_contract, "write_plant_identity", lambda path, identity: None)
 
         species_cfg = SimpleNamespace(model_id=model_id, env_class=object, success_keys=[])
@@ -2565,13 +2567,13 @@ class TestTrainRefusesAnUndeclaredParent:
     manifest edge before it creates a directory, writes a config, or imports SB3."""
 
     @staticmethod
-    def _checkpoint(path, stage):
+    def _checkpoint(path, stage, *, model_id=TYRANNOSAURUS_REX):
         import zipfile
 
         from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, compute_task_fingerprint
 
         task = compute_task_fingerprint(
-            model_id=TYRANNOSAURUS_REX,
+            model_id=model_id,
             stage=stage,
             backend="stable-baselines3",
             env_kwargs={},
@@ -3126,7 +3128,9 @@ class TestOneStageBody:
             clock[0] += 100.0  # the final save takes time outside learn()
             record["events"].append("final save")
             # A child's stage config records its parent's checkpoint (hashed), so the zip exists.
-            TestTrainResumeKeepsTheEdge._zip(model_dir / "final.zip")
+            TestTrainRefusesAnUndeclaredParent._checkpoint(
+                model_dir / "final.zip", stage, model_id=VELOCIRAPTOR_MONGOLIENSIS
+            )
             return model_dir / "final"
 
         def curriculum_callback(**kwargs):
@@ -3273,6 +3277,43 @@ class TestOneStageBody:
         # The statistics load from the parent's sidecar itself, never through an explicit vecnorm_path.
         assert self.record["vecnorm_loads"] == [(body["vecnorm_load_path"], None) for body in bodies]
 
+    def test_the_curriculum_checks_the_saved_parent_before_creating_the_child(self, tmp_path, monkeypatch):
+        from environments.shared import train_base
+        from environments.shared.stage_manifest import stage_dirname
+        from environments.shared.task_fingerprint import TaskFingerprintError
+
+        self._patch(monkeypatch)
+
+        def save_wrong_stage(model, train_env, model_dir, stage, *rest):
+            assert stage == 1
+            TestTrainRefusesAnUndeclaredParent._checkpoint(
+                model_dir / "final.zip", 2, model_id=VELOCIRAPTOR_MONGOLIENSIS
+            )
+            return model_dir / "final"
+
+        monkeypatch.setattr(train_base, "_save_final_and_sync_tb", save_wrong_stage)
+        with pytest.raises(TaskFingerprintError, match="must come from the node's declared parent"):
+            self._run_curriculum(tmp_path)
+        assert len(self.record["bodies"]) == 1
+        assert not (tmp_path / "run" / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 2)).exists()
+
+    def test_the_default_interval_is_computed_for_each_stage_and_saved(self, tmp_path, monkeypatch):
+        from environments.shared.config import load_all_stages
+
+        configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
+        configs[1]["ppo_kwargs"]["n_steps"] = 512
+        configs[1]["curriculum_kwargs"]["timesteps"] = 10
+        configs[2]["curriculum_kwargs"]["timesteps"] = 300_000
+        configs[3]["ppo_kwargs"]["n_steps"] = 512
+        configs[3]["curriculum_kwargs"]["timesteps"] = 12_000
+        self._curriculum(tmp_path, monkeypatch, stage_configs=configs)
+        for body, callback, expected in zip(
+            self.record["bodies"], self.record["curriculum_kwargs"], [512, 100_000, 12_000], strict=True
+        ):
+            assert body["eval_freq"] == callback["eval_freq"] == expected
+            config = json.loads((body["log_path"] / "stage_config.json").read_text())
+            assert config["run"]["eval_freq"] == expected
+
     def _curriculum_on_a_phase_root(self, tmp_path, monkeypatch, record):
         """The curriculum with the root's final checkpoint recording *record* as its critic phase (a root trained
         with ``[ppo] critic_phase``; no committed stage declares it, so the stub writes the record), and every
@@ -3292,8 +3333,10 @@ class TestOneStageBody:
         def save_final(model, train_env, model_dir, stage, *rest):
             stem = stub_save(model, train_env, model_dir, stage, *rest)
             if Path(model_dir).parent.name == root_dir:
+                with zipfile.ZipFile(f"{stem}.zip") as archive:
+                    data = json.loads(archive.read("data"))
                 with zipfile.ZipFile(f"{stem}.zip", "w") as archive:
-                    archive.writestr("data", json.dumps({CHECKPOINT_ATTRIBUTE: record}))
+                    archive.writestr("data", json.dumps({**data, CHECKPOINT_ATTRIBUTE: record}))
                     archive.writestr("policy.pth", b"weights")
             return stem
 

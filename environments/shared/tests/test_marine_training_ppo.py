@@ -164,10 +164,11 @@ def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monk
     monkeypatch.setattr(FinHoldEnv, "step", short_screen)
     monkeypatch.setattr(evaluate_hold, "plot_motion", lambda traces, path: None)
     train_marine.main(
-        [train_marine.FIN, "--behavior", "hold", "--output", str(tmp_path), "--timesteps", "1", "--eval-seeds", "9001"]
+        [train_marine.FIN, "--output", str(tmp_path), "--timesteps", "1", "--eval-seeds", "9001", "--no-record-forces"]
     )
     screen = json.loads(capsys.readouterr().out)
     assert screen["screen_only"] and screen["policy"]["passed_both"] == 0
+    assert screen["record_forces"] is False
     training = json.loads((tmp_path / "training.json").read_text())
     assert training["requested_decisions"] == 1
     policy = PPO.load(tmp_path / "hold.zip", device="cpu")
@@ -370,8 +371,7 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
         name = f"missing-plant-{budget}"
         with pytest.raises(marine_plant.PlantChangeError, match="no plant fingerprint"):
             run(name, "--checkpoint", str(old), "--timesteps", budget, "--allow-plant-change")
-        assert not (tmp_path / name / "settings.json").exists()
-        assert not (tmp_path / name / "screen.json").exists()
+        assert not (tmp_path / name).exists()
 
     # Doubling a servo gain makes a different plant.
     marine_plant._current_plant.cache_clear()
@@ -386,6 +386,7 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
         for budget in ("0", "4"):
             with pytest.raises(marine_plant.PlantChangeError, match="actuator_biasprm, actuators.actuator_gainprm"):
                 run(f"refused-{budget}", "--checkpoint", str(source), "--timesteps", budget)
+            assert not (tmp_path / f"refused-{budget}").exists()
         (tmp_path / "warm").mkdir()
         with pytest.raises(marine_plant.PlantChangeError, match="--allow-plant-change"):
             train_marine.train(tmp_path / "warm", 4, 43, source, task=train_marine.Task(fin, "locomote"))
@@ -428,13 +429,13 @@ def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, cap
 
     def run(name, *options):
         root = tmp_path / name
-        train_marine.main(
-            [train_marine.FIN, "--eval-seeds", "9001", "8006", "--output", str(root), "--record-forces", *options]
-        )
+        # Keep both evaluations in this process so the counter sees every neutral rollout.
+        train_marine.main([train_marine.FIN, "--workers", "1", "--output", str(root), *options])
         capsys.readouterr()
         return root
 
     first = run("first", "--timesteps", "12", "--checkpoint-every", "4")
+    assert json.loads((first / "screen.json").read_text())["record_forces"] is True
     assert simulated == [("zero", 9001), ("zero", 8006)]
     screens = [first / "checkpoints/hold-4", first / "checkpoints/hold-8", first]
     for seed in (9001, 8006):

@@ -16,10 +16,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TypedDict
 
+from environments.shared import swimmer_config
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
 from environments.shared.sb3_runtime import configure_tensorboard
-from environments.shared.swimmer_config import hold_timesteps
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
@@ -31,8 +31,7 @@ from .marine_plant import check_plant, current_plant, plant_fingerprint
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 from .zero_cache import ZeroCache
 
-CHECKPOINT_EVERY = 65_536
-NON_HOLD_TIMESTEPS = 4096
+HEADING_PILOT_TIMESTEPS = 4096
 
 
 class _PPOSettings(TypedDict):
@@ -116,11 +115,15 @@ def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_
 
 def _load_policy(archive: bytes, task: Task, *, allow_plant_change: bool = False, **kwargs):
     """Inspect and load the same frozen bytes the screen hashes, even on mounted storage."""
-    from environments.shared.policy_loading import load_sb3_model, neutralize_command_columns
-
     source = check_checkpoint(
         archive, task, training=kwargs.get("env") is not None, allow_plant_change=allow_plant_change
     )
+    return _load_checked_policy(archive, source, task, **kwargs)
+
+
+def _load_checked_policy(archive: bytes, source: Task, task: Task, **kwargs):
+    from environments.shared.policy_loading import load_sb3_model, neutralize_command_columns
+
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "hold.zip"
         path.write_bytes(archive)
@@ -139,11 +142,15 @@ def train(
     checkpoint: Path | None = None,
     *,
     task: Task = Task(),
-    checkpoint_every: int = CHECKPOINT_EVERY,
+    checkpoint_every: int = swimmer_config.CHECKPOINT_EVERY,
     on_checkpoint: Callable[[Path, int], None] | None = None,
     allow_plant_change: bool = False,
 ) -> Path:
     """Log every completed training episode, including those without a saved failure trace."""
+    # Reject an incompatible parent before Monitor creates episodes.monitor.csv.
+    archive = checkpoint.read_bytes() if checkpoint is not None else None
+    if archive is not None:
+        source = check_checkpoint(archive, task, training=True, allow_plant_change=allow_plant_change)
     configure_tensorboard()
     import torch
     from stable_baselines3 import PPO
@@ -203,12 +210,12 @@ def train(
             "vertical_speed_m_s",
             "peak_vertical_error_m",
         )
+    output.mkdir(parents=True, exist_ok=True)
     swimmer = task.factory(on_episode=record)
     plant = plant_fingerprint(swimmer.model, task.species)
     with Monitor(swimmer, filename=str(output / "episodes"), info_keywords=keys) as env:
-        if checkpoint:
-            archive = checkpoint.read_bytes()
-            model = _load_policy(archive, task, env=env, seed=seed, allow_plant_change=allow_plant_change)
+        if archive is not None:
+            model = _load_checked_policy(archive, source, task, env=env, seed=seed)
             parent_digest = hashlib.sha256(archive).hexdigest()
             parent_plant = model.marine_plant["sha256"]
         else:
@@ -332,7 +339,7 @@ def screen(
         allow_plant_change=allow_plant_change,
         zero_cache=zero_cache,
     )
-    if workers == 1:
+    if workers == 1 or len(seeds) == 1:
         results = [evaluate(seed) for seed in seeds]
     else:
         with ProcessPoolExecutor(min(workers, len(seeds)), mp_context=get_context("spawn")) as pool:
@@ -371,7 +378,9 @@ def main(argv: list[str] | None = None) -> None:
         type=int,
         help=(
             "Additional steps, rounded up to a PPO rollout. Defaults to the species TOML for Hold "
-            f"and {NON_HOLD_TIMESTEPS} otherwise. Use 0 with --checkpoint to evaluate only."
+            f"and {swimmer_config.NON_HOLD_TIMESTEPS} for other swimming tasks. "
+            f"The separate heading pilot defaults to {HEADING_PILOT_TIMESTEPS}. "
+            "Use 0 with --checkpoint to evaluate only."
         ),
     )
     parser.add_argument("--seed", type=int, default=42, help="Training seed")
@@ -379,13 +388,15 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--checkpoint-every",
         type=int,
-        default=CHECKPOINT_EVERY,
-        help="Save and screen every N additional decisions, rounded up to rollouts (0 for final only)",
+        default=swimmer_config.CHECKPOINT_EVERY,
+        help="Save and screen every N additional decisions, rounded up to rollouts (default %(default)s, 0 for final only)",
     )
-    parser.add_argument("--eval-seeds", type=int, nargs="+", default=[9001, 8006])
-    parser.add_argument("--workers", type=int, default=1, help="Parallel evaluation starts")
+    parser.add_argument("--eval-seeds", type=int, nargs="+", default=list(swimmer_config.EVAL_SEEDS))
+    parser.add_argument("--workers", type=int, default=swimmer_config.EVAL_WORKERS, help="Parallel evaluation starts")
     parser.add_argument(
-        "--record-forces", action="store_true", help="Measure water forces and actuator work in evaluations"
+        "--record-forces",
+        action=argparse.BooleanOptionalAction,
+        help="Measure water forces and actuator work in evaluations (default on, off for the heading pilot)",
     )
     parser.add_argument(
         "--allow-plant-change",
@@ -399,7 +410,8 @@ def main(argv: list[str] | None = None) -> None:
         from examples.nanaimoteuthis_haggarti.heading_pilot import run
 
         if args.timesteps is None:
-            args.timesteps = NON_HOLD_TIMESTEPS
+            args.timesteps = HEADING_PILOT_TIMESTEPS
+        args.record_forces = bool(args.record_forces)
         run(args, parser)
         return
     if args.motion_dir or args.plot_failures:
@@ -407,28 +419,24 @@ def main(argv: list[str] | None = None) -> None:
     if not args.output:
         parser.error("Swimming requires --output")
     task = Task(args.species, args.behavior or "hold")
-    if args.timesteps is None:
-        args.timesteps = hold_timesteps(task.species) if task.behavior == "hold" else NON_HOLD_TIMESTEPS
-    if args.timesteps < 0 or (args.timesteps == 0 and not args.checkpoint):
-        parser.error("Use positive --timesteps or supply --checkpoint with --timesteps 0 for evaluation only")
-    if args.checkpoint_every < 0:
-        parser.error("--checkpoint-every must be nonnegative")
-    if (
-        args.workers < 1
-        or args.seed < 0
-        or min(args.eval_seeds) < 0
-        or len(set(args.eval_seeds)) != len(args.eval_seeds)
-    ):
-        parser.error("Use positive workers, nonnegative seeds and distinct evaluation starts")
-    if args.timesteps and args.seed in args.eval_seeds:
-        parser.error("Keep the training seed separate from evaluation starts")
-    if args.checkpoint and not args.checkpoint.is_file():
-        args.checkpoint = Path(str(args.checkpoint) + ".zip")
-        if not args.checkpoint.is_file():
-            parser.error("Could not find the requested checkpoint")
+    if args.record_forces is None:
+        args.record_forces = swimmer_config.RECORD_FORCES
+    args.timesteps = swimmer_config.timestep_budget(task.species, task.behavior, args.timesteps)
+    try:
+        swimmer_config.validate_run(
+            timesteps=args.timesteps,
+            has_checkpoint=args.checkpoint is not None,
+            checkpoint_every=args.checkpoint_every,
+            seed=args.seed,
+            eval_seeds=args.eval_seeds,
+            workers=args.workers,
+        )
+        if args.checkpoint is not None:
+            args.checkpoint = swimmer_config.checkpoint_file(args.checkpoint)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.output.exists() and any(args.output.iterdir()):
         parser.error("Choose a fresh output directory")
-    args.output.mkdir(parents=True, exist_ok=True)
     evaluate = partial(
         screen,
         task=task,
@@ -462,6 +470,8 @@ def main(argv: list[str] | None = None) -> None:
         atomic_write_json(
             progress, {**(read_json_object(progress) or {}), "state": "screening", "latest_checkpoint": path.name}
         )
+    # validate_run requires a supplied checkpoint when training is skipped.
+    assert path is not None
     report = evaluate(path, args.output)
     summary = task.report(args.output)
     if args.timesteps:

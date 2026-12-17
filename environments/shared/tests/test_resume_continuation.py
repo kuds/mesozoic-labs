@@ -169,6 +169,8 @@ class TestSeedResumeEvalState:
         stats = layout.checkpoints / "stage1_vecnormalize_100_steps.pkl"
         checkpoint.touch()
         stats.touch()
+        # A leftover curated copy cannot override the statistics the notebook's periodic scan selects.
+        (layout.checkpoints / "stage1_100_steps_vecnorm.pkl").touch()
         _write_best_pairs(layout.checkpoints)
         evaluations = layout.training / "evaluations.npz"
         _write_prior_npz(evaluations, [[100.0, 100.0]])
@@ -308,14 +310,18 @@ class TestSeedResumeEvalStateGuards:
 
 
 class TestIsResumeContinuation:
-    def test_same_stage_periodic_ppo_is_a_continuation(self):
-        from environments.shared.train_base import _is_resume_continuation
+    @pytest.mark.parametrize("prior", [0, 5_000_000])
+    def test_same_stage_periodic_ppo_is_a_continuation(self, prior):
+        from environments.shared.train_base import resume_checkpoint_steps
 
-        assert _is_resume_continuation(
-            "/run/models/stage2_5000000_steps.zip",
-            task_load_mode="resume_same_stage",
-            stage_lbl="stage2",
-            algorithm="ppo",
+        assert (
+            resume_checkpoint_steps(
+                f"/run/models/stage2_{prior}_steps.zip",
+                task_load_mode="resume_same_stage",
+                stage_lbl="stage2",
+                algorithm="ppo",
+            )
+            == prior
         )
 
     @pytest.mark.parametrize(
@@ -338,9 +344,9 @@ class TestIsResumeContinuation:
         ],
     )
     def test_everything_else_keeps_fresh_counter_semantics(self, load_path, mode, stage_lbl, algorithm):
-        from environments.shared.train_base import _is_resume_continuation
+        from environments.shared.train_base import resume_checkpoint_steps
 
-        assert not _is_resume_continuation(load_path, task_load_mode=mode, stage_lbl=stage_lbl, algorithm=algorithm)
+        assert resume_checkpoint_steps(load_path, task_load_mode=mode, stage_lbl=stage_lbl, algorithm=algorithm) is None
 
 
 class TestContinuedCheckpointNumberingSurvivesRetention:
@@ -398,23 +404,20 @@ class TestResumeLearnWiring:
         assert steps and min(steps) > 64
 
 
-class TestDefaultResumeTimesteps:
-    def test_periodic_same_stage_resume_gets_remaining_budget(self):
-        assert _default_resume_timesteps("m/stage2_5000000_steps.zip", "resume_same_stage", 8_000_000) == 3_000_000
-
-    def test_exhausted_budget_clamps_to_zero(self):
-        assert _default_resume_timesteps("m/stage1_12000000_steps.zip", "resume_same_stage", 11_000_000) == 0
-
-    def test_boundary_crossing_load_keeps_full_budget(self):
-        assert _default_resume_timesteps("m/stage1_5000000_steps.zip", "initialize_next_stage", 8_000_000) is None
-
-    def test_curated_checkpoint_keeps_full_budget(self):
-        # best_model.zip carries no cumulative step count in its name; the
-        # caller cannot know the remaining budget without loading it.
-        assert _default_resume_timesteps("m/best_model.zip", "resume_same_stage", 8_000_000) is None
-
-    def test_no_load_keeps_full_budget(self):
-        assert _default_resume_timesteps(None, "resume_same_stage", 8_000_000) is None
+@pytest.mark.parametrize(
+    "load_path, mode, algorithm, expected",
+    [
+        ("m/stage2_5000000_steps.zip", "resume_same_stage", "ppo", 3_000_000),
+        ("m/stage2_12000000_steps", "resume_same_stage", "ppo", 0),
+        ("m/stage1_5000000_steps.zip", "resume_same_stage", "ppo", None),
+        ("m/stage2_5000000_steps.zip", "resume_same_stage", "sac", None),
+        ("m/stage1_5000000_steps.zip", "initialize_next_stage", "ppo", None),
+        ("m/best_model.zip", "resume_same_stage", "ppo", None),
+        (None, "resume_same_stage", "ppo", None),
+    ],
+)
+def test_default_resume_timesteps(load_path, mode, algorithm, expected):
+    assert _default_resume_timesteps(load_path, mode, 8_000_000, stage_lbl="stage2", algorithm=algorithm) == expected
 
 
 class TestWarmupMarkerClearedOnResume:

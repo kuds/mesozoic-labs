@@ -89,16 +89,18 @@ From the repository root, install the training dependencies and train a Velocira
 A full training run can take hours.
 
 ```bash
-python -m pip install -c constraints.txt -e ".[train]"
+python -m pip install -c constraints.txt -e ".[train,viz]"
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
-    curriculum --algorithm ppo --target hold
+    run --behavior hold
 ```
 
 To change models, replace both IDs using the [model list](docs/SPECIES_NAMING.md).
-The default curriculum trains **Hold → Locomote**. Use `--target follow` to continue
-into `follow_direction`, where the animal turns, stops and restarts. The notebook
-normally trains one stage per session. Select `recover` there to train push recovery
-on supported models.
+The [managed CLI](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
+and the notebook share training settings, checkpoints, evaluation and reports.
+Use `run --mode preflight` to check the setup before training. Select
+`--behavior locomote` after a successful hold, or `--behavior recover` for push
+recovery on supported models. The standalone `curriculum` command trains
+**Hold → Locomote** by default.
 
 Training stops if a required stage fails its evaluation. The tracking
 thresholds for locomotion and direction following are **provisional**. See

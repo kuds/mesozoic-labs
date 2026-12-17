@@ -208,7 +208,7 @@ def _refuse_resume_seed_change(
     supplied the checkpoint. The seed rule holds even for a fresh CLI destination.
     A stage whose evaluations are not reseeded is untouched; a record that
     names no ``run.seed`` is not refused for a seed change.  A
-    *continuation* (``_is_resume_continuation``: the stage's own periodic
+    *continuation* (``resume_checkpoint_steps``: the stage's own periodic
     PPO checkpoint, whose best trackers and evaluation history the resume
     seeds) of a floor-truth hold or frozen-null recover stage whose record names
     no ``run.evaluation_seed`` (a session before D-D80, whose evaluations
@@ -250,6 +250,17 @@ def _refuse_resume_seed_change(
                 f"(the notebook's SEED = {recorded})."
             )
         return
+
+
+def evaluation_interval(
+    recipe: dict[str, Any], algorithm: str, n_envs: int, timesteps: int, frequency: int = DEFAULT_EVAL_FREQ
+) -> int:
+    """Give a short new stage one evaluation, allowing for PPO collecting at least a full rollout."""
+    if algorithm.lower() == "ppo":
+        # A recipe that omits n_steps gets SB3 PPO's default of 2,048 per environment.
+        rollout_steps = recipe.get("ppo_kwargs", {}).get("n_steps", 2048) * n_envs
+        timesteps = max(timesteps, rollout_steps)
+    return min(frequency, timesteps)
 
 
 def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
@@ -722,14 +733,14 @@ def _prepare_alg_kwargs(
     return alg_kwargs, local_tb_dir, gcs_tb_path
 
 
-def _is_resume_continuation(
+def resume_checkpoint_steps(
     load_path: "str | None",
     *,
     task_load_mode: str,
     stage_lbl: str,
     algorithm: str,
-) -> bool:
-    """Whether this load CONTINUES an interrupted run of the same stage.
+) -> int | None:
+    """The completed steps in this stage's periodic PPO checkpoint, or None for a fresh counter.
 
     Continuation semantics (``reset_num_timesteps=False``, cumulative
     checkpoint numbering, in-place best tracking and history, the cumulative
@@ -754,14 +765,14 @@ def _is_resume_continuation(
     directory that already holds the stage's training records.
     """
     if not load_path or task_load_mode != "resume_same_stage" or algorithm != "ppo":
-        return False
+        return None
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
 
     stem = Path(load_path).name
     if stem.endswith(".zip"):
         stem = stem[: -len(".zip")]
     match = _PERIODIC_CHECKPOINT_RE.match(stem)
-    return match is not None and match.group(1) == stage_lbl
+    return int(match.group(2)) if match and match.group(1) == stage_lbl else None
 
 
 def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
@@ -830,12 +841,17 @@ def _plan_resume(
     from .config import STAGE_CONFIG_FILENAME, ResumeRefusedError
 
     layout = StageLayout(stage_dir)
-    if _is_resume_continuation(load_path, task_load_mode=task_load_mode, stage_lbl=stage_lbl, algorithm=algorithm):
+    completed = resume_checkpoint_steps(
+        load_path, task_load_mode=task_load_mode, stage_lbl=stage_lbl, algorithm=algorithm
+    )
+    if completed is not None:
         from .curriculum.checkpoints import handoff_candidates
-        from .policy_loading import _archive_path, _periodic_sidecar_checkpoint
+        from .policy_loading import _archive_path, _periodic_sidecar_checkpoint, vecnorm_sidecar_candidates
 
         checkpoint = _archive_path(load_path)
-        vecnorm = _checkpoint_sidecar(load_path, vecnorm_path)
+        # Match the notebook's newest_intact_periodic_pair even when a curated copy also exists.
+        _, periodic_vecnorm = vecnorm_sidecar_candidates(str(checkpoint.with_suffix("")))
+        vecnorm = vecnorm_path or periodic_vecnorm
         paired = _periodic_sidecar_checkpoint(vecnorm)
         if paired is not None and paired != checkpoint.name.removesuffix(".zip"):
             raise ResumeRefusedError(
@@ -2154,7 +2170,7 @@ def _train_stage_body(
     # below), so total_timesteps means "this many MORE steps" and every
     # step-anchored mechanism (checkpoint numbering, retention, schedule
     # progress, entropy decay, eval history timesteps) stays on the run's
-    # cumulative axis.  See _is_resume_continuation for what deliberately
+    # cumulative axis.  See resume_checkpoint_steps for what deliberately
     # does NOT count as a continuation.
     resuming = resume_plan is not None
     loaded_steps = int(getattr(model, "num_timesteps", 0)) if resuming else 0
@@ -3467,7 +3483,7 @@ def train_curriculum(
     stage_configs: "dict[int | str, dict[str, Any]]",
     n_envs: int = 4,
     seed: int = 42,
-    eval_freq: int = DEFAULT_EVAL_FREQ,
+    eval_freq: int | None = None,
     save_freq: int = 100000,
     log_dir: str | None = None,
     use_subproc: bool = False,
@@ -3482,6 +3498,9 @@ def train_curriculum(
     target: "int | str | None" = None,
 ):
     """Run the curriculum to its target: the target's chain, in manifest order, with automatic advancement.
+
+    An explicit ``eval_freq`` sets the cadence for every stage. By default,
+    each stage uses the notebook's interval, capped to fit its budget.
 
     Walks ``load_stage_manifest(model_id).stages`` rather than a hardcoded
     ``range(1, 4)``: indexed into ``load_all_stages``' ``[1, "recovery", 2,
@@ -3591,7 +3610,7 @@ def train_curriculum(
     from .policy_loading import _ensure_sb3
     from .result_bundle import write_gate_verdict
     from .stage_manifest import load_stage_manifest, stage_paths
-    from .task_fingerprint import stage_task_fingerprint
+    from .task_fingerprint import read_checkpoint_task_fingerprint, stage_task_fingerprint, validate_declared_parent
 
     sb3 = _ensure_sb3()
     model_id = species_cfg.model_id
@@ -3861,7 +3880,17 @@ def train_curriculum(
         load_path = parent_node.model_stem if parent_node is not None else None
         parent_vecnorm_path = parent_node.vecnorm_path if parent_node is not None else None
         if parent_node is not None:
+            validate_declared_parent(
+                read_checkpoint_task_fingerprint(parent_node.model_stem),
+                declared_parent=parent.reference if parent is not None else None,
+                model_id=model_id,
+                child_stage=entry.reference,
+                artifact=parent_node.model_stem,
+            )
             _warn_on_heading_probe_handoff(parent_node.stage_dir, stage=entry.id)
+        stage_eval_freq = (
+            eval_freq if eval_freq is not None else evaluation_interval(config, algorithm, n_envs, total_timesteps)
+        )
         # The warm-start drop's record (a phase parent into a node without [ppo] critic_phase), or its refusal,
         # before the node's stage directory exists.
         stage_dir = stage_paths(RunLayout(base_dir), model_id, stage)[0]
@@ -3905,7 +3934,7 @@ def train_curriculum(
                 "seed": seed,
                 "n_envs": n_envs,
                 "timesteps": total_timesteps,
-                "eval_freq": eval_freq,
+                "eval_freq": stage_eval_freq,
                 "save_freq": save_freq,
                 "evaluation_seed": in_training_evaluation_seed(config, seed),
                 **warm_start_record,
@@ -3938,7 +3967,7 @@ def train_curriculum(
             total_timesteps=total_timesteps,
             n_envs=n_envs,
             seed=seed,
-            eval_freq=eval_freq,
+            eval_freq=stage_eval_freq,
             save_freq=save_freq,
             use_subproc=use_subproc,
             verbose=verbose,
@@ -3972,7 +4001,7 @@ def train_curriculum(
             else lambda eval_env, eval_callback: CurriculumCallback(
                 curriculum_manager=manager,
                 eval_env=eval_env,
-                eval_freq=eval_freq,
+                eval_freq=stage_eval_freq,
                 n_eval_episodes=_eval_episodes_for_stage(config),
                 eval_callback=eval_callback,
                 supplementary_episodes=cur_kwargs.get("supplementary_episodes", 10),

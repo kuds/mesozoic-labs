@@ -9,6 +9,7 @@ argument parsing and config-override helpers.
 
 import argparse
 import logging
+import sys
 import tomllib
 from copy import deepcopy
 from pathlib import Path
@@ -187,6 +188,8 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
             section, path = parts[0], parts[1:]
         if not path:
             raise ValueError(f"--override {key!r} names no key; write section.key=value or STAGE.section.key=value")
+        if section == "curriculum" and path == ["timesteps"] and (type(value) is not int or value < 1):
+            raise ValueError(f"--override {key!r} requires a positive integer, got {value!r}")
         if section == "curriculum" and path[0] == _RETIRED_CURRICULUM_TABLE:
             # The loader refuses this table in a stage TOML; an override sets the same key after loading,
             # where the single-stage ``train`` path runs no gate schema, so it is refused here for every path.
@@ -232,8 +235,8 @@ def _non_negative_int(value: str) -> int:
     return count
 
 
-def _positive_steps(value: str) -> int:
-    """argparse type for a step interval, which must be at least 1.
+def _positive_int(value: str) -> int:
+    """Parse a strictly positive step interval or count.
 
     ``--eval-freq 0`` (or a negative value) reached the trainer as an
     evaluation interval that ``EvalCallback`` never reaches, so the stage
@@ -242,9 +245,9 @@ def _positive_steps(value: str) -> int:
     try:
         steps = int(value)
     except ValueError:
-        raise argparse.ArgumentTypeError(f"expected a positive number of steps, got {value!r}") from None
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {value!r}") from None
     if steps < 1:
-        raise argparse.ArgumentTypeError(f"expected a positive number of steps, got {steps}")
+        raise argparse.ArgumentTypeError(f"expected a positive integer, got {steps}")
     return steps
 
 
@@ -255,32 +258,14 @@ def _parse_stage_ref(value: str) -> "int | str":
     return int(value) if value.isdigit() else value
 
 
-def _default_resume_timesteps(load_path: "str | None", load_mode: str, stage_budget: int) -> "int | None":
-    """Remaining-budget default for a same-stage resume of a periodic checkpoint.
+def _default_resume_timesteps(
+    load_path: "str | None", load_mode: str, stage_budget: int, *, stage_lbl: str, algorithm: str
+) -> "int | None":
+    """Subtract prior steps only when the trainer continues the loaded stage's counter."""
+    from .train_base import resume_checkpoint_steps
 
-    With no explicit ``--timesteps``, a ``--load`` resume used to default to
-    the stage's FULL TOML budget on top of the checkpoint's steps — an
-    interrupted 11M hold stage resumed at 8M trained 11M more (review TC4).
-    When the loaded file is one of SB3's periodic
-    ``<prefix>_<steps>_steps.zip`` checkpoints and the mode is
-    ``resume_same_stage``, default to ``max(budget - steps, 0)`` instead —
-    the same arithmetic the notebook resume cell performs.
-
-    Returns ``None`` when the default should stay the full stage budget
-    (no load, a boundary-crossing load, or a curated checkpoint whose
-    cumulative step count is not in its filename).
-    """
-    if not load_path or load_mode != "resume_same_stage":
-        return None
-    from .policy_loading import _PERIODIC_CHECKPOINT_RE
-
-    stem = Path(load_path).name
-    if stem.endswith(".zip"):
-        stem = stem[: -len(".zip")]
-    match = _PERIODIC_CHECKPOINT_RE.match(stem)
-    if not match:
-        return None
-    return max(stage_budget - int(match.group(2)), 0)
+    completed = resume_checkpoint_steps(load_path, task_load_mode=load_mode, stage_lbl=stage_lbl, algorithm=algorithm)
+    return None if completed is None else max(stage_budget - completed, 0)
 
 
 def _resolve_stage_ref(stage_ref: "int | str", stage_configs: dict, model_id: "ModelId") -> "int | str | None":
@@ -309,12 +294,69 @@ def _resolve_stage_ref(stage_ref: "int | str", stage_configs: dict, model_id: "M
     return None
 
 
+def _training_options(parser: argparse.ArgumentParser, *, output: str) -> None:
+    """Options shared by standalone stages and curricula."""
+    parser.add_argument(
+        "--n-envs",
+        type=_positive_int,
+        default=None,
+        help="Number of parallel environments (default: 4 for PPO, 8 for SAC)",
+    )
+    parser.add_argument("--seed", type=_non_negative_int, default=42, help="Random seed")
+    parser.add_argument(
+        "--eval-freq",
+        type=_positive_int,
+        default=None,
+        help=f"Evaluation frequency in environment steps (default {DEFAULT_EVAL_FREQ:,}, capped for short new stages)",
+    )
+    parser.add_argument(
+        "--save-freq",
+        type=_positive_int,
+        default=100000,
+        help="Checkpoint frequency (default 100k: a lost Colab session then discards at most "
+        "~30 min of training; retention keeps the newest 5 step-points either way)",
+    )
+    parser.add_argument("--log-dir", type=str, default=None, help="Custom log directory")
+    parser.add_argument("--subproc", action="store_true", help="Use subprocess vectorization")
+    parser.add_argument(
+        "--verbose",
+        type=int,
+        choices=[0, 1, 2],
+        default=1,
+        help="Verbose level: 0=eval only, 1=progress bar (default), 2=debug",
+    )
+    parser.add_argument(
+        "--algorithm",
+        type=str,
+        choices=["ppo", "sac"],
+        default="ppo",
+        help="RL algorithm",
+    )
+    parser.add_argument(
+        "--override",
+        action="extend",
+        nargs="*",
+        default=None,
+        metavar="KEY=VALUE",
+        help="Override config values, e.g. ppo.learning_rate=1e-4",
+    )
+    parser.add_argument("--output-dir", help=f"{output} directory (overrides --log-dir)")
+    parser.add_argument(
+        "--label",
+        type=str,
+        default=None,
+        metavar="TEXT",
+        help="Free-text label for this run, recorded in each trained stage's run block beside its "
+        "hyperparameters_sha256 digest",
+    )
+
+
 def main(species_cfg):
     """Parse arguments and dispatch to train/curriculum/evaluate."""
     from .config import load_all_stages
     from .evaluation import DEFAULT_EVAL_SEED, evaluate
-    from .stage_manifest import unknown_stage_message
-    from .train_base import train, train_curriculum
+    from .stage_manifest import stage_label, unknown_stage_message
+    from .train_base import evaluation_interval, train, train_curriculum
 
     logging.basicConfig(
         level=logging.INFO,
@@ -324,11 +366,15 @@ def main(species_cfg):
 
     stage_configs = load_all_stages(species_cfg.model_id)
 
-    parser = argparse.ArgumentParser(description=f"Train {model_display_name(species_cfg.model_id)} with SB3 PPO")
+    parser = argparse.ArgumentParser(
+        description=f"Standalone training for {model_display_name(species_cfg.model_id)} with SB3.",
+        epilog="For the managed notebook workflow and run reports, use run --help after the model flags.",
+    )
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
 
     # -- train ---------------------------------------------------------
     train_parser = subparsers.add_parser("train", help="Train a policy")
+    _training_options(train_parser, output="Stage")
     train_parser.add_argument(
         "--stage",
         type=_parse_stage_ref,
@@ -340,15 +386,10 @@ def main(species_cfg):
     )
     train_parser.add_argument(
         "--timesteps",
-        type=int,
+        type=_positive_int,
         default=None,
-        help="Total training timesteps (default: the stage's curriculum.timesteps from its TOML config)",
-    )
-    train_parser.add_argument(
-        "--n-envs",
-        type=int,
-        default=None,
-        help="Number of parallel environments (default: 4 for PPO, 8 for SAC)",
+        help="Steps to train (additional steps on resume). Defaults to the stage budget minus steps already "
+        "completed in a matching periodic PPO checkpoint.",
     )
     train_parser.add_argument("--load", type=str, default=None, help="Path to model to continue from")
     train_parser.add_argument(
@@ -369,53 +410,6 @@ def main(species_cfg):
         help="Explicitly allow --load to proceed when its VecNormalize sidecar is missing "
         "(the loaded policy then trains under fresh normalization statistics — normally a "
         "fatal mistake, so this fails closed by default)",
-    )
-    train_parser.add_argument("--seed", type=int, default=42, help="Random seed")
-    train_parser.add_argument(
-        "--eval-freq",
-        type=_positive_steps,
-        default=DEFAULT_EVAL_FREQ,
-        help=f"Evaluation frequency in environment steps (at least 1; default {DEFAULT_EVAL_FREQ:,})",
-    )
-    train_parser.add_argument(
-        "--save-freq",
-        type=int,
-        default=100000,
-        help="Checkpoint frequency (default 100k: a lost Colab session then discards at most "
-        "~30 min of training; retention keeps the newest 5 step-points either way)",
-    )
-    train_parser.add_argument("--log-dir", type=str, default=None, help="Custom log directory")
-    train_parser.add_argument("--subproc", action="store_true", help="Use subprocess vectorization")
-    train_parser.add_argument(
-        "--verbose",
-        type=int,
-        choices=[0, 1, 2],
-        default=1,
-        help="Verbose level: 0=eval only, 1=progress bar (default), 2=debug",
-    )
-    train_parser.add_argument(
-        "--algorithm",
-        type=str,
-        choices=["ppo", "sac"],
-        default="ppo",
-        help="RL algorithm",
-    )
-    train_parser.add_argument(
-        "--override",
-        action="extend",
-        nargs="*",
-        default=None,
-        metavar="KEY=VALUE",
-        help="Override config values, e.g. ppo.learning_rate=1e-4",
-    )
-    train_parser.add_argument("--output-dir", type=str, default=None, help="Stage directory (overrides --log-dir)")
-    train_parser.add_argument(
-        "--label",
-        type=str,
-        default=None,
-        metavar="TEXT",
-        help="Free-text label for this run, recorded in the stage config's run block beside its "
-        "hyperparameters_sha256 digest",
     )
     train_parser.add_argument(
         "--post-eval-episodes",
@@ -449,24 +443,15 @@ def main(species_cfg):
             "refused naming 'hold'; 'hunt', removed with the hunt nodes by decision D-D59, is refused "
             "naming 'locomote'). Default: the last advancing stage (the whole ladder, which ends at locomote). "
             "Use --target follow to continue locomote into changing planar commands. A chain through recover "
-            "or one that skips a ladder stage is refused here; train it through the notebook"
+            "or one that skips a ladder stage is refused here. Use run --behavior recover for recovery."
         ),
     )
-    cur_parser.add_argument("--n-envs", type=int, default=None)
-    cur_parser.add_argument("--seed", type=int, default=42)
-    cur_parser.add_argument("--eval-freq", type=_positive_steps, default=DEFAULT_EVAL_FREQ)
-    cur_parser.add_argument("--save-freq", type=int, default=100000)
-    cur_parser.add_argument("--log-dir", type=str, default=None)
-    cur_parser.add_argument("--subproc", action="store_true")
-    cur_parser.add_argument("--verbose", type=int, choices=[0, 1, 2], default=1)
-    cur_parser.add_argument("--algorithm", type=str, choices=["ppo", "sac"], default="ppo")
-    cur_parser.add_argument("--override", action="extend", nargs="*", default=None, metavar="KEY=VALUE")
+    _training_options(cur_parser, output="Run")
     cur_parser.add_argument(
         "--allow-fresh-vecnorm",
         action="store_true",
         help="Explicitly allow a stage handoff to proceed when its VecNormalize sidecar is missing",
     )
-    cur_parser.add_argument("--output-dir", type=str, default=None)
     cur_parser.add_argument(
         "--trunk-from",
         type=str,
@@ -499,15 +484,6 @@ def main(species_cfg):
             "fresh --output-dir"
         ),
     )
-    cur_parser.add_argument(
-        "--label",
-        type=str,
-        default=None,
-        metavar="TEXT",
-        help="Free-text label for this run, recorded in every trained stage's run block beside its "
-        "hyperparameters_sha256 digest",
-    )
-
     # -- eval ----------------------------------------------------------
     eval_parser = subparsers.add_parser("eval", help="Evaluate a trained policy")
     eval_parser.add_argument("model_path", type=str, help="Path to trained model")
@@ -521,7 +497,7 @@ def main(species_cfg):
             "the model's manifest (e.g. 'recover')"
         ),
     )
-    eval_parser.add_argument("--episodes", type=int, default=10, help="Number of episodes")
+    eval_parser.add_argument("--episodes", type=_positive_int, default=10, help="Number of episodes")
     eval_parser.add_argument("--no-render", action="store_true", help="Disable rendering")
     eval_parser.add_argument("--algorithm", type=str, choices=["ppo", "sac"], default="ppo")
     eval_parser.add_argument(
@@ -540,48 +516,26 @@ def main(species_cfg):
     )
 
     # -- dispatch ------------------------------------------------------
-    args = parser.parse_args()
-
-    # SAC benefits from more envs (CPU-bound MuJoCo + off-policy replay).
-    # Bump n_envs from default 4→8 when using SAC, unless user overrode it.
-    _SAC_DEFAULT_N_ENVS = 8
-
-    if args.command == "train" or args.command is None:
-        if args.command is None:
-            args.stage = 1
-            args.timesteps = None
-            args.n_envs = 4
-            args.load = None
-            args.allow_fresh_vecnorm = False
-            args.seed = 42
-            args.eval_freq = DEFAULT_EVAL_FREQ
-            args.save_freq = 100000
-            args.log_dir = None
-            args.subproc = False
-            args.verbose = 1
-            args.algorithm = "ppo"
-            args.override = None
-            args.output_dir = None
-            args.post_eval_episodes = None
-
+    # The bare model command is the same as an explicit standalone train.
+    args = parser.parse_args(sys.argv[1:] or ["train"])
+    if args.command in ("train", "curriculum"):
         if args.n_envs is None:
-            if args.algorithm == "sac":
-                args.n_envs = _SAC_DEFAULT_N_ENVS
-                logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
-            else:
-                args.n_envs = 4
-
+            args.n_envs = 8 if args.algorithm == "sac" else 4
         _apply_overrides(stage_configs, args.override, species_cfg.model_id)
 
+    if args.command == "train":
         stage_ref = _resolve_stage_ref(args.stage, stage_configs, species_cfg.model_id)
         if stage_ref is None:
             parser.error(unknown_stage_message(args.stage, stage_configs))
+
+        if args.load_mode == "initialize_next_stage" and not args.load:
+            parser.error("--load-mode initialize_next_stage requires --load to name the parent checkpoint")
 
         # Resolve after overrides so --override curriculum.timesteps=... wins
         if args.timesteps is None:
             stage_budget = stage_configs[stage_ref].get("curriculum_kwargs", {}).get("timesteps", 500_000)
             remaining = _default_resume_timesteps(
-                args.load, getattr(args, "load_mode", "resume_same_stage"), stage_budget
+                args.load, args.load_mode, stage_budget, stage_lbl=stage_label(stage_ref), algorithm=args.algorithm
             )
             if remaining is not None:
                 args.timesteps = remaining
@@ -604,6 +558,12 @@ def main(species_cfg):
                     f"{args.timesteps:,}",
                 )
 
+        if args.eval_freq is None:
+            args.eval_freq = (
+                DEFAULT_EVAL_FREQ
+                if args.load and args.load_mode == "resume_same_stage"
+                else evaluation_interval(stage_configs[stage_ref], args.algorithm, args.n_envs, args.timesteps)
+            )
         train(
             species_cfg=species_cfg,
             stage_configs=stage_configs,
@@ -612,7 +572,7 @@ def main(species_cfg):
             n_envs=args.n_envs,
             seed=args.seed,
             load_path=args.load,
-            task_load_mode=getattr(args, "load_mode", "resume_same_stage"),
+            task_load_mode=args.load_mode,
             eval_freq=args.eval_freq,
             save_freq=args.save_freq,
             log_dir=args.log_dir,
@@ -620,29 +580,21 @@ def main(species_cfg):
             verbose=args.verbose,
             algorithm=args.algorithm,
             output_dir=args.output_dir,
-            allow_fresh_vecnorm=getattr(args, "allow_fresh_vecnorm", False),
+            allow_fresh_vecnorm=args.allow_fresh_vecnorm,
             post_eval_episodes=args.post_eval_episodes,
-            label=getattr(args, "label", None),
+            label=args.label,
         )
 
     elif args.command == "curriculum":
-        if args.n_envs is None:
-            if args.algorithm == "sac":
-                args.n_envs = _SAC_DEFAULT_N_ENVS
-                logger.info("SAC: defaulting to %d parallel envs (override with --n-envs)", _SAC_DEFAULT_N_ENVS)
-            else:
-                args.n_envs = 4
-
-        _apply_overrides(stage_configs, args.override, species_cfg.model_id)
         from .ancestors import AUTO_TRUNK
 
-        trunk_from = getattr(args, "trunk_from", None)
+        trunk_from = args.trunk_from
         # D-A25: the literal "auto" asks train_curriculum to select the trunk
         # among the run's siblings; anything else names a run directory.
         if trunk_from is not None and trunk_from != AUTO_TRUNK and not Path(trunk_from).is_dir():
             parser.error(f"--trunk-from {trunk_from!r} is not a directory (or the literal {AUTO_TRUNK!r})")
-        retrain_from = getattr(args, "retrain_from", None)
-        target = getattr(args, "target", None)
+        retrain_from = args.retrain_from
+        target = args.target
         # D-A19: the retrain knob only means something against a trunk.
         if retrain_from is not None and trunk_from is None:
             parser.error(
@@ -672,11 +624,11 @@ def main(species_cfg):
             stage_configs=stage_configs,
             n_envs=args.n_envs,
             seed=args.seed,
-            allow_fresh_vecnorm=getattr(args, "allow_fresh_vecnorm", False),
+            allow_fresh_vecnorm=args.allow_fresh_vecnorm,
             trunk_from=trunk_from,
             retrain_from=retrain_from,
             target=target,
-            label=getattr(args, "label", None),
+            label=args.label,
             eval_freq=args.eval_freq,
             save_freq=args.save_freq,
             log_dir=args.log_dir,

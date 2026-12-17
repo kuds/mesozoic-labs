@@ -300,7 +300,7 @@ python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --checkpoint-every 16384 --eval-seeds 9001 8006 --record-forces
 ```
 
-By default the runner saves and evaluates every 65,536 **additional** decisions.
+By default the runner saves and evaluates every 16,384 **additional** decisions.
 Use `--checkpoint-every 0` for a final screen only. Each scheduled save follows the
 first completed PPO update at or beyond that point. If it coincides with the final
 update, only the final model is saved. Intermediate archives are named
@@ -339,7 +339,7 @@ continued testing only. Use separate unseen starts for any later certification.
 `clip_fraction` measures PPO's probability ratio clipping. In the episode report,
 `action_bound_fraction` counts applied commands at a bound and
 `any_limit_fraction` counts physics steps when a servo reached its torque limit.
-The report-only `<action>_saturated_share` and, with `--record-forces`,
+The report-only `<action>_saturated_share` and, with force recording enabled,
 `<actuator>_force_cap_share` columns break those down per actuator (see
 [SWIMMING.md](../shared/SWIMMING.md)).
 Check both flaps and both pitch joints. A high limit fraction alone does not
@@ -373,10 +373,11 @@ separate tasks pending the shared Locomote stage.
 
 #### Water forces and actuator work
 
-Add `--record-forces` to the Hold or heading command for evaluation only, to the
-scripted panel with `--trace-dir`, or to either replay tool. Training rollouts
-skip this measurement. For old traces, replay the recorded inputs to collect the
-forces. The heatmaps and actuator limits alone cannot recover them.
+Hold evaluations record forces by default. Use `--no-record-forces` to skip
+this measurement. Training rollouts always skip it. Add `--record-forces` to
+the heading pilot, to the scripted panel with `--trace-dir`, or to either replay
+tool. For old traces, replay the recorded inputs to collect the forces. The
+heatmaps and actuator limits alone cannot recover them.
 
 - `water_vertical_N` is positive upward and `water_forward_N` is positive along
   the initial bearing. They include MuJoCo's fluid force and the accelerating

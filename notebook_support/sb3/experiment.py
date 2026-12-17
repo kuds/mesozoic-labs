@@ -67,13 +67,6 @@ def _policy_recipe(session: TrainingSession) -> dict:
     }
 
 
-def evaluation_interval(recipe: dict, algorithm: str, n_envs: int, timesteps: int, frequency: int) -> int:
-    """Evaluate short stages once, accounting for PPO collecting a full rollout even for one step."""
-    if algorithm.lower() == "ppo":
-        timesteps = max(timesteps, recipe["ppo_kwargs"]["n_steps"] * n_envs)
-    return min(frequency, timesteps)
-
-
 def _vector_interval(frequency: int, n_envs: int) -> int:
     """Convert an SB3 step request to the full vector steps the callback can count."""
     return max(1, frequency // n_envs) * n_envs
@@ -95,7 +88,12 @@ def recorded_checkpoint_interval(run: object) -> int:
 def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
     from environments.shared.config import env_kwargs_record
     from environments.shared.constants import DEFAULT_EVAL_FREQ
-    from environments.shared.train_base import _eval_episodes_for_stage, eval_env_seed, in_training_evaluation_seed
+    from environments.shared.train_base import (
+        _eval_episodes_for_stage,
+        eval_env_seed,
+        evaluation_interval,
+        in_training_evaluation_seed,
+    )
 
     config = session._settings()
     driver = session._curriculum

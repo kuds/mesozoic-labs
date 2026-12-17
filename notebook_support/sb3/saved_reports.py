@@ -89,6 +89,13 @@ def _saved_files(paths: Iterable[Path]) -> tuple[Path, ...]:
     return tuple(path for path in paths if _artifact(path).is_file())
 
 
+def _stage_charts(reports: Path) -> list[Path]:
+    figures = _artifact(reports / FIGURES_DIRNAME)
+    charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
+    charts.extend(figures / TRAINING_HISTORY_DIRNAME / name for name in SATURATION_FIGURES)
+    return charts
+
+
 def _videos(stage: Path) -> tuple[Path, ...]:
     """Prefer each saved replay over a same-named legacy copy in the stage root."""
     # Inspect only local paths. Loading the reporting package would require
@@ -133,10 +140,7 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
             raise ValueError(f"The run is missing {summary.name}.")
         stage = _artifact(find_stage_dir(root, target.reference))
         reports = _artifact(layout.stage_reports(stage))
-        figures = _artifact(reports / FIGURES_DIRNAME)
-        charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
-        # The actuator saturation and at-rail pages of the stage's training history (report only), where drawn.
-        charts += [figures / TRAINING_HISTORY_DIRNAME / name for name in SATURATION_FIGURES]
+        charts = _stage_charts(reports)
         replays = _videos(reports)
     return _Report(root, summary, _saved_files(charts), replays, record)
 
@@ -146,11 +150,15 @@ def validate_report(directory: Path, model_id: ModelId, behavior: str) -> None:
     _report(directory, model_id, behavior)
 
 
-def _show_summary(summary: Path) -> None:
+def _show_summary(summary: Path, *, display_inline: bool = True) -> None:
     text = summary.read_text(encoding="utf-8")
     # Generated Markdown uses headings and tables. Show links, HTML and math as
     # plain text. Raw MIME avoids IPython interpreting a string as a file or URL.
-    if summary.suffix == ".md" and not any(token in text for token in ("<", "[", "&", "$", "\\", "://")):
+    if (
+        display_inline
+        and summary.suffix == ".md"
+        and not any(token in text for token in ("<", "[", "&", "$", "\\", "://"))
+    ):
         from IPython.display import display
 
         display({"text/markdown": text}, raw=True)
@@ -196,17 +204,25 @@ def replays(directory: Path, model_id: ModelId, behavior: str) -> tuple[Media, .
     return _media(_report(directory, model_id, behavior).replays)
 
 
+def stage_plots(stage_dir: Path, label: str) -> tuple[Media, ...]:
+    """List a completed stage's charts without drawing new ones."""
+    return _media(_saved_files(_stage_charts(_stage_reports(stage_dir))), f"{label} · ")
+
+
 def stage_replays(stage_dir: Path, label: str) -> tuple[Media, ...]:
     """List videos for a certified stage, including a stage reused from an earlier run."""
     return _media(_videos(_stage_reports(stage_dir)), f"{label} · ")
 
 
-def display_media(items: tuple[Media, ...], kind: str) -> None:
+def display_media(items: tuple[Media, ...], kind: str, *, display_inline: bool = True) -> None:
     if not items:
         print(f"No saved {kind} for this selection.")
     for item in items:
-        print(item.label)
-        item.show()
+        if display_inline:
+            print(item.label)
+            item.show()
+        else:
+            print(item.path)
 
 
 def _recorded_stage(report: _Report, model_id: ModelId) -> dict:
@@ -242,7 +258,7 @@ def _recorded_stage(report: _Report, model_id: ModelId) -> dict:
     }
 
 
-def display_summary(directory: Path, model_id: ModelId, behavior: str) -> dict:
+def display_summary(directory: Path, model_id: ModelId, behavior: str, *, display_inline: bool = True) -> dict:
     """Show and return recorded measurements. Recorded checkpoint paths are labels only."""
     report = _report(directory, model_id, behavior)
     if model_id.species in SWIMMERS:
@@ -256,7 +272,7 @@ def display_summary(directory: Path, model_id: ModelId, behavior: str) -> dict:
         }
     else:
         result = _recorded_stage(report, model_id)
-    _show_summary(report.summary)
+    _show_summary(report.summary, display_inline=display_inline)
     return result
 
 

@@ -1058,7 +1058,7 @@ def _recorded_same_stage_resumes(stage_dir: "str | Path") -> list[tuple[str, int
     that entered from its parent under ``run.resume_load_path``
     (:data:`~environments.shared.config.RESUME_LINEAGE_KEYS`);
     ``record_resume_session`` lists every session that continued the record
-    under ``run.resume_sessions``.  As ``train_base._is_resume_continuation``
+    under ``run.resume_sessions``.  As ``train_base.resume_checkpoint_steps``
     reads a load, only a PPO load of one of the stage's own periodic
     checkpoints (``<label>_<steps>_steps.zip``,
     ``policy_loading._PERIODIC_CHECKPOINT_RE``) continues the run: a SAC load

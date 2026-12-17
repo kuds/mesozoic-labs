@@ -665,12 +665,11 @@ CALL_TIME_READS = {
     "environments/shared/train_base.py": {
         "_ensure_sb3": 5,
         "_resolve_vecnorm_sidecar": 1,
-        # _is_resume_continuation, and _stage_training_records (the SAC resume refusal's periodic checkpoints).
+        # resume_checkpoint_steps, and _stage_training_records (the SAC resume refusal's periodic checkpoints).
         "_PERIODIC_CHECKPOINT_RE": 2,
     },
     "environments/shared/evaluation.py": {"_ensure_sb3": 2, "_resolve_vecnorm_sidecar": 1},
     "environments/shared/reporting/stage_artifacts.py": {"_ensure_sb3": 1},
-    "environments/shared/cli.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # The SB3 notebook RESUME cell's periodic-pair walk (cleanup CU-6), which replaced the cell's own pattern.
     "environments/shared/curriculum/checkpoints.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # progress.json's newest periodic checkpoint, read from the names alone (no pair check on every evaluation).
