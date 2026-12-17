@@ -1,62 +1,14 @@
-"""``summary.json`` construction (result schema v4).
-
-Turns in-memory stage results into the backend-independent public result
-summary, including its provenance block.  When the provenance carries the
-schema-v4 ``deliverables`` map (``save_result_bundle``'s finalization), the
-bundle status and the headline reward follow the certified deliverables and
-the run's target; without it (the ``save_results_json`` compatibility
-wrapper) the historical advancing-stage fallback holds verbatim."""
+"""Build the public summary of the certified deliverables in a training run."""
 
 from __future__ import annotations
 
-import json as _json
-from datetime import datetime
-from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_SUMMARY_KEYS
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..result_schema import GATE_IDENTITY_FIELDS
-from ..run_layout import RunLayout
 from .formatting import _optional_metric, format_duration_hms, parse_optional_bool, stage_metric_values
-
-
-def _backend_version(algorithm: str) -> "str | None":
-    """Installed version of the training backend, or ``None`` if undetectable."""
-    package = "jax" if algorithm.upper().startswith("JAX") else "stable_baselines3"
-    try:
-        from importlib.metadata import version
-
-        return version(package)
-    except Exception:  # noqa: BLE001
-        return None
-
-
-def _run_provenance(overrides: "Mapping[str, Any] | None" = None) -> dict[str, Any]:
-    """Build a summary ``provenance`` block, recording the repository commit.
-
-    Defaults are conservative: a freshly generated summary is ``historical`` /
-    ``unverified``. Per the results contract, ``current`` or ``verified`` may
-    only be claimed once the model hash, config hash, backend version, and
-    evaluation-episode count are all recorded. The repository commit is filled
-    automatically so a generated summary ties back to the exact code revision;
-    callers with full identity can pass ``overrides`` to complete and certify it.
-    """
-    from ..config import get_git_commit
-
-    provenance: dict[str, Any] = {
-        "model_revision_status": "historical",
-        "verification_status": "unverified",
-        "evaluation_episodes": None,
-        "repository_commit": get_git_commit(),
-        "model_hash": None,
-        "config_hash": None,
-    }
-    if overrides:
-        provenance.update(overrides)
-    return provenance
 
 
 def _stage_reference(value: Any) -> "int | str":
@@ -126,36 +78,19 @@ _COUNT_SUFFIXES = ("_episodes", "_successes", "_falls")
 
 def build_result_summary(
     stage_results_list: Sequence[Mapping[str, Any]],
-    model_id: ModelId,
-    algorithm: str,
-    seed: int,
     *,
-    hardware: str = "Google Colab",
-    provenance: Mapping[str, Any] | None = None,
-    backend: str | None = None,
-    backend_version: str | None = None,
-    parallel_envs: int | None = None,
-    run_id: str | None = None,
-    result_date: str | None = None,
-    plant_identity: Mapping[str, Any] | None = None,
+    provenance: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Build one backend-independent result summary from normalized stage data.
+    """Project finalized provenance and stage data into a summary for a publishable bundle.
 
-    With a *provenance* override carrying ``deliverables`` (the bundle
-    writer's finalization) ``bundle_status`` is
-    :func:`~environments.shared.result_schema.bundle_status_for` of that map
-    and the recorded ``target_deliverable``, and ``final_avg_reward`` is the
-    PRIMARY deliverable's ``final_eval_reward`` — the same checkpoint
-    ``selected_model_path`` names, never a failed leaf's.  The writer only
-    builds a summary when at least one deliverable is certified, so the
-    primary is never null there.  Without the map, the historical fallback:
-    complete iff every advancing stage is present, headline = the last
-    advancing stage present (else the last stage).
+    The headline reward belongs to the primary certified deliverable, even when a later stage failed.
     """
-    from ..result_bundle import canonical_algorithm, canonical_backend
+    from ..result_bundle.naming import sb3_output_identity
     from ..result_schema import RESULT_SCHEMA_VERSION, bundle_status_for, primary_deliverable_key
     from ..stage_manifest import load_stage_manifest
 
+    public_algorithm, public_backend = sb3_output_identity(provenance["algorithm"], provenance["backend"])
+    model_id = ModelId.from_record(provenance)
     if not stage_results_list:
         raise ValueError("at least one stage result is required")
     # Stage keys and their order come from the model's stage manifest: legacy
@@ -176,98 +111,33 @@ def build_result_summary(
 
     total_duration = sum(float(stage["training_time_seconds"] or 0.0) for stage in stages.values())
     total_timesteps = sum(int(result["timesteps"]) for result in stage_results_list)
-    deliverables = provenance.get("deliverables") if provenance is not None else None
-    if isinstance(deliverables, Mapping):
-        # Schema v4: status and headline follow the certified deliverables
-        # and the target the run aimed at (bundles.py's finalization).
-        target = provenance.get("target_deliverable") if provenance is not None else None
-        verdicts = {key: stage["stage_passed"] for key, stage in stages.items()}
-        bundle_status = bundle_status_for(deliverables, model_id=model_id, target=target, stages=verdicts)
-        primary_key = primary_deliverable_key(deliverables, model_id=model_id, target=target)
-        if primary_key is None:
-            raise ValueError("a summary with a deliverables map needs at least one certified deliverable")
-        final_stage_key = manifest.resolve(_stage_reference(primary_key)).key
-    else:
-        # The headline reward is the terminal ADVANCING stage's; a trailing
-        # non-advancing pilot must not redefine it.  Falls back to the last
-        # stage present so a recover-only partial summary stays writable.
-        advancing_keys = [entry.key for entry, _ in keyed_results if entry.legacy_number is not None]
-        final_stage_key = advancing_keys[-1] if advancing_keys else keyed_results[-1][0].key
-        complete = {entry.id for entry, _ in keyed_results} >= {entry.id for entry in manifest.advancing_stages}
-        bundle_status = "complete" if complete else "partial"
-    public_algorithm = canonical_algorithm(algorithm)
-    public_backend = canonical_backend(algorithm, backend)
-    summary: dict[str, Any] = {
+    deliverables = provenance.get("deliverables")
+    if not isinstance(deliverables, Mapping):
+        raise ValueError("a summary requires finalized provenance with a deliverables map")
+    target = provenance["target_deliverable"]
+    verdicts = {key: stage["stage_passed"] for key, stage in stages.items()}
+    bundle_status = bundle_status_for(deliverables, model_id=model_id, target=target, stages=verdicts)
+    primary_key = primary_deliverable_key(deliverables, model_id=model_id, target=target)
+    if primary_key is None:
+        raise ValueError("a summary needs at least one certified deliverable")
+    final_stage_key = manifest.resolve(_stage_reference(primary_key)).key
+    return {
         "schema_version": RESULT_SCHEMA_VERSION,
         "bundle_status": bundle_status,
         **model_id.record(),
         "algorithm": public_algorithm,
         "backend": public_backend,
-        "backend_version": backend_version
-        if backend_version is not None
-        else _backend_version("JAX_PPO" if public_backend == "jax-mjx" else public_algorithm),
-        "hardware": hardware,
-        "seed": seed,
-        "date": result_date or datetime.now().strftime("%Y-%m-%d"),
+        "backend_version": provenance["backend_version"],
+        "hardware": provenance["hardware"],
+        "seed": provenance["training_seed"],
+        "date": provenance["captured_at"].split("T", maxsplit=1)[0],
+        "parallel_envs": provenance["parallel_envs"],
+        "run_id": provenance["run_id"],
+        "plant_identity": dict(provenance["plant_identity"]),
         "stages": stages,
         "total_timesteps": total_timesteps,
         "total_training_time_seconds": round(total_duration, 1),
         "total_training_time": format_duration_hms(total_duration),
         "final_avg_reward": stages[final_stage_key]["final_eval_reward"],
-        "provenance": _run_provenance(provenance),
+        "provenance": dict(provenance),
     }
-    if parallel_envs is not None:
-        summary["parallel_envs"] = parallel_envs
-    if run_id is not None:
-        summary["run_id"] = run_id
-    effective_plant_identity = plant_identity
-    if effective_plant_identity is None:
-        candidate = stage_results_list[-1].get("plant_identity")
-        if isinstance(candidate, Mapping):
-            effective_plant_identity = candidate
-    if effective_plant_identity is not None:
-        summary["plant_identity"] = dict(effective_plant_identity)
-    return summary
-
-
-def save_results_json(
-    stage_results_list: list[dict[str, Any]],
-    model_id: ModelId,
-    algorithm: str,
-    seed: int,
-    results_dir: "str | Path",
-    hardware: str = "Google Colab",
-    provenance: "Mapping[str, Any] | None" = None,
-    *,
-    backend: str | None = None,
-    backend_version: str | None = None,
-    parallel_envs: int | None = None,
-    run_id: str | None = None,
-    result_date: str | None = None,
-    plant_identity: Mapping[str, Any] | None = None,
-) -> Path:
-    """Save a schema-v4 ``summary.json`` to *results_dir*.
-
-    This compatibility wrapper can write partial summaries.  The canonical
-    :func:`save_result_bundle` workflow publishes ``summary.json`` whenever
-    at least one deliverable is certified.
-    """
-    layout = RunLayout(Path(results_dir), provenance)
-    summary = build_result_summary(
-        stage_results_list,
-        model_id,
-        algorithm,
-        seed,
-        hardware=hardware,
-        provenance=provenance,
-        backend=backend,
-        backend_version=backend_version,
-        parallel_envs=parallel_envs,
-        run_id=run_id,
-        result_date=result_date,
-        plant_identity=plant_identity,
-    )
-    summary_path = layout.summary_json
-    # Atomic on Drive/GCS mounts, like the bundle writers (review ER5).
-    atomic_write_text(summary_path, _json.dumps(summary, indent=2, sort_keys=True) + "\n")
-    return summary_path

@@ -95,8 +95,6 @@ CSV_METRIC_COLUMNS: list[str] = [
     "gate_evaluable",
     "stage_passed",
     "gate_reason",
-    "quality_score",
-    "quality_rank",
 ]
 
 
@@ -239,12 +237,17 @@ def build_results_csv_rows(
     provenance: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Build CSV rows from the same stage-result values used by JSON export."""
-    from ..result_bundle import canonical_algorithm, canonical_backend
+    from ..result_bundle import ResultBundleError
+    from ..result_bundle.naming import sb3_output_identity
     from ..result_schema import GATE_IDENTITY_FIELDS, RESULT_SCHEMA_VERSION
     from .summaries import _stage_reference
 
-    public_algorithm = canonical_algorithm(algorithm)
-    public_backend = canonical_backend(algorithm, backend)
+    public_algorithm, public_backend = sb3_output_identity(algorithm, backend)
+    if provenance and (
+        provenance.get("backend", public_backend) != public_backend
+        or provenance.get("algorithm", public_algorithm) != public_algorithm
+    ):
+        raise ResultBundleError("CSV algorithm and backend must match the recorded run identity")
     algorithm_key = public_algorithm.lower()
     rows: list[dict[str, Any]] = []
     for r in stage_results_list:
@@ -275,11 +278,7 @@ def build_results_csv_rows(
         # ── Hyperparameters (prefixed env_* / <algo>_* keys) ────────
         for key, val in cfg.get("env_kwargs", {}).items():
             row[f"env_{key}"] = val
-        if public_backend == "jax-mjx":
-            algo_key = "jax_kwargs"
-        else:
-            algo_key = "sac_kwargs" if algorithm_key == "sac" else "ppo_kwargs"
-        for key, val in cfg.get(algo_key, {}).items():
+        for key, val in cfg.get(f"{algorithm_key}_kwargs", {}).items():
             if key == "policy_kwargs":
                 # Flatten net_arch to a string (the <algo>_net_arch column)
                 net_arch = val.get("net_arch", [])
@@ -414,9 +413,8 @@ def save_evaluation_episodes(
     *normalization_path* is the VecNormalize statistics file the rollout ran
     under, recorded the same way as ``normalization_sha256``: an SB3
     checkpoint is the pair, and a sidecar rewritten between evaluation and
-    bundle save would otherwise be hashed into provenance unbound.  Without
-    a sidecar (the retired JAX path had none) it is left out, so the
-    evidence carries no such column.
+    bundle save would otherwise be hashed into provenance unbound.
+    Omit the column when no sidecar was supplied.
 
     *successes* are the per-episode flags of the model's success event, one
     per episode, or EMPTY for a model that declares no success keys

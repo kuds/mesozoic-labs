@@ -2,7 +2,7 @@
 
 Validates a curriculum run end to end, then writes provenance, CSV, an
 artifact manifest, and — whenever at least one deliverable is certified — the
-public ``summary.json`` (result schema v4, BEHAVIOR_RECIPES_PLAN §4.3)."""
+public ``summary.json``."""
 
 from __future__ import annotations
 
@@ -161,7 +161,7 @@ def save_result_bundle(
 ) -> dict[str, Path]:
     """Write one idempotent, Drive-portable result bundle.
 
-    Publication is per DELIVERABLE (result schema v4).  A deliverable node
+    Publication is per DELIVERABLE.  A deliverable node
     present in the run is *certified* when its own gate passed and every
     ``warm_start_from`` ancestor is present with a passed gate — trained in
     this run or carried by an ``ancestors/<stage_id>/`` record of a node
@@ -186,8 +186,7 @@ def save_result_bundle(
     and a manifest; a publishable one additionally requires the selected
     checkpoint (and SB3 sidecar), resolved config with plant identity, and
     evaluation evidence for every PRESENT stage, plus a recorded backend
-    version.  Under a v1 stage manifest — one deliverable, the last advancing
-    node — all of this collapses to the pre-Phase-A rule.
+    version.
 
     Seed replication (plan §4.5, decisions D-B10/D-B11/D-B16): *replicates*
     maps a deliverable's stage key to the ``{run_id, training_seed}`` records
@@ -212,8 +211,6 @@ def save_result_bundle(
         _normalize_plant_identity,
         aggregate_file_hash,
         build_artifact_manifest,
-        canonical_algorithm,
-        canonical_backend,
         compare_summary_to_csv,
         hashing,
         initialize_result_bundle,
@@ -229,6 +226,7 @@ def save_result_bundle(
     from ..result_bundle.audit import _audit_load_lineage, _lineage_parent_keys
     from ..result_bundle.judgement import resolve_judgement
     from ..result_bundle.manifest import _manifest_location
+    from ..result_bundle.naming import sb3_output_identity
     from ..result_schema import (
         RUN_BLOCK_DELIVERABLE_RECORD_FIELDS,
         ResultSchemaError,
@@ -240,6 +238,7 @@ def save_result_bundle(
     from ..stage_manifest import StageManifestError, load_stage_manifest
     from .summaries import _stage_reference
 
+    public_algorithm, public_backend = sb3_output_identity(algorithm, backend)
     run_path = Path(run_dir)
     run_path.mkdir(parents=True, exist_ok=True)
     layout = RunLayout(run_path)
@@ -365,11 +364,14 @@ def save_result_bundle(
         if stage_plant != normalized_plant:
             raise ResultBundleError(f"stage {entry.reference} plant identity does not match the run identity")
 
-    public_algorithm = canonical_algorithm(algorithm)
-    public_backend = canonical_backend(algorithm, backend)
-    detected_backend_version = backend_version or summaries._backend_version(
-        "JAX_PPO" if public_backend == "jax-mjx" else algorithm
-    )
+    detected_backend_version = backend_version
+    if not detected_backend_version:
+        from importlib.metadata import PackageNotFoundError, version
+
+        try:
+            detected_backend_version = version("stable-baselines3")
+        except PackageNotFoundError:
+            detected_backend_version = None
     if publishable and not detected_backend_version:
         raise ResultBundleError("publishable bundle requires a recorded backend version")
 
@@ -393,6 +395,7 @@ def save_result_bundle(
         raise ResultBundleError(
             f"result bundle is missing resolved stage configs: {missing_configs}" + "".join(f"; {n}" for n in notes)
         )
+    algorithm_config_key = f"{public_algorithm.lower()}_kwargs"
     resolved_stage_configs: dict[Any, dict[str, Any]] = {}
     saved_configs: dict[Any, Mapping[str, Any]] = {}
     run_blocks: dict[Any, Any] = {}
@@ -422,11 +425,13 @@ def save_result_bundle(
                 raise ResultBundleError(f"resolved stage config {config_path} does not name its model: {exc}") from exc
             if not same_model:
                 raise ResultBundleError(f"resolved stage config model mismatch: {config_path}")
-        if saved_config.get("algorithm"):
+        if "algorithm" in saved_config or "backend" in saved_config:
             try:
-                saved_algorithm = canonical_algorithm(str(saved_config["algorithm"]))
+                saved_algorithm, _ = sb3_output_identity(
+                    str(saved_config.get("algorithm", public_algorithm)), saved_config.get("backend")
+                )
             except ResultBundleError as exc:
-                raise ResultBundleError(f"invalid algorithm in resolved stage config {config_path}") from exc
+                raise ResultBundleError(f"invalid algorithm in resolved stage config {config_path}: {exc}") from exc
             if saved_algorithm != public_algorithm:
                 raise ResultBundleError(f"resolved stage config algorithm mismatch: {config_path}")
         saved_plant_value = saved_config.get("plant_identity")
@@ -439,26 +444,13 @@ def save_result_bundle(
             if saved_plant != normalized_plant:
                 raise ResultBundleError(f"resolved stage config plant identity mismatch: {config_path}")
         reward_weights = saved_config.get("reward_weights", saved_config.get("env_kwargs", {}))
-        hyperparameters = saved_config.get(
-            "hyperparameters",
-            saved_config.get(
-                "jax_kwargs"
-                if public_backend == "jax-mjx"
-                else ("sac_kwargs" if public_algorithm == "SAC" else "ppo_kwargs"),
-                {},
-            ),
-        )
+        hyperparameters = saved_config.get("hyperparameters", saved_config.get(algorithm_config_key, {}))
         curriculum = saved_config.get(
             "curriculum",
             saved_config.get("curriculum_kwargs", {}),
         )
         if not all(isinstance(value, Mapping) for value in (reward_weights, hyperparameters, curriculum)):
             raise ResultBundleError(f"resolved stage config sections must be objects: {config_path}")
-        algorithm_config_key = (
-            "jax_kwargs"
-            if public_backend == "jax-mjx"
-            else ("sac_kwargs" if public_algorithm == "SAC" else "ppo_kwargs")
-        )
         saved_configs[stage] = saved_config
         run_blocks[stage] = saved_config.get("run")
         resolved_stage_configs[stage] = {
@@ -484,23 +476,20 @@ def save_result_bundle(
             raise ResultBundleError(f"selected checkpoint lies outside run directory: {model_artifact}") from exc
         normalization_path: str | None = None
         normalization_hash: str | None = None
-        if public_backend == "stable-baselines3":
-            normalization_artifact = _resolve_model_artifact(
-                result.get("vecnorm_path"),
-                run_dir=run_path,
-            )
-            if publishable and normalization_artifact is None:
+        normalization_artifact = _resolve_model_artifact(
+            result.get("vecnorm_path"),
+            run_dir=run_path,
+        )
+        if publishable and normalization_artifact is None:
+            raise ResultBundleError(f"publishable SB3 bundle is missing selected Stage {stage} VecNormalize statistics")
+        if normalization_artifact is not None:
+            try:
+                normalization_path = normalization_artifact.resolve().relative_to(run_path.resolve()).as_posix()
+            except ValueError as exc:
                 raise ResultBundleError(
-                    f"publishable SB3 bundle is missing selected Stage {stage} VecNormalize statistics"
-                )
-            if normalization_artifact is not None:
-                try:
-                    normalization_path = normalization_artifact.resolve().relative_to(run_path.resolve()).as_posix()
-                except ValueError as exc:
-                    raise ResultBundleError(
-                        f"selected VecNormalize artifact lies outside run directory: {normalization_artifact}"
-                    ) from exc
-                normalization_hash = sha256_file(normalization_artifact)
+                    f"selected VecNormalize artifact lies outside run directory: {normalization_artifact}"
+                ) from exc
+            normalization_hash = sha256_file(normalization_artifact)
         selected_checkpoints[entry.key] = {
             "model_path": selected_path,
             "model_hash": sha256_file(model_artifact),
@@ -705,24 +694,10 @@ def save_result_bundle(
         "ancestors": project_ancestor_records(ancestor_records),
     }
     finalized_provenance = {**captured, **finalization}
-    result_date = str(captured.get("captured_at", "")).split("T", maxsplit=1)[0]
 
     prospective_summary: dict[str, Any] | None = None
     if publishable:
-        prospective_summary = summaries.build_result_summary(
-            ordered_stage_results,
-            model_id,
-            algorithm,
-            seed,
-            hardware=str(captured["hardware"]),
-            provenance=finalized_provenance,
-            backend=public_backend,
-            backend_version=detected_backend_version,
-            parallel_envs=int(captured["parallel_envs"]),
-            run_id=str(captured["run_id"]),
-            result_date=result_date,
-            plant_identity=normalized_plant,
-        )
+        prospective_summary = summaries.build_result_summary(ordered_stage_results, provenance=finalized_provenance)
         if prospective_summary["bundle_status"] != status:
             raise ResultBundleError(
                 f"bundle status {status!r} disagrees with the summary's {prospective_summary['bundle_status']!r}"

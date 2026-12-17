@@ -42,6 +42,8 @@ def canonical_backend(algorithm: str, backend: str | None = None) -> str:
 
 def sb3_output_identity(algorithm: str, backend: str | None = None) -> tuple[str, str]:
     """Validate writes before opening a run. Readers still understand historical backend names."""
+    if not isinstance(algorithm, str) or (backend is not None and not isinstance(backend, str)):
+        raise ResultBundleError("Training algorithm and backend names must be strings")
     public_algorithm = canonical_algorithm(algorithm)
     public_backend = canonical_backend(algorithm, backend)
     # A retired algorithm alias (e.g. JAX_PPO) must not become SB3 PPO through an explicit backend override.

@@ -354,7 +354,6 @@ def test_provenance_ancestors_must_match_the_on_disk_records(
     [
         ("PPO", "stable-baselines3"),
         ("SAC", "stable-baselines3"),
-        ("JAX_PPO", "jax-mjx"),
     ],
 )
 def test_complete_bundle_round_trips_exporter_schema_csv_and_manifest(
@@ -397,6 +396,42 @@ def test_complete_bundle_round_trips_exporter_schema_csv_and_manifest(
         run_id=f"velociraptor_mongoliensis-anatomical-{backend}-{algorithm.lower()}-test",
     )
     assert {name: path.read_bytes() for name, path in second_paths.items()} == first_bytes
+
+
+@pytest.mark.parametrize("record", [{"algorithm": "JAX_PPO"}, {"backend": "jax-mjx"}])
+def test_retired_stage_config_is_not_republished_as_sb3(tmp_path, stable_provenance, record):
+    results, configs = _complete_bundle_inputs(tmp_path, algorithm="PPO", stage_refs=(1,))
+    path = tmp_path / "stage1" / "stage_config.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved.pop("algorithm")
+    path.write_text(json.dumps({**saved, **record}), encoding="utf-8")
+    before = _snapshot_files(tmp_path)
+    with pytest.raises(ResultBundleError, match="Stable-Baselines3"):
+        _save(tmp_path, results, configs)
+    assert _snapshot_files(tmp_path) == before
+
+
+def test_interrupted_republication_keeps_previous_summary_and_manifest(tmp_path, stable_provenance, monkeypatch):
+    """A lost mount during the summary swap must preserve the prior file and completion marker."""
+    import os
+
+    run = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run, algorithm="PPO", stage_refs=(1,))
+    paths = _save(run, results, configs)
+    summary, manifest = paths["summary"], paths["artifact_manifest"]
+    before = summary.read_bytes(), manifest.read_bytes()
+    replace = os.replace
+
+    def lost_mount(src, dst):
+        if Path(dst) == summary:
+            raise OSError("mount went away")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", lost_mount)
+    with pytest.raises(OSError, match="mount went away"):
+        _save(run, results, configs, replicates={"1": [{"run_id": "another-run", "training_seed": 43}]})
+    assert (summary.read_bytes(), manifest.read_bytes()) == before
+    assert not list(summary.parent.glob(".summary.json.*.tmp"))
 
 
 def test_failed_save_preserves_existing_complete_bundle_byte_for_byte(
