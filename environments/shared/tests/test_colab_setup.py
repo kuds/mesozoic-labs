@@ -335,8 +335,9 @@ class TestSetupRenderer:
         assert os.environ["MUJOCO_GL"] == "egl" and "PYOPENGL_PLATFORM" not in os.environ
         if returncode != 0:
             assert "Training and the gates are unaffected" in printed
-            # The repair cell cannot add replays to a run sealed complete: the warning says to switch first.
-            assert "sealed complete without them" in printed and "Switch to a GPU runtime before training" in printed
+            assert "regenerate replays after publication" in printed
+            assert "Older runs need repair before the bundle is complete" in printed
+            assert "Switch to a GPU runtime before training" in printed
 
     def test_on_a_gpu_runtime_a_renderer_that_fails_is_not_fixed_by_switching_to_a_gpu(self, render_runtime, capsys):
         render_runtime["osmesa"], render_runtime["apt_installs"] = None, False

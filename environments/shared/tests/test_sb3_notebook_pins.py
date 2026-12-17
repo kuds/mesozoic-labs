@@ -1284,7 +1284,7 @@ class TestAutoTrunk:
             ("trunk_dir", "TRUNK_DIR"),
         ):
             assert _keyword_source(src, complete, keyword) == value, keyword
-        imported, pre_rename, pre_report_rename, refused, recorded = guard.body
+        imported, pre_rename, pre_report_rename, training_guard = guard.body
         assert isinstance(imported, ast.ImportFrom) and [alias.name for alias in imported.names] == [
             "record_trunk_run",
             "refuse_complete_run_session",
@@ -1298,6 +1298,10 @@ class TestAutoTrunk:
         assert isinstance(pre_report_rename, ast.Expr) and ast.unparse(pre_report_rename) == (
             "refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)"
         ), "the pre-report-rename refusal (decision D-D82, R3) comes second, before refuse_complete_run_session"
+        assert isinstance(training_guard, ast.If) and ast.unparse(training_guard.test) == (
+            "not (REPAIR_MEDIA and RunLayout(RUN_DIR).uses_run_reports)"
+        ), "only a repair confined to derived reports skips the training guard and trunk write"
+        refused, recorded = training_guard.body
         assert isinstance(refused, ast.Expr) and refused.value is complete, "then the complete-run refusal"
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"

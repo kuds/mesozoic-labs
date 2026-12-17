@@ -1,18 +1,17 @@
 """Plot a stage's ``gate_progress.npz`` mid-run, from a copy of its stage directory (a Drive download, say).
 
-``generate_stage_artifacts`` draws the same figure into ``figures/gate_progress.png`` when the stage ends
-(:func:`environments.shared.visualization.plot_gate_progress`).  This draws it from a stage directory at
+``generate_stage_artifacts`` draws ``<run>/reports/<stage>/figures/gate_progress.png`` when the stage ends.
+Older runs and standalone stages use ``<stage>/figures/gate_progress.png``.
+This script calls :func:`environments.shared.visualization.plot_gate_progress` from a stage directory at
 any point: the declared bars come from its ``stage_config.json`` (``config.read_recorded_stage_config``,
 the shared lenient reader), the model from the same record.  A ``[curriculum]`` key that decision D-D82
 renamed (its third change, R3) is named on stderr: the record is read by the new names only, so where the
 figure draws a bar from the key's replacement (:data:`FIGURE_BAR_KEYS`), that bar is not drawn and the note
 says so.
 
-The figure goes to the current directory by default (``gate_progress_<stage dir name>.png``), never into
-the run: a result bundle's manifest hashes every file under the run directory
-(``result_bundle/manifest.py``) and verification rejects a file it did not list, so a figure written
-into a published run would make it fail verification. The destination must be outside every
-directory holding ``provenance.json`` and outside the input stage, even for a downloaded copy.
+The figure goes to the current directory by default (``gate_progress_<stage dir name>.png``). Manual
+plots must stay outside every directory holding ``provenance.json`` and outside the input stage, even
+for a downloaded copy.
 
 Usage::
 

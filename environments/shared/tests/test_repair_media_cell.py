@@ -15,11 +15,21 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import media_runtime, stage_layout
-from environments.shared.result_bundle import read_bundle_status, validate_result_bundle
+from environments.shared.result_bundle import initialize_result_bundle, read_bundle_status, validate_result_bundle
 from environments.shared.stage_manifest import stage_dirname
-from notebook_support.sb3.session import TrainingConfig
+from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-from .test_publish_cell import _files, _judged_run, _namespace, _publish, _run_dir, _trunked_run
+from .test_publish_cell import (
+    FIXTURE_PROTOCOL,
+    _chain_loop_write,
+    _files,
+    _judged_run,
+    _namespace,
+    _plant,
+    _publish,
+    _run_dir,
+    _trunked_run,
+)
 from .test_sb3_notebook_pins import (
     REPO_ROOT,
     _calls,
@@ -100,7 +110,7 @@ class TestShape:
         (status,) = _calls(tree, "read_bundle_status")
         (regenerate,) = _calls(tree, "regenerate_stage_media")
         assert missing.lineno < status.lineno < regenerate.lineno
-        # A complete bundle is skipped without writing or raising.
+        # A complete legacy bundle is skipped without writing or raising.
         assert not _calls(tree, "refuse_write_into_complete_run")
         for name in NEVER_CALLED:
             assert not _calls(tree, name), name
@@ -177,7 +187,7 @@ class TestRepair:
         assert calls == [] and _files(run_dir) == before
         assert "Nothing regenerated" in capsys.readouterr().out
 
-    def test_a_complete_run_is_said_to_be_immutable_and_nothing_is_written(self, tmp_path, monkeypatch, capsys):
+    def test_a_complete_legacy_run_is_said_to_be_immutable_and_nothing_is_written(self, tmp_path, monkeypatch, capsys):
         calls = _stub_regenerate(monkeypatch)
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
         configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (1,))
@@ -189,6 +199,60 @@ class TestRepair:
         assert calls == [] and _files(run_dir) == before
         assert "WARNING: nothing regenerated" in printed and "complete bundle is immutable" in printed
         assert "the media of hold cannot be added" in printed
+
+    @pytest.mark.parametrize(("target", "status"), [("hold", "complete"), ("locomote", "partial")])
+    def test_repair_refreshes_reports_without_republishing(self, tmp_path, monkeypatch, capsys, target, status):
+        from environments.shared import plant_contract, result_bundle
+        from environments.shared.result_bundle import provenance
+        from notebook_support.sb3 import curriculum
+
+        calls = _stub_regenerate(monkeypatch)
+        model = VELOCIRAPTOR_MONGOLIENSIS
+        run_dir = _run_dir(tmp_path, model)
+        initialize_result_bundle(
+            run_dir,
+            model_id=model,
+            algorithm="ppo",
+            seed=42,
+            parallel_envs=4,
+            hardware="local",
+            plant_identity=_plant(model).to_dict(),
+            run_id=run_dir.name,
+            **FIXTURE_PROTOCOL,
+        )
+        configs = _judged_run(run_dir, model, (1,))
+        _chain_loop_write(_namespace(run_dir, model, target, configs), "hold")
+        assert read_bundle_status(run_dir) == status
+        before = _files(run_dir)
+        capsys.readouterr()
+
+        # Reopen in a fresh process. Match the fixture's three-episode publication protocol and plant.
+        def initialize(directory, **kwargs):
+            return initialize_result_bundle(directory, **{**kwargs, **FIXTURE_PROTOCOL})
+
+        monkeypatch.setattr(result_bundle, "initialize_result_bundle", initialize)
+        monkeypatch.setattr(provenance, "_PROCESS_SESSION_TOKEN", "fresh-process")
+        monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
+        monkeypatch.setattr(curriculum, "display_stage_videos", lambda stage: None)
+        session = TrainingSession(tmp_path)
+        session.runtime = Runtime()
+        session.configure(
+            TrainingConfig(**model.record(), behavior=target, mode="repair", run_id=run_dir.name, trunk_from="")
+        )
+        session.run()
+        output = capsys.readouterr().out
+        assert "No need to republish" in output and "Publish the run now" not in output
+        assert len(calls) == 1
+        after = _files(run_dir)
+        assert {k: v for k, v in before.items() if not k.startswith("reports/")} == {
+            k: v for k, v in after.items() if not k.startswith("reports/")
+        }
+        assert "reports/01_hold/figures/training_curves.png" in after
+        assert "reports/01_hold/media_status.json" in after
+        assert any(name.startswith("reports/01_hold/replays/") for name in after)
+        assert "reports/summary.md" in after and "reports/index.json" in after
+        report = validate_result_bundle(run_dir, require_complete=False, require_publishable=True)
+        assert report["status"] == ("canonical-valid" if status == "complete" else "canonical-partial")
 
     def test_a_complete_run_with_nothing_missing_says_nothing_about_its_bundle(self, tmp_path, monkeypatch, capsys):
         calls = _stub_regenerate(monkeypatch)

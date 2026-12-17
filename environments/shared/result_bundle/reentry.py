@@ -55,14 +55,15 @@ naming the way out:
 
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Sequence
 
 from ..config import read_recorded_stage_config
 from ..curriculum.gate_schema import RENAMED_ARTIFACT_NAMES, renamed_record_notes
+from ..file_io import read_json_object
 from ..model_id import ModelId
+from ..run_layout import RunLayout
 from ..stage_manifest import retired_stage_dir_note, stage_dir_candidates, stage_dirname
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME, TRUNK_RECORD_NAME
 from .errors import ResultBundleError
@@ -322,15 +323,6 @@ def _run_block(stage_dir: Path) -> "dict[str, Any] | None":
     return run if isinstance(run, dict) else None
 
 
-def _provenance_training_seed(run_path: Path) -> Any:
-    """The ``training_seed`` *run_path*'s ``provenance.json`` records; None when it is absent or unreadable."""
-    try:
-        provenance = json.loads((run_path / DEFAULT_PROVENANCE_NAME).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return provenance.get("training_seed") if isinstance(provenance, dict) else None
-
-
 def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
     """Refuse a *seed* other than the ``run.seed`` a widened root of *run_dir* kept from its parent (D-C14).
 
@@ -347,8 +339,12 @@ def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
     run_path = Path(run_dir)
     if not run_path.is_dir():
         return
-    minted = _provenance_training_seed(run_path)
+    provenance = read_json_object(run_path / DEFAULT_PROVENANCE_NAME) or {}
+    minted = provenance.get("training_seed")
+    layout = RunLayout(run_path, provenance)
     for config_path in sorted(run_path.glob("*/stage_config.json")):
+        if layout.is_report_tree(config_path.parent):
+            continue
         run = _run_block(config_path.parent)
         if run is None or WIDENED_FROM_RUN_ID not in run:
             continue

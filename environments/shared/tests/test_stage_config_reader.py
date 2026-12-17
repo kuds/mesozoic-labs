@@ -347,7 +347,6 @@ OTHER_LENIENT_JSON_READERS = {
     "environments/shared/curriculum/baseline_watch.py::read_zero_action_baseline",
     "environments/shared/harnesses/freeze_recovery_gate.py::_validated_recovery_resolution",
     "environments/shared/result_bundle/provenance.py::initialize_result_bundle",
-    "environments/shared/result_bundle/reentry.py::_provenance_training_seed",
     "environments/shared/task_fingerprint.py::read_checkpoint_attribute",
 }
 

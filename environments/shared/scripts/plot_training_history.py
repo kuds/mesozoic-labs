@@ -24,13 +24,11 @@ only K3 source: without them page 17's K3 panel says so.  They are T. rex
 hold judges; no other model has one.  A run that is still training can be
 drawn from a copy of its stage directory at any point.
 
-Report only. The destination must be outside every directory holding
-``provenance.json``. A result bundle's manifest hashes every file there,
-and verification rejects a file it did not list. For copies without
-provenance, each stage's parent is also protected by the ``<run>/<NN_stage>``
-layout. This applies to manual reports. During training,
-``generate_stage_artifacts`` calls the library directly to create the copy in
-each stage's ``figures/training_history/`` before saving the bundle.
+Manual reports must stay outside every directory holding ``provenance.json``
+and outside each input stage's parent, even for copies without provenance.
+During training, ``generate_stage_artifacts`` calls the library directly to
+write ``<run>/reports/<stage>/figures/training_history/`` in new bundles.
+Older runs and standalone stages use ``<stage>/figures/training_history/``.
 
 Usage::
 

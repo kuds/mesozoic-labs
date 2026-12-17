@@ -1029,6 +1029,25 @@ def test_replicates_of_a_deliverable_outside_the_published_chain_are_dropped(
     assert report["status"] == "canonical-partial" and report["errors"] == []
 
 
+@pytest.mark.parametrize("add_file", [False, True])
+def test_reexport_cannot_switch_a_sealed_legacy_run_to_derived_reports(tmp_path, stable_provenance, add_file):
+    run = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run, algorithm="PPO")
+    paths = _save(run, results, configs)
+    record = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+    assert "report_layout" not in record
+    record["report_layout"] = "run/v1"
+    paths["provenance"].write_text(json.dumps(record), encoding="utf-8")
+    if add_file:
+        (run / "reports").mkdir()
+        (run / "reports/unlisted.txt").write_text("unlisted", encoding="utf-8")
+    before = _snapshot_files(run)
+    with pytest.raises(ResultBundleError, match="cannot exempt reports"):
+        _save(run, results, configs)
+    assert _snapshot_files(run) == before
+    assert audit_result_bundle(run)["status"] == "canonical-conflict"
+
+
 def test_a_complete_bundle_is_regenerated_when_only_its_replication_record_changed(
     tmp_path: Path,
     stable_provenance: None,

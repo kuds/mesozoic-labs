@@ -429,10 +429,11 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
 
     Rule (a) and provenance checkpoint/deliverable/ancestor bindings on its
     ``provenance.json``; rules (b), (c) and (d) on *stage_dir* when given,
-    else on every immediate subdirectory of *run_dir* and every copied
-    ancestor under ``ancestors/``.
+    else on every immediate subdirectory of *run_dir* except generated
+    reports, and every copied ancestor under ``ancestors/``.
     """
     from .result_bundle import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME
+    from .run_layout import RunLayout
 
     path = Path(run_dir)
     provenance = _read_object(path / DEFAULT_PROVENANCE_NAME)
@@ -442,11 +443,14 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
             return f"{DEFAULT_PROVENANCE_NAME}: {reasons[0]}"
     if stage_dir is not None:
         return excluded_stage_reason(stage_dir)
+    layout = RunLayout(path, provenance or {})
     try:
         children = sorted(child for child in path.iterdir() if child.is_dir())
     except OSError:
         return None
     for child in children:
+        if layout.is_report_tree(child):
+            continue
         if child.name == ANCESTORS_DIRNAME:
             try:
                 ancestor_dirs = sorted(sub for sub in child.iterdir() if sub.is_dir())

@@ -275,6 +275,7 @@ class Curriculum:
         from environments.shared.plant_contract import current_plant_identity
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
+        from environments.shared.run_layout import RunLayout
 
         # These two seeds cover ordinary evaluations. The hold selection and
         # certification grids use their own fixed seeds shown in the plan.
@@ -304,6 +305,8 @@ class Curriculum:
             plant_identity=PLANT_IDENTITY.to_dict(),
             run_id=_run_id,
             repository_root=repo_root,
+            # A report-only repair checks identity without appending to a partial bundle's provenance.
+            record_session=not (action == "repair" and RunLayout(_run_dir).uses_run_reports),
         )
         # Only a run whose provenance accepted this session becomes this runtime's run: a
         # refused RUN_ID (another run's seed or plant) never reaches the memo.
@@ -413,11 +416,13 @@ class Curriculum:
         MODEL_ID = self.model_id
         PLANT_IDENTITY = self.plant_identity
         QUICK_TEST = self.config.quick_test
+        REPAIR_MEDIA = self.config.repair_media
         RETRAIN_FROM = self.config.retrain_from
         RUN_DIR = self.run_dir
         SPECIES_CFG = self.species_cfg
 
         from environments.shared import reporting
+        from environments.shared.run_layout import RunLayout
 
         TRUNK_SELECTION = None
         EnvClass = SPECIES_CFG.env_class
@@ -544,15 +549,19 @@ class Curriculum:
 
             refuse_pre_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
             refuse_pre_report_rename_run(RUN_DIR, model_id=MODEL_ID, chain=CHAIN)
-            refuse_complete_run_session(
-                RUN_DIR,
-                model_id=MODEL_ID,
-                chain=CHAIN,
-                target=TARGET_NODE,
-                retrain_from=RETRAIN_NODE,
-                trunk_dir=TRUNK_DIR,
-            )
-            print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))
+            # Derived media repair never trains a node or changes the trunk recorded by training.
+            if not (REPAIR_MEDIA and RunLayout(RUN_DIR).uses_run_reports):
+                refuse_complete_run_session(
+                    RUN_DIR,
+                    model_id=MODEL_ID,
+                    chain=CHAIN,
+                    target=TARGET_NODE,
+                    retrain_from=RETRAIN_NODE,
+                    trunk_dir=TRUNK_DIR,
+                )
+                print(
+                    record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower())
+                )
 
         self.stage_configs = STAGE_CONFIGS
         self.manifest = MANIFEST
@@ -832,10 +841,10 @@ class Curriculum:
             print(summary_text)
 
         def write_run_report_quietly():
-            """Write this run's report folder and rebuild the model's run index, under <model>/reports/, outside every run.
+            """Refresh the run's report and the model's index without changing training evidence.
 
-            Best-effort (environments/shared/scripts/run_report.py, which reads the run and writes nothing in it): any
-            failure, a library from before the tool included, prints one warning line and never stops the session.
+            New reports live inside the run. Older runs keep their mirrored report beside the model index.
+            Reporting errors print one warning and never stop the session.
             """
             try:
                 from environments.shared.scripts.run_report import write_run_report
@@ -1617,6 +1626,7 @@ class Curriculum:
         SPECIES_CFG = self.species_cfg
         STAGE_CONFIGS = self.stage_configs
         TARGET_NODE = self.target_node
+        write_run_report_quietly = self.write_run_report_quietly
 
         # ===== REGENERATE MISSING MEDIA — opt-in =====
 
@@ -1638,6 +1648,7 @@ class Curriculum:
                 read_bundle_status,
                 read_gate_verdict,
             )
+            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout
             from environments.shared.stage_manifest import stage_dir_candidates
 
             # The library of 2026-12-10 that first had this cell raised the task-or-gate refusal as a plain ValueError: at a
@@ -1646,6 +1657,8 @@ class Curriculum:
                 _repair_reporting, "StageConfigMismatchError", None
             ) or type("StageConfigMismatchError", (ValueError,), {})
             _repair_run = Path(RUN_DIR)
+            _repair_provenance = read_json_object(_repair_run / DEFAULT_PROVENANCE_NAME)
+            _layout = RunLayout(_repair_run, provenance=_repair_provenance)
             # The nodes the publish cell publishes, walked as it walks them: root first, an ancestor this run reused from
             # another run skipped (its media are that run's), and stopping after the first FAILED verdict. Nothing is written
             # while the walk reads.
@@ -1687,11 +1700,11 @@ class Curriculum:
                     _repair_failed = _repair_entry.id
                     break
 
-            # Nor is a run regenerated whose publication the publish cell refuses for a verdict it would leave out (a node
-            # off the chain, or below the failed one, as the manual cell writes them): said, and nothing written.
+            # Only legacy bundles must publish the regenerated files and every judged node together.
             for _repair_entry in MANIFEST.stages:
                 if (
                     _repair_todo
+                    and not _layout.uses_run_reports
                     and _repair_entry.id not in _repair_judged_ids
                     and _repair_entry.id not in _repair_reused_ids
                 ):
@@ -1714,21 +1727,20 @@ class Curriculum:
                         )
                         _repair_todo = []
 
-            # A completed bundle cannot take new media.
-            if _repair_todo and read_bundle_status(RUN_DIR) == "complete":
+            if _repair_todo and not _layout.uses_run_reports and read_bundle_status(RUN_DIR) == "complete":
                 print(
                     f"WARNING: nothing regenerated: run {_repair_run.name!r}'s result bundle is complete, and a complete bundle "
                     f"is immutable, so the media of {', '.join(entry.id for entry, _, _ in _repair_todo)} cannot be added to it. "
                     "Remove repair_media from ADVANCED."
                 )
                 _repair_todo = []
-            # Nor is a run regenerated that the publish cell, which must declare the new files, would refuse as retargeted.
-            _repair_target = (read_json_object(_repair_run / "provenance.json") or {}).get("target_deliverable")
+            # Never regenerate media under another target.
+            _repair_target = (_repair_provenance or {}).get("target_deliverable")
             if _repair_todo and _repair_target is not None and str(_repair_target) != TARGET_NODE.key:
                 raise RuntimeError(
                     f"Regenerating this run's media is refused before anything is written: its provenance.json records the "
-                    f"target deliverable {_repair_target!r}, and BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}, so the "
-                    "publisher would refuse to declare the new files. Restore the original BEHAVIOR and select Run all."
+                    f"target deliverable {_repair_target!r}, and BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}. "
+                    "Restore the original BEHAVIOR and select Run all."
                 )
 
             _repair_done, _repair_unfinished = [], []
@@ -1737,7 +1749,10 @@ class Curriculum:
             # at its training commit); and one refused for a cause its warning names (fixed here).
             _repair_replays_left, _repair_figures_left, _repair_refused, _repair_errors = [], [], [], []
             for _repair_entry, _repair_dir, _repair_missing in _repair_todo:
-                print(f"{_repair_entry.id}: regenerating its {' and '.join(_repair_missing)} in {_repair_dir}")
+                print(
+                    f"{_repair_entry.id}: regenerating its {' and '.join(_repair_missing)} in "
+                    f"{_layout.stage_reports(_repair_dir)}"
+                )
                 _repair_drawn = set(_repair_missing)
                 _repair_record: dict[str, Any] | None
                 try:
@@ -1816,7 +1831,13 @@ class Curriculum:
                     f"WARNING: {', '.join(_repair_errors)} was not regenerated (above): fix the cause its warning names, then "
                     "retry the repair."
                 )
-            if _repair_replays_left or _repair_figures_left or _repair_refused or _repair_errors:
+            if _layout.uses_run_reports and _repair_todo:
+                if _repair_done:
+                    print(f"Regenerated the media of {', '.join(_repair_done)}. No need to republish the bundle.")
+                # A configuration refusal happens before rendering and leaves the entire report untouched.
+                if _repair_done or _repair_replays_left or _repair_figures_left:
+                    write_run_report_quietly()
+            elif _repair_replays_left or _repair_figures_left or _repair_refused or _repair_errors:
                 # Publishing a run whose target passed seals it complete: the media it lacks then are given up for good.
                 print(
                     (f"Regenerated the media of {', '.join(_repair_done)}. " if _repair_done else "")
@@ -1838,9 +1859,7 @@ class Curriculum:
                     "Select Run all so the result bundle declares the new files."
                 )
             elif not _repair_unfinished:
-                print(
-                    "Nothing regenerated: no node judged in this run lacks its figures or replays, or its bundle is complete."
-                )
+                print("Nothing regenerated.")
 
     def publish(self) -> None:
         BEHAVIOR = self.config.behavior

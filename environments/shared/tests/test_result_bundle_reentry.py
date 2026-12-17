@@ -280,6 +280,17 @@ class TestWidenedRoot:
         (tmp_path / "02_recover" / "stage_config.json").write_text("{unreadable")
         refuse_widened_seed_mismatch(tmp_path, seed=42)
 
+    def test_a_widened_config_in_generated_reports_does_not_bind_the_seed(self, tmp_path):
+        _widened_root(tmp_path).rename(tmp_path / "reports")
+        with pytest.raises(ResultBundleError, match="set SEED = 44"):
+            refuse_widened_seed_mismatch(tmp_path, seed=42)
+
+        (tmp_path / DEFAULT_PROVENANCE_NAME).write_text(json.dumps({"report_layout": "run/v1"}))
+        refuse_widened_seed_mismatch(tmp_path, seed=42)
+        _widened_root(tmp_path)
+        with pytest.raises(ResultBundleError, match="01_hold.*set SEED = 44"):
+            refuse_widened_seed_mismatch(tmp_path, seed=42)
+
     def test_the_key_is_the_one_the_widen_tool_writes(self):
         assert WIDENED_FROM_RUN_ID in WIDEN_LINEAGE_KEYS, "config.WIDEN_LINEAGE_KEYS renamed: the guards go blind"
 

@@ -7,6 +7,13 @@ from pathlib import Path
 
 from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
+from environments.shared.run_layout import (
+    DEFAULT_PROVENANCE_NAME,
+    FIGURES_DIRNAME,
+    REPLAYS_DIRNAME,
+    TRAINING_HISTORY_DIRNAME,
+    RunLayout,
+)
 from environments.shared.stage_manifest import find_stage_dir, load_stage_manifest
 from notebook_support.sb3.marine_training import SPECIES as SWIMMERS
 
@@ -52,6 +59,7 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
 
 @dataclass(frozen=True)
 class _Report:
+    root: Path
     summary: Path
     plots: tuple[Path, ...]
     replays: tuple[Path, ...]
@@ -63,9 +71,16 @@ class _Report:
 SATURATION_FIGURES: tuple[str, ...] = ("02_saturation.png", "13_commands.png")
 
 
+def _stage_reports(stage_dir: Path) -> Path:
+    """Resolve this stage's own run, including a handoff reused from another run."""
+    stage = _artifact(Path(stage_dir).absolute())
+    _artifact(stage.parent / DEFAULT_PROVENANCE_NAME)
+    return _artifact(RunLayout.for_stage(stage).stage_reports(stage))
+
+
 def saturation_figures(stage_dir: Path, prefix: str = "") -> tuple["Media", ...]:
     """The stage's saturation pages (:data:`SATURATION_FIGURES`) that exist, as selectable figures."""
-    pages = _artifact(Path(stage_dir) / "figures" / "training_history")
+    pages = _artifact(_stage_reports(stage_dir) / FIGURES_DIRNAME / TRAINING_HISTORY_DIRNAME)
     return _media(_saved_files(pages / name for name in SATURATION_FIGURES), prefix)
 
 
@@ -78,7 +93,7 @@ def _videos(stage: Path) -> tuple[Path, ...]:
     # Inspect only local paths. Loading the reporting package would require
     # training dependencies even when just viewing a saved run.
     videos: dict[str, Path] = {}
-    for directory in (_artifact(stage / "replays"), stage):
+    for directory in (_artifact(stage / REPLAYS_DIRNAME), stage):
         for video in _saved_files(sorted(directory.glob("*.mp4"))):
             videos.setdefault(video.name, video)
     return tuple(videos.values())
@@ -97,7 +112,7 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         charts = [reports / "report.png", reports / "learning.png"]
         replays = _saved_files(sorted(_artifact(root / "evaluation").glob("policy-*.png")))
     else:
-        provenance = _artifact(root / "provenance.json")
+        provenance = _artifact(root / DEFAULT_PROVENANCE_NAME)
         if not provenance.is_file():
             raise ValueError("Choose a completed run directory containing provenance.json.")
         record = read_json_object(provenance) or {}
@@ -106,16 +121,23 @@ def _report(directory: Path, model_id: ModelId, behavior: str) -> _Report:
         target = load_stage_manifest(model_id).resolve_behavior(behavior)
         if str(record.get("target_deliverable")) != target.key:
             raise ValueError(f"The recorded target deliverable does not match {behavior!r}.")
+        layout = RunLayout(root, provenance=record)
+        # Report generation is best-effort. The original training summary is part of the bundle.
         summary = _artifact(root / "training_summary.txt")
+        if layout.uses_run_reports:
+            page = _artifact(layout.summary_path)
+            if page.is_file():
+                summary = page
         if not summary.is_file():
             raise ValueError(f"The run is missing {summary.name}.")
         stage = _artifact(find_stage_dir(root, target.reference))
-        figures = _artifact(stage / "figures")
+        reports = _artifact(layout.stage_reports(stage))
+        figures = _artifact(reports / FIGURES_DIRNAME)
         charts = [figures / name for name in ("training_curves.png", "gate_progress.png", "command_tracking.png")]
         # The actuator saturation and at-rail pages of the stage's training history (report only), where drawn.
-        charts += [figures / "training_history" / name for name in SATURATION_FIGURES]
-        replays = _videos(stage)
-    return _Report(summary, _saved_files(charts), replays, record)
+        charts += [figures / TRAINING_HISTORY_DIRNAME / name for name in SATURATION_FIGURES]
+        replays = _videos(reports)
+    return _Report(root, summary, _saved_files(charts), replays, record)
 
 
 def validate_report(directory: Path, model_id: ModelId, behavior: str) -> None:
@@ -175,7 +197,7 @@ def replays(directory: Path, model_id: ModelId, behavior: str) -> tuple[Media, .
 
 def stage_replays(stage_dir: Path, label: str) -> tuple[Media, ...]:
     """List videos for a certified stage, including a stage reused from an earlier run."""
-    return _media(_videos(_artifact(stage_dir.absolute())), f"{label} · ")
+    return _media(_videos(_stage_reports(stage_dir)), f"{label} · ")
 
 
 def display_media(items: tuple[Media, ...], kind: str) -> None:
@@ -199,7 +221,7 @@ def _recorded_stage(report: _Report, model_id: ModelId) -> dict:
                 break
 
     metrics = {}
-    path = _artifact(report.summary.parent / "summary.json")
+    path = _artifact(report.root / "summary.json")
     if path.is_file():
         summary = read_json_object(path)
         if not summary or not model_id.matches(summary) or summary.get("run_id") != provenance.get("run_id"):

@@ -74,6 +74,7 @@ that trained its hold:
 
 ```text
 <run-id>/
+├── README.md                    # links to the generated page and inventory
 ├── provenance.json
 ├── plant_identity.json
 ├── trunk_run.json               # the trunk the notebook session resolved (mesozoic.trunk-run/v1)
@@ -82,6 +83,11 @@ that trained its hold:
 ├── summary.json                 # written whenever >= 1 deliverable is certified
 ├── training_summary.txt
 ├── artifact_manifest.json       # status marker (complete / partial / failed); written last
+├── reports/                     # generated views, outside the sealed bundle
+│   ├── summary.md
+│   ├── index.json
+│   ├── 01_hold/                 # figures, replays and media_status.json
+│   └── 03_locomote/
 ├── 01_hold/                     # NN_<id>: NN is the node's manifest position (stage{N} before 2026-08-20)
 │   ├── stage_config.json
 │   ├── gate_verdict.json        # per-node verdict, hash-bound to the handoff pair
@@ -91,8 +97,18 @@ that trained its hold:
 └── 03_locomote/                 # the locomote stage, the last since D-D59; 02 is recover, off this chain
 ```
 
-The same locomote run with its hold reused from the trunk run holds the same run
-files and an `ancestors/hold/` record:
+The layout above applies to runs initialized with `"report_layout": "run/v1"`
+in `provenance.json`. For these runs you can rebuild `reports/summary.md` and
+`reports/index.json` or [repair media](SB3_TRAINING.md#repair-media-and-publish-a-bundle)
+even after publication. The bundle still seals the root `README.md` and all
+training records. The canonical result is `summary.json` at the run root.
+
+Runs without the marker keep their media in the stage directories and their
+pages under `<model>/reports/<tree>/<run-id>/report.md`. See the
+[Drive layout](DRIVE_LAYOUT.md#the-reports-tree) for both layouts.
+
+When the locomote run reuses its hold from the trunk run, an
+`ancestors/hold/` record replaces the local hold stage and its media.
 
 ```text
 <run-id>/
@@ -256,8 +272,9 @@ parent's own handoff name plus byte-identical `<stage_label>_final.*` copies
 `provenance.json`, `gate_resolution.json`, `evaluations.npz`, `metrics.json`
 or periodic checkpoints — the widened node is re-paneled before it certifies.
 
-Completed bundles are immutable. Start a new run ID rather than replacing a
-checkpoint, stage result, seed role, or other captured experiment setting. The
+The training records in a completed bundle are immutable. Start a new run ID
+to change a checkpoint, stage result, seed role or other captured experiment
+setting. The
 SB3 notebook enforces this before training: a session whose `run_id` names a
 run with a `complete` bundle and which would judge or train a node there is
 refused at the end of the chain resolver, before anything is written, with the
@@ -313,6 +330,8 @@ validator treats disagreements as conflicts.
 
 - run ID, species and embodiment (two fields; provenance schema 2), algorithm,
   and backend;
+- `report_layout` on a fresh run. Initializing provenance in an existing
+  stage tree keeps the original layout and manifest coverage.
 - repository URL, exact commit, dirty state, and patch hash when dirty;
 - training and evaluation seed roles, and the `certification_panel` role
   (decision D-B17): the start seed of the registered 40-seed panel block
@@ -354,15 +373,14 @@ validator treats disagreements as conflicts.
   a selection panel from seed 2042 that shares no seed with the
   certification panel (the judge refuses a choice whose recorded selection
   plan does), which `select_handoff_checkpoint` honors.
-  `command_tracking_trace.csv` (the step rows of the chart episodes, rolled
-  again after the verdict, each stamped with the checkpoint digest it was
-  rolled on) and
-  `figures/command_tracking.png` and `figures/command_gate_progress.png`
-  (drawn into a local staging directory and copied into `figures/` with
-  `atomic_copy` on the notebook and CLI paths alike; a figure whose draw
-  raises or is interrupted has its partial file removed before the copy,
-  and a runtime killed mid-draw copies nothing, so a half-written png never
-  lands) are report-only: publication neither binds nor reads them.
+  The stage retains `command_tracking_trace.csv`, the step rows of the chart
+  episodes rolled again after the verdict and stamped with the checkpoint
+  digest. The manifest hashes this trace when present. Both the notebook
+  and CLI draw `command_tracking.png` and `command_gate_progress.png` in a
+  local staging directory and use `atomic_copy` to publish finished files to
+  the stage's media folder under `figures/`. A failed or interrupted draw
+  leaves no partial PNG there. The gate decision uses neither the trace nor
+  the figures.
   The role is bound per evidence file, not through
   `evaluation_protocols` (its name deliberately lacks "evaluation"), and it
   may equal the publication seed;
@@ -555,13 +573,18 @@ summary), and `canonical-conflict` (any error — including a summary whose
 `bundle_status` disagrees with the manifest, or a summary under a failed
 manifest).
 
-The manifest hashes files present when the exporter runs, and promotion rejects
-undeclared files. If artifacts are added manually, regenerate the manifest
-before promotion. The SB3 notebook flushes Google Drive before an automatic
+The manifest hashes the run's files at export. Promotion rejects undeclared
+artifacts. For `run/v1` only, the writer and verifier skip the run's
+top-level `reports/` directory. The manifest must cover `provenance.json`
+and cannot declare a generated report, even through a symbolic link. A
+`reports/` directory nested inside a stage or added to an unmarked run
+remains subject to the usual checks.
+
+The SB3 notebook flushes Google Drive before an automatic
 runtime disconnect, and in Colab without Drive (`USE_GOOGLE_DRIVE = False`,
 whose runs live only on the VM's disk) it never disconnects automatically
 (`notebook_runtime.disconnect_runtime`). The session remembers whether any
-run used the VM's disk, even after Drive is enabled again. The report tools refuse an output directory
+run used the VM's disk, even after Drive is enabled again. Standalone report tools refuse an output directory
 inside a run (`result_bundle.refuse_output_inside_run`:
 `stance_gate_report.py --out-dir`, `episode_trace_report.py --out-dir`,
 `warm_start_noise_scan.py --out-dir`,
@@ -613,13 +636,14 @@ never creates that directory) or when the table has no rows, and then leaves
 any earlier table as it was; a model no longer in the table also keeps its
 earlier file. Without the ledger file it saves the table with no offline rows.
 Whenever the logs directory exists, rows or none, the same cell also rebuilds
-each model's `reports/` tree (below).
+the run pages, file inventories and model indexes.
 
 The table is a view, rebuilt from the run folders and the ledger each time
 the notebook saves it, and nothing reads it back. It is not a promotion record:
-a run is promoted only through its bundle, as above. Each model's `reports/`
-tree beside it is the other derived view, one row per run and a page per run
-([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)).
+a run is promoted only through its bundle, as above. Each model's
+`reports/INDEX.md` links to the page for each run in either
+[report layout](DRIVE_LAYOUT.md#the-reports-tree). The same rows are in
+`reports/index.json` at the model level.
 
 ## Public result paths
 

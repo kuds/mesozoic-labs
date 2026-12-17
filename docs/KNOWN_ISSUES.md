@@ -897,6 +897,11 @@ robustness, **LOW** = cosmetic / QoL.
   refuse to train, is the maintainer's to decide). There is also no list of
   the files a node should hold, a probe is never regenerated, and the
   `same_run` branch regenerates nothing by itself.
+  *Update for [`run/v1`](DRIVE_LAYOUT.md#the-reports-tree).* The
+  [repair cell](SB3_TRAINING.md#repair-media-and-publish-a-bundle) can now
+  regenerate figures and replays in `reports/` even for a complete bundle.
+  The media status records copied files so repair can detect losses after
+  a successful render. Older complete runs still keep their original media.
 - **LOW (operational)** — **a re-entry that is not a resume, under another
   trunk than the run's `trunk_run.json` records, is only warned (ROW-4/6;
   executed against the notebook cells 2026-10-03).** Since ROW-4/6's

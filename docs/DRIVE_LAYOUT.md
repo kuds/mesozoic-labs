@@ -21,8 +21,9 @@ deletes with the runtime. The Drive summary notebook
 ├── <species>/<embodiment>/             one directory per model of configs/species_manifest.toml
 │   ├── runs_summary.csv                this model's rows
 │   ├── zero_action_baselines/          <stamp>.json per model scored, <stamp>.txt tables
-│   ├── reports/                        derived from the runs (run reports and index), never inside a run
+│   ├── reports/                        model index and older runs' reports
 │   ├── <algo>/<run_id>/                the certification tree (RUN_KIND = "certify")
+│   │   └── reports/                    run page, file index and stage media for new runs
 │   ├── <algo>_screen/<run_id>/         screens, pilots, experiments (RUN_KIND = "screen")
 │   ├── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
 │   └── sweeps/sweeps_summary.csv       only for a legacy sweep found under the model
@@ -54,7 +55,7 @@ also shows the lowercase keys for `ADVANCED` overrides.
 | `<species>/<embodiment>/sweeps/sweeps_summary.csv` | The same cell, only when the model has legacy sweep rows. The March 2026 sweeps sit under the retired ids (below), so they give it none | Read by people |
 | `zero_action_baselines/<stamp>.json` | The SB3 notebook's zero-action preflight (`environments/shared/scripts/zero_action_baseline.py`, `preflight`): one record per model scored (the selected model), written only when the baseline changed apart from its time; `<stamp>` is `YYYYmmdd_HHMMSS` | The same preflight, which compares the newest record before it writes; people. Training reads the run's copy (run level) |
 | `zero_action_baselines/<stamp>.txt` | The same preflight writes the table of every model scored, beside the trained model's records, written only when it changed | The same preflight (the newest table); people |
-| `reports/` | `environments/shared/scripts/run_report.py`, through `environments/shared/reporting/run_index.py` (next section). The SB3 notebook rebuilds a run's folder and the model's index after every `save_run_bundle` and in the verification step (`write_run_report_quietly`, best-effort), and the Drive summary notebook's section 9 rebuilds the tree of every model (`write_model_reports`); a file whose text is unchanged is not rewritten | People; the trainer prints the first lines of `INDEX.md`. The Drive summary's walker skips it |
+| `reports/` | `environments/shared/scripts/run_report.py`, through `environments/shared/reporting/run_index.py` (next section). The SB3 notebook updates the run page, file index and model index after every `save_run_bundle` and in the verification step (`write_run_report_quietly`, best-effort), and the Drive summary notebook's section 9 updates the pages and indexes for every model (`write_model_reports`); a file whose text is unchanged is not rewritten | People; the trainer prints the first lines of `INDEX.md`. The Drive summary's walker skips it |
 | `<algo>/`, `<algo>_screen/`, `<algo>_quick_test/` | The trainer creates the run directory in the tree selected by `RUN_KIND` (`run_tree.run_tree_name`) | `"trunk_from": "auto"` scans `<algo>/` only (`ancestors.select_trunk`); seed-replicate discovery scans a run's own siblings (`replication.discover_replicates`); the Drive summary walks the model directory and reads each run's tree into `run_kind` (`run_tree.run_kind_of`) |
 
 The three run trees are the only record of a run's kind: nothing in
@@ -62,52 +63,82 @@ The three run trees are the only record of a run's kind: nothing in
 
 ## The reports tree
 
-`<LOG_BASE>/<species>/<embodiment>/reports/` sits beside the model's run
-trees ("reports and index", the maintainer's decision of 2026-11-26). It is
-derived from them, never written inside a run and never hashed or declared by
-a manifest, so removing it loses nothing. `run_report.py` refuses an output
-inside a run (`result_bundle.refuse_output_inside_run`) and writes only what
-changed:
-
-- It owns `report.md` and `index.json` in each run's report folder, and
-  `INDEX.md` and `index.json` in `reports/`. A file whose new text equals the
-  old is never rewritten, so an unchanged run costs Drive no write.
-- A run's folder whose text changed is rebuilt whole: built in a hidden
-  folder beside it, then renamed over it, so a build that fails keeps the old
-  folder. Anything else the folder holds is copied into every rebuild, and
-  the tool prints its name. Each index file is replaced atomically.
-- Report-only output of your own, such as a probe rolled again, belongs in a
-  folder of `reports/` that is no run's report folder, which the tool never
-  touches: `reports/<tree>/<run_id>.probes/`, where a missing-probe warning's
-  commands write.
-- A report folder whose run is gone is left as it is and no longer indexed.
+Open `<run_id>/reports/summary.md` for a new run. To compare runs or find
+an older report, open `<species>/<embodiment>/reports/INDEX.md`. The model
+index links to each run's page in either layout.
 
 ```text
-reports/
-├── INDEX.md                          one row per run of the model, grouped by state, newest first
-├── index.json                        the same rows (schema "mesozoic.model-index/v1")
-├── <algo>[_screen|_quick_test]/<run_id>/
-│   ├── report.md                     the one page for a run
-│   └── index.json                    every file of the run (schema "mesozoic.run-index/v1")
-├── <algo>[_screen|_quick_test]/<run_id>.probes/   your own report-only output; never touched
-└── <run name>/                       the folder of a run directly in the model directory
+<species>/<embodiment>/
+├── <tree>/<run_id>/                  certify, screen or quick test
+│   ├── README.md                     links to the run page and inventory
+│   ├── provenance.json               report_layout = "run/v1" on new runs
+│   ├── 01_hold/                      training records, evidence and models
+│   └── reports/
+│       ├── summary.md                run page
+│       ├── index.json                file inventory (schema "mesozoic.run-index/v1")
+│       └── 01_hold/                  one folder per stage with media
+│           ├── figures/
+│           │   └── training_history/
+│           ├── replays/
+│           └── media_status.json
+└── reports/
+    ├── INDEX.md                      one row per run, grouped by state, newest first
+    ├── index.json                    the same rows (schema "mesozoic.model-index/v1")
+    ├── <tree>/<run_id>/              older runs only
+    │   ├── report.md
+    │   └── index.json
+    ├── <tree>/<run_id>.probes/       separate output from manually rerun probes
+    └── <run name>/                   older flat runs and command-line curriculum runs
 ```
 
-A run's folder mirrors the run's path under the model directory
-(`run_index.report_dir_for`). A run directly in the model directory, a flat
-`<algo>_<YYYYMMDD_HHMMSS>/` run from before 2026-03-31 or a command-line
-`curriculum_<timestamp>/` run, has its folder at `reports/<run name>/` and no
-tree: `INDEX.md` lists it under the tree `(model directory)`. The index finds
-the runs of each tree and those directly in the model directory
-(`run_index.discover_runs`); it skips `reports/`, `sweeps/`,
-`zero_action_baselines/` and hidden directories. Each page names the run's
-layout, the generation of its stage directories: `NN_<stage_id>` (from
-2026-08-20), `stage<N>`, `bare <stage_id>` (a bare reserved id such as
-`hold/`) or `none` (no stage directory).
+`run_layout.RunLayout` uses the `report_layout` field in `provenance.json`
+to place the reports. The same rule applies in all three run trees.
+
+- **Fresh runs** record `"report_layout": "run/v1"` when initialized in an
+  empty directory or one containing only `README.md`. The initializer writes
+  a README unless one already exists.
+  The bundle manifest covers the README. Only the run's top-level
+  `reports/` tree is reserved for derived output. The bundle manifest omits
+  that tree, so rebuilding a page or repairing a replay leaves the certified
+  files and their hashes unchanged. The run's `summary.json`, verdicts,
+  evidence CSVs and checkpoints remain in their original locations.
+- **Runs without the marker** keep their existing layout. Their report folder
+  mirrors the run's path under the model's `reports/` directory
+  (`run_index.report_dir_for`). Their stage directories keep their figures,
+  replays and media records. Their manifests still cover those files.
+  This includes runs first published from existing stage directories.
+  Reopening a run leaves its layout intact. Creating a directory named
+  `reports/` does not change that rule.
+
+To regenerate a run page, file inventory and model index from the repository
+root, set `RUN_DIR` to the run directory. To rebuild every page for a model,
+set `MODEL_DIR` to its `<species>/<embodiment>/` directory and use the second
+command.
+
+```bash
+python -m environments.shared.scripts.run_report "$RUN_DIR"
+python -m environments.shared.scripts.run_report --model-dir "$MODEL_DIR"
+```
+
+`run_report.py` skips unchanged files. For new runs it updates the page and
+inventory in place and leaves the media folders alone. For older runs it
+rebuilds a changed report folder beside the old one, carrying along any
+extra files. It replaces each model index file atomically. A report folder
+whose run is gone drops out of the index and stays on disk. Send your own
+probe output to the model's `reports/<tree>/<run_id>.probes/` directory, as
+the missing-probe commands suggest.
+
+`run_index.discover_runs` scans the run trees and the model directory,
+skipping `reports/`, `sweeps/`, `zero_action_baselines/` and hidden
+directories. The index lists a flat `<algo>_<YYYYMMDD_HHMMSS>/` run from
+before 2026-03-31 or a command-line `curriculum_<timestamp>/` run under
+`(model directory)`. The stage directory layout shown on each page is
+independent of report placement. It can be `NN_<stage_id>` (from
+2026-08-20), `stage<N>`, `bare <stage_id>` (such as `hold/`) or `none`.
 
 - **`INDEX.md`** lists each run's id, tree, state, certified deliverables,
   whether they are provisional, replication count and handoff, with a link
-  to its `report.md`. A run without a sealed bundle (no
+  to its run page. A run without a sealed bundle (no
   `artifact_manifest.json`, or one that cannot be read) certifies nothing
   here, whatever its `provenance.json` records: its row reads `none
   published`, with the nodes whose verdict passed. A run of `<algo>/` that
@@ -115,39 +146,24 @@ layout, the generation of its stage directories: `NN_<stage_id>` (from
   and runs built on them) reads `never counts`, and a stranded run (below)
   reads `stranded`. A row reads less than a page and carries no warning
   count.
-- **`report.md`** has a state line; for an unfinished run of a notebook
-  tree that a notebook session can re-enter (neither stranded nor refused
-  re-entry, below), the step that finishes it (`run_index.NEXT_STEPS`: the
-  publisher, the chain loop, the resume step, or restoring the manifest;
-  a judged run without a bundle that also holds a node trained and not
-  judged gets that node's chain-loop or RESUME step, since the publisher
-  refuses the run until the node is judged); a table per node
-  with its id, verdict, gate kind and handoff, or `reused from <trunk
-  run>/<stage dir>`, linked to the trunk run's report once that report
-  exists; the certificate and probe one-liners, read from the small `.txt`
-  reports (`hold_heading_report.txt`, `hold_gate_report.txt`, and the
-  locomote stage's `command_tracking_report.txt` with each family's success count),
-  never from the large JSON; the paths of its figures, training history and
-  replays; and warnings. A warning names a file no role covers; the declared
-  probes a hold stage lacks (`stage_artifacts.declared_stance_probes`),
-  expected only on a stage whose verdict `generate_stage_artifacts` wrote (its
-  `judged_by`), one warning per stage with a command per probe (a stage the
-  command-line curriculum judged gets a note instead: its judge rolls no
-  probe; any other stage expects none); the handoff checkpoint and
-  normalization that a verdict or an ancestor record names and that no longer
-  exist (an ancestor's are also looked for in the trunk run beside the run,
-  as the reuse rule looks); a figure or replay step that a stage's
-  `media_status.json` shows did not finish cleanly, or a stage
-  `generate_stage_artifacts` judged that holds neither that file nor its
-  figures or replays (`run_index.stage_media_gaps`), with the SB3 notebook's
-  media repair option (`repair_media`) that draws them again while the bundle is
-  not complete (before the publisher; the page's Next line names it
-  first), or, in a complete run, that the run keeps the media it has; in a
-  run no notebook session re-enters (stranded, or re-entry refused), that
-  nothing draws them into it again; while `artifact_manifest.json` cannot be
-  read, that it is restored first; and for a stage directory an `ancestors/`
-  record stands for, that it is not published and the repair leaves it alone;
-  and a record that cannot be read, with the step that repairs it.
+- **The run page** (`summary.md`, previously `report.md`) shows the state,
+  one row per node, the gate kind, verdict and handoff, or a link to the
+  trunk run for a reused node once its page exists. It reads short certificate
+  and probe summaries
+  from the small text reports such as `hold_heading_report.txt`,
+  `hold_gate_report.txt` and `command_tracking_report.txt`. It links to figures,
+  training history and replays. For an unfinished run the notebook can reopen,
+  the page names the next step (`run_index.NEXT_STEPS`). A trained node still
+  awaiting judgement needs the chain loop or resume step before publication.
+- **Warnings** identify unclassified files, unreadable records, missing
+  checkpoint pairs and absent probes. The index checks the trunk beside the
+  run for a reused pair. It expects declared hold probes
+  (`stage_artifacts.declared_stance_probes`) only for verdicts written by
+  `generate_stage_artifacts`. The command-line curriculum's judge runs no
+  probes. For missing or unfinished media (`run_index.stage_media_gaps`),
+  see [media repair](SB3_TRAINING.md#repair-media-and-publish-a-bundle).
+  Repair skips a stage represented by an ancestor record. Restore an
+  unreadable manifest before trying a repair.
 - **A stranded run** is one whose recorded plant (its `provenance.json`'s,
   else a `plant_identity.json`) is not the model's current plant, as the
   committed `configs/plant_manifest.generated.json` gives it
@@ -174,12 +190,13 @@ layout, the generation of its stage directories: `NN_<stage_id>` (from
   refuses a run whose `provenance.json` records another. Its page names the
   fields and, as for a stranded run, no next step but restoring an
   unreadable manifest.
-- **The run's `index.json`** lists every file with its path, stage, role and
-  size. Its `sha256` is copied from `artifact_manifest.json`, with
-  `hash_source` `"manifest"`, and never computed again; for a run without a
-  manifest the size comes from the listing and `sha256` is `null`, with
-  `hash_source` `"none"`. The roles (`run_index.ROLES`, assigned by
-  `run_index.ARTIFACT_ROLES`):
+- **The run's `index.json`** lists each artifact's path, stage, role and size.
+  The inventory omits its own page and JSON file. It copies each available
+  digest from `artifact_manifest.json` (`hash_source` is `"manifest"`). For
+  files outside the manifest, including new runs' media, it reads the size
+  from the listing, sets `sha256` to `null` and records `hash_source` as
+  `"none"`. Building the inventory never re-hashes the run.
+  `run_index.ARTIFACT_ROLES` assigns the roles in `run_index.ROLES`.
 
 | Role | Files |
 |---|---|
@@ -197,7 +214,7 @@ layout, the generation of its stage directories: `NN_<stage_id>` (from
 | `tensorboard`, `figure`, `training_history`, `replay` | `tensorboard/`, `figures/`, `figures/training_history/`, `replays/`, and the figures and replays of a stage root written before `replays/` existed |
 | `trace` | `command_tracking_trace.csv`, the step rows `figures/command_tracking.png` is drawn from |
 | `probe` | the hold probes |
-| `summary_text` | `training_summary.txt`, `stage_summary.txt` |
+| `summary_text` | `README.md`, `training_summary.txt`, `stage_summary.txt` |
 | `media_status` | `media_status.json`, the record of a stage's figure and replay steps |
 | `ancestor_record` | everything under `ancestors/<stage_id>/` |
 | `report_only` | sidecars no reader names: `handoff_in_training.json`, `widen_report.json`, and the retired `stage_result.json` and `k3_panel.*` files |
@@ -247,6 +264,7 @@ trained in the run and as reused (`reporting/bundles.py`, `result_schema.py`).
 
 ```text
 <run_id>/
+├── README.md                    links to reports/summary.md and reports/index.json
 ├── provenance.json
 ├── plant_identity.json
 ├── trunk_run.json
@@ -254,7 +272,8 @@ trained in the run and as reused (`reporting/bundles.py`, `result_schema.py`).
 ├── summary.json                 only when at least one deliverable is certified
 ├── collected_results.csv
 ├── training_summary.txt
-├── artifact_manifest.json       written last
+├── artifact_manifest.json       written last by the bundle writer
+├── reports/                     derived output in the run/v1 layout
 ├── ancestors/<stage_id>/        a node reused from the trunk run: records only
 └── NN_<stage_id>/               a node trained or judged in this run
 ```
@@ -268,7 +287,9 @@ trained in the run and as reused (`reporting/bundles.py`, `result_schema.py`).
 | `summary.json` | The bundle writer, whenever at least one deliverable is certified | The audit; the Drive summary; a promoted copy under `results/`, which the species catalog reads |
 | `collected_results.csv` | The bundle writer, at every save | The audit (`result_bundle.compare_summary_to_csv`); the Drive summary |
 | `training_summary.txt` | `reporting.text_summaries.write_training_summary`, from the chain loop after every node it trains or judges, from manual training and from the publisher | Read by people |
-| `artifact_manifest.json` | The bundle writer, last, once the bundle has passed validation: the status (`complete`, `partial` or `failed`) and the hash of every file under the run | `result_bundle.read_bundle_status`, which every refusal to write into a `complete` run reads (the chain resolver, the chain loop, the manual, resume, zero-action and publish steps, `backfill_gate_verdict.py`, `widen_checkpoint.py`, `harnesses/freeze_recovery_gate.py`); the bundle writer's next save; the audit; the Drive summary; the run index (`reports/`) |
+| `README.md` | `result_bundle.initialize_result_bundle` via `run_layout.RunLayout.write_readme` on a fresh run | Readers opening the run directory |
+| `reports/` | `scripts/run_report.py` writes the run page and inventory. The stage media writers below add figures, replays and status for each stage. | The model index links to the page. The SB3 notebook reads the page and saved media. |
+| `artifact_manifest.json` | The bundle writer records the status (`complete`, `partial` or `failed`) and hashes the bundle files after validation. The [report layout](#the-reports-tree) determines whether the run's top-level `reports/` is excluded. | `result_bundle.read_bundle_status`, which every refusal to write into a `complete` run reads (the chain resolver, the chain loop, the manual, resume, zero-action and publish steps, `backfill_gate_verdict.py`, `widen_checkpoint.py`, `harnesses/freeze_recovery_gate.py`); the bundle writer's next save; the audit; the Drive summary; the run index (`reports/`) |
 | `ancestors/<stage_id>/` | `ancestors.record_ancestor` (the chain loop, `curriculum --trunk-from`): `ancestor.json` and copies of the ancestor stage's `gate_verdict.json`, `stage_config.json`, `task_fingerprint.json` and `plant_identity.json`, never a checkpoint | `result_bundle.load_ancestor_records` (the bundle writer and the audit); the reuse rule of a later run trunked from this one, which follows the record to the run that certified the node; the publisher; `result_bundle/reentry.py`; the run index (`reports/`, `ancestor.json`), which links the node to the trunk run's report |
 
 The bundle is saved after every node the chain loop or manual training
@@ -359,6 +380,12 @@ above): the index files `gate_resolution.json`, grouped here with the
 recover stage's evidence, as `config`, since it is frozen before the node trains,
 and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 
+In this table, `figures/`, `figures/training_history/`, `replays/` and
+`media_status.json` are relative to `<run>/reports/NN_<stage_id>/` for
+`run/v1` and to the stage directory for older runs and standalone stages.
+All other paths are relative to the stage directory. In particular,
+`command_tracking_trace.csv` remains beside the verdict.
+
 | Group | Files | Writer | Readers |
 |---|---|---|---|
 | Verdict | `gate_verdict.json` | `generate_stage_artifacts` (`reporting/stage_artifacts.py`); the CLI `curriculum` (`train_base.train_curriculum`), judged by its in-training manager or, on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage and on locomote and follow, by its post-training judge; `scripts/backfill_gate_verdict.py` | The reuse rule (`ancestors.find_certified_ancestor`); seed replication; the chain loop and the publisher, whose bundle takes the node's result from it; the audit; the run index (`reports/`) |
@@ -372,10 +399,10 @@ and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 | Ledgers | `evaluations.npz` (SB3's `EvalCallback`), `diagnostics.npz` (`diagnostics.py`; a resume copies the earlier file aside first as `diagnostics.prior_<UTC>.npz`, never deleted), `gate_progress.npz` and `eval_episodes.csv` (`eval_diagnostics.py`), `train_episodes.csv` (`rollout_ledger.py`), `policy_probe.npz` (`policy_probe.py`, PPO), `metrics.json` (`train_base.py`, the post-training panels) | Training | Checkpoint selection (`curriculum/checkpoints.py`); the figures; the training history; `stage_artifacts.build_stage_results_from_eval_data`; the Drive summary's older-run reader (`evaluations.npz`) |
 | Progress | `progress.json` | `curriculum/progress_report.py`, during training | The training history (its checkpoint record and last step); people, mid-run |
 | Summary | `stage_summary.txt` | `reporting.text_summaries.write_stage_summary`, after the verdict | The Drive summary's older-run reader |
-| Media record | `media_status.json` (`media_status/v1`): each media step's start (the renderer, whether a GPU is visible, the CPUs and the memory), then its outcome: `done`, `warned` (the replays finished but skipped a pair that has no matched observation statistics, which a second attempt would skip again), `failed` (a figure that could not be drawn, or a replay that raised, such as a renderer error), `timeout` (the replay child rendered no frame and wrote no file for its timeout) or `crashed`, with the child's exit code, the time it ran and the replays it kept. A step left at `started` is one the process did not survive. Each step keeps its last attempt | `reporting.media_runtime.MediaStatus`, from the figure and replay steps of `generate_stage_artifacts` and `stage_artifacts.regenerate_stage_media`; written straight to the stage directory, not staged, so it outlives a process lost during a step | The run index, which warns of a step that did not finish cleanly (`run_index.stage_media_gaps`, which also flags a stage the notebook judged that holds neither this file nor its media); the SB3 notebook's media repair cell, which prints it |
+| Media record | `media_status.json` (`media_status/v1`): each media step's start (the renderer, whether a GPU is visible, the CPUs and the memory), then its outcome: `done`, `warned` (the replays finished but skipped a pair that has no matched observation statistics, which a second attempt would skip again), `partial` (only some files were copied), `failed` (rendering failed or no files could be copied), `timeout` (the replay child rendered no frame and wrote no file for its timeout) or `crashed`, with the child's exit code, the time it ran and the replays it kept. A step left at `started` is ongoing or interrupted. Each step records its last attempt and the files copied, so a later loss can also be detected. | `reporting.media_runtime.MediaStatus`, from the figure and replay steps of `generate_stage_artifacts` and `stage_artifacts.regenerate_stage_media`; written directly to the stage's media folder so the record survives a process lost during a step | The run index, which warns of a step that did not finish cleanly (`run_index.stage_media_gaps`, which also flags a stage the notebook judged that holds neither this file nor its media); the SB3 notebook's media repair cell, which prints it |
 | Probes | `hold_gate_probe_filtered`, `_constant`, `_release`, `_impulse` and `hold_heading_probe`, each `.txt` and `.json`, for each `hold_probe_*` key the stage declares | `generate_stage_artifacts`, last of all (`_run_stance_probes`) | Report only: the heading-probe handoff warning reads `hold_heading_probe.json`, and the run's report warns of a declared probe that is missing on a stage whose verdict `generate_stage_artifacts` wrote (the command-line curriculum's judge rolls none) |
 | Sidecars | `handoff_in_training.json`; `hop_watch.json` (only when the hop watch trips); `widen_report.json` (a widened root) | `handoff_in_training.json`: the certificate writers, beside the certificate (`stage_artifacts._write_handoff_sidecar`), so `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge (a `hold_quality/v2` or `hold_quality_heading/v1` hold stage, and the locomote stage); `curriculum/hop_watch.py`, during training; `widen_checkpoint.py` | Read by people |
-| Trace | `command_tracking_trace.csv`: the step rows of the locomote stage's chart episodes, rolled again after the verdict | `stage_artifacts.write_command_tracking_figures` (`reporting/command_tracking_trace.py`), from `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge, which first removes the trace and figures an earlier judgement left (Retention, below) | `visualization.plot_command_tracking`; report only: nothing judges, binds or publishes it |
+| Trace | `command_tracking_trace.csv`: the step rows of the locomote stage's chart episodes, rolled again after the verdict | `stage_artifacts.write_command_tracking_figures` (`reporting/command_tracking_trace.py`), from `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge, which first removes the trace and figures an earlier judgement left (Retention, below) | `visualization.plot_command_tracking` and media repair use the trace if present. The manifest covers it. The gate decision is independent of it. |
 | Retired | `k3_panel.csv`, `k3_panel.json` and the `k3_panel.prior_<stamp>.*` copies a resume set aside (the in-run K3 noise panel, decision D-D48, retired by the maintainer's decision of 2026-11-26); `stage_result.json` (the JAX stage writer, until decision D-D17); a hunt's whole stage directory (decision D-D59, above); the hold reports, panels and probe reports under their names before decision D-D82's third change (above) | No writer now; the runs that ran them keep them, such as the three `stance6_r10LTSB` screens | Nothing reads them but the run index |
 | `models/` | `<label>_<steps>_steps.zip` and `<label>_vecnormalize_<steps>_steps.pkl` (periodic), `best_model`, `robust_best_model` and `<label>_final`, each `.zip` with its `_vecnorm.pkl`; on the locomote stage, the six-heading hold and the recover stage also `handoff_choice.json` (above) | Training (`train_base.py`; retention below) | The handoff selection (`curriculum.checkpoints.select_handoff_checkpoint`: the stage's recorded choice, else `robust_best_model`, then `best_model`); the next node; the resume step; the bundle (the selected pair); the training history |
 | `tensorboard/` | TensorBoard event files | `tb_sync.py`, copied from local scratch during training | TensorBoard |
@@ -409,14 +436,16 @@ and every SB3 notebook run on a Colab runtime without a GPU between
 2026-12-05 and 2026-12-10 stopped after its verdict with neither (eight runs;
 the cause in the renderer was not reproduced).
 `stage_artifacts.regenerate_stage_media` draws a judged stage's figures and
-replays again, judging nothing (a `command_tracking/v1` stage keeps its
-trace), and refuses a stage whose verdict was judged on another task or gate
-than the checkout configures; the SB3 notebook's opt-in `repair_media` option
-calls it for each node of the chain the publisher would publish that lacks
-them, or whose last media attempt did not finish. The run's bundle declares
-the new files only once it is written again (the publisher), and a run
-whose bundle is complete cannot take them: a run whose target passes while
-its replays fail is sealed complete without them. Until decision D-D59 a hunt's `task_success/v1` evidence
+replays again without judging the stage. On a `run/v1` run it uses a saved
+`command_tracking_trace.csv` if available and never creates a missing trace.
+It refuses a stage whose recorded task or gate differs from the checkout.
+The SB3 notebook's `repair_media` option checks the judged stages in the
+selected chain for missing files and unfinished media steps. A `run/v1` run can repair
+media even after the bundle is complete. The repair leaves the evidence
+and manifest unchanged. In older runs a new bundle write declares the
+repaired media, and only an incomplete run can accept those changes.
+
+Until decision D-D59 a hunt's `task_success/v1` evidence
 came between the certificate and the verdict. The notebook writes
 `training_summary.txt` and the bundle after it returns, so a runtime lost
 during the probes leaves a stage with a verdict that no bundle records yet (a
@@ -518,33 +547,30 @@ A run directory named on the command line (`--output-dir`,
 
 ## The placement rule
 
-The maintainer's decision of 2026-11-26. A stage directory's root holds only
-files that some reader names by a fixed path, and the ledgers. Report-only
-output goes in `figures/` or `replays/`, or outside the run in a folder of
-the `reports/` tree that is no run's report folder
-(`reports/<tree>/<run_id>.probes/`). A new file at a stage root needs a
-reader that names it by a fixed path. The
-rule moves nothing: files already at a stage root stay there, and no manifest
-rule changes.
+Keep ledgers and files that readers open by fixed path at the stage root.
+Use `reporting/stage_layout.py` for generated figures and replays. It
+selects the [media directory for the run](#the-reports-tree) without
+moving existing files. Standalone analysis tools still write outside
+every run. Use the model's `reports/<tree>/<run_id>.probes/` folder for
+manual probes.
 
 ## Retention
 
-No retention policy is set. Nothing deletes a run tree, on Drive or locally,
-and the Drive summary notebook never moves or deletes a run's folder; outside
-the runs, `run_report.py` replaces only what it builds under `reports/`: a
-run's report folder whose text changed, with everything else the old folder
-held copied into the new one, and the two index files. It also removes the
-hidden temporaries a build lost with its runtime left there. Inside a run,
-two deletions remove files a writer did not just write. One is checkpoint
-pruning in a stage's `models/`:
+No retention policy is set. Nothing deletes a run tree on Drive or locally.
+The Drive summary notebook updates derived files where they belong and
+never moves or deletes a run folder. `run_report.py` manages the run page,
+file inventory and model indexes as described [above](#the-reports-tree).
+
+Training retains checkpoint pairs according to the stage's settings. In
+a stage's `models/`,
 `CheckpointRetentionCallback` keeps the newest `max_checkpoints` periodic
 checkpoints (5 by default) and, with `checkpoint_archive_every_timesteps`,
 one per interval (`curriculum/checkpoints.py`,
 `prune_periodic_checkpoints`); `best_model`, `robust_best_model` and
 `<label>_final` are never pruned
 ([TRAINING_ARTIFACT_PRESENTATION.md](TRAINING_ARTIFACT_PRESENTATION.md#onset-checkpoints-the-archive-rule)).
-The other is on the locomote stage (`command_tracking/v1`): each
-judgement of the node first removes the `command_tracking_trace.csv` and the
+On the locomote stage (`command_tracking/v1`), a new judgement removes
+`command_tracking_trace.csv` and the
 two command figures (`figures/command_tracking.png` and
 `figures/command_gate_progress.png`) an earlier judgement left
 (`stage_artifacts.remove_stale_command_tracking_outputs`, from

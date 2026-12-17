@@ -109,8 +109,9 @@ Copy the absolute **run directory** from the notebook output. The
 [Drive layout](DRIVE_LAYOUT.md) describes the files and directories.
 
 - For a registered model, look under `<species>/<embodiment>/<algorithm>/<run_id>/`.
-  The run contains `provenance.json` and `training_summary.txt`. Its model's
-  `reports/` folder holds a separate index of runs.
+  Open the run's `README.md` for links to `reports/summary.md` and the
+  `reports/index.json` file inventory. The model's `reports/INDEX.md` links
+  to all run pages, including older runs whose pages live under the model.
 - An [experimental swimming run](../examples/shared/SWIMMING.md) goes under
   `marine/<species>/<behavior>/<timestamp>/`. It includes `reports/summary.md`
   and identifies the run in `screen.json` or `reports/summary.json`.
@@ -118,7 +119,9 @@ Copy the absolute **run directory** from the notebook output. The
 To read saved results, select the original model and behavior, choose `MODE = "view"`
 and paste the absolute path into `REPORT_DIR`. Use the directory **above** any
 `reports/` or stage subdirectory. Select **Run all** to display the saved summary
-and available figures. Viewing does not load a policy, train or evaluate it.
+and available figures. For registered models, the notebook opens the run's
+`reports/summary.md` when available and falls back to `training_summary.txt`.
+Viewing does not load a policy, train or evaluate it.
 Clear `REPORT_DIR` before switching back to `train`.
 
 With `AUTO_DISCONNECT = True`, Colab flushes Drive writes before releasing a
@@ -303,7 +306,7 @@ the widened stage before consulting a trunk.
 
 ### Repair media and publish a bundle
 
-Reopen an incomplete run with its original settings, including the target
+Reopen the run with its original settings, including the target
 behavior and `RUN_ID`. If a judged stage lacks figures or replays, fix any
 renderer error and choose `MODE = "repair"`. Select **Run all** or run
 the repair cell in section 6 after preparing the run. The corresponding
@@ -313,8 +316,16 @@ override is shown below.
 ADVANCED = {"run_id": "locomote_seed42", "repair_media": True}
 ```
 
-After repair, select `MODE = "publish"` and use **Run all**. Publication
-also works if a session ended before the bundle write or another seed
+Check `provenance.json` for `"report_layout": "run/v1"`.
+
+- **With this marker**, repair writes media under the run's `reports/`,
+  refreshes the page and indexes, and leaves the bundle untouched. It works
+  even on a complete bundle. There is no need to republish after repair.
+- **Without it**, the stage directories hold the media. Repair requires an
+  incomplete run. Publish after repair so the manifest covers the new files.
+
+To publish an incomplete run, select `MODE = "publish"` and use **Run all**.
+This also works if a session ended before the bundle write or another seed
 certified later. If using overrides, replace the repair example with this one.
 
 ```python
@@ -323,8 +334,8 @@ ADVANCED = {"run_id": "locomote_seed42", "publish_run": True}
 
 Publication rebuilds the training summary and [result bundle](RESULT_BUNDLES.md)
 from the run's records. It skips training and evaluation. Every stage through
-the first failed verdict must have a verdict or a recorded ancestor. Repair
-and publication both refuse a completed bundle. Choose one action at a time
+the first failed verdict must have a verdict or a recorded ancestor. The
+publish cell refuses a completed bundle. Choose one action at a time
 and clear any overrides for a previous action.
 
 ### Train one stage manually
@@ -409,7 +420,8 @@ ADVANCED = {"checkpoint_path": "/absolute/path/to/policy.zip", "total_timesteps"
   runtime. If the check still fails, try a GPU runtime.
 - **Missing media** — Check the renderer test in setup. GPU runtimes use EGL
   and CPU runtimes use OSMesa. CPU rendering can take longer. Inspect
-  `media_status.json` for a failed stage before attempting repair.
+  `reports/<stage_dir>/media_status.json` before attempting repair. Older
+  runs keep this record at `<stage_dir>/media_status.json`.
 - **Local Jupyter** — Install the project with the training and visualization
   extras under `constraints.txt`. Edit the settings in section 2 and
   run the notebook from the project checkout.

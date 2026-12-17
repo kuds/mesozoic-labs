@@ -215,6 +215,18 @@ def test_any_of_the_three_records_excludes_a_run(log_base, monkeypatch):
     assert excluded_run_reason(control) is None
 
 
+def test_generated_reports_are_ignored_only_in_marked_runs(tmp_path):
+    reports = tmp_path / "reports"
+    reports.mkdir()
+    (reports / "gate_verdict.json").write_text(json.dumps({"checkpoint_sha256": PC_S42_HANDOFF}))
+    assert "reports/gate_verdict.json" in (excluded_run_reason(tmp_path) or "")
+
+    (tmp_path / "provenance.json").write_text(json.dumps({"report_layout": "run/v1"}))
+    assert excluded_run_reason(tmp_path) is None
+    reports.rename(tmp_path / "01_hold")
+    assert "01_hold/gate_verdict.json" in (excluded_run_reason(tmp_path) or "")
+
+
 def test_a_screen_run_resumed_on_main_stays_excluded(log_base, monkeypatch):
     """A same-stage resume rewrites stage_config.json with main's commit; provenance keeps the screen's, and a
     provenance-less copy still carries the screen's handoff in its verdict."""

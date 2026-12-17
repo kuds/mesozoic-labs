@@ -1002,10 +1002,12 @@ class TestPreReportRenameRuns:
         resolve_cell = _cell(RESOLVE_CELL_MARKER)
         guard = ast.parse(resolve_cell).body[-1]
         assert isinstance(guard, ast.If) and ast.unparse(guard.test) == "RUN_DIR is not None"
+        # The rename checks run even during report-only repairs. Training guards follow in a nested block.
+        statements = (node for node in ast.walk(guard) if isinstance(node, ast.Expr))
         called = [
             ast.unparse(statement.value.func)
-            for statement in guard.body
-            if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+            for statement in sorted(statements, key=lambda node: node.lineno)
+            if isinstance(statement.value, ast.Call)
         ]
         assert called[:3] == ["refuse_pre_rename_run", "refuse_pre_report_rename_run", "refuse_complete_run_session"]
         run_dir = tmp_path / "20261211_090000"

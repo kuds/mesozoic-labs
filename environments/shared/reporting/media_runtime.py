@@ -27,10 +27,10 @@ This module keeps that from costing anything but the replays:
   a heavy model's replays take hours on two CPUs (the robot Compsognathus,
   about 4 s per hold or recover step with its three camera views), and a
   fixed deadline would throw them all away;
-* :class:`MediaStatus` writes ``media_status.json`` into the stage directory
+* :class:`MediaStatus` writes ``media_status.json`` beside the stage's media
   before each media step and again with its outcome: the renderer, the CPU
   count and the memory at the start of the step, then ``done``, ``warned``,
-  ``failed``, ``timeout`` or ``crashed`` with the child's exit code.  A step whose record
+  ``failed``, ``partial``, ``timeout`` or ``crashed`` with the child's exit code.  A step whose record
   still says ``started`` is one the process did not survive.  Each step keeps
   its last attempt's record.  :func:`unfinished_media_steps` reads it back
   for the run index's warnings and the SB3 notebook's media repair cell.
@@ -62,10 +62,11 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping
 
 from ..file_io import atomic_copy, atomic_write_json, read_json_object
+from . import stage_layout
 
 logger = logging.getLogger(__name__)
 
-#: The stage-directory file the media steps leave their breadcrumbs in.
+#: The record beside the stage's media.
 MEDIA_STATUS_FILENAME = "media_status.json"
 #: Its schema tag.
 MEDIA_STATUS_SCHEMA = "media_status/v1"
@@ -261,16 +262,19 @@ class MediaStatus:
     """The stage's ``media_status.json``: each media step's start and outcome, written as it happens.
 
     Nothing gates on it: the run index warns of a step it shows unfinished,
-    and the SB3 notebook's media repair cell prints it.  It is written straight to the stage directory (atomically), not staged, so
+    and the SB3 notebook's media repair cell prints it. Each update is atomic and immediate, so
     a record left at ``started`` survives the process that wrote it.  A
     failure to write it is logged and never stops a media step.
     """
 
     def __init__(self, stage_dir: "str | Path") -> None:
-        self.path = Path(stage_dir) / MEDIA_STATUS_FILENAME
+        self._stage_dir = stage_dir
+        self.path = stage_layout.reports_dir(stage_dir) / MEDIA_STATUS_FILENAME
 
     def _write(self, step: str, entry: Mapping[str, Any]) -> None:
         try:
+            if stage_layout.reports_dir(self._stage_dir) != self.path.parent:
+                raise ValueError(f"Report layout changed during rendering for {self._stage_dir}")
             record = read_json_object(self.path) or {}
             if record.get("schema") != MEDIA_STATUS_SCHEMA or not isinstance(record.get("steps"), dict):
                 record = {"schema": MEDIA_STATUS_SCHEMA, "steps": {}}
@@ -292,10 +296,30 @@ class MediaStatus:
         final["process_memory_at_finish"] = _process_memory_mb()
         self._write(step, final)
 
+    def finish_publication(
+        self, step: str, entry: Mapping[str, Any], publication: stage_layout.Publication, rendered: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Record and return the published outcome, preserving any renderer failure."""
+        outcome = dict(rendered)
+        # The v1 format lists replay basenames and figure paths relative to the media root.
+        outcome["files"] = [Path(name).name if step == "replays" else name for name in publication.files]
+        if publication.failed:
+            outcome["publish_failed"] = publication.failed
+            if outcome["status"] in ("done", "warned"):
+                outcome["status"] = "partial" if publication.files else "failed"
+                outcome["detail"] = "could not publish " + ", ".join(publication.failed)
+        self.finish(step, entry, **outcome)
+        return outcome
+
 
 def read_media_status(stage_dir: "str | Path") -> dict[str, Any] | None:
     """The stage's ``media_status.json`` record, or ``None`` when it holds none (or not a ``media_status/v1`` one)."""
-    record = read_json_object(Path(stage_dir) / MEDIA_STATUS_FILENAME)
+    return read_media_status_in(stage_layout.reports_dir(stage_dir))
+
+
+def read_media_status_in(directory: Path) -> dict[str, Any] | None:
+    """Read a status record in an already resolved stage report directory."""
+    record = read_json_object(directory / MEDIA_STATUS_FILENAME)
     if record is None or record.get("schema") != MEDIA_STATUS_SCHEMA or not isinstance(record.get("steps"), dict):
         return None
     return record
@@ -304,7 +328,47 @@ def read_media_status(stage_dir: "str | Path") -> dict[str, Any] | None:
 #: The outcomes that leave a step's media to draw again: the SB3 notebook's REPAIR_MEDIA cell
 #: (``stage_artifacts.missing_stage_media``) redraws these.  ``warned`` is not one: the step finished, and the pair
 #: it skipped for want of its statistics would be skipped again (a replay that raised is ``failed``).
-UNFINISHED_MEDIA_STATUSES = frozenset({"started", "failed", "timeout", "crashed"})
+UNFINISHED_MEDIA_STATUSES = frozenset({"started", "failed", "timeout", "crashed", "partial", "missing"})
+
+
+def media_coverage(stage_dir: "str | Path") -> dict[str, str]:
+    """Resolve the stage's layout and check the published media against its last attempt."""
+    directory = stage_layout.reports_dir(stage_dir)
+    return media_coverage_in(directory, read_media_status_in(directory))
+
+
+def media_coverage_in(directory: Path, record: Mapping[str, Any] | None) -> dict[str, str]:
+    """Return each media step's outcome, checking that its recorded files still exist.
+
+    A failed or interrupted attempt takes precedence over older files. Legacy
+    runs without a file inventory retain the original presence-based check.
+    Compare names from disk, so a damaged record never directs a read outside
+    the media tree.
+    """
+    steps = record.get("steps", {}) if record else {}
+    files = {
+        "figures": {path.relative_to(directory).as_posix() for path in stage_layout.iter_figure_files_in(directory)},
+        "replays": {path.name for path in stage_layout.iter_replay_files_in(directory)},
+    }
+    coverage: dict[str, str] = {}
+    for step, suffix in (("figures", ".png"), ("replays", ".mp4")):
+        entry = steps.get(step)
+        status = entry.get("status") if isinstance(entry, dict) else None
+        expected = entry.get("files") if isinstance(entry, dict) else None
+        if isinstance(status, str) and status in UNFINISHED_MEDIA_STATUSES:
+            coverage[step] = status
+        elif status == "warned" and expected == []:
+            # No matched pair could render. Retrying would skip the same checkpoints.
+            coverage[step] = "warned"
+        elif not any(name.endswith(suffix) for name in files[step]):
+            coverage[step] = "missing"
+        elif isinstance(expected, list) and any(
+            not isinstance(name, str) or name not in files[step] for name in expected
+        ):
+            coverage[step] = "partial"
+        else:
+            coverage[step] = "warned" if status == "warned" else "done"
+    return coverage
 
 
 def unfinished_media_entries(record: "Mapping[str, Any] | None") -> list[tuple[str, str]]:

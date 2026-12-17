@@ -413,6 +413,53 @@ def _listing(stage_dir) -> list[str]:
     return sorted(str(path.relative_to(stage_dir)) for path in stage_dir.rglob("*") if path.is_file())
 
 
+def test_partial_publication_records_only_the_media_copied_into_the_run(tmp_path, monkeypatch):
+    """A dropped report page or replay needs repair even when sibling files arrived."""
+    from pathlib import Path
+
+    from environments.shared import file_io
+    from environments.shared.reporting import media_runtime, missing_stage_media, training_history
+
+    def record_video(*args, output_dir, label, **kwargs):
+        (Path(output_dir) / f"{label}.mp4").write_bytes(b"video")
+
+    def draw_history(runs, out_dir, **kwargs):
+        out_dir.mkdir()
+        (out_dir / "page.png").write_bytes(b"plot")
+        (out_dir / "training_history.json").write_text("{}")
+
+    copy = file_io.atomic_copy
+
+    def flaky_copy(source, destination):
+        if Path(source).name in ("page.png", "final.mp4"):
+            raise OSError("copy interrupted")
+        copy(source, destination)
+
+    stage = tmp_path / "01_hold"
+    stage.mkdir()
+    (tmp_path / "provenance.json").write_text('{"report_layout": "run/v1"}')
+    _write_ledgers(stage)
+    monkeypatch.setattr(file_io, "atomic_copy", flaky_copy)
+    _judge_velociraptor_mongoliensis_stage(
+        stage,
+        patches=[
+            patch.object(training_history, "write_report", side_effect=draw_history),
+            patch("environments.shared.evaluation.record_stage_video", side_effect=record_video),
+        ],
+    )
+    root = tmp_path / "reports" / stage.name
+    assert (stage / "gate_verdict.json").is_file() and (stage / "stage_summary.txt").is_file()
+    assert (root / "media_status.json").is_file() and not (stage / "media_status.json").exists()
+    steps = media_runtime.read_media_status(stage)["steps"]
+    assert steps["figures"]["publish_failed"] == ["figures/training_history/page.png"]
+    assert "figures/training_history/training_history.json" in steps["figures"]["files"]
+    assert "figures/training_history/page.png" not in steps["figures"]["files"]
+    assert steps["replays"]["publish_failed"] == ["replays/final.mp4"]
+    assert steps["replays"]["files"] == ["selected.mp4"]
+    assert media_runtime.media_coverage(stage) == {"figures": "partial", "replays": "partial"}
+    assert missing_stage_media(stage) == ("figures", "replays")
+
+
 def test_the_training_history_is_drawn_at_stage_end_and_its_failure_costs_it_only(tmp_path, caplog):
     """``figures/training_history/`` from the stage's ledgers, after the verdict, beside the other figures.
 

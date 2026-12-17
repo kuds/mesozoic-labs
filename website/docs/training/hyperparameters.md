@@ -395,7 +395,7 @@ step), at the tolerances the stage's
 `gate_stop_speed_tolerance` and `gate_stop_yaw_rate_tolerance` replace one
 for the gate only.
 
-After the stage, these files appear in the stage directory:
+The stage directory holds the checkpoint choice and certification records.
 
 - `models/handoff_choice.json`: the handoff checkpoint, chosen by the gate
   rather than by reward. `robust_best_model`, `best_model` and the final
@@ -419,6 +419,12 @@ After the stage, these files appear in the stage directory:
   carries the measurement it was reduced under, protocol `command_panel/v2`
   with the tracking window since decision D-D64, and a report, record or CSV
   of the earlier `command_panel/v1` is refused.
+
+For runs with `"report_layout": "run/v1"` in `provenance.json`, open
+`<run>/reports/summary.md` and look for the figures below in
+`<run>/reports/<stage_dir>/`. Older runs keep these figures under
+`<run>/<stage_dir>/`. The trace CSV stays beside the certification records.
+
 - `figures/command_tracking.png`: commanded against achieved speed, yaw rate
   and heading error over the panel's first cruise and first stand episode
   (rolled again from `command_tracking_trace.csv`, the same episodes the gate
@@ -517,7 +523,15 @@ the original run's checkpoint. See
 1. **Start from the committed config** — Treat it as a reproducible baseline, not a validated optimum
 2. **Compare algorithms under the same protocol** — The published historical runs do not provide a controlled PPO-versus-SAC comparison
 3. **Monitor with TensorBoard** — Every stage logs its per-component rewards as `diagnostics/*` scalars; point `tensorboard --logdir` at the run directory
-4. **Watch a run mid-training** — Every stage directory holds `progress.json`, rewritten after each evaluation: steps against the budget, steps per second and the projected finish, the latest evaluation and how its episodes ended, the posture against the stage's bars (centre of pressure, sole tilt and corner lift, per foot), the checkpoints so far and any warnings. On Colab, open it from Drive at `MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json` while the notebook trains; the full per-evaluation series are in `gate_progress.npz` beside it. A line starting `PostureDrift` in the training output means that on two evaluations in a row, half or more of the evaluation episodes that reached the horizon stood over the stage's fore-aft centre-of-pressure bar; training continues. An evaluation in which no episode reached the horizon measures no posture and breaks the streak, so a seed whose episodes all fall gets no `PostureDrift` line; its falls show in `progress.json`'s `evaluation.falls`. A line starting `PostureTrend` comes earlier: on two evaluations in a row, at least a tenth of those episodes stood over the bar, and the feet's signed centre of pressure is moving toward the edge it is on. It is a prompt to look at the run, not a sign the stage will fail, and training continues. Beside `progress.json`, `eval_episodes.csv` has one row per evaluation episode (its return, how it ended, its posture, balance and floor forces) and `train_episodes.csv` one row per training episode, so the falls the policy learns from can be read too; both are rewritten at each periodic checkpoint (`CHECKPOINT_EVERY` in the notebook, 100,000 steps by default for staged runs) and when the stage ends, so mid-run they can trail `progress.json` by up to one checkpoint, and after a crash or an interrupt in the notebook they end at the newest checkpoint. When the stage ends, `figures/gate_progress.png` plots the evaluations' reward, centre of pressure, over-bar fractions and leg offsets against steps; to plot a run mid-training, download its stage directory and run `python -m environments.shared.scripts.plot_gate_progress <stage_dir>` from the repository root, which writes the figure to the current directory, never into the run. The stage's training history from those two ledgers (its feet, balance, asymmetry, saturation and per-actuator policy spread over the training) is in `figures/training_history/training_history.html`, also written when the stage ends. The schema is in `docs/TRAINING_ARTIFACT_PRESENTATION.md` in the repository
+4. **Watch a run mid-training** — Every stage directory holds `progress.json`, rewritten after each evaluation: steps against the budget, steps per second and the projected finish, the latest evaluation and how its episodes ended, the posture against the stage's bars (centre of pressure, sole tilt and corner lift, per foot), the checkpoints so far and any warnings. On Colab, open it from Drive at `MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json` while the notebook trains; the full per-evaluation series are in `gate_progress.npz` beside it. A line starting `PostureDrift` in the training output means that on two evaluations in a row, half or more of the evaluation episodes that reached the horizon stood over the stage's fore-aft centre-of-pressure bar; training continues. An evaluation in which no episode reached the horizon measures no posture and breaks the streak, so a seed whose episodes all fall gets no `PostureDrift` line; its falls show in `progress.json`'s `evaluation.falls`. A line starting `PostureTrend` comes earlier: on two evaluations in a row, at least a tenth of those episodes stood over the bar, and the feet's signed centre of pressure is moving toward the edge it is on. It is a prompt to look at the run, not a sign the stage will fail, and training continues. Beside `progress.json`, `eval_episodes.csv` has one row per evaluation episode (its return, how it ended, its posture, balance and floor forces) and `train_episodes.csv` one row per training episode, so the falls the policy learns from can be read too; both are rewritten at each periodic checkpoint (`CHECKPOINT_EVERY` in the notebook, 100,000 steps by default for staged runs) and when the stage ends, so mid-run they can trail `progress.json` by up to one checkpoint, and after a crash or an interrupt in the notebook they end at the newest checkpoint. To plot a run mid-training, download its stage directory and run `python -m environments.shared.scripts.plot_gate_progress <stage_dir>` from the repository root. The command writes the figure to the current directory.
+
+   When the stage ends, open `<run>/reports/<stage_dir>/figures/` (or
+   `<run>/<stage_dir>/figures/` on older runs). `gate_progress.png` plots
+   reward, centre of pressure, over-bar fractions and leg offsets against
+   steps. `training_history/training_history.html` shows feet, balance,
+   asymmetry, saturation and per-actuator policy spread from the two
+   ledgers. The schema is in `docs/TRAINING_ARTIFACT_PRESENTATION.md` in the
+   repository.
 5. **Measure throughput** — Compare CPU and GPU performance for your algorithm and parallel-environment count
 
 ## Tuning Playbook

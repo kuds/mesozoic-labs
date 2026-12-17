@@ -60,6 +60,9 @@ def test_initialize_result_bundle_is_idempotent_and_rejects_reuse(
     assert second.read_bytes() == first_bytes
 
     provenance = json.loads(first.read_text(encoding="utf-8"))
+    assert provenance["report_layout"] == "run/v1"
+    readme = (run_dir / "README.md").read_text(encoding="utf-8")
+    assert "reports/summary.md" in readme and "reports/index.json" in readme
     assert provenance["repository_commit"] == _COMMIT
     assert provenance["algorithm"] == "PPO"
     assert provenance["backend"] == "stable-baselines3"
@@ -322,6 +325,39 @@ def _resume_run_kwargs() -> dict[str, Any]:
         "run_id": "resumed-run",
         "captured_at": "2026-07-18T12:00:00+00:00",
     }
+
+
+def test_report_only_session_checks_identity_without_rewriting_provenance(tmp_path, stable_provenance, monkeypatch):
+    run = tmp_path / "run"
+    kwargs = _resume_run_kwargs()
+    with pytest.raises(ResultBundleError, match="missing provenance"):
+        initialize_result_bundle(run, **kwargs, record_session=False)
+    assert not run.exists()
+    path = initialize_result_bundle(run, **kwargs)
+    manifest = write_artifact_manifest(run, status="partial")
+    before = path.read_bytes(), manifest.read_bytes()
+    monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "fresh-runtime")
+    assert initialize_result_bundle(run, **kwargs, record_session=False) == path
+    with pytest.raises(ResultBundleError, match="different run"):
+        initialize_result_bundle(run, **{**kwargs, "seed": 43}, record_session=False)
+    assert (path.read_bytes(), manifest.read_bytes()) == before
+    result_bundle.verify_artifact_manifest(run)
+
+
+def test_resume_keeps_an_unmarked_runs_layout(tmp_path, stable_provenance, monkeypatch):
+    run = tmp_path / "run"
+    kwargs = _resume_run_kwargs()
+    run.mkdir()
+    readme = run / "README.md"
+    readme.write_text("Existing notes", encoding="utf-8")
+    path = initialize_result_bundle(run, **kwargs)
+    assert readme.read_text(encoding="utf-8") == "Existing notes"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    del record["report_layout"]
+    path.write_text(json.dumps(record), encoding="utf-8")
+    monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "fresh-runtime")
+    initialize_result_bundle(run, **kwargs)
+    assert "report_layout" not in json.loads(path.read_text(encoding="utf-8"))
 
 
 def test_fresh_session_resume_appends_a_session_record_without_drift(

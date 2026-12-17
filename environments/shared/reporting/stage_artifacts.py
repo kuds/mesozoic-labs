@@ -27,6 +27,7 @@ from ..curriculum.checkpoints import select_handoff_checkpoint
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
 from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
+from ..run_layout import RunLayout
 from . import csv_output, stage_layout, text_summaries
 from .media_runtime import (
     ISOLATION_PROCESS,
@@ -35,7 +36,7 @@ from .media_runtime import (
     MediaStatus,
     counting_warnings,
     describe_host,
-    read_media_status,
+    media_coverage,
     resolve_replay_settings,
     run_replay_worker,
 )
@@ -888,8 +889,9 @@ def write_command_tracking_figures(
     ``generate_stage_artifacts``' figure block and by the CLI curriculum's
     post-training judge, after the verdict is formed: nothing here is read
     by the gate.  With *keep_trace* (the same judgement's figures drawn
-    again: ``regenerate_stage_media``) a trace the stage already holds is
-    neither removed nor rolled again; the figures are drawn from it.
+    again: ``regenerate_stage_media``) the figures use the trace already on
+    disk. A run with a separate report directory never writes a missing
+    trace during repair, since the trace belongs to the bundle.
     """
     from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from ..visualization import COMMAND_GATE_PROGRESS_FIGURE, COMMAND_TRACKING_FIGURE
@@ -911,8 +913,10 @@ def write_command_tracking_figures(
         return drawn
     handoff = report.get("handoff")
     checkpoint = handoff.get("checkpoint") if isinstance(handoff, Mapping) else None
-    if keep_trace and (stage_dir / COMMAND_TRACKING_TRACE_CSV).is_file():
-        logger.info("Stage %s's command figures are drawn from its trace as it is", stage)
+    if keep_trace and (
+        (stage_dir / COMMAND_TRACKING_TRACE_CSV).is_file() or RunLayout.for_stage(stage_dir).uses_run_reports
+    ):
+        logger.info("Stage %s's command figures use the existing records", stage)
     elif isinstance(checkpoint, str) and checkpoint.endswith(".zip"):
         try:
             from ..result_bundle import sha256_file
@@ -2531,7 +2535,8 @@ def _render_stage_figures(
     """
     entry = media_status.start("figures")
     failed: list[str] = []
-    with counting_warnings() as counter, stage_layout.staged_artifacts(stage_dir) as staging:
+    publication = stage_layout.Publication()
+    with counting_warnings() as counter, stage_layout.staged_artifacts(stage_dir, publication=publication) as staging:
         figures_out = stage_layout.figures_dir(staging, create=True)
         try:
             from environments.shared.visualization import (
@@ -2621,11 +2626,12 @@ def _render_stage_figures(
         except Exception:
             failed.append("training_history")
             logger.warning("The training history failed; the other figures are unaffected.", exc_info=True)
-        drawn = sorted(path.relative_to(staging).as_posix() for path in figures_out.rglob("*") if path.is_file())
     # A figure may log a warning and still draw (a ledger it reads in part): recorded, and only a group that raised
     # fails the step.
     warned = {"warnings": counter.count, "first_warning": counter.first} if counter.count else {}
-    media_status.finish("figures", entry, "failed" if failed else "done", failed=failed, files=drawn, **warned)
+    media_status.finish_publication(
+        "figures", entry, publication, {"status": "failed" if failed else "done", "failed": failed, **warned}
+    )
 
 
 def _replay_worker_request(
@@ -2752,7 +2758,9 @@ def _record_stage_replays_step(
     )
     print(f"Recording stage {stage}'s replays {where}: {describe_host(entry['host'])}")
     outcome: dict[str, Any] = {}
-    with stage_layout.staged_artifacts(stage_dir) as staging:
+    publication = stage_layout.Publication()
+    incompatible: PlantCompatibilityError | None = None
+    with stage_layout.staged_artifacts(stage_dir, publication=publication) as staging:
         replays_out = stage_layout.replays_dir(staging, create=True)
         try:
             if request is not None:
@@ -2774,31 +2782,25 @@ def _record_stage_replays_step(
                         on_failed=replay_errors.append,
                     )
                 # As the child's outcome reads: a replay that raised is failed, a pair skipped is warned.
-                outcome = {
-                    "status": "failed" if replay_errors else ("warned" if counter.count else "done"),
-                    "files": sorted(path.name for path in replays_out.iterdir() if path.is_file()),
-                }
+                outcome = {"status": "failed" if replay_errors else ("warned" if counter.count else "done")}
                 if replay_errors:
                     outcome["detail"] = f"a replay raised {replay_errors[0]}"
                 if counter.count:
                     outcome.update(warnings=counter.count, first_warning=counter.first)
         except PlantCompatibilityError as exc:
-            files = sorted(path.name for path in replays_out.iterdir() if path.is_file())
-            media_status.finish("replays", entry, "failed", detail=f"plant incompatible: {exc}", files=files)
-            raise
+            incompatible = exc
+            outcome = {"status": "failed", "detail": f"plant incompatible: {exc}"}
         except Exception as exc:
             logger.warning(
                 "Recording stage %s's replays failed in this process; the figures and the verdict stand.",
                 stage,
                 exc_info=True,
             )
-            outcome = {
-                "status": "failed",
-                "detail": f"{type(exc).__name__}: {exc}",
-                "files": sorted(path.name for path in replays_out.iterdir() if path.is_file()),
-            }
-    status = str(outcome.pop("status", "failed"))
-    media_status.finish("replays", entry, status, **outcome)
+            outcome = {"status": "failed", "detail": f"{type(exc).__name__}: {exc}"}
+    outcome = media_status.finish_publication("replays", entry, publication, outcome)
+    if incompatible is not None:
+        raise incompatible
+    status = outcome["status"]
     if status == "warned":
         print(
             f"Stage {stage}'s replays finished with {outcome.get('warnings')} warning(s): {outcome.get('first_warning')}"
@@ -2807,47 +2809,14 @@ def _record_stage_replays_step(
         print(
             f"Stage {stage}'s replays did not finish ({status}: {outcome.get('detail')}); kept: "
             f"{', '.join(outcome.get('files') or []) or 'none'}. The figures and the verdict stand, and "
-            f"{MEDIA_STATUS_FILENAME} records it. While the run's result bundle is not complete, "
-            "regenerate_stage_media (the SB3 notebook's REPAIR_MEDIA cell) records them again; a complete bundle "
-            "is immutable and keeps the replays it has."
+            f"{MEDIA_STATUS_FILENAME} records it. The SB3 notebook's REPAIR_MEDIA cell can retry replays "
+            "in the run's reports folder. Older runs require an incomplete bundle for repair."
         )
 
 
-#: The ``media_status.json`` outcomes that leave a step's media to draw again (``warned`` finished: a pair the
-#: recorder skipped would be skipped again; a replay that raised is ``failed``).
-_UNFINISHED_MEDIA_STATUSES = UNFINISHED_MEDIA_STATUSES
-
-
 def missing_stage_media(stage_dir: "str | Path") -> tuple[str, ...]:
-    """Which of a stage's generated media it lacks: ``"figures"`` and ``"replays"``.
-
-    A step is missing when the stage directory holds none of its files, in
-    either layout (:mod:`.stage_layout`: ``figures/`` and ``replays/``, or
-    the stage root before them), so a stage that never had them reads as
-    missing them: no figure, no replay video.  It is also missing when
-    ``media_status.json`` records its last attempt as unfinished
-    (``started``, ``failed``, ``timeout`` or ``crashed``), so the replays
-    that finished before a crash, or the figure groups that drew beside one
-    that failed, do not hide what did not.
-    """
-    stage_path = Path(stage_dir)
-    record = read_media_status(stage_path)
-    steps = record.get("steps", {}) if record is not None else {}
-
-    def unfinished(step: str) -> bool:
-        entry = steps.get(step)
-        return isinstance(entry, Mapping) and entry.get("status") in _UNFINISHED_MEDIA_STATUSES
-
-    missing: list[str] = []
-    figures = stage_layout.figures_dir(stage_path)
-    has_figures = (figures.is_dir() and any(path.is_file() for path in figures.rglob("*.png"))) or any(
-        path.is_file() for path in stage_path.glob("*.png")
-    )
-    if not has_figures or unfinished("figures"):
-        missing.append("figures")
-    if not any(path.suffix == ".mp4" for path in stage_layout.iter_replay_files(stage_path)) or unfinished("replays"):
-        missing.append("replays")
-    return tuple(missing)
+    """Which steps need repair because a render, a copy or a recorded file is missing."""
+    return tuple(step for step, status in media_coverage(stage_dir).items() if status in UNFINISHED_MEDIA_STATUSES)
 
 
 def _remove_published_replays(stage_dir: Path, *, stage: "int | str") -> None:
@@ -2868,7 +2837,7 @@ class StageConfigMismatchError(ValueError):
     :class:`ValueError` or a subclass, with its remedy in its message (a
     mistyped ``MESOZOIC_REPLAY_*``
     variable is fixed where the call runs; an ``ancestors/`` record and a
-    complete run take no media at all), and a
+    complete legacy run take no media at all), and a
     :class:`~environments.shared.plant_contract.PlantCompatibilityError`,
     raised after the figures are drawn, refuses the replays of a checkpoint
     of another plant.
@@ -2899,9 +2868,9 @@ def regenerate_stage_media(
     the certificate and ``models/`` are not written.  A
     ``command_tracking/v1`` stage's command figures are drawn from the
     report its verdict was judged on (``command_tracking_report.json``) and
-    the trace the stage holds (``command_tracking_trace.csv``, kept as it
-    is; only a stage without one has its two chart episodes rolled again,
-    on the pair the report scored, as the judging step rolls them).
+    the trace the stage holds (``command_tracking_trace.csv``). Only legacy
+    stages may regenerate a missing trace. For the run report layout all
+    outputs stay under the stage's directory in ``reports/``.
 
     Refused, before anything is written, for a stage with no
     ``gate_verdict.json`` (the chain loop's JUDGE branch judges it and draws
@@ -2910,14 +2879,19 @@ def regenerate_stage_media(
     *stage_config* and this checkout's plant describe
     (:class:`StageConfigMismatchError`: the media would show another task;
     regenerate at the commit the stage was trained at, which its
-    ``stage_config.json`` records), and in a
-    run whose result bundle is complete, which is immutable.  A run with a
-    bundle that is not complete must be published again afterwards (the SB3
-    notebook's publish cell): the media are new files the old manifest does
-    not declare.  Returns ``media_status.json``'s record.
+    ``stage_config.json`` records), and in a complete legacy bundle. Legacy
+    media are part of the manifest, so an incomplete legacy run needs to
+    be published again after repair. Returns ``media_status.json``'s record.
     """
     from ..file_io import read_json_object
-    from ..result_bundle import ANCESTORS_DIRNAME, read_gate_verdict, refuse_write_into_complete_run, run_directory
+    from ..result_bundle import (
+        ANCESTORS_DIRNAME,
+        read_bundle_status,
+        read_gate_verdict,
+        refuse_write_into_complete_run,
+        run_directory,
+        verify_report_layout,
+    )
 
     stage_dir = Path(stage_dir)
     resolved = stage_dir.resolve()
@@ -2944,8 +2918,19 @@ def regenerate_stage_media(
             "(2026-12-10 or later): a stage trained before then whose task or gate has changed since has no commit "
             "that both configures it and regenerates its media."
         )
-    run_dir = run_directory(resolved) or resolved.parent
-    refuse_write_into_complete_run(run_dir, what=f"Regenerating the figures and replays of {stage_dir.name}")
+    stage_dir = resolved
+    # Protect a run passed as the stage itself, and do not let a stray
+    # provenance file inside a stage hide its parent's sealed bundle.
+    what = f"Regenerating the figures and replays of {stage_dir.name}"
+    refuse_write_into_complete_run(stage_dir, what=what)
+    run_dir = run_directory(resolved.parent) or resolved.parent
+    layout = RunLayout.for_stage(stage_dir)
+    if layout.uses_run_reports:
+        # Only the derived report tree may change once the manifest is sealed.
+        if read_bundle_status(run_dir) is not None:
+            verify_report_layout(run_dir)
+    else:
+        refuse_write_into_complete_run(run_dir, what=what)
     if replays:
         replay_isolation, replay_timeout_s = resolve_replay_settings(replay_isolation, replay_timeout_s)
     media_status = MediaStatus(stage_dir)
@@ -3023,10 +3008,8 @@ def _write_training_history(stage_dir: Path, staging: Path) -> Path | None:
     """Draw the stage's training history from its ledgers into *staging*'s ``figures/training_history/``.
 
     The pages ``scripts/plot_training_history.py STAGE_DIR`` draws with its
-    defaults (:mod:`.training_history`), written by the library itself: that
-    script refuses an ``--out`` inside a run directory to keep manual writes
-    out of a run, while this is the stage's own artifact step, published with
-    the other figures before the bundle is saved, so the save declares them.
+    defaults (:mod:`.training_history`), written by the library itself and
+    published with the other figures.
     The report is written to a private temporary directory and moved into the
     staging tree in one rename only once every file of it is complete, so a
     failure or an interrupt part-way publishes none of it.  A stage directory

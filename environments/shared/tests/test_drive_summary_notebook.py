@@ -618,7 +618,10 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
         plant_identity=_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
         run_id="velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-prov-only",
     )
-    # Non-run trees that run_index.discover_runs skips: hidden dirs and zero_action_baselines.
+    # Also skip reports when their run is damaged enough to have lost its own markers.
+    _legacy_run(model_dir / "reports" / "ppo" / "mirrored")
+    _legacy_run(model_dir / "ppo" / "damaged" / "reports" / "copy")
+    _legacy_run(prov_only / "reports" / "copy")
     _legacy_run(model_dir / ".hidden" / "ppo_20260101_000000")
     _legacy_run(model_dir / "zero_action_baselines" / "ppo_20260101_000000")
     _legacy_sweep(model_dir / "sweeps" / "stage1_ppo_20260315_101500")
@@ -642,6 +645,12 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     assert len(namespace["QUARANTINED_RUNS"]) == 1
     sweep_paths = set(namespace["df"].loc[namespace["df"]["source"] == "sweep", "run_dir"])
     assert sweep_paths == {"sweeps/stage1_ppo_20260315_101500"}
+
+    # The run ID "reports" itself remains legal in an algorithm tree. A lone verdict counts as a marker.
+    named_reports = model_dir / "ppo" / "reports"
+    (named_reports / "01_hold").mkdir(parents=True)
+    (named_reports / "01_hold" / "gate_verdict.json").touch()
+    assert namespace["discover_runs"](model_dir)[0] == [prov_only, named_reports]
 
 
 def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):

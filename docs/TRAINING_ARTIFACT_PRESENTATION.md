@@ -83,6 +83,13 @@ remains immutable. For a new training attempt, choose a fresh explicit
 
 ## Shared replay layout
 
+In this guide, `figures/`, `replays/` and `media_status.json` are relative
+to a stage's media folder. For a run with `"report_layout": "run/v1"` in
+`provenance.json`, look in `<run>/reports/<stage_dir>/`, for example
+`reports/01_hold/replays/`. Older runs use `<run>/<stage_dir>/`. The
+[Drive layout](DRIVE_LAYOUT.md#the-reports-tree) shows where to find the
+run page, inventory and stage records in either layout.
+
 Hold and recover stages use the same replay outputs for every model.
 When both checkpoint pairs are present and rendering dependencies are
 available, each stage writes eight files under `replays/`:
@@ -101,14 +108,16 @@ final checkpoint and its own statistics. Missing pairs and rendering
 failures are reported through the existing artifact-generation logging, and
 the stage's `media_status.json` records how the replay step ended: `warned`
 for a pair skipped for want of its matched statistics (a second attempt would
-skip it again, so nothing records it again), `failed` for a replay that
-raised, such as a renderer error, and `crashed` or `timeout` for the child
+skip it again, so nothing records it again), `partial` if only some files
+were copied, `failed` for a rendering error or failure to copy any file,
+and `crashed` or `timeout` for the child
 process the replays render in (it is stopped only when it renders no frame
 and writes no file for 10 minutes, so a slow CPU runtime finishes its
-replays). The run index warns of each; for `failed`, `crashed`, `timeout` or
-a step left `started`, the [SB3 training workflow](SB3_TRAINING.md) with `"repair_media": True` records them
-again while the run's result bundle is not complete (a complete bundle is
-immutable, so a run whose target passed keeps the replays it has).
+replays). The run index warns about these outcomes. Use
+[media repair](SB3_TRAINING.md#repair-media-and-publish-a-bundle) after
+a failed or interrupted step, a partial copy or a loss of recorded files.
+Repair works on completed `run/v1` runs because the manifest excludes
+their generated media. Older runs allow repair only before completion.
 An unpaired final checkpoint is skipped, just like an unpaired selected
 checkpoint, rather than silently replayed with unnormalized observations.
 
@@ -714,8 +723,8 @@ PNG]`. It reads the bars from the copy's `stage_config.json` and writes
 `gate_progress_<stage dir name>.png` in the current directory. Both the
 default path and `--out` must be outside the input stage and every run
 directory (a directory holding `provenance.json`), including other runs.
-The check follows symbolic links. A result bundle's manifest hashes every
-file there, and verification rejects a file it did not list.
+The check follows symbolic links. Verification rejects undeclared bundle
+artifacts, and the run's `reports/` tree is reserved for automatic output.
 
 ### The command-tracking figures
 
@@ -769,17 +778,17 @@ The figures describe the judgement that drew them. The writer first removes
 the trace and both figures an earlier judgement left, and draws nothing
 when this judgement built no report (the panel could not be rolled, and the
 gate failed closed). Both paths draw the two figures into a local staging
-directory and copy them into the stage's `figures/` with `atomic_copy`:
+directory and copy them into `figures/` in the stage's media folder with `atomic_copy`:
 the notebook's post-stage pipeline (`generate_stage_artifacts`) and the
 command-line curriculum's post-training judge alike, so a runtime that dies
 mid-draw leaves no half-written png on a Drive mount. The copy runs even
 when a draw raises or is interrupted (Ctrl-C, a Colab interrupt), so the
-writer first removes the failed figure's partial file: the stage's
-`figures/` then holds no copy of that figure. Each trace row carries
+writer first removes the failed figure's partial file. The trace stays in
+the stage directory beside the verdict. Repair on a `run/v1` run reuses
+the saved trace if available and never writes one. Each trace row carries
 the checkpoint digest it was rolled on, and the tracking figure draws only
 the rows of the report's handoff, so a trace of another pair never appears
-as this one's. Nothing reads the trace or the figures: they are
-report-only.
+as this one's. Neither the trace nor the figures affect the gate decision.
 
 ## Evaluation episodes: `eval_episodes.csv`
 
@@ -1377,8 +1386,7 @@ nearest ancestor holding `provenance.json`) or inside the stage directory of
 the checkpoint or its statistics. The trace shares
 `result_bundle.refuse_output_inside_run` with `stance_gate_report.py`,
 `warm_start_noise_scan.py`, `harnesses/recovery_offdist_panel.py`,
-`plot_gate_progress.py` and `plot_training_history.py`. A result bundle's
-manifest hashes every file under the run. The trace changes no gate, reward,
+`plot_gate_progress.py` and `plot_training_history.py`. The trace changes no gate, reward,
 observation, action, task, checkpoint selection or plant, and the digest
 snapshot does not move. It traces the training heading only, not the
 certificate's turned headings.
@@ -1826,9 +1834,10 @@ that stage into `figures/training_history/`
 `training_history.html` and `training_history.json`, as
 `plot_training_history.py STAGE_DIR` draws them with its defaults (one run,
 no `--mark-steps`; the alarms, `robust_best`, `best` and the kept
-checkpoints are marked as on any one-run page). The SB3 training notebook
-therefore holds it for every node it trains or judges, and the bundle saved
-after the node declares and hashes it like the other figures.
+checkpoints are marked as on any one-run page). For `run/v1` runs, open
+`<run>/reports/<stage_dir>/figures/training_history/training_history.html`.
+Older runs store the report in the stage directory and their manifests
+cover it like the other figures.
 
 - **When.** After the verdict is recorded (`gate_verdict.json`) and
   `stage_summary.txt` is written, after `figures/gate_progress.png`, and
@@ -1846,8 +1855,8 @@ after the node declares and hashes it like the other figures.
   drawn.** Publishing only creates or replaces files, never deletes them,
   as for every other figure. So when a stage is judged again in the same
   directory and its report fails, or the stage has no ledger, the previous
-  judging's `figures/training_history/` stays in place, and the bundle
-  declares it. When a single page fails, the new HTML and JSON leave it
+  judging's `figures/training_history/` stays in place. When a single page
+  fails, the new HTML and JSON leave it
   out, but the previous judging's PNG of that page stays beside them. The
   JSON says which copy is which: its `generated_at`, and each run's
   `last_step`, `final_step` and `progress_written_at`, show when and from
@@ -1871,15 +1880,13 @@ after the node declares and hashes it like the other figures.
   2.0 MB, the JSON 0.68 MB (every reduced column's statistics per
   evaluation) [measured, 4-vCPU host].
 
-The library writes it, not the script. `plot_training_history.py` refuses
-an `--out` inside a run directory to keep manual writes out of runs: a
-file added to a saved run is one its manifest does not list. The stage-end
-report is the library's own artifact step: `generate_stage_artifacts`
+`plot_training_history.py` refuses an `--out` inside any run directory,
+including its generated reports. For the stage-end report, `generate_stage_artifacts`
 calls `training_history.load_run_history` and `write_report` directly,
 before the notebook saves the bundle, as it draws every other figure. Use
 the script for any other view: a run still training, a comparison, marked
-checkpoints, or a run from before this step. The notebook does not display
-the pages inline; open `training_history.html` from the stage directory.
+checkpoints, or a run from before this step. Open `training_history.html` in
+the stage's media folder for the full set of pages.
 
 ## The handoff's in-training score: `handoff_in_training.json`
 
