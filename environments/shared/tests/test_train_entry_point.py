@@ -2,7 +2,7 @@
 
 The module is a thin argv shim: it pulls ``--species <id> --embodiment <id>``
 out of ``sys.argv``, resolves the model's config, and hands the remainder to
-:func:`environments.shared.train_base.main`.  It deliberately defers those two
+:func:`environments.shared.cli.main`.  It deliberately defers those two
 imports to call time so that ``--help``-style misuse fails fast without dragging
 in the training stack.
 
@@ -48,7 +48,7 @@ def recorded_run(monkeypatch):
         calls["argv_at_main"] = list(sys.argv)
 
     monkeypatch.setattr("environments.shared.species_registry.get_species_config", fake_get_species_config)
-    monkeypatch.setattr("environments.shared.train_base.main", fake_main)
+    monkeypatch.setattr("environments.shared.cli.main", fake_main)
     return calls
 
 

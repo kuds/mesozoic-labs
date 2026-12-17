@@ -75,10 +75,6 @@ def default_file_mode() -> int:
     return 0o666 & ~_current_umask()
 
 
-#: Backwards-compatible private alias kept for existing callers/tests.
-_default_file_mode = default_file_mode
-
-
 def default_dir_mode() -> int:
     """The mode a plain ``mkdir`` creates a directory with under the current umask (``mkdtemp`` makes 0700)."""
     return 0o777 & ~_current_umask()

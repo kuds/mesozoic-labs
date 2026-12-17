@@ -14,11 +14,6 @@ sync removes it.  The periodic sync skips a file whose size and
 modification time are unchanged since its last successful copy; the
 stage-end sync copies every file.  The ``gcs`` in ``_sync_tb_to_gcs`` and
 ``gcs_tb_path`` is historical: both serve a Drive mount the same way.
-
-Extracted from :mod:`environments.shared.train_base` for reuse and
-testability.  That module re-exports these names so existing
-``from environments.shared.train_base import _sync_tb_to_gcs`` imports
-keep working.
 """
 
 from __future__ import annotations

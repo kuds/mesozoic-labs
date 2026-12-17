@@ -1,39 +1,7 @@
-"""
-Shared training infrastructure for all dinosaur species.
+"""Train individual stages or a curriculum for any registered model.
 
-Provides the common training, curriculum, and evaluation logic used by every
-model (species, embodiment; decision D-D33).  The one entry point,
-``python -m environments.shared.train --species <species> --embodiment
-<embodiment>``, builds the model's :class:`SpeciesConfig` through
-``species_registry.get_species_config`` and delegates to :func:`main`; there
-is no per-species wrapper script.
-
-The original monolithic module has been split into focused submodules for
-maintainability:
-
-- :mod:`~environments.shared.diagnostics` -- the TensorBoard diagnostics callback
-- :mod:`~environments.shared.eval_diagnostics` -- stage-aware SB3 evaluation
-  and plateau diagnostics
-- :mod:`~environments.shared.evaluation` -- ``eval_policy`` and the other
-  policy-evaluation and replay-recording helpers
-- :mod:`~environments.shared.species_config` -- ``SpeciesConfig``
-- :mod:`~environments.shared.cli` -- ``main``, ``_apply_overrides``,
-  ``_cast_value``
-- :mod:`~environments.shared.tb_sync` -- ``_is_gcs_path``,
-  ``_make_local_tb_dir``, ``_sync_tb_to_gcs``
-
-Only a few names are still re-exported here for backward compatibility --
-``SpeciesConfig``, ``main``, ``_apply_overrides``, ``_cast_value``, ``eval_policy``,
-``_select_handoff_checkpoint`` (now
-:func:`~environments.shared.curriculum.checkpoints.select_handoff_checkpoint`),
-``_ensure_sb3``, ``_resolve_vecnorm_sidecar`` and ``_PERIODIC_CHECKPOINT_RE``
-(now in :mod:`~environments.shared.policy_loading`, cleanup CU-8b), and the
-``tb_sync`` helpers -- so existing ``from environments.shared.train_base
-import ...`` statements naming them keep working.  Import everything else
-from its home module.  The three ``policy_loading`` names are bound here for
-old importers only: this module's own code imports them from
-``policy_loading`` at call time, so a patch there reaches it and a patch of
-the name here reaches none of it.
+The CLI in :mod:`environments.shared.cli` calls :func:`train` or
+:func:`train_curriculum` with the selected model's registry configuration.
 """
 
 from __future__ import annotations
@@ -49,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from . import species_config, tb_sync
 from .constants import (
     DEFAULT_CLIP_OBS,
     DEFAULT_CLIP_REWARD,
@@ -58,7 +27,7 @@ from .constants import (
 )
 from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
-from .curriculum.checkpoints import select_handoff_checkpoint as _select_handoff_checkpoint  # re-exported (docstring)
+from .curriculum import checkpoints
 from .curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, FOLLOW_PROFILE
 from .curriculum.gate_schema import (
     FLOOR_TRUTH_STANCE_GATE_KINDS,
@@ -85,16 +54,9 @@ from .plant_contract import (
 )
 from .policy_loading import load_sb3_model
 from .run_layout import RunLayout, StageLayout, stage_file
-from .species_config import SpeciesConfig as SpeciesConfig
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
-from .tb_sync import (
-    _is_gcs_path,
-    _make_local_tb_dir,
-    _mirror_remote_run_dirs,
-    _sync_tb_to_gcs,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +84,6 @@ def cosine_schedule(initial_lr: float, final_lr: float) -> CosineSchedule:
     instance for the reason :func:`linear_schedule` gives.
     """
     return CosineSchedule(initial_lr, final_lr)
-
-
-# TensorBoard local-buffer helpers live in ``tb_sync.py`` (re-exported above).
 
 
 # ── Environment creation ─────────────────────────────────────────────────
@@ -567,7 +526,7 @@ def _warm_start_record(
 
 
 def make_env(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
     stage: "int | str",
     rank: int,
@@ -612,7 +571,7 @@ def make_env(
 
 
 def create_vec_env(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
     stage: "int | str",
     n_envs: int,
@@ -737,12 +696,12 @@ def _prepare_alg_kwargs(
     gcs_tb_path = StageLayout(log_path).training / "tensorboard"
     if use_tensorboard:
         if _is_remote_mount_path(log_path):
-            local_tb_dir = _make_local_tb_dir(gcs_tb_path)
+            local_tb_dir = tb_sync._make_local_tb_dir(gcs_tb_path)
             # SB3 numbers run dirs from the directory it logs to — now the
             # buffer, not the mount — so a resume on a fresh runtime would
             # otherwise restart at PPO_0 instead of continuing the mount's
-            # latest run (see _mirror_remote_run_dirs).
-            mirrored = _mirror_remote_run_dirs(local_tb_dir, gcs_tb_path)
+            # latest run (see tb_sync._mirror_remote_run_dirs).
+            mirrored = tb_sync._mirror_remote_run_dirs(local_tb_dir, gcs_tb_path)
             if mirrored:
                 logger.info(
                     "Mirrored existing TensorBoard run dir(s) %s from %s into the buffer so run numbering continues",
@@ -937,7 +896,7 @@ def _plan_resume(
 
 #: Filesystem roots of the FUSE-mounted remote stores a run may write to:
 #: Colab mounts Google Drive at ``/content/drive`` (older tooling used
-#: ``/gdrive``).  GCS FUSE (``/gcs/``) is :func:`_is_gcs_path`.
+#: ``/gdrive``).  GCS FUSE (``/gcs/``) is :func:`tb_sync._is_gcs_path`.
 _REMOTE_MOUNT_ROOTS: tuple[str, ...] = ("/content/drive", "/gdrive")
 
 
@@ -956,9 +915,9 @@ def _is_remote_mount_path(path: "Path | str") -> bool:
     """
     text = str(path)
     if "://" in text:
-        return _is_gcs_path(text)
+        return tb_sync._is_gcs_path(text)
     resolved = str(Path(text).resolve())
-    return _is_gcs_path(resolved) or resolved.startswith(_REMOTE_MOUNT_ROOTS)
+    return tb_sync._is_gcs_path(resolved) or resolved.startswith(_REMOTE_MOUNT_ROOTS)
 
 
 def _load_vecnorm_into_envs(
@@ -1766,9 +1725,7 @@ def _stage_entry_shaping_callbacks(
     passed an exact task-fingerprint identity check and must resume the
     exact task — warm-up clamps and a forward-velocity ramp would train it
     for ~500k steps on a task the fingerprint claims is unchanged (review
-    F4).  On every v1 manifest the derived edge is non-None exactly when the
-    position is > 1, so this is behaviourally identical to the position rule
-    it replaces (BEHAVIOR_RECIPES_PLAN §4.2 retarget 1).
+    F4).
 
     Both launch paths (:func:`train` and :func:`train_curriculum`) MUST build
     their shaping here rather than inline — the notebook's inline copy is how
@@ -1911,7 +1868,7 @@ def _save_final_and_sync_tb(
 
     if local_tb_dir is not None:
         try:
-            _sync_tb_to_gcs(local_tb_dir, gcs_tb_path)
+            tb_sync._sync_tb_to_gcs(local_tb_dir, gcs_tb_path)
         except Exception:
             logger.warning("TensorBoard sync to the remote mount failed.", exc_info=True)
 
@@ -2010,7 +1967,7 @@ def _with_stage_cleanup(fn: Callable[..., _TrainedStage]) -> Callable[..., _Trai
 @_with_stage_cleanup
 def _train_stage_body(
     sb3: dict,
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
     stage: "int | str",
     *,
@@ -2539,7 +2496,7 @@ def _training_directory(
 
 
 def train(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
     stage: "int | str",
     total_timesteps: int,
@@ -2724,7 +2681,7 @@ def train(
         # The probe describes only the stage's selected handoff checkpoint.
         loaded = Path(load_path).absolute()
         handoff = (
-            _select_handoff_checkpoint(loaded.parent)
+            checkpoints.select_handoff_checkpoint(loaded.parent)
             if loaded.parent == StageLayout(loaded.parent.parent).checkpoints
             else None
         )
@@ -2948,7 +2905,7 @@ def train(
 
 
 def _report_hpt_metrics(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     model,
     eval_env,
     eval_callback,
@@ -2975,10 +2932,9 @@ def _report_hpt_metrics(
     is historical: the Vertex AI hyperparameter-tuning report it also sent
     was retired with the sweeps (D-D17).
 
-    For forward velocity and success rate (stages 2+), the **best model**
-    checkpoint is loaded with its matched VecNormalize stats so the
-    reported metrics reflect the checkpoint that will be handed off to
-    the next stage — not the final model which may have regressed.
+    Both panels evaluate the handoff checkpoint with its own normalization
+    statistics. Without a complete handoff pair, they use the final model
+    with its live training statistics.
 
     ``post_eval_episodes`` sizes both post-training panels: ``None`` keeps
     the historical 50-episode quality / 30-episode velocity panels, a
@@ -3105,7 +3061,7 @@ PanelEpisodes = tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]
 def run_success_panel(
     eval_model: Any,
     eval_env: Any,
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     *,
     n_episodes: int,
 ) -> tuple[PanelEpisodes, dict[str, Any]]:
@@ -3120,6 +3076,8 @@ def run_success_panel(
     event of the model's ``SUCCESS_KEYS``; a model that declares none records
     no success flag, so neither entry is written.
     """
+    from .evaluation import eval_policy
+
     episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
     successes = episodes[3]
     if not successes:
@@ -3128,7 +3086,7 @@ def run_success_panel(
 
 
 def _post_training_eval_panels(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     model,
     eval_env,
     model_dir: Path,
@@ -3164,19 +3122,17 @@ def _post_training_eval_panels(
     sb3 = _ensure_sb3()
     panel: dict[str, Any] = {}
 
-    best_model_zip = model_dir / "best_model.zip"
-    alg_cls = sb3["SAC"] if algorithm == "sac" else sb3["PPO"]
-
     # Evaluate the same checkpoint the curriculum hands to the next stage
     # (robust_best_model before mean-reward best_model, via
-    # _select_handoff_checkpoint), so metrics.json describes the promoted
+    # checkpoints.select_handoff_checkpoint), so metrics.json describes the promoted
     # policy rather than a possibly-degenerate lucky-peak mean-best one
     # (run 20260720_203454's best_model was the 50k checkpoint whose eval
     # was 261.79 ± 261.72). The chosen name is recorded in the sidecar as
     # quality_eval_checkpoint.
-    handoff = _select_handoff_checkpoint(model_dir)
+    handoff = checkpoints.select_handoff_checkpoint(model_dir)
     if handoff is not None:
         ckpt_name, ckpt_path, ckpt_vecnorm = handoff
+        alg_cls = sb3["SAC"] if algorithm == "sac" else sb3["PPO"]
         # seed=None: an archive that recorded its training seed (every stage
         # train() or the CLI curriculum trains, D-D11) would otherwise re-seed
         # eval_env with it on load.
@@ -3188,30 +3144,26 @@ def _post_training_eval_panels(
             load_kwargs = {"current_plant": plant_identity}
         else:
             load_kwargs = {"unsafe_skip_plant_validation": True}
-        load_vecnorm_stats(ckpt_vecnorm, eval_env, command_mode=command_mode, **load_kwargs)
-        eval_env.training = False
-        eval_env.norm_reward = False
+        if not load_vecnorm_stats(ckpt_vecnorm, eval_env, command_mode=command_mode, **load_kwargs):
+            logger.warning("Skipping post-training evaluation: %s disappeared after selection.", ckpt_vecnorm)
+            return {"post_eval_skipped": True, "quality_eval_checkpoint": None}
         panel["quality_eval_checkpoint"] = ckpt_name
         logger.info("Post-training eval: using %s + matched VecNormalize", ckpt_name)
-    elif best_model_zip.exists():
-        # Legacy fallback: a best_model saved without matched VecNormalize
-        # stats. Evaluate it rather than nothing, but flag the mismatch.
-        eval_model = load_sb3_model(str(model_dir / "best_model"), algorithm=alg_cls, env=eval_env, seed=None)
-        if plant_identity is not None:
-            validate_model_plant(eval_model, plant_identity, artifact=str(best_model_zip))
-        eval_env.training = False
-        eval_env.norm_reward = False
-        panel["quality_eval_checkpoint"] = "best_model"
-        logger.warning(
-            "Post-training eval: best_model has no matched VecNormalize stats — quality eval "
-            "normalization may not match the policy weights"
-        )
     else:
+        # The evaluation env may still hold statistics from an earlier rollout.
+        # Use the live final pair, never stale stats with an orphaned best_model.
+        normalizer = model.get_vec_normalize_env()
+        if normalizer is None:
+            logger.warning("Skipping post-training evaluation: no matched normalization statistics.")
+            return {"post_eval_skipped": True, "quality_eval_checkpoint": None}
+        from stable_baselines3.common.vec_env import sync_envs_normalization
+
+        sync_envs_normalization(normalizer, eval_env)
         eval_model = model
-        eval_env.training = False
-        eval_env.norm_reward = False
         panel["quality_eval_checkpoint"] = "final_model"
-        logger.warning("Post-training eval: no saved checkpoint found, falling back to final model")
+        logger.info("Post-training eval: no complete handoff pair, using the final model and its statistics")
+    eval_env.training = False
+    eval_env.norm_reward = False
 
     # Quality evaluation with full LocomotionMetrics (spinning detection,
     # heading alignment, reward breakdown, etc.)
@@ -3249,8 +3201,6 @@ def _post_training_eval_panels(
         std_fwd = float(_np.std(fwd_vels))
         panel["mean_forward_vel"] = mean_fwd
         panel["std_forward_vel"] = std_fwd
-        # Backward-compat alias the retired sweep analysis read; kept (docs/CLEANUP_PLAN_2026_09.md §4.9).
-        panel["best_mean_forward_vel"] = mean_fwd
         logger.info("Recorded metric: mean_forward_vel=%.4f (std=%.4f)", mean_fwd, std_fwd)
     if distances:
         mean_dist = float(_np.mean(distances))
@@ -3259,8 +3209,6 @@ def _post_training_eval_panels(
     if success_flags:
         mean_success = float(_np.mean(success_flags))
         panel["mean_success_rate"] = mean_success
-        # Backward-compat alias the retired sweep analysis read; kept (docs/CLEANUP_PLAN_2026_09.md §4.9).
-        panel["best_mean_success_rate"] = mean_success
         logger.info(
             "Recorded metric: mean_success_rate=%.4f (%d/%d)",
             mean_success,
@@ -3546,7 +3494,7 @@ def _resolve_retrain_from(
 
 
 def train_curriculum(
-    species_cfg: SpeciesConfig,
+    species_cfg: species_config.SpeciesConfig,
     stage_configs: "dict[int | str, dict[str, Any]]",
     n_envs: int = 4,
     seed: int = 42,
@@ -4041,7 +3989,7 @@ def train_curriculum(
             # with the new stage's terms).
             task_load_mode="initialize_next_stage",
             vecnorm_load_path=parent_vecnorm_path,
-            # Normally unreachable: _select_handoff_checkpoint only promotes
+            # Normally unreachable: checkpoints.select_handoff_checkpoint only promotes
             # complete pairs, so this fires only when the sidecar vanished
             # afterwards (e.g. a lost mount write).
             allow_fresh_vecnorm=allow_fresh_vecnorm,
@@ -4083,7 +4031,7 @@ def train_curriculum(
             # policy weights.
             handoff_stem = str(final_path)
             handoff_vecnorm = str(final_path) + "_vecnorm.pkl"
-            handoff = _select_handoff_checkpoint(model_dir)
+            handoff = checkpoints.select_handoff_checkpoint(model_dir)
             if handoff is not None:
                 candidate, handoff_stem, handoff_vecnorm = handoff
                 logger.info(
@@ -4368,22 +4316,3 @@ def _record_stage_result(
         stage,
         base_dir / "curriculum_results.csv",
     )
-
-
-# ── Backward-compatible re-exports ──────────────────────────────────────
-# These were extracted to dedicated modules but are re-exported here so
-# existing ``from environments.shared.train_base import ...`` continues
-# to work without changes.
-
-from . import policy_loading as _policy_loading  # noqa: E402
-from .cli import _apply_overrides, _cast_value, main  # noqa: E402, F401
-from .evaluation import eval_policy  # noqa: E402
-
-# Moved to policy_loading (cleanup CU-8b) and bound here for importers that
-# predate the move. Assignments, not imports: this module's own functions
-# import the names from policy_loading at call time, so one patch there
-# reaches them, and a module-level import of the same names would make each
-# of those a redefinition that ruff's F811 autofix deletes.
-_ensure_sb3 = _policy_loading._ensure_sb3
-_resolve_vecnorm_sidecar = _policy_loading._resolve_vecnorm_sidecar
-_PERIODIC_CHECKPOINT_RE = _policy_loading._PERIODIC_CHECKPOINT_RE

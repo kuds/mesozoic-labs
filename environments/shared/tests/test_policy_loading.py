@@ -21,8 +21,7 @@ a bare install.
 The pins at the end hold the SB3 import helper and the VecNormalize sidecar
 resolver that moved here from ``train_base`` (cleanup CU-8b): one definition
 each, every caller importing them from this module at call time so one patch
-reaches all of them, ``train_base``'s old names bound to the same objects and
-read by no other code or test, and a bare ``policy_loading`` that resolves a
+reaches all of them, and a bare ``policy_loading`` that resolves a
 sidecar without importing SB3, torch or ``train_base``. Two later sections
 hold the SB3 notebook's archive-load preflight, which moved here from its
 cell, and a pin that no notebook cell encodes SB3's periodic checkpoint name
@@ -642,14 +641,6 @@ def test_the_known_load_sites_call_the_loader():
 
 # ── CU-8b: the SB3 import helper and the sidecar resolver live here ──────────
 #
-# ``_ensure_sb3``, ``_resolve_vecnorm_sidecar`` and ``_PERIODIC_CHECKPOINT_RE``
-# moved here from ``train_base``, which keeps its old names bound to the same
-# objects for importers that predate the move. Every caller imports them from
-# this module at call time, so one patch here reaches every caller. A patch of
-# the ``train_base`` name reaches none, and with SB3 installed a test written
-# that way can pass without exercising what it claims (54 did when the library
-# moved and the tests still patched the train_base module).
-
 MOVED_NAMES = ("_ensure_sb3", "_resolve_vecnorm_sidecar", "_PERIODIC_CHECKPOINT_RE")
 POLICY_LOADING = "environments/shared/policy_loading.py"
 PERIODIC_PATTERN = r"(.+)_(\d+)_steps$"
@@ -688,18 +679,6 @@ CALL_TIME_READS = {
     # The command-tracking figure's resume caveat: which recorded same-stage resumes continued the run (report only).
     "environments/shared/visualization.py": {"_PERIODIC_CHECKPOINT_RE": 1},
 }
-#: The only bindings of a moved name made outside a function body (at import
-#: or class-definition time) outside this module: ``train_base``'s
-#: compatibility aliases, which no library code reads.
-IMPORT_TIME_BINDINGS = {
-    "environments/shared/train_base.py": [
-        "_PERIODIC_CHECKPOINT_RE = _policy_loading._PERIODIC_CHECKPOINT_RE",
-        "_ensure_sb3 = _policy_loading._ensure_sb3",
-        "_resolve_vecnorm_sidecar = _policy_loading._resolve_vecnorm_sidecar",
-    ],
-}
-#: The one test allowed to read the old ``train_base`` names.
-ALIAS_TEST = "test_train_base_keeps_its_old_names_bound_to_the_moved_objects"
 _TRAIN_BASE_PATH = re.compile(r"(?:\w+\.)*train_base\.(?:" + "|".join(MOVED_NAMES) + r")")
 
 
@@ -828,7 +807,7 @@ def _import_time_bindings(tree: ast.AST) -> list[str]:
 
 
 def test_each_moved_name_is_defined_once_here():
-    """One definition each, in this module; ``train_base`` only binds its old names to them."""
+    """One definition each, in policy_loading."""
     definitions: dict[str, list[str]] = {}
     literals = []
     for name, tree in _parsed_sources(tests=False):
@@ -859,9 +838,7 @@ def test_every_caller_imports_the_moved_names_from_here_at_call_time():
 
     A binding made outside a function body -- an import of a moved name, under
     its own name or another, or an attribute read of this module -- keeps the
-    object it saw and would ignore a later patch here. ``train_base``'s three
-    compatibility aliases are the only such bindings, and no library code reads
-    them.
+    object it saw and would ignore a later patch here.
     """
     reads: dict[str, dict[str, int]] = {}
     unpatchable = []
@@ -878,7 +855,7 @@ def test_every_caller_imports_the_moved_names_from_here_at_call_time():
             bindings[name] = sorted(hits)
     assert not unpatchable
     assert reads == CALL_TIME_READS
-    assert bindings == IMPORT_TIME_BINDINGS
+    assert not bindings
 
 
 def test_the_import_time_binding_detector_catches_each_form():
@@ -906,25 +883,8 @@ def test_the_import_time_binding_detector_catches_each_form():
         assert not _import_time_bindings(ast.parse(snippet)), snippet
 
 
-def test_train_base_keeps_its_old_names_bound_to_the_moved_objects():
-    """Notebooks saved before PR-14c import ``_ensure_sb3`` from ``train_base``."""
-    from environments.shared import train_base
-
-    assert train_base._ensure_sb3 is policy_loading._ensure_sb3
-    assert train_base._resolve_vecnorm_sidecar is policy_loading._resolve_vecnorm_sidecar
-    assert train_base._PERIODIC_CHECKPOINT_RE is policy_loading._PERIODIC_CHECKPOINT_RE
-
-
 def test_no_test_patches_or_reads_the_old_train_base_names():
-    """A patch of the ``train_base`` name reaches no caller; only the alias test above may read it."""
-    offenders = {}
-    for name, tree in _parsed_sources(tests=True):
-        if name == "environments/shared/tests/test_policy_loading.py":
-            tree = ast.Module(
-                body=[node for node in tree.body if getattr(node, "name", None) != ALIAS_TEST], type_ignores=[]
-            )
-        if hits := _train_base_reads(tree):
-            offenders[name] = hits
+    offenders = {name: hits for name, tree in _parsed_sources(tests=True) if (hits := _train_base_reads(tree))}
     assert not offenders
 
 
