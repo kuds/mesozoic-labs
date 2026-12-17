@@ -52,6 +52,7 @@ from ..curriculum.command_tracking_gate import (
 )
 from ..file_io import atomic_write_csv
 from ..model_id import ModelId
+from ..run_layout import stage_file
 
 #: The chart episodes' step trace, in the stage directory beside the command-tracking report.
 COMMAND_TRACKING_TRACE_CSV = "command_tracking_trace.csv"
@@ -248,7 +249,9 @@ def write_command_tracking_trace(stage_dir: "str | Path", rows: Sequence[Mapping
         return value
 
     rendered = [{column: cell(column, row[column]) for column in COMMAND_TRACKING_TRACE_FIELDNAMES} for row in rows]
-    return atomic_write_csv(Path(stage_dir) / COMMAND_TRACKING_TRACE_CSV, COMMAND_TRACKING_TRACE_FIELDNAMES, rendered)
+    return atomic_write_csv(
+        stage_file(stage_dir, COMMAND_TRACKING_TRACE_CSV), COMMAND_TRACKING_TRACE_FIELDNAMES, rendered
+    )
 
 
 def read_command_tracking_trace(path: "str | Path") -> list[dict[str, Any]] | None:

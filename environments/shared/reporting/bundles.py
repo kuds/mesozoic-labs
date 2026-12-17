@@ -13,12 +13,14 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..model_id import ModelId
-from ..result_bundle import DEFAULT_PROVENANCE_NAME
+from ..result_bundle import DEFAULT_MANIFEST_NAME, DEFAULT_PROVENANCE_NAME
+from ..run_layout import RunLayout, StageLayout
 from ..stage_manifest import find_stage_dir, retired_stage_dir_note
 from . import csv_output, summaries
 from .formatting import parse_optional_bool
 
 logger = logging.getLogger(__name__)
+
 
 #: The artifacts :func:`save_result_bundle` itself regenerates on every call —
 #: exactly the files its write phase produces.  On re-entry over a complete
@@ -29,9 +31,13 @@ logger = logging.getLogger(__name__)
 #: stage configs, diagnostics, gate files, task fingerprints, ancestor
 #: records, a file that appeared after publication — is a change to a
 #: certified artifact, and a rebuild would re-certify it under new hashes.
-_REGENERATED_ARTIFACTS = frozenset(
-    {DEFAULT_PROVENANCE_NAME, "plant_identity.json", "collected_results.csv", "summary.json"}
-)
+def _regenerated_artifacts(layout: RunLayout) -> set[str]:
+    return {
+        DEFAULT_PROVENANCE_NAME,
+        "plant_identity.json",
+        layout.results_csv.relative_to(layout.run_dir).as_posix(),
+        layout.summary_json.relative_to(layout.run_dir).as_posix(),
+    }
 
 
 def _resolve_model_artifact(model_path: Any, *, run_dir: Path) -> Path | None:
@@ -222,6 +228,7 @@ def save_result_bundle(
     )
     from ..result_bundle.audit import _audit_load_lineage, _lineage_parent_keys
     from ..result_bundle.judgement import resolve_judgement
+    from ..result_bundle.manifest import _manifest_location
     from ..result_schema import (
         RUN_BLOCK_DELIVERABLE_RECORD_FIELDS,
         ResultSchemaError,
@@ -235,7 +242,8 @@ def save_result_bundle(
 
     run_path = Path(run_dir)
     run_path.mkdir(parents=True, exist_ok=True)
-    previous_manifest = run_path / "artifact_manifest.json"
+    layout = RunLayout(run_path)
+    previous_manifest = _manifest_location(layout, DEFAULT_MANIFEST_NAME)
 
     # Preflight every expected failure before invalidating an existing
     # completion marker. This is especially important on Drive, where a
@@ -331,7 +339,7 @@ def save_result_bundle(
         raise ResultBundleError(str(exc)) from exc
     publishable = any(certified.values())
 
-    summary_path = run_path / "summary.json"
+    summary_path = layout.summary_json
     if not publishable and summary_path.exists():
         raise ResultBundleError("non-publishable bundle contains a stale summary.json")
     if not evaluation_seeds:
@@ -369,7 +377,8 @@ def save_result_bundle(
     # config hash is order-sensitive, and for integer-only runs position
     # order IS the historical sorted-by-number order, so old hashes hold.
     ordered_refs = [entry.reference for entry, _ in keyed_results]
-    config_paths = [find_stage_dir(run_path, ref) / "stage_config.json" for ref in ordered_refs]
+    stage_layouts = {ref: StageLayout(find_stage_dir(run_path, ref)) for ref in ordered_refs}
+    config_paths = [stage_layouts[ref].file("stage_config.json") for ref in ordered_refs]
     missing_configs = [path for path in config_paths if not path.is_file()]
     if missing_configs:
         # A folder named with a stage's retired id is explained beside the missing configs of a stage with no
@@ -378,7 +387,7 @@ def save_result_bundle(
             f"stage {ref}: {note}"
             for ref, path in zip(ordered_refs, config_paths, strict=True)
             if not path.is_file()
-            and not path.parent.is_dir()
+            and not stage_layouts[ref].stage_dir.is_dir()
             and (note := retired_stage_dir_note(run_path, ref)) is not None
         ]
         raise ResultBundleError(
@@ -535,7 +544,7 @@ def save_result_bundle(
         # the bundle without evidence would publish unverifiable numbers.
         for ref in ordered_refs:
             for checkpoint_label in ("selected", "final"):
-                evidence_path = find_stage_dir(run_path, ref) / f"evaluation_{checkpoint_label}.csv"
+                evidence_path = stage_layouts[ref].file(f"evaluation_{checkpoint_label}.csv")
                 if not evidence_path.is_file() or evidence_path.stat().st_size == 0:
                     raise ResultBundleError(
                         f"publishable bundle is missing {checkpoint_label} evaluation evidence: {evidence_path}"
@@ -573,7 +582,7 @@ def save_result_bundle(
                 # under new hashes, so that fails as loudly as the marker's
                 # own verification does.
                 disagreements = manifest_disagreements(run_path, previous_manifest_value)
-                changed = sorted(set(disagreements) - _REGENERATED_ARTIFACTS)
+                changed = sorted(set(disagreements) - _regenerated_artifacts(layout))
                 if changed:
                     raise ResultBundleError(
                         "completed result bundle is immutable, but certified artifact(s) changed after "
@@ -593,9 +602,10 @@ def save_result_bundle(
     # then, validate its claims against the judgement before returning it.
     existing_summary = _json.loads(summary_path.read_text(encoding="utf-8")) if previous_manifest_verified else {}
     bound_results = []
-    for (entry, result), config_path in zip(keyed_results, config_paths, strict=True):
+    for entry, result in keyed_results:
         judgement = resolve_judgement(
-            config_path.parent,
+            stage_layouts[entry.reference].stage_dir,
+            require_snapshot=publishable and layout.uses_stages,
             run_dir=run_path,
             model_id=model_id,
             entry=entry,
@@ -774,7 +784,7 @@ def save_result_bundle(
             else:
                 return {
                     "provenance": provenance_path,
-                    "collected_results_csv": run_path / "collected_results.csv",
+                    "collected_results_csv": layout.results_csv,
                     "summary": summary_path,
                     "artifact_manifest": previous_manifest,
                 }

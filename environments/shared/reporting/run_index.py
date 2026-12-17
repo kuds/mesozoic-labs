@@ -126,13 +126,21 @@ from ..result_bundle import (
 # Ignore the same filesystem litter as the manifest.
 from ..result_bundle.manifest import _is_ignored_litter
 from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
-from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 from ..run_layout import (
+    CHECKPOINTS_DIRNAME,
+    CONFIG_DIRNAME,
+    EVALUATION_DIRNAME,
     LEGACY_REPORT_FILENAME,
+    PUBLICATION_DIRNAME,
     README_FILENAME,
+    STAGES_DIRNAME,
     SUMMARY_FILENAME,
+    TRAINING_DIRNAME,
     RunLayout,
+    StageLayout,
+    stage_file,
 )
+from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 from ..run_layout import REPORTS_DIRNAME as REPORTS_DIRNAME
 from ..run_tree import run_kind_of, run_tree_names
 from ..stage_manifest import (
@@ -539,6 +547,18 @@ def classify(path: str, *, model_id: "ModelId | None" = None) -> tuple["str | No
     parts = PurePosixPath(path).parts
     if len(parts) == 1:
         return None, _role_in("run", parts[0])
+    if len(parts) == 2 and parts[0] == PUBLICATION_DIRNAME:
+        role = _role_in("run", parts[1])
+        return None, role if role == "bundle" else UNCLASSIFIED
+    if len(parts) >= 4 and parts[0] == STAGES_DIRNAME:
+        stage_id = _stage_id(parts[1], model_id)
+        if stage_id is None:
+            return None, UNCLASSIFIED
+        if parts[2] == CHECKPOINTS_DIRNAME:
+            return stage_id, _role_in("stage", "/".join(("models", *parts[3:])))
+        if parts[2] in (CONFIG_DIRNAME, EVALUATION_DIRNAME, TRAINING_DIRNAME):
+            return stage_id, _role_in("stage", "/".join(parts[3:]))
+        return stage_id, UNCLASSIFIED
     if parts[0] == ANCESTORS_DIRNAME and len(parts) == 3:
         return parts[1], _role_in("ancestor", parts[2])
     if parts[0] == REPORTS_DIRNAME and len(parts) >= 3:
@@ -662,7 +682,7 @@ def _stage_dirs(run_dir: Path, model_id: "ModelId | None") -> list[tuple[str, Pa
 
 
 def _holds_checkpoint(stage_dir: Path) -> bool:
-    models = stage_dir / "models"
+    models = StageLayout(stage_dir).checkpoints
     try:
         names = [path.name for path in models.iterdir() if path.is_file()] if models.is_dir() else []
     except OSError:
@@ -670,19 +690,20 @@ def _holds_checkpoint(stage_dir: Path) -> bool:
     return any(_role_in("stage", f"models/{name}") == "checkpoint" for name in names)
 
 
-def _state(run_dir: Path, stage_dirs: Sequence[tuple[str, Path]], warnings: list[str]) -> "tuple[str, str | None]":
+def _state(layout: RunLayout, stage_dirs: Sequence[tuple[str, Path]], warnings: list[str]) -> "tuple[str, str | None]":
     """The run's state and the status its manifest records (``None`` without one)."""
+    run_dir = layout.run_dir
     try:
-        status = read_bundle_status(run_dir)
+        status = read_bundle_status(run_dir, layout=layout)
     except ResultBundleError as exc:
         warnings.append(_without_run_path(exc, run_dir.resolve()))
         return BUNDLE_UNREADABLE, None
     if status is not None:
         return status, status
     directories = [directory for _, directory in stage_dirs]
-    if any((directory / GATE_VERDICT_FILENAME).is_file() for directory in directories):
+    if any(stage_file(directory, GATE_VERDICT_FILENAME).is_file() for directory in directories):
         return JUDGED_NO_BUNDLE, None
-    if any((directory / name).is_file() for directory in directories for name in _EVALUATION_CSVS):
+    if any(stage_file(directory, name).is_file() for directory in directories for name in _EVALUATION_CSVS):
         return POST_TRAINING_CUT, None
     if any(_holds_checkpoint(directory) for directory in directories):
         return TRAINING_CUT, None
@@ -704,7 +725,7 @@ def _unjudged(nodes: Sequence[Mapping[str, Any]], own: Mapping[str, Path]) -> li
         directory = own.get(node["id"])
         if directory is None or node["dir"] is None or node["retired"] or node["verdict"] != "not judged":
             continue
-        if any((directory / name).is_file() for name in _EVALUATION_CSVS):
+        if any(stage_file(directory, name).is_file() for name in _EVALUATION_CSVS):
             found.append({"id": node["id"], "dir": directory.name, "state": POST_TRAINING_CUT})
         elif _holds_checkpoint(directory):
             found.append({"id": node["id"], "dir": directory.name, "state": TRAINING_CUT})
@@ -715,7 +736,8 @@ def run_state(run_dir: "str | Path") -> str:
     """The state of the run at *run_dir*: one of :data:`RUN_STATES` (the module docstring has the rules)."""
     run = Path(run_dir).resolve()
     provenance = read_json_object(run / DEFAULT_PROVENANCE_NAME)
-    return _state(run, _stage_dirs(run, _model_id_of(run, None, provenance, [])), [])[0]
+    layout = RunLayout(run, provenance or {})
+    return _state(layout, _stage_dirs(layout.stages_dir, _model_id_of(run, None, provenance, [])), [])[0]
 
 
 def _layout(stage_dirs: Sequence[tuple[str, Path]]) -> str:
@@ -819,7 +841,7 @@ def _run_plant(
     if isinstance(recorded, Mapping):
         return recorded
     for directory in (run_dir, *(stage_dir for _, stage_dir in stage_dirs)):
-        identity = read_json_object(directory / "plant_identity.json")
+        identity = read_json_object(stage_file(directory, "plant_identity.json"))
         if identity is not None:
             return identity
     return None
@@ -979,7 +1001,7 @@ def _recorded_curriculum(
     stage_dir: Path, cache: "dict[Path, Mapping[str, Any] | None] | None" = None
 ) -> "Mapping[str, Any] | None":
     """The ``[curriculum]`` block the stage's ``stage_config.json`` records (read once per stage), or ``None``."""
-    record = _cached(cache, stage_dir / "stage_config.json") or {}
+    record = _cached(cache, stage_file(stage_dir, "stage_config.json")) or {}
     block = record.get("curriculum", record.get("curriculum_kwargs"))
     return block if isinstance(block, Mapping) else None
 
@@ -1039,7 +1061,8 @@ def _renamed_names_warning(stage_dir: Path, curriculum: "Mapping[str, Any] | Non
     consult), in ``gate_schema.renamed_record_notes``'s words.  Reads no file, so an own and a kept stage directory
     share it.
     """
-    notes = renamed_record_notes([name for name in RENAMED_ARTIFACT_NAMES if (stage_dir / name).is_file()], curriculum)
+    layout = StageLayout(stage_dir)
+    notes = renamed_record_notes([name for name in RENAMED_ARTIFACT_NAMES if layout.file(name).is_file()], curriculum)
     if not notes:
         return None
     return (
@@ -1079,13 +1102,13 @@ def _own_node(
                 " (the run is stranded besides)"
                 if stranded
                 else "; re-judge the stage, e.g. `python -m environments.shared.scripts.backfill_gate_verdict "
-                f"<run>/{stage_dir.name} --force` (it refuses a run whose bundle is complete)"
+                f"<run>/{stage_dir.relative_to(run_dir).as_posix()} --force` (it refuses a run whose bundle is complete)"
             )
         )
         verdict = None
         node["verdict"] = "unreadable"
     if cache is not None:
-        cache[stage_dir / GATE_VERDICT_FILENAME] = verdict
+        cache[stage_file(stage_dir, GATE_VERDICT_FILENAME)] = verdict
     if verdict is not None:
         node.update(
             verdict="PASS" if verdict["passed"] else "FAIL",
@@ -1109,19 +1132,26 @@ def _own_node(
     renamed = _renamed_names_warning(stage_dir, curriculum)
     if renamed is not None:
         warnings.append(renamed)
+    evaluation = StageLayout(stage_dir).evaluation
     for name in CERTIFICATE_REPORTS:
-        if (stage_dir / name).is_file():
-            text = _read_text(stage_dir / name, warnings, f"{stage_dir.name}/{name}")
+        path = evaluation / name
+        if path.is_file():
+            text = _read_text(path, warnings, path.relative_to(run_dir).as_posix())
             node["certificate"] = {
-                "path": f"{stage_dir.name}/{name}",
+                "path": path.relative_to(run_dir).as_posix(),
                 "line": _certificate_line(text) if text is not None else "unreadable",
             }
             break
     for label, name in PROBE_REPORTS.items():
-        if (stage_dir / name).is_file():
-            text = _read_text(stage_dir / name, warnings, f"{stage_dir.name}/{name}")
+        path = evaluation / name
+        if path.is_file():
+            text = _read_text(path, warnings, path.relative_to(run_dir).as_posix())
             node["probes"].append(
-                {"label": label, "path": f"{stage_dir.name}/{name}", "line": _probe_line(text) if text else ""}
+                {
+                    "label": label,
+                    "path": path.relative_to(run_dir).as_posix(),
+                    "line": _probe_line(text) if text else "",
+                }
             )
     if node["certificate"] is not None:
         _expect_probes(node, stage_dir, curriculum, warnings, None if stranded else rerun, stranded=stranded)
@@ -1372,7 +1402,7 @@ def _nodes(
             node = _reused_node(stage_id, records[stage_id], run_dir, warnings, detail=detail, stranded=stranded)
             if stage_id in own:
                 node["own_dir"] = own[stage_id].name
-                kept = _cached(cache, own[stage_id] / GATE_VERDICT_FILENAME) if detail else None
+                kept = _cached(cache, stage_file(own[stage_id], GATE_VERDICT_FILENAME)) if detail else None
                 passed = kept.get("passed") if kept is not None else None
                 node["own_verdict"] = ("PASS" if passed else "FAIL") if isinstance(passed, bool) else None
                 # Explained from its old-named files alone: the warning does not consult its stage_config.json.
@@ -1418,16 +1448,18 @@ def _exclusion(
         reason = excluded_commit_reason(provenance.get("repository_commit"))
         if reason is not None:
             return f"{DEFAULT_PROVENANCE_NAME}: {reason}"
+    layout = RunLayout(run_dir, provenance or {})
     try:
-        children = sorted(child for child in run_dir.iterdir() if child.is_dir())
+        children = sorted(child for child in layout.stages_dir.iterdir() if child.is_dir())
     except OSError:
         return None
-    layout = RunLayout(run_dir, provenance or {})
     for child in children:
         if layout.is_report_tree(child):
             continue
-        config = _cached(cache, child / "stage_config.json")
-        reason = excluded_stage_records_reason(child.name, config, _cached(cache, child / GATE_VERDICT_FILENAME))
+        config = _cached(cache, stage_file(child, "stage_config.json"))
+        reason = excluded_stage_records_reason(
+            child.name, config, _cached(cache, stage_file(child, GATE_VERDICT_FILENAME))
+        )
         if reason is not None:
             return reason
     return None
@@ -1475,8 +1507,9 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
         warnings.append(f"{DEFAULT_PROVENANCE_NAME} cannot be read, or holds no JSON object")
     model_id = _model_id_of(run_dir, model_dir, provenance, warnings)
     manifest = _manifest_of(model_id)
-    stage_dirs = _stage_dirs(run_dir, model_id)
-    state, status = _state(run_dir, stage_dirs, warnings)
+    layout = RunLayout(run_dir, provenance or {})
+    stage_dirs = _stage_dirs(layout.stages_dir, model_id)
+    state, status = _state(layout, stage_dirs, warnings)
     relative = run_dir.resolve().relative_to(model_dir.resolve())
     rerun = {"model_id": model_id, "run_path": relative.as_posix()} if detail else None
     cache: dict[Path, Mapping[str, Any] | None] = {}
@@ -1505,7 +1538,6 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     # stage directory an ancestors/ record stands for is not published, and the repair step skips it.
     not_published = {node["own_dir"] for node in nodes if node.get("own_dir")}
     judged_by = {node["dir"]: node.get("judged_by") for node in nodes if node.get("dir")}
-    layout = RunLayout(run_dir, provenance or {})
     media_gaps = (
         {path.name: _media_gaps_in(layout.stage_reports(path), judged_by.get(path.name)) for _, path in stage_dirs}
         if detail
@@ -1555,6 +1587,8 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
         "media_gaps": media_gaps,
         "uses_run_reports": layout.uses_run_reports,
         "report_path": layout.report_path(model_dir).relative_to(model_dir).as_posix(),
+        "manifest_path": (layout.publication_dir / DEFAULT_MANIFEST_NAME).relative_to(run_dir).as_posix(),
+        "uses_stages": layout.uses_stages,
         "manifest_status": status,
         "started": _started(provenance, run_dir),
         "target": _key_id(target_key, manifest) if target_key is not None else None,
@@ -1598,9 +1632,9 @@ def _listing(run_dir: Path, warnings: list[str], *, uses_run_reports: bool) -> d
     return dict(sorted(files.items()))
 
 
-def _manifest_entries(run_dir: Path, warnings: list[str]) -> "dict[str, Mapping[str, Any]] | None":
+def _manifest_entries(manifest_path: Path, warnings: list[str]) -> "dict[str, Mapping[str, Any]] | None":
     """The manifest's entries by path (through ``file_io.read_json_object``), or ``None`` with a warning."""
-    manifest = read_json_object(run_dir / DEFAULT_MANIFEST_NAME)
+    manifest = read_json_object(manifest_path)
     files = manifest.get("files") if manifest is not None else None
     if not isinstance(files, list):
         warnings.append(f"{DEFAULT_MANIFEST_NAME} records no file list; its files are listed without digests")
@@ -1639,7 +1673,9 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     warnings = summary["warnings"]
     model_id = ModelId.from_record(summary["model"]) if summary["model"] is not None else None
     listed = _listing(run, warnings, uses_run_reports=summary["uses_run_reports"])
-    manifest = _manifest_entries(run, warnings) if summary["manifest_status"] is not None else None
+    manifest = (
+        _manifest_entries(run / summary["manifest_path"], warnings) if summary["manifest_status"] is not None else None
+    )
     entries = []
     for path, size in listed.items():
         stage, role = classify(path, model_id=model_id)
@@ -1926,6 +1962,8 @@ def render_run_report(
                 handoff = _cell(node["handoff"])
                 verdict = node["verdict"]
             directory = f"{node['own_dir']} (not published)" if node.get("own_dir") else node["dir"]
+            if directory and summary["uses_stages"]:
+                directory = f"{STAGES_DIRNAME}/{directory}"
             lines.append(
                 f"| {_cell(node['id'])} | {_cell(directory)} | {verdict} | {_cell(node['gate_kind'])} | {handoff} |"
             )
@@ -2027,7 +2065,7 @@ def render_run_report(
         lines.append(
             f"`{INDEX_JSON_FILENAME}` lists {len(files)} files, including {generated} generated files under "
             f"`{REPORTS_DIRNAME}/` outside the manifest. It omits this page and the index itself. "
-            f"{hashed} files have digests from `{DEFAULT_MANIFEST_NAME}`."
+            f"{hashed} files have digests from `{summary['manifest_path']}`."
         )
     elif hashed:
         lines.append(

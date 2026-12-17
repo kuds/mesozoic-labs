@@ -35,6 +35,7 @@ from ..file_io import read_json_object
 from ..gait.body_telemetry import PARKED_COMMAND_ABS, RAIL_STEP_SHARE, SATURATED_SHARE_SUFFIX
 from ..gait.constants import SATURATION_ABS
 from ..result_bundle import GATE_VERDICT_FILENAME
+from ..run_layout import StageLayout
 from .stage_artifacts import HANDOFF_SIDECAR_FILENAME
 from .training_history import EVAL_EPISODES_FILENAME, _number, _read_csv, named_classes, saturation_sign
 
@@ -111,14 +112,14 @@ def _parking_line(groups: Mapping[int, Sequence[Mapping[str, str]]], settled: bo
     )
 
 
-def _selected_line(stage_dir: Path, evals: Sequence[_Evaluation]) -> str:
+def _selected_line(layout: StageLayout, evals: Sequence[_Evaluation]) -> str:
     """Use the checkpoint's own step, never a nearby evaluation or the best score's step."""
-    record = read_json_object(stage_dir / HANDOFF_SIDECAR_FILENAME)
+    record = read_json_object(layout.file(HANDOFF_SIDECAR_FILENAME))
     if not record:
         return " Selected checkpoint — training step unavailable"
     step = record.get("timesteps")
     name = record.get("selected")
-    verdict = read_json_object(stage_dir / GATE_VERDICT_FILENAME) or {}
+    verdict = read_json_object(layout.file(GATE_VERDICT_FILENAME)) or {}
     checkpoint = verdict.get("checkpoint")
     if isinstance(checkpoint, str) and checkpoint and Path(checkpoint).stem != name:
         return " Selected checkpoint — training record differs from the gate verdict"
@@ -201,7 +202,8 @@ def _named_lines(rows: Sequence[Mapping[str, str]], prefix: str, top: int) -> li
 
 def render_saturation_summary(stage_dir: str | Path, *, top: int = TOP_ACTUATORS) -> str:
     """Return an empty string when there is no ledger or no saturation evidence column."""
-    table = _read_csv(Path(stage_dir) / EVAL_EPISODES_FILENAME)
+    layout = StageLayout(Path(stage_dir))
+    table = _read_csv(layout.file(EVAL_EPISODES_FILENAME))
     if table is None:
         return ""
     header, all_rows = table
@@ -255,5 +257,5 @@ def render_saturation_summary(stage_dir: str | Path, *, top: int = TOP_ACTUATORS
         lines.extend(_history_lines(evals))
     if "parked_actuators" in header:
         lines.append(_parking_line(groups, settled, top))
-    lines.append(_selected_line(Path(stage_dir), evals))
+    lines.append(_selected_line(layout, evals))
     return "\n".join(lines)

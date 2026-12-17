@@ -360,20 +360,23 @@ def _judge_velociraptor_mongoliensis_stage(stage_dir, *, patches=(), generate_gr
 
     from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
     from environments.shared.reporting import generate_stage_artifacts
+    from environments.shared.run_layout import StageLayout
 
     model_id = ModelId("velociraptor_mongoliensis", "anatomical")
-    model_dir = stage_dir / "models"
+    layout = StageLayout(stage_dir)
+    model_dir = layout.checkpoints
     model_dir.mkdir(parents=True)
+    layout.training.mkdir(exist_ok=True)
     for name in ("best_model.zip", "best_model_vecnorm.pkl", "stage1_final.zip", "stage1_final_vecnorm.pkl"):
         (model_dir / name).write_bytes(b"fake")
     np.savez(
-        stage_dir / "evaluations.npz",
+        layout.file("evaluations.npz"),
         results=np.array([[10.0, 12.0], [20.0, 22.0]]),
         ep_lengths=np.array([[100, 110], [200, 210]]),
         timesteps=np.array([50000, 100000]),
     )
     np.savez(
-        stage_dir / "gate_progress.npz",
+        layout.file("gate_progress.npz"),
         timesteps=np.array([50000, 100000]),
         mean_reward=np.array([11.0, 21.0]),
         full_horizon_fraction=np.array([0.0, 0.0]),
@@ -413,12 +416,15 @@ def _listing(stage_dir) -> list[str]:
     return sorted(str(path.relative_to(stage_dir)) for path in stage_dir.rglob("*") if path.is_file())
 
 
-def test_partial_publication_records_only_the_media_copied_into_the_run(tmp_path, monkeypatch):
+@pytest.mark.parametrize("structured", [False, True])
+def test_partial_publication_records_only_the_media_copied_into_the_run(tmp_path, monkeypatch, structured):
     """A dropped report page or replay needs repair even when sibling files arrived."""
+    import json
     from pathlib import Path
 
     from environments.shared import file_io
     from environments.shared.reporting import media_runtime, missing_stage_media, training_history
+    from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY, REPORT_LAYOUT, REPORT_LAYOUT_KEY
 
     def record_video(*args, output_dir, label, **kwargs):
         (Path(output_dir) / f"{label}.mp4").write_bytes(b"video")
@@ -435,10 +441,14 @@ def test_partial_publication_records_only_the_media_copied_into_the_run(tmp_path
             raise OSError("copy interrupted")
         copy(source, destination)
 
-    stage = tmp_path / "01_hold"
-    stage.mkdir()
-    (tmp_path / "provenance.json").write_text('{"report_layout": "run/v1"}')
-    _write_ledgers(stage)
+    provenance = {REPORT_LAYOUT_KEY: REPORT_LAYOUT}
+    if structured:
+        provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT
+    (tmp_path / "provenance.json").write_text(json.dumps(provenance))
+    stage = (tmp_path / "stages" if structured else tmp_path) / "01_hold"
+    training = stage / "training" if structured else stage
+    training.mkdir(parents=True)
+    _write_ledgers(training)
     monkeypatch.setattr(file_io, "atomic_copy", flaky_copy)
     _judge_velociraptor_mongoliensis_stage(
         stage,
@@ -448,7 +458,11 @@ def test_partial_publication_records_only_the_media_copied_into_the_run(tmp_path
         ],
     )
     root = tmp_path / "reports" / stage.name
-    assert (stage / "gate_verdict.json").is_file() and (stage / "stage_summary.txt").is_file()
+    evaluation = stage / "evaluation" if structured else stage
+    assert (evaluation / "gate_verdict.json").is_file() and (evaluation / "stage_summary.txt").is_file()
+    if structured:
+        assert not any(path.is_file() for path in stage.iterdir())
+        assert (stage / "checkpoints" / "best_model.zip").is_file()
     assert (root / "media_status.json").is_file() and not (stage / "media_status.json").exists()
     steps = media_runtime.read_media_status(stage)["steps"]
     assert steps["figures"]["publish_failed"] == ["figures/training_history/page.png"]

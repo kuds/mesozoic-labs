@@ -61,7 +61,7 @@ refusal: the arm never falls back to the yaw-zero panel.
 ``command_tracking_report.json`` the same way:
 :func:`command_tracking_report_refusals` binds it to its schema, protocol,
 gate digest, frozen normalization, the certification seed, the handoff pair
-AND the stage's handoff choice (``models/handoff_choice.json``: the pair
+AND the stage's handoff choice (``handoff_choice.json``: the pair
 chosen by the gated statistic on the selection panel), the task, horizon,
 control step and command config the stage recorded, and the verdict is
 re-derived from every episode record through
@@ -93,6 +93,7 @@ from ..config import STAGE_CONFIG_FILENAME
 from ..curriculum.gate_schema import positive_gate_count
 from ..curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from ..file_io import read_json_object
+from ..run_layout import StageLayout, stage_file
 
 if TYPE_CHECKING:
     from ..curriculum.command_tracking_gate import CommandTrackingResult
@@ -532,15 +533,15 @@ def _recorded_stage_env(stage_dir: Path) -> "tuple[dict[str, Any] | None, str | 
 
     record = read_recorded_stage_config(stage_dir)
     if record is None:
-        return None, f"{stage_dir / STAGE_CONFIG_FILENAME} is absent or unreadable"
+        return None, f"{stage_file(stage_dir, STAGE_CONFIG_FILENAME)} is absent or unreadable"
     blocks = [record[name] for name in ("reward_weights", "env_kwargs") if isinstance(record.get(name), Mapping)]
     if not blocks:
-        return None, f"{stage_dir / STAGE_CONFIG_FILENAME} records no [env] block (reward_weights)"
+        return None, f"{stage_file(stage_dir, STAGE_CONFIG_FILENAME)} records no [env] block (reward_weights)"
     if len(blocks) == 2:
         differing = sorted(key for key in set(blocks[0]) & set(blocks[1]) if blocks[0][key] != blocks[1][key])
         if differing:
             return None, (
-                f"{stage_dir / STAGE_CONFIG_FILENAME} records reward_weights and env_kwargs that disagree on "
+                f"{stage_file(stage_dir, STAGE_CONFIG_FILENAME)} records reward_weights and env_kwargs that disagree on "
                 f"{', '.join(differing)}"
             )
     return {key: value for block in reversed(blocks) for key, value in block.items()}, None
@@ -779,12 +780,13 @@ def _stance_report_stage_refusals(
         )
     else:
         root = Path(stage_dir)
-        handoff = select_handoff_checkpoint(root / "models")
+        layout = StageLayout(root)
+        handoff = select_handoff_checkpoint(layout.checkpoints)
         recorded_handoff = report.get("handoff")
         recorded_handoff = recorded_handoff if isinstance(recorded_handoff, Mapping) else {}
         if handoff is None:
             refusals.append(
-                f"{root / 'models'} has no complete handoff pair, so there is no checkpoint the hold report "
+                f"{layout.checkpoints} has no complete handoff pair, so there is no checkpoint the hold report "
                 "could be shown to have scored"
             )
         else:
@@ -825,7 +827,7 @@ def _stance_report_stage_refusals(
             horizon_val = positive_gate_count(value)
             if horizon_val is None:
                 refusals.append(
-                    f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r}), so "
+                    f"{layout.file(STAGE_CONFIG_FILENAME)} records no positive integer max_episode_steps ({value!r}), so "
                     "which episodes reached the horizon is unknown"
                 )
             else:
@@ -840,7 +842,7 @@ def _stance_report_stage_refusals(
                 frame_skip = int(env.get("frame_skip", 5))
                 control_dt = float(env.get("timestep", 0.002)) * frame_skip
             except (TypeError, ValueError):
-                refusals.append(f"{root / STAGE_CONFIG_FILENAME} records an unreadable timestep or frame_skip")
+                refusals.append(f"{layout.file(STAGE_CONFIG_FILENAME)} records an unreadable timestep or frame_skip")
             else:
                 manifest = report.get("measurement")
                 manifest = manifest if isinstance(manifest, Mapping) else {}
@@ -1184,17 +1186,18 @@ def _chosen_handoff_refusals(
     if stage_dir is None:
         return []
     root = Path(stage_dir)
-    handoff = select_handoff_checkpoint(root / "models")
+    layout = StageLayout(root)
+    handoff = select_handoff_checkpoint(layout.checkpoints)
     if handoff is None:
         if refuse_missing_pair:
             return [
-                f"{root / 'models'} has no complete handoff pair, so there is no chosen checkpoint the panel could "
+                f"{layout.checkpoints} has no complete handoff pair, so there is no chosen checkpoint the panel could "
                 "have rolled"
             ]
         return []
     name, stem, vecnorm = handoff
     return _handoff_choice_refusals(
-        root / "models",
+        layout.checkpoints,
         kind=kind,
         stage=stage,
         gate=gate,
@@ -1394,7 +1397,7 @@ def command_tracking_report_refusals(
     * a panel that does not start at the certification seed
       ``PUBLICATION_SEED_START``;
     * no stage directory, no handoff pair in it, handoff digests that are not
-      the pair's, and no valid handoff choice (``models/handoff_choice.json``)
+      the pair's, and no valid handoff choice (``handoff_choice.json``)
       naming that pair under this gate and the stage's task, among exactly
       the pairs the stage holds (none rewritten or added since the choice):
       a ``command_tracking/v1`` handoff is chosen by the gated statistic,
@@ -1554,7 +1557,7 @@ def _handoff_choice_refusals(
 ) -> list[str]:
     """Why the handoff of a stage whose gate chooses it (D-D61, D-D80) is not the recorded, current choice.
 
-    Refused: no valid ``models/handoff_choice.json``; a choice made under
+    Refused: no valid ``handoff_choice.json``; a choice made under
     another gate kind or gate digest than *gate*; one naming another pair
     than the handoff (*handoff_digests*: its checkpoint and normalizer
     digests); one that no longer ranks exactly the stage's pairs; one whose
@@ -1637,14 +1640,15 @@ def _command_report_stage_refusals(
             "handoff choice and its recorded task; no stage_dir was given"
         ], None
     root = Path(stage_dir)
+    layout = StageLayout(root)
     refusals: list[str] = []
     binding: dict[str, Any] = {}
-    handoff = select_handoff_checkpoint(root / "models")
+    handoff = select_handoff_checkpoint(layout.checkpoints)
     recorded_handoff = report.get("handoff")
     recorded_handoff = recorded_handoff if isinstance(recorded_handoff, Mapping) else {}
     if handoff is None:
         refusals.append(
-            f"{root / 'models'} has no complete handoff pair, so there is no checkpoint the report could be shown "
+            f"{layout.checkpoints} has no complete handoff pair, so there is no checkpoint the report could be shown "
             "to have scored"
         )
     else:
@@ -1662,7 +1666,7 @@ def _command_report_stage_refusals(
                 )
         refusals.extend(
             _handoff_choice_refusals(
-                root / "models",
+                layout.checkpoints,
                 kind=kind,
                 stage=stage,
                 gate=gate,
@@ -1691,7 +1695,9 @@ def _command_report_stage_refusals(
         value = env.get("max_episode_steps")
         horizon_val = positive_gate_count(value)
         if horizon_val is None:
-            refusals.append(f"{root / STAGE_CONFIG_FILENAME} records no positive integer max_episode_steps ({value!r})")
+            refusals.append(
+                f"{layout.file(STAGE_CONFIG_FILENAME)} records no positive integer max_episode_steps ({value!r})"
+            )
         else:
             binding["horizon"] = horizon_val
             if report.get("horizon") != horizon_val:
@@ -1702,7 +1708,7 @@ def _command_report_stage_refusals(
         try:
             control_dt = float(env.get("timestep", 0.002)) * int(env.get("frame_skip", 5))
         except (TypeError, ValueError):
-            refusals.append(f"{root / STAGE_CONFIG_FILENAME} records an unreadable timestep or frame_skip")
+            refusals.append(f"{layout.file(STAGE_CONFIG_FILENAME)} records an unreadable timestep or frame_skip")
         else:
             binding["control_dt"] = control_dt
             measured = report.get("control_dt")
@@ -1718,11 +1724,11 @@ def _command_report_stage_refusals(
         try:
             command_config = command_config_from(env.get("command_config"))
         except (TypeError, ValueError) as exc:
-            refusals.append(f"{root / STAGE_CONFIG_FILENAME} records an unreadable command_config ({exc})")
+            refusals.append(f"{layout.file(STAGE_CONFIG_FILENAME)} records an unreadable command_config ({exc})")
         else:
             if command_config is None:
                 refusals.append(
-                    f"{root / STAGE_CONFIG_FILENAME} records no live command_config: the stage ran command_mode "
+                    f"{layout.file(STAGE_CONFIG_FILENAME)} records no live command_config: the stage ran command_mode "
                     f"'none', and {kind} judges a live command"
                 )
             else:
@@ -1900,10 +1906,11 @@ def _current_task_sha256(stage_dir: Path) -> str | None:
     task cannot be compared against the current one is indistinguishable from
     a stale one, and stale baselines block.
     """
+    layout = StageLayout(stage_dir)
     for name in _TASK_FINGERPRINT_ARTIFACTS:
         # A truncated or hand-edited artifact proves nothing (None).  Try the
         # next one; refusing is what happens if neither answers.
-        record: Any = read_json_object(stage_dir / name)
+        record: Any = read_json_object(layout.file(name))
         if name == STAGE_CONFIG_FILENAME and record is not None:
             record = record.get("task_fingerprint")
         if isinstance(record, Mapping):
@@ -2088,7 +2095,7 @@ def _recovery_stage_gate(
 
     rail_failures = _recovery_reward_rail(curriculum, stage_results, stage=stage)
     # The handoff the panel rolled is the one the gated statistic chose (decision D-D80): a valid, current
-    # models/handoff_choice.json made under this gate, task and frozen resolution, on seeds the panel does not use.
+    # handoff_choice.json made under this gate, task and frozen resolution, on seeds the panel does not use.
     from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
 

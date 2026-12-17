@@ -26,6 +26,7 @@ from environments.shared.result_bundle import (
     sha256_file,
     write_gate_verdict,
 )
+from environments.shared.run_layout import RunLayout, StageLayout
 from environments.shared.stage_manifest import load_stage_manifest, stage_label
 
 from .reporting_helpers import make_plant_identity
@@ -235,9 +236,10 @@ def _write_stage_configs(
     dirname=_legacy_stage_dirname,
     model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS,
 ) -> None:
+    stages = RunLayout(run_dir).stages_dir
     for stage, config in stage_configs.items():
-        stage_dir = run_dir / dirname(stage)
-        stage_dir.mkdir(parents=True, exist_ok=True)
+        config_dir = StageLayout(stages / dirname(stage)).config
+        config_dir.mkdir(parents=True, exist_ok=True)
         if "jax_kwargs" in config:
             algorithm = "JAX_PPO"
         elif "sac_kwargs" in config:
@@ -251,7 +253,7 @@ def _write_stage_configs(
             "algorithm": algorithm,
             "plant_identity": _plant_identity(model_id),
         }
-        (stage_dir / "stage_config.json").write_text(
+        (config_dir / "stage_config.json").write_text(
             json.dumps(saved_config, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
         )
@@ -318,13 +320,14 @@ def _complete_bundle_inputs(
             curriculum = None
         stage_configs[stage] = _stage_config(stage, algorithm, curriculum=curriculum, magnitude=_magnitude(stage))
     _write_stage_configs(run_dir, stage_configs, dirname=dirname, model_id=model_id)
+    stages = RunLayout(run_dir).stages_dir
     stage_results = []
     for stage in stage_refs:
         magnitude = _magnitude(stage)
-        selected_model = run_dir / dirname(stage) / "models" / "best_model.pkl"
+        selected_model = StageLayout(stages / dirname(stage)).checkpoints / "best_model.pkl"
         selected_model.parent.mkdir(parents=True, exist_ok=True)
         selected_model.write_bytes(f"selected model stage {stage}".encode())
-        selected_vecnorm = run_dir / dirname(stage) / "models" / "best_model_vecnorm.pkl"
+        selected_vecnorm = selected_model.parent / "best_model_vecnorm.pkl"
         selected_vecnorm.write_bytes(f"selected normalization stage {stage}".encode())
         stage_result = _stage_result(stage, model_path=selected_model, magnitude=magnitude, model_id=model_id)
         stage_result["vecnorm_path"] = str(selected_vecnorm)
@@ -338,13 +341,13 @@ def _complete_bundle_inputs(
         final_reward = 50.0 + magnitude
         final_forward_velocity = 0.25 * magnitude
         final_distance = 1.5 * magnitude
-        model_dir = run_dir / dirname(stage) / "models"
+        model_dir = StageLayout(stages / dirname(stage)).checkpoints
         final_model = model_dir / f"{stage_label(stage)}_final.pkl"
         final_model.write_bytes(f"final model stage {stage}".encode())
         final_vecnorm = model_dir / f"{stage_label(stage)}_final_vecnorm.pkl"
         final_vecnorm.write_bytes(f"final normalization stage {stage}".encode())
         save_evaluation_episodes(
-            run_dir / dirname(stage),
+            stages / dirname(stage),
             rewards=[
                 final_reward - 2.449489743,
                 final_reward,
@@ -364,7 +367,7 @@ def _complete_bundle_inputs(
             normalization_path=final_vecnorm,
         )
         save_evaluation_episodes(
-            run_dir / dirname(stage),
+            stages / dirname(stage),
             rewards=[float(magnitude), float(magnitude + 1), float(magnitude + 2)],
             lengths=[100, 110, 120],
             forward_velocities=[0.1, 0.2, 0.3],

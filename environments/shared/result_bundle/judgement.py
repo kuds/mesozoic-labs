@@ -14,6 +14,7 @@ from typing import Any, Mapping
 from ..curriculum.gate_schema import GateSchemaError, gate_config_view, retired_gate_declarations, validate_gate_config
 from ..file_io import read_json_object
 from ..model_id import ModelId
+from ..run_layout import stage_file
 from ..stage_manifest import StageEntry
 from .gate_verdict import GATE_VERDICT_FILENAME, GateVerdictError, read_gate_verdict
 from .hashing import gate_config_sha256
@@ -59,13 +60,12 @@ def _check_handoff(
             or not relative
             or Path(relative).is_absolute()
             or ".." in Path(relative).parts
-            or not (stage_dir / relative).resolve().is_relative_to(stage_dir.resolve())
+            or (stage_dir.relative_to(run_dir) / relative).as_posix() != path
             or not digest
             or digest != selected_hash
-            or (stage_dir / relative).resolve() != (run_dir / path).resolve()
         ):
             raise GateVerdictError(
-                f"{stage_dir / GATE_VERDICT_FILENAME}: {key} path or {key}_sha256 disagrees with the selected pair"
+                f"{stage_file(stage_dir, GATE_VERDICT_FILENAME)}: {key} path or {key}_sha256 disagrees with the selected pair"
             )
 
 
@@ -80,11 +80,13 @@ def resolve_judgement(
     passed: bool,
     selected: Mapping[str, Any] | None,
     deliverable: Mapping[str, Any] | None = None,
+    require_snapshot: bool = False,
 ) -> Judgement:
     """Resolve and check a stage's judgement before exporting or validating its evidence.
 
-    A stage without a verdict, or with a verdict predating gate snapshots,
-    keeps its original training thresholds. A recorded gate requires both
+    Historical stages without a verdict or with a verdict predating gate
+    snapshots keep their training thresholds. A structured publication
+    requires the snapshot. A recorded gate requires both
     the complete projection and its matching digest. Never borrow a missing
     threshold from the training config.
     """
@@ -93,7 +95,7 @@ def resolve_judgement(
     if not isinstance(training, Mapping):
         raise GateVerdictError(f"publication gate config for {label} must contain a curriculum object")
     verdict = read_gate_verdict(stage_dir)
-    path = stage_dir / GATE_VERDICT_FILENAME
+    path = stage_file(stage_dir, GATE_VERDICT_FILENAME)
     if verdict is None and (path.exists() or path.is_symlink()):
         raise GateVerdictError(f"{path} is not a readable verdict file")
     tagged = verdict is not None and ("gate" in verdict or "gate_sha256" in verdict)
@@ -126,6 +128,8 @@ def resolve_judgement(
             "training_gate_sha256": gate_config_sha256(gate_config_view(training)),
         }
     else:
+        if require_snapshot:
+            raise GateVerdictError(f"{path}: a structured publication requires a recorded gate and gate_sha256")
         if "gate_sha256" in claim or "judged_curriculum" in claim:
             raise GateVerdictError(f"{label} claims a gate snapshot without a recorded judgement in {path}")
         curriculum = dict(training)
@@ -166,7 +170,7 @@ def resolve_judgement(
 
     # Training writes the fingerprint both in the config and as a separate
     # file. Neither can contradict the task on which the gate ran.
-    fingerprint_path = stage_dir / "task_fingerprint.json"
+    fingerprint_path = stage_file(stage_dir, "task_fingerprint.json")
     fingerprints = [config["task_fingerprint"]] if "task_fingerprint" in config else []
     if fingerprint_path.exists():
         fingerprints.append(read_json_object(fingerprint_path))

@@ -19,6 +19,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..result_schema import GATE_IDENTITY_FIELDS
+from ..run_layout import RunLayout
 from .formatting import _optional_metric, format_duration_hms, parse_optional_bool
 
 
@@ -277,8 +278,7 @@ def save_results_json(
     :func:`save_result_bundle` workflow publishes ``summary.json`` whenever
     at least one deliverable is certified.
     """
-    results_path = Path(results_dir)
-    results_path.mkdir(parents=True, exist_ok=True)
+    layout = RunLayout(Path(results_dir), provenance)
     summary = build_result_summary(
         stage_results_list,
         model_id,
@@ -293,7 +293,7 @@ def save_results_json(
         result_date=result_date,
         plant_identity=plant_identity,
     )
-    summary_path = results_path / "summary.json"
+    summary_path = layout.summary_json
     # Atomic on Drive/GCS mounts, like the bundle writers (review ER5).
     atomic_write_text(summary_path, _json.dumps(summary, indent=2, sort_keys=True) + "\n")
     return summary_path

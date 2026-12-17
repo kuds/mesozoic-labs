@@ -20,7 +20,14 @@ from urllib.parse import urlsplit, urlunsplit
 
 from ..constants import PUBLICATION_SEED_START
 from ..model_id import ModelId
-from ..run_layout import README_FILENAME, REPORT_LAYOUT, REPORT_LAYOUT_KEY, RunLayout
+from ..run_layout import (
+    ARTIFACT_LAYOUT,
+    ARTIFACT_LAYOUT_KEY,
+    README_FILENAME,
+    REPORT_LAYOUT,
+    REPORT_LAYOUT_KEY,
+    RunLayout,
+)
 from . import constants, hashing
 from .constants import (
     _DEPENDENCY_PACKAGES,
@@ -225,6 +232,7 @@ def initialize_result_bundle(
     repository_root: str | Path | None = None,
     captured_at: str | None = None,
     record_session: bool = True,
+    structured: bool = True,
 ) -> Path:
     """Capture immutable run identity before training starts.
 
@@ -248,6 +256,8 @@ def initialize_result_bundle(
     ``environment_drift`` mapping when its environment differs from the one
     originally captured.
 
+    Fresh runs group stage records and publication outputs. Set ``structured=False``
+    for a producer that still writes flat stages. Existing directories retain their layout.
     Use ``record_session=False`` to check an existing run's identity before
     rebuilding derived reports. It never creates or updates run records.
     """
@@ -363,23 +373,19 @@ def initialize_result_bundle(
             # byte-identical.
             return provenance_path
 
-        manifest_path = run_path / constants.DEFAULT_MANIFEST_NAME
-        if manifest_path.exists():
-            try:
-                manifest_status = json.loads(manifest_path.read_text(encoding="utf-8")).get("status")
-            except (OSError, ValueError):
-                manifest_status = None
-            if manifest_status == "complete":
-                # The run is finished: a fresh process touching it is a
-                # read-only re-export, not a resumed session.  Mutating the
-                # provenance here would stale the complete manifest's hash and
-                # the summary's embedded copy, wedging the bundle as
-                # canonical-conflict.  Identity was already validated above.
-                _logger.info(
-                    "run %s is already complete; not recording a new session for this process",
-                    existing.get("run_id"),
-                )
-                return provenance_path
+        from .manifest import read_bundle_status
+
+        if read_bundle_status(run_path, layout=RunLayout(run_path, existing)) == "complete":
+            # The run is finished: a fresh process touching it is a
+            # read-only re-export, not a resumed session.  Mutating the
+            # provenance here would stale the complete manifest's hash and
+            # the summary's embedded copy, wedging the bundle as
+            # canonical-conflict.  Identity was already validated above.
+            _logger.info(
+                "run %s is already complete; not recording a new session for this process",
+                existing.get("run_id"),
+            )
+            return provenance_path
 
         # A fresh process resuming the run.  Environment fields may legitimately
         # differ (unpinned clone and reinstall in a new runtime); the top-level
@@ -446,9 +452,11 @@ def initialize_result_bundle(
     fresh = all(child.name == README_FILENAME for child in run_path.iterdir())
     if fresh:
         provenance[REPORT_LAYOUT_KEY] = REPORT_LAYOUT
+        if structured:
+            provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT
     hashing._write_json(provenance_path, provenance)
     if fresh:
-        RunLayout(run_path).write_readme()
+        RunLayout(run_path, provenance).write_readme()
     return provenance_path
 
 

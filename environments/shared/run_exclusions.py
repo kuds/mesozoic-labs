@@ -386,20 +386,14 @@ def _read_object(path: Path) -> Mapping[str, Any] | None:
 
 def excluded_stage_reason(stage_dir: "str | Path") -> str | None:
     """Rules (b), (c) and (d) on one stage directory: its recorded commit, its verdict's handoff, its load lineage."""
-    path = Path(stage_dir)
-    stage_config = _read_object(path / "stage_config.json")
-    reason = _excluded_recorded_commit_reason(stage_config) if stage_config is not None else None
-    if reason is not None:
-        return f"{path.name}/stage_config.json: {reason}"
-    verdict = _read_object(path / "gate_verdict.json")
-    if verdict is not None:
-        reason = excluded_handoff_reason(verdict.get("checkpoint_sha256"))
-        if reason is not None:
-            return f"{path.name}/gate_verdict.json: {reason}"
-    reason = _excluded_recorded_lineage_reason(stage_config) if stage_config is not None else None
-    if reason is not None:
-        return f"{path.name}/stage_config.json {reason}"
-    return None
+    from .run_layout import StageLayout
+
+    layout = StageLayout(Path(stage_dir))
+    return excluded_stage_records_reason(
+        layout.stage_dir.name,
+        _read_object(layout.config / "stage_config.json"),
+        _read_object(layout.evaluation / "gate_verdict.json"),
+    )
 
 
 def excluded_stage_records_reason(name: str, stage_config: Any, verdict: Any) -> str | None:
@@ -445,7 +439,9 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
         return excluded_stage_reason(stage_dir)
     layout = RunLayout(path, provenance or {})
     try:
-        children = sorted(child for child in path.iterdir() if child.is_dir())
+        children = sorted(child for child in layout.stages_dir.glob("*") if child.is_dir())
+        if layout.uses_stages:
+            children.append(path / ANCESTORS_DIRNAME)
     except OSError:
         return None
     for child in children:

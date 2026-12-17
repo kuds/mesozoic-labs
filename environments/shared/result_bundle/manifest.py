@@ -13,7 +13,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Mapping
 
-from ..run_layout import REPORTS_DIRNAME, RunLayout
+from ..run_layout import CHECKPOINTS_DIRNAME, REPORTS_DIRNAME, ReportLayoutError, RunLayout
 from . import hashing
 from .constants import (
     ARTIFACT_MANIFEST_SCHEMA_VERSION,
@@ -52,9 +52,8 @@ def _is_ignored_litter(path: Path, run_path: Path) -> bool:
     return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in _IGNORED_LITTER_NAMES)
 
 
-def _reports_dir(run_path: Path, provenance: Mapping[str, Any] | None = None) -> Path | None:
+def _reports_dir(layout: RunLayout) -> Path | None:
     """Only the layout recorded in the run's hashed provenance can exempt reports."""
-    layout = RunLayout(run_path, provenance)
     try:
         return layout.reports_dir if layout.uses_run_reports else None
     except ValueError as exc:
@@ -101,7 +100,19 @@ def _bundle_files(run_path: Path, manifest_path: Path, reports: Path | None) -> 
                 yield path
 
 
-def read_bundle_status(run_dir: str | Path, *, manifest_name: str = DEFAULT_MANIFEST_NAME) -> str | None:
+def _manifest_location(layout: RunLayout, name: str) -> Path:
+    """Locate the seal without allowing a marker change to hide a complete bundle."""
+    if name != DEFAULT_MANIFEST_NAME:
+        return layout.run_dir / name
+    try:
+        return layout.manifest_path
+    except ReportLayoutError as exc:
+        raise ResultBundleError(str(exc)) from exc
+
+
+def read_bundle_status(
+    run_dir: str | Path, *, manifest_name: str = DEFAULT_MANIFEST_NAME, layout: RunLayout | None = None
+) -> str | None:
     """The status *run_dir*'s artifact manifest records, read without verifying the bundle.
 
     ``None`` when the run holds no manifest (a fresh run, or one that stopped
@@ -113,7 +124,7 @@ def read_bundle_status(run_dir: str | Path, *, manifest_name: str = DEFAULT_MANI
     Nothing is hashed or written; a ``complete`` marker that no longer
     verifies still reads ``"complete"``.
     """
-    manifest_path = Path(run_dir) / manifest_name
+    manifest_path = _manifest_location(layout or RunLayout(Path(run_dir)), manifest_name)
     if not manifest_path.exists():
         return None
     try:
@@ -174,7 +185,7 @@ def refuse_output_inside_run(
         if source is None:
             continue
         models = Path(source).resolve().parent
-        if models.name == "models" and target.is_relative_to(models.parent):
+        if models.name in {"models", CHECKPOINTS_DIRNAME} and target.is_relative_to(models.parent):
             raise ResultBundleError(
                 f"refusing to write {target} inside the stage directory {models.parent} of {source}: a report "
                 "there can replace the stage's own evidence, which the gate judge reads. Pass an output directory "
@@ -198,8 +209,10 @@ def build_artifact_manifest(
         raise ResultBundleError(f"invalid bundle status: {status!r}")
     run_path = Path(run_dir).resolve()
     provenance = load_provenance(run_path)
-    reports = _reports_dir(run_path, provenance)
-    manifest_path = _artifact_path(run_path, manifest_name, reports)
+    layout = RunLayout(run_path, provenance)
+    reports = _reports_dir(layout)
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     entries: list[dict[str, Any]] = []
     for path in sorted(_bundle_files(run_path, manifest_path, reports)):
         relative = path.relative_to(run_path).as_posix()
@@ -238,7 +251,7 @@ def write_artifact_manifest(
 ) -> Path:
     """Hash the evidence in a run and write the completion marker last."""
     manifest = build_artifact_manifest(run_dir, status=status, manifest_name=manifest_name)
-    return hashing._write_json(Path(run_dir).resolve() / manifest_name, manifest)
+    return hashing._write_json(_manifest_location(RunLayout(Path(run_dir).resolve()), manifest_name), manifest)
 
 
 def manifest_disagreements(
@@ -259,8 +272,10 @@ def manifest_disagreements(
     still matches the manifest.
     """
     run_path = Path(run_dir).resolve()
-    reports = _reports_dir(run_path)
-    manifest_path = _artifact_path(run_path, manifest_name, reports)
+    layout = RunLayout(run_path)
+    reports = _reports_dir(layout)
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     files = manifest.get("files")
     entries = [entry for entry in files if isinstance(entry, Mapping)] if isinstance(files, list) else []
     declared: set[str] = set()
@@ -353,10 +368,12 @@ def _audit_manifest(
     In particular, the provenance that allows a report tree must be
     covered by the manifest before any file can be exempted.
     """
-    reports = _reports_dir(run_path)
+    layout = RunLayout(run_path)
+    reports = _reports_dir(layout)
     if require_reports and reports is None:
         raise ResultBundleError(f"run has no in-run report layout: {run_path}")
-    manifest_path = _artifact_path(run_path, manifest_name, reports)
+    location = _manifest_location(layout, manifest_name)
+    manifest_path = _artifact_path(run_path, location.relative_to(run_path).as_posix(), reports)
     manifest: Any
     if prospective_manifest is not None:
         manifest = dict(prospective_manifest)

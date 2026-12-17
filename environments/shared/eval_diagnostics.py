@@ -538,6 +538,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         control_dt: float = 0.01,
         screen_thresholds: Any = None,
         ledger_dir: "str | Path | None" = None,
+        run_dir: Path | None = None,
         command_evaluation: "CommandEvaluationPlan | None" = None,
         ledger_flush_every_calls: int | None = None,
         evaluation_seed: "int | None" = None,
@@ -599,6 +600,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                         stage,
                         Path(ledger_dir) if ledger_dir else None,
                         command_evaluation.seed if command_evaluation else self.evaluation_seed,
+                        run_dir=run_dir,
                     )
                 except Exception:
                     logger.warning("Robot drive report unavailable for %s", model_id, exc_info=True)

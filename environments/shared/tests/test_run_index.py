@@ -215,6 +215,7 @@ def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = N
     """Most historical fixtures exercise the original unmarked layout."""
     initialize_result_bundle(
         run_dir,
+        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",
@@ -757,6 +758,7 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     run = _run(logs, model_id)
     initialize_result_bundle(
         run,
+        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",

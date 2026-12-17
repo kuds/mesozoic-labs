@@ -74,8 +74,9 @@ SATURATION_FIGURES: tuple[str, ...] = ("02_saturation.png", "13_commands.png")
 def _stage_reports(stage_dir: Path) -> Path:
     """Resolve this stage's own run, including a handoff reused from another run."""
     stage = _artifact(Path(stage_dir).absolute())
-    _artifact(stage.parent / DEFAULT_PROVENANCE_NAME)
-    return _artifact(RunLayout.for_stage(stage).stage_reports(stage))
+    layout = RunLayout.for_stage(stage)
+    _artifact(layout.run_dir / DEFAULT_PROVENANCE_NAME)
+    return _artifact(layout.stage_reports(stage))
 
 
 def saturation_figures(stage_dir: Path, prefix: str = "") -> tuple["Media", ...]:
@@ -221,7 +222,7 @@ def _recorded_stage(report: _Report, model_id: ModelId) -> dict:
                 break
 
     metrics = {}
-    path = _artifact(report.root / "summary.json")
+    path = _artifact(RunLayout(report.root, provenance=provenance).summary_json)
     if path.is_file():
         summary = read_json_object(path)
         if not summary or not model_id.matches(summary) or summary.get("run_id") != provenance.get("run_id"):

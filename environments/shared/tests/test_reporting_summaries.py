@@ -14,6 +14,24 @@ from .reporting_helpers import make_stage_result, plant_identity
 class TestSaveResultsJson:
     """Tests for save_results_json (machine-readable JSON output)."""
 
+    @pytest.mark.parametrize("recorded", [False, True])
+    def test_marked_run_puts_both_exports_in_publication(self, tmp_path, recorded):
+        from environments.shared.run_layout import ARTIFACT_LAYOUT, ARTIFACT_LAYOUT_KEY
+
+        provenance = {ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT}
+        if recorded:
+            (tmp_path / "provenance.json").write_text(json.dumps(provenance))
+        model = ModelId("velociraptor_mongoliensis", "anatomical")
+        results = [make_stage_result(1)]
+        supplied = None if recorded else provenance
+        summary = save_results_json(results, model, "PPO", 42, tmp_path, provenance=supplied)
+        collected = save_results_csv(results, {1: {}}, model, "PPO", 42, tmp_path, provenance=supplied)
+        assert summary == tmp_path / "publication" / "summary.json"
+        assert collected == tmp_path / "publication" / "collected_results.csv"
+        for path in (summary, collected):
+            assert path.is_file()
+            assert not (tmp_path / path.name).exists()
+
     def test_creates_json_file(self, tmp_path):
         results = [make_stage_result(1)]
         path = save_results_json(

@@ -54,9 +54,12 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 def refusal(out: Path, stage_dirs: Sequence[Path]) -> str | None:
     """Return the reason a manual report would interfere with a run or a copy."""
     from environments.shared.result_bundle import ResultBundleError, refuse_output_inside_run
+    from environments.shared.run_layout import RunLayout
 
     try:
-        refuse_output_inside_run(out, protected_dirs=[stage.resolve().parent for stage in stage_dirs])
+        refuse_output_inside_run(
+            out, protected_dirs=[RunLayout.for_stage(stage.resolve()).run_dir for stage in stage_dirs]
+        )
     except ResultBundleError as exc:
         return str(exc)
     return None

@@ -12,7 +12,7 @@ from typing import Any, Mapping
 from ..curriculum.gate_schema import GateSchemaError, declared_certification_seeds
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..run_layout import REPORTS_DIRNAME, RunLayout
+from ..run_layout import REPORTS_DIRNAME, ReportLayoutError, RunLayout, StageLayout
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from . import evidence, hashing
 from .ancestors import load_ancestor_records, project_ancestor_records
@@ -122,7 +122,7 @@ def _audit_load_lineage(
         under_reports = (run_path / REPORTS_DIRNAME) in (run_path / load_path).parents or any(
             key.startswith(f"{REPORTS_DIRNAME}/") for key in keys
         )
-        if under_reports and _reports_dir(run_path) is not None:
+        if under_reports and _reports_dir(RunLayout(run_path)) is not None:
             problems.append(f"stage {stage} cannot claim a parent checkpoint from derived reports: {load_path}")
         parent_key = next((key for key in keys if key in declared_hashes), None)
         if isinstance(parent_hash, str) and parent_key is not None and declared_hashes[parent_key] != parent_hash:
@@ -182,10 +182,25 @@ def audit_result_bundle(
     from ..run_exclusions import excluded_stage_config_reason
 
     run_path = Path(run_dir).resolve()
-    summary_path = run_path / "summary.json"
-    csv_path = run_path / "collected_results.csv"
+    layout = RunLayout(run_path)
+    try:
+        manifest_path = layout.manifest_path
+        summary_path = layout.summary_json
+        csv_path = layout.results_csv
+    except ReportLayoutError as exc:
+        # A malformed marker or two competing seals leave no authoritative summary to read.
+        return {
+            "status": "canonical-conflict",
+            "canonical": True,
+            "summary_path": None,
+            "manifest_status": None,
+            "errors": [str(exc)],
+            "warnings": [],
+            "lineage": {},
+            "deliverables": {},
+            "primary_deliverable": None,
+        }
     provenance_path = run_path / DEFAULT_PROVENANCE_NAME
-    manifest_path = run_path / DEFAULT_MANIFEST_NAME
     plant_path = run_path / "plant_identity.json"
     canonical = provenance_path.exists() or manifest_path.exists() or prospective_manifest is not None
     warnings: list[str] = []
@@ -389,9 +404,13 @@ def audit_result_bundle(
                     f"{manifest_status!r}"
                 )
 
+        stage_layouts = {}
+        if publishable or manifest_status == "complete":
+            stage_layouts = {stage: StageLayout(find_stage_dir(run_path, stage)) for stage in ordered_stage_refs}
+
         if manifest is not None:
-            required_paths = {DEFAULT_PROVENANCE_NAME, "collected_results.csv"}
-            if not publishable and RunLayout(run_path, provenance).uses_run_reports:
+            required_paths = {DEFAULT_PROVENANCE_NAME, csv_path.relative_to(run_path).as_posix()}
+            if not publishable and layout.uses_run_reports:
                 # Even a failed run may name a checkpoint. A claimed file
                 # must belong to the hashed inventory, never to reports/.
                 # Publishable runs check both the paths and the hashes below.
@@ -405,31 +424,28 @@ def audit_result_bundle(
                 for claim in sorted({p for p in claimed_paths if isinstance(p, str)} - declared_paths):
                     errors.append(f"manifest does not declare selected artifact: {claim}")
             if publishable or manifest_status == "complete":
-                required_paths.update({"summary.json", "plant_identity.json"})
+                required_paths.update({summary_path.relative_to(run_path).as_posix(), "plant_identity.json"})
                 # Per-stage requirements resolve to whatever the run actually
                 # named its stage directories (stage{N} historically, NN_id
                 # from 2026-08-20 on, the bare id in between for semantic
                 # stages) — a publishable bundle in any layout must audit,
-                # never wedge as canonical-conflict. A verdict, if present,
-                # must also be covered by the manifest. Older runs have none.
-                for stage in ordered_stage_refs:
-                    stage_dir_name = find_stage_dir(run_path, stage).name
-                    if (run_path / stage_dir_name / GATE_VERDICT_FILENAME).is_file():
-                        required_paths.add(f"{stage_dir_name}/{GATE_VERDICT_FILENAME}")
+                # never wedge as canonical-conflict. Structured runs require a
+                # verdict. Older runs must list one if they have it.
+                for stage, stage_layout in stage_layouts.items():
+                    verdict = stage_layout.file(GATE_VERDICT_FILENAME)
+                    if layout.uses_stages or verdict.is_file():
+                        required_paths.add(verdict.relative_to(run_path).as_posix())
                     # A folder named with the stage's retired id is explained beside the missing paths (decision
                     # D-D82 (5)); a publishable bundle's evidence check below gives the same note.
                     if (
                         not publishable
-                        and not (run_path / stage_dir_name).is_dir()
+                        and not stage_layout.stage_dir.is_dir()
                         and (note := retired_stage_dir_note(run_path, stage)) is not None
                     ):
                         errors.append(f"stage {stage}: {note}")
                     required_paths.update(
-                        {
-                            f"{stage_dir_name}/stage_config.json",
-                            f"{stage_dir_name}/evaluation_final.csv",
-                            f"{stage_dir_name}/evaluation_selected.csv",
-                        }
+                        stage_layout.file(name).relative_to(run_path).as_posix()
+                        for name in ("stage_config.json", "evaluation_final.csv", "evaluation_selected.csv")
                     )
                 # Every ancestor the provenance claims must be on disk as a
                 # record: ancestor.json, the verdict it copied, the config.
@@ -470,7 +486,7 @@ def audit_result_bundle(
             # Manifest position order — the same order save_result_bundle
             # hashed the configs in (identical to sorted-by-number for
             # integer-only runs, so historical hashes still verify).
-            config_paths = [find_stage_dir(run_path, stage) / "stage_config.json" for stage in ordered_stage_refs]
+            config_paths = [stage_layouts[stage].file("stage_config.json") for stage in ordered_stage_refs]
             if all(path.is_file() for path in config_paths):
                 actual_config_hash = hashing.aggregate_file_hash(config_paths, root=run_path)
                 if actual_config_hash != provenance.get("config_hash"):

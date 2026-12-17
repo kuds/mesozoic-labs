@@ -510,7 +510,7 @@ def test_complete_bundle_with_a_resumed_session_audits_canonical_valid(
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
     initial_token = result_bundle_provenance._PROCESS_SESSION_TOKEN
-    initialize_result_bundle(run_dir, **kwargs)
+    initialize_result_bundle(run_dir, structured=False, **kwargs)
     monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "f" * 32)
     initialize_result_bundle(run_dir, **(kwargs | {"captured_at": "2026-07-19T09:00:00+00:00"}))
 
@@ -552,7 +552,7 @@ def test_fresh_process_reexport_of_a_complete_bundle_records_no_session(
     """
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
-    initialize_result_bundle(run_dir, **kwargs)
+    initialize_result_bundle(run_dir, structured=False, **kwargs)
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     save_kwargs: dict[str, Any] = {
         "backend": "stable-baselines3",
@@ -663,6 +663,7 @@ def test_summary_date_is_derived_from_immutable_capture_time(
         hardware="Google Colab",
         plant_identity=_plant_identity(),
         run_id="stable-date",
+        structured=False,
         captured_at="2020-02-03T23:59:59+00:00",
     )
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")

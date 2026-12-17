@@ -23,6 +23,7 @@ from .test_publish_cell import (
     FIXTURE_PROTOCOL,
     _chain_loop_write,
     _files,
+    _initialize_run,
     _judged_run,
     _namespace,
     _plant,
@@ -201,7 +202,10 @@ class TestRepair:
         assert "the media of hold cannot be added" in printed
 
     @pytest.mark.parametrize(("target", "status"), [("hold", "complete"), ("locomote", "partial")])
-    def test_repair_refreshes_reports_without_republishing(self, tmp_path, monkeypatch, capsys, target, status):
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_repair_refreshes_reports_without_republishing(
+        self, tmp_path, monkeypatch, capsys, target, status, structured
+    ):
         from environments.shared import plant_contract, result_bundle
         from environments.shared.result_bundle import provenance
         from notebook_support.sb3 import curriculum
@@ -209,21 +213,19 @@ class TestRepair:
         calls = _stub_regenerate(monkeypatch)
         model = VELOCIRAPTOR_MONGOLIENSIS
         run_dir = _run_dir(tmp_path, model)
-        initialize_result_bundle(
-            run_dir,
-            model_id=model,
-            algorithm="ppo",
-            seed=42,
-            parallel_envs=4,
-            hardware="local",
-            plant_identity=_plant(model).to_dict(),
-            run_id=run_dir.name,
-            **FIXTURE_PROTOCOL,
-        )
+        _initialize_run(run_dir, model, structured=structured)
         configs = _judged_run(run_dir, model, (1,))
-        _chain_loop_write(_namespace(run_dir, model, target, configs), "hold")
+        namespace = _namespace(run_dir, model, target, configs)
+        if target == "hold":
+            _publish(namespace)
+        else:
+            _chain_loop_write(namespace, "hold")
         assert read_bundle_status(run_dir) == status
         before = _files(run_dir)
+        prefix = "publication/" if structured else ""
+        assert all(
+            prefix + name in before for name in ("summary.json", "collected_results.csv", "artifact_manifest.json")
+        )
         capsys.readouterr()
 
         # Reopen in a fresh process. Match the fixture's three-episode publication protocol and plant.

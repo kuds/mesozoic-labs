@@ -144,6 +144,7 @@ def _initialize_run(run: Path) -> None:
     """Start the run before creating stages, as in the training notebook."""
     initialize_result_bundle(
         run,
+        structured=False,
         model_id=ModelId("velociraptor_mongoliensis", "anatomical"),
         algorithm="PPO",
         seed=42,

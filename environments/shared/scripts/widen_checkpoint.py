@@ -154,6 +154,7 @@ import numpy as np
 from environments.shared.command_frame import COMMAND_PROBE_VECTOR, COMMAND_WIDTH, pad_running_stats
 from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import _OPTIMIZER_MEMBERS, ACTION_DELTA_ATOL, VERIFICATION_ROLLOUT_SEED
+from environments.shared.run_layout import RunLayout, StageLayout, stage_file
 
 logger = logging.getLogger(__name__)
 
@@ -296,7 +297,10 @@ def _resolve_parent(
         stage_dir = Path(parent_stage_dir)
         if not stage_dir.is_dir():
             raise WidenError(f"{stage_dir} is not a stage directory")
-        verdict_path = stage_dir / GATE_VERDICT_FILENAME
+        layout = StageLayout(stage_dir)
+        run_dir = RunLayout.for_stage(stage_dir).run_dir
+        config_path = layout.file("stage_config.json")
+        verdict_path = layout.file(GATE_VERDICT_FILENAME)
         if verdict_path.is_file():
             verdict = _load_json(verdict_path, what=GATE_VERDICT_FILENAME)
             passed = verdict.get("passed") if isinstance(verdict, Mapping) else None
@@ -307,12 +311,12 @@ def _resolve_parent(
                 )
         from environments.shared.run_exclusions import excluded_run_reason
 
-        exclusion = excluded_run_reason(stage_dir.parent, stage_dir)
+        exclusion = excluded_run_reason(run_dir, stage_dir)
         if exclusion is not None:
             raise WidenError(f"{stage_dir} is never widened: {exclusion}")
-        record = _load_json(stage_dir / "stage_config.json", what="stage_config.json")
+        record = _load_json(config_path, what="stage_config.json")
         if not isinstance(record, Mapping):
-            raise WidenError(f"{stage_dir / 'stage_config.json'} must hold a JSON object")
+            raise WidenError(f"{config_path} must hold a JSON object")
         # A renamed gate kind first (decision D-D82 (5) and (6)): the choice check below routes on the recorded kind,
         # and would read the old name as a kind that chooses nothing and widen the reward-chosen pair.
         from environments.shared.curriculum.gate_schema import renamed_gate_kind_message
@@ -322,28 +326,25 @@ def _resolve_parent(
             recorded_curriculum.get("gate_kind") if isinstance(recorded_curriculum, Mapping) else None
         )
         if renamed is not None:
-            raise WidenError(
-                f"{stage_dir / 'stage_config.json'}: {renamed}; a parent whose record declares the old name is not "
-                "widened"
-            )
+            raise WidenError(f"{config_path}: {renamed}; a parent whose record declares the old name is not widened")
         # A choosing stage's choice is checked first whenever it holds a pair it could have chosen (its final pair
         # included); with none complete, the missing pair is the reason.
-        if _complete_candidate_pairs(stage_dir / "models"):
+        if _complete_candidate_pairs(layout.checkpoints):
             _refuse_unchosen_command_handoff(stage_dir, record)
-        handoff = select_handoff_checkpoint(stage_dir / "models")
+        handoff = select_handoff_checkpoint(layout.checkpoints)
         if handoff is None:
             raise WidenError(
-                f"{stage_dir / 'models'} has no complete handoff pair (robust_best_model or best_model with its "
+                f"{layout.checkpoints} has no complete handoff pair (robust_best_model or best_model with its "
                 "matched _vecnorm.pkl sidecar); a checkpoint without its normalization statistics is not widened"
             )
         handoff_name, model_stem, normalization = handoff
         run_block = record.get("run")
         if not isinstance(run_block, Mapping):
-            raise WidenError(f"{stage_dir / 'stage_config.json'} records no run block (seed / n_envs / timesteps)")
+            raise WidenError(f"{config_path} records no run block (seed / n_envs / timesteps)")
         missing = [key for key in ("seed", "n_envs", "timesteps") if run_block.get(key) is None]
         if missing:
             raise WidenError(
-                f"{stage_dir / 'stage_config.json'} run block lacks {missing}; the widened root inherits the "
+                f"{config_path} run block lacks {missing}; the widened root inherits the "
                 "parent's run facts and cannot invent them"
             )
         recorded_algorithm = record.get("algorithm")
@@ -357,7 +358,7 @@ def _resolve_parent(
             declared = recorded_algorithm
         if run_id is None:
             try:
-                run_id = run_id_for(stage_dir.parent)
+                run_id = run_id_for(run_dir)
             except AncestorReuseError as exc:
                 raise WidenError(str(exc)) from exc
         return _ParentSource(
@@ -457,7 +458,7 @@ def _refuse_unchosen_command_handoff(stage_dir: Path, record: Mapping[str, Any])
     if not isinstance(curriculum, Mapping) or curriculum.get("gate_kind") not in HANDOFF_CHOICE_GATE_KINDS:
         return
     kind = curriculum["gate_kind"]
-    models_dir = stage_dir / "models"
+    models_dir = StageLayout(stage_dir).checkpoints
     choice, problem = recorded_handoff_choice(models_dir)
     if choice is not None:
         problem = handoff_choice_candidates_problem(choice, models_dir)
@@ -743,7 +744,7 @@ def _parent_schedule_objects(
 
     recorded: Any = None
     if parent.stage_dir is not None:
-        record = _load_json(parent.stage_dir / "stage_config.json", what="stage_config.json")
+        record = _load_json(stage_file(parent.stage_dir, "stage_config.json"), what="stage_config.json")
         recorded = record.get("hyperparameters") if isinstance(record, Mapping) else None
     if isinstance(recorded, Mapping) and recorded:
         block: Mapping[str, Any] = recorded
@@ -1157,7 +1158,7 @@ def widen_checkpoint(
     # declared artifact; never write the widened node inside it (nor swallow
     # the parent inside the target).
     parent_roots = (
-        (parent.stage_dir.parent,)
+        (RunLayout.for_stage(parent.stage_dir).run_dir,)
         if parent.stage_dir is not None
         else (parent.model_zip.parent, parent.vecnorm_pkl.parent)
     )
@@ -1174,18 +1175,19 @@ def widen_checkpoint(
     except StageDirectoryOccupiedError as exc:
         raise WidenError(str(exc)) from exc
     # A complete bundle is immutable: a widened root written into its run is a file set its manifest never
-    # listed, so the bundle would stop verifying. The target's run is its parent directory.
+    # listed, so the bundle would stop verifying.
+    target_run = RunLayout.for_stage(resolved_target).run_dir
     try:
-        target_bundle = read_bundle_status(target.parent)
+        target_bundle = read_bundle_status(target_run)
     except ResultBundleError as exc:
         raise WidenError(
-            f"the bundle status of {target.parent} is unknown, so nothing is written there: {exc}. Restore a "
+            f"the bundle status of {target_run} is unknown, so nothing is written there: {exc}. Restore a "
             "readable artifact_manifest.json there (the bundle writer refuses to rebuild over this one too), or "
             "widen into a fresh run directory (a new run id)."
         ) from exc
     if target_bundle == "complete":
         raise WidenError(
-            f"{target.parent} holds a complete result bundle, which is immutable: a widened root is written into "
+            f"{target_run} holds a complete result bundle, which is immutable: a widened root is written into "
             "a fresh run directory of its own (a new run id), never into a published run"
         )
     if target.exists():
@@ -1238,7 +1240,8 @@ def widen_checkpoint(
     }
     assert tuple(run_lineage) == tuple(WIDEN_LINEAGE_KEYS)
 
-    models_dir = target / "models"
+    target_layout = StageLayout(target)
+    models_dir = target_layout.checkpoints
     final_zip = models_dir / f"{label_prefix}_final.zip"
     final_pkl = models_dir / f"{label_prefix}_final_vecnorm.pkl"
     # A parent whose recorded choice is its final pair (decisions D-D61, D-D80) hands on that pair:
@@ -1404,9 +1407,9 @@ def widen_checkpoint(
             "versions": _library_versions(),
             **verification,
         }
-        report_path = target / WIDEN_REPORT_FILENAME
+        report_path = target_layout.file(WIDEN_REPORT_FILENAME)
         atomic_write_text(report_path, json.dumps(report, indent=2, sort_keys=True) + "\n")
-        leftovers = [name for name in FORBIDDEN_OUTPUT_FILES if (target / name).exists()]
+        leftovers = [name for name in FORBIDDEN_OUTPUT_FILES if target_layout.file(name).exists()]
         if leftovers:
             raise WidenError(f"{target} unexpectedly holds {leftovers}")
     except WidenError:

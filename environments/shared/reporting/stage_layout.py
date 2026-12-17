@@ -29,14 +29,9 @@ provenance selects the layout, even before the first render::
 page set, the HTML page embedding it and its JSON summary, in a directory of
 their own so the per-stage figures above stay one flat list.
 
-Only the *generated* artifacts move.  ``evaluations.npz``, ``diagnostics.npz``
-and ``evaluation_{selected,final}.csv`` deliberately stay in the stage root:
-the first two are written during training by SB3 callbacks on the hot path
-and are read by a dozen call sites, and the
-evaluation CSVs are the publication evidence contract that
-``result_bundle.audit`` names by fixed relative path.  Moving those is a
-larger change with a different risk profile and is not what this module is
-for.
+The stage's sealed training ledgers and evaluation evidence live under
+``training/`` and ``evaluation/`` in structured runs. Resolve them with
+``run_layout.StageLayout``. Media paths here are independent of those files.
 
 Filenames inside ``replays/`` are unchanged by the move.  They still carry
 the redundant ``<species>_<embodiment>_<algo>_stage<N>`` prefix that the

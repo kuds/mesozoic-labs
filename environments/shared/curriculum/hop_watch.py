@@ -37,6 +37,7 @@ import numbers
 from pathlib import Path
 from typing import Any
 
+from ..run_layout import stage_file
 from . import sb3_compat
 from .sb3_compat import BaseCallback
 
@@ -149,6 +150,7 @@ class HopRegimeWatchCallback(BaseCallback):  # type: ignore[misc]
         )
         if self.stage_dir is None:
             return
+        path = stage_file(self.stage_dir, HOP_WATCH_FILENAME)
         payload = {
             "schema": "mesozoic.hop-watch/v1",
             "timesteps": timestep,
@@ -160,9 +162,9 @@ class HopRegimeWatchCallback(BaseCallback):  # type: ignore[misc]
         try:
             from ..file_io import atomic_write_text
 
-            atomic_write_text(self.stage_dir / HOP_WATCH_FILENAME, json.dumps(payload, indent=2, sort_keys=True))
+            atomic_write_text(path, json.dumps(payload, indent=2, sort_keys=True))
         except Exception:
-            logger.warning("Could not write %s", self.stage_dir / HOP_WATCH_FILENAME, exc_info=True)
+            logger.warning("Could not write %s", path, exc_info=True)
 
 
 def build_hop_watch_callback(

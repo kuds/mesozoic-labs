@@ -78,6 +78,7 @@ from environments.shared.result_bundle import (
     validate_result_bundle,
     write_gate_verdict,
 )
+from environments.shared.run_layout import RunLayout, StageLayout, stage_file
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
@@ -115,7 +116,7 @@ MODELS = model_ids()
 #: parametrisation it feeds never empties silently).
 RECOVERY_MODELS = tuple(model for model in MODELS if "recover" in {e.id for e in load_stage_manifest(model).stages})
 #: The evaluation protocol of the helpers' evidence (result_bundle_helpers._complete_bundle_inputs).
-FIXTURE_PROTOCOL = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
+FIXTURE_PROTOCOL: dict[str, Any] = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
 #: The names the publisher must never call: it trains, judges, probes, records and releases nothing.
 NEVER_CALLED = (
     "train_stage",
@@ -147,18 +148,36 @@ def _plant(model_id: ModelId) -> Any:
     return make_plant_identity(**model_id.record(), model_path=model_id.asset_path(Path("environments")).as_posix())
 
 
+def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True) -> None:
+    """Record the notebook run identity and the fixture's evaluation protocol before judging."""
+    from environments.shared.result_bundle import initialize_result_bundle
+
+    initialize_result_bundle(
+        run_dir,
+        model_id=model_id,
+        algorithm="ppo",
+        seed=42,
+        parallel_envs=4,
+        hardware="local",
+        plant_identity=_plant(model_id).to_dict(),
+        run_id=run_dir.name,
+        structured=structured,
+        **FIXTURE_PROTOCOL,
+    )
+
+
 def _judge(
     run_dir: Path, model_id: ModelId, result: dict[str, Any], config: dict[str, Any], dirname: Callable[[Any], str]
 ) -> Path:
     """Write the node's ``gate_verdict.json`` as ``generate_stage_artifacts`` does: hash-bound to its selected pair,
     with the results it was judged on as ``stage_result``."""
     entry = load_stage_manifest(model_id).resolve(result["stage"])
-    stage_dir = run_dir / dirname(entry.reference)
+    stage_dir = RunLayout(run_dir).stages_dir / dirname(entry.reference)
     # Match the real judge's named gate and the fingerprint saved by training.
     curriculum = config["curriculum_kwargs"]
     curriculum.setdefault("gate_kind", "reward_and_length/v1")
     curriculum.setdefault("gate_schema_version", 1)
-    config_path = stage_dir / "stage_config.json"
+    config_path = stage_file(stage_dir, "stage_config.json")
     saved = json.loads(config_path.read_text(encoding="utf-8"))
     saved["curriculum_kwargs"] = curriculum
     saved["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": _ANCESTOR_TASK_SHA256}
@@ -185,7 +204,7 @@ def _sb3_pairs(stage_dir: Path, result: dict[str, Any]) -> None:
     """Give the node the pair layout ``evaluate_stage_checkpoints`` leaves: each checkpoint a ``.zip`` beside its
     ``_vecnorm.pkl`` (the helpers write ``.pkl`` stand-ins; their evidence binds the bytes, which a rename keeps), and
     ``model_path`` the selected pair's stem, as that function records it."""
-    models = stage_dir / "models"
+    models = StageLayout(stage_dir).checkpoints
     for path in models.glob("*.pkl"):
         if not path.name.endswith("_vecnorm.pkl"):
             path.rename(path.with_suffix(".zip"))
@@ -241,7 +260,7 @@ def _judge_walk(
     and the panel CSV; one cruise episode never settles when *passed* is False), and the shared judge writes the
     verdict from the report, recording the command-tracking numbers onto the stage result."""
     env = _walk_env(model_id)
-    record_path = stage_dir / "stage_config.json"
+    record_path = stage_file(stage_dir, "stage_config.json")
     record = json.loads(record_path.read_text(encoding="utf-8"))
     record.update(
         curriculum_kwargs=dict(WALK_CURRICULUM),
@@ -250,7 +269,7 @@ def _judge_walk(
     )
     record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     config["curriculum_kwargs"] = dict(WALK_CURRICULUM)
-    models = stage_dir / "models"
+    models = StageLayout(stage_dir).checkpoints
     _choose_walk_handoff(models)
     horizon, control_dt = env["max_episode_steps"], 0.002 * env["frame_skip"]
     overrides: dict[str, dict[str, Any]] = {
@@ -286,7 +305,7 @@ def _judge_walk(
         command_tracking_report=report,
     )
     assert result["publication_gate_passed"] is passed, result["gate_failures"]
-    assert json.loads((stage_dir / "gate_verdict.json").read_text(encoding="utf-8"))["passed"] is passed
+    assert json.loads(stage_file(stage_dir, "gate_verdict.json").read_text(encoding="utf-8"))["passed"] is passed
 
 
 def _handoff_digests(models: Path, name: str) -> dict[str, str]:
@@ -298,7 +317,7 @@ def _handoff_digests(models: Path, name: str) -> dict[str, str]:
 
 def _record_seed(stage_dir: Path, seed: int) -> None:
     """Give the node's ``stage_config.json`` the run block ``train_base.train`` records (its training seed)."""
-    path = stage_dir / "stage_config.json"
+    path = stage_file(stage_dir, "stage_config.json")
     config = json.loads(path.read_text(encoding="utf-8"))
     config["run"] = {**config.get("run", {}), "seed": seed, "n_envs": 4}
     path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
@@ -322,8 +341,9 @@ def _judged_run(
     results, configs = _complete_bundle_inputs(
         run_dir, algorithm="PPO", dirname=layout, model_id=model_id, stage_refs=stage_refs
     )
+    stages = RunLayout(run_dir).stages_dir
     for result in results:
-        stage_dir = run_dir / layout(result["stage"])
+        stage_dir = stages / layout(result["stage"])
         _sb3_pairs(stage_dir, result)
         _record_seed(stage_dir, seed)
         if result["stage"] == 2:
@@ -436,9 +456,11 @@ def _chain_loop_write(namespace: dict[str, Any], *node_ids: str) -> None:
     """The chain loop's own write after its last judged node: the named nodes re-enter NODE_RESULTS from their
     verdicts, then its two calls run (``write_training_summary`` and ``save_run_bundle``)."""
     manifest, run_dir, model_id = namespace["MANIFEST"], namespace["RUN_DIR"], namespace["MODEL_ID"]
+    stages = RunLayout(run_dir).stages_dir
     for node_id in node_ids:
-        stage_dir = run_dir / stage_dirname(model_id, manifest.resolve(node_id).reference)
-        namespace["NODE_RESULTS"][node_id] = json.loads((stage_dir / "gate_verdict.json").read_text())["stage_result"]
+        stage_dir = stages / stage_dirname(model_id, manifest.resolve(node_id).reference)
+        verdict = json.loads(stage_file(stage_dir, "gate_verdict.json").read_text())
+        namespace["NODE_RESULTS"][node_id] = verdict["stage_result"]
     exec(
         "write_training_summary(RUN_DIR, chain_results())\nsave_run_bundle(chain_results(), model_id=MODEL_ID)",
         namespace,

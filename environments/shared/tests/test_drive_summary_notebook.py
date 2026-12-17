@@ -5,14 +5,13 @@ section 4.9 keeps it in the notebook), so no library test reaches it, and a chan
 would otherwise surface only in a Colab session. The reader test runs those cells whole and in
 order -- cell 9 keeps cell 8's ``scan_run`` as ``_legacy_scan_run`` before replacing it, so
 defining one function at a time would not do -- on a logs tree that takes every route of cell 9's
-``scan_run``: in today's layout (``<species>/<embodiment>/<algorithm>/<run_id>/NN_<stage id>/``, built by the
-bundle test helpers) a complete run, a partial one, a failed one and one whose summary no longer
-matches its manifest, and beside them an older flat run and a March 2026 sweep. Two folders pin
-the walk itself: an interrupted run, which ``discover_runs`` finds only by its ``NN_<stage id>``
-directory (it has no CSV yet) and which audits as a quarantined conflict; and a sweep folder in the
-form the sweep command PR-A retired last wrote (``sweeps/<algorithm>_<timestamp>/``), which gives
-no row (the 2026-08 gap review's NB2, retired by D-D17 without a fix) and which only
-``discover_runs``' ``sweeps/`` branch keeps out of the run walk (the cleanup plan's section 7).
+``scan_run``. The tree holds a complete run and one whose summary no longer matches its manifest
+in today's layout (``<run_id>/stages/NN_<stage id>/``), a partial and a failed run with stages
+directly under the run root, an older flat run and a March 2026 sweep. The walk also finds an
+interrupted run without a published bundle, which the audit quarantines. The ``sweeps/`` branch
+of ``discover_runs`` keeps ``sweeps/<algorithm>_<timestamp>/`` out of the run walk (the cleanup
+plan's section 7). This last format from the sweep command retired in PR-A yields no rows
+(the 2026-08 gap review's NB2, retired by D-D17 without a fix).
 
 Section 9's cell (24) saves the table to ``runs_summary.csv`` with the repository's offline judgements
 (``reporting.runs_summary``, tested by itself in ``test_reporting_runs_summary.py``); its test runs the
@@ -43,6 +42,7 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 
 from .notebook_cells import REPO_ROOT, cell_index, code_cell, code_cell_sources
 from .result_bundle_helpers import _complete_bundle, _complete_bundle_inputs, _plant_identity
+from .test_publish_cell import _initialize_run, _judged_run, _namespace, _publish
 
 DRIVE_SUMMARY_PATH = REPO_ROOT / "notebooks" / "google_drive_summary.ipynb"
 #: The reader cells, in the order the notebook runs them: imports (5), the legacy parser (8), the
@@ -161,9 +161,9 @@ def _interrupted_run(run_dir: Path) -> None:
         plant_identity=_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical")),
         run_id="velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-interrupted",
     )
-    stage_dir = run_dir / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), 1)
-    stage_dir.mkdir()
-    (stage_dir / "stage_config.json").write_text(json.dumps({"name": "Stage 1", "algorithm": "PPO"}), encoding="utf-8")
+    config = run_dir / "stages" / stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), 1) / "config"
+    config.mkdir(parents=True)
+    (config / "stage_config.json").write_text(json.dumps({"name": "Stage 1", "algorithm": "PPO"}), encoding="utf-8")
 
 
 def _legacy_run(run_dir: Path) -> None:
@@ -200,15 +200,15 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     logs = tmp_path / "logs"
     valid, partial, conflict, failed = (f"ppo/20261001_0{hour}0000" for hour in range(4))
     legacy, sweep = "ppo_20260301_120000", "sweeps/stage1_ppo_20260315_101500"
+    model = ModelId("velociraptor_mongoliensis", "anatomical")
     for run in (valid, conflict):
-        paths, _, _ = _complete_bundle(
-            logs / "velociraptor_mongoliensis" / "anatomical" / run,
-            algorithm="PPO",
-            backend="stable-baselines3",
-            dirname=lambda stage: stage_dirname(ModelId("velociraptor_mongoliensis", "anatomical"), stage),
-        )
-    # The second run's summary no longer matches its artifact manifest: a canonical conflict.
-    paths["summary"].write_text(paths["summary"].read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        root = model.path(logs) / run
+        _initialize_run(root, model)
+        configs = _judged_run(root, model, (1, 2))
+        _publish(_namespace(root, model, "locomote", configs))
+    # The second run's summary no longer matches its artifact manifest, a canonical conflict.
+    summary = model.path(logs) / conflict / "publication" / "summary.json"
+    summary.write_text(summary.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     _complete_bundle(
         logs / "tyrannosaurus_rex" / "anatomical" / partial,
         algorithm="PPO",
@@ -285,7 +285,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert set(df["algorithm"]) == {"PPO"}
     bundled = df[df["bundle_status"].isin(["canonical-valid", "canonical-partial", "failed"])]
     assert set(zip(bundled["run_dir"], bundled["run_id"])) == {
-        (valid, "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-test"),
+        (valid, Path(valid).name),
         (partial, "tyrannosaurus_rex-anatomical-stable-baselines3-ppo-test"),
         (failed, "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-failed"),
     }
@@ -329,6 +329,8 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
 
     # Section 7's example names a run as <algorithm>/<run_id>; its stage directory is found by reference.
     exec(compile(code_cell(DRIVE_SUMMARY_PATH, "def show_full_config("), "show_full_config", "exec"), namespace)
+    namespace["show_full_config"](model.species, model.embodiment, valid, 1)
+    assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
     namespace["show_full_config"]("tyrannosaurus_rex", "anatomical", partial, 1)
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
 
@@ -620,7 +622,8 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     )
     # Also skip reports when their run is damaged enough to have lost its own markers.
     _legacy_run(model_dir / "reports" / "ppo" / "mirrored")
-    _legacy_run(model_dir / "ppo" / "damaged" / "reports" / "copy")
+    for name in ("reports", "stages", "publication"):
+        _legacy_run(model_dir / "ppo" / "damaged" / name / "copy")
     _legacy_run(prov_only / "reports" / "copy")
     _legacy_run(model_dir / ".hidden" / "ppo_20260101_000000")
     _legacy_run(model_dir / "zero_action_baselines" / "ppo_20260101_000000")
@@ -646,11 +649,12 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     sweep_paths = set(namespace["df"].loc[namespace["df"]["source"] == "sweep", "run_dir"])
     assert sweep_paths == {"sweeps/stage1_ppo_20260315_101500"}
 
-    # The run ID "reports" itself remains legal in an algorithm tree. A lone verdict counts as a marker.
-    named_reports = model_dir / "ppo" / "reports"
-    (named_reports / "01_hold").mkdir(parents=True)
-    (named_reports / "01_hold" / "gate_verdict.json").touch()
-    assert namespace["discover_runs"](model_dir)[0] == [prov_only, named_reports]
+    # Each directory name remains legal as a run ID. A lone verdict counts as a marker.
+    named_runs = [model_dir / "ppo" / name for name in ("publication", "reports", "stages")]
+    for run in named_runs:
+        (run / "01_hold").mkdir(parents=True)
+        (run / "01_hold" / "gate_verdict.json").touch()
+    assert namespace["discover_runs"](model_dir)[0] == [prov_only, *named_runs]
 
 
 def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):

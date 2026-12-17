@@ -764,10 +764,12 @@ def load_sb3_checkpoint(
 def _root_handoff_archive(model_id: ModelId, root_reference: "int | str", run_dir: "str | Path") -> "Path | None":
     """The chain root's handoff archive under *run_dir* (either stage-directory naming, newest first), or ``None``."""
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
+    from environments.shared.run_layout import RunLayout, StageLayout
     from environments.shared.stage_manifest import stage_dir_candidates
 
+    stages = RunLayout(Path(run_dir)).stages_dir
     for name in stage_dir_candidates(model_id, root_reference):
-        handoff = select_handoff_checkpoint(Path(run_dir) / name / "models")
+        handoff = select_handoff_checkpoint(StageLayout(stages / name).checkpoints)
         if handoff is not None:
             return Path(handoff[1] + ".zip")
     return None

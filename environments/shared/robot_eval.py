@@ -340,7 +340,15 @@ def _read_archive(path: Path, kind: str) -> _Row:
 class RobotEvaluation:
     """Per-stage robot ledgers. Only the current panel and alert streaks are used live."""
 
-    def __init__(self, model_id: ModelId, stage: int | str, directory: Path | None, panel_seed: int | None):
+    def __init__(
+        self,
+        model_id: ModelId,
+        stage: int | str,
+        directory: Path | None,
+        panel_seed: int | None,
+        *,
+        run_dir: Path | None = None,
+    ):
         from .stage_manifest import resolve_stage_key
 
         self._directory = directory
@@ -373,13 +381,15 @@ class RobotEvaluation:
             )
         }
         self.ledger = self._ledgers[ROBOT_LEDGER_FILENAME]
+        if run_dir is None and directory is not None:
+            run_dir = directory.parent  # A standalone stage keeps its ledgers at the stage root.
         self.identity: _Row = {
             "schema": _SCHEMA,
             **model_id.record(),
             "physics_revision": revision,
             "hardware_digest": self.hardware.digest if self.hardware else None,
             "stage": resolve_stage_key(model_id, stage).id if revision is not None else str(stage),
-            "run_dir": directory.parent.name if directory else None,
+            "run_dir": run_dir.name if run_dir else None,
             "panel_seed": panel_seed,
         }
         self._panel: dict[str, list[_Row]] = {name: [] for name in self._ledgers}

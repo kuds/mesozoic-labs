@@ -46,6 +46,7 @@ from typing import Any
 import numpy as np
 
 from ..model_id import ModelId
+from ..run_layout import RunLayout, stage_file
 from . import sb3_compat
 from .command_tracking_gate import CRUISE_FAMILY, STAND_FAMILY
 from .sb3_compat import BaseCallback
@@ -330,6 +331,8 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self.eval_callback = eval_callback
         self.plateau_callback = plateau_callback
         self.stage_dir = Path(stage_dir)
+        self.run_dir = RunLayout.for_stage(self.stage_dir).run_dir
+        self._progress_path = stage_file(self.stage_dir, PROGRESS_FILENAME)
         self.model_dir = Path(model_dir)
         self.stage = stage
         self.model_id = model_id
@@ -347,8 +350,8 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
 
     @property
     def path(self) -> Path:
-        """Where the file is written: ``<stage_dir>/progress.json``."""
-        return Path(self.stage_dir) / PROGRESS_FILENAME
+        """Where the stage's progress is written."""
+        return self._progress_path
 
     # ------------------------------------------------------------------ SB3 hooks
     def _on_training_start(self) -> None:
@@ -437,7 +440,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
                 display = model_display_name(model_id)
             except Exception:  # noqa: BLE001 - a report must not sink a run
                 display = None
-        run_dir = Path(self.stage_dir).parent
+        run_dir = self.run_dir
         return {
             "species": None if model_id is None else model_id.species,
             "embodiment": None if model_id is None else model_id.embodiment,
@@ -445,7 +448,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             "stage": stage_id,
             "run_id": self._run_id(run_dir),
             "run_dir": run_dir.name,
-            "stage_dir": Path(self.stage_dir).name,
+            "stage_dir": self.stage_dir.name,
         }
 
     @staticmethod
@@ -483,7 +486,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             from .baseline_watch import read_zero_action_baseline
 
             try:
-                value = read_zero_action_baseline(Path(self.stage_dir).parent, self.model_id)
+                value = read_zero_action_baseline(self.run_dir, self.model_id)
             except Exception:  # noqa: BLE001 - a report must not sink a run
                 value = None
             cached = self._zero_action_cache = (value,)

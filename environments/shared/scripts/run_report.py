@@ -35,7 +35,6 @@ from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index
 from environments.shared.result_bundle import (
     ANCESTORS_DIRNAME,
-    DEFAULT_MANIFEST_NAME,
     ResultBundleError,
     refuse_output_inside_run,
     verify_report_layout,
@@ -267,7 +266,9 @@ def write_run_report(
     try:
         built = run_index.build_run_index(run, model_dir=model)
         summary = built["summary"]
-        if summary["uses_run_reports"] and (run / DEFAULT_MANIFEST_NAME).exists():
+        if summary["uses_run_reports"] and (
+            summary["state"] == run_index.BUNDLE_UNREADABLE or summary["manifest_status"] is not None
+        ):
             verify_report_layout(run)
     except (ReportLayoutError, ResultBundleError) as exc:
         raise RunReportError(f"{exc} {_NOTHING_WRITTEN}") from exc

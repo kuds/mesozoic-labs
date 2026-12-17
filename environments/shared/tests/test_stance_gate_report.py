@@ -910,13 +910,19 @@ class TestStancePanelEvidenceFile:
             "single_support_duty": None if duty is None else 0.0,
         }
 
-    def test_the_panel_csv_is_written_beside_the_report(self, tmp_path):
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_the_panel_csv_is_written_beside_the_report(self, tmp_path, structured):
+        stage = tmp_path
+        if structured:
+            (tmp_path / "provenance.json").write_text('{"artifact_layout":"stages/v1","report_layout":"run/v1"}')
+            stage = tmp_path / "stages/01_hold"
         written = write_stance_gate_report(
-            tmp_path,
+            stage,
             self._report([self._episode(0, length=1000, reward=2295.5, duty=0.212)]),
         )
-        assert written["stance_panel_csv"] == tmp_path / "hold_panel_selected.csv"
-        assert written["stance_panel_csv"].is_file()
+        directory = stage / "evaluation" if structured else stage
+        assert written["stance_panel_csv"] == directory / "hold_panel_selected.csv"
+        assert all(path.parent == directory and path.is_file() for path in written.values())
 
     def test_an_unmeasurable_duty_is_blank_rather_than_zero(self, tmp_path):
         """Zero duty is the statue's score and the best attainable one.

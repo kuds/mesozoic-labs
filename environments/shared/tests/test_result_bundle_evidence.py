@@ -16,6 +16,7 @@ from environments.shared.result_bundle import (
     ResultBundleError,
     audit_result_bundle,
     compare_summary_to_csv,
+    initialize_result_bundle,
     sha256_file,
     validate_evaluation_evidence,
     validate_result_bundle,
@@ -1446,11 +1447,12 @@ def test_a_stance_heading_pass_without_its_grid_is_refused_even_beside_a_v2_pane
 def _record_judgement(run_dir: Path, result: dict[str, Any], curriculum: dict[str, Any]) -> Path:
     """Judge the selected hold pair under a new curriculum, leaving its training config intact."""
     from environments.shared.curriculum.gate_schema import gate_config_view
+    from environments.shared.stage_manifest import find_stage_dir
 
     from .stance_v2_helpers import TASK_SHA256
 
     return write_gate_verdict(
-        run_dir / "stage1",
+        find_stage_dir(run_dir, 1),
         model_id=VELOCIRAPTOR_MONGOLIENSIS,
         stage=1,
         stage_id="hold",
@@ -1465,6 +1467,59 @@ def _record_judgement(run_dir: Path, result: dict[str, Any], curriculum: dict[st
         gate_config=gate_config_view(curriculum),
         stage_result=result,
     )
+
+
+def test_structured_publication_requires_a_verdict_and_keeps_its_evidence_separate(
+    tmp_path: Path, stable_provenance: None
+) -> None:
+    from .stance_v2_helpers import TASK_SHA256
+
+    run_dir = tmp_path / "run"
+    initialize_result_bundle(
+        run_dir,
+        model_id=VELOCIRAPTOR_MONGOLIENSIS,
+        algorithm="PPO",
+        seed=42,
+        backend="stable-baselines3",
+        hardware="CPU",
+        parallel_envs=4,
+        evaluation_episodes=3,
+        evaluation_seeds=[101, 102, 103],
+        plant_identity=_plant_identity(),
+    )
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO", stage_refs=(1,), dirname=lambda _: "01_hold")
+    stage = run_dir / "stages" / "01_hold"
+    config_path = stage / "config" / "stage_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": TASK_SHA256}
+    gate = {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 1.0}
+    config["curriculum_kwargs"] = gate
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(ResultBundleError, match="a structured publication requires a recorded gate"):
+        _save_bundle(run_dir, results, configs)
+    assert not (run_dir / "publication" / "artifact_manifest.json").exists()
+
+    verdict = _record_judgement(run_dir, results[0], gate)
+    assert verdict == stage / "evaluation" / "gate_verdict.json"
+    assert json.loads(verdict.read_text(encoding="utf-8"))["checkpoint"] == "checkpoints/best_model.pkl"
+    paths = _save_bundle(run_dir, results, configs)
+    for artifact in ("summary", "collected_results_csv", "artifact_manifest"):
+        assert paths[artifact].parent == run_dir / "publication"
+        assert paths[artifact].is_file()
+    assert not audit_result_bundle(run_dir)["errors"]
+
+    # A new summary must bind the judgement even when all new identity fields are omitted.
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    for key in ("gate_sha256", "training_gate_kind", "training_gate_sha256"):
+        del summary["stages"]["1"][key]
+    with pytest.raises(ResultBundleError, match="summary is missing the recorded gate identity"):
+        validate_evaluation_evidence(run_dir, summary, summary["provenance"])
+
+    # An old seal at the root must not supersede the publication's own manifest.
+    (run_dir / "artifact_manifest.json").write_bytes(paths["artifact_manifest"].read_bytes())
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "canonical-conflict"
+    assert any("Manifest location conflicts" in message for message in report["errors"])
 
 
 def test_heading_rejudgement_requires_heading_evidence_and_exports_both_gates(

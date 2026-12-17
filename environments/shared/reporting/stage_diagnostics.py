@@ -9,6 +9,7 @@ from typing import Any
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_REPORT_JSON
 from ..file_io import read_json_object
 from ..model_id import ModelId
+from ..run_layout import stage_file
 from ..species_names import model_display_name
 from .stage_artifacts import stance_heading_stage_result
 
@@ -25,7 +26,7 @@ def _hold_details(stage_dir: Path, results: Mapping[str, Any], verdict: Mapping[
 
     if results.get("stance_heading_n_seeds") is None:
         return ""
-    report = read_json_object(stage_dir / STANCE_HEADING_REPORT_JSON)
+    report = read_json_object(stage_file(stage_dir, STANCE_HEADING_REPORT_JSON))
     if verdict is None:
         verdict = read_gate_verdict(stage_dir)
     if not report or not verdict:

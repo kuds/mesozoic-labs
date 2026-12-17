@@ -17,6 +17,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
+from ..run_layout import RunLayout, stage_file
 from .formatting import _optional_metric, parse_optional_bool
 
 logger = logging.getLogger(__name__)
@@ -383,8 +384,7 @@ def save_results_csv(
     Hyperparameters are retained for cross-run comparison, while every metric shared
     with ``summary.json`` is derived from the same in-memory stage results.
     """
-    run_path = Path(run_dir)
-    run_path.mkdir(parents=True, exist_ok=True)
+    layout = RunLayout(Path(run_dir), provenance)
     rows = build_results_csv_rows(
         stage_results_list,
         stage_configs,
@@ -399,7 +399,7 @@ def save_results_csv(
     plant_columns = sorted({key for row in rows for key in row if key.startswith("plant_")})
     return write_results_csv(
         rows,
-        run_path / "collected_results.csv",
+        layout.results_csv,
         fixed_columns=[
             "schema_version",
             "run_id",
@@ -481,7 +481,7 @@ def save_evaluation_episodes(
     if counts == {0}:
         raise ValueError("evaluation evidence must contain at least one episode")
 
-    output = Path(stage_dir) / f"evaluation_{checkpoint_label}.csv"
+    output = stage_file(stage_dir, f"evaluation_{checkpoint_label}.csv")
     output.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for index, (reward, length, forward_velocity, distance, success) in enumerate(

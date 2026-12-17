@@ -37,7 +37,7 @@ rolled on a SELECTION panel planned from ``constants.HANDOFF_SELECTION_SEED_STAR
 a seed block disjoint from the certification panel, and ranked by
 :func:`~environments.shared.curriculum.command_tracking_gate.handoff_selection_key`
 (passed first, then the profile's certifying bound).  The choice is written
-to ``models/handoff_choice.json``, which ``select_handoff_checkpoint``
+to ``handoff_choice.json`` beside the checkpoints, which ``select_handoff_checkpoint``
 honors, so every reader of the handoff follows it; the chosen pair is then
 certified on the certification panel, whose draws played no part in the
 choice.  Choosing and certifying on one panel would certify the best of
@@ -81,6 +81,7 @@ from ..curriculum.command_tracking_gate import (
 from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from ..model_id import ModelId
+from ..run_layout import StageLayout
 from .handoff_choice import (
     HandoffChoiceError,
     _pair_record,
@@ -455,7 +456,7 @@ def write_command_tracking_report(stage_dir: "str | Path", report: Mapping[str, 
     if report.get("schema") != COMMAND_TRACKING_REPORT_SCHEMA:
         raise ValueError(f"not a {COMMAND_TRACKING_REPORT_SCHEMA} report ({report.get('schema')!r})")
     require_current_protocol(report)
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     rows = panel_rows(report)
     text_path = directory / COMMAND_TRACKING_REPORT_TXT
@@ -549,7 +550,7 @@ def choose_command_handoff(
     ``checkpoints.HANDOFF_CHOICE_SCHEMA``) names the winner with its pair's
     digests and keeps every candidate's digests and numbers, the rule, the
     plan, the gate digest and the task, and is written to
-    ``models/handoff_choice.json`` (``checkpoints.write_handoff_choice``),
+    ``handoff_choice.json`` beside the checkpoints (``checkpoints.write_handoff_choice``),
     which ``select_handoff_checkpoint`` then honors.  A candidate whose
     panel cannot be rolled is recorded with its error and ranks last; when
     no candidate can be rolled, nothing is recorded and

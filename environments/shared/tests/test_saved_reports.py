@@ -136,18 +136,27 @@ def test_view_requires_an_absolute_run_directory_and_saved_summary(tmp_path):
         validate_report(tmp_path, ROBOT, "hold")
 
 
-def test_new_run_reads_report_media_but_keeps_evidence_at_the_run_root(tmp_path, shown, capsys):
+@pytest.mark.parametrize("structured", [False, True])
+def test_run_reports_read_media_and_metrics_from_the_recorded_layout(tmp_path, shown, capsys, structured):
     record = {**ROBOT.record(), "run_id": "run", "target_deliverable": "2", "report_layout": "run/v1"}
+    publication = tmp_path
+    stages = tmp_path
+    if structured:
+        record["artifact_layout"] = "stages/v1"
+        publication = tmp_path / "publication"
+        stages = tmp_path / "stages"
+        publication.mkdir()
+        (tmp_path / "summary.json").write_text("stale")
     (tmp_path / "provenance.json").write_text(json.dumps(record))
     (tmp_path / "training_summary.txt").write_text("Original text")
     metrics = {"stage_passed": True, "selected_model_reward": 19}
-    (tmp_path / "summary.json").write_text(json.dumps({**record, "stages": {"2": metrics}}))
+    (publication / "summary.json").write_text(json.dumps({**record, "stages": {"2": metrics}}))
     reports = tmp_path / "reports"
     reports.mkdir()
     (reports / "summary.json").write_text("untrusted")
     overview = reports / "summary.md"
     overview.write_text("# Overview\n[Chart](02_locomote/figures/training_curves.png)")
-    stage = tmp_path / "02_locomote"
+    stage = stages / "02_locomote"
     # Reports may be missing or rebuilt. Never fall back to stale media in a marked run's stage.
     for folder in (stage, reports / stage.name, reports / "01_hold"):
         (folder / "figures/training_history").mkdir(parents=True)

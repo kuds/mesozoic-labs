@@ -83,6 +83,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .model_id import ModelId
+from .run_layout import RunLayout
 
 STAGE_MANIFEST_SCHEMA_V1 = "mesozoic.stage-manifest/v1"
 STAGE_MANIFEST_SCHEMA_V2 = "mesozoic.stage-manifest/v2"
@@ -883,7 +884,7 @@ def find_stage_dir(run_path: "Path | str", stage: "int | str") -> "Path":
     itself is refused naming its replacement (:class:`StageManifestError`,
     decision D-D82 (5) and (6)).
     """
-    root = Path(run_path)
+    root = RunLayout(Path(run_path)).stages_dir
     if isinstance(stage, int) and not isinstance(stage, bool):
         legacy_name = f"stage{stage}"
         stage_id = LEGACY_STAGE_IDS.get(stage)
@@ -1023,7 +1024,7 @@ def retired_stage_dir_note(run_path: "Path | str", stage: "int | str", *, within
     stage_id = LEGACY_STAGE_IDS.get(stage) if isinstance(stage, int) else stage
     if not isinstance(stage_id, str) or not RETIRED_STAGE_IDS:
         return None
-    root = Path(run_path) / within if within is not None else Path(run_path)
+    root = Path(run_path) / within if within is not None else RunLayout(Path(run_path)).stages_dir
     try:
         children = sorted(child for child in root.iterdir() if child.is_dir())
     except OSError:

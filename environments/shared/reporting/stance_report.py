@@ -127,6 +127,7 @@ from ..gait.stance_metrics import (
 )
 from ..model_id import ModelId
 from ..policy_loading import PolicyLoadError, load_sb3_checkpoint
+from ..run_layout import StageLayout, stage_file
 from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
@@ -2027,7 +2028,7 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
         raise ValueError(
             "a six-heading certificate is written by write_stance_heading_report, not as a hold gate report"
         )
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     # A filtered rollout scored a MODIFIED policy, so it gets its own filenames
     # and never the certification ones. Derived here rather than passed in so a
@@ -2048,7 +2049,7 @@ def write_stance_gate_report(stage_dir: "str | Path", report: dict[str, Any]) ->
     written = {"stance_gate_report_txt": text_path, "stance_gate_report_json": json_path}
     if probe:
         return written
-    panel_path = write_stance_panel_evidence(directory, report)
+    panel_path = _write_stance_panel_evidence(directory, report)
     if panel_path is not None:
         written["stance_panel_csv"] = panel_path
     return written
@@ -2672,7 +2673,7 @@ def write_stance_heading_report(stage_dir: "str | Path", report: dict[str, Any])
         raise ValueError(f"six-heading certificate: {renamed}")
     if report.get("schema") != STANCE_HEADING_REPORT_SCHEMA:
         raise ValueError(f"not a {STANCE_HEADING_REPORT_SCHEMA} certificate ({report.get('schema')!r})")
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     text_path = directory / STANCE_HEADING_REPORT_TXT
     json_path = directory / STANCE_HEADING_REPORT_JSON
@@ -2703,7 +2704,7 @@ def write_action_filter_sweep(
     per-episode evidence a hold-gated bundle is certified from, and none of
     these panels scored the policy that would be certified.
     """
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     rows = sorted(
         (
@@ -3428,7 +3429,7 @@ def write_impulse_probe(
     probe_episodes: int,
 ) -> dict[str, Path]:
     """Write the recovery sweep beside the stage's other artifacts."""
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_impulse_probe(policy_reports, statue_reports, probe_episodes=probe_episodes)
     text_path = directory / "hold_gate_probe_impulse.txt"
@@ -3575,7 +3576,7 @@ def write_heading_probe(
     probe_episodes: int,
 ) -> dict[str, Path]:
     """Write the heading probe beside the stage's other artifacts."""
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_heading_probe(policy_reports, statue_reports, probe_episodes=probe_episodes)
     text_path = directory / "hold_heading_probe.txt"
@@ -3732,7 +3733,7 @@ def stage_heading_probe_warnings(
         renamed = renamed_gate_kind_message(recorded_kind)
         if renamed is not None and RENAMED_GATE_KINDS[str(recorded_kind)][0] in STANCE_GATE_KINDS:
             return [
-                f"{Path(stage_dir) / STAGE_CONFIG_FILENAME}: {renamed}; its heading certificate and probe are not "
+                f"{stage_file(stage_dir, STAGE_CONFIG_FILENAME)}: {renamed}; its heading certificate and probe are not "
                 "read under the old name, so heading robustness is unverified"
             ]
         renamed_keys = [
@@ -3741,12 +3742,12 @@ def stage_heading_probe_warnings(
         ]
         if renamed_keys:
             return [
-                f"{Path(stage_dir) / STAGE_CONFIG_FILENAME}: {'; '.join(renamed_keys)}; its heading certificate "
+                f"{stage_file(stage_dir, STAGE_CONFIG_FILENAME)}: {'; '.join(renamed_keys)}; its heading certificate "
                 "and probe are not read under the old names, so heading robustness is unverified"
             ]
     if isinstance(recorded_curriculum, Mapping) and recorded_curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         return stage_heading_certificate_warnings(stage_dir, recorded_curriculum, stage=record.get("stage", "?"))
-    path = Path(stage_dir) / HEADING_PROBE_JSON
+    path = stage_file(stage_dir, HEADING_PROBE_JSON)
     if not path.exists():
         if declared is None:
             declared = declares_heading_probe(recorded_curriculum)
@@ -3778,12 +3779,12 @@ def stage_heading_certificate_warnings(
     handed on without its verdict being read (a manual load) is not handed
     on silently.  A warning, never a refusal.
     """
-    path = Path(stage_dir) / STANCE_HEADING_REPORT_JSON
+    path = stage_file(stage_dir, STANCE_HEADING_REPORT_JSON)
     uncertified = f"heading robustness is uncertified ({STANCE_HEADING_GATE_KIND}, D-D32)"
     if not path.exists():
         old = former_artifact_name(STANCE_HEADING_REPORT_JSON)
-        if old is not None and (Path(stage_dir) / old).is_file():
-            return [f"{path} is missing; {Path(stage_dir) / old}: {renamed_artifact_name_message(old)}; {uncertified}"]
+        if old is not None and (path.with_name(old)).is_file():
+            return [f"{path} is missing; {path.with_name(old)}: {renamed_artifact_name_message(old)}; {uncertified}"]
         return [f"{path} is missing although the stage declares the six-heading certificate; {uncertified}"]
     report = read_json_object(path)
     if report is None:
@@ -4006,7 +4007,7 @@ def write_constant_hold_ablation(
     Its own filenames, and never ``hold_panel_selected.csv`` -- same
     discipline as the other two probes, for the same reason.
     """
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_constant_hold_ablation(reports, probe_episodes=probe_episodes)
     text_path = directory / "hold_gate_probe_release.txt"
@@ -4025,7 +4026,7 @@ def write_constant_hold_probe(
     discipline the filtered probe follows, for the same reason: no row here
     scored the policy a bundle would be certified from.
     """
-    directory = Path(stage_dir)
+    directory = StageLayout(Path(stage_dir)).evaluation
     directory.mkdir(parents=True, exist_ok=True)
     text, payload = render_constant_hold_probe(reports, probe_episodes=probe_episodes)
     text_path = directory / "hold_gate_probe_constant.txt"
@@ -4226,13 +4227,17 @@ def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any])
     only what was written, and the auditor's own refusal covers the absence,
     so a missing file fails the bundle rather than passing it.
     """
+    return _write_stance_panel_evidence(StageLayout(Path(stage_dir)).evaluation, report)
+
+
+def _write_stance_panel_evidence(directory: Path, report: dict[str, Any]) -> Path | None:
     _refuse_renamed_kinds(report)
     _refuse_renamed_schema(report)
     episodes = report.get("episode_evidence")
     if not episodes:
         return None
     if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND:
-        return _write_stance_v2_panel_evidence(Path(stage_dir), report)
+        return _write_stance_v2_panel_evidence(directory, report)
     rows = []
     for episode in episodes:
         duty = episode.get("unsupported_duty")
@@ -4251,7 +4256,7 @@ def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any])
     # Every row is built before the file is touched, and the table is
     # published atomically: a bad episode or a reclaim leaves the previous
     # file, never a partial one (CU-3; the bytes are unchanged).
-    return atomic_write_csv(Path(stage_dir) / "hold_panel_selected.csv", STANCE_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / "hold_panel_selected.csv", STANCE_PANEL_FIELDNAMES, rows)
 
 
 def _optional_float_cell(value: Any) -> str | float:
@@ -4269,7 +4274,7 @@ def _floats_cell(values: Any) -> str:
     return "[" + ", ".join(_float_cell(value) for value in values) + "]"
 
 
-def _write_stance_v2_panel_evidence(stage_dir: Path, report: dict[str, Any]) -> Path:
+def _write_stance_v2_panel_evidence(directory: Path, report: dict[str, Any]) -> Path:
     """The ``hold_quality/v2`` panel CSV: every episode's floor-truth row, stamped with the panel's binding.
 
     Columns are :data:`~environments.shared.curriculum.stance_gate_v2.STANCE_V2_PANEL_FIELDNAMES`.
@@ -4304,7 +4309,7 @@ def _write_stance_v2_panel_evidence(stage_dir: Path, report: dict[str, Any]) -> 
         }
         row.update(stamps)
         rows.append(row)
-    return atomic_write_csv(stage_dir / "hold_panel_selected.csv", STANCE_V2_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / "hold_panel_selected.csv", STANCE_V2_PANEL_FIELDNAMES, rows)
 
 
 def _panel_episode_cells(episode: Mapping[str, Any]) -> dict[str, Any]:
@@ -4344,7 +4349,7 @@ def _statue_stamps(reference: Mapping[str, Any] | None) -> dict[str, Any]:
     }
 
 
-def _write_stance_heading_panel_evidence(stage_dir: Path, report: Mapping[str, Any]) -> Path:
+def _write_stance_heading_panel_evidence(directory: Path, report: Mapping[str, Any]) -> Path:
     """The six-heading certificate's grid CSV: every policy and statue row, stamped with the certificate's binding.
 
     Columns are :data:`~environments.shared.curriculum.stance_heading_gate.STANCE_HEADING_PANEL_FIELDNAMES`.
@@ -4399,7 +4404,7 @@ def _write_stance_heading_panel_evidence(stage_dir: Path, report: Mapping[str, A
             rows.append(
                 {"role": STATUE_ROLE, **_panel_episode_cells(episode), "clean": "", "reasons": "", **heading_stamps}
             )
-    return atomic_write_csv(stage_dir / STANCE_HEADING_PANEL_CSV, STANCE_HEADING_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / STANCE_HEADING_PANEL_CSV, STANCE_HEADING_PANEL_FIELDNAMES, rows)
 
 
 def _check_renamed_report_names() -> None:
