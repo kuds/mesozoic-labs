@@ -17,7 +17,7 @@ from typing import Any, Mapping, Sequence
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message, retired_gate_declarations
+from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message
 from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
@@ -26,6 +26,7 @@ from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
+from .judgement import resolve_judgement
 
 _logger = logging.getLogger(__name__)
 
@@ -125,6 +126,8 @@ def compare_summary_to_csv(
     tolerance: float = 1e-6,
 ) -> list[str]:
     """Return contradictions between canonical summary and derived CSV."""
+    from ..result_schema import GATE_BINDING_FIELDS, GATE_IDENTITY_FIELDS
+
     path = Path(csv_path)
     with path.open(newline="", encoding="utf-8") as source:
         rows = list(csv.DictReader(source))
@@ -194,6 +197,16 @@ def compare_summary_to_csv(
                 f"stage {stage} command_profile differs: summary={stage_summary_value.get('command_profile')!r} "
                 f"csv={row.get('command_profile')!r}"
             )
+        # A legacy CSV described the training gate even on a re-judged stage.
+        # New exports label both identities. A mixed run can contain both
+        # types of rows, so a CSV header alone does not opt a stage in.
+        if any(key in stage_summary_value or row.get(key) for key in GATE_BINDING_FIELDS):
+            for key in GATE_IDENTITY_FIELDS:
+                expected = stage_summary_value.get(key)
+                if key not in stage_summary_value or row.get(key) != ("" if expected is None else str(expected)):
+                    problems.append(f"stage {stage} {key} differs: summary={expected!r} csv={row.get(key)!r}")
+            if (row.get("curriculum_gate_kind") or "") != (stage_summary_value.get("training_gate_kind") or ""):
+                problems.append(f"stage {stage} CSV curriculum_gate_kind differs from training_gate_kind")
         expected_passed = stage_summary_value.get("stage_passed")
         actual_passed = _optional_csv_bool(row.get("stage_passed"))
         if expected_passed != actual_passed:
@@ -1505,9 +1518,25 @@ def validate_evaluation_evidence(
             raise ResultBundleError(f"cannot read publication gate config for stage {stage}: {exc}") from exc
         if not isinstance(config_value, Mapping):
             raise ResultBundleError(f"publication gate config for stage {stage} must be an object")
-        curriculum = config_value.get("curriculum", config_value.get("curriculum_kwargs", {}))
-        if not isinstance(curriculum, Mapping):
-            raise ResultBundleError(f"publication gate config for stage {stage} must contain a curriculum object")
+        deliverables = provenance.get("deliverables")
+        deliverable = _stage_mapping_entry(
+            deliverables if isinstance(deliverables, Mapping) else None,
+            stage_entry,
+            stage_key,
+            model_id=summary_model_id,
+        )
+        judgement = resolve_judgement(
+            stage_dir,
+            run_dir=run_path,
+            model_id=summary_model_id,
+            entry=stage_entry,
+            config=config_value,
+            claim=stage_summary,
+            passed=stage_summary.get("stage_passed") is True,
+            selected=certified if isinstance(certified, Mapping) else None,
+            deliverable=deliverable if isinstance(deliverable, Mapping) else None,
+        )
+        curriculum = judgement.curriculum
         _check_stage_training_record(
             find_stage_dir(run_path, stage),
             stage=stage,
@@ -1536,13 +1565,6 @@ def validate_evaluation_evidence(
         # collected_results.csv and artifact_manifest.json stop at stage 2
         # while stage 3's own artifacts were written in full.
         gate_kind = curriculum.get("gate_kind")
-        # A retired gate kind or key (decision D-D59: task_success/v1,
-        # min_success_rate and the rest) is refused whatever the recorded
-        # verdict: no arm below re-derives it, and the legacy loop would
-        # certify a hunt stage on the thresholds it has left.
-        retired = retired_gate_declarations(curriculum)
-        if retired:
-            raise ResultBundleError(f"stage {stage} publication gate config: " + "; ".join(retired))
         # A none/v1 stage (the recover pilot) has no criteria to re-derive,
         # but its verdict is still bound: the placeholder gate REFUSES to
         # pass, so a summary claiming stage_passed=True beside it is a
@@ -1556,13 +1578,6 @@ def validate_evaluation_evidence(
         # Defence in depth beside the schema's own rule: a deliverable the
         # provenance calls certified must have a recorded pass; a failed
         # node is bound to its evidence but never certified.
-        deliverables = provenance.get("deliverables")
-        deliverable = _stage_mapping_entry(
-            deliverables if isinstance(deliverables, Mapping) else None,
-            stage_entry,
-            stage_key,
-            model_id=summary_model_id,
-        )
         if (
             isinstance(deliverable, Mapping)
             and deliverable.get("certified") is True

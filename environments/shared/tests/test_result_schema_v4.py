@@ -195,6 +195,35 @@ def test_v4_canonical_summary_validates_complete() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("gate_kind", "hold_quality/v2"),
+        ("gate_schema_version", True),
+        ("gate_sha256", "not a digest"),
+        ("training_gate_kind", 7),
+        ("training_gate_sha256", None),
+    ],
+)
+def test_exported_gate_identity_must_be_valid_and_match_the_deliverable(field, value):
+    summary = _canonical_summary_v5()
+    stage = summary["stages"]["1"]
+    stage.update(
+        gate_kind="reward_and_length/v1",
+        gate_schema_version=1,
+        gate_sha256="sha256:" + "a" * 64,
+        training_gate_kind="hold_quality/v2",
+        training_gate_sha256="sha256:" + "b" * 64,
+    )
+    validate_result_summary(summary, canonical_provenance=True)
+    stage[field] = value
+    with pytest.raises(ResultSchemaError, match=field):
+        validate_result_summary(summary, canonical_provenance=True)
+    del stage[field]
+    with pytest.raises(ResultSchemaError, match=field):
+        validate_result_summary(summary, canonical_provenance=True)
+
+
 def test_the_canonical_runtime_fields_are_schema_5s() -> None:
     """One tuple, schema 5's (decision D-D63 retired schema 2, whose v3 tuple it was built on): schema 3's fields with
     ``embodiment`` after ``species`` (decision D-D33), then the deliverable keys schema 4 added."""

@@ -20,6 +20,7 @@ from environments.shared.result_bundle import (
     validate_evaluation_evidence,
     validate_result_bundle,
     write_artifact_manifest,
+    write_gate_verdict,
 )
 
 from .result_bundle_helpers import (
@@ -1440,6 +1441,122 @@ def test_a_stance_heading_pass_without_its_grid_is_refused_even_beside_a_v2_pane
         ResultBundleError, match=r"hold_quality_heading/v1.*hold_heading_panel_selected\.csv is missing"
     ):
         _save_bundle(run_dir, stage_results, stage_configs)
+
+
+def _record_judgement(run_dir: Path, result: dict[str, Any], curriculum: dict[str, Any]) -> Path:
+    """Judge the selected hold pair under a new curriculum, leaving its training config intact."""
+    from environments.shared.curriculum.gate_schema import gate_config_view
+
+    from .stance_v2_helpers import TASK_SHA256
+
+    return write_gate_verdict(
+        run_dir / "stage1",
+        model_id=VELOCIRAPTOR_MONGOLIENSIS,
+        stage=1,
+        stage_id="hold",
+        gate_kind=curriculum["gate_kind"],
+        gate_schema_version=curriculum["gate_schema_version"],
+        passed=True,
+        failures=[],
+        task_sha256=TASK_SHA256,
+        judged_by="test",
+        checkpoint=Path(result["model_path"]),
+        normalization=Path(result["vecnorm_path"]),
+        gate_config=gate_config_view(curriculum),
+        stage_result=result,
+    )
+
+
+def test_heading_rejudgement_requires_heading_evidence_and_exports_both_gates(
+    tmp_path: Path, stable_provenance: None
+) -> None:
+    from .stance_heading_helpers import HEADING_CURRICULUM
+
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    training = _make_stance_v2_gated(run_dir)
+    _write_stance_v2_panel(run_dir, tmp_path)
+    results[0].update(gate_kind=HEADING_CURRICULUM["gate_kind"], gate_schema_version=1)
+    verdict = _record_judgement(run_dir, results[0], HEADING_CURRICULUM)
+    with pytest.raises(
+        ResultBundleError, match=r"hold_quality_heading/v1.*hold_heading_panel_selected\.csv is missing"
+    ):
+        _save_bundle(run_dir, results, configs)
+    assert not (run_dir / "summary.json").exists()
+
+    _write_stance_heading_grid(run_dir, tmp_path)
+    paths = _save_bundle(run_dir, results, configs)
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    with paths["collected_results_csv"].open(newline="", encoding="utf-8") as source:
+        row = next(csv.DictReader(source))
+    stage = summary["stages"]["1"]
+    assert summary["provenance"]["deliverables"]["1"]["gate_kind"] == HEADING_CURRICULUM["gate_kind"]
+    assert row["gate_kind"] == stage["gate_kind"] == HEADING_CURRICULUM["gate_kind"]
+    assert row["training_gate_kind"] == stage["training_gate_kind"] == training["gate_kind"]
+    assert row["gate_sha256"] == stage["gate_sha256"] == json.loads(verdict.read_text())["gate_sha256"]
+    assert row["training_gate_sha256"] == stage["training_gate_sha256"] != stage["gate_sha256"]
+    assert validate_result_bundle(run_dir)["status"] == "canonical-valid"
+
+
+@pytest.mark.parametrize("threshold", [1.5, 3.0])
+def test_same_gate_rejudgement_uses_its_own_thresholds(
+    tmp_path: Path, stable_provenance: None, threshold: float
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_v2_gated(run_dir)
+    config_path = run_dir / "stage1" / "stage_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    gate = {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1}
+    config["curriculum_kwargs"] = {**gate, "min_avg_reward": 4.0 if threshold < 2 else 1.0}
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+    _record_judgement(run_dir, results[0], {**gate, "min_avg_reward": threshold})
+
+    # The selected pair averages 2.0. In both cases, the original gate would give the opposite answer.
+    if threshold > 2:
+        with pytest.raises(ResultBundleError, match="publication gate fails min_avg_reward"):
+            _save_bundle(run_dir, results, configs)
+        return
+    paths = _save_bundle(run_dir, results, configs)
+    with paths["collected_results_csv"].open(newline="", encoding="utf-8") as source:
+        row = next(csv.DictReader(source))
+    assert float(row["reward_threshold"]) == threshold
+    assert float(row["curriculum_min_avg_reward"]) == 4.0
+    assert row["gate_sha256"] != row["training_gate_sha256"]
+    assert _save_bundle(run_dir, results, configs)["summary"] == paths["summary"]
+
+
+@pytest.mark.parametrize(
+    ("field", "replacement", "error"),
+    [
+        ("gate_kind", "reward_and_length/v1", "gate_kind"),
+        ("gate_schema_version", 2, "gate_schema_version"),
+        ("gate", None, "requires both gate and gate_sha256"),
+        ("gate_sha256", "sha256:" + "00" * 32, "not the digest"),
+        ("stage_id", "walk", "does not name"),
+        ("task_sha256", "sha256:" + "00" * 32, "task_sha256"),
+        ("passed", False, "passed disagrees"),
+        ("checkpoint", "models/other.pkl", "checkpoint path"),
+        ("normalization_sha256", "sha256:" + "00" * 32, "normalization_sha256"),
+    ],
+)
+def test_resealing_a_contradictory_verdict_cannot_certify_it(
+    tmp_path: Path, stable_provenance: None, field: str, replacement: Any, error: str
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    gate = _make_stance_v2_gated(run_dir)
+    _write_stance_v2_panel(run_dir, tmp_path)
+    path = _record_judgement(run_dir, results[0], gate)
+    _save_bundle(run_dir, results, configs)
+
+    verdict = json.loads(path.read_text(encoding="utf-8"))
+    verdict[field] = replacement
+    path.write_text(json.dumps(verdict), encoding="utf-8")
+    write_artifact_manifest(run_dir, status="complete")
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "canonical-conflict"
+    assert any(error in message for message in report["errors"])
 
 
 def test_a_stance_heading_pass_on_a_v2_panel_file_is_refused(tmp_path: Path, stable_provenance: None) -> None:

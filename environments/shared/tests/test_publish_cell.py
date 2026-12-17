@@ -154,13 +154,22 @@ def _judge(
     with the results it was judged on as ``stage_result``."""
     entry = load_stage_manifest(model_id).resolve(result["stage"])
     stage_dir = run_dir / dirname(entry.reference)
+    # Match the real judge's named gate and the fingerprint saved by training.
+    curriculum = config["curriculum_kwargs"]
+    curriculum.setdefault("gate_kind", "reward_and_length/v1")
+    curriculum.setdefault("gate_schema_version", 1)
+    config_path = stage_dir / "stage_config.json"
+    saved = json.loads(config_path.read_text(encoding="utf-8"))
+    saved["curriculum_kwargs"] = curriculum
+    saved["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": _ANCESTOR_TASK_SHA256}
+    config_path.write_text(json.dumps(saved, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return write_gate_verdict(
         stage_dir,
         model_id=model_id,
         stage=entry.reference,
         stage_id=entry.id,
-        gate_kind="reward_and_length/v1",
-        gate_schema_version=1,
+        gate_kind=curriculum["gate_kind"],
+        gate_schema_version=curriculum["gate_schema_version"],
         passed=bool(result["publication_gate_passed"]),
         failures=[] if result["publication_gate_passed"] else ["min_avg_reward: evidence=0.5 threshold=1.0"],
         task_sha256=_ANCESTOR_TASK_SHA256,

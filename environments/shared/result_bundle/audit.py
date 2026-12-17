@@ -410,10 +410,12 @@ def audit_result_bundle(
                 # named its stage directories (stage{N} historically, NN_id
                 # from 2026-08-20 on, the bare id in between for semantic
                 # stages) — a publishable bundle in any layout must audit,
-                # never wedge as canonical-conflict.  gate_verdict.json is
-                # not required: pre-Phase-A bundles never wrote one.
+                # never wedge as canonical-conflict. A verdict, if present,
+                # must also be covered by the manifest. Older runs have none.
                 for stage in ordered_stage_refs:
                     stage_dir_name = find_stage_dir(run_path, stage).name
+                    if (run_path / stage_dir_name / GATE_VERDICT_FILENAME).is_file():
+                        required_paths.add(f"{stage_dir_name}/{GATE_VERDICT_FILENAME}")
                     # A folder named with the stage's retired id is explained beside the missing paths (decision
                     # D-D82 (5)); a publishable bundle's evidence check below gives the same note.
                     if (

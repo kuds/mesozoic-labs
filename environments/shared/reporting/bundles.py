@@ -221,6 +221,7 @@ def save_result_bundle(
         validate_result_bundle,
     )
     from ..result_bundle.audit import _audit_load_lineage, _lineage_parent_keys
+    from ..result_bundle.judgement import resolve_judgement
     from ..result_schema import (
         RUN_BLOCK_DELIVERABLE_RECORD_FIELDS,
         ResultSchemaError,
@@ -384,6 +385,7 @@ def save_result_bundle(
             f"result bundle is missing resolved stage configs: {missing_configs}" + "".join(f"; {n}" for n in notes)
         )
     resolved_stage_configs: dict[Any, dict[str, Any]] = {}
+    saved_configs: dict[Any, Mapping[str, Any]] = {}
     run_blocks: dict[Any, Any] = {}
     for (entry, _), config_path in zip(keyed_results, config_paths, strict=True):
         stage = entry.reference
@@ -448,6 +450,7 @@ def save_result_bundle(
             if public_backend == "jax-mjx"
             else ("sac_kwargs" if public_algorithm == "SAC" else "ppo_kwargs")
         )
+        saved_configs[stage] = saved_config
         run_blocks[stage] = saved_config.get("run")
         resolved_stage_configs[stage] = {
             "name": str(saved_config.get("name") or f"Stage {stage}"),
@@ -585,9 +588,27 @@ def save_result_bundle(
                     disagreements or "none",
                 )
 
-    # From here on, stage results travel in manifest position order so the
-    # CSV rows (and any other order-sensitive artifact) come out identical
-    # no matter how the caller ordered its list.
+    # Resolve each gate independently from the session's current settings.
+    # Retain the historical summary shape on an immutable re-export. Even
+    # then, validate its claims against the judgement before returning it.
+    existing_summary = _json.loads(summary_path.read_text(encoding="utf-8")) if previous_manifest_verified else {}
+    bound_results = []
+    for (entry, result), config_path in zip(keyed_results, config_paths, strict=True):
+        judgement = resolve_judgement(
+            config_path.parent,
+            run_dir=run_path,
+            model_id=model_id,
+            entry=entry,
+            config=saved_configs[entry.reference],
+            claim=result,
+            passed=gate_values[entry.key],
+            selected=selected_checkpoints.get(entry.key),
+        )
+        old_row = existing_summary.get("stages", {}).get(entry.key, {})
+        if not previous_manifest_verified or "gate_sha256" in old_row:
+            result = judgement.export(result)
+        bound_results.append((entry, result))
+    keyed_results = bound_results
     ordered_stage_results = [result for _, result in keyed_results]
 
     provenance_path = initialize_result_bundle(
@@ -622,9 +643,9 @@ def save_result_bundle(
         checkpoint = selected_checkpoints.get(entry.key)
         if not entry.deliverable or checkpoint is None:
             continue
-        gate_kind = result.get("gate_kind")
-        if gate_kind is None:
-            gate_kind = resolved_stage_configs[entry.reference]["curriculum_kwargs"].get("gate_kind")
+        gate_kind = result.get(
+            "gate_kind", resolved_stage_configs[entry.reference]["curriculum_kwargs"].get("gate_kind")
+        )
         runs: list[dict[str, Any]] = [{"run_id": own_run_id, "training_seed": seed}]
         for replicate in normalized_replicates.get(entry.key, ()):
             if replicate["run_id"] == own_run_id:
@@ -734,7 +755,6 @@ def save_result_bundle(
             if lineage_problems:
                 raise ResultBundleError("; ".join(lineage_problems))
         if previous_manifest_verified:
-            existing_summary = _json.loads(summary_path.read_text(encoding="utf-8"))
             if existing_summary != prospective_summary:
                 # The replication record is a property of the SET of sibling
                 # runs, not of this run's results (plan §4.5, D-B10/D-B16):
