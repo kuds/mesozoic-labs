@@ -562,7 +562,9 @@ class TestTheCell:
         tree = ast.parse(src)
         refuse = _call(tree, "refuse_write_into_complete_run")
         assert [ast.unparse(arg) for arg in refuse.args] == ["RUN_DIR"]
+        walk, omitted = _call(tree, "walk"), _call(tree, "omitted_verdict")
         summary, bundle = _call(tree, "write_training_summary"), _call(tree, "save_run_bundle")
+        assert refuse.lineno < walk.lineno < omitted.lineno < summary.lineno
         assert ast.unparse(summary) == "write_training_summary(RUN_DIR, chain_results())"
         assert ast.unparse(bundle) == "save_run_bundle(chain_results(), model_id=MODEL_ID)"
         loop = _cell(CHAIN_CELL_MARKER)
@@ -575,8 +577,10 @@ class TestTheCell:
         # After the summary, only the re-raise of a refused bundle write, once the summary is put back.
         [reraise] = [node for node in raises if node.lineno > summary.lineno]
         assert reraise.exc is None and bundle.lineno < reraise.lineno < check.lineno
+        reader = ast.parse((REPO_ROOT / "notebook_support/sb3/recorded_chain.py").read_text(encoding="utf-8"))
         for name in NEVER_CALLED:
             assert not _calls(tree, name), f"the publisher calls {name}"
+            assert not _calls(reader, name), f"the record reader calls {name}"
 
 
 # ---------------------------------------------------------------------------------------------- executed
@@ -798,10 +802,14 @@ class TestRefusals:
         assert "Run the chain loop" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 
-    def test_an_ancestor_neither_judged_nor_recorded_is_refused(self, tmp_path):
+    @pytest.mark.parametrize("corrupt_descendant", [False, True])
+    def test_an_ancestor_neither_judged_nor_recorded_is_refused(self, tmp_path, corrupt_descendant):
         """The locomote stage judged here, hold (an ancestor) nowhere: the chain loop would train it."""
         run_dir = _run_dir(tmp_path, VELOCIRAPTOR_MONGOLIENSIS)
         configs = _judged_run(run_dir, VELOCIRAPTOR_MONGOLIENSIS, (2,))
+        if corrupt_descendant:
+            # Stop on the first unjudged node before trying to parse later verdicts.
+            (run_dir / stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, 2) / "gate_verdict.json").write_text("{")
         before = _files(run_dir)
         namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs)
         with pytest.raises(RuntimeError, match=r"'hold' is not judged in run .* nor recorded as a reused ancestor"):

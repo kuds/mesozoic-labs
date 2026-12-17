@@ -107,14 +107,18 @@ class TestShape:
 
     def test_it_walks_the_chain_and_reads_the_bundle_status_before_it_regenerates_and_calls_nothing_else(self):
         tree = ast.parse(_cell(REPAIR_CELL_MARKER))
+        (walk,) = _calls(tree, "walk")
+        (omitted,) = _calls(tree, "omitted_verdict")
         (missing,) = _calls(tree, "missing_stage_media")
         (status,) = _calls(tree, "read_bundle_status")
         (regenerate,) = _calls(tree, "regenerate_stage_media")
-        assert missing.lineno < status.lineno < regenerate.lineno
+        assert walk.lineno < missing.lineno < omitted.lineno < status.lineno < regenerate.lineno
         # A complete legacy bundle is skipped without writing or raising.
         assert not _calls(tree, "refuse_write_into_complete_run")
+        reader = ast.parse((REPO_ROOT / "notebook_support/sb3/recorded_chain.py").read_text(encoding="utf-8"))
         for name in NEVER_CALLED:
             assert not _calls(tree, name), name
+            assert not _calls(reader, name), name
         assert "generate_stage_artifacts(" not in _cell(REPAIR_CELL_MARKER)
 
 
@@ -177,6 +181,23 @@ class TestRepair:
         assert "set STAGE_OVERRIDE and restore TRUNK_FROM" in printed and "publish_run" not in printed
         with pytest.raises(RuntimeError, match="'locomote' is not judged in run"):
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs))
+
+    def test_a_legacy_verdict_shadowed_by_a_newer_directory_is_not_a_failed_ancestor(
+        self, tmp_path, monkeypatch, capsys
+    ):
+        calls = _stub_regenerate(monkeypatch)
+        model = VELOCIRAPTOR_MONGOLIENSIS
+        run_dir = _run_dir(tmp_path, model)
+        configs = _judged_run(run_dir, model, (1, 2))
+        hold = run_dir / stage_dirname(model, 1)
+        hold.rename(run_dir / "stage1")
+        hold.mkdir()
+        before = _files(run_dir)
+        exec(compile(_repair_cell(), "sb3_repair", "exec"), _repair_namespace(run_dir, "locomote", configs))
+        printed = capsys.readouterr().out
+        assert calls == [] and _files(run_dir) == before
+        assert "WARNING: nothing regenerated: 'hold' is judged in run" in printed
+        assert "different directory" in printed and "whose verdict FAILED" not in printed
 
     def test_nothing_missing_writes_nothing(self, tmp_path, monkeypatch, capsys):
         calls = _stub_regenerate(monkeypatch)
