@@ -3453,6 +3453,40 @@ class TestReportWindowAndFilteredSaturation:
         assert out["settled_actuators_saturated"] == 2
         assert "filtered_saturated_actuator" not in out
 
+    def test_guided_hold_records_the_filtered_target_before_auto_reset_and_keeps_the_gate_on_the_policy(
+        self, tmp_path, monkeypatch
+    ):
+        import csv
+
+        robot = ModelId("triceratops_horridus", "robot")
+        sign = -1.0
+
+        def predict(observations, *, episode_start, **kwargs):
+            nonlocal sign
+            if episode_start[0]:
+                sign = -sign
+            action = np.zeros((len(observations), 12), dtype=np.float32)
+            action[:, 1] = sign
+            action[:, 2] = sign if episode_start[0] else 0.0
+            return action, None
+
+        callback, _, traces, settle, _ = _real_evaluation(robot, tmp_path, monkeypatch, policy=predict)
+        with (tmp_path / "eval_episodes.csv").open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == len(traces) == 2
+        for row, trace, direction in zip(rows, traces, (1.0, -1.0)):
+            assert trace.length > settle
+            np.testing.assert_array_equal(trace.action[:, 1], direction)
+            assert row["saturated_actuator_fraction"] == "1.0"
+            assert "max_actuator_saturation_fraction" in row["screen_v2_reasons"].split(";")
+            # Hold limits each correction to 0.002 rad, with 0.40 rad of pitch reach.
+            assert row["filtered_saturated_actuator_fraction"] == "0.0"
+            assert row["filtered_saturated_actuator"] == ""
+            np.testing.assert_allclose(trace.filtered_action[:, 1], direction * 0.002 / 0.40)
+            # The filter seeds from the first guided flexion command and smooths the release.
+            decay = 1.0 - callback._filter_alpha(0)
+            np.testing.assert_allclose(trace.filtered_action[:2, 2], direction * 0.005 * np.array([1.0, decay]))
+
     def test_a_filtered_model_reads_the_command_the_filter_passes_on(self):
         from environments.shared.action_filter import apply_low_pass
 
@@ -3461,15 +3495,34 @@ class TestReportWindowAndFilteredSaturation:
         actions = np.zeros((40, 2))
         actions[5::2, 0] = 1.0  # a bang-bang command the filter smooths below the threshold
         actions[5:, 1] = -1.0  # a held command the filter passes on
-        out = callback._episode_saturation_extras(SimpleNamespace(action=actions), 0)
         filtered = [actions[0]]
         for row in actions[1:]:
             filtered.append(apply_low_pass(filtered[-1], row, alpha))
+        trace = SimpleNamespace(action=actions, filtered_action=np.asarray(filtered))
+        out = callback._episode_saturation_extras(trace, 0)
         expected = (np.abs(np.asarray(filtered)[5:]) >= 0.99).mean(axis=0)
         assert out["filtered_saturated_actuator_fraction"] == float(expected.max())
         assert out["filtered_saturated_actuator"] == "actuator[1]"
         assert expected[0] == 0.0 and 0.0 < expected[1] < 1.0  # the filter's lag shortens the held command's share
         assert "settled_saturated_actuator" not in out
+
+    def test_filtered_report_window_requires_aligned_samples_and_excludes_the_reset_transient(self):
+        callback = self._callback(0, 0.3)
+        actions = np.ones((60, 2))
+        filtered = np.zeros_like(actions)
+        filtered[:50, 0] = 1.0
+        filtered[-1, 1] = -1.0
+        out = callback._episode_saturation_extras(SimpleNamespace(action=actions, filtered_action=filtered), 0)
+        assert out["settled_saturated_actuator_fraction"] == 1.0
+        assert out["filtered_saturated_actuator_fraction"] == 0.1
+        assert out["filtered_saturated_actuator"] == "actuator[1]"
+
+        filtered[-1, 1] = np.nan
+        for missing in (None, filtered, filtered[:-1], filtered[:, :1]):
+            out = callback._episode_saturation_extras(SimpleNamespace(action=actions, filtered_action=missing), 0)
+            assert out["settled_saturated_actuator_fraction"] == 1.0
+            assert math.isnan(out["filtered_saturated_actuator_fraction"])
+            assert out["filtered_saturated_actuator"] == ""
 
     def test_no_trace_reads_nan_and_empty_text(self):
         out = self._callback(0, 0.3)._episode_saturation_extras(None, 0)
