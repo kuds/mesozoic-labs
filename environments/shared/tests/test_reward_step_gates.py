@@ -31,7 +31,7 @@ every stage, this module checks:
    (:data:`_NOT_STEP_COUNTS`). An attribute follows it when, at steps 5 and 30 of some rollout, it is an int equal to
    ``k`` or ``k - 1`` (or those times the physics substeps) or a float equal to ``k * dt`` or ``(k - 1) * dt``,
    anywhere in the env's attributes: nested objects, dicts and sequences, not arrays.
-5. Screen MST-1's two arms on the T. rex hold (decision D-D83 (5)) declare no step gate, and checks 2 and 3 pass
+5. Screen MST-1's three arms on the T. rex hold declare no step gate, and checks 2 and 3 pass
    on them (:data:`_MST1_ARMS`).
 
 The grid holds the first steps, a few fixed steps (50, 300, 400, 600, 999), the known settle steps, the step-like
@@ -582,12 +582,18 @@ def test_the_memory_check_sees_the_settled_latch() -> None:
 
 
 #: Screen MST-1's arms on the T. rex hold (decision D-D83 (5)): the lean, stagger and CoP band terms paid from
-#: step 1 (stance_terms_gate "state"), with the width term dropped (M) or centred on the home keyframe at a smaller
-#: spawn noise (M').  M's reference is moot at weight 0; "keyframe" keeps the latch from writing its unused target
+#: step 1 (stance_terms_gate "state"), with the width term dropped (M) or centred on the home keyframe at
+#: reset noise 0.01 (M') or 0.05 (M''). M's reference is moot at weight 0. "keyframe" avoids writing its target
 #: at step 200, which check 3 would see.
 _MST1_ARMS = {
     "M": {"stance_terms_gate": "state", "stance_width_weight": 0.0, "stance_width_reference": "keyframe"},
     "M-prime": {"stance_terms_gate": "state", "stance_width_reference": "keyframe", "reset_noise_scale": 0.01},
+    "M-double-prime": {
+        "stance_terms_gate": "state",
+        "stance_width_reference": "keyframe",
+        "stance_width_weight": 0.1,
+        "reset_noise_scale": 0.05,
+    },
 }
 
 
@@ -600,6 +606,22 @@ def test_the_step_free_stance_arms_declare_no_gate_and_need_none(arm: str) -> No
     env = _ENVS[key]
     assert env.reward_step_gates() == ()
     assert _check_step_free(model_id, f"hold (MST-1 arm {arm})", env), f"MST-1 arm {arm}: no state was scored"
+
+
+@pytest.mark.parametrize("arm", sorted(_MST1_ARMS))
+def test_mst1_keeps_the_stock_critic_even_with_the_notebook_switch_on(arm: str) -> None:
+    from environments.shared.config import load_all_stages
+    from environments.shared.critic_phase import read_critic_phase
+    from environments.shared.species_registry import get_species_config
+    from notebook_support.sb3.curriculum import apply_critic_phase_switch
+
+    model_id = ModelId("tyrannosaurus_rex", "anatomical")
+    chain = load_stage_manifest(model_id).chain_for("hold")
+    configs = load_all_stages(model_id)
+    hold = configs[chain[0].reference]
+    hold["env_kwargs"].update(_MST1_ARMS[arm])
+    assert apply_critic_phase_switch(chain, configs, get_species_config(model_id).env_class) == []
+    assert not read_critic_phase(hold["ppo_kwargs"])
 
 
 @pytest.mark.parametrize(

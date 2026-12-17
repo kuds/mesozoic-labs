@@ -58,8 +58,10 @@ audit):
   grace -- still fail every episode after it.
 * :data:`LOAD_WINDOW_S` 1.0 s: the sub-window of the windowed load share,
   which catches a temporary one-leg stance a whole-window mean averages away.
-* :data:`SATURATION_ABS` 0.99: ``|a_i| >= 0.99`` is a saturated command, the
-  threshold of ``stance_report.saturated_actuator_indices``.
+* :data:`SATURATION_ABS` 0.99: ``|a_i| >= 0.99`` is a saturated command: the
+  indicator of ``reductions.saturated_steps``, which the gate, the ledger and
+  the training telemetry share, and the threshold of
+  ``stance_report.saturated_actuator_indices``.
 * :data:`SOLE_ROLLED_DEG` 2.0 degrees: a sole tilted more than this BEYOND
   its keyframe tilt is "rolled". This accommodates pitched home soles in
   historical models as well as the level Brachiosaurus r6 soles.

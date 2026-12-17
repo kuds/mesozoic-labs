@@ -78,6 +78,10 @@ def test_hold_checkpoint_after_update_and_inert_evaluation(tmp_path):
         actions = np.asarray(env.actions[i * 8 : (i + 1) * 8])
         assert float(row["left_pitch_applied_mean"]) == pytest.approx(actions[:, 1].mean())
         assert float(row["action_clip_fraction"]) == pytest.approx((np.abs(actions) == 1).mean())
+        # Report only: each actuator's share of applied commands at |a| >= 0.99, the land gates' threshold.
+        for j, name in enumerate(("left_flap", "left_pitch", "right_flap", "right_pitch")):
+            assert float(row[f"{name}_saturated_share"]) == pytest.approx((np.abs(actions[:, j]) >= 0.99).mean())
+        assert float(row["action_saturated_share_max"]) == pytest.approx((np.abs(actions) >= 0.99).mean(axis=0).max())
         assert float(row["reward_mean"]) == pytest.approx(float(row["reward_depth"]) + float(row["reward_termination"]))
         assert float(row["decisions_per_second"]) > 0
     progress = json.loads((tmp_path / "progress.json").read_text())

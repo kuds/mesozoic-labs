@@ -448,12 +448,16 @@ def test_hold_summary_uses_only_policy_rows_and_recorded_limits(tmp_path):
     from .stance_heading_helpers import HEADING_CURRICULUM, heading_report
 
     defects = {(index, 45.0): {"min_foot_load_share": 0.12} for index in range(4)}
-    defects[5, 90.0] = {"window_displacement_m": 0.0345, "min_support_geom_coverage": 0.4321}
+    defects[5, 90.0] = {
+        "window_displacement_m": 0.0345,
+        "min_support_geom_coverage": 0.4321,
+        "max_actuator_saturation_fraction": 0.075,
+    }
     report = heading_report(
         tmp_path, {**HEADING_CURRICULUM, "min_support_geom_coverage": 0.4}, defects=defects, choose=False
     )
     report["headings"][0]["statue"]["episode_evidence"][0].update(
-        min_support_geom_coverage=0.0, window_displacement_m=2.0
+        min_support_geom_coverage=0.0, window_displacement_m=2.0, max_actuator_saturation_fraction=1.0
     )
     summary = " ".join(stance_report.render_hold_summary(report).split())
 
@@ -461,6 +465,7 @@ def test_hold_summary_uses_only_policy_rows_and_recorded_limits(tmp_path):
     assert "Lowest foot load share 12.00% required ≥ 30.00%" in summary
     assert "Lowest mean pad/toe coverage 43.21% required ≥ 40.00%" in summary
     assert "Maximum net drift 34.50 mm required ≤ 100.00 mm" in summary
+    assert "Maximum actuator saturation 7.50% required ≤ 10.00%" in summary
     assert "Lowest all-feet support 100.00% required ≥ 98.00%" in summary
     assert "min_foot_load_share × 4" in summary and "FAIL" in summary
 

@@ -3069,25 +3069,22 @@ robustness, **LOW** = cosmetic / QoL.
     command band, full range, control span and per-step delta are
     newton-metres printed as degrees (the "used" share, a ratio of two of
     them, and the achieved joint excursion, are right).
-  - `scripts/actuator_saturation_report.py:61` builds the model with
-    `mujoco.MjModel.from_xml_string` from the MJCF's text (:78), which cannot
-    resolve the file's relative assets: on the Allosaurus it fails with "Error
-    opening file 'textures/hide.png'", on the robot with "Error opening file
-    'meshes/roll_motor_bottom.stl'". Its default panel is four of the six
-    position-servo models (the velociraptor, T. rex, brachiosaurus and
-    dibothrosuchus, :52-57), so the failure appears only under `--model-id`;
-    and once a model loads, its table lists position servos only (:86,
-    :90-92), so on the Allosaurus, whose ten actuators are all torque motors
-    with no `forcerange`, it prints no actuator row and a root-z divergence of
-    0.0000 m between the bounded and unbounded plants (run with its assets
-    resolved, 2026-11-26).
-  - The scripted gait that report drives (`gait_commands`,
-    `environments/shared/tests/actuator_bounds_helpers.py:64-92`) gives a leg
+  - *(Fixed; re-checked 2026-12-16.)* `scripts/actuator_saturation_report.py`
+    used to build the model with `mujoco.MjModel.from_xml_string` from the
+    MJCF's text, which cannot resolve the file's relative assets (on the
+    Allosaurus "Error opening file 'textures/hide.png'", on the robot "Error
+    opening file 'meshes/roll_motor_bottom.stl'"). It now loads by path
+    (`MjModel.from_xml_path`, `report`), and both models load and print rows.
+    Its default panel is now every manifest model (`DEFAULT_MODEL_IDS`, was
+    four), and a torque-motor plant (the Triceratops anatomical) prints its
+    motors' normalized-torque saturation instead of an empty table.
+  - *(Fixed 2026-12-16.)* The scripted gait that report drives
+    (`gait_commands`, `environments/shared/actuator_bounds.py`) gave a leg
     actuator its phase by name prefix (`r_`, `l_` or a quadruped's `fr_`,
-    `fl_`, `rr_`, `rl_`). The robot's twelve actuators are named `left_*_act`
-    and `right_*_act`, so none matches: every one gets the 0.4× in-phase
-    wiggle meant for non-leg actuators, and the report would measure no
-    alternating gait.
+    `fl_`, `rr_`, `rl_`), which matched none of the robot's `left_*_act` /
+    `right_*_act` servos (nor the Triceratops' `left_fore_*` motors). The
+    phases now come from the model's `Morphology` (`leg_phases`), and are
+    bit-identical to the prefix rule's on the seven models it handled.
   - `scripts/observation_ablation_report.py` holds a slice table for the T.
     rex alone (`SLICES`, :85-90) and exits "no observation slice table" on
     every other model (:208-209).
@@ -3104,7 +3101,8 @@ robustness, **LOW** = cosmetic / QoL.
   position servos with radian ctrlranges and forceranges
   (`allosaurus_fragilis_anatomical.xml:265-274`). The degree conversion and
   the servo-only table now apply to it, and its torque-motor items are closed.
-  The relative-asset failure (`textures/hide.png`) remains.
+  The relative-asset failure (`textures/hide.png`) is fixed too: the report
+  loads by path and prints all ten Allosaurus servos (2026-12-16).
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
   needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`

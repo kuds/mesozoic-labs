@@ -55,7 +55,7 @@ from .constants import (
     SPAWN_GRACE_S,
     SUPPORT_GEOM_DOWN_FRACTION,
 )
-from .reductions import NAN, check_settle, finite_column_means, finite_max, pair_distances
+from .reductions import NAN, check_settle, finite_column_means, finite_max, pair_distances, saturated_steps
 
 if TYPE_CHECKING:
     from .recorder import EpisodeTrace
@@ -549,11 +549,7 @@ def _saturated_steps(actions: np.ndarray) -> np.ndarray | None:
     share, so the actuator the ledger names and the gate's
     ``max_actuator_saturation_fraction`` agree bit for bit.
     """
-    actions = np.asarray(actions, dtype=np.float64)
-    if not actions.size or not np.all(np.isfinite(actions)):
-        return None
-    saturated: np.ndarray = np.abs(actions) >= SATURATION_ABS
-    return saturated
+    return saturated_steps(actions, SATURATION_ABS)
 
 
 def _saturation_metrics(actions: np.ndarray) -> dict[str, float]:

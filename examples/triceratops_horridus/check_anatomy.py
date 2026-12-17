@@ -177,6 +177,7 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0
                     sample.slip,
                     support_margin(sample.contact_xy, d.subtree_com[root, :2]),
                     np.mean(np.abs(d.ctrl[walk.motors]) > 0.999),
+                    np.abs(d.ctrl[walk.motors]) > 0.999,
                 )
             )
     assert not np.any(d.warning.number), "MuJoCo reported a warning"
@@ -190,7 +191,9 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0
             contacts=np.asarray(load_trace) > 0.01 * weight,
             walk_start_s=hold_s,
         )
-    root_pos, rot, soles, forces, axial, gaps, slip, margin, saturation = map(np.asarray, zip(*records))
+    root_pos, rot, soles, forces, axial, gaps, slip, margin, saturation, motor_saturated = map(
+        np.asarray, zip(*records)
+    )
     loaded = forces > weight * 0.01
     support_count = loaded.sum(axis=1)
     # Project XY placements onto the trunk's horizontal lateral axis.
@@ -245,6 +248,13 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0
         "max_absolute_yaw_deg": np.abs(np.degrees(np.arctan2(rot[:, 3], rot[:, 0]))).max(),
         "trunk_vertical_excursion_m": np.ptp(root_pos[:, 2]),
         "limb_motor_saturation_fraction": saturation.mean(),
+        # Per limb motor: a pooled mean below the bar can hide one motor pinned at its limit.
+        "limb_motor_saturation_by_motor": {
+            m.actuator(int(motor)).name: float(share)
+            for motor, share in zip(
+                walk.motors.reshape(-1), motor_saturated.reshape(len(motor_saturated), -1).mean(axis=0)
+            )
+        },
         "feet": per_foot,
     }
     if trace_path:
@@ -257,6 +267,11 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0
     }
 
 
+#: No single limb motor may sit at its torque limit (|ctrl| > 0.999) for this share of the reference walk.  The
+#: pooled bar (< 0.07 over the 16 motors) alone passes with one motor pinned for the whole walk.
+LIMB_MOTOR_SATURATION_CEILING = 0.25
+
+
 def check_reference_walk(gait, cycles=12):
     """Regression bounds for the level-floor trial."""
     assert gait["forward_speed_m_s"] > 0.23 and abs(gait["displacement_y_m"]) < 0.3
@@ -264,6 +279,8 @@ def check_reference_walk(gait, cycles=12):
     assert gait["contact_sequence_agreement"] > 0.98
     assert gait["mean_load_weighted_pad_slip_m_s"] < 0.03
     assert gait["minimum_com_margin_m"] > -0.06 and gait["limb_motor_saturation_fraction"] < 0.07
+    worst = max(gait["limb_motor_saturation_by_motor"].items(), key=lambda item: item[1])
+    assert worst[1] < LIMB_MOTOR_SATURATION_CEILING, f"{worst[0]} at its torque limit {worst[1]:.1%} of the walk"
     for foot in gait["feet"].values():
         assert 0.65 < foot["duty_factor"] < 0.9 and cycles - 1 <= foot["complete_swings"] <= cycles + 1
         assert foot["minimum_peak_swing_clearance_m"] > 0.018 and foot["threshold_dips_without_5mm_clearance"] <= 5

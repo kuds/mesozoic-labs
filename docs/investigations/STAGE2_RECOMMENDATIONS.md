@@ -206,7 +206,8 @@ r_ankle_act     / l_ankle_act:      kp=100  forcerange="-150 150"   (was ±80)
 > ```
 >
 > Post-bump the knee measures 0 % at 3.5 Hz/1.0 (pinned by
-> `test_sprint_excitation_keeps_knee_unclipped`). At that regime the
+> `test_sprint_excitation_keeps_knee_unclipped`, since 2026-12 the velociraptor
+> table's `sprint` row of `TestActuatorBounds::test_excitation_stays_unclipped`). At that regime the
 > remaining clip sits on the 0.8×kp toes (10–16 %) and the 1.5×kp hip pitch
 > (~11–16 %, its physical envelope) — re-measure before stage-3 sprint work.
 

@@ -23,6 +23,7 @@ from environments.shared import reward_functions
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.model_id import ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT
+from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
 from environments.shared.reward_step_gates import RewardStepGate, paid_on_stand_steps_only
 
 
@@ -164,7 +165,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         floor_impact_threshold_bw: float = 2.5,
         airborne_substep_weight: float = 0.0,
         action_saturation_weight: float = 0.0,
-        action_saturation_threshold: float = 0.9,
+        action_saturation_threshold: float = ACTION_SATURATION_RAMP_START,
         action_jerk_weight: float = 0.0,
         healthy_z_range: tuple[float, float] | None = None,
         max_tilt_angle: float = 0.7,
@@ -214,8 +215,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
                 raise ValueError(f"{name} must be finite and positive")
         if not 0.0 <= support_conditioned_alive_fraction <= 1.0:
             raise ValueError("support_conditioned_alive_fraction must be in [0, 1]")
-        if not 0.0 <= action_saturation_threshold < 1.0:
-            raise ValueError("action_saturation_threshold must be in [0, 1)")
+        validate_action_saturation_threshold(action_saturation_threshold)
         self.bilateral_support_weight = bilateral_support_weight
         self.foot_contact_saturation_force = foot_contact_saturation_force
         self.support_force_aggregation = support_force_aggregation

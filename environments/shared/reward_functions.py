@@ -578,10 +578,23 @@ def reward_stance_cop_band(
     return -weight * np.mean(1.0 - quality), quality
 
 
+#: The ``|action|`` from which :func:`reward_action_saturation`'s cost ramps (0 there, 1 at full saturation): every
+#: env's ``action_saturation_threshold`` default.  The env's reward ramp, not the gate's indicator
+#: (``gait.constants.SATURATION_ABS``, 0.99): the two measure different things and are never merged.
+ACTION_SATURATION_RAMP_START = 0.9
+
+
+def validate_action_saturation_threshold(threshold: float) -> float:
+    """*threshold* when it is a valid ramp start, in [0, 1); else ``ValueError`` (every env's constructor check)."""
+    if not 0.0 <= threshold < 1.0:
+        raise ValueError("action_saturation_threshold must be in [0, 1)")
+    return threshold
+
+
 def reward_action_saturation(
     action: Array,
     weight: float,
-    threshold: float = 0.9,
+    threshold: float = ACTION_SATURATION_RAMP_START,
 ) -> tuple[Array, Array]:
     """Penalise commands parked against their range limits.
 

@@ -58,7 +58,9 @@ TERMINATION_KEY_PREFIX = "termination_"
 
 #: The eval-episode ledger (:mod:`~environments.shared.episode_ledger`): its file, in the stage directory
 #: beside ``gate_progress.npz``, and its fixed columns; the screen, saturating-actuator
-#: (:data:`~environments.shared.gait.stance_metrics.SATURATED_ACTUATOR_COLUMNS`), spawn, foot, balance and force
+#: (:data:`~environments.shared.gait.stance_metrics.SATURATED_ACTUATOR_COLUMNS`, then where they apply the
+#: report-window :data:`SETTLED_SATURATION_COLUMNS` and filtered-command :data:`FILTERED_SATURATION_COLUMNS`),
+#: spawn, foot, balance and force
 #: columns follow, then the head posture and hip roll columns
 #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), then the body columns (commands,
 #: tail and body posture, energy, drift and slip, and the body's dynamics:
@@ -74,6 +76,28 @@ EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "length",
     "full_horizon",
     "cause",
+)
+#: A stage whose gate declares no settle window (``settle_steps`` 0: locomote, follow_direction, recover) measures
+#: its saturation over the whole episode, the reset transient included.  Its ledger also records the saturating
+#: actuator over this report window, ``[REPORT_SETTLE_S / control_dt, T)``: report only, the existing columns keep
+#: their whole-episode values and no gate reads these.
+REPORT_SETTLE_S = 1.0
+#: The report-window columns (``settled_`` + each :data:`SATURATED_ACTUATOR_COLUMNS` name), after its start step.
+SETTLED_WINDOW_COLUMN = "settled_window_start_step"
+SETTLED_SATURATION_COLUMNS: tuple[str, ...] = (
+    SETTLED_WINDOW_COLUMN,
+    *(f"settled_{name}" for name in SATURATED_ACTUATOR_COLUMNS),
+)
+#: On a model whose env low-passes the policy's command (``action_filter_cutoff_hz`` > 0: the T. rex, the
+#: Triceratops robot), the gate's saturation reads the command BEFORE the filter.  These columns read the
+#: normalized target recorded after any guide and the filter, before scaling and actuation delay. Over the
+#: gate's window (the report window on a stage without one), report the actuator with the largest saturated
+#: share and that share.
+FILTERED_SATURATION_COLUMNS: tuple[str, ...] = ("filtered_saturated_actuator", "filtered_saturated_actuator_fraction")
+#: The text columns among them (``""`` when no actuator is named).
+SATURATION_TEXT_COLUMNS: tuple[str, ...] = (
+    "settled_saturated_actuator",
+    "filtered_saturated_actuator",
 )
 #: The prefix of ``gate_progress.npz``'s in-training ``hold_quality/v2`` screen keys (and their TensorBoard
 #: namespace, ``screen_v2/``): deliberately not the recorded-history gate's ``stance_clean_count``.
@@ -1257,6 +1281,71 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._warn_ledger("an episode's saturating actuator could not be read")
         return out
 
+    def report_settle_steps(self) -> int | None:
+        """The report window's start for a stage whose gate has no settle window; ``None`` when it has one."""
+        if int(self.settle_steps) > 0:
+            return None
+        return int(round(REPORT_SETTLE_S / float(self.control_dt)))
+
+    def _filter_alpha(self, env_index: int) -> float:
+        """The sub-env's command low-pass blend factor (0: no filter, or it cannot be read)."""
+        setup = self.__dict__.get("_foot_setup") or []
+        env = setup[env_index][0] if env_index < len(setup) else None
+        alpha = getattr(getattr(env, "unwrapped", env), "_action_filter_alpha", 0.0)
+        try:
+            return float(alpha) if alpha and math.isfinite(float(alpha)) else 0.0
+        except (TypeError, ValueError):
+            return 0.0
+
+    def _episode_saturation_extras(self, trace: Any, env_index: int) -> dict[str, Any]:
+        """The report-window (:data:`SETTLED_SATURATION_COLUMNS`) and filtered-command
+        (:data:`FILTERED_SATURATION_COLUMNS`) saturation columns that apply to this stage and model.
+
+        A stage with a settle window gets no report-window columns; a model with no command filter gets no
+        filtered ones.  Each is NaN (empty text) when unmeasured; its own guard, logged once.
+        """
+        report_settle = self.report_settle_steps()
+        alpha = self._filter_alpha(env_index)
+        out: dict[str, Any] = {}
+        if report_settle is not None:
+            out[SETTLED_WINDOW_COLUMN] = report_settle
+            out.update({f"settled_{name}": float("nan") for name in SATURATED_ACTUATOR_COLUMNS})
+            out["settled_saturated_actuator"] = ""
+        if alpha > 0.0:
+            out.update({"filtered_saturated_actuator": "", "filtered_saturated_actuator_fraction": float("nan")})
+        if trace is None or not out:
+            return out
+        try:
+            from .gait.reductions import saturated_shares
+            from .gait.stance_metrics import saturated_actuator
+
+            setup = self.__dict__.get("_foot_setup") or []
+            model = setup[env_index][1] if env_index < len(setup) else None
+            window = int(self.settle_steps) if report_settle is None else report_settle
+            if report_settle is not None:
+                found = saturated_actuator(trace, settle_steps=report_settle)
+                counts = [int(v) if math.isfinite(v) else v for v in (found.ties, found.saturating)]
+                out.update(
+                    settled_saturated_actuator_fraction=found.fraction,
+                    settled_saturated_actuator_positive_share=found.positive_share,
+                    settled_saturated_actuator_ties=counts[0],
+                    settled_actuators_saturated=counts[1],
+                )
+                if found.actuator is not None:
+                    out["settled_saturated_actuator"] = _actuator_name(model, found.actuator)
+            if alpha > 0.0:
+                filtered = getattr(trace, "filtered_action", None)
+                if filtered is not None and filtered.ndim == 2 and filtered.shape == np.shape(trace.action):
+                    shares = saturated_shares(filtered[window:])
+                    if shares is not None:
+                        top = float(shares.max())
+                        out["filtered_saturated_actuator_fraction"] = top
+                        if top > 0.0:
+                            out["filtered_saturated_actuator"] = _actuator_name(model, int(np.argmax(shares)))
+        except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
+            self._warn_ledger("an episode's report-window or filtered-command saturation could not be read")
+        return out
+
     def _episode_posture(self, trace: Any, env_index: int) -> dict[str, float]:
         """The episode's head posture and hip roll (:attr:`posture_columns`), NaN where unmeasured.
 
@@ -1321,6 +1410,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             store = self.__dict__.setdefault("_current_eval_ledger_only", {})
             values = {
                 **self._episode_saturation(trace, env_index),
+                **self._episode_saturation_extras(trace, env_index),
                 **self._episode_spawn(trace, env_index),
                 **self._episode_posture(trace, env_index),
                 **self._episode_body(trace, env_index, screen),
@@ -1857,7 +1947,13 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             "full_horizon": [int(value >= self.horizon) for value in episode_lengths],
             "cause": causes,
         }
-        for key in ("screen_v2_clean", "screen_v2_reasons", *SATURATED_ACTUATOR_COLUMNS):
+        for key in (
+            "screen_v2_clean",
+            "screen_v2_reasons",
+            *SATURATED_ACTUATOR_COLUMNS,
+            *SETTLED_SATURATION_COLUMNS,
+            *FILTERED_SATURATION_COLUMNS,
+        ):
             if key in store:
                 columns[key] = aligned(store[key])
         for key in self._spawn_columns():

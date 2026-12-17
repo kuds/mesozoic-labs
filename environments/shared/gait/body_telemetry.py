@@ -22,7 +22,12 @@ substeps of those steps), into ledger-only columns, in this order
     majority of its saturated steps, ties "+"); ``actuators_parked``, the
     others whose ``|mean| >=`` :data:`PARKED_COMMAND_ABS`, and
     ``parked_actuators`` (suffixed by the mean's sign).  Descriptive
-    classes (the tail screen's lines), never a verdict.
+    classes (the tail screen's lines), never a verdict.  Then
+    ``<actuator>_saturated_share`` per actuator in model order: its share of
+    window steps at ``|command| >= SATURATION_ABS``
+    (``reductions.saturated_shares``, the gate's per-actuator fraction, so
+    the largest of them is the episode's ``saturated_actuator_fraction`` bit
+    for bit), recorded below the 10% rail as well.
 1b. **Tail and body posture**: ``<tail hinge>_mean_deg`` for each hinge
     named ``tail_<n>_pitch`` / ``tail_<n>_yaw``, the window mean of its
     angle from home, signed so that + raises the tail tip (pitch, mirror
@@ -115,7 +120,16 @@ import numpy as np
 from .balance_telemetry import actuator_force_fraction, actuator_force_limits, episode_force_limits, heading_frames
 from .constants import SATURATION_ABS
 from .posture_telemetry import AXIS_MIN_ALIGNMENT, HEAD_TIP_SITES, PostureJoint
-from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min, finite_rms, finite_values
+from .reductions import (
+    NAN,
+    check_settle,
+    finite_max,
+    finite_mean,
+    finite_min,
+    finite_rms,
+    finite_values,
+    saturated_steps,
+)
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -148,6 +162,8 @@ ENERGY_FIELDS: tuple[str, ...] = (
     "command_delta_rms",
 )
 COMMAND_SUFFIX = "_command_mean"
+#: Per actuator, ``<actuator>_saturated_share``: the share of window steps at ``|command| >= SATURATION_ABS``.
+SATURATED_SHARE_SUFFIX = "_saturated_share"
 COMMAND_SUMMARY_COLUMNS: tuple[str, ...] = (
     "actuators_at_rail",
     "rail_actuators",
@@ -471,8 +487,13 @@ class BodyLayout:
 
     # ------------------------------------------------------------------ the columns and the captures
     def command_columns(self) -> tuple[str, ...]:
-        """(1a) ``<actuator>_command_mean`` per actuator, then :data:`COMMAND_SUMMARY_COLUMNS`."""
-        return tuple(f"{name}{COMMAND_SUFFIX}" for name in self.actuator_names) + COMMAND_SUMMARY_COLUMNS
+        """(1a) ``<actuator>_command_mean`` per actuator, :data:`COMMAND_SUMMARY_COLUMNS`, then
+        ``<actuator>_saturated_share`` per actuator."""
+        return (
+            tuple(f"{name}{COMMAND_SUFFIX}" for name in self.actuator_names)
+            + COMMAND_SUMMARY_COLUMNS
+            + tuple(f"{name}{SATURATED_SHARE_SUFFIX}" for name in self.actuator_names)
+        )
 
     def posture_columns(self) -> tuple[str, ...]:
         """(1b) the tail hinges, the chord, the root's height, pitch range (and mean, see ``root_pitch_mean``), roll."""
@@ -574,10 +595,13 @@ def _commands(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, se
     if actions.ndim != 2 or actions.shape[1] != len(names) or not actions.size or not np.isfinite(actions).all():
         return
     means = actions.mean(axis=0)
-    saturated = np.abs(actions) >= SATURATION_ABS
-    rail = saturated.mean(axis=0) > RAIL_STEP_SHARE
+    saturated = saturated_steps(actions, SATURATION_ABS)
+    assert saturated is not None  # the window is non-empty and finite (above)
+    shares = saturated.mean(axis=0)
+    rail = shares > RAIL_STEP_SHARE
     for index, name in enumerate(names):
         out[f"{name}{COMMAND_SUFFIX}"] = float(means[index])
+        out[f"{name}{SATURATED_SHARE_SUFFIX}"] = float(shares[index])
     railed = []
     for index in np.flatnonzero(rail).tolist():
         positive = int(np.count_nonzero(actions[saturated[:, index], index] > 0.0))
