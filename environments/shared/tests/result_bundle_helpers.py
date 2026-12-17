@@ -213,12 +213,11 @@ def _stage_config(
 ) -> dict[str, Any]:
     if magnitude is None:
         magnitude = stage if isinstance(stage, int) else 1
-    algorithm_key = "jax_kwargs" if algorithm == "JAX_PPO" else f"{algorithm.lower()}_kwargs"
     return {
         "name": f"Stage {stage}",
         "description": f"Description for stage {stage}",
         "env_kwargs": {"forward_vel_weight": float(magnitude)},
-        algorithm_key: {"learning_rate": 3e-4},
+        f"{algorithm.lower()}_kwargs": {"learning_rate": 3e-4},
         "curriculum_kwargs": dict(curriculum) if curriculum is not None else {"min_avg_reward": 1.0},
     }
 
@@ -240,12 +239,7 @@ def _write_stage_configs(
     for stage, config in stage_configs.items():
         config_dir = StageLayout(stages / dirname(stage)).config
         config_dir.mkdir(parents=True, exist_ok=True)
-        if "jax_kwargs" in config:
-            algorithm = "JAX_PPO"
-        elif "sac_kwargs" in config:
-            algorithm = "SAC"
-        else:
-            algorithm = "PPO"
+        algorithm = "SAC" if "sac_kwargs" in config else "PPO"
         saved_config = {
             **config,
             **model_id.record(),

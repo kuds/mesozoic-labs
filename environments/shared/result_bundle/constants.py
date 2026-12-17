@@ -54,12 +54,8 @@ _FINALIZATION_PROVENANCE_FIELDS = frozenset(
 _DEPENDENCY_PACKAGES = {
     "mesozoic_labs": "mesozoic-labs",
     "mujoco": "mujoco",
-    "mujoco_mjx": "mujoco-mjx",
     "gymnasium": "gymnasium",
     "numpy": "numpy",
     "stable_baselines3": "stable-baselines3",
     "torch": "torch",
-    "jax": "jax",
-    "flax": "flax",
-    "optax": "optax",
 }

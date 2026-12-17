@@ -40,13 +40,9 @@ def stable_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
         lambda: {
             "mesozoic_labs": "0.3.3.dev0",
             "mujoco": "3.10.0",
-            "mujoco_mjx": "3.10.0",
             "gymnasium": "1.2.0",
             "numpy": "2.3.0",
             "stable_baselines3": "2.7.0",
-            "jax": "0.11.0",
-            "flax": "0.12.7",
-            "optax": "0.2.8",
         },
     )
 

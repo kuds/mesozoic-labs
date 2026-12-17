@@ -40,6 +40,18 @@ def canonical_backend(algorithm: str, backend: str | None = None) -> str:
     return "jax-mjx" if "jax" in algorithm.lower() else "stable-baselines3"
 
 
+def sb3_output_identity(algorithm: str, backend: str | None = None) -> tuple[str, str]:
+    """Validate writes before opening a run. Readers still understand historical backend names."""
+    public_algorithm = canonical_algorithm(algorithm)
+    public_backend = canonical_backend(algorithm, backend)
+    # A retired algorithm alias (e.g. JAX_PPO) must not become SB3 PPO through an explicit backend override.
+    if public_backend != "stable-baselines3" or algorithm.strip().upper() != public_algorithm:
+        raise ResultBundleError(
+            f"New results require Stable-Baselines3 PPO or SAC. Got algorithm={algorithm!r}, backend={backend!r}."
+        )
+    return public_algorithm, public_backend
+
+
 def _normalize_plant_identity(
     value: Mapping[str, Any] | None,
     *,
