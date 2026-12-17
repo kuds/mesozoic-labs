@@ -28,6 +28,7 @@ from ..run_layout import (
     REPORT_LAYOUT_KEY,
     RunLayout,
 )
+from ..run_tree import RUN_TREES, run_placement_error, tree_kind
 from . import constants, hashing
 from .constants import (
     _DEPENDENCY_PACKAGES,
@@ -360,6 +361,8 @@ def initialize_result_bundle(
         }
         if mismatches:
             raise ResultBundleError(f"run directory already belongs to a different run: {mismatches}")
+        if problem := run_placement_error(run_path, provenance=existing):
+            raise ResultBundleError(problem)
         if not record_session:
             return provenance_path
 
@@ -447,6 +450,10 @@ def initialize_result_bundle(
         "config_hash": None,
         **current_repository_state,
     }
+    if run_path.parent.name in RUN_TREES:
+        provenance["run_kind"] = tree_kind(run_path)
+        if problem := run_placement_error(run_path, provenance=provenance):
+            raise ResultBundleError(problem)
     # The publisher can capture provenance for the first time in an existing
     # stage tree. Keep every file in that run under the original hash rules.
     fresh = all(child.name == README_FILENAME for child in run_path.iterdir())

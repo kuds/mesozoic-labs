@@ -65,7 +65,7 @@ class TestBuildStageResultsFromEvalData:
         model_dir = tmp_path / "models"
         model_dir.mkdir()
 
-        rewards = np.array([[10.0, 12.0], [20.0, 22.0], [15.0, 17.0]])
+        rewards = np.array([[10.0, 12.0], [20.0, 22.003], [15.0, 17.0]])
         lengths = np.array([[100, 110], [200, 210], [150, 160]])
         timesteps = np.array([50000, 100000, 150000])
         np.savez(
@@ -92,8 +92,9 @@ class TestBuildStageResultsFromEvalData:
         assert result["name"] == "Balance"
         assert result["timesteps"] == 150_000
         assert result["sim_dt"] == 0.02
-        # Best eval is at index 1 (mean 21.0)
-        assert result["best_eval_reward"] == 21.0
+        # The in-memory peak retains the precision the gate sees, before export.
+        assert result["best_eval_reward"] == pytest.approx(21.0015)
+        assert result["best_eval_std"] == pytest.approx(1.0015)
         assert result["best_eval_timestep"] == 100000
         # Last eval used as final metrics (mean 16.0)
         assert result["mean_reward"] == 16.0
@@ -1251,21 +1252,22 @@ def test_evaluate_stage_checkpoints_loads_the_statistics_under_the_stage_command
     assert loads == [(str(final_vecnorm), mode)]
 
 
+@pytest.mark.parametrize("handoff", [False, True], ids=["final-fallback", "separate-checkpoint"])
 @pytest.mark.parametrize(
     ("success_keys", "successes", "expected"),
-    [([], [], None), (["course_complete"], [1.0] * 6 + [0.0] * 24, 0.2)],
+    [([], [], None), (["course_complete"], [1.0] * 7 + [0.0] * 23, 7 / 30)],
     ids=["no-success-keys", "course-complete"],
 )
 def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with_success_keys(
-    tmp_path, monkeypatch, success_keys, successes, expected
+    tmp_path, monkeypatch, handoff, success_keys, successes, expected
 ):
     """Decision D-D59's amendment: without success keys the panels record no flag, so no rate (never a zero) and no
     task_success column; with them both rates come from the panel. The panel is EVALUATION_PANEL_EPISODES long."""
     import csv
     from types import SimpleNamespace
 
-    from environments.shared import curriculum, evaluation, train_base
-    from environments.shared.reporting import stage_artifacts
+    from environments.shared import curriculum, evaluation, plant_contract, train_base
+    from environments.shared.reporting import evaluate_stage_gate, stage_artifacts
 
     stage_dir = tmp_path / "stage1"
     (stage_dir / "models").mkdir(parents=True)
@@ -1278,7 +1280,15 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
     def eval_policy(model, env, keys, *, n_episodes):
         panels.append(n_episodes)
         assert list(keys) == success_keys
-        return [1.0] * n_episodes, [10] * n_episodes, [0.1] * n_episodes, list(successes), [0.5] * n_episodes
+        # A distinct panel for the handoff catches confusion between checkpoint roles.
+        offset = len(panels) - 1
+        return (
+            [1.23456 + offset] * n_episodes,
+            [11] + [10] * (n_episodes - 1),
+            [0.123456 + offset] * n_episodes,
+            list(successes),
+            [0.567891 + offset] * n_episodes,
+        )
 
     class Env:
         dt = 0.01
@@ -1292,11 +1302,22 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
     monkeypatch.setattr(train_base, "create_vec_env", lambda *a, **k: SimpleNamespace(close=lambda: None))
     monkeypatch.setattr(curriculum, "load_vecnorm_stats", lambda *a, **k: True)
     monkeypatch.setattr(evaluation, "eval_policy", eval_policy)
-    monkeypatch.setattr(stage_artifacts, "select_handoff_checkpoint", lambda _model_dir: None)
+    if handoff:
+        (stage_dir / "models" / "best_model.zip").write_bytes(b"selected")
+        (stage_dir / "models" / "best_model_vecnorm.pkl").write_bytes(b"selected-stats")
+        monkeypatch.setattr(stage_artifacts, "load_sb3_model", lambda *a, **k: object())
+        monkeypatch.setattr(plant_contract, "validate_model_plant", lambda *a, **k: None)
+    else:
+        monkeypatch.setattr(stage_artifacts, "select_handoff_checkpoint", lambda _model_dir: None)
     monkeypatch.setattr(
         stage_artifacts,
         "build_stage_results_from_eval_data",
-        lambda *a, **k: {"best_eval_reward": "", "best_eval_std": "", "best_eval_timestep": ""},
+        lambda *a, **k: {
+            "best_eval_reward": "",
+            "best_eval_std": "",
+            "best_eval_timestep": "",
+            "mean_success_rate": 0.9,
+        },
     )
     species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=Env, success_keys=success_keys)
     *_, results = stage_artifacts.evaluate_stage_checkpoints(
@@ -1313,7 +1334,19 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         evaluation_seed=101,
         model=object(),
     )
-    assert panels == [stage_artifacts.EVALUATION_PANEL_EPISODES]
+    assert panels == [stage_artifacts.EVALUATION_PANEL_EPISODES] * (2 if handoff else 1)
+    assert results["mean_reward"] == pytest.approx(1.23456)
+    assert results["best_model_reward"] == pytest.approx(1.23456 + int(handoff))
+    assert results["best_model_length"] == pytest.approx(10 + 1 / 30)
+    assert results["best_model_fwd_vel"] == pytest.approx(0.123456 + int(handoff))
+    assert results["best_model_distance"] == pytest.approx(0.567891 + int(handoff))
+    # Rounding this panel to two decimals before judgement would reject it.
+    curriculum_gate = {
+        "gate_kind": "reward_and_length/v1",
+        "gate_schema_version": 1,
+        "min_avg_reward": 1.233 + int(handoff),
+    }
+    assert evaluate_stage_gate(curriculum_gate, results, stage=1) == (True, [])
     with (stage_dir / "evaluation_final.csv").open(newline="", encoding="utf-8") as source:
         fieldnames = csv.DictReader(source).fieldnames or []
     if expected is None:

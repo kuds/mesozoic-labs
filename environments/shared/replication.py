@@ -132,6 +132,7 @@ def discover_replicates(
         verdict_is_reusable,
     )
     from .run_exclusions import excluded_run_reason
+    from .run_layout import ReportLayoutError
 
     run_path = Path(run_dir).resolve()
     try:
@@ -162,11 +163,15 @@ def discover_replicates(
     for sibling in sorted(path for path in parent.iterdir() if path.is_dir()):
         if sibling.resolve() == run_path:
             continue
-        stage_dir = _stage_dir_or_none(sibling, entry.reference)
-        if stage_dir is None:
-            _skip(sibling, f"no stage directory for {entry.id!r}")
+        try:
+            stage_dir = _stage_dir_or_none(sibling, entry.reference)
+            if stage_dir is None:
+                _skip(sibling, f"no stage directory for {entry.id!r}")
+                continue
+            exclusion = excluded_run_reason(sibling, stage_dir)
+        except ReportLayoutError as exc:
+            _skip(sibling, str(exc))
             continue
-        exclusion = excluded_run_reason(sibling, stage_dir)
         if exclusion is not None:
             _skip(sibling, exclusion)
             continue

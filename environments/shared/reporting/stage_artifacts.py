@@ -29,6 +29,7 @@ from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
 from ..run_layout import RunLayout, StageLayout, stage_file
 from . import csv_output, stage_layout, text_summaries
+from .formatting import format_metric
 from .media_runtime import (
     ISOLATION_PROCESS,
     MEDIA_STATUS_FILENAME,
@@ -128,10 +129,10 @@ def build_stage_results_from_eval_data(
             mean_per_eval = eval_rewards.mean(axis=1)
             best_idx = int(mean_per_eval.argmax())
 
-            best_eval_reward = round(float(mean_per_eval[best_idx]), 2)
-            best_eval_std = round(float(eval_rewards[best_idx].std()), 2)
-            best_eval_length = round(float(eval_lengths[best_idx].mean()), 1)
-            best_eval_std_length = round(float(eval_lengths[best_idx].std()), 1)
+            best_eval_reward = float(mean_per_eval[best_idx])
+            best_eval_std = float(eval_rewards[best_idx].std())
+            best_eval_length = float(eval_lengths[best_idx].mean())
+            best_eval_std_length = float(eval_lengths[best_idx].std())
             best_eval_timestep = int(eval_timesteps[best_idx])
 
             # Use last eval as "final" metrics
@@ -2016,6 +2017,37 @@ def _apply_stage_gate(
             logger.warning("Stage %s gate verdict could not be written to %s", stage, stage_dir, exc_info=True)
 
 
+def _panel_metrics(rewards, lengths, velocities, successes, distances) -> dict[str, float]:
+    """Aggregate the same measurements for both model roles, before any display rounding."""
+    import numpy as np
+
+    metrics = {
+        "mean_reward": float(np.mean(rewards)),
+        "std_reward": float(np.std(rewards)),
+        "mean_episode_length": float(np.mean(lengths)),
+        "std_episode_length": float(np.std(lengths)),
+        "mean_forward_vel": float(np.mean(velocities)),
+        "std_forward_vel": float(np.std(velocities)),
+        "mean_distance_traveled": float(np.mean(distances)),
+    }
+    if len(successes):
+        metrics["mean_success_rate"] = float(np.mean(successes))
+    return metrics
+
+
+def _print_panel(label: str, metrics: Mapping[str, float], sim_dt: float) -> None:
+    """Show the notebook's evaluation panel with units and display precision."""
+    reward = format_metric("reward", metrics["mean_reward"], metrics["std_reward"])
+    length = format_metric("steps", metrics["mean_episode_length"], metrics["std_episode_length"])
+    velocity = format_metric("m/s", metrics["mean_forward_vel"], metrics["std_forward_vel"])
+    print(f"{label}: mean_reward={reward}")
+    print(f"{label}: mean_length={length} steps ({metrics['mean_episode_length'] * sim_dt:.2f}s sim time)")
+    print(f"{label}: mean_forward_vel={velocity} m/s")
+    print(f"{label}: mean_distance_traveled={format_metric('m', metrics['mean_distance_traveled'])} m")
+    if "mean_success_rate" in metrics:
+        print(f"{label}: success_rate={metrics['mean_success_rate']:.0%}")
+
+
 def evaluate_stage_checkpoints(
     species_cfg,
     stage_config,
@@ -2046,15 +2078,11 @@ def evaluate_stage_checkpoints(
     A success rate (``mean_success_rate``, ``best_model_success_rate``) is
     recorded only for a model that declares success keys
     (``species_cfg.success_keys``): without them the panels record no success
-    flag, and the rate is left out rather than written as a zero. Prints the report the
-    notebook shows. Moved verbatim from the notebook's infrastructure cell
-    with its globals as parameters, and unannotated like it (its ``""``
-    placeholders become floats), so mypy leaves its body alone.
+    flag, and the rate is left out rather than written as a zero. Keep the
+    panel statistics at full precision for the gate and round only on output.
 
     Returns (model, handoff_stem, final_model_path, handoff_vecnorm_path, stage_results).
     """
-    import numpy as np
-
     from ..curriculum import load_vecnorm_stats
     from ..evaluation import eval_policy
     from ..plant_contract import validate_model_plant
@@ -2117,27 +2145,15 @@ def evaluate_stage_checkpoints(
         normalization_path=final_vecnorm_path,
     )
     print(f"Final-model episode evidence saved to: {final_eval_path}")
-    mean_reward = float(np.mean(episode_rewards))
-    std_reward = float(np.std(episode_rewards))
-    mean_length = float(np.mean(episode_lengths))
-    std_length = float(np.std(episode_lengths))
-    mean_fwd_vel = float(np.mean(episode_fwd_vels))
-    std_fwd_vel = float(np.std(episode_fwd_vels))
-    mean_distance = float(np.mean(episode_distances))
+    final_metrics = _panel_metrics(
+        episode_rewards, episode_lengths, episode_fwd_vels, episode_successes, episode_distances
+    )
     # The training envs are closed by now: a bare env of this node's task
     # answers for its control timestep.
     _probe_env = species_cfg.env_class(**stage_config.get("env_kwargs", {}))
     sim_dt = float(_probe_env.dt)
     _probe_env.close()
-    print(f"Eval (final model): mean_reward={mean_reward:.2f} +/- {std_reward:.2f}")
-    print(f"Eval: mean_length={mean_length:.1f} +/- {std_length:.1f} steps ({mean_length * sim_dt:.2f}s sim time)")
-    print(f"Eval: mean_forward_vel={mean_fwd_vel:.2f} +/- {std_fwd_vel:.2f} m/s")
-    print(f"Eval: mean_distance_traveled={mean_distance:.2f} m")
-    # Only a model with success keys records success flags (eval_policy).
-    live_success: dict[str, float] = {}
-    if episode_successes:
-        live_success["mean_success_rate"] = float(np.mean(episode_successes))
-        print(f"Eval: success_rate={live_success['mean_success_rate']:.0%}")
+    _print_panel("Eval (final model)", final_metrics, sim_dt)
 
     # Build base results dict from on-disk eval data (evaluations.npz),
     # then enrich with the live 30-episode evaluation metrics above.
@@ -2153,22 +2169,13 @@ def evaluate_stage_checkpoints(
     best_eval_std = stage_results["best_eval_std"]
     best_eval_timestep = stage_results["best_eval_timestep"]
     if best_eval_reward != "":
-        print(f"Best model eval:  mean_reward={best_eval_reward} +/- {best_eval_std} (at {best_eval_timestep:,} steps)")
+        reward = format_metric("reward", best_eval_reward, best_eval_std)
+        print(f"Best model eval:  mean_reward={reward} (at {best_eval_timestep:,} steps)")
 
-    # Override with richer live-eval metrics
-    stage_results.update(
-        {
-            "mean_reward": mean_reward,
-            "std_reward": std_reward,
-            "mean_episode_length": mean_length,
-            "std_episode_length": std_length,
-            "mean_forward_vel": mean_fwd_vel,
-            "std_forward_vel": std_fwd_vel,
-            "mean_distance_traveled": mean_distance,
-            **live_success,
-            "sim_dt": sim_dt,
-        }
-    )
+    # A panel with no success flags must not inherit a stale rate from metrics.json.
+    stage_results.pop("mean_success_rate", None)
+    stage_results.update(final_metrics)
+    stage_results["sim_dt"] = sim_dt
 
     # The SELECTED checkpoint: next-stage loading, the evidence CSV below, the
     # replay video, and the hold gate report must all describe the same
@@ -2208,11 +2215,6 @@ def evaluate_stage_checkpoints(
         _selected_name, _selected_path, best_vecnorm_candidate = _handoff
         best_model_zip = model_dir / f"{_selected_name}.zip"
         print(f"Selected checkpoint: {_selected_name}")
-    best_model_reward, best_model_std_reward = "", ""
-    best_model_length, best_model_std_length = "", ""
-    best_model_fwd_vel, best_model_std_fwd_vel = "", ""
-    best_model_distance = ""
-    best_model_success_rate = ""
     if best_model_zip.exists():
         best_path = model_dir / best_model_zip.stem
         model = load_sb3_model(str(best_path), algorithm=algorithm)
@@ -2250,20 +2252,8 @@ def evaluate_stage_checkpoints(
             normalization_path=vecnorm_save_path,
         )
         print(f"Selected-model episode evidence saved to: {selected_eval_path}")
-        best_model_reward = round(float(np.mean(bm_rewards)), 2)
-        best_model_std_reward = round(float(np.std(bm_rewards)), 2)
-        best_model_length = round(float(np.mean(bm_lengths)), 1)
-        best_model_std_length = round(float(np.std(bm_lengths)), 1)
-        best_model_fwd_vel = round(float(np.mean(bm_fwd_vels)), 2)
-        best_model_std_fwd_vel = round(float(np.std(bm_fwd_vels)), 2)
-        best_model_distance = round(float(np.mean(bm_distances)), 2)
-        print(f"Best model eval:  mean_reward={best_model_reward} +/- {best_model_std_reward}")
-        print(f"Best model eval:  mean_length={best_model_length} +/- {best_model_std_length}")
-        print(f"Best model eval:  mean_fwd_vel={best_model_fwd_vel} +/- {best_model_std_fwd_vel} m/s")
-        print(f"Best model eval:  mean_distance={best_model_distance} m")
-        if bm_successes:
-            best_model_success_rate = round(float(np.mean(bm_successes)), 2)
-            print(f"Best model eval:  success_rate={best_model_success_rate:.0%}")
+        selected_metrics = _panel_metrics(bm_rewards, bm_lengths, bm_fwd_vels, bm_successes, bm_distances)
+        _print_panel("Best model eval", selected_metrics, sim_dt)
     else:
         output_path = str(final_path)
         selected_eval_path = csv_output.save_evaluation_episodes(
@@ -2279,15 +2269,7 @@ def evaluate_stage_checkpoints(
             normalization_path=final_vecnorm_path,
         )
         print(f"Selected-model episode evidence saved to: {selected_eval_path}")
-        best_model_reward = round(float(np.mean(episode_rewards)), 2)
-        best_model_std_reward = round(float(np.std(episode_rewards)), 2)
-        best_model_length = round(float(np.mean(episode_lengths)), 1)
-        best_model_std_length = round(float(np.std(episode_lengths)), 1)
-        best_model_fwd_vel = round(float(np.mean(episode_fwd_vels)), 3)
-        best_model_std_fwd_vel = round(float(np.std(episode_fwd_vels)), 3)
-        best_model_distance = round(float(np.mean(episode_distances)), 3)
-        if episode_successes:
-            best_model_success_rate = round(float(np.mean(episode_successes)), 4)
+        selected_metrics = final_metrics
 
     # The curriculum gate is NOT evaluated here: `generate_stage_artifacts`
     # judges it through the one shared `reporting.gates.evaluate_stage_gate`
@@ -2305,14 +2287,14 @@ def evaluate_stage_checkpoints(
             "final_model_path": str(final_path),
             "vecnorm_path": vecnorm_save_path,
             "final_vecnorm_path": final_vecnorm_path,
-            "best_model_reward": best_model_reward,
-            "best_model_std_reward": best_model_std_reward,
-            "best_model_length": best_model_length,
-            "best_model_std_length": best_model_std_length,
-            "best_model_fwd_vel": best_model_fwd_vel,
-            "best_model_std_fwd_vel": best_model_std_fwd_vel,
-            "best_model_distance": best_model_distance,
-            "best_model_success_rate": best_model_success_rate,
+            "best_model_reward": selected_metrics["mean_reward"],
+            "best_model_std_reward": selected_metrics["std_reward"],
+            "best_model_length": selected_metrics["mean_episode_length"],
+            "best_model_std_length": selected_metrics["std_episode_length"],
+            "best_model_fwd_vel": selected_metrics["mean_forward_vel"],
+            "best_model_std_fwd_vel": selected_metrics["std_forward_vel"],
+            "best_model_distance": selected_metrics["mean_distance_traveled"],
+            "best_model_success_rate": selected_metrics.get("mean_success_rate", ""),
         }
     )
 

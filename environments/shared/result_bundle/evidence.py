@@ -24,6 +24,7 @@ from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
+from ..result_metrics import SUMMARY_TO_CSV
 from ..run_layout import StageLayout
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
@@ -146,29 +147,7 @@ def compare_summary_to_csv(
     if set(rows_by_stage) != set(summary_stages):
         problems.append(f"stage sets differ: summary={sorted(summary_stages)} csv={sorted(rows_by_stage)}")
 
-    numeric_fields = {
-        "timesteps": "timesteps",
-        "best_eval_reward": "best_mean_reward",
-        "best_eval_std": "best_mean_reward_std",
-        "best_eval_step": "best_eval_step",
-        "final_eval_reward": "last_mean_reward",
-        "final_eval_std": "last_mean_reward_std",
-        "avg_episode_length": "last_mean_episode_length",
-        "avg_episode_length_std": "last_mean_episode_length_std",
-        "avg_forward_vel": "mean_forward_vel",
-        "avg_forward_vel_std": "std_forward_vel",
-        "mean_distance_traveled": "mean_distance_traveled",
-        "mean_success_rate": "mean_success_rate",
-        "training_time_seconds": "training_duration_seconds",
-        "selected_model_reward": "selected_model_mean_reward",
-        "selected_model_reward_std": "selected_model_reward_std",
-        "selected_model_episode_length": "selected_model_mean_episode_length",
-        "selected_model_episode_length_std": "selected_model_episode_length_std",
-        "selected_model_forward_vel": "selected_model_mean_forward_vel",
-        "selected_model_forward_vel_std": "selected_model_mean_forward_vel_std",
-        "selected_model_distance": "selected_model_mean_distance",
-        "selected_model_success_rate": "selected_model_success_rate",
-    }
+    numeric_fields = {"timesteps": "timesteps", **SUMMARY_TO_CSV}
     for stage, stage_summary_value in summary_stages.items():
         if stage not in rows_by_stage or not isinstance(stage_summary_value, Mapping):
             continue
