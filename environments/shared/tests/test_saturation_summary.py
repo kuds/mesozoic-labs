@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import math
 
 import pytest
@@ -33,8 +34,8 @@ def test_a_real_hold_ledger_names_the_railed_tail_with_its_sign(tmp_path, monkey
     assert lines[2].startswith("  tail_3_pitch_act +: 100.0% of window steps (episode mean), worst episode 100.0%")
     assert lines[2].endswith("over 10% in 2/2 episodes")
     # The T. rex low-passes its command at 10 Hz: the line after the filter is there too.
-    assert lines[-1].startswith(" After the env's command filter")
-    assert "(tail_3_pitch_act)" in lines[-1]
+    assert lines[3].startswith(" After the env's command filter")
+    assert "(tail_3_pitch_act)" in lines[3]
     print_stage_diagnostics(tmp_path, {}, model_id=TYRANNOSAURUS_REX)
     assert block in capsys.readouterr().out
 
@@ -67,15 +68,106 @@ def test_a_stage_without_a_settle_window_reads_the_report_window(tmp_path):
     assert "r_hip_pitch_act" not in "\n".join(lines)
 
 
-def test_only_the_last_evaluation_is_read_and_nothing_saturating_says_so(tmp_path):
+def test_history_keeps_first_worst_and_selected_separate_from_a_clean_last_evaluation(tmp_path):
     rows = [
-        {"timesteps": step, "saturated_actuator": name, "saturated_actuator_fraction": fraction}
-        for step, name, fraction in ((100, "tail_act", 0.9), (200, "", 0.0), (200, "", 0.0))
+        {
+            "timesteps": step,
+            "saturated_actuator": "tail_act" if fraction else "",
+            "saturated_actuator_fraction": fraction,
+            "actuators_parked": 1 if parked else 0,
+            "parked_actuators": parked,
+        }
+        for step, fraction, parked in (
+            (400, 0.0, "hip_act+"),
+            (100, 0.9, "hip_act-"),
+            (100, 0.1, "hip_act-"),
+            (200, 0.4, "hip_act-"),
+            (200, 0.2, ""),
+            (300, 0.0, ""),
+            (400, 0.0, ""),
+        )
+    ]
+    _write(tmp_path / "eval_episodes.csv", rows)
+    (tmp_path / "handoff_in_training.json").write_text(
+        json.dumps({"selected": "robust_best_model", "timesteps": 300, "first_scoring_timesteps": 100})
+    )
+    block = render_saturation_summary(tmp_path)
+    assert "at 400 timesteps, 2 episodes" in block
+    assert "no actuator reached the threshold in the measured episodes" in block
+    assert "Training history (7/7 episodes measured) — 3 episodes over 10%" in block
+    assert "First over at 100 steps — 1/2 over 10%, worst 90.0% (tail_act)" in block
+    assert "Worst evaluation at 200 steps — 2/2 over 10%, worst 40.0%" in block
+    assert "hip_act - in 2/4, hip_act + in 1/4" in block
+    assert "Selected checkpoint robust_best_model at 300 steps — in-training evaluation, 0/1 over 10%" in block
+
+
+def test_an_episode_ending_before_settle_has_no_saturation_measurement(tmp_path, monkeypatch):
+    from .test_eval_diagnostics import _real_evaluation
+
+    _real_evaluation(TYRANNOSAURUS_REX, tmp_path, monkeypatch, action=1.0, episodes=1)
+    block = render_saturation_summary(tmp_path)
+    assert "0/1 measured" in block and "unmeasured — no valid windows" in block
+    assert "After the env's command filter — unmeasured" in block
+    assert "no actuator reached" not in block
+
+
+@pytest.mark.parametrize("settled", [False, True])
+def test_unmeasured_windows_are_excluded_from_every_denominator(tmp_path, settled):
+    rows = []
+    prefix = "settled_" if settled else ""
+    for step in (100, 200):
+        for value in (0.2, 0.0, math.inf, math.nan, ""):
+            rows.append(
+                {
+                    "timesteps": step,
+                    "saturated_actuator_fraction": 1.0,
+                    f"{prefix}saturated_actuator_fraction": value,
+                    f"{prefix}saturated_actuator": "neck_act" if value else "",
+                    "neck_act_saturated_share": value,
+                    "filtered_saturated_actuator_fraction": 0.0 if value == 0.0 else math.nan,
+                }
+            )
+    _write(tmp_path / "eval_episodes.csv", rows)
+    block = render_saturation_summary(tmp_path)
+    assert "5 episodes; 2/5 measured" in block
+    assert ("most saturated actuator in 1/2 episodes" if settled else "over 10% in 1/2 episodes") in block
+    assert "median 0.0% (1/5 measured)" in block
+    assert "Training history (4/10 episodes measured) — 2 episodes over 10%" in block
+    assert "Worst evaluation at 100 steps — 1/2 over 10%" in block
+
+
+def test_empty_report_windows_cannot_fall_back_to_whole_episode_measurements(tmp_path):
+    rows = [
+        {
+            "timesteps": step,
+            "saturated_actuator_fraction": 0.9,
+            "settled_saturated_actuator_fraction": math.nan,
+            "actuators_parked": math.nan,
+            "parked_actuators": "",
+        }
+        for step in (100, 200)
     ]
     _write(tmp_path / "eval_episodes.csv", rows)
     block = render_saturation_summary(tmp_path)
-    assert "at 200 timesteps, 2 episodes" in block and "tail_act" not in block
-    assert block.endswith("  no actuator reached the threshold in any episode")
+    assert "Training history unmeasured (0/2 episodes measured)" in block
+    assert "0/2 evaluations measured) — unmeasured" in block
+    assert "no actuator reached" not in block and "First over" not in block
+
+
+@pytest.mark.parametrize("step", [201, None, True])
+def test_selected_checkpoint_requires_an_exact_recorded_step(tmp_path, step):
+    _write(tmp_path / "eval_episodes.csv", [{"timesteps": 200, "saturated_actuator_fraction": 0.3}])
+    (tmp_path / "handoff_in_training.json").write_text(json.dumps({"selected": "final", "timesteps": step}))
+    line = render_saturation_summary(tmp_path).splitlines()[-1]
+    assert "Selected checkpoint final" in line
+    assert ("no evaluation at this exact step" if step == 201 else "training step unavailable") in line
+
+
+def test_a_stale_handoff_cannot_supply_another_checkpoints_result(tmp_path):
+    _write(tmp_path / "eval_episodes.csv", [{"timesteps": 200, "saturated_actuator_fraction": 0.3}])
+    (tmp_path / "handoff_in_training.json").write_text(json.dumps({"selected": "best_model", "timesteps": 200}))
+    (tmp_path / "gate_verdict.json").write_text(json.dumps({"checkpoint": "models/stage1_final.zip"}))
+    assert render_saturation_summary(tmp_path).endswith("training record differs from the gate verdict")
 
 
 @pytest.mark.parametrize("content", [None, "timesteps,return\n1,2\n"])

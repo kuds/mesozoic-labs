@@ -2656,6 +2656,67 @@ class TestGaitLedgerEdges:
 class TestPerActuatorSaturationEverywhere:
     """The per-actuator saturation every model and stage records: diagnostics.npz, the report window, the shares."""
 
+    @pytest.mark.parametrize("measured", [False, True])
+    def test_unmeasured_windows_and_rollouts_are_distinct_from_zero(self, tmp_path, measured):
+        stage = _stage(tmp_path)
+        values = [math.nan, 0.0 if measured else math.nan]
+        steps = np.array([STEP, 2 * STEP])
+        rows = [
+            {"timesteps": step, "full_horizon": 1, th.SETTLED_FRACTION_COLUMN: value}
+            for step, value in zip(steps, values)
+        ]
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows)
+        shares = np.asarray(values)[:, None]
+        np.savez(
+            stage / "diagnostics.npz",
+            timesteps=steps,
+            action_saturated_high_share=shares,
+            action_saturated_low_share=shares,
+        )
+        run = th.load_run_history(stage, read_std=False)
+        document = th.summary([run], title="t", marks=[], smooth=1)
+        record = document["runs"][0]
+        assert record["evaluations"]["saturated"] == [None, 0.0 if measured else None]
+        assert record["training_saturation"]["rollouts_measured"] == int(measured)
+        alarm = "none" if measured else "unmeasured"
+        assert f"<td>{alarm}</td>" in th.render_html(document, []).split("</table>")[0]
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.PAGES}["02_saturation"]
+        figure = th._page_figure(spec, context, title="t", dpi=30, width=12.0)
+        for axis in figure.axes[:2]:
+            assert ("no evaluation measured" in [text.get_text() for text in axis.texts]) == (not measured)
+        assert any("no saturation-flagged episode" in t.get_text() for t in figure.axes[1].texts) == measured
+        notes = [t.get_text() for t in figure.axes[-1].texts]
+        assert ("no rollout measured" in notes) == (not measured)
+        assert any("no actuator reaches" in note for note in notes) == measured
+        other = th.load_run_history(_stage(tmp_path, name="other"), read_std=False)
+        comparison = th._make_context([run, other], marks=[], smooth=1)
+        strips = th._page_figure(spec, comparison, title="t", dpi=30, width=12.0)
+        for axis in strips.axes[:2]:
+            assert [text.get_text() for text in axis.texts].count("no evaluation measured") == int(not measured)
+
+    def test_unmeasured_command_windows_supply_no_rail_or_parked_counts(self, tmp_path):
+        stage = _stage(tmp_path)
+        rows = [
+            dict(
+                timesteps=STEP,
+                full_horizon=1,
+                actuators_at_rail=math.nan,
+                rail_actuators="",
+                actuators_parked=math.nan,
+                parked_actuators="",
+            )
+        ]
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows)
+        run = th.load_run_history(stage, read_std=False)
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.BODY_PAGES}["13_commands"]
+        figure = th._page_figure(spec, context, title="t", dpi=30, width=12.0)
+        for key, axis in zip(("rail", "parked"), figure.axes[3:5]):
+            assert run.evaluations[f"{key}_named"] == [None]
+            assert np.isnan(run.series(f"{key}_episodes")).all()
+            assert "no evaluation measured" in [text.get_text() for text in axis.texts]
+
     def test_diagnostics_shares_load_and_draw_without_a_probe(self, tmp_path):
         stage = _stage(tmp_path)
         steps = np.array([2048, 4096, 6144])

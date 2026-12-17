@@ -381,7 +381,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # Named before decision D-D82 renamed them (gate_schema.RENAMED_ARTIFACT_NAMES): listed, never read (D-D82 as
     # amended 2026-12-10 (R3) (vi)).
     *(("stage", old, "renamed") for old in RENAMED_ARTIFACT_NAMES),
-    # Sidecars no reader names: stage_artifacts._write_handoff_sidecar; scripts/widen_checkpoint's report; the
+    # Report-only sidecars include the handoff step used by saturation_summary, scripts/widen_checkpoint's report and the
     # stage_result.json the JAX stage writer (save_jax_stage_artifacts) wrote until decision D-D17 retired it.
     ("stage", "handoff_in_training.json", "report_only"),
     ("stage", "widen_report.json", "report_only"),
