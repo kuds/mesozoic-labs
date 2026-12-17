@@ -1225,9 +1225,6 @@ class _MockCurriculum:
             "_save_final_and_sync_tb",
             lambda model, train_env, model_dir, stage, *rest: model_dir / f"{stage_label(stage)}_final",
         )
-        monkeypatch.setattr(
-            "environments.shared.curriculum.checkpoints.select_handoff_checkpoint", lambda model_dir: None
-        )
         if not write_csv:
             monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
@@ -3151,9 +3148,6 @@ class TestOneStageBody:
         monkeypatch.setattr(train_base, "_stage_entry_shaping_callbacks", lambda *args, **kwargs: ["shaping"])
         monkeypatch.setattr(train_base, "_save_final_and_sync_tb", save_final)
         monkeypatch.setattr(train_base, "_report_hpt_metrics", report)
-        monkeypatch.setattr(
-            "environments.shared.curriculum.checkpoints.select_handoff_checkpoint", lambda model_dir: None
-        )
         monkeypatch.setattr(train_base, "_record_stage_result", record_stage_result)
         monkeypatch.setattr(result_bundle, "write_gate_verdict", write_verdict)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", curriculum_callback)
