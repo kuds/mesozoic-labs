@@ -1501,13 +1501,21 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     bundle (``complete``, ``partial`` or ``failed``): a save that stopped
     before its manifest leaves them recorded in ``provenance.json`` alone.
     """
-    warnings: list[str] = []
     provenance = read_json_object(run_dir / DEFAULT_PROVENANCE_NAME)
+    layout = RunLayout(run_dir, provenance or {})
+    with layout.reading_stages():
+        return _summarize(layout, model_dir, provenance, detail=detail)
+
+
+def _summarize(
+    layout: RunLayout, model_dir: Path, provenance: Mapping[str, Any] | None, *, detail: bool
+) -> dict[str, Any]:
+    run_dir = layout.run_dir
+    warnings: list[str] = []
     if provenance is None and (run_dir / DEFAULT_PROVENANCE_NAME).exists():
         warnings.append(f"{DEFAULT_PROVENANCE_NAME} cannot be read, or holds no JSON object")
     model_id = _model_id_of(run_dir, model_dir, provenance, warnings)
     manifest = _manifest_of(model_id)
-    layout = RunLayout(run_dir, provenance or {})
     stage_dirs = _stage_dirs(layout.stages_dir, model_id)
     state, status = _state(layout, stage_dirs, warnings)
     relative = run_dir.resolve().relative_to(model_dir.resolve())

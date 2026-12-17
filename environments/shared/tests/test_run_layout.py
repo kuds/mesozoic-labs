@@ -111,3 +111,26 @@ def test_sealed_directories_cannot_redirect_to_the_reports(tmp_path: Path) -> No
     (run / "provenance.json").symlink_to(run / "original.json")
     with pytest.raises(ReportLayoutError, match="symbolic link"):
         RunLayout.for_stage(stage)
+
+
+def test_index_reads_structured_provenance_once_and_releases_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    _judged_run(run, MODEL, (1, 2))
+    reads = []
+    original = Path.read_text
+
+    def record(path: Path, *args, **kwargs):
+        if path.name == "provenance.json":
+            reads.append(path)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", record)
+    build_run_index(run)
+    assert reads == [run / "provenance.json"]
+    # The next operation must check the marker anew, even in the same process.
+    directory = run / "stages" / "01_hold"
+    (run / "provenance.json").write_text("{}")
+    assert StageLayout(directory).config == directory

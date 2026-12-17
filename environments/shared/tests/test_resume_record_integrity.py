@@ -154,6 +154,19 @@ class TestOnlyAContinuationResumesInPlace:
     checkpoint's, into the interrupted directory would rewrite the node's records from a fresh step counter, so
     it is refused before anything is written."""
 
+    def test_structured_training_records_from_inside_the_stages_directory(self, tmp_path, monkeypatch):
+        from environments.shared.train_base import _stage_training_records
+
+        (tmp_path / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+        stages = tmp_path / "stages"
+        records = ["training/evaluations.npz", "training/train_episodes.csv", "checkpoints/stage1_final.zip"]
+        for record in records:
+            path = stages / "01_hold" / record
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        monkeypatch.chdir(stages)
+        assert _stage_training_records(Path("01_hold"), "stage1") == records
+
     @staticmethod
     def _interrupted_stage(tmp_path: Path, record: str) -> tuple[Path, Path]:
         stage_dir = tmp_path / "run" / "01_hold"

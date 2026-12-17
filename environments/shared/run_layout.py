@@ -7,7 +7,9 @@ Keep this module usable by the notebook and lightweight report readers.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -40,20 +42,19 @@ class ReportLayoutError(ValueError):
     """A run location is ambiguous or could redirect writes into other files."""
 
 
-def report_directory(parent: Path, name: str) -> Path:
-    """A derived output directory must never redirect writes to training data."""
-    path = parent / name
-    if path.is_symlink():
-        raise ReportLayoutError(f"Report directory must not be a symbolic link: {path}")
-    return path
-
-
-def _artifact_directory(parent: Path, name: str) -> Path:
+def _checked_directory(parent: Path, name: str, kind: str = "Artifact") -> Path:
     """Keep sealed evidence separate from the replaceable report tree."""
     path = parent / name
     if path.is_symlink():
-        raise ReportLayoutError(f"Artifact directory must not be a symbolic link: {path}")
+        raise ReportLayoutError(f"{kind} directory must not be a symbolic link: {path}")
     return path
+
+
+def report_directory(parent: Path, name: str) -> Path:
+    return _checked_directory(parent, name, "Report")
+
+
+_reading_stages: ContextVar[Path | None] = ContextVar("reading_stages", default=None)
 
 
 @dataclass(frozen=True)
@@ -94,13 +95,22 @@ class RunLayout:
     def uses_stages(self) -> bool:
         return self._record.get(ARTIFACT_LAYOUT_KEY) == ARTIFACT_LAYOUT
 
+    @contextmanager
+    def reading_stages(self) -> Iterator[None]:
+        """Let the stage readers share one provenance read during an index scan on Drive."""
+        token = _reading_stages.set(self.stages_dir if self.uses_stages else None)
+        try:
+            yield
+        finally:
+            _reading_stages.reset(token)
+
     @property
     def stages_dir(self) -> Path:
-        return _artifact_directory(self.run_dir, STAGES_DIRNAME) if self.uses_stages else self.run_dir
+        return _checked_directory(self.run_dir, STAGES_DIRNAME) if self.uses_stages else self.run_dir
 
     @property
     def publication_dir(self) -> Path:
-        return _artifact_directory(self.run_dir, PUBLICATION_DIRNAME) if self.uses_stages else self.run_dir
+        return _checked_directory(self.run_dir, PUBLICATION_DIRNAME) if self.uses_stages else self.run_dir
 
     @property
     def summary_json(self) -> Path:
@@ -210,7 +220,10 @@ class StageLayout:
 
     @cached_property
     def structured(self) -> bool:
-        if self.stage_dir.parent.name != STAGES_DIRNAME or not RunLayout(self.stage_dir.parent.parent).uses_stages:
+        parent = self.stage_dir.parent
+        if parent.name != STAGES_DIRNAME or (
+            parent != _reading_stages.get() and not RunLayout(parent.parent).uses_stages
+        ):
             return False
         if self.stage_dir.is_symlink() or self.stage_dir.parent.is_symlink():
             raise ReportLayoutError(f"Stage directory must not be a symbolic link: {self.stage_dir}")
@@ -218,21 +231,19 @@ class StageLayout:
 
     @property
     def checkpoints(self) -> Path:
-        return (
-            _artifact_directory(self.stage_dir, CHECKPOINTS_DIRNAME) if self.structured else self.stage_dir / "models"
-        )
+        return _checked_directory(self.stage_dir, CHECKPOINTS_DIRNAME) if self.structured else self.stage_dir / "models"
 
     @property
     def config(self) -> Path:
-        return _artifact_directory(self.stage_dir, CONFIG_DIRNAME) if self.structured else self.stage_dir
+        return _checked_directory(self.stage_dir, CONFIG_DIRNAME) if self.structured else self.stage_dir
 
     @property
     def training(self) -> Path:
-        return _artifact_directory(self.stage_dir, TRAINING_DIRNAME) if self.structured else self.stage_dir
+        return _checked_directory(self.stage_dir, TRAINING_DIRNAME) if self.structured else self.stage_dir
 
     @property
     def evaluation(self) -> Path:
-        return _artifact_directory(self.stage_dir, EVALUATION_DIRNAME) if self.structured else self.stage_dir
+        return _checked_directory(self.stage_dir, EVALUATION_DIRNAME) if self.structured else self.stage_dir
 
     def file(self, name: str) -> Path:
         """Translate a logical stage filename to its location for this generation."""

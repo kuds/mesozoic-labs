@@ -245,9 +245,9 @@ def _refuse_resume_seed_change(
     and evaluation history from the prior session's record, so a resume
     under another seed would rank the prior evaluations' mean against
     another panel's and rewrite the record's ``run.seed``.  The run's seed is
-    read from this directory's ``stage_config.json``, else from the one beside
-    the checkpoint (``<stage_dir>/models/<checkpoint>``, the directory the
-    CLI's default resume, which mints a fresh one, seeds its history from).
+    read from this stage's ``stage_config.json``, else from the stage that
+    supplied the checkpoint. The CLI defaults to a fresh directory and
+    seeds its history from that stage.
     A stage whose evaluations are not reseeded is untouched; a record that
     names no ``run.seed`` is not refused for a seed change.  A
     *continuation* (``_is_resume_continuation``: the stage's own periodic
@@ -820,7 +820,7 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
 
     layout = StageLayout(stage_dir)
     found = [
-        path.relative_to(stage_dir).as_posix()
+        path.relative_to(layout.stage_dir).as_posix()
         for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, *ROBOT_FILES)
         if (path := layout.training / name).is_file()
     ]
@@ -831,7 +831,7 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
             match = _PERIODIC_CHECKPOINT_RE.match(stem)
             periodic = match is not None and match.group(1) == stage_lbl
             if periodic or stem in ("best_model", "robust_best_model", f"{stage_lbl}_final"):
-                found.append(path.relative_to(stage_dir).as_posix())
+                found.append(path.relative_to(layout.stage_dir).as_posix())
     return found
 
 
@@ -2394,7 +2394,7 @@ def _train_stage_body(
     # recover_quality/v1 stage (D-D80) hands on the checkpoint its gated
     # statistic chooses, not the reward-chosen one: each complete candidate
     # (robust_best_model, best_model, the final pair) is rolled on the
-    # selection panel and models/handoff_choice.json records the winner,
+    # selection panel and handoff_choice.json records the winner,
     # which select_handoff_checkpoint honors from here on.  Never after an
     # interruption: an interrupted node is unjudged, and is chosen when judged.
     from .reporting.handoff_choice import HANDOFF_CHOICE_GATE_KINDS
@@ -2685,9 +2685,8 @@ def train(
             child_stage=entry.reference,
             artifact=str(load_path),
         )
-        # The probe rolled the stage's handoff, the pair select_handoff_checkpoint picks in
-        # <stage_dir>/models/; it describes no other checkpoint there.
-        loaded = Path(load_path)
+        # The probe describes only the stage's selected handoff checkpoint.
+        loaded = Path(load_path).absolute()
         handoff = (
             _select_handoff_checkpoint(loaded.parent)
             if loaded.parent == StageLayout(loaded.parent.parent).checkpoints

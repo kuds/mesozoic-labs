@@ -40,6 +40,7 @@ import math
 import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -281,7 +282,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             horizon a fall is shorter than.  It runs earlier in the same
             callback list.
         stage_dir: The stage directory, where the file goes.
-        model_dir: Its ``models/`` directory (the published checkpoints).
+        model_dir: The directory of published checkpoints.
         stage: The stage reference the trainer was given.
         model_id: The model trained (``None``: unknown; the identity reads null).
         seed: The run's seed (``None``: not recorded).
@@ -331,8 +332,6 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self.eval_callback = eval_callback
         self.plateau_callback = plateau_callback
         self.stage_dir = Path(stage_dir)
-        self.run_dir = RunLayout.for_stage(self.stage_dir).run_dir
-        self._progress_path = stage_file(self.stage_dir, PROGRESS_FILENAME)
         self.model_dir = Path(model_dir)
         self.stage = stage
         self.model_id = model_id
@@ -348,10 +347,15 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         self._warned_unwritable = False
         self._session_start = None
 
-    @property
+    @cached_property
+    def run_dir(self) -> Path:
+        """The run that supplies this stage's identity and zero-action baseline."""
+        return RunLayout.for_stage(self.stage_dir).run_dir
+
+    @cached_property
     def path(self) -> Path:
         """Where the stage's progress is written."""
-        return self._progress_path
+        return stage_file(self.stage_dir, PROGRESS_FILENAME)
 
     # ------------------------------------------------------------------ SB3 hooks
     def _on_training_start(self) -> None:

@@ -1175,13 +1175,15 @@ def plot_command_tracking(
     )
 
     stage_dir = Path(stage_dir)
-    report = read_json_object(stage_file(stage_dir, COMMAND_TRACKING_REPORT_JSON)) or {}
-    trace = read_command_tracking_trace(stage_file(stage_dir, COMMAND_TRACKING_TRACE_CSV)) or []
+    layout = StageLayout(stage_dir)
+    report = read_json_object(layout.file(COMMAND_TRACKING_REPORT_JSON)) or {}
+    trace_path = layout.file(COMMAND_TRACKING_TRACE_CSV)
+    trace = read_command_tracking_trace(trace_path) or []
     current = trace_rows_of(trace, report)
     if len(current) != len(trace):
         logger.warning(
             "%s: %d of %d trace rows were not rolled on the report's handoff checkpoint; they are not drawn",
-            stage_file(stage_dir, COMMAND_TRACKING_TRACE_CSV),
+            trace_path,
             len(trace) - len(current),
             len(trace),
         )
@@ -1471,13 +1473,14 @@ def plot_command_gate_progress(
     from .task_fingerprint import read_checkpoint_attribute
 
     stage_dir = Path(stage_dir)
-    report = read_json_object(stage_file(stage_dir, COMMAND_TRACKING_REPORT_JSON))
+    layout = StageLayout(stage_dir)
+    report = read_json_object(layout.file(COMMAND_TRACKING_REPORT_JSON))
     if report is None:
         return None
     profile = str(report.get("profile"))
     thresholds = _mapping(report.get("thresholds"))
     result = _mapping(report.get("result"))
-    checkpoints = StageLayout(stage_dir).checkpoints
+    checkpoints = layout.checkpoints
     choice = read_json_object(checkpoints / HANDOFF_CHOICE_FILENAME) or {}
 
     candidates: list[tuple[str, int | None, dict[str, Any]]] = []
