@@ -26,6 +26,7 @@ from environments.shared.result_bundle import (
 from .result_bundle_helpers import (
     _complete_bundle,
     _complete_bundle_inputs,
+    _initialize_flat_bundle,
     _plant_identity,
 )
 
@@ -141,10 +142,9 @@ def _drop_files(run_dir: Path, names: tuple[str, ...]) -> None:
 
 
 def _initialize_run(run: Path) -> None:
-    """Start the run before creating stages, as in the training notebook."""
-    initialize_result_bundle(
+    """Exercise the historical flat stages with report_layout = run/v1."""
+    _initialize_flat_bundle(
         run,
-        structured=False,
         model_id=ModelId("velociraptor_mongoliensis", "anatomical"),
         algorithm="PPO",
         seed=42,

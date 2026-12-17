@@ -2793,7 +2793,7 @@ def _record_stage_replays_step(
         print(
             f"Stage {stage}'s replays did not finish ({status}: {outcome.get('detail')}); kept: "
             f"{', '.join(outcome.get('files') or []) or 'none'}. The figures and the verdict stand, and "
-            f"{MEDIA_STATUS_FILENAME} records it. The SB3 notebook's REPAIR_MEDIA cell can retry replays "
+            f"{MEDIA_STATUS_FILENAME} records it. The SB3 notebook's repair mode can retry replays "
             "in the run's reports folder. Older runs require an incomplete bundle for repair."
         )
 

@@ -2,8 +2,7 @@
 
 Every run writes its own records to its Drive folder; the Drive summary notebook
 (``notebooks/google_drive_summary.ipynb``) reads them all into one table, one row per
-stage of each training run (``source`` ``training``) and per trial of each legacy sweep
-(``sweep`` or ``sweep-analysis``).  A judgement made outside training -- a gate
+stage of each training run (``source`` ``training``). A judgement made outside training -- a gate
 certificate scored on a saved checkpoint after its run, or a pilot's fixed criteria applied
 by a script -- has no Drive folder to land in when whoever made it cannot write to Drive,
 so the repository keeps it: ``results/offline_judgements.csv`` (:data:`OFFLINE_JUDGEMENTS_PATH`),
@@ -80,8 +79,7 @@ _OPTIONAL_COLUMNS = frozenset(
     }
 )
 
-#: The summary table's leading columns: the notebook's identity columns, as its export
-#: has always ordered them.  The ledger's own columns follow them in a block of their own
+#: The notebook's identity columns. The ledger's own columns follow in a separate block
 #: (:data:`_OFFLINE_BLOCK`) in a file that holds an offline row.
 RUNS_SUMMARY_FIXED_COLUMNS: tuple[str, ...] = (
     "species",
@@ -91,7 +89,6 @@ RUNS_SUMMARY_FIXED_COLUMNS: tuple[str, ...] = (
     "library_version",
     "run_date",
     "run_dir",
-    "trial_id",
     "stage",
     "stage_name",
     "seed",
@@ -336,14 +333,13 @@ def merge_runs_summary(
 
     A ledger row keeps its columns, gains ``run_dir`` (its ``run_path``, as the notebook
     gives its own rows) and ``stage_passed`` (``True`` for PASS, ``False`` for FAIL, else
-    ``None``).  A table row may not claim ``source`` ``offline`` (the label is the ledger's),
-    and a ledger row must carry it.
+    ``None``). The scanner supplies training rows and the ledger supplies offline rows.
     """
     merged: list[dict[str, Any]] = []
     for row in table_rows:
         plain = {key: _plain(value) for key, value in row.items()}
-        if plain.get("source") == OFFLINE_SOURCE:
-            raise ValueError(f"a table row claims source {OFFLINE_SOURCE!r}, which only ledger rows carry: {plain}")
+        if plain.get("source") != "training":
+            raise ValueError(f"Expected a training row, got source {plain.get('source')!r}. Rerun the Drive scan.")
         merged.append(plain)
     for judgement in offline_judgements:
         if judgement.get("source") != OFFLINE_SOURCE:

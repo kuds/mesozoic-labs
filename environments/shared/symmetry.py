@@ -1199,8 +1199,7 @@ def _mirror_env_attributes(src: Any, em: EnvMirror) -> dict[str, Any]:
     the observations stay mirror images.  So an env whose ``gait_symmetry_weight`` is positive and that keeps a
     touchdown history is refused; with the weight 0 (every biped stage, both quadruped hold stages) the gait reward is 0
     and the relabel is a correct state map for the reward, the observation and the termination.  The
-    ``alternation_ratio`` / ``contact_asymmetry`` info diagnostics read the history at any weight and stay
-    order-dependent.
+    ``alternation_ratio`` diagnostic reads the history at any weight and stays order-dependent.
     """
     have = vars(src)
     if have.get("direction_controller") is not None or have.get("_command_state") is not None:

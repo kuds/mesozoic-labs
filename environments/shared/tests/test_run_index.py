@@ -33,7 +33,7 @@ import pytest
 from environments.shared import result_bundle
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index, save_result_bundle, stage_artifacts
-from environments.shared.result_bundle import initialize_result_bundle, write_gate_verdict
+from environments.shared.result_bundle import write_gate_verdict
 from environments.shared.scripts import run_report
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
@@ -41,6 +41,7 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 from .notebook_cells import REPO_ROOT, code_cell, exec_top_level_def
 from .result_bundle_helpers import (
     _complete_bundle,
+    _initialize_flat_bundle,
     _legacy_stage_dirname,
     _plant_identity,
     _reused_trunk_bundle_inputs,
@@ -213,9 +214,8 @@ def _files(root: Path) -> dict[str, tuple[bytes, int]]:
 
 def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = None, run_reports: bool = False) -> None:
     """Most historical fixtures exercise the original unmarked layout."""
-    initialize_result_bundle(
+    _initialize_flat_bundle(
         run_dir,
-        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",
@@ -628,9 +628,9 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
     assert "cut off during" not in page and "cut off after" not in page, "a state names the files a run holds"
     # An unfinished run of a notebook tree names what finishes it (a flat stage<N> run is a legacy run instead).
     next_steps = {
-        "judged_no_bundle": f'Next: set `"publish_run": True` and `"run_id": "{run_dir.name}"` in `ADVANCED` '
+        "judged_no_bundle": f'Next: set `MODE = "publish"` and `RUN_ID = "{run_dir.name}"` '
         "in the SB3 notebook and select Run all. This writes the training summary and the bundle",
-        "post_training_cut": f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all.',
+        "post_training_cut": f'Next: set `MODE = "train"` and `RUN_ID = "{run_dir.name}"` in the SB3 notebook and select Run all.',
         "bundle_unreadable": "Restore `artifact_manifest.json` (Drive keeps a file's earlier versions)",
     }
     if state in next_steps:
@@ -756,9 +756,8 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     logs = tmp_path / "logs"
     model = model_id.path(logs)
     run = _run(logs, model_id)
-    initialize_result_bundle(
+    _initialize_flat_bundle(
         run,
-        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",
@@ -823,7 +822,7 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     video.unlink()
     written = run_report.write_run_report(run)
     page = written["report"].read_text(encoding="utf-8")
-    assert f"reports/{stage}/media_status.json" in page and '"repair_media": True' in page
+    assert f"reports/{stage}/media_status.json" in page and 'MODE = "repair"' in page
     assert "stage1.mp4" not in page
     assert _files(run)["artifact_manifest.json"] == before["artifact_manifest.json"]
     result_bundle.validate_result_bundle(run)
@@ -1216,7 +1215,7 @@ def test_a_stranded_run_is_named_and_no_step_reuses_its_checkpoints(tmp_path, st
         "the run, whose `provenance.json` records its plant. Every checkpoint written before decision D-D59 is "
         "stranded (`configs/plant_versions.toml`, note 24)."
     ) in page
-    assert "Next: " not in page and 'set `"run_id":' not in page
+    assert "Next: " not in page and "set `RUN_ID =" not in page
     if state == "complete":
         assert "Certified on the plant the run recorded, which is not the current one" in page
     [row] = run_index.build_model_index(model_id.path(logs))
@@ -1327,7 +1326,7 @@ def test_a_run_recorded_on_another_appearance_names_no_step_the_storage_cell_ref
     the whole identity and refuses a run whose provenance.json records another: the page says so, keeps the run's
     checkpoints usable, and names no step that re-enters it."""
     run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
-    assert 'Next: set `"publish_run": True`' in run_index.render_run_report(run_dir)
+    assert 'Next: set `MODE = "publish"`' in run_index.render_run_report(run_dir)
     _reappear(run_dir)
     summary = run_index.build_run_index(run_dir)["summary"]
     assert summary["stranded"] is None, "every field a checkpoint depends on is the current plant's"
@@ -1401,7 +1400,7 @@ def test_without_mujoco_the_plant_is_unknown_and_every_report_is_written(tmp_pat
         "checkpoints still load"
     ) in page
     assert "Stranded" not in page and "Re-entry refused" not in page
-    assert f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all' in page
+    assert f'Next: set `MODE = "train"` and `RUN_ID = "{run_dir.name}"` in the SB3 notebook and select Run all' in page
 
 
 def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, monkeypatch):
@@ -2229,9 +2228,19 @@ def test_the_storage_cell_survives_a_model_index_it_cannot_reach(tmp_path, monke
 
 
 # ---------------------------------------------------------------------------------------------- the Drive summary
-def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
-    from notebook_support.drive_summary import discover_runs
+def test_the_index_and_drive_scans_skip_archived_sweeps_but_allow_similar_run_ids(tmp_path):
+    model = TYRANNOSAURUS_REX.path(tmp_path)
+    name = "stage1_ppo_20260315_101500"
+    current = model / "ppo" / name
+    nested = model / "archive" / "ppo" / "older"
+    for folder in (model / "sweeps" / name, model / name, current, nested):
+        folder.mkdir(parents=True)
+        (folder / "collected_results.csv").touch()
+    assert run_index.discover_runs(model) == [current]
+    assert run_index.discover_runs(model, max_depth=6) == [nested, current]
 
+
+def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
     model_dir = TYRANNOSAURUS_REX.path(tmp_path / "logs")
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
     _provenance(run_dir, TYRANNOSAURUS_REX)
@@ -2247,8 +2256,7 @@ def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
         return real_iterdir(self)
 
     monkeypatch.setattr(Path, "iterdir", iterdir)
-    runs, sweeps = discover_runs(model_dir)
-    assert runs == [run_dir] and sweeps == []
+    assert run_index.discover_runs(model_dir, max_depth=6) == [run_dir]
     assert not [path for path in listed if (model_dir / "reports") in (path, *path.parents)]
 
 

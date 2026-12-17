@@ -75,13 +75,9 @@ def with_terminal_reward(info: dict[str, Any]) -> dict[str, Any]:
 def with_stance_diagnostics(info: dict[str, Any]) -> dict[str, Any]:
     """Use the same step metrics in rollout logs and post-training summaries.
 
-    Keep reward-side readings authoritative. Older environments called the
-    touchdown alternation ratio contact_asymmetry, unrelated to load imbalance.
-    Never write derived measurements into the environment's info dict.
+    Keep reward-side readings authoritative and leave the original step info intact.
     """
     values = dict(info)
-    if "contact_asymmetry" in info:
-        values.setdefault("alternation_ratio", info["contact_asymmetry"])
     if has_stance_diagnostics(info):
         for key, value in derive_stance_info(info).items():
             values.setdefault(key, value)
@@ -232,7 +228,6 @@ class DiagnosticsCallback(_BaseCallback):
         "pelvis_height",
         "tilt_angle",
         "tail_instability",
-        "contact_asymmetry",
         "action_delta",
         # The SECOND difference, alongside the first. The environment has
         # always emitted it (it is what `reward_action_jerk` charges) and this

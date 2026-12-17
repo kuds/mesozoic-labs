@@ -129,6 +129,10 @@ manifest table names, `environments.custom_dino.anatomical.env:CustomDinoAnatomi
 
 ## Stage Manifest
 
+Use `mesozoic.stage-manifest/v2` for every model. To update a v1 manifest,
+declare each stage's `warm_start_from` dependency and mark the stages that
+publish policies with `deliverable = true`. Preserve the numbered stage IDs.
+
 Create `configs/<species>/<embodiment>/stages.toml` declaring the model's recipe graph:
 one `[[stages]]` entry per node, in an order where every parent precedes its
 children. The committed Velociraptor manifest is the two-node template:

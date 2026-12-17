@@ -2,13 +2,13 @@
 
 import copy
 import csv
-import json
 
 import pytest
 
 from environments.shared.config import load_stage_config
 from environments.shared.model_id import ModelId
-from environments.shared.reporting import save_results_csv, save_results_json
+from environments.shared.reporting import save_results_csv
+from environments.shared.reporting.summaries import _canonical_stage_summary
 from environments.shared.reporting.text_summaries import write_stage_summary, write_training_summary
 from environments.shared.species_names import model_display_name, model_ids
 from environments.shared.stage_manifest import stage_dirname
@@ -39,11 +39,11 @@ def test_stance_artifacts_use_full_names_without_changing_machine_identity(tmp_p
     assert f"1 ({display})" in stage_summary and f"Stage 1: {display}" in run_summary
     assert "Verdict:      FAIL" in stage_summary
 
-    summary = json.loads(save_results_json([result], model_id, "PPO", 42, tmp_path).read_text())
+    stage = _canonical_stage_summary(result)
     csv_path = save_results_csv([result], {1: config}, model_id, "PPO", 42, tmp_path)
     with csv_path.open(newline="") as handle:
         row = next(csv.DictReader(handle))
-    assert ModelId.from_record(summary) == ModelId.from_record(row) == model_id
-    assert summary["stages"]["1"]["name"] == recorded_name
+    assert ModelId.from_record(row) == model_id
+    assert stage["name"] == recorded_name
     assert row["stage"] == "1"
     assert result == before

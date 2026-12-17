@@ -25,6 +25,7 @@ from environments.shared.result_bundle import provenance as result_bundle_proven
 from .result_bundle_helpers import (
     _COMMIT,
     _complete_bundle_inputs,
+    _initialize_flat_bundle,
     _InitializeResultBundleKwargs,
     _plant_identity,
     _stage_config,
@@ -33,6 +34,14 @@ from .result_bundle_helpers import (
 )
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
+
+
+@pytest.mark.parametrize(("algorithm", "backend"), [("PPO", "jax-mjx"), ("JAX_PPO", "stable-baselines3")])
+def test_retired_backends_cannot_open_a_training_run(tmp_path, algorithm, backend):
+    run = tmp_path / "run"
+    with pytest.raises(ResultBundleError, match="Stable-Baselines3"):
+        initialize_result_bundle(run, **(_resume_run_kwargs() | {"algorithm": algorithm, "backend": backend}))
+    assert not run.exists()
 
 
 def test_initialize_result_bundle_is_idempotent_and_rejects_reuse(
@@ -350,7 +359,9 @@ def test_resume_keeps_an_unmarked_runs_layout(tmp_path, stable_provenance, monke
     run.mkdir()
     readme = run / "README.md"
     readme.write_text("Existing notes", encoding="utf-8")
+    (run / ".DS_Store").write_text("Finder")
     path = initialize_result_bundle(run, **kwargs)
+    assert json.loads(path.read_text(encoding="utf-8"))["artifact_layout"] == "stages/v1"
     assert readme.read_text(encoding="utf-8") == "Existing notes"
     record = json.loads(path.read_text(encoding="utf-8"))
     del record["report_layout"]
@@ -510,7 +521,7 @@ def test_complete_bundle_with_a_resumed_session_audits_canonical_valid(
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
     initial_token = result_bundle_provenance._PROCESS_SESSION_TOKEN
-    initialize_result_bundle(run_dir, structured=False, **kwargs)
+    _initialize_flat_bundle(run_dir, **kwargs)
     monkeypatch.setattr(result_bundle_provenance, "_PROCESS_SESSION_TOKEN", "f" * 32)
     initialize_result_bundle(run_dir, **(kwargs | {"captured_at": "2026-07-19T09:00:00+00:00"}))
 
@@ -552,7 +563,7 @@ def test_fresh_process_reexport_of_a_complete_bundle_records_no_session(
     """
     run_dir = tmp_path / "run"
     kwargs = _resume_run_kwargs() | {"evaluation_seeds": [101, 102, 103], "evaluation_episodes": 3}
-    initialize_result_bundle(run_dir, structured=False, **kwargs)
+    _initialize_flat_bundle(run_dir, **kwargs)
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
     save_kwargs: dict[str, Any] = {
         "backend": "stable-baselines3",
@@ -651,7 +662,7 @@ def test_summary_date_is_derived_from_immutable_capture_time(
     stable_provenance: None,
 ) -> None:
     run_dir = tmp_path / "run"
-    initialize_result_bundle(
+    _initialize_flat_bundle(
         run_dir,
         model_id=VELOCIRAPTOR_MONGOLIENSIS,
         algorithm="PPO",
@@ -663,7 +674,6 @@ def test_summary_date_is_derived_from_immutable_capture_time(
         hardware="Google Colab",
         plant_identity=_plant_identity(),
         run_id="stable-date",
-        structured=False,
         captured_at="2020-02-03T23:59:59+00:00",
     )
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")

@@ -61,32 +61,13 @@ def _check_cpu_training(repo_root: Path) -> None:
 
 
 def _install(repo_dir: Path) -> None:
-    # Install with the checked-out installer, so the steps match the code: it removes legacy gym
-    # packages, installs the project with its extras under constraints.txt in one resolver pass
-    # (keeping Colab's CUDA torch), and verifies the versions. Older REPO_REFs predate it.
+    """Run the checkout's Colab installer with its own dependency constraints."""
     install_script = repo_dir / "notebook_support" / "colab" / "install.py"
-    if install_script.is_file():
-        subprocess.run([sys.executable, str(install_script)], check=True)
-    else:
-        pip = [sys.executable, "-m", "pip", "install", "-q"]
-        old_requirements = repo_dir / "notebooks" / "requirements-colab.txt"
-        subprocess.run(
-            [sys.executable, "-m", "pip", "uninstall", "-y", "-q", "gym", "gym-notices", "shimmy", "dopamine-rl"],
-            check=True,
+    if not install_script.is_file():
+        raise RuntimeError(
+            f"Missing Colab installer {install_script}. Open the notebook matching REPO_REF or select a current checkout."
         )
-        if old_requirements.is_file():
-            subprocess.run([*pip, "-r", str(old_requirements)], check=True)
-        else:
-            legacy_pins = [
-                "mujoco==3.10.0",
-                "gymnasium==1.3.0",
-                "stable-baselines3[extra]==2.9.0",
-                "mediapy",
-                "matplotlib",
-                "imageio-ffmpeg",
-            ]
-            subprocess.run([*pip, *legacy_pins], check=True)
-        subprocess.run([*pip, "--no-deps", "-e", str(repo_dir)], check=True)
+    subprocess.run([sys.executable, str(install_script)], check=True)
     importlib.invalidate_caches()
     print("Colab setup complete.")
 

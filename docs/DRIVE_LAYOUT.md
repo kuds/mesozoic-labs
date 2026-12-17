@@ -27,8 +27,7 @@ deletes with the runtime. The Drive summary notebook
 │   │   ├── publication/                result CSV, summary when certified, manifest
 │   │   └── reports/                    run page, file index and stage media
 │   ├── <algo>_screen/<run_id>/         screens, pilots, experiments (RUN_KIND = "screen")
-│   ├── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
-│   └── sweeps/sweeps_summary.csv       only for a legacy sweep found under the model
+│   └── <algo>_quick_test/<run_id>/     pipeline checks (RUN_KIND = "quick_test")
 └── <old id>/                           everything written before decision D-D33: not read
 ```
 
@@ -54,7 +53,6 @@ also shows the lowercase keys for `ADVANCED` overrides.
 |---|---|---|
 | `<LOG_BASE>/runs_summary.csv` | The Drive summary notebook, section 9 (`reporting.runs_summary.write_runs_summary`), replaced whole each time the table has rows | Read by people; nothing reads it back |
 | `<species>/<embodiment>/runs_summary.csv` | The same cell, one file per model in the table (a model with offline rows but no folder gets its folder) | Read by people |
-| `<species>/<embodiment>/sweeps/sweeps_summary.csv` | The same cell, only when the model has legacy sweep rows. The March 2026 sweeps sit under the retired ids (below), so they give it none | Read by people |
 | `zero_action_baselines/<stamp>.json` | The SB3 notebook's zero-action preflight (`environments/shared/scripts/zero_action_baseline.py`, `preflight`): one record per model scored (the selected model), written only when the baseline changed apart from its time; `<stamp>` is `YYYYmmdd_HHMMSS` | The same preflight, which compares the newest record before it writes; people. Training reads the run's copy (run level) |
 | `zero_action_baselines/<stamp>.txt` | The same preflight writes the table of every model scored, beside the trained model's records, written only when it changed | The same preflight (the newest table); people |
 | `reports/` | `environments/shared/scripts/run_report.py`, through `environments/shared/reporting/run_index.py` (next section). The SB3 notebook updates the run page, file index and model index after every `save_run_bundle` and in the verification step (`write_run_report_quietly`, best-effort), and the Drive summary notebook's section 9 updates the pages and indexes for every model (`write_model_reports`); a file whose text is unchanged is not rewritten | People; the trainer prints the first lines of `INDEX.md`. The Drive summary's walker skips it |
@@ -274,9 +272,12 @@ report writer and the notebook's `REPORT_DIR`.
 | Result summary, CSV and manifest | `publication/` inside the run | Run root |
 
 A run can have `"report_layout": "run/v1"` without `artifact_layout`.
-It keeps its in-run reports and the older training paths. Reopening,
-repairing or publishing an existing run preserves its layout. A standalone
-CLI stage also uses the older training paths.
+The report reader keeps its in-run reports and the older training paths.
+Training and in-place resume of managed runs require both markers. Open an
+older run with `MODE = "view"`, or use its original revision for more training
+in place. Report repair and publication preserve the recorded layout.
+Standalone CLI stages outside a managed run have no run-level provenance
+and use a single stage directory.
 
 A node trained or judged in the run has a stage directory, and a node reused
 from another run has an `ancestors/<stage_id>/` record. A run can hold both
@@ -326,7 +327,7 @@ trained in the run and as reused (`reporting/bundles.py`, `result_schema.py`).
 The bundle is saved after every node the chain loop or manual training
 trains or judges, and records `complete`, `partial` or `failed` by what is
 certified so far (`result_schema.bundle_status_for`). The publisher
-(`"publish_run": True`) writes `training_summary.txt` and the bundle for a run
+(`MODE = "publish"`) writes `training_summary.txt` and the bundle for a run
 that has none yet, such as one cut off during a hold node's probes.
 
 Two Tyrannosaurus rex locomote runs, one that reused the hold from its trunk
@@ -481,7 +482,7 @@ the cause in the renderer was not reproduced).
 replays again without judging the stage. On a `run/v1` run it uses a saved
 `command_tracking_trace.csv` if available and never creates a missing trace.
 It refuses a stage whose recorded task or gate differs from the checkout.
-The SB3 notebook's `repair_media` option checks the judged stages in the
+The SB3 notebook's `MODE = "repair"` option checks the judged stages in the
 selected chain for missing files and unfinished media steps. A `run/v1` run can repair
 media even after the bundle is complete. The repair leaves the evidence
 and manifest unchanged. In older runs a new bundle write declares the
@@ -507,9 +508,9 @@ them: the Drive summary lists them as skipped, `"trunk_from": "auto"` and
 replication scan only the current trees, a pinned `trunk_from` must record
 this model's species and embodiment, and the plant contract refuses their
 checkpoints. To read or rerun a pre-rename run, check out `f40c11d3`
-(CHANGELOG, decision D-D33). The Drive summary's readers of the flat and
-sweep layouts remain, and read such a folder only if it is placed under a
-model directory.
+(CHANGELOG, decision D-D33). The Drive summary reads historical flat training runs under a current model
+directory. It skips retired sweep folders, including those placed directly
+under a model. It leaves existing sweep CSVs untouched.
 
 The current trees are read, but every run in them written before decision
 D-D59 is stranded: the plant contract refuses its checkpoints, the reuse
@@ -570,7 +571,7 @@ are the maintainer's decisions of 2026-11-26.
   `..`.
 - A new id uses only letters, digits, `_` and `-`. A run the tree already
   holds is re-entered whatever its characters.
-- An existing id re-enters that run, to finish an interrupted node or a
+- An existing id re-enters a current-layout run to finish an interrupted node or a
   `partial` run, under the identity its `provenance.json` records (model,
   algorithm, seeds, plant). A `complete` run takes no new node: a new
   variant is a new id, trunked from it.

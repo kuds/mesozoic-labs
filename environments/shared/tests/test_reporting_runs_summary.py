@@ -243,7 +243,7 @@ TRAINING = {
     "stage_passed": False,
     "eval_heading": 0.5,
 }
-SWEEP = {**TRAINING, "source": "sweep", "run_dir": "sweeps/stage1_ppo_20260315_101500", "trial_id": "t1"}
+WALK = {**TRAINING, "stage": 2, "stage_name": "locomote"}
 
 
 def _judgement(tmp_path, **cells):
@@ -255,12 +255,12 @@ class TestMerge:
     def test_the_table_rows_then_the_ledger_rows(self, tmp_path):
         passed, walked = _judgement(tmp_path), _judgement(tmp_path, verdict="WALKS", stage="2", run_path="")
         failed = _judgement(tmp_path, verdict="FAIL")
-        merged = merge_runs_summary([TRAINING, SWEEP], [passed, walked, failed])
-        assert [row["source"] for row in merged] == ["training", "sweep", "offline", "offline", "offline"]
+        merged = merge_runs_summary([TRAINING, WALK], [passed, walked, failed])
+        assert [row["source"] for row in merged] == ["training", "training", "offline", "offline", "offline"]
         assert [row["stage_passed"] for row in merged] == [False, False, True, None, False]
         assert [row["run_dir"] for row in merged[2:]] == [VALID["run_path"], None, VALID["run_path"]]
         assert merged[2]["stage"] == 1 and merged[3]["stage"] == 2
-        assert source_counts(merged) == {"training": 1, "sweep": 1, "offline": 3}
+        assert source_counts(merged) == {"training": 2, "offline": 3}
 
     def test_missing_values_read_none_and_numpy_scalars_plain(self):
         (row,) = merge_runs_summary([TRAINING])
@@ -269,8 +269,9 @@ class TestMerge:
         assert merge_runs_summary([{"source": "training", "seed": np.int64(42)}])[0]["seed"] == 42
 
     def test_the_offline_label_is_the_ledgers_alone(self, tmp_path):
-        with pytest.raises(ValueError, match="a table row claims source 'offline'"):
-            merge_runs_summary([{**TRAINING, "source": "offline"}])
+        for source in ("offline", "sweep", "sweep-analysis"):
+            with pytest.raises(ValueError, match=f"Expected a training row, got source {source!r}"):
+                merge_runs_summary([{**TRAINING, "source": source}])
         with pytest.raises(ValueError, match="an offline judgement must carry source 'offline'"):
             merge_runs_summary([], [{**_judgement(tmp_path), "source": "training"}])
 
@@ -286,10 +287,11 @@ def _read(path):
 
 class TestWrite:
     def test_the_columns_are_the_union_with_the_ledger_block_after_the_identity(self, tmp_path):
-        rows = merge_runs_summary([TRAINING, SWEEP], [_judgement(tmp_path)])
+        rows = merge_runs_summary([TRAINING, WALK], [_judgement(tmp_path)])
         header, written = _read(write_runs_summary(rows, tmp_path / "runs_summary.csv"))
         fixed = len(RUNS_SUMMARY_FIXED_COLUMNS)
         assert header[:fixed] == list(RUNS_SUMMARY_FIXED_COLUMNS)
+        assert "trial_id" not in header
         block = header[fixed : fixed + 14]
         assert block[:3] == ["judged_on", "checkpoint_step", "checkpoint_sha256"] and block[-1] == "note"
         others = header[fixed + 14 : header.index(CSV_METRIC_COLUMNS[0])]
@@ -323,7 +325,7 @@ class TestWrite:
 
         monkeypatch.setattr(os, "replace", reclaimed)
         with pytest.raises(OSError, match="runtime reclaimed"):
-            write_runs_summary(merge_runs_summary([TRAINING, SWEEP]), path)
+            write_runs_summary(merge_runs_summary([TRAINING, WALK]), path)
         assert path.read_bytes() == before
         assert sorted(entry.name for entry in tmp_path.iterdir()) == ["runs_summary.csv"]
 

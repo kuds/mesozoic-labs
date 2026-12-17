@@ -24,10 +24,10 @@ from typing import Any, Mapping
 
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
+from ..run_layout import is_ignored_litter
 from .constants import ANCESTOR_RECORD_NAME, ANCESTOR_RECORD_SCHEMA, ANCESTORS_DIRNAME
 from .errors import ResultBundleError
 from .gate_verdict import GATE_VERDICT_FILENAME, GateVerdictError, read_gate_verdict
-from .manifest import _is_ignored_litter
 
 #: What one loaded record carries: the six ``provenance.ancestors`` fields
 #: (``result_schema.ANCESTOR_RECORD_FIELDS``) plus the id and the judge.
@@ -101,7 +101,7 @@ def load_ancestor_records(run_dir: str | Path, *, model_id: ModelId) -> dict[str
     records: dict[str, dict[str, Any]] = {}
     for child in sorted(root.iterdir()):
         if not child.is_dir():
-            if _is_ignored_litter(child, run_path):
+            if is_ignored_litter(child, run_path):
                 continue
             raise ResultBundleError(f"{root} may only hold ancestor record directories, found {child.name!r}")
         stage_id = child.name

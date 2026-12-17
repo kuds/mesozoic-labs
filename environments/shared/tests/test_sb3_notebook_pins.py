@@ -99,6 +99,9 @@ def _configure(source, namespace):
     session.configure_form({}, **settings)
     namespace.update({k.upper(): v for k, v in asdict(session.config).items()})
     namespace.update(
+        MANUAL_NODE=session.config.stage_override if session.action == "manual" else None,
+        REPAIR_MEDIA=session.action == "repair",
+        QUICK_TEST=session.config.quick_test,
         MODEL_ID=session.model_id,
         SPECIES_CFG=session.species_config,
         MODEL_DISPLAY_NAME=session.display_name,
@@ -181,7 +184,7 @@ def _define_node_budget(namespace: dict) -> None:
     driver = Curriculum.__new__(Curriculum)
     driver.config = TrainingConfig(
         **namespace.get("MODEL_ID", MODELS_WITH_MANIFESTS[0]).record(),
-        quick_test=namespace["QUICK_TEST"],
+        run_kind="quick_test" if namespace["QUICK_TEST"] else "certify",
         total_timesteps=namespace.get("TOTAL_TIMESTEPS"),
     )
     driver.stage_configs = namespace["STAGE_CONFIGS"]
@@ -941,7 +944,6 @@ def _storage_namespace(tmp_path, monkeypatch, **knobs):
         "ALGORITHM": "ppo",
         "SEED": 42,
         "N_ENVS": 1,
-        "QUICK_TEST": False,
         "RUN_KIND": "certify",
         "TRUNK_FROM": "",
         "RUN_ID": "",
@@ -1011,6 +1013,18 @@ class TestStorageCellRerun:
         assert len(provenance_calls) == 3 and not (tmp_path / "elsewhere").exists()
         assert namespace["_ACTIVE_RUN_ID"] == "20260924_120000"
 
+    @pytest.mark.parametrize("mode", ["train", "resume", "manual"])
+    def test_reopening_a_flat_run_stops_before_recording_a_session(self, tmp_path, monkeypatch, mode):
+        namespace, calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_ID="older_run", MODE=mode)
+        run = namespace["MODEL_ID"].path(tmp_path / "logs") / "ppo" / "older_run"
+        run.mkdir(parents=True)
+        path = run / "provenance.json"
+        path.write_text('{"report_layout":"run/v1"}')
+        with pytest.raises(ValueError, match="older run layout"):
+            execute_storage(namespace)
+        assert not calls and path.read_text() == '{"report_layout":"run/v1"}'
+        assert "RUN_DIR" not in namespace
+
     def test_a_widened_root_under_another_seed_refuses_before_anything_is_written(self, tmp_path, monkeypatch):
         """D-C14 without the widen cell: a root widened on the command line keeps its parent's seed, and the storage
         cell refuses another SEED before ``initialize_result_bundle`` and before it moves RUN_DIR or the memo."""
@@ -1031,6 +1045,18 @@ class TestStorageCellRerun:
         assert len(provenance_calls) == 1 and sorted(p.name for p in run_dir.iterdir()) == ["01_hold"]
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         namespace["SEED"] = 44
+        with pytest.raises(ValueError, match="run preflight"):
+            execute_storage(namespace)
+        assert not (run_dir / "provenance.json").exists()
+        # With a preflighted destination, the tool writes the widened node into stages/.
+        run_dir = run_dir.with_name("preflighted")
+        namespace["RUN_ID"] = run_dir.name
+        config_dir = run_dir / "stages" / "01_hold" / "config"
+        config_dir.mkdir(parents=True)
+        (config_dir / "stage_config.json").write_bytes((stage_dir / "stage_config.json").read_bytes())
+        (run_dir / "provenance.json").write_text(
+            json.dumps({"training_seed": 44, "artifact_layout": "stages/v1", "report_layout": "run/v1"})
+        )
         execute_storage(namespace)
         assert provenance_calls[1][1]["seed"] == 44 and provenance_calls[1][1]["run_id"] == run_dir.name
         assert namespace["RUN_DIR"] == run_dir
@@ -1085,7 +1111,7 @@ class TestStorageCellRerun:
             )
         )
         namespace, provenance_calls, _ = _storage_namespace(
-            tmp_path, monkeypatch, QUICK_TEST=True, TRUNK_FROM=real.name
+            tmp_path, monkeypatch, RUN_KIND="quick_test", TRUNK_FROM=real.name
         )
         execute_storage(namespace)
         quick = namespace["RUN_DIR"]
@@ -1099,25 +1125,25 @@ class TestStorageCellRerun:
             path.name for path in (tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo").iterdir()
         ) == [real.name]
         # A real session writes into <algo>/ exactly as before, and the refusal names the tree RUN_ID lives in.
-        namespace.update(QUICK_TEST=False, RUN_ID="20260924_120000", TRUNK_FROM="")
+        namespace.update(RUN_KIND="certify", RUN_ID="20260924_120000", TRUNK_FROM="")
         execute_storage(namespace)
         assert (
             namespace["RUN_DIR"] == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260924_120000"
         )
-        namespace.update(QUICK_TEST=True, RUN_ID="../x")
+        namespace.update(RUN_KIND="quick_test", RUN_ID="../x")
         with pytest.raises(ValueError, match=r"names a run directory under .*ppo_quick_test"):
             execute_storage(namespace)
 
     def test_the_memo_counts_only_in_the_tree_it_was_opened_in(self, tmp_path, monkeypatch, capsys):
         """With ``RUN_ID = ""`` the memo re-enters this runtime's run only in the tree SPECIES, EMBODIMENT,
-        ALGORITHM and QUICK_TEST select: a quick test first and then the real session (the usual order in one runtime) gives the
+        ALGORITHM and RUN_KIND select: a quick test first and then the real session (the usual order in one runtime) gives the
         real run its own timestamp, instead of opening ``ppo/<the quick test's id>``; a rerun in one tree keeps its
         run as before."""
-        namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, QUICK_TEST=True)
+        namespace, provenance_calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_KIND="quick_test")
         execute_storage(namespace)
         quick = namespace["RUN_DIR"]
         assert quick == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo_quick_test" / "20260101_000001"
-        namespace.update(QUICK_TEST=False, RUN_ID="")
+        namespace.update(RUN_KIND="certify", RUN_ID="")
         execute_storage(namespace)
         real = namespace["RUN_DIR"]
         assert real == tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260101_000002", (
@@ -1153,7 +1179,7 @@ class TestStorageCellRerun:
         storage = _cell(STORAGE_CELL_MARKER)
         assigns = _top_level_assigns(storage)
         assert ast.unparse(assigns["_runs_root"]) == (
-            "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
+            "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND)"
         )
         assert ast.unparse(assigns["_run_dir"]) == "_runs_root / _run_id"
 
@@ -1263,10 +1289,7 @@ class TestAutoTrunk:
         the trunk this session resolved in ``RUN_DIR/trunk_run.json``
         (cleanup ROW-4/6, decision 4 (a); executed: TestTrunkRecord), so a refused session writes nothing, and section
         3's markdown says so. D-C13's widened-root refusal left it with ROW-4/6's decision 6 (b): the chain loop
-        judges a widened root before it consults any trunk (executed: TestJudgeFirst). The function stays exported
-        for a notebook copy older than that change."""
-        import environments.shared.result_bundle as result_bundle
-
+        judges a widened root before it consults any trunk (executed: TestJudgeFirst)."""
         cells = _code_cells()
         resolve_at = _cell_index(cells, RESOLVE_CELL_MARKER)
         src = cells[resolve_at]
@@ -1306,11 +1329,7 @@ class TestAutoTrunk:
         assert isinstance(recorded, ast.Expr) and ast.unparse(recorded) == (
             "print(record_trunk_run(RUN_DIR, trunk_dir=TRUNK_DIR, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()))"
         ), "then the trunk record, printed, under the directory a TRUNK_FROM id resolves under"
-        every = _all_cell_sources()
         assert "trunk_run.json" in GUIDE
-        for index, cell in enumerate(every):
-            assert "refuse_trunk_over_unjudged_widened_root" not in cell, f"cell {index} names D-C13's refusal"
-        assert "refuse_trunk_over_unjudged_widened_root" in result_bundle.__all__, "it stays exported"
         # A plain refusal: no disconnect (imported later, by the infrastructure cell), and the loop has not run yet.
         assert not _calls(tree, "disconnect_runtime") and not _calls(tree, "halt")
         assert resolve_at < _cell_index(cells, CHAIN_CELL_MARKER)
@@ -1873,7 +1892,7 @@ class TestJudgeBranch:
         help_text = " ".join(capsys.readouterr().out.split())
         for phrase in (
             "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run",
-            "id>/01_hold",
+            "id>/stages/01_hold",
             "unused timestamp ID",
             'ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}',
             "SEED to the parent seed",
@@ -1888,7 +1907,7 @@ class TestJudgeBranch:
             "D-C13",
             "D-C14",
             "YYYYMMDD_HHMMSS",
-            'drive.mount("/content/drive")',
+            'MODE = "preflight"',
             "Leave the training step for after the checkpoint has been widened.",
             "/content/drive/MyDrive/mesozoic-labs/logs",
         ):
@@ -2854,7 +2873,8 @@ class TestEscapeHatch:
     def test_the_manual_cell_is_off_by_default_and_declares_its_load_mode(self):
         src = _cell(MANUAL_CELL_MARKER)
         defaults = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
-        for name in ("manual_node", "manual_load_path", "manual_vecnorm_path", "manual_timesteps"):
+        assert defaults.mode == "train" and not defaults.checkpoint_path
+        for name in ("stage_override", "manual_vecnorm_path", "total_timesteps"):
             assert getattr(defaults, name) is None
         assert defaults.manual_load_mode == "initialize_next_stage"
         top = ast.parse(src).body
@@ -2962,7 +2982,7 @@ class TestNodeBudget:
         for marker, target, value in (
             (CHAIN_CELL_MARKER, "budget", "node_budget(stage)"),
             (RESUME_CELL_MARKER, "budget_res", "node_budget(stage_res)"),
-            (MANUAL_CELL_MARKER, "_manual_budget", "MANUAL_TIMESTEPS or node_budget(_manual_stage)"),
+            (MANUAL_CELL_MARKER, "_manual_budget", "node_budget(_manual_stage)"),
         ):
             assigns = [
                 node
@@ -2995,7 +3015,7 @@ class TestResumeCell:
 
     def test_the_resume_cell_still_declares_resume_same_stage_and_never_infers(self):
         src = _cell(RESUME_CELL_MARKER)
-        assert TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical").resume_stage is None
+        assert TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical").stage_override is None
         tree = ast.parse(src)
         train = _call(tree, "train_stage")
         mode = next(kw.value for kw in train.keywords if kw.arg == "task_load_mode")
@@ -3701,7 +3721,7 @@ class TestResumeCell:
             "ancestor.json",
             "retrain_from",
             "run_label",
-            "resume_stage",
+            "stage_override",
             "run_id",
             "newest intact periodic checkpoint",
             "normalization sidecar",
@@ -4862,7 +4882,6 @@ class TestRetiredStageFolders:
             MANUAL_NODE=manual_node,
             MANUAL_LOAD_PATH=None,
             MANUAL_VECNORM_PATH=None,
-            MANUAL_TIMESTEPS=None,
             MANUAL_LOAD_MODE="initialize_next_stage",
         )
         exec(compile(src, "sb3_manual", "exec"), namespace)

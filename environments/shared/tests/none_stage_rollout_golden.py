@@ -116,6 +116,7 @@ from environments.shared.tests.pilot_rollout_golden import (
     PORTABLE_ABS_TOL,
     PORTABLE_REL_TOL,
     STEP_DIGEST_HEX,
+    captured_step_info,
     dumps,
     numerics_environment,
     plain,
@@ -274,6 +275,7 @@ def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> dict[str, An
         start = 0
         for step in range(STEPS):
             observation, reward, terminated, truncated, info = env.step(actions[step])
+            info = captured_step_info(info)
             if step == 0:
                 info_keys = list(info)
             parts = _step_parts(reward, terminated, truncated, info, observation)

@@ -43,9 +43,7 @@ which loads statistics INTO a live training wrapper, and not the
 Monitor-wrapped evaluator in :mod:`~environments.shared.evaluation`: this is
 the read-only, normalise-then-predict loader an offline rollout wants.
 
-The two helpers moved here from ``train_base`` (cleanup CU-8b), which keeps
-its old names bound to these same objects for importers that predate the
-move. :func:`_ensure_sb3` is the one place ``train_base``, ``evaluation``
+:func:`_ensure_sb3` is the one place ``train_base``, ``evaluation``
 and ``reporting.stage_artifacts`` import SB3's classes, and
 :func:`_resolve_vecnorm_sidecar` the one probe that finds a checkpoint's
 sidecar under either naming convention (the curated ``<base>_vecnorm.pkl``

@@ -5,7 +5,6 @@ import dataclasses
 import json
 import logging
 import math
-import pickle
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +13,7 @@ from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 
+from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import (
     MODEL_IDENTITY_ATTRIBUTE,
@@ -22,19 +22,14 @@ from environments.shared.plant_contract import (
     current_plant_identity,
     validate_model_plant,
 )
+from environments.shared.species_config import SpeciesConfig
+from environments.shared.tb_sync import _is_gcs_path, _make_local_tb_dir, _sync_tb_to_gcs
 from environments.shared.train_base import (
-    SpeciesConfig,
-    _apply_overrides,
     _build_core_callbacks,
-    _cast_value,
     _create_or_load_model,
-    _is_gcs_path,
     _load_vecnorm_into_envs,
-    _make_local_tb_dir,
     _prepare_alg_kwargs,
     _save_final_and_sync_tb,
-    _select_handoff_checkpoint,
-    _sync_tb_to_gcs,
     _train_stage_body,
     cosine_schedule,
     linear_schedule,
@@ -93,14 +88,6 @@ for package in (curriculum, reporting, result_bundle):
         timeout=120,
     )
     assert result.returncode == 0, result.stderr
-
-
-def test_old_species_config_pickle_reference_resolves_to_the_registry_type():
-    from environments.shared.species_config import SpeciesConfig as RegistryConfig
-
-    assert SpeciesConfig is RegistryConfig
-    # A protocol-0 GLOBAL reference to the class at its old location.
-    assert pickle.loads(b"cenvironments.shared.train_base\nSpeciesConfig\n.") is RegistryConfig
 
 
 @pytest.mark.parametrize("curriculum", [False, True], ids=["stage", "curriculum"])
@@ -179,19 +166,6 @@ class TestLinearSchedule:
         assert sched(0.0) == pytest.approx(5e-4)
         assert sched(0.5) == pytest.approx(5e-4)
         assert sched(1.0) == pytest.approx(5e-4)
-
-
-# ── _cast_value and _apply_overrides ─────────────────────────────────────
-# These are re-exported from cli.py; comprehensive tests live in test_cli.py.
-# We verify that the re-exports are importable from train_base.
-
-
-class TestReExports:
-    def test_cast_value_importable(self):
-        assert callable(_cast_value)
-
-    def test_apply_overrides_importable(self):
-        assert callable(_apply_overrides)
 
 
 # ── SpeciesConfig ────────────────────────────────────────────────────────
@@ -391,16 +365,16 @@ class TestSelectHandoffCheckpoint:
     """The quality eval and next-stage loading must agree on the checkpoint."""
 
     def test_returns_none_when_nothing_saved(self, tmp_path):
-        assert _select_handoff_checkpoint(tmp_path) is None
+        assert select_handoff_checkpoint(tmp_path) is None
 
     def test_ignores_candidates_without_matched_vecnorm(self, tmp_path):
         (tmp_path / "best_model.zip").touch()
-        assert _select_handoff_checkpoint(tmp_path) is None
+        assert select_handoff_checkpoint(tmp_path) is None
 
     def test_selects_best_model_when_complete(self, tmp_path):
         (tmp_path / "best_model.zip").touch()
         (tmp_path / "best_model_vecnorm.pkl").touch()
-        name, model_path, vecnorm_path = _select_handoff_checkpoint(tmp_path)
+        name, model_path, vecnorm_path = select_handoff_checkpoint(tmp_path)
         assert name == "best_model"
         assert model_path == str(tmp_path / "best_model")
         assert vecnorm_path == str(tmp_path / "best_model_vecnorm.pkl")
@@ -409,7 +383,7 @@ class TestSelectHandoffCheckpoint:
         for stem in ("best_model", "robust_best_model"):
             (tmp_path / f"{stem}.zip").touch()
             (tmp_path / f"{stem}_vecnorm.pkl").touch()
-        name, model_path, vecnorm_path = _select_handoff_checkpoint(tmp_path)
+        name, model_path, vecnorm_path = select_handoff_checkpoint(tmp_path)
         assert name == "robust_best_model"
         assert model_path == str(tmp_path / "robust_best_model")
         assert vecnorm_path == str(tmp_path / "robust_best_model_vecnorm.pkl")
@@ -976,7 +950,7 @@ class TestSaveFinalAndSyncTb:
         model_dir.mkdir()
 
         with patch(
-            "environments.shared.train_base._sync_tb_to_gcs",
+            "environments.shared.tb_sync._sync_tb_to_gcs",
             side_effect=OSError("FUSE error"),
         ):
             # Should not raise
@@ -1251,7 +1225,6 @@ class _MockCurriculum:
             "_save_final_and_sync_tb",
             lambda model, train_env, model_dir, stage, *rest: model_dir / f"{stage_label(stage)}_final",
         )
-        monkeypatch.setattr(train_base, "_select_handoff_checkpoint", lambda model_dir: None)
         if not write_csv:
             monkeypatch.setattr(train_base, "_record_stage_result", lambda *args, **kwargs: None)
         monkeypatch.setattr(config_module, "save_stage_config", save_config)
@@ -3175,7 +3148,6 @@ class TestOneStageBody:
         monkeypatch.setattr(train_base, "_stage_entry_shaping_callbacks", lambda *args, **kwargs: ["shaping"])
         monkeypatch.setattr(train_base, "_save_final_and_sync_tb", save_final)
         monkeypatch.setattr(train_base, "_report_hpt_metrics", report)
-        monkeypatch.setattr(train_base, "_select_handoff_checkpoint", lambda model_dir: None)
         monkeypatch.setattr(train_base, "_record_stage_result", record_stage_result)
         monkeypatch.setattr(result_bundle, "write_gate_verdict", write_verdict)
         monkeypatch.setattr(curriculum_module, "CurriculumCallback", curriculum_callback)

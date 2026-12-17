@@ -31,26 +31,20 @@ class TrainingConfig:
     n_envs: int = 4
     verbose: int = 0
     total_timesteps: int | None = None
-    quick_test: bool = False
     trunk_from: str = "auto"
     retrain_from: str = ""
     run_label: str = ""
     run_id: str = ""
     run_kind: str = "certify"
     critic_phase: bool = False
-    resume_stage: str | int | None = None
-    repair_media: bool = False
-    publish_run: bool = False
-    manual_node: str | int | None = None
-    manual_load_path: str | None = None
+    stage_override: str | int | None = None
     manual_vecnorm_path: str | None = None
     manual_load_mode: str = "initialize_next_stage"
-    manual_timesteps: int | None = None
 
-    checkpoint: str = ""
+    checkpoint_path: str = ""
     checkpoint_every: int | None = None
     eval_seeds: str = "9001 8006"
-    workers: int = 2
+    eval_workers: int = 2
     record_forces: bool = True
     # Marine only: continue or screen a checkpoint trained on a different plant.
     allow_plant_change: bool = False
@@ -62,21 +56,10 @@ class TrainingConfig:
         return marine_training.DEFAULT_CHECKPOINT_EVERY if self.species in marine_training.SPECIES else 100_000
 
     @property
-    def checkpoint_path(self) -> str:
-        return self.manual_load_path or self.checkpoint.strip()
+    def quick_test(self) -> bool:
+        from environments.shared.run_tree import QUICK_TEST
 
-    @property
-    def stage_override(self) -> str | int | None:
-        return self.manual_node if self.manual_node is not None else self.resume_stage
-
-    @property
-    def eval_workers(self) -> int:
-        return self.workers
-
-    @property
-    def decisions(self) -> int:
-        """Older copies of the notebook display this name when printing saved overrides."""
-        return marine_training.timestep_budget(self)
+        return self.run_kind == QUICK_TEST
 
 
 @dataclass(frozen=True)
@@ -121,10 +104,9 @@ def log_directory(repo_root: Path, *, in_colab: bool, use_drive: bool) -> Path:
 class TrainingSession:
     """Bind a validated choice to its trainer and the artifacts of this invocation."""
 
-    def __init__(self, repo_root: Path, *, in_colab: bool = False, repo_ref: str = "main"):
+    def __init__(self, repo_root: Path, *, in_colab: bool = False):
         self.repo_root = repo_root
         self.in_colab = in_colab
-        self.repo_ref = repo_ref
         self.runtime = _kernel
         self.config: TrainingConfig | None = None
         self.action = ""
@@ -141,7 +123,7 @@ class TrainingSession:
         self._finished = False
 
     def configure_form(self, overrides: dict, **settings) -> None:
-        """Keep existing ADVANCED recipes usable alongside the visible Colab controls."""
+        """Parse the current Colab controls before opening storage."""
         self._clear_run()
         self.config = None
         basic = {
@@ -158,26 +140,12 @@ class TrainingSession:
         if conflicting := sorted(basic.intersection(overrides)):
             raise ValueError(f"Use the basic settings form for {', '.join(conflicting)}. Remove them from ADVANCED.")
         values = {**settings, **overrides}
-        # Old notebook copies always sent decisions=512, even for staged models.
-        # Preserve the original meaning without shortening a staged run to 512.
-        if "decisions" in values:
-            legacy = values.pop("decisions")
-            if values["species"] in marine_training.SPECIES:
-                if "total_timesteps" in overrides or values.get("total_timesteps") not in (None, ""):
-                    raise ValueError("Use TOTAL_TIMESTEPS and remove decisions from ADVANCED.")
-                values["total_timesteps"] = legacy
-            elif legacy != marine_training.DEFAULT_TIMESTEPS:
-                raise ValueError("Use TOTAL_TIMESTEPS for this model and remove decisions from ADVANCED.")
-        # Older Colab copies always supplied the checkpoint interval for a single
-        # policy, even on a staged run where this form value was unused.
-        if (
-            "quick_test" in settings
-            and "checkpoint_path" not in settings
-            and "checkpoint_every" not in overrides
-            and values.get("checkpoint_every") == marine_training.DEFAULT_CHECKPOINT_EVERY
-            and values["species"] not in marine_training.SPECIES
-        ):
-            values["checkpoint_every"] = None
+        unknown = sorted(values.keys() - {field.name for field in fields(TrainingConfig)})
+        if unknown:
+            raise ValueError(
+                f"Unsupported settings {', '.join(unknown)}. Open the notebook matching this checkout and "
+                "use MODE, RUN_KIND, STAGE_OVERRIDE, CHECKPOINT_PATH, TOTAL_TIMESTEPS and EVAL_WORKERS."
+            )
         for name in ("total_timesteps", "checkpoint_every"):
             value = values.get(name)
             if isinstance(value, str):
@@ -186,57 +154,36 @@ class TrainingSession:
                     raise ValueError(f"Enter a whole number for {name.upper()} or leave it blank.")
                 values[name] = int(value) if value else None
 
-        # Keep the trainer-specific parameters in one place. An override must
-        # never select an action just because a previous form left it filled.
-        if "eval_workers" in values:
-            workers = values.pop("eval_workers")
-            if "workers" in overrides and "eval_workers" in overrides:
-                raise ValueError("Use only eval_workers in ADVANCED.")
-            if "workers" not in overrides:
-                values["workers"] = workers
-        path = values.pop("checkpoint_path", "")
-        if not isinstance(path, str):
-            raise ValueError("CHECKPOINT_PATH must be a policy file path or blank.")
-        path = path.strip()
-        stage = values.pop("stage_override", None)
-        if isinstance(stage, str):
-            stage = _stage_ref(stage) if stage.strip() else None
-        config = TrainingConfig(**values)
-        action = _selected_action(config)
-        if stage is not None:
-            if action not in ("manual", "resume") or config.species in marine_training.SPECIES:
-                raise ValueError("STAGE_OVERRIDE applies only to a manual stage or an in-place resume.")
-            if config.stage_override is not None:
-                raise ValueError("Use STAGE_OVERRIDE and remove manual_node or resume_stage from ADVANCED.")
-            config = replace(config, manual_node=stage) if action == "manual" else replace(config, resume_stage=stage)
-        if path:
-            if config.checkpoint_path:
-                raise ValueError("Use CHECKPOINT_PATH and remove checkpoint or manual_load_path from ADVANCED.")
-            if action == "manual":
-                config = replace(config, manual_load_path=path)
-            elif action in ("train", "resume", "preflight") and config.species in marine_training.SPECIES:
-                config = replace(config, checkpoint=path)
-            else:
-                raise ValueError(
-                    "Clear CHECKPOINT_PATH. Use RUN_ID for an in-place resume or manual mode to load a file."
-                )
-        self.configure(config)
+        self.configure(TrainingConfig(**values))
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
         from environments.shared.model_id import ModelId
-        from environments.shared.run_tree import QUICK_TEST, RUN_KINDS
+        from environments.shared.run_tree import RUN_KINDS
         from environments.shared.species_names import model_display_name, require_model_id
 
         self._clear_run()
         self.config = None
         self.species_config = None
-        self.action = _selected_action(config)
+        if config.mode not in ("train", "view", "preflight", "resume", "repair", "publish", "manual"):
+            raise ValueError("Choose train, view, preflight, resume, repair, publish or manual.")
+        self.action = config.mode
         if config.run_kind not in RUN_KINDS:
             raise ValueError(f"RUN_KIND={config.run_kind!r} is not a run kind. Choose one of {RUN_KINDS}.")
-        # Preserve older ADVANCED recipes where quick_test took precedence.
-        if config.quick_test or config.run_kind == QUICK_TEST:
-            config = replace(config, quick_test=True, run_kind=QUICK_TEST)
+        marine = config.species in marine_training.SPECIES
+        stage = config.stage_override
+        if isinstance(stage, str):
+            stage = _stage_ref(stage) if stage.strip() else None
+        if stage is not None and (marine or config.mode not in ("manual", "resume")):
+            raise ValueError("STAGE_OVERRIDE applies only to a manual stage or an in-place resume.")
+        if not isinstance(config.checkpoint_path, str):
+            raise ValueError("CHECKPOINT_PATH must be a policy file path or blank.")
+        path = config.checkpoint_path.strip()
+        if path and config.mode != "manual" and not (marine and config.mode in ("train", "resume", "preflight")):
+            raise ValueError("Clear CHECKPOINT_PATH. Use RUN_ID for an in-place resume or manual mode to load a file.")
+        if config.mode == "manual":
+            path = _policy_stem(path) or ""
+        config = replace(config, stage_override=stage, checkpoint_path=path)
         if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
             raise ValueError("CHECKPOINT_EVERY must be a nonnegative integer or blank.")
         if self.action == "view":
@@ -261,12 +208,10 @@ class TrainingSession:
                 raise ValueError("TOTAL_TIMESTEPS must be a nonnegative integer or blank.")
             if config.quick_test:
                 raise ValueError("Leave TOTAL_TIMESTEPS blank for RUN_KIND = quick_test or select another run kind.")
-            if config.manual_timesteps is not None:
-                raise ValueError("Use TOTAL_TIMESTEPS and remove manual_timesteps from ADVANCED.")
-        if config.species in marine_training.SPECIES:
+        if marine:
             if self.action not in ("train", "resume", "view", "preflight"):
                 raise ValueError(f"{config.species} supports train, resume from CHECKPOINT_PATH, preflight and view.")
-            if self.action == "resume" and (not config.checkpoint.strip() or config.total_timesteps == 0):
+            if self.action == "resume" and (not config.checkpoint_path or config.total_timesteps == 0):
                 raise ValueError("For resume, provide a trusted CHECKPOINT_PATH and positive TOTAL_TIMESTEPS.")
             marine_training.validate(replace(config, mode="view" if self.action == "view" else "train"))
             self.model_id = ModelId(config.species, config.embodiment)
@@ -293,15 +238,7 @@ class TrainingSession:
                     if self.action == "resume":
                         if entry not in manifest.chain_for(target.id):
                             raise ValueError(f"STAGE_OVERRIDE={stage!r} is outside the chain for {config.behavior!r}.")
-                        config = replace(config, resume_stage=stage)
-                    else:
-                        config = replace(
-                            config, manual_node=stage, manual_load_path=_policy_stem(config.manual_load_path)
-                        )
-                elif self.action == "repair":
-                    config = replace(config, repair_media=True)
-                elif self.action == "publish":
-                    config = replace(config, publish_run=True)
+                    config = replace(config, stage_override=stage)
                 _check_curriculum_settings(config)
                 self.species_config = get_species_config(self.model_id)
             self.display_name = model_display_name(self.model_id)
@@ -373,7 +310,7 @@ class TrainingSession:
             )
         elif self.action != "view":
             config = self._settings()
-            unit = "additional timesteps" if config.checkpoint.strip() else "timesteps"
+            unit = "additional timesteps" if config.checkpoint_path else "timesteps"
             self.plan = (Stage(config.behavior, None, marine_training.timestep_budget(config), unit, None),)
         self._phase = "resolved"
         return self.plan
@@ -450,16 +387,12 @@ class TrainingSession:
                 self._curriculum.prepare_plots()
         self._phase = "ready"
 
-    def resume(self, stage: str = "") -> dict | None:
+    def resume(self) -> dict | None:
         if self.action != "resume":
             return None
         self._require("ready")
         if self._curriculum is not None:
-            if stage.strip():
-                self._curriculum.config = replace(self._settings(), resume_stage=_stage_ref(stage))
             self._curriculum.resume()
-        elif stage.strip():
-            raise ValueError("This model resumes from CHECKPOINT_PATH. Leave STAGE_OVERRIDE empty.")
         else:
             print("Checkpoint selected. Section 6 will continue training into a fresh directory.")
         self._phase = "resumed"
@@ -504,7 +437,7 @@ class TrainingSession:
             )
             if stage.budget:
                 progress = read_json_object(directory / "progress.json") or {}
-                decision = "continue" if config.checkpoint.strip() else "train"
+                decision = "continue" if config.checkpoint_path else "train"
             else:
                 # Evaluation-only runs have a recorded comparison but no training progress.
                 progress = read_json_object(directory / "reports" / "summary.json") or {}
@@ -555,11 +488,9 @@ class TrainingSession:
 
     def manual(
         self,
-        node: str = "",
-        load_path: str = "",
+        *,
         vecnorm_path: str = "",
         load_mode: str = "",
-        timesteps: int = 0,
     ) -> None:
         if self.action != "manual":
             return
@@ -568,15 +499,10 @@ class TrainingSession:
         config = self._settings()
         selected = replace(
             config,
-            manual_node=_stage_ref(node) if node.strip() else config.manual_node,
-            manual_load_path=_policy_stem(load_path) or config.manual_load_path,
             manual_vecnorm_path=vecnorm_path.strip() or config.manual_vecnorm_path,
             manual_load_mode=load_mode or config.manual_load_mode,
-            manual_timesteps=timesteps or config.manual_timesteps,
         )
-        if selected.manual_timesteps is not None and selected.manual_timesteps <= 0:
-            raise ValueError("Set a positive manual budget or leave TOTAL_TIMESTEPS blank.")
-        if bool(selected.manual_load_path) != bool(selected.manual_vecnorm_path):
+        if bool(selected.checkpoint_path) != bool(selected.manual_vecnorm_path):
             raise ValueError("Provide both CHECKPOINT_PATH and MANUAL_VECNORM_PATH or leave them both empty.")
         self._curriculum.config = selected
         self._phase = "training"
@@ -692,33 +618,14 @@ def _stage_ref(value: str) -> str | int:
     return int(value) if value.isdecimal() else value
 
 
-def _selected_action(config: TrainingConfig) -> str:
-    """An old ADVANCED recipe and the new mode menu may name the same action."""
-    if config.mode not in ("train", "view", "preflight", "resume", "repair", "publish", "manual"):
-        raise ValueError("Choose train, view, preflight, resume, repair, publish or manual.")
-    requests = {
-        "repair": config.repair_media,
-        "publish": config.publish_run,
-        "resume": config.resume_stage is not None,
-        "manual": config.manual_node is not None,
-    }
-    choices = {name for name, enabled in requests.items() if enabled}
-    if config.mode != "train":
-        choices.add(config.mode)
-    if len(choices) > 1:
-        raise ValueError("Choose only one action. Check MODE and clear conflicting ADVANCED options.")
-    return next(iter(choices), "train")
-
-
 def _check_curriculum_settings(config: TrainingConfig) -> None:
     if config.total_timesteps == 0:
         raise ValueError("TOTAL_TIMESTEPS must be positive or blank for a staged run.")
     if config.checkpoint_interval == 0:
         raise ValueError("CHECKPOINT_EVERY must be positive or blank for staged training.")
     options = {
-        "checkpoint": "CHECKPOINT_PATH",
         "eval_seeds": "EVAL_SEEDS",
-        "workers": "EVAL_WORKERS",
+        "eval_workers": "EVAL_WORKERS",
         "record_forces": "RECORD_FORCES",
         "allow_plant_change": "ALLOW_PLANT_CHANGE",
     }
@@ -729,5 +636,5 @@ def _check_curriculum_settings(config: TrainingConfig) -> None:
     ]
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
-    if (config.repair_media or config.publish_run or config.resume_stage is not None) and not config.run_id:
-        raise ValueError("Set run_id to the existing run to repair, publish or resume.")
+    if config.mode in ("repair", "publish", "resume") and not config.run_id:
+        raise ValueError("Set RUN_ID to the existing run to repair, publish or resume.")

@@ -122,10 +122,9 @@ from ..result_bundle import (
     read_bundle_status,
     read_gate_verdict,
 )
+from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 
 # Ignore the same filesystem litter as the manifest.
-from ..result_bundle.manifest import _is_ignored_litter
-from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 from ..run_layout import (
     CHECKPOINTS_DIRNAME,
     CONFIG_DIRNAME,
@@ -138,6 +137,7 @@ from ..run_layout import (
     TRAINING_DIRNAME,
     RunLayout,
     StageLayout,
+    is_ignored_litter,
     stage_file,
 )
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
@@ -210,7 +210,7 @@ _STAGE_N_DIRNAME = re.compile(r"stage[0-9]+")
 _COMMAND_LINE_JUDGED_BY = "train_base.train_curriculum/"
 #: The remedy a media step that did not finish names while the run's bundle is not complete.
 MEDIA_REPAIR_REMEDY = (
-    'add `"repair_media": True` to `ADVANCED` in the SB3 notebook to draw missing figures and replays '
+    'select `MODE = "repair"` in the SB3 notebook to draw missing figures and replays '
     "before publishing. A completed bundle can no longer take them"
 )
 #: What a ``warned`` media step says: it finished, and drawing it again would repeat it.
@@ -239,19 +239,19 @@ NOT_PUBLISHED_MEDIA_NOTE = (
 )
 #: The Next line's opening for a run, not yet sealed complete, with a stage whose media step did not finish.
 MEDIA_FIRST_STEP = (
-    'Next: first use `"repair_media": True` in `ADVANCED` with `"run_id": "{run_id}"` to restore missing figures '
-    "or replays for {stages}. After repair, remove `repair_media`. Then "
+    'Next: first use `MODE = "repair"` with `RUN_ID = "{run_id}"` to restore missing figures '
+    "or replays for {stages}. Then "
 )
 #: What finishes a run in each unfinished state, for a run of a notebook tree (``{run_id}`` is its directory name).
 NEXT_STEPS = {
-    JUDGED_NO_BUNDLE: 'Next: set `"publish_run": True` and `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook '
+    JUDGED_NO_BUNDLE: 'Next: set `MODE = "publish"` and `RUN_ID = "{run_id}"` in the SB3 notebook '
     "and select Run all. This writes the training summary and the bundle from the verdicts the run holds, once every "
     "node of `BEHAVIOR`'s chain down to its first failed verdict is judged here or reused (it refuses the run "
     "otherwise). Training or judging a further node in this run also writes them",
-    POST_TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook and select Run all. '
+    POST_TRAINING_CUT: 'Next: set `MODE = "train"` and `RUN_ID = "{run_id}"` in the SB3 notebook and select Run all. '
     "The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
-    TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook. To resume an interrupted '
-    "PPO stage, set `resume_stage` to its stage ID and `trunk_from` to the value in `trunk_run.json`. "
+    TRAINING_CUT: 'Next: set `RUN_ID = "{run_id}"` in the SB3 notebook. To resume an interrupted '
+    "PPO stage, choose `resume` mode, set `STAGE_OVERRIDE` to its stage ID and `TRUNK_FROM` to the value in `trunk_run.json`. "
     "Select Run all to finish training and judge the node. An interrupted SAC stage needs a new run",
     BUNDLE_UNREADABLE: "Next: nothing writes into this run while its bundle's status is unknown: the bundle writer, "
     "and every operation that writes into a run, refuse a manifest they cannot read (`result_bundle.read_bundle_status`). "
@@ -471,9 +471,9 @@ PROBE_REPORTS = {
     "impulse": "hold_gate_probe_impulse.txt",
     "heading": "hold_heading_probe.txt",
 }
-#: Directories of a model directory that hold no run tree: this tree, ``sweeps/`` (the March 2026 sweeps, retired
-#: by D-D17; the Drive summary notebook reads them apart) and the zero-action baseline records.
-_NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, "sweeps", "zero_action_baselines"})
+#: Output directories and retired sweeps may contain a collected_results.csv of their own.
+_NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, STAGES_DIRNAME, PUBLICATION_DIRNAME, "sweeps", "zero_action_baselines"})
+_SWEEP_DIR = re.compile(r"stage\d+_.+_\d{8}_\d{6}")
 #: A stage directory a reader recognises by its contents (the Drive summary notebook's ``_is_run_dir`` rule).
 _STAGE_MARKERS = ("stage_config.json", "evaluations.npz", "stage_summary.txt", GATE_VERDICT_FILENAME)
 _EVALUATION_CSVS = ("evaluation_selected.csv", "evaluation_final.csv")
@@ -624,27 +624,40 @@ def report_dir_for(run_dir: "str | Path", model_dir: "str | Path") -> Path:
     return RunLayout(run, read_json_object(run / DEFAULT_PROVENANCE_NAME) or {}).report_path(model).parent
 
 
-def discover_runs(model_dir: "str | Path") -> list[Path]:
-    """Every run of the model at *model_dir*: each run of each tree, and each flat run from before 2026-03-31.
+def discover_runs(model_dir: "str | Path", *, max_depth: int = 1, strict: bool = False) -> list[Path]:
+    """Find flat and nested runs in path order, stopping at each run's root.
 
-    The ``reports/`` tree, ``sweeps/`` and ``zero_action_baselines/`` are no
-    run trees, and a hidden directory is skipped.  Sorted by path.
+    The model index visits the model and its immediate trees. The Drive
+    reader can also search historical runs filed under extra directories.
+    Skip archived sweeps and generated outputs even if they contain CSVs.
+    In strict mode an unreadable tree stops the scan before a partial
+    listing can replace the Drive table.
     """
     root = Path(model_dir)
-    runs: list[Path] = []
     if not root.is_dir():
-        return runs
-    for entry in sorted(root.iterdir()):
-        if not entry.is_dir() or entry.name in _NOT_RUN_TREES or entry.name.startswith("."):
-            continue
-        if is_run_dir(entry):
-            runs.append(entry)
-            continue
+        return []
+    runs: list[Path] = []
+
+    def visit(parent: Path, depth: int) -> None:
         try:
-            children = sorted(entry.iterdir())
+            children = sorted(parent.iterdir())
         except OSError:
-            continue
-        runs.extend(child for child in children if not child.name.startswith(".") and is_run_dir(child))
+            if strict or depth == 0:
+                raise
+            return
+        # In a managed tree even a name like "reports" can be a run ID.
+        managed = depth == 1 and parent.name in RUN_TREES
+        for entry in children:
+            if entry.name.startswith(".") or not entry.is_dir():
+                continue
+            if not managed and (entry.name in _NOT_RUN_TREES or _SWEEP_DIR.fullmatch(entry.name)):
+                continue
+            if is_run_dir(entry):
+                runs.append(entry)
+            elif depth < max_depth:
+                visit(entry, depth + 1)
+
+    visit(root, 0)
     return runs
 
 
@@ -1634,7 +1647,7 @@ def _listing(run_dir: Path, warnings: list[str], *, uses_run_reports: bool) -> d
                 )
             ):
                 continue
-            if _is_ignored_litter(path, run_dir):
+            if is_ignored_litter(path, run_dir):
                 continue
             try:
                 files[path.relative_to(run_dir).as_posix()] = path.stat().st_size
@@ -1726,7 +1739,7 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
         remedy = UNREADABLE_BUNDLE_MEDIA_NOTE
     elif summary["uses_run_reports"]:
         remedy = (
-            'add `"repair_media": True` and `"run_id": "' + run.name + '"` to `ADVANCED` in the SB3 notebook '
+            'select `MODE = "repair"` and `RUN_ID = "' + run.name + '"` in the SB3 notebook '
             "to rebuild the missing media under `reports/` without changing the training records"
         )
     else:

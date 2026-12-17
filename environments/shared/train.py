@@ -58,8 +58,8 @@ def _main():
     # cli.main parses sys.argv itself: hand it the command line without the model.
     sys.argv = [sys.argv[0], *rest]
 
+    from environments.shared.cli import main
     from environments.shared.species_registry import get_species_config
-    from environments.shared.train_base import main
 
     main(get_species_config(model_id))
 

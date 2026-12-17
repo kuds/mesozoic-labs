@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from .file_io import read_json_object
 from .paths import REPOSITORY_ROOT as _REPO_ROOT
-from .run_layout import StageLayout, stage_file
+from .run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout, stage_file
 
 if TYPE_CHECKING:
     from .model_id import ModelId
@@ -870,7 +870,7 @@ def refuse_occupied_stage_dir(stage_dir: str | Path, *, task_load_mode: str | No
     ``resume_same_stage`` default without a checkpoint does not slip past
     the guard.  Never raises for a missing or empty directory.
 
-    A directory holding :data:`JUDGED_STAGE_FILE` is refused under every
+    Managed runs must use the current layout. A directory holding :data:`JUDGED_STAGE_FILE` is refused under every
     load mode, the same-stage resume included: the resume would rewrite the
     final pair, and the handoff pair the verdict hashes whenever a later
     evaluation beat the seeded best, so the verdict would no longer match
@@ -879,6 +879,12 @@ def refuse_occupied_stage_dir(stage_dir: str | Path, *, task_load_mode: str | No
     """
     directory = Path(stage_dir)
     layout = StageLayout(directory)
+    if (directory / DEFAULT_PROVENANCE_NAME).exists() or RunLayout(directory).manifest_path.exists():
+        raise StageDirectoryOccupiedError(f"{directory} is a run root. Choose a stage directory for --output-dir.")
+    run = RunLayout.for_stage(directory)
+    run.require_training_layout()
+    if run.uses_stages and not layout.structured:
+        raise StageDirectoryOccupiedError(f"Write the stage under {run.stages_dir} to keep the run layout intact.")
     found = [name for name in STAGE_DIR_OCCUPANCY_FILES if layout.file(name).is_file()]
     judged = JUDGED_STAGE_FILE in found
     if not found or (task_load_mode == "resume_same_stage" and not judged):
@@ -965,11 +971,6 @@ WIDEN_LINEAGE_KEYS = (
 #: stage's ``provenance.deliverables`` record and the audit cross-checks
 #: the digest against the run block it came from.
 
-#: The stage-config key holding each algorithm's hyperparameter table —
-#: the block ``save_stage_config`` records as ``"hyperparameters"`` and
-#: :func:`hyperparameters_sha256` digests.
-_ALGORITHM_KWARGS_KEYS = {"PPO": "ppo_kwargs", "SAC": "sac_kwargs", "JAX_PPO": "jax_kwargs"}
-
 #: Prefixes of the ``curriculum_kwargs`` keys that shape a stage's ENTRY
 #: (the warm-up and ramp callbacks, and the warm start's ``log_std`` reset,
 #: ``warm_start_log_std``): they change what a node is trained under without
@@ -980,7 +981,7 @@ SHAPING_KEY_PREFIXES = ("warmup_", "ramp_", "warm_start_")
 
 
 def _algorithm_kwargs_key(algorithm: str) -> str:
-    return _ALGORITHM_KWARGS_KEYS.get(algorithm.upper(), f"{algorithm.lower()}_kwargs")
+    return f"{algorithm.lower()}_kwargs"
 
 
 def env_kwargs_record(env_kwargs: Mapping[str, Any]) -> dict[str, Any]:
@@ -1428,6 +1429,9 @@ def prepare_stage_config(
     """
     stage_dir = Path(stage_dir)
 
+    from .result_bundle.naming import sb3_output_identity
+
+    algorithm, _ = sb3_output_identity(algorithm)
     algo_key = _algorithm_kwargs_key(algorithm)
 
     # Start with env class constructor defaults so that the saved JSON

@@ -76,8 +76,9 @@ def test_different_touchdown_histories_earn_no_bonus_over_a_full_episode(model_i
             assert not terminated and truncated == (step == env.max_episode_steps - 1)
             assert info["reward_gait_symmetry"] == 0.0
             assert info["reward_alive"] == alive
+            assert "contact_asymmetry" not in info
             if step >= 10:
-                assert info["alternation_ratio"] == info["contact_asymmetry"] == ratio
+                assert info["alternation_ratio"] == ratio
             rewards.append(reward)
         assert low <= math.fsum(rewards) <= high
 

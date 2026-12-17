@@ -53,11 +53,10 @@ failed-but-auditable example; its role in the Velociraptor diagnosis is
 documented in the
 [Stage-1 basin investigation](investigations/VELOCIRAPTOR_STAGE1_BASIN_INVESTIGATION.md).
 
-Under a v1 stage manifest (one deliverable — the last advancing node — with
-edges to the previous advancing node) these rules collapse to the historical
-"every advancing stage present and passed / terminal = last advancing stage"
-rule. These are the only rules: the readers accept schema 5 alone (decision
-D-D63 retired schema 2, which had its own).
+A training configuration must declare `mesozoic.stage-manifest/v2`. Mark
+each publishable stage with `deliverable = true` and specify the parent of
+each dependent stage with `warm_start_from`. The result summary has a
+separate schema. Readers accept summary schema 5 (decision D-D63).
 
 ## Canonical layout
 
@@ -648,15 +647,11 @@ that holds `gate_verdict.json`, `--replace` or not.
 
 Each run's records stay in its own folder. The Google Drive summary notebook
 reads every model's runs into one table, one row per stage of each training
-run (`source` `training`, with the stage's gate verdict in `stage_passed`) and
-per trial of each legacy sweep (`sweep` or `sweep-analysis`), and its section 9
-saves the table on Drive as `logs/runs_summary.csv`, each model's rows as
-`logs/<species>/<embodiment>/runs_summary.csv` and each model's legacy sweep
-rows as `logs/<species>/<embodiment>/sweeps/sweeps_summary.csv`. It reads
-only the model directories the species manifest lists. The March 2026 sweeps
-and every run written before decision D-D33 sit under the retired species ids
-(`logs/<old id>/`), which it skips, so those sweeps give the table no rows and
-no `sweeps_summary.csv` ([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#generations)).
+run (`source` `training`, with the stage's gate verdict in `stage_passed`).
+Section 9 saves the table as `logs/runs_summary.csv` and each model's rows
+as `logs/<species>/<embodiment>/runs_summary.csv`. It reads only the model
+directories the species manifest lists and skips archived sweeps
+([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#generations)).
 
 Before saving, it adds the rows of the repository's offline-judgement ledger,
 `results/offline_judgements.csv`, as `source` `offline`: gate certificates and
@@ -698,7 +693,10 @@ a run is promoted only through its bundle, as above. Each model's
 
 ## Public result paths
 
-The public algorithm remains `PPO` or `SAC`; backend identity is separate:
+New results require Stable-Baselines3 PPO or SAC. Use `save_result_bundle`
+to write a validated publication and `build_result_summary` to inspect a
+summary in memory from finalized provenance. The catalog can still read
+historical JAX/MJX results at their original paths.
 
 ```text
 results/<species>/<embodiment>/ppo/summary.json       # SB3 PPO

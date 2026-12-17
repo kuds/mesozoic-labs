@@ -51,8 +51,10 @@ import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
+from environments.shared.run_layout import RunLayout, StageLayout
 
 from .critic_phase_off_scenario import pre_landing_stance
+from .result_bundle_helpers import _managed_hold_stage
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 #: The reward keys the r10 LTSB hold recipe (the stance-landing decision of 2026-11-06) added to
@@ -99,7 +101,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     alternation_ratio all_feet_support_duty fr_foot_contact_duty fl_foot_contact_duty
     rr_foot_contact_duty rl_foot_contact_duty fr_foot_load_share fl_foot_load_share rr_foot_load_share rl_foot_load_share
     abs_speed action_abs_mean action_delta action_jerk action_saturation action_std
-    backward_vel bilateral_support_duty contact_asymmetry distance_traveled drift_distance
+    backward_vel bilateral_support_duty distance_traveled drift_distance
     foot_load_asymmetry foot_load_balance foot_load_imbalance forward_vel forward_z
     head_pelvis_rel_z head_tip_z heading_alignment heading_alignment_std height_error
     l_foot_contact l_foot_contact_duty l_foot_load_share lateral_vel leg_home_pose_error
@@ -199,8 +201,8 @@ def _instrument(monkeypatch, record: dict) -> None:
     monkeypatch.setattr(OnPolicyAlgorithm, "learn", hashed_learn)
 
 
-def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) -> Path:
-    """Train the T. rex hold stage for 768 steps into ``root/run/01_hold``; ``additions=False`` switches every
+def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) -> StageLayout:
+    """Train the T. rex hold stage for 768 steps into ``root/run/stages/01_hold``; ``additions=False`` switches every
     addition of this change off, ``symmetry=True`` trains mirror-symmetric PPO (``[ppo] symmetry = "mirror_kl"``).
     The instrumentation's record goes to ``root/run/instrumentation.json``."""
     pytest.importorskip("stable_baselines3")
@@ -256,8 +258,7 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
     if symmetry:
         stance["ppo_kwargs"]["symmetry"] = "mirror_kl"
     run = root / "run"
-    run.mkdir(parents=True)
-    (run / "provenance.json").write_text(json.dumps({"run_id": "balance-telemetry-proof"}), encoding="utf-8")
+    stage = StageLayout(_managed_hold_stage(run, "balance-telemetry-proof"))
     threads = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
@@ -272,15 +273,15 @@ def _train(root: Path, monkeypatch, *, additions: bool, symmetry: bool = False) 
             save_freq=512,
             verbose=0,
             use_tensorboard=False,
-            output_dir=str(run / "01_hold"),
+            output_dir=str(stage.stage_dir),
         )
     finally:
         torch.set_num_threads(threads)
     (run / "instrumentation.json").write_text(json.dumps(record), encoding="utf-8")
-    return run / "01_hold"
+    return stage
 
 
-def _train_pair(tmp_path_factory, *, symmetry: bool) -> tuple[Path, Path]:
+def _train_pair(tmp_path_factory, *, symmetry: bool) -> tuple[StageLayout, StageLayout]:
     runs = []
     for additions, name in ((True, "full"), (False, "plain")):
         monkeypatch = pytest.MonkeyPatch()
@@ -340,21 +341,21 @@ def _tensors(path: Path) -> dict[str, np.ndarray]:
 @pytest.mark.parametrize("pair", PAIRS)
 def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(pair, request):
     full, plain = request.getfixturevalue(pair)
-    first, second = _keys(full / "evaluations.npz"), _keys(plain / "evaluations.npz")
+    first, second = _keys(full.training / "evaluations.npz"), _keys(plain.training / "evaluations.npz")
     assert sorted(first) == sorted(second)
     for key in first:
         assert np.array_equal(first[key], second[key]), key
-    zips = sorted(path.name for path in (full / "models").glob("*.zip"))
-    assert zips == sorted(path.name for path in (plain / "models").glob("*.zip")) and len(zips) >= 4
+    zips = sorted(path.name for path in full.checkpoints.glob("*.zip"))
+    assert zips == sorted(path.name for path in plain.checkpoints.glob("*.zip")) and len(zips) >= 4
     for name in zips:
-        tensors, reference = _tensors(full / "models" / name), _tensors(plain / "models" / name)
+        tensors, reference = _tensors(full.checkpoints / name), _tensors(plain.checkpoints / name)
         assert sorted(tensors) == sorted(reference), name
         for key in tensors:
             assert np.array_equal(tensors[key], reference[key]), (name, key)
-    for path in sorted((full / "models").glob("*vecnorm*.pkl")):
+    for path in sorted(full.checkpoints.glob("*vecnorm*.pkl")):
         with open(path, "rb") as handle:
             mine = pickle.load(handle)
-        with open(plain / "models" / path.name, "rb") as handle:
+        with open(plain.checkpoints / path.name, "rb") as handle:
             theirs = pickle.load(handle)
         for stats in ("obs_rms", "ret_rms"):
             for field in ("mean", "var", "count"):
@@ -366,7 +367,7 @@ def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(p
 def test_the_training_side_telemetry_draws_no_random_number_and_changes_no_update(pair, request):
     """Every rollout step, every PPO update and the generators at the end of ``learn()`` are the same."""
     full, plain = (
-        json.loads((stage.parent / "instrumentation.json").read_text(encoding="utf-8"))
+        json.loads((RunLayout.for_stage(stage.stage_dir).run_dir / "instrumentation.json").read_text(encoding="utf-8"))
         for stage in request.getfixturevalue(pair)
     )
     assert len(full["rollout_add"]) == STEPS and len(full["updates"]) == STEPS // 256 and full["learn_end"]
@@ -377,11 +378,11 @@ def test_the_training_side_telemetry_draws_no_random_number_and_changes_no_updat
 
 def test_the_plain_run_writes_the_bases_artifacts(trained):
     _full, plain = trained
-    assert not (plain / "eval_episodes.csv").exists()
-    assert not (plain / "train_episodes.csv").exists()
-    assert not (plain / "policy_probe.npz").exists()
-    gate = _keys(plain / "gate_progress.npz")
-    diagnostics = _keys(plain / "diagnostics.npz")
+    assert not (plain.training / "eval_episodes.csv").exists()
+    assert not (plain.training / "train_episodes.csv").exists()
+    assert not (plain.training / "policy_probe.npz").exists()
+    gate = _keys(plain.training / "gate_progress.npz")
+    diagnostics = _keys(plain.training / "diagnostics.npz")
     # Raw terminal residuals now accompany the historically logged totals in both runs.
     assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS | {"term_termination"}
     assert {key for key in diagnostics if not key.startswith("term_") or key == "term_timesteps"} == (
@@ -395,11 +396,11 @@ def test_the_full_run_adds_exactly_this_changes_keys_and_keeps_every_value_of_th
 
     full, plain = trained
     for name in ("gate_progress.npz", "diagnostics.npz"):
-        mine, theirs = _keys(full / name), _keys(plain / name)
+        mine, theirs = _keys(full.training / name), _keys(plain.training / name)
         assert set(theirs) <= set(mine), name
         for key, values in theirs.items():
             assert np.array_equal(mine[key], values, equal_nan=True), (name, key)
-    gate, plain_gate = _keys(full / "gate_progress.npz"), _keys(plain / "gate_progress.npz")
+    gate, plain_gate = _keys(full.training / "gate_progress.npz"), _keys(plain.training / "gate_progress.npz")
     terms = [key[len("term_") :] for key in plain_gate if key.startswith("term_")]
     thresholds = _screen_thresholds(load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"])
     expected = {
@@ -408,9 +409,9 @@ def test_the_full_run_adds_exactly_this_changes_keys_and_keeps_every_value_of_th
         *(key for key in screen_scalar_keys(thresholds) if "_fail_" in key),
     }
     assert set(gate) - set(plain_gate) == expected
-    plain_diagnostics = _keys(plain / "diagnostics.npz")
+    plain_diagnostics = _keys(plain.training / "diagnostics.npz")
     causes = [key[len("term_") :] for key in plain_diagnostics if key.startswith("term_") and key != "term_timesteps"]
-    assert set(_keys(full / "diagnostics.npz")) - set(plain_diagnostics) == {
+    assert set(_keys(full.training / "diagnostics.npz")) - set(plain_diagnostics) == {
         "reward_action_jerk",
         "rollout_episodes",
         "rollout_falls",
@@ -420,9 +421,9 @@ def test_the_full_run_adds_exactly_this_changes_keys_and_keeps_every_value_of_th
 
 def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     full, _plain = trained
-    with open(full / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
+    with open(full.training / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
         rows = list(csv.DictReader(handle))
-    evaluations = _keys(full / "evaluations.npz")
+    evaluations = _keys(full.training / "evaluations.npz")
     assert len(rows) == evaluations["results"].size == 3 * EPISODES
     assert [int(row["timesteps"]) for row in rows] == [int(step) for step in evaluations["timesteps"] for _ in range(2)]
     assert [float(row["return"]) for row in rows] == pytest.approx(evaluations["results"].ravel().tolist())
@@ -445,8 +446,8 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     assert list(rows[0])[start : start + len(posture)] == posture
     assert list(rows[0])[start + len(posture)] == "neck_pitch_act_command_mean"  # the body columns' first
     assert all(float(row["head_tip_height_mean_m"]) > 0.0 for row in rows if row["full_horizon"] == "1")
-    assert not any(column in (full / "progress.json").read_text(encoding="utf-8") for column in posture)
-    record = json.loads((full / "progress.json").read_text(encoding="utf-8"))
+    assert not any(column in (full.training / "progress.json").read_text(encoding="utf-8") for column in posture)
+    record = json.loads((full.training / "progress.json").read_text(encoding="utf-8"))
     assert {"balance", "forces"} <= set(record) and "leg_q_deg" in record["posture"]
     assert "screen_v2" in record["evaluation"]
     for foot in ("r", "l"):
@@ -454,20 +455,20 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
             assert field in record["forces"]["per_foot"][foot]
             assert f"{foot}_{field}" in rows[0]
     assert "floor_load_imbalance" in record["forces"] and "floor_load_imbalance" in rows[0]
-    with open(full / "train_episodes.csv", newline="", encoding="utf-8") as handle:
+    with open(full.training / "train_episodes.csv", newline="", encoding="utf-8") as handle:
         train_rows = list(csv.DictReader(handle))
     # One env: each episode ends at the step count of the one before it plus its own length.
     steps = [int(row["timesteps"]) for row in train_rows]
     assert train_rows and steps == list(np.cumsum([int(row["length"]) for row in train_rows])) and steps[-1] <= STEPS
     assert all(int(row["length"]) <= 240 for row in train_rows)
-    diagnostics = _keys(full / "diagnostics.npz")
+    diagnostics = _keys(full.training / "diagnostics.npz")
     assert int(diagnostics["rollout_episodes"].sum()) == len(train_rows)
     assert int(diagnostics["rollout_falls"].sum()) == sum(row["cause"] != "truncated" for row in train_rows)
     assert record["training_rollouts"]["episodes_total"] == len(train_rows)
     assert record["policy"]["update_timesteps"] == STEPS
-    plain_record = json.loads((_plain / "progress.json").read_text(encoding="utf-8"))
+    plain_record = json.loads((_plain.training / "progress.json").read_text(encoding="utf-8"))
     assert not {"policy", "training_rollouts"} & set(plain_record)
-    with np.load(full / "policy_probe.npz", allow_pickle=False) as probe:
+    with np.load(full.training / "policy_probe.npz", allow_pickle=False) as probe:
         # One row per PPO update, and every bank row the T. rex holds although the stage's horizon is 240 steps:
         # 9 of 10 since physics r12, whose statue falls from the +0.03 lean on seed 3043 at step 515
         # (test_curriculum_policy_probe.TYRANNOSAURUS_REX_DROPPED_ROWS).
@@ -488,14 +489,14 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
     the evaluation's own action_dc_per_actuator and action_delta; nothing of them reaches gate_progress.npz or
     progress.json, and the plain run (above) writes no ledger at all."""
     full, _plain = trained
-    with open(full / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
+    with open(full.training / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
         header, rows = list(reader.fieldnames or []), list(reader)
     first, last = header.index("neck_pitch_act_command_mean"), header.index("head_yaw_rate_rms_dps")
     body = header[first : last + 1]
     # 118 before the 15 <actuator>_saturated_share columns (one per T. rex actuator) joined the commands.
     assert last == len(header) - 1 and len(body) == 133 and header[first - 1] == "l_hip_roll_max_abs_deg"
-    gate = _keys(full / "gate_progress.npz")
+    gate = _keys(full.training / "gate_progress.npz")
     assert not set(body) & set(gate)
 
     def keys(value) -> set[str]:
@@ -505,7 +506,7 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
             return {key for item in value for key in keys(item)}
         return set()
 
-    assert not set(body) & keys(json.loads((full / "progress.json").read_text(encoding="utf-8")))
+    assert not set(body) & keys(json.loads((full.training / "progress.json").read_text(encoding="utf-8")))
     settle = 200
     names = [column[: -len("_command_mean")] for column in body if column.endswith("_command_mean")]
     assert len(names) == 15
@@ -536,8 +537,8 @@ def test_the_symmetric_pair_trains_mirror_symmetric_ppo(trained_symmetric):
     from environments.shared.task_fingerprint import read_checkpoint_attribute
 
     for stage in trained_symmetric:
-        assert '"mirror_kl"' in (stage / "stage_config.json").read_text(encoding="utf-8")
-        assert read_checkpoint_attribute(stage / "models" / "stage1_final.zip", CHECKPOINT_ATTRIBUTE)
+        assert '"mirror_kl"' in (stage.config / "stage_config.json").read_text(encoding="utf-8")
+        assert read_checkpoint_attribute(stage.checkpoints / "stage1_final.zip", CHECKPOINT_ATTRIBUTE)
 
 
 @pytest.mark.parametrize("pair", PAIRS)
@@ -548,7 +549,7 @@ def test_the_reports_stub_unpickler_reads_the_runs_own_pickles_as_sb3_does(pair,
     from environments.shared.reporting import training_history as th
 
     full, _plain = request.getfixturevalue(pair)
-    for path in sorted((full / "models").glob("stage1_*vec*.pkl")):
+    for path in sorted(full.checkpoints.glob("stage1_*vec*.pkl")):
         stats = th.read_vecnormalize_stats(path)
         with open(path, "rb") as handle:
             reference = pickle.load(handle)
@@ -556,7 +557,7 @@ def test_the_reports_stub_unpickler_reads_the_runs_own_pickles_as_sb3_does(pair,
             stats["var"], reference.obs_rms.var
         )
         assert (stats["epsilon"], stats["clip_obs"]) == (reference.epsilon, reference.clip_obs)
-    run = th.load_run_history(full, read_std=False)
+    run = th.load_run_history(full.stage_dir, read_std=False)
     probe = run.obs_norm["probe"]
     assert [check["timesteps"] for check in probe["pickle_checks"]] == [512, STEPS]
     assert probe["pickle_checks_equal"] == 2 and run.obs_norm["errors"] == []

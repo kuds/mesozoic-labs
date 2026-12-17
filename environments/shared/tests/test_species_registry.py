@@ -9,9 +9,9 @@ model resolves and nothing else does.  Retired IDs and aliases are refused in
 import pytest
 
 from environments.shared.model_id import ModelId
+from environments.shared.species_config import SpeciesConfig
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import env_class, get_species_config
-from environments.shared.train_base import SpeciesConfig
 
 MODEL_IDS = pytest.mark.parametrize("model_id", model_ids(), ids=lambda m: f"{m.species}-{m.embodiment}")
 

@@ -382,8 +382,7 @@ def main(argv: list[str] | None = None) -> None:
         help="Continue or screen a --checkpoint whose recorded plant fingerprint differs from this checkout's",
     )
     args = parser.parse_args(argv)
-    # The older heading pilot accepted --motion-dir before there was a behavior switch.
-    if args.behavior == "heading_pilot" or (not args.behavior and args.motion_dir):
+    if args.behavior == "heading_pilot":
         if args.species != FIN or args.checkpoint or args.output:
             parser.error("The separate heading pilot requires the fin swimmer and uses --motion-dir")
         from examples.nanaimoteuthis_haggarti.heading_pilot import run
@@ -392,8 +391,10 @@ def main(argv: list[str] | None = None) -> None:
             args.timesteps = NON_HOLD_TIMESTEPS
         run(args, parser)
         return
-    if args.motion_dir or args.plot_failures or not args.output:
-        parser.error("Swimming requires --output instead of the heading pilot's --motion-dir and --plot-failures")
+    if args.motion_dir or args.plot_failures:
+        parser.error("--motion-dir and --plot-failures require --behavior heading_pilot")
+    if not args.output:
+        parser.error("Swimming requires --output")
     task = Task(args.species, args.behavior or "hold")
     if args.timesteps is None:
         args.timesteps = hold_timesteps(task.species) if task.behavior == "hold" else NON_HOLD_TIMESTEPS

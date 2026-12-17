@@ -18,7 +18,7 @@ from that layout:
   evaluation evidence
 * :mod:`~environments.shared.reporting.text_summaries` — human-readable
   ``stage_summary.txt`` / ``training_summary.txt``
-* :mod:`~environments.shared.reporting.summaries` — schema-v3
+* :mod:`~environments.shared.reporting.summaries` —
   ``summary.json`` construction and its provenance block
 * :mod:`~environments.shared.reporting.bundles` — idempotent, Drive-portable
   result bundle publication
@@ -89,7 +89,7 @@ from .runs_summary import (
     source_counts,
     write_runs_summary,
 )
-from .summaries import build_result_summary, save_results_json
+from .summaries import build_result_summary
 from .text_summaries import write_stage_summary, write_training_summary
 
 # These modules load the optional training stack. Keep the public names
@@ -157,7 +157,6 @@ __all__ = [
     "save_evaluation_episodes",
     "save_result_bundle",
     "save_results_csv",
-    "save_results_json",
     "source_counts",
     "stance_certificate_episodes",
     "stage_layout",

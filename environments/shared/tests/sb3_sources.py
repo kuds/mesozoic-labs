@@ -26,9 +26,11 @@ def steps() -> dict[str, str]:
         # assignments back to self. Preserve comments and nested control flow.
         start, end = method.lineno, method.end_lineno
         for stmt in method.body:
-            if not isinstance(stmt, ast.Assign) or not isinstance(stmt.value, ast.Attribute):
+            if not isinstance(stmt, ast.Assign):
                 break
-            assert ast.unparse(stmt.value).startswith("self.")
+            # Some bindings select a stage or operation from the session's MODE.
+            if not ast.unparse(stmt.value).startswith("self."):
+                break
             assert stmt.end_lineno is not None
             start = stmt.end_lineno
         for stmt in reversed(method.body):

@@ -59,13 +59,8 @@ Two vocabularies live on one manifest (plan §7):
 * **deliverables** (:attr:`StageManifest.deliverables`) are the publication
   vocabulary.
 
-They coincide for the legacy trio only by coincidence.
-
-A v1 manifest reads bit-identically to before: the same entries and
-advancing trio, with ``warm_start_from`` derived as the previous advancing
-entry and ``deliverable`` set on the last advancing entry only
-(:func:`_derive_legacy_edges`).  Hold and locomote become deliverables only
-where a v2 file declares them.
+A stage becomes a deliverable only when the manifest declares it. A stage
+without a warm-start edge is always a root, regardless of its position.
 
 Every model (species, embodiment; decision D-D33) declares its manifest in
 ``configs/<species>/<embodiment>/stages.toml``, and a model without one is
@@ -85,10 +80,7 @@ from pathlib import Path
 from .model_id import ModelId
 from .run_layout import RunLayout
 
-STAGE_MANIFEST_SCHEMA_V1 = "mesozoic.stage-manifest/v1"
 STAGE_MANIFEST_SCHEMA_V2 = "mesozoic.stage-manifest/v2"
-#: Every schema this reader accepts.
-STAGE_MANIFEST_SCHEMAS = (STAGE_MANIFEST_SCHEMA_V1, STAGE_MANIFEST_SCHEMA_V2)
 
 #: The four historical ids (STAGE1_SPLIT_PLAN §4).  Since manifest v2 this is
 #: NO LONGER the complete vocabulary — any id matching
@@ -117,8 +109,7 @@ _LEGACY_LABEL_SHAPE = re.compile(r"^stage[0-9]+$")
 #: The ``{position:02d}_{id}`` directory form (:func:`stage_dirname`).
 _POSITION_PREFIXED_DIRNAME = re.compile(r"^[0-9]{2}_(?P<id>[a-z][a-z0-9_]*)$")
 
-_V1_ENTRY_KEYS = frozenset({"id", "config", "legacy_number"})
-_V2_ENTRY_KEYS = _V1_ENTRY_KEYS | {"warm_start_from", "deliverable", "recipe"}
+_ENTRY_KEYS = frozenset({"id", "config", "legacy_number", "warm_start_from", "deliverable", "recipe"})
 
 #: How a recipe label was retired: renamed (its nodes live on under the
 #: replacement label) or removed (its nodes are gone; the replacement is the
@@ -518,31 +509,6 @@ class StageManifest:
         return entry
 
 
-def _derive_legacy_edges(entries: "list[StageEntry]") -> "list[StageEntry]":
-    """The v1 reading of the DAG: bit-identical to pre-v2 behaviour.
-
-    ``warm_start_from`` = the last advancing (legacy-numbered) entry at a
-    lower position, or None — the 2026-08-23 lineage rule — so
-    ``entry.has_parent == (entry.position > 1)`` on every legacy manifest,
-    which is the entry-shaping bit-identity proof (plan §8.1, §8.3).
-    ``deliverable`` = the last advancing entry only; no recipe labels.
-    """
-    advancing = [entry for entry in entries if entry.legacy_number is not None]
-    last_advancing_id = advancing[-1].id if advancing else None
-    derived: list[StageEntry] = []
-    for entry in entries:
-        previous = [candidate for candidate in advancing if candidate.position < entry.position]
-        derived.append(
-            replace(
-                entry,
-                warm_start_from=previous[-1].id if previous else None,
-                deliverable=entry.id == last_advancing_id,
-                recipe=None,
-            )
-        )
-    return derived
-
-
 def _legacy_meaning(stage_id: "str | None") -> str:
     """What a legacy number means, for the loader's "a legacy claim must not rewrite history" refusal.
 
@@ -589,15 +555,14 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     Fail-closed on everything a declared manifest can get wrong: a missing
     file, schema, malformed or duplicate IDs, missing config files,
     duplicate or historically-wrong legacy numbers, legacy ordering that
-    disagrees with the declared order, and — under v2 — an edge that does
+    disagrees with the declared order, and an edge that does
     not name an earlier entry, a non-boolean ``deliverable``, a recipe label
     that is malformed, retired (:data:`RETIRED_RECIPE_LABELS`, refused naming
     what to use instead) or equal to a stage id it does not resolve to, a
     numbered reserved id without its legacy number, or a manifest with
     nothing to publish.  A retired stage id (:data:`RETIRED_STAGE_IDS`) is
     refused naming its replacement wherever the file names one: as an id, a
-    ``warm_start_from`` or a recipe label.  A v1 body carrying v2 keys is
-    fatal rather than silently derived over.
+    ``warm_start_from`` or a recipe label.
     """
     manifest_path = Path(path)
     model_dir = manifest_path.parent
@@ -606,12 +571,11 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     with open(manifest_path, "rb") as handle:
         raw = tomllib.load(handle)
     schema = raw.get("schema")
-    if schema not in STAGE_MANIFEST_SCHEMAS:
+    if schema != STAGE_MANIFEST_SCHEMA_V2:
         raise StageManifestError(
-            f"{manifest_path} declares schema {schema!r}; this reader accepts one of {STAGE_MANIFEST_SCHEMAS}"
+            f"{manifest_path} declares schema {schema!r}. Expected {STAGE_MANIFEST_SCHEMA_V2!r}. "
+            "Declare warm_start_from for each non-root stage and set deliverable = true on stages to publish."
         )
-    is_v2 = schema == STAGE_MANIFEST_SCHEMA_V2
-    allowed_keys = _V2_ENTRY_KEYS if is_v2 else _V1_ENTRY_KEYS
     raw_stages = raw.get("stages")
     if not isinstance(raw_stages, list) or not raw_stages:
         raise StageManifestError(f"{manifest_path} must declare a non-empty [[stages]] list")
@@ -619,13 +583,11 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     entries: list[StageEntry] = []
     seen_ids: list[str] = []
     for index, raw_stage in enumerate(raw_stages, start=1):
-        unknown_keys = sorted(set(raw_stage) - allowed_keys)
+        unknown_keys = sorted(set(raw_stage) - _ENTRY_KEYS)
         if unknown_keys:
-            message = f"{manifest_path} stage {index} has unknown keys {unknown_keys} under schema {schema!r}"
-            v2_only = sorted(set(unknown_keys) & _V2_ENTRY_KEYS)
-            if v2_only:
-                message += f"; declare schema {STAGE_MANIFEST_SCHEMA_V2!r} to use {v2_only}"
-            raise StageManifestError(message)
+            raise StageManifestError(
+                f"{manifest_path} stage {index} has unknown keys {unknown_keys} under schema {schema!r}"
+            )
         stage_id = raw_stage.get("id")
         if not isinstance(stage_id, str) or STAGE_ID_PATTERN.match(stage_id) is None:
             raise StageManifestError(
@@ -704,8 +666,7 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
                     f"{manifest_path}: legacy number {entry.legacy_number} {_legacy_meaning(expected)}, "
                     f"not {entry.id!r} — a legacy claim must not rewrite history"
                 )
-    declared_legacy = [entry.legacy_number for entry in entries if entry.legacy_number is not None]
-    if declared_legacy != sorted(declared_legacy):
+    if legacy_numbers != sorted(legacy_numbers):
         raise StageManifestError(
             f"{manifest_path}: legacy stages must appear in their historical order "
             "(new stages may be inserted between them, never reorder them)"
@@ -727,22 +688,19 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
             "(a label may equal a stage id only when it resolves to that stage, decision D-D38; "
             "a behavior name must resolve to exactly one thing)"
         )
-    if is_v2:
-        # Model-free readers map these ids through LEGACY_STAGE_IDS no
-        # matter what the manifest says; the manifest must agree.
-        numbered_ids = {stage_id: number for number, stage_id in LEGACY_STAGE_IDS.items()}
-        for entry in entries:
-            if entry.id in numbered_ids and entry.legacy_number is None:
-                raise StageManifestError(
-                    f"{manifest_path} stage {entry.id!r} is a numbered reserved id and must declare "
-                    f"legacy_number = {numbered_ids[entry.id]}"
-                )
-        if not any(entry.deliverable for entry in entries):
+    # Model-free readers map these ids through LEGACY_STAGE_IDS no
+    # matter what the manifest says; the manifest must agree.
+    numbered_ids = {stage_id: number for number, stage_id in LEGACY_STAGE_IDS.items()}
+    for entry in entries:
+        if entry.id in numbered_ids and entry.legacy_number is None:
             raise StageManifestError(
-                f"{manifest_path} declares no deliverable stage; a v2 manifest must have at least one node to publish"
+                f"{manifest_path} stage {entry.id!r} is a numbered reserved id and must declare "
+                f"legacy_number = {numbered_ids[entry.id]}"
             )
-    else:
-        entries = _derive_legacy_edges(entries)
+    if not any(entry.deliverable for entry in entries):
+        raise StageManifestError(
+            f"{manifest_path} declares no deliverable stage; a v2 manifest must have at least one node to publish"
+        )
     return StageManifest(model_id=None, stages=tuple(entries), schema=schema)
 
 

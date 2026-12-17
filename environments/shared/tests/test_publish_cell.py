@@ -1,4 +1,4 @@
-"""The SB3 notebook's publication step (``publish_run``; the maintainer's decision of 2026-11-26).
+"""The SB3 notebook's publication step (``MODE = "publish"``; the maintainer's decision of 2026-11-26).
 
 The chain loop writes a run's training summary and result bundle only when it trains or judges a node: a node it
 reuses from the run's own records does ``continue`` without saving. So a session that reuses every node writes no
@@ -44,7 +44,6 @@ import ast
 import json
 import shutil
 from functools import cache
-from itertools import combinations
 from pathlib import Path
 from typing import Any, Callable
 
@@ -90,6 +89,7 @@ from .result_bundle_helpers import (
     _ANCESTOR_TASK_SHA256,
     _TRUNK_RUN_ID,
     _complete_bundle_inputs,
+    _initialize_flat_bundle,
     _legacy_stage_dirname,
     _write_ancestor_record,
 )
@@ -152,7 +152,8 @@ def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True
     """Record the notebook run identity and the fixture's evaluation protocol before judging."""
     from environments.shared.result_bundle import initialize_result_bundle
 
-    initialize_result_bundle(
+    initialize = initialize_result_bundle if structured else _initialize_flat_bundle
+    initialize(
         run_dir,
         model_id=model_id,
         algorithm="ppo",
@@ -161,7 +162,6 @@ def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True
         hardware="local",
         plant_identity=_plant(model_id).to_dict(),
         run_id=run_dir.name,
-        structured=structured,
         **FIXTURE_PROTOCOL,
     )
 
@@ -484,9 +484,9 @@ BUNDLE_FILES = ("summary.json", "collected_results.csv", "artifact_manifest.json
 @pytest.mark.parametrize(
     ("options", "expected"),
     [
-        ({"publish_run": True}, ["publish"]),
-        ({"repair_media": True}, ["repair"]),
-        ({"manual_node": "hold"}, ["preflight", "baseline", "manual"]),
+        ({"mode": "publish"}, ["publish"]),
+        ({"mode": "repair"}, ["repair"]),
+        ({"mode": "manual", "stage_override": "hold"}, ["preflight", "baseline", "manual"]),
     ],
 )
 def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, options, expected):
@@ -528,20 +528,16 @@ def test_run_all_dispatches_only_the_requested_action(tmp_path, monkeypatch, opt
     assert calls == expected
 
 
-def test_conflicting_actions_and_missing_run_ids_cannot_start_training(tmp_path):
+@pytest.mark.parametrize("mode", ["repair", "publish", "resume"])
+def test_missing_run_ids_cannot_start_training(tmp_path, mode):
     """A rejected configuration also invalidates the previous launch."""
     session = TrainingSession(tmp_path)
-    options = {"repair_media": True, "publish_run": True, "resume_stage": "hold", "manual_node": "hold"}
     model = VELOCIRAPTOR_MONGOLIENSIS.record()
-    for first, second in combinations(options, 2):
-        session.configure(TrainingConfig(**model))
-        with pytest.raises(ValueError, match="Choose only one"):
-            session.configure(TrainingConfig(**model, run_id="existing", **{k: options[k] for k in (first, second)}))
-        with pytest.raises(RuntimeError, match="Configure a valid"):
-            session.run()
-    for action in ("repair_media", "publish_run", "resume_stage"):
-        with pytest.raises(ValueError, match="run_id"):
-            session.configure(TrainingConfig(**model, **{action: options[action]}))
+    session.configure(TrainingConfig(**model))
+    with pytest.raises(ValueError, match="RUN_ID"):
+        session.configure(TrainingConfig(**model, mode=mode))
+    with pytest.raises(RuntimeError, match="Configure a valid"):
+        session.run()
     assert not list(tmp_path.iterdir())
 
 
@@ -549,9 +545,9 @@ def test_conflicting_actions_and_missing_run_ids_cannot_start_training(tmp_path)
 class TestTheCell:
     def test_publication_is_opt_in_and_documented(self):
         config = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
-        assert config.publish_run is False
+        assert config.mode == "train"
         guide = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text(encoding="utf-8")
-        for phrase in ('"publish_run": True', '"run_id"', "ADVANCED", "recorded ancestor", "completed bundle"):
+        for phrase in ('MODE = "publish"', "RUN_ID", "recorded ancestor", "completed bundle"):
             assert phrase in guide, phrase
         tree = ast.parse(_cell(PUBLISH_CELL_MARKER))
         (guard,) = tree.body
@@ -607,7 +603,7 @@ class TestRefusals:
             _publish(namespace)
         message = str(refused.value)
         # Nothing to publish: never the generic advice to train the target again in a fresh run.
-        assert "Nothing was written. Remove publish_run from ADVANCED." in message
+        assert "Nothing was written. Leave publish mode." in message
         assert "docs/RESULT_BUNDLES.md" in message and "Only the replication record can be refreshed" in message
         assert "fresh run" not in message and "Nothing has been trained" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
@@ -754,7 +750,7 @@ class TestRefusals:
         with pytest.raises(RuntimeError, match=r"'locomote' is not judged in run '20261121_175147'") as refused:
             _publish(namespace)
         message = str(refused.value)
-        assert "refused before anything is written" in message and "remove publish_run from ADVANCED" in message
+        assert "refused before anything is written" in message and "select train mode and Run all" in message
         assert "BEHAVIOR='locomote' resolves to 'locomote'" in message
         assert "restore the original BEHAVIOR and select Run all" in message
         assert "the target is never reused from another run (D-A18)" in message
@@ -769,18 +765,18 @@ class TestRefusals:
             ) in page
             return
         step = {
-            "unjudged checkpoints": 'Next: set `"run_id": "20261121_175147"` in `ADVANCED` in the SB3 notebook. '
-            "To resume an interrupted PPO stage, set `resume_stage` to its stage ID and `trunk_from` to the value in "
+            "unjudged checkpoints": 'Next: set `RUN_ID = "20261121_175147"` in the SB3 notebook. '
+            "To resume an interrupted PPO stage, choose `resume` mode, set `STAGE_OVERRIDE` to its stage ID and `TRUNK_FROM` to the value in "
             "`trunk_run.json`. Select Run all to finish training and judge the node. An interrupted SAC stage needs a "
             "new run",
-            "an evaluated, unjudged node": 'Next: set `"run_id": "20261121_175147"` in `ADVANCED` in the SB3 notebook '
+            "an evaluated, unjudged node": 'Next: set `MODE = "train"` and `RUN_ID = "20261121_175147"` in the SB3 notebook '
             "and select Run all. The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
         }[held]
         unjudged = (
             "The run holds `locomote` (`02_locomote/`) trained and not judged. Judge these nodes before publishing."
         )
         assert f"{step}. {unjudged}" in page
-        assert '"publish_run": True' not in page
+        assert 'MODE = "publish"' not in page
 
     def test_a_run_that_holds_no_node_is_refused_as_a_run_id_mistake(self, tmp_path):
         """RUN_ID = "" in a fresh runtime lets the storage cell open a new run, which holds only its provenance and the
@@ -797,8 +793,8 @@ class TestRefusals:
             _publish(namespace)
         message = str(refused.value)
         assert "neither a stage directory nor an ancestors/ record" in message
-        assert "Set run_id in ADVANCED to the existing run to publish" in message
-        assert "Keep publish_run enabled to skip training" in message
+        assert "Set RUN_ID to the existing run to publish" in message
+        assert "Stay in publish mode to skip training" in message
         assert "Run the chain loop" not in message
         assert _files(run_dir) == before and namespace["bundle_calls"] == [] and namespace["NODE_RESULTS"] == {}
 

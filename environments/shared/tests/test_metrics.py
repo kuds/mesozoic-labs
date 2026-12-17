@@ -165,15 +165,14 @@ class TestLocomotionMetrics:
         assert result["mean_foot_load_imbalance"] == 0.25
 
     def test_alternation_and_load_imbalance_are_independent(self, metrics):
-        legacy = {"contact_asymmetry": 0.5, "foot_load_imbalance": 0.1}
-        metrics.record_step(legacy)
+        metrics.record_step({"alternation_ratio": 0.5, "foot_load_imbalance": 0.1})
         metrics.record_step({"alternation_ratio": 1.0, "foot_load_imbalance": 0.3})
         result = metrics.compute()
-        assert result["mean_alternation_ratio"] == result["mean_contact_asymmetry"] == 0.75
+        assert result["mean_alternation_ratio"] == 0.75
+        assert "mean_contact_asymmetry" not in result
         assert result["mean_foot_load_imbalance"] == pytest.approx(0.2)
-        assert "alternation_ratio" not in legacy
         metrics.reset()
-        metrics.record_step({})
+        metrics.record_step({"contact_asymmetry": 0.5})
         assert "mean_alternation_ratio" not in metrics.compute()
 
 

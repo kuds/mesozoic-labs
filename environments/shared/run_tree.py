@@ -27,20 +27,16 @@ before including a run in its tables. The storage cell refuses, before
 anything is written, a ``RUN_ID`` that names a run in
 another tree of the model (:func:`refuse_run_id_of_another_tree`: a fresh runtime
 resets ``RUN_KIND``) and a certification run's ``TRUNK_FROM``
-that pins a screen or a quick test (:func:`refuse_uncertified_trunk`).  The storage cell's own
-``RUN_ID`` rules (the maintainer's decisions of 2026-11-26: an id that names only another
-model's run, the characters of a new id, the banner an explicit id prints) are written in the
-cell over :func:`run_tree_names`, :func:`run_kind_of` and :data:`TREE_KNOBS`: the cell imports
-nothing this module lacked on 2026-11-24, so a ``REPO_REF`` at any commit that has it still runs
-the cell (``tests/test_run_id_rules.py``).
+that pins a screen or a quick test (:func:`refuse_uncertified_trunk`). The notebook's
+``open_run`` step uses :func:`run_tree_names`, :func:`run_kind_of` and :data:`TREE_KNOBS`
+to identify other runs with the same ID and show the settings that reach them.
 
-The tree guards those two scans and the pinned trunk only.  Nothing here refuses a
-certification run that loads, resumes or widens a screen's checkpoint (the manual
-node's ``CHECKPOINT_PATH``, ``widen_checkpoint``, a command-line ``--load``), so a
-certification run never trains from a screen's weights.  The screens trained before
-``RUN_KIND`` existed sit in ``<algo>/``; :mod:`environments.shared.run_exclusions`
-keeps the nine r10 hold screens among them out of every count.  Standard library
-only.
+The tree guards those two scans and the pinned trunk only. When starting a
+certification run, check that a manually selected checkpoint (``CHECKPOINT_PATH``,
+``widen_checkpoint`` or ``--load``) came from a certification run. The tree guards
+do not check those paths. The screens trained before ``RUN_KIND`` existed sit in
+``<algo>/``. :mod:`environments.shared.run_exclusions` keeps the nine r10 hold
+screens among them out of every count.
 """
 
 from __future__ import annotations
@@ -65,15 +61,11 @@ RUN_KINDS = tuple(TREE_SUFFIXES)
 TREE_KNOBS = {kind: f'RUN_KIND = "{kind}"' for kind in RUN_KINDS}
 
 
-def run_tree_name(algorithm: str, *, run_kind: str, quick_test: bool = False) -> str:
-    """Choose the notebook run directory for the selected algorithm and run kind.
-
-    Older notebooks passed a separate *quick_test* flag. Preserve its precedence
-    while still refusing an unknown *run_kind* before creating any directories.
-    """
+def run_tree_name(algorithm: str, *, run_kind: str) -> str:
+    """Choose the notebook run directory for the selected algorithm and run kind."""
     if run_kind not in RUN_KINDS:
         raise ValueError(f'RUN_KIND={run_kind!r} is not a run kind. Choose "{CERTIFY}", "{SCREEN}" or "{QUICK_TEST}".')
-    return algorithm.lower() + TREE_SUFFIXES[QUICK_TEST if quick_test else run_kind]
+    return algorithm.lower() + TREE_SUFFIXES[run_kind]
 
 
 def run_tree_names(algorithm: str) -> tuple[str, ...]:

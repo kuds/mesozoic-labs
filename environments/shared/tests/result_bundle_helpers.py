@@ -23,10 +23,18 @@ from environments.shared.result_bundle import (
     ANCESTOR_RECORD_NAME,
     ANCESTOR_RECORD_SCHEMA,
     ANCESTORS_DIRNAME,
+    initialize_result_bundle,
     sha256_file,
     write_gate_verdict,
 )
-from environments.shared.run_layout import RunLayout, StageLayout
+from environments.shared.run_layout import (
+    ARTIFACT_LAYOUT,
+    ARTIFACT_LAYOUT_KEY,
+    REPORT_LAYOUT,
+    REPORT_LAYOUT_KEY,
+    RunLayout,
+    StageLayout,
+)
 from environments.shared.stage_manifest import load_stage_manifest, stage_label
 
 from .reporting_helpers import make_plant_identity
@@ -149,6 +157,23 @@ class _InitializeResultBundleKwargs(TypedDict):
     captured_at: str
 
 
+def _managed_hold_stage(run_dir: Path, run_id: str) -> Path:
+    """Set the current layout for live training tests that only need a run ID and a stage path."""
+    run_dir.mkdir(parents=True)
+    provenance = {"run_id": run_id, ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT, REPORT_LAYOUT_KEY: REPORT_LAYOUT}
+    (run_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
+    return RunLayout(run_dir).stages_dir / "01_hold"
+
+
+def _initialize_flat_bundle(run_dir: Path, **kwargs: Any) -> Path:
+    """Reconstruct a historical run with local reports and flat stages before sealing it."""
+    path = initialize_result_bundle(run_dir, **kwargs)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.pop("artifact_layout", None):
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
+
+
 def _plant_identity(model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS) -> dict[str, Any]:
     model_path = model_id.asset_path(Path("environments")).as_posix()
     return make_plant_identity(**model_id.record(), model_path=model_path).to_dict()
@@ -213,12 +238,11 @@ def _stage_config(
 ) -> dict[str, Any]:
     if magnitude is None:
         magnitude = stage if isinstance(stage, int) else 1
-    algorithm_key = "jax_kwargs" if algorithm == "JAX_PPO" else f"{algorithm.lower()}_kwargs"
     return {
         "name": f"Stage {stage}",
         "description": f"Description for stage {stage}",
         "env_kwargs": {"forward_vel_weight": float(magnitude)},
-        algorithm_key: {"learning_rate": 3e-4},
+        f"{algorithm.lower()}_kwargs": {"learning_rate": 3e-4},
         "curriculum_kwargs": dict(curriculum) if curriculum is not None else {"min_avg_reward": 1.0},
     }
 
@@ -240,12 +264,7 @@ def _write_stage_configs(
     for stage, config in stage_configs.items():
         config_dir = StageLayout(stages / dirname(stage)).config
         config_dir.mkdir(parents=True, exist_ok=True)
-        if "jax_kwargs" in config:
-            algorithm = "JAX_PPO"
-        elif "sac_kwargs" in config:
-            algorithm = "SAC"
-        else:
-            algorithm = "PPO"
+        algorithm = "SAC" if "sac_kwargs" in config else "PPO"
         saved_config = {
             **config,
             **model_id.record(),

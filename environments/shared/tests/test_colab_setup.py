@@ -105,53 +105,23 @@ assert "tensorflow" not in sys.modules
     )
 
 
-@pytest.mark.parametrize("checkout", ["installer", "requirements_file", "neither"])
-def test_sb3_colab_install_runs_the_checked_out_installer_or_an_old_refs_fallback(
-    tmp_path, monkeypatch, capsys, checkout
-):
-    """After the checkout, setup runs the checked-out ``notebook_support/colab/install.py`` (tested by
-    test_colab_install.py). A REPO_REF older than it gets the earlier installs: pip -r of its
-    ``notebooks/requirements-colab.txt``, else the fixed pin list, then the project without its dependencies."""
-    notebooks = tmp_path / "notebooks"
+def test_sb3_colab_install_uses_the_checked_out_installer(tmp_path, monkeypatch, capsys):
     installer = tmp_path / "notebook_support" / "colab" / "install.py"
-    if checkout == "installer":
-        installer.parent.mkdir(parents=True)
-        installer.write_text("")
-    elif checkout == "requirements_file":
-        notebooks.mkdir()
-        (notebooks / "requirements-colab.txt").write_text("mujoco==3.10.0\n")
+    installer.parent.mkdir(parents=True)
+    installer.write_text("")
     commands = []
-    invalidated = []
-
-    def fake_run(command, **kwargs):
-        assert kwargs.get("check") is True
-        commands.append(command)
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    monkeypatch.setattr(importlib, "invalidate_caches", lambda: invalidated.append(True))
+    monkeypatch.setattr(subprocess, "run", lambda cmd, **kwargs: commands.append((cmd, kwargs)))
     colab_setup._install(tmp_path)
-
-    pip = [sys.executable, "-m", "pip", "install", "-q"]
-    if checkout == "installer":
-        assert commands == [[sys.executable, str(installer)]]
-    else:
-        purge = [sys.executable, "-m", "pip", "uninstall", "-y", "-q", "gym", "gym-notices", "shimmy", "dopamine-rl"]
-        if checkout == "requirements_file":
-            dependencies = [*pip, "-r", str(notebooks / "requirements-colab.txt")]
-        else:
-            dependencies = [
-                *pip,
-                "mujoco==3.10.0",
-                "gymnasium==1.3.0",
-                "stable-baselines3[extra]==2.9.0",
-                "mediapy",
-                "matplotlib",
-                "imageio-ffmpeg",
-            ]
-        assert commands == [purge, dependencies, [*pip, "--no-deps", "-e", str(tmp_path)]]
-    assert invalidated, "setup must invalidate import caches after installing"
-    # The renderer is chosen (EGL on a GPU, else OSMesa) before installation and checked afterwards.
+    assert commands == [([sys.executable, str(installer)], {"check": True})]
     assert capsys.readouterr().out.rstrip().endswith("Colab setup complete.")
+
+
+def test_missing_installer_refuses_an_older_checkout_before_modifying_the_runtime(tmp_path, monkeypatch):
+    (tmp_path / "notebooks").mkdir()
+    (tmp_path / "notebooks" / "requirements-colab.txt").write_text("mujoco==3.10.0\n")
+    monkeypatch.setattr(subprocess, "run", lambda *_args, **_kwargs: pytest.fail("unexpected installation"))
+    with pytest.raises(RuntimeError, match="notebook matching REPO_REF"):
+        colab_setup._install(tmp_path)
 
 
 def test_sb3_colab_install_checks_no_versions_itself():

@@ -5,12 +5,8 @@ reference means the legacy number forever, a new stage is reachable only
 by its semantic ID, and a manifest that tries to rewrite history is
 rejected at load.
 
-Its second promise (manifest v2, BEHAVIOR_RECIPES_PLAN §8.1-8.2): a v1
-manifest reads bit-identically under the v2 reader — same entries, same
-advancing trio, edges derived as "the previous advancing entry", one
-deliverable — and edges are DECLARED, never inferred from position, once a
-file says v2.  A model with no stages.toml is refused (decision D-D33
-deleted the manifest synthesized from stage file names).
+The loader requires a v2 stages.toml. Parent edges and deliverables
+must come from the file. Positions never imply dependencies.
 """
 
 from __future__ import annotations
@@ -37,9 +33,7 @@ from environments.shared.stage_manifest import (
     RETIRED_RENAMED,
     RETIRED_STAGE_IDS,
     STAGE_ID_PATTERN,
-    STAGE_MANIFEST_SCHEMA_V1,
     STAGE_MANIFEST_SCHEMA_V2,
-    STAGE_MANIFEST_SCHEMAS,
     StageEntry,
     StageManifestError,
     find_stage_dir,
@@ -81,56 +75,13 @@ HUNT_POINTER = (
 #: A made-up model for the synthetic manifests below (the reader needs no manifest entry, only its directory).
 PROBE = ModelId("probe_species", "anatomical")
 
-V1 = f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
 V2 = f'schema = "{STAGE_MANIFEST_SCHEMA_V2}"\n'
 
-#: configs/tyrannosaurus_rex/anatomical/stages.toml exactly as committed before Phase A (2026-08-20
-#: through 2026-09-05), a record: its stage ids are the ones decision D-D82 retired, so the loader refuses it
-#: (no reader accepts both names, decision D-D82 (6)).
-TYRANNOSAURUS_REX_V1_BODY = """# T-Rex stage manifest (mesozoic.stage-manifest/v1; STAGE1_SPLIT_PLAN §4,
-# adopted 2026-08-15). The curriculum has FOUR stages ordered by position;
-# a stage's identity is its semantic id, not its number. legacy_number is
-# the integer the stage was known as before this manifest existed — old
-# artifacts and integer stage references resolve through it, which is why
-# locomotion stays "stage 2" to history even though its position here is 3.
-# recovery has no legacy_number: it never had a numeric identity, and is
-# addressed by id ("recovery") everywhere.
-#
-# Config files are named by stage id (decision of 2026-08-20, reversing
-# the earlier keep-historical-names stance): the manifest is the only
-# place order and numbering live, so filenames carry no stage{N} token
-# that could collide with legacy numbers. All references resolve through
-# the `config` fields below — integer refs included.
-
-schema = "mesozoic.stage-manifest/v1"
-
-[[stages]]
-id = "stance"
-config = "stance.toml"
-legacy_number = 1
-
-[[stages]]
-id = "recovery"
-config = "recovery.toml"
-
-[[stages]]
-id = "locomotion"
-config = "locomotion.toml"
-legacy_number = 2
-
-[[stages]]
-id = "behavior"
-config = "behavior.toml"
-legacy_number = 3
-"""
-
-#: :data:`TYRANNOSAURUS_REX_V1_BODY` with the ids and config files decision D-D82 renamed, as a v1 file
-#: declares them now: the frozen v1 body the bit-identity pins read.
-TYRANNOSAURUS_REX_V1_BODY_RENAMED = (
-    V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-    '[[stages]]\nid = "recover"\nconfig = "recover.toml"\n'
-    '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n'
-    '[[stages]]\nid = "behavior"\nconfig = "behavior.toml"\nlegacy_number = 3\n'
+UNLABELLED_BODY = (
+    V2 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+    '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\nwarm_start_from = "hold"\n'
+    '[[stages]]\nid = "behavior"\nconfig = "behavior.toml"\nlegacy_number = 3\nwarm_start_from = "locomote"\n'
+    "deliverable = true\n"
 )
 
 #: A v2 manifest with two open ids off the legacy trunk — the plan's
@@ -153,10 +104,6 @@ _STUB_CONFIGS = (
     "follow_direction.toml",
     "follow_direction_speed.toml",
 )
-
-
-def _tuples(manifest):
-    return [(entry.id, entry.position, entry.config_file, entry.legacy_number) for entry in manifest.stages]
 
 
 def _edges(manifest):
@@ -222,27 +169,6 @@ class TestDeclaredLegacyPair:
             manifest.resolve(3)
 
 
-class TestSchemaVersions:
-    def test_v1_and_v2_both_load_and_v3_is_fatal(self, tmp_path):
-        assert STAGE_MANIFEST_SCHEMAS == (STAGE_MANIFEST_SCHEMA_V1, STAGE_MANIFEST_SCHEMA_V2)
-        entry = '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-        root = _write_manifest(tmp_path / "v1", PROBE, V1 + entry)
-        assert load_stage_manifest(PROBE, configs_dir=root).schema == STAGE_MANIFEST_SCHEMA_V1
-        root = _write_manifest(tmp_path / "v2", PROBE, V2 + entry + "deliverable = true\n")
-        assert load_stage_manifest(PROBE, configs_dir=root).schema == STAGE_MANIFEST_SCHEMA_V2
-        root = _write_manifest(tmp_path / "v3", PROBE, 'schema = "mesozoic.stage-manifest/v3"\n' + entry)
-        with pytest.raises(StageManifestError, match=re.escape(f"accepts one of {STAGE_MANIFEST_SCHEMAS}")):
-            load_stage_manifest(PROBE, configs_dir=root)
-
-    @pytest.mark.parametrize("key", ['warm_start_from = "hold"', "deliverable = true", 'recipe = "hold"'])
-    def test_v1_body_with_v2_keys_is_fatal(self, tmp_path, key):
-        """A v1 file cannot smuggle an edge past a reader that would derive one."""
-        body = V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n' + key + "\n"
-        root = _write_manifest(tmp_path, PROBE, body)
-        with pytest.raises(StageManifestError, match="declare schema 'mesozoic.stage-manifest/v2'"):
-            load_stage_manifest(PROBE, configs_dir=root)
-
-
 class TestStageIdVocabulary:
     def test_reserved_ids_are_exactly_the_four_and_match_the_pattern(self):
         assert RESERVED_STAGE_IDS == ("hold", "recover", "locomote", "behavior")
@@ -258,80 +184,25 @@ class TestStageIdVocabulary:
             load_stage_manifest(PROBE, configs_dir=root)
 
 
-class TestLegacyReadsAreBitIdentical:
-    """Plan §8.1: the v2 reader on a v1 manifest changes nothing."""
-
-    def test_v1_tyrannosaurus_rex_body_derives_previous_advancing_edges_and_one_deliverable(self, tmp_path):
-        # The record itself names the ids decision D-D82 retired: refused at load, never read under the new ids.
-        record = _write_manifest(tmp_path / "record", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY)
-        with pytest.raises(StageManifestError) as excinfo:
-            load_stage_manifest(TYRANNOSAURUS_REX, configs_dir=record)
-        assert str(excinfo.value).endswith(
-            "stages.toml stage 1: stage id 'stance' was renamed to 'hold' (decision D-D82); use 'hold'"
-        )
-        root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY_RENAMED)
-        legacy = load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
-        committed = load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"))
-        assert legacy.schema == STAGE_MANIFEST_SCHEMA_V1
-        # The common prefix of the v1 hunt and v2 follow manifests is unchanged
-        # (under the ids and config files decision D-D82 renamed).
-        assert _tuples(legacy)[:-1] == _tuples(committed)[:-1]
-        assert _tuples(legacy)[-1] == ("behavior", 4, "behavior.toml", 3)
-        assert [entry.reference for entry in legacy.stages] == [1, "recover", 2, 3]
-        assert _edges(legacy) == [
-            ("hold", None),
-            ("recover", "hold"),
-            ("locomote", "hold"),
-            ("behavior", "locomote"),
-        ]
-        assert [entry.id for entry in legacy.deliverables] == ["behavior"]
-        assert [entry.id for entry in legacy.advancing_stages] == ["hold", "locomote", "behavior"]
-        assert legacy.recipe_labels == ()
-
-    def test_committed_v2_files_are_the_only_place_stance_and_walk_become_deliverables(self, tmp_path):
-        legacy_tyrannosaurus_rex = load_stage_manifest(
-            ModelId("tyrannosaurus_rex", "anatomical"),
-            configs_dir=_write_manifest(tmp_path / "t", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY_RENAMED),
-        )
-        assert [entry.id for entry in legacy_tyrannosaurus_rex.deliverables] == ["behavior"]
-        assert [entry.id for entry in load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical")).deliverables] == [
-            "hold",
-            "recover",
-            "locomote",
-            "follow_direction",
-        ]
-        for model_id in INTEGER_MODELS:
-            assert [entry.id for entry in load_stage_manifest(model_id).deliverables] == [
-                "hold",
-                "locomote",
-                "follow_direction",
-            ]
-
-    def test_derived_edge_is_non_none_exactly_when_position_gt_1(self, tmp_path):
-        """The entry-shaping bit-identity proof (plan §8.3): has_parent == position > 1."""
-        legacy_tyrannosaurus_rex = load_stage_manifest(
-            ModelId("tyrannosaurus_rex", "anatomical"),
-            configs_dir=_write_manifest(tmp_path / "t", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY_RENAMED),
-        )
-        legacy_trio = load_stage_manifest(
-            PROBE,
-            configs_dir=_write_manifest(
-                tmp_path / "v1",
-                PROBE,
-                V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-                '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n'
-                '[[stages]]\nid = "behavior"\nconfig = "behavior.toml"\nlegacy_number = 3\n',
-            ),
-        )
-        for manifest in (legacy_tyrannosaurus_rex, legacy_trio):
-            assert [entry.has_parent for entry in manifest.stages] == [entry.position > 1 for entry in manifest.stages]
-
-
 class TestFailClosedValidation:
-    def test_wrong_schema_is_fatal(self, tmp_path):
-        root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, 'schema = "mesozoic.stage-manifest/v3"\n')
-        with pytest.raises(StageManifestError, match=re.escape(f"accepts one of {STAGE_MANIFEST_SCHEMAS}")):
-            load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
+    @pytest.mark.parametrize("schema", [None, "mesozoic.stage-manifest/v1", "mesozoic.stage-manifest/v3"])
+    def test_only_v2_loads_even_when_the_body_is_valid(self, tmp_path, schema):
+        header = "" if schema is None else f'schema = "{schema}"\n'
+        root = _write_manifest(tmp_path, PROBE, header + UNLABELLED_BODY.removeprefix(V2))
+        with pytest.raises(StageManifestError) as excinfo:
+            load_stage_manifest(PROBE, configs_dir=root)
+        assert f"declares schema {schema!r}. Expected {STAGE_MANIFEST_SCHEMA_V2!r}" in str(excinfo.value)
+        assert "warm_start_from" in str(excinfo.value) and "deliverable = true" in str(excinfo.value)
+
+    def test_v1_never_infers_an_edge_or_deliverable_from_order(self, tmp_path):
+        body = (
+            'schema = "mesozoic.stage-manifest/v1"\n'
+            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+            '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n'
+        )
+        root = _write_manifest(tmp_path, PROBE, body)
+        with pytest.raises(StageManifestError, match=re.escape(f"Expected {STAGE_MANIFEST_SCHEMA_V2!r}")):
+            load_stage_manifest(PROBE, configs_dir=root)
 
     @pytest.mark.parametrize("stage_id", ["Sprint", "4x", "", "stage4", "hold-2"])
     def test_malformed_stage_ids_are_fatal(self, tmp_path, stage_id):
@@ -341,21 +212,21 @@ class TestFailClosedValidation:
             load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
 
     def test_missing_config_file_is_fatal(self, tmp_path):
-        body = V1 + '[[stages]]\nid = "hold"\nconfig = "missing.toml"\n'
+        body = V2 + '[[stages]]\nid = "hold"\nconfig = "missing.toml"\n'
         root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, body)
         with pytest.raises(StageManifestError, match="not found"):
             load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
 
     def test_rewriting_history_is_fatal(self, tmp_path):
         """legacy_number 2 IS locomote; a manifest cannot reassign it."""
-        body = V1 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 2\n'
+        body = V2 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 2\n'
         root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, body)
         with pytest.raises(StageManifestError, match="must not rewrite history"):
             load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
 
     def test_reordering_legacy_stages_is_fatal(self, tmp_path):
         body = (
-            V1 + '[[stages]]\nid = "locomote"\nconfig = "hold.toml"\nlegacy_number = 2\n'
+            V2 + '[[stages]]\nid = "locomote"\nconfig = "hold.toml"\nlegacy_number = 2\n'
             '[[stages]]\nid = "hold"\nconfig = "recover.toml"\nlegacy_number = 1\n'
         )
         root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, body)
@@ -364,7 +235,7 @@ class TestFailClosedValidation:
 
     def test_duplicate_ids_are_fatal(self, tmp_path):
         body = (
-            V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+            V2 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
             '[[stages]]\nid = "hold"\nconfig = "recover.toml"\n'
         )
         root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, body)
@@ -372,23 +243,9 @@ class TestFailClosedValidation:
             load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
 
     def test_unknown_entry_keys_are_fatal(self, tmp_path):
-        body = V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nnumber = 1\n'
+        body = V2 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nnumber = 1\n'
         root = _write_manifest(tmp_path, TYRANNOSAURUS_REX, body)
         with pytest.raises(StageManifestError, match="unknown keys"):
-            load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
-        # The three v2 keys are accepted under v2 and fatal under v1.
-        v2_entry = (
-            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\ndeliverable = true\n'
-            'recipe = "hold"\n'
-            '[[stages]]\nid = "recover"\nconfig = "recover.toml"\nwarm_start_from = "hold"\n'
-        )
-        root = _write_manifest(tmp_path / "v2", TYRANNOSAURUS_REX, V2 + v2_entry)
-        assert [
-            entry.id
-            for entry in load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root).stages
-        ] == ["hold", "recover"]
-        root = _write_manifest(tmp_path / "v1", TYRANNOSAURUS_REX, V1 + v2_entry)
-        with pytest.raises(StageManifestError, match="unknown keys.*declare schema"):
             load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical"), configs_dir=root)
 
 
@@ -712,13 +569,10 @@ class TestRecipeLabels:
     def test_hunt_is_refused_at_load_and_by_a_manifest_that_declares_the_node(self, tmp_path):
         """A manifest may not label a node ``hunt`` any more, and one that keeps a ``behavior`` node under
         another label still refuses ``hunt`` as a behavior; the node stays reachable by its id."""
-        legacy = load_stage_manifest(
-            ModelId("tyrannosaurus_rex", "anatomical"),
-            configs_dir=_write_manifest(tmp_path / "v1", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY_RENAMED),
-        )
+        unlabelled = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path, PROBE, UNLABELLED_BODY))
         with pytest.raises(StageManifestError, match=re.escape(f"has no behavior 'hunt': {HUNT_POINTER}")):
-            legacy.resolve_behavior("hunt")
-        assert legacy.resolve_behavior("behavior").id == "behavior"
+            unlabelled.resolve_behavior("hunt")
+        assert unlabelled.resolve_behavior("behavior").id == "behavior"
         labelled = (
             V2 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\nrecipe = "hold"\n'
             'deliverable = true\n[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n'
@@ -730,19 +584,11 @@ class TestRecipeLabels:
         with pytest.raises(StageManifestError, match=re.escape(f"recipe label {HUNT_POINTER}")):
             load_stage_manifest(PROBE, configs_dir=root)
 
-    def test_stand_is_refused_even_by_a_manifest_that_could_not_declare_it(self, tmp_path):
-        """The refusal is the vocabulary's, not the manifest's: a v1 manifest, which carries no labels at
-        all, and a synthetic v2 one refuse ``stand`` with the same pointer."""
-        v1 = load_stage_manifest(
-            PROBE,
-            configs_dir=_write_manifest(
-                tmp_path / "v1", PROBE, V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-            ),
-        )
-        open_ids = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path / "v2", PROBE, OPEN_ID_BODY))
-        for manifest in (v1, open_ids):
-            with pytest.raises(StageManifestError, match=re.escape(f"has no behavior 'stand': {STAND_POINTER}")):
-                manifest.resolve_behavior("stand")
+    @pytest.mark.parametrize("body", [UNLABELLED_BODY, OPEN_ID_BODY], ids=["unlabelled", "labelled"])
+    def test_stand_is_refused_with_or_without_recipe_labels(self, tmp_path, body):
+        manifest = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path, PROBE, body))
+        with pytest.raises(StageManifestError, match=re.escape(f"has no behavior 'stand': {STAND_POINTER}")):
+            manifest.resolve_behavior("stand")
 
     @pytest.mark.parametrize("model_id", RECOVERY_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_recover_is_stance_then_recovery_on_the_three_recovery_models(self, model_id):
@@ -881,12 +727,8 @@ class TestRetiredStageIds:
         assert retired_stage_id_message("stance") == OLD_STANCE_POINTER
 
     def test_resolve_behavior_refuses_a_retired_id_whatever_the_manifest_declares(self, tmp_path):
-        legacy = load_stage_manifest(
-            TYRANNOSAURUS_REX,
-            configs_dir=_write_manifest(tmp_path / "v1", TYRANNOSAURUS_REX, TYRANNOSAURUS_REX_V1_BODY_RENAMED),
-        )
-        open_ids = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path / "v2", PROBE, OPEN_ID_BODY))
-        for manifest in (load_stage_manifest(TYRANNOSAURUS_REX), legacy, open_ids):
+        open_ids = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path, PROBE, OPEN_ID_BODY))
+        for manifest in (load_stage_manifest(TYRANNOSAURUS_REX), open_ids):
             with pytest.raises(StageManifestError) as excinfo:
                 manifest.resolve_behavior("recovery")
             assert str(excinfo.value) == (
@@ -949,9 +791,9 @@ class TestRetiredStageIds:
                 load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path / name, PROBE, body))
             return str(excinfo.value)
 
-        claims_two = V1 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 2\n'
-        claims_one = V1 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-        claims_three = V1 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 3\n'
+        claims_two = V2 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 2\n'
+        claims_one = V2 + '[[stages]]\nid = "behavior"\nconfig = "hold.toml"\nlegacy_number = 1\n'
+        claims_three = V2 + '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 3\n'
         assert refusal("plain", claims_three).endswith(
             "stages.toml: legacy number 3 historically means 'behavior', not 'hold' — a legacy claim must not "
             "rewrite history"

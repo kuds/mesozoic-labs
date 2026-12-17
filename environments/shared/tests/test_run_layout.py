@@ -60,6 +60,37 @@ def test_unmarked_stage_and_run_named_stages_keep_their_original_paths(tmp_path:
     assert RunLayout(run).stage_reports(stage) == stage
 
 
+@pytest.mark.parametrize("mode", [None, "resume_same_stage", "initialize_next_stage"])
+def test_training_refuses_flat_managed_runs_without_changing_their_records(tmp_path: Path, mode: str | None) -> None:
+    from environments.shared.config import refuse_occupied_stage_dir
+
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL, structured=False)
+    stage = run / "01_hold"
+    stage.mkdir()
+    path = stage / "stage_config.json"
+    path.write_text("{}")
+    before = (run / "provenance.json").read_bytes()
+    with pytest.raises(ReportLayoutError, match="older run layout"):
+        refuse_occupied_stage_dir(stage, task_load_mode=mode)
+    assert stage_file(stage, "stage_config.json") == path
+    assert (run / "provenance.json").read_bytes() == before
+    assert not (run / "stages").exists()
+
+
+def test_training_cannot_create_a_second_flat_tree_in_a_current_run(tmp_path: Path) -> None:
+    from environments.shared.config import StageDirectoryOccupiedError, refuse_occupied_stage_dir
+
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    refuse_occupied_stage_dir(run / "stages" / "01_hold", task_load_mode=None)
+    with pytest.raises(StageDirectoryOccupiedError, match="run root"):
+        refuse_occupied_stage_dir(run, task_load_mode="resume_same_stage")
+    with pytest.raises(StageDirectoryOccupiedError, match="under .*stages"):
+        refuse_occupied_stage_dir(run / "01_hold", task_load_mode=None)
+    assert not (run / "01_hold").exists()
+
+
 def test_refresh_and_reentry_preserve_a_structured_seal(tmp_path: Path) -> None:
     run = _run_dir(tmp_path, MODEL)
     _initialize_run(run, MODEL)

@@ -39,7 +39,7 @@ def _staged_session(tmp_path, monkeypatch, **options):
 
 @pytest.mark.parametrize("algorithm", ("ppo", "sac"))
 def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path, monkeypatch, algorithm):
-    session = _staged_session(tmp_path, monkeypatch, algorithm=algorithm, n_envs=3, quick_test=True)
+    session = _staged_session(tmp_path, monkeypatch, algorithm=algorithm, n_envs=3, run_kind="quick_test")
     hold, locomote = [stage_settings(session, stage) for stage in session.plan]
     original = load_all_stages(session.model_id)
     assert hold["hyperparameters"] == original[1][f"{algorithm}_kwargs"]
@@ -86,7 +86,7 @@ def test_checkpoint_interval_is_independent_of_evaluation_and_counts_vector_step
 
 
 def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_budget(tmp_path, monkeypatch):
-    session = _staged_session(tmp_path, monkeypatch, mode="resume", run_id="original", quick_test=True)
+    session = _staged_session(tmp_path, monkeypatch, mode="resume", run_id="original", run_kind="quick_test")
     recipe = stage_settings(session, session.plan[-1])
     assert recipe["rounded_budget"] is None
     assert recipe["evaluation"]["interval_steps"] == DEFAULT_EVAL_FREQ
@@ -107,7 +107,7 @@ def _policy_session(tmp_path, monkeypatch, **options):
 def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch):
     from examples.shared.train_marine import PPO_KWARGS
 
-    session, stage = _policy_session(tmp_path, monkeypatch, total_timesteps=513, eval_seeds="9 11", workers=4)
+    session, stage = _policy_session(tmp_path, monkeypatch, total_timesteps=513, eval_seeds="9 11", eval_workers=4)
     settings = stage_settings(session, stage)
     assert PPO_KWARGS.items() <= settings["hyperparameters"].items()
     assert settings["environment"]["decision_s"] == 0.1 and settings["environment"]["timestep_s"] == 0.004
@@ -126,7 +126,9 @@ def test_checkpoint_settings_read_numbers_without_loading_the_policy(tmp_path, m
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("data", json.dumps({**numeric, "learning_rate": {":serialized:": "not executable"}}))
     before = path.read_bytes()
-    session, stage = _policy_session(tmp_path, monkeypatch, mode="resume", total_timesteps=129, checkpoint="policy")
+    session, stage = _policy_session(
+        tmp_path, monkeypatch, mode="resume", total_timesteps=129, checkpoint_path="policy"
+    )
     settings = stage_settings(session, stage)
     assert settings["hyperparameters"] == numeric
     assert settings["rollout_steps"] == 128 and settings["rounded_budget"] == 256

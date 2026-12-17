@@ -113,7 +113,7 @@ class LocomotionMetrics:
                   reference (optional)
                 - the :attr:`success_keys`: the success event, set on the
                   step it happens (read only when the model declares any)
-                - ``alternation_ratio``: touchdown alternation (legacy ``contact_asymmetry``)
+                - ``alternation_ratio``: touchdown alternation
             reward: Total reward for this step.
         """
         self._forward_velocities.append(info.get("forward_vel", 0.0))
@@ -251,10 +251,6 @@ class LocomotionMetrics:
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))
-
-        if "mean_alternation_ratio" in result:
-            # Historical name for alternation, independent of foot_load_imbalance.
-            result["mean_contact_asymmetry"] = result["mean_alternation_ratio"]
 
         # --- Termination reason ---
         if self._termination_reason is not None:

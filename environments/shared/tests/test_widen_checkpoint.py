@@ -72,7 +72,6 @@ from environments.shared.result_bundle import (  # noqa: E402
     GATE_VERDICT_FILENAME,
     ResultBundleError,
     refuse_judging_off_the_resolved_parent,
-    refuse_trunk_over_unjudged_widened_root,
     refuse_widened_seed_mismatch,
     sha256_file,
     unjudged_stage_dir,
@@ -1744,6 +1743,29 @@ def narrow_parent_ppo_for_contrast(root: Path) -> dict:
 # ── the CLI ──────────────────────────────────────────────────────────────────
 
 
+def test_widen_into_preflighted_run(narrow_parent_ppo, tmp_path, stable_provenance):
+    from environments.shared.result_bundle import initialize_result_bundle
+
+    run = tmp_path / "managed"
+    target = run / "stages" / stage_dirname(MODEL_ID, STAGE)
+    kwargs = dict(
+        model_id=MODEL_ID, stage=STAGE, target_stage_dir=target, parent_stage_dir=narrow_parent_ppo["stage_dir"]
+    )
+    with pytest.raises(WidenError, match="Run preflight"):
+        widen_checkpoint(**kwargs)
+    assert not run.exists()
+    record = initialize_result_bundle(run, model_id=MODEL_ID, algorithm="PPO", seed=PARENT_SEED)
+    before = record.read_bytes()
+    result = widen_checkpoint(**kwargs)
+    assert record.read_bytes() == before
+    assert result.final_zip.parent == result.final_vecnorm_pkl.parent == target / "checkpoints"
+    assert result.stage_config_path == target / "config" / "stage_config.json"
+    assert (target / "evaluation" / WIDEN_REPORT_FILENAME).is_file()
+    refuse_widened_seed_mismatch(run, seed=PARENT_SEED)
+    root = load_stage_manifest(MODEL_ID).resolve("hold")
+    assert unjudged_stage_dir(run, model_id=MODEL_ID, entry=root) == target
+
+
 def test_main_cli_round_trip(narrow_parent_ppo, tmp_path, capsys, caplog):
     """The argv form writes the layout and prints the report; a second run on the same target exits 1."""
     parent = narrow_parent_ppo
@@ -1795,23 +1817,12 @@ def test_main_cli_round_trip(narrow_parent_ppo, tmp_path, capsys, caplog):
     # decision 6 (b)): the widened root is a node this run holds trained but unjudged, so the loop judges it
     # before it consults any trunk, and rule 4 passes it as a root (it records no load lineage).
     manifest = load_stage_manifest(MODEL_ID)
-    walk = (manifest.resolve("hold"), manifest.resolve("locomote"))
+    root = manifest.resolve("hold")
     refuse_widened_seed_mismatch(target.parent, seed=PARENT_SEED)
     with pytest.raises(ResultBundleError, match=f"SEED = {PARENT_SEED + 1}.*seed {PARENT_SEED}"):
         refuse_widened_seed_mismatch(target.parent, seed=PARENT_SEED + 1)
-    assert unjudged_stage_dir(target.parent, model_id=MODEL_ID, entry=walk[0]) == target
-    refuse_judging_off_the_resolved_parent(target, entry=walk[0], parent_model_sha256=None)
-    # D-C13's resolve-cell refusal, which the notebook no longer calls, still refuses the same tree.
-    with pytest.raises(ResultBundleError, match="never judge the widened root"):
-        refuse_trunk_over_unjudged_widened_root(
-            target.parent,
-            model_id=MODEL_ID,
-            chain=walk,
-            target=walk[1],
-            retrain_from=None,
-            trunk_dir=tmp_path / "trunk",
-        )
-
+    assert unjudged_stage_dir(target.parent, model_id=MODEL_ID, entry=root) == target
+    refuse_judging_off_the_resolved_parent(target, entry=root, parent_model_sha256=None)
     # The second invocation on the same target is refused as occupied; nothing changes, nothing is printed.
     digests = file_digests(target)
     with caplog.at_level(logging.ERROR, logger=widen_module.logger.name):

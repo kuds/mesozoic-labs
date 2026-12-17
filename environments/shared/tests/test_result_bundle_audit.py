@@ -222,31 +222,11 @@ def test_a_growing_run_saves_partial_then_complete_without_tripping_immutability
         _save(run_dir, stage_results, stage_configs)
 
 
-def test_v1_manifest_species_bundle_rules_are_unchanged(
+def test_bundle_requires_the_declared_deliverable_to_publish(
     tmp_path: Path,
     stable_provenance: None,
-    monkeypatch: pytest.MonkeyPatch,
+    locomote_only_manifest: None,
 ) -> None:
-    """Under a v1 manifest — one deliverable, the last advancing node — the v4
-    rules collapse to the pre-Phase-A ones, byte for byte in outcome."""
-    import shutil
-
-    from environments.shared import stage_manifest
-    from environments.shared.stage_manifest import STAGE_MANIFEST_SCHEMA_V1, load_stage_manifest
-
-    configs = tmp_path / "configs"
-    model_dir = VELOCIRAPTOR_MONGOLIENSIS.path(configs)
-    shutil.copytree(VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), model_dir)
-    (model_dir / "stages.toml").write_text(
-        f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
-        '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-        '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n',
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
-    manifest = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS)
-    assert manifest.schema == STAGE_MANIFEST_SCHEMA_V1 and [entry.id for entry in manifest.deliverables] == ["locomote"]
-
     # A passing hold-only run: partial WITHOUT a summary.
     stance_dir = tmp_path / "hold-only"
     stance_only, stance_configs = _complete_bundle_inputs(stance_dir, algorithm="PPO", stage_refs=(1,))
@@ -374,7 +354,6 @@ def test_provenance_ancestors_must_match_the_on_disk_records(
     [
         ("PPO", "stable-baselines3"),
         ("SAC", "stable-baselines3"),
-        ("JAX_PPO", "jax-mjx"),
     ],
 )
 def test_complete_bundle_round_trips_exporter_schema_csv_and_manifest(
@@ -417,6 +396,42 @@ def test_complete_bundle_round_trips_exporter_schema_csv_and_manifest(
         run_id=f"velociraptor_mongoliensis-anatomical-{backend}-{algorithm.lower()}-test",
     )
     assert {name: path.read_bytes() for name, path in second_paths.items()} == first_bytes
+
+
+@pytest.mark.parametrize("record", [{"algorithm": "JAX_PPO"}, {"backend": "jax-mjx"}])
+def test_retired_stage_config_is_not_republished_as_sb3(tmp_path, stable_provenance, record):
+    results, configs = _complete_bundle_inputs(tmp_path, algorithm="PPO", stage_refs=(1,))
+    path = tmp_path / "stage1" / "stage_config.json"
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    saved.pop("algorithm")
+    path.write_text(json.dumps({**saved, **record}), encoding="utf-8")
+    before = _snapshot_files(tmp_path)
+    with pytest.raises(ResultBundleError, match="Stable-Baselines3"):
+        _save(tmp_path, results, configs)
+    assert _snapshot_files(tmp_path) == before
+
+
+def test_interrupted_republication_keeps_previous_summary_and_manifest(tmp_path, stable_provenance, monkeypatch):
+    """A lost mount during the summary swap must preserve the prior file and completion marker."""
+    import os
+
+    run = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run, algorithm="PPO", stage_refs=(1,))
+    paths = _save(run, results, configs)
+    summary, manifest = paths["summary"], paths["artifact_manifest"]
+    before = summary.read_bytes(), manifest.read_bytes()
+    replace = os.replace
+
+    def lost_mount(src, dst):
+        if Path(dst) == summary:
+            raise OSError("mount went away")
+        replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", lost_mount)
+    with pytest.raises(OSError, match="mount went away"):
+        _save(run, results, configs, replicates={"1": [{"run_id": "another-run", "training_seed": 43}]})
+    assert (summary.read_bytes(), manifest.read_bytes()) == before
+    assert not list(summary.parent.glob(".summary.json.*.tmp"))
 
 
 def test_failed_save_preserves_existing_complete_bundle_byte_for_byte(

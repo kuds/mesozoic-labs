@@ -131,6 +131,7 @@ class TestOnStep:
         assert callback._step_infos["r_foot_load_share"] == []
         callback._on_rollout_end()
         with np.load(tmp_path / "diagnostics.npz") as archive:
+            assert "contact_asymmetry" not in archive
             for key, value in {
                 "bilateral_support_duty": 1.0,
                 "all_feet_support_duty": 1.0,

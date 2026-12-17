@@ -3,7 +3,7 @@
 D-D17 retired Ray Tune, the Vertex AI tuning sweeps and job route, and the HPT
 report they read (cleanup PR-A and PR-A2; docs/CLEANUP_PLAN_2026_09.md §4.5).
 None of the three names has a live meaning left in the library, the tests, the
-stage TOMLs, the SB3 notebook or the build and CI configuration, so a line that
+stage TOMLs, the notebooks or the build and CI configuration, so a line that
 names one must say that it is retired ("retired" or "D-D17") on that line or
 the one before or after it, so that rewrapping a history note does not fail
 the check. The names are matched with their capitals: MuJoCo's ray casts, the
@@ -14,9 +14,7 @@ Not covered, because each still has a live meaning: JAX and MJX (the plant
 contract's constant record of the removed jax-mjx backend, the digest harness's
 import guard and the readers of archived JAX result bundles), "sweep" (the probe and noise
 sweeps, ``--sweep-noise``) and GCS (the ``/gcs/`` mount detection the trainer
-keeps). Not scanned: ``docs/`` and ``CHANGELOG.md`` (records), the Drive
-summary notebook (§4.9 keeps its reader of legacy sweep directories) and
-recorded data files.
+keeps). The scan excludes documentation and recorded data files.
 """
 
 from __future__ import annotations
@@ -36,7 +34,9 @@ def _living_files() -> list[Path]:
     files += sorted((REPOSITORY_ROOT / "configs").rglob("*.toml"))
     files += sorted((REPOSITORY_ROOT / "configs").rglob("*.py"))
     files += sorted(REPOSITORY_ROOT.glob("*.py"))
-    files += [REPOSITORY_ROOT / "notebooks" / "sb3_training.ipynb", REPOSITORY_ROOT / "pyproject.toml"]
+    files += sorted((REPOSITORY_ROOT / "notebook_support").rglob("*.py"))
+    files += sorted((REPOSITORY_ROOT / "notebooks").glob("*.ipynb"))
+    files += [REPOSITORY_ROOT / "pyproject.toml"]
     files += [REPOSITORY_ROOT / ".pre-commit-config.yaml"]
     files += sorted(path for path in (REPOSITORY_ROOT / ".github").rglob("*") if path.suffix in (".yml", ".yaml"))
     return files
@@ -74,6 +74,8 @@ def test_the_scan_reaches_its_files_and_matches_only_the_retired_names() -> None
         "environments/shared/tests/test_train_base.py",
         "configs/tyrannosaurus_rex/anatomical/hold.toml",
         "notebooks/sb3_training.ipynb",
+        "notebooks/google_drive_summary.ipynb",
+        "notebook_support/drive_summary.py",
         "pyproject.toml",
         ".github/workflows/python-ci.yml",
         ".github/actions/upload-coverage/action.yml",

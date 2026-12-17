@@ -749,15 +749,15 @@ class TestStageConfigExtends:
     )
 
     def _tree(self, tmp_path, recovery, *, stance=None, push=None):
-        from environments.shared.stage_manifest import STAGE_MANIFEST_SCHEMA_V1
+        from environments.shared.stage_manifest import STAGE_MANIFEST_SCHEMA_V2
 
         species_dir = PILOT.path(tmp_path / "configs")
         species_dir.mkdir(parents=True)
         (species_dir / "stages.toml").write_text(
-            f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
-            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-            '[[stages]]\nid = "recover"\nconfig = "recover.toml"\n'
-            '[[stages]]\nid = "push"\nconfig = "push.toml"\n'
+            f'schema = "{STAGE_MANIFEST_SCHEMA_V2}"\n'
+            '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\ndeliverable = true\n'
+            '[[stages]]\nid = "recover"\nconfig = "recover.toml"\nwarm_start_from = "hold"\n'
+            '[[stages]]\nid = "push"\nconfig = "push.toml"\nwarm_start_from = "hold"\n'
         )
         (species_dir / "hold.toml").write_text(self.PARENT if stance is None else stance)
         (species_dir / "recover.toml").write_text(recovery)

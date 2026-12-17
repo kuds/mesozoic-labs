@@ -584,7 +584,7 @@ def _swap_sides(info: dict) -> dict:
 #: stagger term's fore-aft foot lead flip, and the gait history appends "R" before "L" when both feet
 #: touch down in one step (gait_symmetry_weight is 0 on every T. rex stage).
 _SIGNED_INFO = {"pelvis_yaw_vel": -1.0, "com_lateral_offset_m": -1.0, "foot_stagger_m": -1.0}
-_ORDER_DEPENDENT_INFO = {"alternation_ratio", "contact_asymmetry"}
+_ORDER_DEPENDENT_INFO = {"alternation_ratio"}
 
 
 def _paired_rollout(kwargs, seed, actions, mirror_map):

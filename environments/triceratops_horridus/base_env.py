@@ -291,7 +291,6 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
             float(fr_contact), float(fl_contact), float(rr_contact), float(rl_contact), self.gait_symmetry_weight
         )
         info["alternation_ratio"] = alternation_ratio
-        info["contact_asymmetry"] = alternation_ratio
         info["reward_gait_symmetry"] = reward_gait_sym
 
         total_reward = (

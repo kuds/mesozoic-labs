@@ -889,14 +889,36 @@ def test_jax_evidence_has_no_sidecar_to_bind_and_no_warning(
     tmp_path: Path,
     stable_provenance: None,
 ) -> None:
-    """JAX certifies no VecNormalize statistics: no column, no comparison, no noise."""
+    """Read a historical JAX result, whose checkpoints have no VecNormalize sidecars."""
+    from environments.shared.result_bundle import aggregate_file_hash
+
     run_dir = tmp_path / "run"
-    _complete_bundle(run_dir, algorithm="JAX_PPO", backend="jax-mjx")
+    paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
+    # Reconstruct the old on-disk format without enabling a retired writer.
+    provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    configs = []
     for stage in (1, 2):
+        config_path = run_dir / f"stage{stage}" / "stage_config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        config["algorithm"] = "JAX_PPO"
+        config["jax_kwargs"] = config.pop("ppo_kwargs")
+        config_path.write_text(json.dumps(config), encoding="utf-8")
+        configs.append(config_path)
+        provenance["selected_checkpoints"][str(stage)].update(normalization_hash=None, normalization_path=None)
+        provenance["deliverables"][str(stage)]["normalization_hash"] = None
+        for sidecar in (run_dir / f"stage{stage}" / "models").glob("*_vecnorm.pkl"):
+            sidecar.unlink()
         for label in ("selected", "final"):
             _rewrite_csv_column(
                 run_dir / f"stage{stage}" / f"evaluation_{label}.csv", field="normalization_sha256", value=None
             )
+    provenance.update(backend="jax-mjx", config_hash=aggregate_file_hash(configs, root=run_dir))
+    summary.update(backend="jax-mjx", provenance=provenance)
+    paths["provenance"].write_text(json.dumps(provenance), encoding="utf-8")
+    paths["summary"].write_text(json.dumps(summary), encoding="utf-8")
+    _rewrite_csv_column(paths["collected_results_csv"], field="backend", value=provenance["backend"])
+    _rewrite_csv_column(paths["collected_results_csv"], field="config_hash", value=provenance["config_hash"])
     write_artifact_manifest(run_dir, status="complete")
 
     report = audit_result_bundle(run_dir)

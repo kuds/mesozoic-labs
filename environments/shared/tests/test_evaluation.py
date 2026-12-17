@@ -1090,7 +1090,7 @@ class TestPostEvalEpisodes:
             evaluation, "eval_policy_quality", lambda *a, n_episodes: seen.__setitem__("quality", n_episodes) or {}
         )
         monkeypatch.setattr(
-            train_base,
+            evaluation,
             "eval_policy",
             lambda *a, n_episodes: seen.__setitem__("velocity", n_episodes) or ([], [], [], [], []),
         )
@@ -1141,7 +1141,7 @@ class TestPostEvalEpisodes:
             seen["n_episodes"] = n_episodes
             return ([600.0] * 10, [1000] * 10, [1.0] * 10, [1.0] * 7 + [0.0] * 3, [5.0] * 10)
 
-        monkeypatch.setattr(train_base, "eval_policy", eval_policy)
+        monkeypatch.setattr(evaluation, "eval_policy", eval_policy)
         panel = train_base._post_training_eval_panels(
             SimpleNamespace(model_id=ALLOSAURUS_FRAGILIS, success_keys=["course_complete"]),
             MagicMock(),
@@ -1156,10 +1156,10 @@ class TestPostEvalEpisodes:
         assert seen["n_episodes"] == 10
         assert panel["quality_eval_checkpoint"] == "robust_best_model"
         # A train() archive records its training seed (D-D11); loading it with seed=None keeps SB3 from
-        # re-seeding eval_env with it, on the handoff and on the legacy best_model load alike.
+        # re-seeding eval_env on the handoff.
         assert load_seeds == [None]
-        source = inspect.getsource(train_base._post_training_eval_panels)
-        assert source.count("load_sb3_model(") == source.count("env=eval_env, seed=None)") == 2
+        assert "best_mean_forward_vel" not in panel and "best_mean_success_rate" not in panel
+        assert panel["mean_forward_vel"] == 1.0
         assert (panel["success_count"], panel["n_success_episodes"]) == (7, 10)
         assert panel["mean_success_rate"] == pytest.approx(0.7)
         assert not {"selected_mean_reward", "selected_mean_episode_length"} & set(panel)
@@ -1180,7 +1180,7 @@ class TestPostEvalEpisodes:
         eval_env = MagicMock()
         monkeypatch.setattr(evaluation, "eval_policy_quality", lambda *a, n_episodes: {})
         monkeypatch.setattr(
-            train_base,
+            evaluation,
             "eval_policy",
             lambda *a, n_episodes: ([1.0] * 3, [10] * 3, [0.0] * 3, [1.0, 0.0, 0.0], [0.0] * 3),
         )
@@ -1199,6 +1199,70 @@ class TestPostEvalEpisodes:
         assert (panel["success_count"], panel["n_success_episodes"]) == (1, 3)
         eval_env.seed.assert_not_called()
         assert not (tmp_path / "evaluation_selected.csv").exists()
+
+    def test_an_orphaned_best_model_uses_the_live_final_pair(self, tmp_path, monkeypatch):
+        pytest.importorskip("stable_baselines3")
+        import gymnasium as gym
+        from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+
+        from environments.shared import evaluation, train_base
+
+        (tmp_path / "best_model.zip").write_bytes(b"orphan")
+        train_env = VecNormalize(DummyVecEnv([lambda: gym.make("CartPole-v1")]))
+        eval_env = VecNormalize(DummyVecEnv([lambda: gym.make("CartPole-v1")]))
+        model = SimpleNamespace(get_vec_normalize_env=lambda: train_env)
+        try:
+            train_env.obs_rms.mean[:] = 12.0
+            quality = MagicMock(return_value={})
+            monkeypatch.setattr(evaluation, "eval_policy_quality", quality)
+            monkeypatch.setattr(evaluation, "eval_policy", lambda *args, **kw: ([], [], [], [], []))
+            panel = train_base._post_training_eval_panels(
+                SimpleNamespace(success_keys=[]),
+                model,
+                eval_env,
+                tmp_path,
+                "ppo",
+                None,
+                quality_episodes=1,
+                velocity_episodes=1,
+                command_mode="none",
+            )
+            quality.assert_called_once_with(model, eval_env, n_episodes=1)
+            assert panel["quality_eval_checkpoint"] == "final_model"
+            np.testing.assert_array_equal(eval_env.obs_rms.mean, train_env.obs_rms.mean)
+            assert eval_env.training is False and eval_env.norm_reward is False
+        finally:
+            train_env.close()
+            eval_env.close()
+
+    @pytest.mark.parametrize("selected", [False, True], ids=["no-final-stats", "lost-handoff-stats"])
+    def test_panels_without_matching_statistics_are_skipped(self, tmp_path, monkeypatch, selected):
+        from environments.shared import curriculum, evaluation, policy_loading, train_base
+
+        monkeypatch.setattr(policy_loading, "_ensure_sb3", lambda: {"PPO": object})
+        if selected:
+            (tmp_path / "best_model.zip").touch()
+            (tmp_path / "best_model_vecnorm.pkl").touch()
+            monkeypatch.setattr(train_base, "load_sb3_model", lambda *a, **kw: object())
+            monkeypatch.setattr(curriculum, "load_vecnorm_stats", lambda *a, **kw: False)
+        model = SimpleNamespace(get_vec_normalize_env=lambda: None)
+        quality, velocity = MagicMock(), MagicMock()
+        monkeypatch.setattr(evaluation, "eval_policy_quality", quality)
+        monkeypatch.setattr(evaluation, "eval_policy", velocity)
+        panel = train_base._post_training_eval_panels(
+            SimpleNamespace(success_keys=[]),
+            model,
+            MagicMock(),
+            tmp_path,
+            "ppo",
+            None,
+            quality_episodes=1,
+            velocity_episodes=1,
+            command_mode="none",
+        )
+        assert panel == {"post_eval_skipped": True, "quality_eval_checkpoint": None}
+        quality.assert_not_called()
+        velocity.assert_not_called()
 
     def test_train_threads_the_knob_through_to_the_report(self):
         """The parameter exists on train() and reaches _report_hpt_metrics."""
