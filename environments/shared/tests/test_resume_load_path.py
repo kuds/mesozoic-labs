@@ -29,7 +29,10 @@ from environments.shared.train_base import (
     _stage_entry_shaping_callbacks,
 )
 
+from .reporting_helpers import make_plant_identity
 from .tiny_env_helpers import tiny_env_class
+
+PLANT = make_plant_identity(observation_dim=4)
 
 # ── VecNormalize sidecar resolution (F3) ─────────────────────────────────
 
@@ -102,6 +105,7 @@ class TestLoadVecnormIntoEnvsResolution:
                 str(tmp_path / "stage2_5000000_steps.zip"),
                 train_env,
                 eval_env,
+                plant_identity=PLANT,
                 task_load_mode="resume_same_stage",
                 command_mode="none",
             )
@@ -110,7 +114,7 @@ class TestLoadVecnormIntoEnvsResolution:
             train_env,
             eval_env,
             command_mode="none",
-            unsafe_skip_plant_validation=True,
+            current_plant=PLANT,
             carry_ret_rms=True,
         )
 
@@ -124,14 +128,20 @@ class TestLoadVecnormIntoEnvsResolution:
         eval_env = MagicMock()
         with patch("environments.shared.curriculum.load_vecnorm_stats", return_value=True) as mock_load:
             _load_vecnorm_into_envs(
-                str(sidecar), train_env, eval_env, task_load_mode="initialize_next_stage", command_mode="none"
+                str(sidecar),
+                train_env,
+                eval_env,
+                plant_identity=PLANT,
+                task_load_mode="initialize_next_stage",
+                command_mode="none",
             )
         mock_load.assert_called_once_with(
             str(sidecar),
             train_env,
             eval_env,
             command_mode="none",
-            unsafe_skip_plant_validation=True,
+            current_plant=PLANT,
+            carry_ret_rms=False,
         )
 
     def test_missing_sidecar_fails_closed_on_resume(self, tmp_path):
@@ -163,6 +173,9 @@ class TestLoadVecnormIntoEnvsResolution:
         source_env.obs_rms.var = np.array([2.5, 1.0, 1.0, 1.0])
         source_env.ret_rms.var = np.full((), 7.5)
         source_ret_var = source_env.ret_rms.var.copy()
+        from environments.shared.plant_contract import attach_plant_identity
+
+        attach_plant_identity(source_env, PLANT)
         source_env.save(str(tmp_path / "stage2_vecnormalize_5000000_steps.pkl"))
         source_env.close()
 
@@ -173,6 +186,7 @@ class TestLoadVecnormIntoEnvsResolution:
                 str(tmp_path / "stage2_5000000_steps.zip"),
                 new_train,
                 new_eval,
+                plant_identity=PLANT,
                 task_load_mode="resume_same_stage",
                 command_mode="none",
             )

@@ -22,8 +22,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read `alternation_ratio`, `mean_forward_vel` and `mean_success_rate`
   directly. Post-training quality metrics use matching normalization
   statistics, including when falling back to the live final model.
+- Land checkpoint loading requires plant identity on the policy and its
+  normalization file. Resuming, warm-starting and widening require a valid
+  v3 task fingerprint. The old overrides for missing identity are gone.
+- Marine checkpoints require species, behavior and plant identity. Run the
+  fin swimmer with `python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold`.
+- The Drive summary exports audited results only. Unversioned runs remain
+  visible in the audit. Replay discovery and cleanup use only `replays/`.
+- [Verdict backfill](docs/RESULT_BUNDLES.md) uses the recorded model and
+  stage. Reward gates need the selected evaluation rows and their checkpoint
+  and normalization hashes. Use `task_success` for episode outcomes.
 
 ### Added
+
+- Each run's `reports/index.json` and `reports/summary.md` list the evidence,
+  checkpoint pairs, training history and media available for each stage.
+  Missing files are called out separately from the recorded gate result.
 
 - **Plant fingerprints on swimmer checkpoints.** Every marine checkpoint,
   `settings.json` and `screen.json` now record a fingerprint of the compiled
@@ -35,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PlantChangeError` and names the changed arrays or code; the notebook's preflight
   checks the same. Pass `--allow-plant-change`, or add
   `"allow_plant_change": True` to `ADVANCED`, to accept a deliberate change.
-  A checkpoint saved before fingerprints loads with a warning. See
+  This option requires a comparable fingerprint on the checkpoint. See
   [the plant fingerprint](examples/shared/SWIMMING.md#run-a-screen).
 
 - **Swimmer screens reuse their neutral controls.** Every checkpoint screen

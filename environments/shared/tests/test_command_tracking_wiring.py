@@ -5,8 +5,7 @@
   stage (schema, gate, frozen normalization, the certification seed, the
   handoff pair, the handoff choice, task, horizon, control step, command and
   the reference's parent) and re-derives the verdict from its records;
-  ``evaluate_recorded_gate`` reads ``None``; the in-training manager refuses
-  the kind.
+  the in-training manager refuses the kind.
 * **The handoff**: chosen by the gated statistic -- ``handoff_selection_key``
   ranks a passing panel above a failing one and then by the profile's bound,
   never by reward; ``choose_command_handoff`` records the winner, and
@@ -90,7 +89,6 @@ from environments.shared.reporting.command_tracking_report import (
 from environments.shared.reporting.csv_output import build_results_csv_rows
 from environments.shared.reporting.gates import (
     command_tracking_report_refusals,
-    evaluate_recorded_gate,
     evaluate_stage_gate,
 )
 from environments.shared.reporting.handoff_choice import handoff_candidates, shared_panel_seeds
@@ -474,12 +472,6 @@ class TestJudge:
         assert any("reference panel scored checkpoint" in refusal for refusal in refusals), refusals
         bound = _report(stage_dir, _panel(), reference=_panel())
         assert command_tracking_report_refusals(WALK_CURRICULUM, bound, stage=2, stage_dir=stage_dir) == []
-
-    def test_a_recorded_history_reads_none(self):
-        """No in-training scalar can stand for the panel: never the generic reward arm."""
-        history = [{"mean_reward": 1e6, "mean_episode_length": 1e6, "n_episodes": 100}] * 5
-        assert evaluate_recorded_gate(WALK_CURRICULUM, history) is None
-        assert evaluate_recorded_gate({**WALK_CURRICULUM, "min_avg_reward": 1.0}, history) is None
 
     def test_the_in_training_manager_refuses_the_kind(self, caplog):
         manager = CurriculumManager(

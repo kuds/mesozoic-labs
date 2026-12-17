@@ -122,6 +122,7 @@ from ..gait import body_telemetry as _body
 from ..gait.constants import SATURATION_ABS
 from ..gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS as SATURATED_ACTUATOR_COLUMNS
 from ..model_id import ModelId
+from ..policy_loading import checkpoint_kind as checkpoint_kind
 from ..run_layout import RunLayout, StageLayout
 from ._history.charts import _CRITICAL as _CRITICAL
 from ._history.charts import _MUTED as _MUTED
@@ -148,7 +149,6 @@ from ._history.charts import _smooth as _smooth
 from ._history.charts import member_columns as member_columns
 from ._history.charts import member_label as member_label
 from ._history.charts import member_styles as member_styles
-from ._history.checkpoints import checkpoint_kind as checkpoint_kind
 from ._history.checkpoints import (
     list_checkpoints,
     read_policy_std,

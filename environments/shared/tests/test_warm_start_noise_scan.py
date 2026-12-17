@@ -617,6 +617,7 @@ def tiny_parent(
     from environments.shared.config import load_all_stages, load_stage_config
     from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
     from environments.shared.species_registry import env_class, get_species_config
+    from environments.shared.task_fingerprint import attach_task_fingerprint, stage_task_fingerprint
 
     identity = current_plant_identity(model_id)
     kwargs: dict[str, Any] = {"n_steps": 16, "batch_size": 8, "seed": 7, "device": "cpu"}
@@ -659,6 +660,7 @@ def tiny_parent(
         if stamp:
             for artifact in (model, normalizer):
                 attach_plant_identity(artifact, identity)
+        attach_task_fingerprint(model, stage_task_fingerprint(model_id, 1, plant_identity=identity))
         model.save(models / "robust_best_model.zip")
         normalizer.save(str(models / "robust_best_model_vecnorm.pkl"))
     finally:
@@ -982,8 +984,10 @@ def test_a_parent_that_already_tracked_a_command_is_refused_before_anything_load
     """Training refuses a cruise ramp on a stage whose parent tracked a command (its warm start continues the full
     cruise exactly), and so does the scan, before it loads the pair."""
     from environments.shared import task_fingerprint
+    from environments.shared.config import load_all_stages
 
-    recorded = {**TYRANNOSAURUS_REX.record(), "stage": 1, "command": {"mode": "heading_and_speed"}}
+    walk = load_all_stages(TYRANNOSAURUS_REX)[2]
+    recorded = task_fingerprint.stage_task_fingerprint(TYRANNOSAURUS_REX, 1, stage_config=walk)
     monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: recorded)
     monkeypatch.setattr(scan, "open_context", lambda spec: pytest.fail("the pair loaded"))
     argv = [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(tyrannosaurus_rex_parent.stage_dir), *SHORT]
@@ -1373,7 +1377,7 @@ def test_a_failed_progress_rewrite_is_warned_about_and_the_scan_still_finishes(
 
 
 def test_a_parent_from_another_plant_is_refused(compsognathus_longipes_robot_parent, tmp_path):
-    with pytest.raises(SystemExit) as refused:
+    with pytest.raises(SystemExit, match="a checkpoint from another model cannot initialize this node"):
         scan.main(
             [
                 "--species", "compsognathus_longipes", "--embodiment", "anatomical",
@@ -1381,19 +1385,15 @@ def test_a_parent_from_another_plant_is_refused(compsognathus_longipes_robot_par
                 "--out-dir", str(tmp_path / "out"),
             ]
         )  # fmt: skip
-    assert "plant" in str(refused.value).lower()
     assert not (tmp_path / "out").exists()
 
 
-def test_a_pre_contract_parent_is_refused_unless_the_legacy_plant_is_allowed(tmp_path):
+def test_a_pre_contract_parent_is_refused(tmp_path):
     parent = tiny_parent(tmp_path / "legacy-run", TYRANNOSAURUS_REX, stamp=False)
     argv = [*TYRANNOSAURUS_REX_ARGS, "--stage-dir", str(parent.stage_dir), *SHORT]
     with pytest.raises(SystemExit) as refused:
         scan.main([*argv, "--out-dir", str(tmp_path / "refused")])
     assert "plant" in str(refused.value).lower() and not (tmp_path / "refused").exists()
-    assert scan.main([*argv, "--allow-legacy-plant", "--out-dir", str(tmp_path / "out")]) == 0
-    report = json.loads((tmp_path / "out" / scan.SCAN_JSON).read_text(encoding="utf-8"))
-    assert report["checkpoint_plant_validated"] is False
 
 
 def test_a_parent_recording_another_stage_is_refused_as_training_refuses_it(

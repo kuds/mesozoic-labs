@@ -309,7 +309,7 @@ def test_checkpoint_source_is_bound_to_plant_task_and_algorithm(tmp_path, monkey
     from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, TaskFingerprintError
 
     identity = current_plant_identity(COMPSOGNATHUS_LONGIPES)
-    task = {"task_sha256": "sha256:hold"}
+    task = producer.stage_task_fingerprint(COMPSOGNATHUS_LONGIPES, "hold", plant_identity=identity)
     metadata = {
         "clip_range": 0.2,
         "n_epochs": 5,

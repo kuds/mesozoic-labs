@@ -5,7 +5,6 @@ before a policy is trained, replayed, or promoted against the wrong plant."""
 
 from __future__ import annotations
 
-import logging
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -26,8 +25,6 @@ from .identity import PlantIdentity
 # variable here, so `manifest.x()` would shadow it. Patch these at this module.
 from .manifest import fingerprint_model_layers
 from .versions import load_plant_versions
-
-_logger = logging.getLogger(__name__)
 
 
 def validate_compiled_plant(
@@ -119,19 +116,12 @@ def validate_recorded_identity(
     current: PlantIdentity,
     *,
     artifact: str = "checkpoint",
-    allow_legacy: bool = False,
 ) -> None:
-    """Validate persisted metadata, failing closed unless legacy use is explicit."""
+    """Require the recorded plant to match the current model and policy interface."""
     if recorded is None:
-        if allow_legacy:
-            _logger.warning(
-                "%s has no plant identity; loading only because allow_legacy_plant was explicitly enabled",
-                artifact,
-            )
-            return
         raise PlantCompatibilityError(
-            f"{artifact} has no plant identity. It predates the plant-safety contract and cannot be loaded "
-            "silently. Re-run with allow_legacy_plant=True only for deliberate historical migration/evaluation."
+            f"{artifact} has no plant identity. Use a checkpoint and normalization statistics saved with "
+            "the current plant contract or open the original revision to inspect this run."
         )
     checkpoint_identity = PlantIdentity.from_mapping(recorded)
     errors = current.compatibility_errors(checkpoint_identity)
@@ -146,15 +136,14 @@ def validate_model_plant(
     current: PlantIdentity,
     *,
     artifact: str = "checkpoint",
-    allow_legacy: bool = False,
 ) -> None:
     """Validate identity embedded in a loaded SB3 model."""
     raw = getattr(model, MODEL_IDENTITY_ATTRIBUTE, _MISSING_IDENTITY)
     if raw is _MISSING_IDENTITY:
-        validate_recorded_identity(None, current, artifact=artifact, allow_legacy=allow_legacy)
+        validate_recorded_identity(None, current, artifact=artifact)
         return
     if not isinstance(raw, Mapping):
         raise PlantCompatibilityError(
             f"{artifact} contains invalid plant identity metadata of type {type(raw).__name__}"
         )
-    validate_recorded_identity(raw, current, artifact=artifact, allow_legacy=allow_legacy)
+    validate_recorded_identity(raw, current, artifact=artifact)

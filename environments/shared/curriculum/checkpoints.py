@@ -955,8 +955,6 @@ def load_vecnorm_stats(
     eval_env=None,
     *,
     current_plant: PlantIdentity | None = None,
-    allow_legacy_plant: bool = False,
-    unsafe_skip_plant_validation: bool = False,
     carry_ret_rms: bool = False,
     command_mode: str,
 ) -> bool:
@@ -983,14 +981,7 @@ def load_vecnorm_stats(
             ``norm_reward=False`` to avoid replay-buffer reward-scale drift).
         eval_env: Optional evaluation ``VecNormalize`` wrapper.
             ``training`` is set to ``False``; ``norm_reward`` is disabled.
-        current_plant: Expected plant identity. Required unless the explicit
-            unsafe inspection-only escape hatch is enabled.
-        allow_legacy_plant: Explicitly allow a pre-contract normalization
-            artifact with no identity.  Incompatible tagged artifacts are
-            always rejected.
-        unsafe_skip_plant_validation: Deliberately load without checking the
-            plant. This is for low-level inspection/tests only and cannot be
-            combined with either validation option.
+        current_plant: The expected plant identity, required even for a missing sidecar.
         command_mode: The ``command_mode`` of the stage that will read
             these statistics (required: every caller states it).  The
             identity rule (decision D-D60): training holds the command slice
@@ -1024,19 +1015,8 @@ def load_vecnorm_stats(
     if command_mode not in COMMAND_MODES:
         raise ValueError(f"command_mode={command_mode!r} is not one of {COMMAND_MODES}")
 
-    if unsafe_skip_plant_validation:
-        if current_plant is not None or allow_legacy_plant:
-            raise ValueError("unsafe_skip_plant_validation cannot be combined with current_plant or allow_legacy_plant")
-        logger.warning(
-            "UNSAFE: loading %s without plant compatibility validation; "
-            "do not use these statistics for training or evaluation until verified",
-            vecnorm_path,
-        )
-    elif current_plant is None:
-        raise PlantCompatibilityError(
-            f"refusing to load {vecnorm_path} without current_plant; pass the current PlantIdentity "
-            "or use unsafe_skip_plant_validation=True only for deliberate low-level inspection"
-        )
+    if current_plant is None:
+        raise PlantCompatibilityError(f"refusing to load {vecnorm_path} without current_plant")
 
     if not sb3_compat._SB3_AVAILABLE:
         logger.warning("stable-baselines3 not available; skipping VecNormalize load.")
@@ -1058,22 +1038,13 @@ def load_vecnorm_stats(
     prev_norm = load_vecnormalize(
         path,
         train_env.venv,
-        plant_identity=None if unsafe_skip_plant_validation else current_plant,
-        allow_legacy_plant=allow_legacy_plant,
+        plant_identity=current_plant,
         vec_normalize_cls=VecNormalize,
     )
-    if not unsafe_skip_plant_validation:
-        from environments.shared.plant_contract import validate_model_plant
+    from environments.shared.plant_contract import validate_model_plant
 
-        assert current_plant is not None
-        # Validate before copying obs_rms so an incompatible artifact cannot
-        # partially mutate either destination environment.
-        validate_model_plant(
-            prev_norm,
-            current_plant,
-            artifact=str(path),
-            allow_legacy=allow_legacy_plant,
-        )
+    # Check before copying stats so a refusal leaves both destination environments untouched.
+    validate_model_plant(prev_norm, current_plant, artifact=str(path))
 
     # The identity rule (decision D-D60), judged before either destination
     # changes: a live stage refuses a slice off identity; a "none" stage

@@ -101,9 +101,9 @@ the report, never an error.
 
 from __future__ import annotations
 
-import fnmatch
 import os
 import re
+from collections.abc import Set
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import Any, Mapping, Sequence
@@ -122,25 +122,31 @@ from ..result_bundle import (
     read_bundle_status,
     read_gate_verdict,
 )
+from ..result_bundle.inventory import (
+    EVALUATION_CSVS,
+    UNCLASSIFIED,
+    artifact_role,
+    classify,
+    manifest_for_model,
+    stage_id_for_directory,
+    stage_inventory,
+)
 from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
+from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 
 # Ignore the same filesystem litter as the manifest.
 from ..run_layout import (
-    CHECKPOINTS_DIRNAME,
-    CONFIG_DIRNAME,
-    EVALUATION_DIRNAME,
     LEGACY_REPORT_FILENAME,
     PUBLICATION_DIRNAME,
-    README_FILENAME,
+    STAGE_CONFIG_FILENAME,
     STAGES_DIRNAME,
     SUMMARY_FILENAME,
-    TRAINING_DIRNAME,
+    ReportLayoutError,
     RunLayout,
     StageLayout,
     is_ignored_litter,
     stage_file,
 )
-from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 from ..run_layout import REPORTS_DIRNAME as REPORTS_DIRNAME
 from ..run_tree import RUN_TREES as RUN_TREES
 from ..run_tree import run_kind_of, run_placement_error
@@ -148,7 +154,6 @@ from ..stage_manifest import (
     LEGACY_STAGE_IDS,
     StageManifest,
     StageManifestError,
-    load_stage_manifest,
     retired_stage_dir_message,
 )
 from ..stage_manifest import stage_ref_from_dirname as _stage_ref_from_dirname
@@ -156,7 +161,7 @@ from . import stage_layout
 from .media_runtime import (
     MEDIA_STATUS_FILENAME,
     UNFINISHED_MEDIA_STATUSES,
-    media_coverage_in,
+    media_inventory_in,
     read_media_status_in,
     unfinished_media_entries,
 )
@@ -285,176 +290,6 @@ _PROBE_FOLDERS = {
 #: (``reports/<run path>.probes/``): no run's report folder, so ``scripts/run_report.py`` never touches it.
 PROBES_SUFFIX = ".probes"
 
-#: What each role means.  Every file a run holds is one of these, or ``unclassified``.
-ROLES = {
-    "bundle": "the result bundle's run-level files",
-    "provenance": "what the run is and where it came from",
-    "fingerprint": "the plant and task identities a node was trained on",
-    "config": "the node's recorded configuration, and the gate resolution frozen before it trained",
-    "verdict": "the node's gate verdict",
-    "handoff": "the record of the checkpoint pair a stage hands on, chosen by its gated statistic",
-    "certificate": "the certification report the gate judged",
-    "evidence": "the per-episode evidence the bundle audit recomputes",
-    "ledger": "the records training writes as it goes",
-    "baseline": "the zero-action baseline the stage-1 gate is calibrated against",
-    "checkpoint": "a policy checkpoint",
-    "normalization": "a checkpoint's VecNormalize statistics",
-    "tensorboard": "TensorBoard event files",
-    "figure": "a stage figure",
-    "training_history": "the stage-end training-history report",
-    "replay": "a replay video or its per-frame stance CSV",
-    "trace": "the step trace a report-only figure is drawn from",
-    "probe": "a report-only hold probe",
-    "media_status": "the record of a stage's figure and replay steps: each one's start, host and outcome",
-    "summary_text": "a human-readable summary",
-    "ancestor_record": "the record of a node reused from another run",
-    "report_only": "a sidecar no reader names by a fixed path",
-    "renamed": "a hold report, panel or probe file named before decision D-D82 renamed it: listed, never read",
-}
-UNCLASSIFIED = "unclassified"
-
-#: Every file name a run or stage directory holds, in every layout generation: ``(scope, pattern, role)``.
-#: ``scope`` is ``run`` (the run directory), ``stage`` (a stage directory: ``NN_<stage_id>/`` from 2026-08-20,
-#: ``stage<N>/`` or a bare reserved id before) or ``ancestor`` (``ancestors/<stage_id>/``).  A pattern without a
-#: slash names a file in the scope's root; one with a slash a path below it, where ``*`` also crosses directories.
-#: The first match wins.  Built from the writers, which the comments name; a name none of them writes is
-#: ``unclassified``, a warning in the report, never an error.
-ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
-    # Run level.  provenance.json: result_bundle/provenance.initialize_result_bundle (the training session, before
-    # training) and update_provenance (the bundle writer).  trunk_run.json: result_bundle/trunk_record.
-    ("run", DEFAULT_PROVENANCE_NAME, "provenance"),
-    ("run", "trunk_run.json", "provenance"),
-    # reporting/bundles.save_result_bundle: plant_identity.json, collected_results.csv (csv_output.save_results_csv),
-    # summary.json (whenever a deliverable is certified) and artifact_manifest.json, written last
-    # (result_bundle/manifest.write_artifact_manifest).  train_base.train_curriculum also writes the run's
-    # plant_identity.json (the command-line curriculum).
-    ("run", "plant_identity.json", "fingerprint"),
-    ("run", "collected_results.csv", "bundle"),
-    ("run", "summary.json", "bundle"),
-    ("run", DEFAULT_MANIFEST_NAME, "bundle"),
-    # reporting/text_summaries.write_training_summary.
-    ("run", "training_summary.txt", "summary_text"),
-    ("run", README_FILENAME, "summary_text"),
-    # scripts/zero_action_baseline.preflight copies the model's baseline into the run; curriculum/baseline_watch
-    # reads it during training.
-    ("run", "zero_action_baseline.json", "baseline"),
-    # train_base.train_curriculum (the command-line curriculum): one row per stage.
-    ("run", "curriculum_results.csv", "ledger"),
-    # environments/shared/ancestors.record_ancestor: ancestor.json and verbatim copies of the ancestor stage's
-    # ANCESTOR_COPIED_FILES (gate_verdict.json, stage_config.json, task_fingerprint.json, plant_identity.json).
-    ("ancestor", ANCESTOR_RECORD_NAME, "ancestor_record"),
-    ("ancestor", GATE_VERDICT_FILENAME, "ancestor_record"),
-    ("ancestor", "stage_config.json", "ancestor_record"),
-    ("ancestor", "task_fingerprint.json", "ancestor_record"),
-    ("ancestor", "plant_identity.json", "ancestor_record"),
-    # Stage level.  config.save_stage_config (train_base.train, and scripts/widen_checkpoint for a widened root).
-    ("stage", "stage_config.json", "config"),
-    ("stage", "plant_identity.json", "fingerprint"),
-    ("stage", "task_fingerprint.json", "fingerprint"),
-    # harnesses/freeze_recovery_gate: a frozen-null gate's resolution, frozen before the node trains.
-    ("stage", "gate_resolution.json", "config"),
-    # result_bundle/gate_verdict.write_gate_verdict, called by reporting/stage_artifacts._write_stage_gate_verdict
-    # (and scripts/backfill_gate_verdict.py).
-    ("stage", GATE_VERDICT_FILENAME, "verdict"),
-    # reporting/stance_report.write_stance_gate_report and write_stance_heading_report, called by
-    # stage_artifacts._write_stance_gate_report / _write_stance_heading_certificate.  A locomote stage's
-    # command_tracking/v1 report (decision D-D61): command_tracking_report.write_command_tracking_report, called by
-    # stage_artifacts._write_command_tracking_report (generate_stage_artifacts, and train_base's command-line judge),
-    # beside its panel (command_tracking_evidence.COMMAND_TRACKING_REPORT_TXT, _JSON and _PANEL_CSV).
-    ("stage", "hold_gate_report.txt", "certificate"),
-    ("stage", "hold_gate_report.json", "certificate"),
-    ("stage", "hold_heading_report.txt", "certificate"),
-    ("stage", "hold_heading_report.json", "certificate"),
-    ("stage", "command_tracking_report.txt", "certificate"),
-    ("stage", "command_tracking_report.json", "certificate"),
-    # Their per-episode evidence (stance_report.write_stance_panel_evidence, _write_stance_heading_panel_evidence,
-    # the command-tracking panel); csv_output.save_evaluation_episodes (stage_artifacts.evaluate_stage_checkpoints;
-    # before decision D-D59 removed the hunt nodes and their task_success/v1 gate, also train_base's post-training
-    # panel and stage_artifacts' task-success roll, whose evaluation_selected.csv the runs that trained a hunt keep);
-    # recovery_evaluation.write_recovery_evidence (recovery_<panel>_<controller>.csv).
-    ("stage", "hold_panel_selected.csv", "evidence"),
-    ("stage", "hold_heading_panel_selected.csv", "evidence"),
-    ("stage", "command_tracking_panel_selected.csv", "evidence"),
-    ("stage", "evaluation_selected.csv", "evidence"),
-    ("stage", "evaluation_final.csv", "evidence"),
-    ("stage", "recovery_*.csv", "evidence"),
-    # The command-tracking chart episodes' step trace (command_tracking_trace.write_command_tracking_trace, after the
-    # verdict), which visualization.plot_command_tracking reads by its fixed path; nothing judges or publishes it.
-    ("stage", "command_tracking_trace.csv", "trace"),
-    # The report-only probes stage_artifacts._run_stance_probes rolls last (stance_report.write_action_filter_sweep,
-    # write_constant_hold_probe, write_constant_hold_ablation, write_impulse_probe, write_heading_probe).
-    ("stage", "hold_gate_probe_*.txt", "probe"),
-    ("stage", "hold_gate_probe_*.json", "probe"),
-    ("stage", "hold_heading_probe.txt", "probe"),
-    ("stage", "hold_heading_probe.json", "probe"),
-    # Named before decision D-D82 renamed them (gate_schema.RENAMED_ARTIFACT_NAMES): listed, never read (D-D82 as
-    # amended 2026-12-10 (R3) (vi)).
-    *(("stage", old, "renamed") for old in RENAMED_ARTIFACT_NAMES),
-    # Report-only sidecars include the handoff step used by saturation_summary, scripts/widen_checkpoint's report and the
-    # stage_result.json the JAX stage writer (save_jax_stage_artifacts) wrote until decision D-D17 retired it.
-    ("stage", "handoff_in_training.json", "report_only"),
-    ("stage", "widen_report.json", "report_only"),
-    ("stage", "stage_result.json", "report_only"),
-    # The in-run K3 noise panel (environments/shared/k3_panel.py, decision D-D48), retired by the maintainer's
-    # decision of 2026-11-26: k3_panel.csv, k3_panel.json and the k3_panel.prior_<stamp> copies a resume set aside.
-    # The runs it ran in keep them; nothing reads them.
-    ("stage", "k3_panel.csv", "report_only"),
-    ("stage", "k3_panel.json", "report_only"),
-    ("stage", "k3_panel.prior_*", "report_only"),
-    # The media steps' record (media_runtime.MediaStatus, written by stage_artifacts' figure and replay steps, from
-    # generate_stage_artifacts and regenerate_stage_media): each step's start, host and outcome.  Read by
-    # build_run_index, which warns of a step that did not finish, and by the SB3 notebook's media repair step.
-    ("stage", MEDIA_STATUS_FILENAME, "media_status"),
-    # reporting/text_summaries.write_stage_summary.
-    ("stage", "stage_summary.txt", "summary_text"),
-    # Written during training: SB3's EvalCallback (published by train_base's PublishEvalArtifactsCallback);
-    # diagnostics.DiagnosticsCallback (and the prior file it copies aside on a resume); eval_diagnostics'
-    # StageGatePlateauCallback and its evaluation ledger; rollout_ledger; policy_probe; curriculum/progress_report;
-    # curriculum/hop_watch; train_base's post-training panels (metrics.json, the command-line trainer).
-    ("stage", "evaluations.npz", "ledger"),
-    ("stage", "diagnostics.npz", "ledger"),
-    ("stage", "diagnostics.prior_*.npz", "ledger"),
-    ("stage", "gate_progress.npz", "ledger"),
-    ("stage", "eval_episodes.csv", "ledger"),
-    ("stage", "eval_robot_health.csv", "ledger"),
-    ("stage", "eval_robot_joints.csv", "ledger"),
-    ("stage", "eval_robot_parts.csv", "ledger"),
-    ("stage", "eval_robot_power.csv", "ledger"),
-    ("stage", "robot_calibration.json", "report_only"),
-    ("stage", "robot_hardware.json", "report_only"),
-    ("stage", "robot_rating_profile.json", "report_only"),
-    ("stage", "train_episodes.csv", "ledger"),
-    ("stage", "policy_probe.npz", "ledger"),
-    ("stage", "progress.json", "ledger"),
-    ("stage", "hop_watch.json", "ledger"),
-    ("stage", "metrics.json", "ledger"),
-    # models/: SB3's EvalCallback and SaveVecNormalizeCallback (best_model), curriculum/checkpoints'
-    # RobustBestModelCallback (robust_best_model), SB3's CheckpointCallback (<label>_<N>_steps.zip and
-    # <label>_vecnormalize_<N>_steps.pkl), train_base's final save (<label>_final.zip, <label>_final_vecnorm.pkl).
-    # A checkpoint resolves as .zip or .pkl (reporting/bundles._resolve_model_artifact); the statistics first.
-    # models/handoff_choice.json: curriculum/checkpoints.write_handoff_choice (command_tracking_report.
-    # choose_command_handoff, decision D-D61; handoff_choice.choose_stance_heading_handoff and
-    # choose_recovery_handoff, D-D80), which select_handoff_checkpoint honours.
-    ("stage", "models/handoff_choice.json", "handoff"),
-    ("stage", "models/*_vecnorm.pkl", "normalization"),
-    ("stage", "models/*_vecnormalize_*_steps.pkl", "normalization"),
-    ("stage", "models/*.zip", "checkpoint"),
-    ("stage", "models/*.pkl", "checkpoint"),
-    # SB3's tensorboard_log (train_base), synced by tb_sync.
-    ("stage", "tensorboard/*", "tensorboard"),
-    # stage_layout: figures/training_history/ (stage_artifacts._write_training_history), figures/ (the
-    # visualization plots generate_stage_artifacts draws, and stage_artifacts.write_command_tracking_figures'
-    # command_tracking.png and command_gate_progress.png) and replays/ (evaluation.record_stage_video).
-    ("stage", f"{stage_layout.FIGURES_DIRNAME}/{stage_layout.TRAINING_HISTORY_DIRNAME}/*", "training_history"),
-    ("stage", f"{stage_layout.FIGURES_DIRNAME}/*", "figure"),
-    ("stage", f"{stage_layout.REPLAYS_DIRNAME}/*.mp4", "replay"),
-    ("stage", f"{stage_layout.REPLAYS_DIRNAME}/*.csv", "replay"),
-    # Before stage_layout, the same artifacts sat in the stage root (stage_layout.iter_replay_files reads them).
-    ("stage", "*.mp4", "replay"),
-    ("stage", "*_stance.csv", "replay"),
-    ("stage", "*.png", "figure"),
-)
-
 #: The certification reports, by the gate kinds that write them (their text forms are read, never the JSON): the
 #: six-heading hold certificate, the hold gates v1 and v2, and a locomote stage's command_tracking/v1 report (D-D61).
 CERTIFICATE_REPORTS = ("hold_heading_report.txt", "hold_gate_report.txt", "command_tracking_report.txt")
@@ -475,102 +310,11 @@ PROBE_REPORTS = {
 _NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, STAGES_DIRNAME, PUBLICATION_DIRNAME, "sweeps", "zero_action_baselines"})
 _SWEEP_DIR = re.compile(r"stage\d+_.+_\d{8}_\d{6}")
 #: A stage directory a reader recognises by its contents (the Drive summary notebook's ``_is_run_dir`` rule).
-_STAGE_MARKERS = ("stage_config.json", "evaluations.npz", "stage_summary.txt", GATE_VERDICT_FILENAME)
-_EVALUATION_CSVS = ("evaluation_selected.csv", "evaluation_final.csv")
+_STAGE_MARKERS = (STAGE_CONFIG_FILENAME, "evaluations.npz", "stage_summary.txt", GATE_VERDICT_FILENAME)
 _TIMESTAMP = re.compile(r"(\d{8})_(\d{6})")
 #: How many paths a warning names before it counts the rest, and how many gate failures a report lists.
 _NAMED = 5
 _FAILURES = 8
-
-
-@lru_cache(maxsize=16)
-def _manifest_of(model_id: "ModelId | None") -> "StageManifest | None":
-    """The model's stage manifest, or ``None`` for no model or one without a manifest (read once per model)."""
-    if model_id is None:
-        return None
-    try:
-        return load_stage_manifest(model_id)
-    except (StageManifestError, OSError, ValueError):
-        return None
-
-
-@lru_cache(maxsize=256)
-def _stage_id(name: str, model_id: "ModelId | None" = None) -> "str | None":
-    """The stage id a run-directory child named *name* holds, in any layout generation, or ``None``.
-
-    ``stage_manifest.stage_ref_from_dirname`` recognises the name: with the
-    model's manifest, any id it declares; then, as without one, the reserved
-    ids, so a node the manifest no longer declares still reads as its stage:
-    the hunt's ``behavior`` (legacy stage 3), which decision D-D59 removed
-    from every manifest, and which the runs that trained it keep as
-    ``03_behavior/``, ``04_behavior/``, ``stage3/`` or ``behavior/``.
-    """
-    manifest = _manifest_of(model_id)
-    ref = None
-    if manifest is not None:
-        try:
-            ref = _stage_ref_from_dirname(name, model_id=model_id)
-        except StageManifestError:
-            ref = None
-    if ref is None:
-        ref = _stage_ref_from_dirname(name)
-    if ref is None:
-        return None
-    if manifest is not None:
-        try:
-            return manifest.resolve(ref).id
-        except (StageManifestError, KeyError, ValueError):
-            pass
-    return LEGACY_STAGE_IDS.get(ref, str(ref)) if isinstance(ref, int) else str(ref)
-
-
-def _matches(pattern: str, relative: str) -> bool:
-    if "/" not in pattern:
-        return "/" not in relative and fnmatch.fnmatchcase(relative, pattern)
-    return fnmatch.fnmatchcase(relative, pattern)
-
-
-def _role_in(scope: str, relative: str) -> str:
-    for rule_scope, pattern, role in ARTIFACT_ROLES:
-        if rule_scope == scope and _matches(pattern, relative):
-            return role
-    return UNCLASSIFIED
-
-
-def classify(path: str, *, model_id: "ModelId | None" = None) -> tuple["str | None", str]:
-    """The stage id and the role of the file at *path*, a POSIX path relative to its run directory.
-
-    The stage id is ``None`` for a run-level file.  A name no writer writes
-    is :data:`UNCLASSIFIED`.
-    """
-    parts = PurePosixPath(path).parts
-    if len(parts) == 1:
-        return None, _role_in("run", parts[0])
-    if len(parts) == 2 and parts[0] == PUBLICATION_DIRNAME:
-        role = _role_in("run", parts[1])
-        return None, role if role == "bundle" else UNCLASSIFIED
-    if len(parts) >= 4 and parts[0] == STAGES_DIRNAME:
-        stage_id = _stage_id(parts[1], model_id)
-        if stage_id is None:
-            return None, UNCLASSIFIED
-        if parts[2] == CHECKPOINTS_DIRNAME:
-            return stage_id, _role_in("stage", "/".join(("models", *parts[3:])))
-        if parts[2] in (CONFIG_DIRNAME, EVALUATION_DIRNAME, TRAINING_DIRNAME):
-            return stage_id, _role_in("stage", "/".join(parts[3:]))
-        return stage_id, UNCLASSIFIED
-    if parts[0] == ANCESTORS_DIRNAME and len(parts) == 3:
-        return parts[1], _role_in("ancestor", parts[2])
-    if parts[0] == REPORTS_DIRNAME and len(parts) >= 3:
-        # Generated files may describe a stage but never stand in for its evidence.
-        stage_id = _stage_id(parts[1], model_id)
-        role = _role_in("stage", "/".join(parts[2:]))
-        if stage_id and role in {"figure", "training_history", "replay", "media_status"}:
-            return stage_id, role
-        return None, UNCLASSIFIED
-    stage_id = _stage_id(parts[0], model_id)
-    if stage_id is None:
-        return None, UNCLASSIFIED
-    return stage_id, _role_in("stage", "/".join(parts[1:]))
 
 
 def is_run_dir(path: "str | Path") -> bool:
@@ -677,19 +421,24 @@ def _model_id_of(
         return None
 
 
-def _stage_dirs(run_dir: Path, model_id: "ModelId | None") -> list[tuple[str, Path]]:
-    """``(stage id, directory)`` for every child of *run_dir* named like a stage directory, in name order."""
+def _stage_dirs(layout: RunLayout, model_id: ModelId | None) -> list[tuple[str, Path]]:
+    """Return the run's own stage IDs and directories in name order."""
+    root = layout.stages_dir
     try:
-        children = sorted(run_dir.iterdir())
+        children = sorted(root.iterdir())
     except OSError:
         return []
     found = []
+    seen: set[str] = set()
     for child in children:
         if child.name == ANCESTORS_DIRNAME:
             continue
-        stage_id = _stage_id(child.name, model_id)
+        stage_id = stage_id_for_directory(child.name, model_id, structured=layout.uses_stages)
         if stage_id is not None and child.is_dir():
+            if layout.uses_stages and stage_id in seen:
+                raise ReportLayoutError(f"{root} contains multiple stage directories for {stage_id!r}")
             found.append((stage_id, child))
+            seen.add(stage_id)
     return found
 
 
@@ -699,7 +448,7 @@ def _holds_checkpoint(stage_dir: Path) -> bool:
         names = [path.name for path in models.iterdir() if path.is_file()] if models.is_dir() else []
     except OSError:
         return False
-    return any(_role_in("stage", f"models/{name}") == "checkpoint" for name in names)
+    return any(artifact_role("stage", f"models/{name}") == "checkpoint" for name in names)
 
 
 def _state(layout: RunLayout, stage_dirs: Sequence[tuple[str, Path]], warnings: list[str]) -> "tuple[str, str | None]":
@@ -715,7 +464,7 @@ def _state(layout: RunLayout, stage_dirs: Sequence[tuple[str, Path]], warnings: 
     directories = [directory for _, directory in stage_dirs]
     if any(stage_file(directory, GATE_VERDICT_FILENAME).is_file() for directory in directories):
         return JUDGED_NO_BUNDLE, None
-    if any(stage_file(directory, name).is_file() for directory in directories for name in _EVALUATION_CSVS):
+    if any(stage_file(directory, name).is_file() for directory in directories for name in EVALUATION_CSVS):
         return POST_TRAINING_CUT, None
     if any(_holds_checkpoint(directory) for directory in directories):
         return TRAINING_CUT, None
@@ -737,7 +486,7 @@ def _unjudged(nodes: Sequence[Mapping[str, Any]], own: Mapping[str, Path]) -> li
         directory = own.get(node["id"])
         if directory is None or node["dir"] is None or node["retired"] or node["verdict"] != "not judged":
             continue
-        if any(stage_file(directory, name).is_file() for name in _EVALUATION_CSVS):
+        if any(stage_file(directory, name).is_file() for name in EVALUATION_CSVS):
             found.append({"id": node["id"], "dir": directory.name, "state": POST_TRAINING_CUT})
         elif _holds_checkpoint(directory):
             found.append({"id": node["id"], "dir": directory.name, "state": TRAINING_CUT})
@@ -749,7 +498,7 @@ def run_state(run_dir: "str | Path") -> str:
     run = Path(run_dir).resolve()
     provenance = read_json_object(run / DEFAULT_PROVENANCE_NAME)
     layout = RunLayout(run, provenance or {})
-    return _state(layout, _stage_dirs(layout.stages_dir, _model_id_of(run, None, provenance, [])), [])[0]
+    return _state(layout, _stage_dirs(layout, _model_id_of(run, None, provenance, [])), [])[0]
 
 
 def _layout(stage_dirs: Sequence[tuple[str, Path]]) -> str:
@@ -1013,7 +762,7 @@ def _recorded_curriculum(
     stage_dir: Path, cache: "dict[Path, Mapping[str, Any] | None] | None" = None
 ) -> "Mapping[str, Any] | None":
     """The ``[curriculum]`` block the stage's ``stage_config.json`` records (read once per stage), or ``None``."""
-    record = _cached(cache, stage_file(stage_dir, "stage_config.json")) or {}
+    record = _cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)) or {}
     block = record.get("curriculum", record.get("curriculum_kwargs"))
     return block if isinstance(block, Mapping) else None
 
@@ -1404,7 +1153,7 @@ def _nodes(
         if note is not None:
             warnings.append(note)
             del records[name]
-    manifest = _manifest_of(model_id)
+    manifest = manifest_for_model(model_id)
     order = [entry.id for entry in manifest.stages] if manifest is not None else []
     ids = [stage_id for stage_id in order if stage_id in own or stage_id in records]
     ids += [stage_id for stage_id in [*own, *records] if stage_id not in ids]
@@ -1468,7 +1217,7 @@ def _exclusion(
     for child in children:
         if layout.is_report_tree(child):
             continue
-        config = _cached(cache, stage_file(child, "stage_config.json"))
+        config = _cached(cache, stage_file(child, STAGE_CONFIG_FILENAME))
         reason = excluded_stage_records_reason(
             child.name, config, _cached(cache, stage_file(child, GATE_VERDICT_FILENAME))
         )
@@ -1527,8 +1276,8 @@ def _summarize(
     if provenance is None and (run_dir / DEFAULT_PROVENANCE_NAME).exists():
         warnings.append(f"{DEFAULT_PROVENANCE_NAME} cannot be read, or holds no JSON object")
     model_id = _model_id_of(run_dir, model_dir, provenance, warnings)
-    manifest = _manifest_of(model_id)
-    stage_dirs = _stage_dirs(layout.stages_dir, model_id)
+    manifest = manifest_for_model(model_id)
+    stage_dirs = _stage_dirs(layout, model_id)
     state, status = _state(layout, stage_dirs, warnings)
     relative = run_dir.resolve().relative_to(model_dir.resolve())
     rerun = {"model_id": model_id, "run_path": relative.as_posix()} if detail else None
@@ -1558,11 +1307,15 @@ def _summarize(
     # stage directory an ancestors/ record stands for is not published, and the repair step skips it.
     not_published = {node["own_dir"] for node in nodes if node.get("own_dir")}
     judged_by = {node["dir"]: node.get("judged_by") for node in nodes if node.get("dir")}
-    media_gaps = (
-        {path.name: _media_gaps_in(layout.stage_reports(path), judged_by.get(path.name)) for _, path in stage_dirs}
-        if detail
-        else {}
-    )
+    media_gaps = {}
+    coverage = {}
+    missing_media = {}
+    if detail:
+        for _, path in stage_dirs:
+            name = path.name
+            coverage[name], missing_media[name], media_gaps[name] = _stage_media(
+                layout.stage_reports(path), judged_by.get(name)
+            )
     unfinished_media = [
         name
         for name, gaps in media_gaps.items()
@@ -1609,6 +1362,8 @@ def _summarize(
         "unjudged": unjudged,
         "unfinished_media": unfinished_media,
         "media_gaps": media_gaps,
+        "media_coverage": coverage,
+        "missing_media": missing_media,
         "uses_run_reports": layout.uses_run_reports,
         "report_path": layout.report_path(model_dir).relative_to(model_dir).as_posix(),
         "manifest_path": (layout.publication_dir / DEFAULT_MANIFEST_NAME).relative_to(run_dir).as_posix(),
@@ -1671,6 +1426,33 @@ def _named(paths: Sequence[str]) -> str:
     return shown + (f" and {len(paths) - _NAMED} more" if len(paths) > _NAMED else "")
 
 
+def _stage_inventories(
+    layout: RunLayout,
+    summary: Mapping[str, Any],
+    manifest: StageManifest | None,
+    files: Set[str],
+) -> dict[str, Any]:
+    records = (layout.provenance or {}).get("selected_checkpoints")
+    selected = (
+        {_key_id(k, manifest): v for k, v in records.items() if isinstance(v, Mapping)}
+        if isinstance(records, Mapping)
+        else {}
+    )
+    return {
+        node["id"]: stage_inventory(
+            layout,
+            node,
+            files,
+            certified=node["id"] in summary["certified"],
+            selected=selected.get(node["id"], {}),
+            media=summary["media_coverage"].get(node["dir"], {}),
+            missing_media=summary["missing_media"].get(node["dir"], []),
+        )
+        for node in summary["nodes"]
+        if node["dir"] is not None and node["reused_from"] is None
+    }
+
+
 def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = None) -> dict[str, Any]:
     """Every file of the run at *run_dir*, with its stage, role, size and digest, and the run's summary.
 
@@ -1693,10 +1475,14 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     """
     run = Path(run_dir).resolve()
     model = Path(model_dir).resolve() if model_dir is not None else model_dir_of(run)
-    summary = _run_summary(run, model)
-    warnings = summary["warnings"]
-    model_id = ModelId.from_record(summary["model"]) if summary["model"] is not None else None
-    listed = _listing(run, warnings, uses_run_reports=summary["uses_run_reports"])
+    provenance = read_json_object(run / DEFAULT_PROVENANCE_NAME)
+    layout = RunLayout(run, provenance or {})
+    with layout.reading_stages():
+        summary = _summarize(layout, model, provenance, detail=True)
+        warnings = summary["warnings"]
+        model_id = ModelId.from_record(summary["model"]) if summary["model"] is not None else None
+        listed = _listing(run, warnings, uses_run_reports=layout.uses_run_reports)
+        stages = _stage_inventories(layout, summary, manifest_for_model(model_id), listed.keys())
     manifest = (
         _manifest_entries(run / summary["manifest_path"], warnings) if summary["manifest_status"] is not None else None
     )
@@ -1725,7 +1511,7 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
     if unclassified:
         warnings.append(
             f"{len(unclassified)} file(s) no writer names: {_named(unclassified)} (when a writer does write one, add "
-            "its name and the writer to run_index.ARTIFACT_ROLES)"
+            "its name and the writer to result_bundle.inventory.ARTIFACT_ROLES)"
         )
     # Only the marked layout separates regenerable media from sealed evidence.
     if summary["manifest_status"] == "complete" and not summary["uses_run_reports"]:
@@ -1780,6 +1566,7 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
         "state": summary["state"],
         "manifest_status": summary["manifest_status"],
         "files": entries,
+        "stages": stages,
         "warnings": list(warnings),
         "summary": summary,
     }
@@ -1817,18 +1604,19 @@ def stage_media_gaps(stage_dir: Path, judged_by: "str | None") -> list[tuple[str
     step.  Any other stage without one says nothing: the command-line
     curriculum's judge draws no replays.
     """
-    return _media_gaps_in(stage_layout.reports_dir(stage_dir), judged_by)
+    return _stage_media(stage_layout.reports_dir(stage_dir), judged_by)[2]
 
 
-def _media_gaps_in(directory: Path, judged_by: "str | None") -> list[tuple[str, str]]:
+def _stage_media(directory: Path, judged_by: str | None) -> tuple[dict[str, str], list[str], list[tuple[str, str]]]:
+    """Read the media record once for both the stage inventory and the run warnings."""
     from .stage_artifacts import GATE_VERDICT_JUDGED_BY
 
     if judged_by != GATE_VERDICT_JUDGED_BY and not (directory / MEDIA_STATUS_FILENAME).is_file():
-        return []
+        return {}, [], []
     record = read_media_status_in(directory)
     if record is None and judged_by != GATE_VERDICT_JUDGED_BY:
-        return []
-    coverage = media_coverage_in(directory, record)
+        return {}, [], []
+    coverage, missing_files = media_inventory_in(directory, record)
     if record is not None:
         steps = dict(record["steps"])
         for step, status in coverage.items():
@@ -1837,17 +1625,21 @@ def _media_gaps_in(directory: Path, judged_by: "str | None") -> list[tuple[str, 
             if status in {"missing", "partial"} and status != recorded:
                 # A later loss supersedes an earlier success or skipped-pair warning.
                 steps[step] = {"status": status, "detail": "published files are missing on disk"}
-        return unfinished_media_entries({"steps": steps})
+        return coverage, missing_files, unfinished_media_entries({"steps": steps})
     missing = [name for name, status in coverage.items() if status == "missing"]
     if not missing:
-        return []
-    return [
-        (
-            NO_MEDIA_RECORD,
-            f"the notebook judged this stage, which holds no {' and no '.join(missing)} and no "
-            f"{MEDIA_STATUS_FILENAME}: its media were never drawn here, or the process ended before they were",
-        )
-    ]
+        return coverage, missing_files, []
+    return (
+        coverage,
+        missing_files,
+        [
+            (
+                NO_MEDIA_RECORD,
+                f"the notebook judged this stage, which holds no {' and no '.join(missing)} and no "
+                f"{MEDIA_STATUS_FILENAME}: its media were never drawn here, or the process ended before they were",
+            )
+        ],
+    )
 
 
 def _next_step(summary: Mapping[str, Any]) -> str:
@@ -1873,6 +1665,53 @@ def _next_step(summary: Mapping[str, Any]) -> str:
         stages = _listed([f"`{name}/`" for name in summary["unfinished_media"]])
         text = MEDIA_FIRST_STEP.format(stages=stages, run_id=summary["run_id"]) + text.removeprefix("Next: ")
     return text
+
+
+def _inventory_lines(stages: Mapping[str, Any]) -> list[str]:
+    if not stages:
+        return []
+    lines = [
+        "",
+        "## Stage inventory",
+        "",
+        "Counts describe files on disk. Run the bundle audit to verify evidence and hashes. "
+        "The trainer checks checkpoint contents and resume eligibility.",
+        "",
+        "| Stage | Pass evidence | Checkpoints with statistics | Optional history | Presentation |",
+        "|---|---|---|---|---|",
+    ]
+    gaps = []
+    for stage_id, stage in stages.items():
+        proof = stage["certification"]
+        evidence = "No pass recorded"
+        if proof["required"]:
+            evidence = f"{len(proof['missing'])} missing" if proof["missing"] else "Files present"
+        resume = stage["resume"]
+        pairs = resume["pairs"]
+        matched = [pair for pair in pairs if not pair["missing"]]
+        checkpoints = f"{len(matched)} of {len(pairs)}" if pairs else "None"
+        latest = max((pair["step"] for pair in matched if pair["step"] is not None), default=None)
+        if latest is not None:
+            checkpoints += f" (latest periodic step {latest:,})"
+        history = len(resume["history"])
+        presentation = stage["presentation"]
+        media = [f"{step} {status}" for step, status in presentation["media"].items()]
+        if presentation["missing"]:
+            media.append(f"{len(presentation['missing'])} missing files")
+        if presentation["missing_probes"]:
+            media.append(f"{len(presentation['missing_probes'])} missing probes")
+        lines.append(
+            f"| {_cell(stage_id)} | {evidence} | {checkpoints} | "
+            f"{history} of {history + len(resume['missing_history'])} | {_cell(media)} |"
+        )
+        for what, paths in (
+            ("pass evidence", proof["missing"]),
+            ("checkpoint pairs", [path for pair in pairs for path in pair["missing"]]),
+            ("optional history", resume["missing_history"]),
+        ):
+            if paths:
+                gaps.append(f"- `{stage_id}` missing {what} — {_named(paths)}")
+    return lines + (["", *gaps] if gaps else [])
 
 
 def render_run_report(
@@ -2070,6 +1909,7 @@ def render_run_report(
             if "curriculum_results.csv" in held:
                 text += " Its `curriculum_results.csv` holds a row per stage (the command-line curriculum writes no bundle)."
             lines.append(text)
+    lines += _inventory_lines(built["stages"])
     files = built["files"]
     lines += ["", "## Files", ""]
     for heading, roles in (

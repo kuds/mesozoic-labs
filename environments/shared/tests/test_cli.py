@@ -573,37 +573,13 @@ class TestMainDispatch:
             call_kwargs = mock_eval.call_args[1]
             assert call_kwargs["algorithm"] == "sac"
 
-    def test_train_forwards_explicit_legacy_plant_override(self, species_cfg):
-        mock_train = MagicMock()
-        mock_load = MagicMock(
-            return_value={
-                1: {"env_kwargs": {}, "ppo_kwargs": {}, "curriculum_kwargs": {"timesteps": 100}},
-                2: {},
-            }
-        )
-        with (
-            patch("environments.shared.config.load_all_stages", mock_load),
-            patch("environments.shared.train_base.train", mock_train),
-            patch(
-                "sys.argv",
-                ["prog", "train", "--stage", "1", "--load", "/tmp/legacy.zip", "--allow-legacy-plant"],
-            ),
-        ):
+    @pytest.mark.parametrize("argv", [["train", "--load", "model.zip"], ["eval", "model.zip"]])
+    def test_untagged_checkpoint_override_is_refused(self, species_cfg, argv, monkeypatch, capsys):
+        monkeypatch.setattr("sys.argv", ["prog", *argv, "--allow-legacy-plant"])
+        with pytest.raises(SystemExit) as refused:
             main(species_cfg)
-
-        assert mock_train.call_args.kwargs["allow_legacy_plant"] is True
-
-    def test_eval_forwards_explicit_legacy_plant_override(self, species_cfg):
-        mock_eval = MagicMock()
-        mock_load = MagicMock(return_value={1: {}, 2: {}})
-        with (
-            patch("environments.shared.config.load_all_stages", mock_load),
-            patch("environments.shared.evaluation.evaluate", mock_eval),
-            patch("sys.argv", ["prog", "eval", "/tmp/legacy.zip", "--allow-legacy-plant"]),
-        ):
-            main(species_cfg)
-
-        assert mock_eval.call_args.kwargs["allow_legacy_plant"] is True
+        assert refused.value.code == 2
+        assert "--allow-legacy-plant" in capsys.readouterr().err
 
 
 class TestApplyOverridesStageScoping:

@@ -1,134 +1,39 @@
-"""Backfill ``gate_verdict.json`` for a stage directory judged before Phase A.
+"""Re-derive gate_verdict.json from a stage's recorded model, task and evidence.
 
-Decision D-A6 (BEHAVIOR_RECIPES_PLAN §4.2): a stage directory written before
-the per-node verdict record existed — the certified T-Rex hold run
-``20260810_145546``, every sweep trial — carries its verdict only in the
-run-level ``collected_results.csv`` / ``summary.json``, so ancestor reuse
-(``--trunk-from``, the notebook's ``TRUNK_FROM``) refuses it with a reason
-naming the missing file.  This tool re-derives the verdict from the
-evidence the directory already holds, through the one shared judge
-``reporting.gates.evaluate_stage_gate``, and writes it with
-``judged_by = "backfill"``:
+Run with python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>
+[--force] [--gate recorded|current]. The default gate comes from the
+stage's training record. Use --gate current to test the checkout's gate.
 
-* ``hold_quality/v1`` — from ``hold_gate_report.json`` (the same input
-  ``generate_stage_artifacts`` certifies from), whose recorded ``thresholds``
-  must state the gate being judged under: the judge reads the report's
-  verdict off the panel it scored and re-derives nothing, so a report
-  scored under other thresholds proves nothing about this gate and is
-  refused (a hold directory whose rail moved is re-judged through the
-  notebook JUDGE branch / ``generate_stage_artifacts``, which measures a
-  fresh panel under the current gate — never through ``--gate current``);
-* ``hold_quality/v2`` — from ``hold_gate_report.json`` too, and
-  refused (never written as a FAIL) unless the report is admissible for
-  the judged block and the handoff picked now: scored by the v2 code
-  (``scored_gate_kind``), under the judged block's thresholds over every v2
-  key (``settle_steps`` included), under this checkout's measurement
-  definition, for the handoff pair's own checkpoint and sidecar digests,
-  which the v2 report records, on the task the directory records it ran,
-  and re-derivable from its own rows on the certification panel seeds to
-  the verdict it records (``reporting.gates.stance_v2_report_refusals``,
-  the judge's own check, which includes the re-derivation).  So a FAIL is
-  written only for a panel that re-derives cleanly to a failing verdict; a
-  missing report is a refusal, and so is one whose rows predate a metric a
-  declared criterion reads (``StanceEpisodeMetrics`` fields added later,
-  such as the pad's fore-aft centre of pressure): re-roll its panel;
-* ``hold_quality_heading/v1`` (the six-heading certificate, D-D32) --
-  from ``hold_heading_report.json`` ONLY, refused (never written as a
-  FAIL) unless the judge would admit it
-  (``reporting.gates.stance_heading_report_refusals``: the v2 bindings plus
-  protocol, grid, certification seeds, determinism, frozen normalization
-  and gate digest, then the re-derivation from every (seed, heading) row).
-  A directory holding only a ``hold_quality/v2`` report is refused: a
-  yaw-zero panel certifies nothing for this kind;
-* ``reward_and_length/v1`` — from the selected checkpoint's
-  ``evaluation_selected.csv`` when its rows are hash-bound to the handoff
-  checkpoint, else from ``evaluations.npz`` / ``metrics.json`` (the
-  historical ``best_eval_*`` fallback the judge already accepts);
-* ``recover_quality/v1`` — refused: the policy panel's per-seed successes
-  the frozen ``gate_resolution.json`` is paired against were never
-  persisted, so there is no evidence to re-judge from (re-judge through
-  the notebook chain, which rolls the panel);
-* a retired gate kind or ``[curriculum]`` key (``task_success/v1``,
-  ``min_success_rate`` and the rest, removed with the hunt nodes by decision
-  D-D59) — refused naming the decision, never written as a FAIL.
-
-Every missing input is a refusal, never a default: a verdict re-derived
-from nothing would be exactly the pass-by-absence the record exists to
-prevent.  The verdict binds to the handoff pair ``select_handoff_checkpoint``
-picks NOW (robust_best_model, then best_model); the v1 hold report records
-no checkpoint path, so the tool cannot prove a v1 report scored that pair —
-it says so in the log (a v2 report records the digests, and is refused
-unless they are the pair's).  An existing verdict is never overwritten
-without ``--force``.  A stage directory whose run holds a complete result
-bundle (``artifact_manifest.json`` records ``status: "complete"``) is
-refused before anything is read or written, ``--force`` or not: a complete
-bundle is immutable (``docs/RESULT_BUNDLES.md``), and a verdict added or
-rewritten in it stops its manifest verifying, so the audit reads
-canonical-conflict, the run cannot be promoted and the bundle writer
-refuses every later save.
-
-Decision D-A22 (Phase B): the verdict records the gate configuration it was
-judged under (``gate`` / ``gate_sha256``), and reuse rule 7 compares it
-against the gate the reusing run declares.  ``--gate recorded`` (the
-default) judges under the block ``stage_config.json`` recorded — what the
-directory actually ran under — and digests that block; ``--gate current``
-judges under the checkout's ``load_all_stages(model_id)[stage]`` block, the
-re-judge-after-a-threshold-edit path for a directory that was never
-re-judged through the notebook, and digests that one.  Either way the
-verdict's ``gate`` names the block used, and either way the evidence must
-be re-scorable under that block: ``reward_and_length/v1`` is (the episode
-rows are re-aggregated), a hold report is not (see above).  Pre-D-A22
-verdicts carry no ``gate_sha256`` and are refused by reuse rule 7;
-``--force`` re-derives them.  The recover gate stays refused, so a recover
-threshold edit forces a notebook re-roll of the node.
-
-Decision D-D33: the verdict names the model ``stage_config.json`` records.
-``--species``/``--embodiment`` name it only for a record that does not name
-it whole (a pre-D-D33 directory has no ``embodiment``); an override that
-differs from a whole record is refused, so no verdict pairs one model with
-another model's task.
-
-Run: ``python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>
-[--species tyrannosaurus_rex --embodiment anatomical] [--stage 1] [--force] [--gate recorded|current]``.
+Hold v2, heading and command-tracking panels must pass the same admission
+checks as a fresh judgement. Reward gates require the selected evaluation
+CSV bound to the recorded protocol and both handoff files. When present,
+the final evaluation CSV must match the final pair. A v1 hold report
+lacks that binding and recovery needs a fresh panel. Re-evaluate those
+stages with the notebook. --force can replace an existing verdict only in
+an unsealed run.
 """
 
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import logging
-import statistics
 import sys
 from pathlib import Path
 from typing import Any, Mapping
 
-from environments.shared.model_id import EMBODIMENTS, ModelId
-from environments.shared.run_layout import RunLayout, StageLayout, stage_file
-from environments.shared.species_names import require_model_id, species_ids
+from environments.shared.model_id import ModelId
+from environments.shared.run_layout import SELECTED_EVIDENCE_CSV as SELECTED_EVIDENCE_CSV
+from environments.shared.run_layout import STAGE_CONFIG_FILENAME, RunLayout, StageLayout
 
 logger = logging.getLogger(__name__)
 
 BACKFILL_JUDGED_BY = "backfill"
 
-#: The evidence CSV the verdict is re-derived from for reward gates.
-SELECTED_EVIDENCE_CSV = "evaluation_selected.csv"
-
 #: Which ``[curriculum]`` block the verdict is judged under and digests
 #: (D-A22): the one the directory's ``stage_config.json`` recorded, or the
 #: checkout's current one for the stage.
 GATE_SOURCES = ("recorded", "current")
-
-#: The thresholds ``reporting.stance_report`` records the panel was scored
-#: under.  A hold verdict is read off the report, so every one of these
-#: must state the gate the verdict is judged under.
-_STANCE_REPORT_THRESHOLD_KEYS = (
-    "min_full_horizon_fraction",
-    "max_unsupported_duty",
-    "max_unsupported_duty_ucb",
-    "min_avg_reward",
-    "min_eval_episodes",
-)
 
 
 class BackfillError(RuntimeError):
@@ -144,101 +49,16 @@ def _load_json(path: Path, *, what: str) -> Any:
         raise BackfillError(f"{what} is unreadable: {path}: {exc}") from exc
 
 
-def _mean_std(values: list[float]) -> tuple[float, float]:
-    return float(statistics.fmean(values)), float(statistics.pstdev(values)) if len(values) > 1 else 0.0
-
-
-def selected_evidence_metrics(
-    stage_dir: Path,
-    *,
-    model_zip: Path,
-    normalization: Path,
-) -> dict[str, Any] | None:
-    """Selected-checkpoint metrics aggregated from ``evaluation_selected.csv``.
-
-    ``None`` when the file is absent.  Rows that carry no
-    ``checkpoint_sha256`` (evidence written before it recorded the evaluated
-    checkpoint's hash) or that hash a different checkpoint or sidecar than
-    the handoff pair are refused: evidence that cannot be bound to the
-    checkpoint the verdict names is not evidence for it.
-    """
-    from environments.shared.reporting.formatting import parse_optional_bool
-    from environments.shared.result_bundle import sha256_file
-
-    path = stage_file(stage_dir, SELECTED_EVIDENCE_CSV)
-    if not path.is_file():
-        return None
-    with path.open(newline="", encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
-    if not rows:
-        raise BackfillError(f"{path} holds no episode rows")
-    recorded = {row.get("checkpoint_sha256") for row in rows}
-    if recorded != {sha256_file(model_zip)}:
-        raise BackfillError(
-            f"{path} is not bound to the selected handoff checkpoint {model_zip.name} "
-            f"(rows record checkpoint_sha256 {sorted(str(digest) for digest in recorded)}); evidence written "
-            "before the hash binding, or for another checkpoint, cannot back this verdict"
-        )
-    normalization_digests = {row.get("normalization_sha256") for row in rows if row.get("normalization_sha256")}
-    if normalization_digests and normalization_digests != {sha256_file(normalization)}:
-        raise BackfillError(
-            f"{path} records VecNormalize digests {sorted(str(digest) for digest in normalization_digests)} "
-            "that do not match the selected "
-            f"sidecar {normalization.name}"
-        )
-    try:
-        rewards = [float(row["reward"]) for row in rows]
-        lengths = [float(row["length"]) for row in rows]
-        velocities = [float(row["mean_forward_velocity"]) for row in rows]
-        distances = [float(row["distance_traveled"]) for row in rows]
-        # No task_success column: a model with no success keys records no
-        # success flag, so the verdict records no success rate.
-        records_success = "task_success" in rows[0]
-        successes = [parse_optional_bool(row["task_success"]) for row in rows] if records_success else []
-    except (KeyError, TypeError, ValueError) as exc:
-        raise BackfillError(f"{path} is malformed: {exc}") from exc
-    if any(success is None for success in successes):
-        raise BackfillError(f"{path} carries a non-boolean task_success")
-
-    reward_mean, reward_std = _mean_std(rewards)
-    length_mean, length_std = _mean_std(lengths)
-    velocity_mean, velocity_std = _mean_std(velocities)
-    evidence: dict[str, Any] = {
-        "best_model_reward": reward_mean,
-        "best_model_std_reward": reward_std,
-        "best_model_length": length_mean,
-        "best_model_std_length": length_std,
-        "best_model_fwd_vel": velocity_mean,
-        "best_model_std_fwd_vel": velocity_std,
-        "best_model_distance": float(statistics.fmean(distances)),
-    }
-    if records_success:
-        evidence["best_model_success_rate"] = float(statistics.fmean(1.0 if success else 0.0 for success in successes))
-    return evidence
-
-
 def backfill_gate_verdict(
     stage_dir: "str | Path",
     *,
-    model_id: ModelId | None = None,
-    stage: "int | str | None" = None,
     force: bool = False,
     gate: str = "recorded",
 ) -> Path:
     """Re-derive and write *stage_dir*'s ``gate_verdict.json`` from its evidence.
 
-    *model_id* and *stage* default to what the directory's
-    ``stage_config.json`` records (its ``species`` and ``embodiment``, both
-    required; decision D-D33).  *model_id* overrides only a record that does
-    not name its model whole (a pre-D-D33 directory has no ``embodiment``);
-    an override that differs from a record's whole model is refused.
-    *gate* names the block the verdict is judged under and digests
-    (:data:`GATE_SOURCES`): ``"recorded"``, the directory's own
-    ``stage_config.json`` block, or ``"current"``, the checkout's block for
-    the stage.  Raises :class:`BackfillError` on any missing evidence or a
-    disagreeing override, and, before anything else and whatever *force*,
-    for a stage directory whose run (its parent directory) holds a complete
-    result bundle; returns the written path.
+    The model and stage always come from stage_config.json. No verdict is
+    written for missing or inconsistent evidence, or into a complete bundle.
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_evidence import COMMAND_TRACKING_REPORT_JSON
@@ -272,6 +92,8 @@ def backfill_gate_verdict(
         read_bundle_status,
         write_gate_verdict,
     )
+    from environments.shared.result_bundle.evidence import backfill_evaluation_metrics
+    from environments.shared.result_metrics import FINAL_METRICS, SELECTED_METRICS
     from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
     if gate not in GATE_SOURCES:
@@ -300,37 +122,26 @@ def backfill_gate_verdict(
         )
     layout = StageLayout(stage_path)
     verdict_path = layout.file(GATE_VERDICT_FILENAME)
-    config_path = layout.file("stage_config.json")
+    config_path = layout.file(STAGE_CONFIG_FILENAME)
     hold_path = layout.file("hold_gate_report.json")
-    evaluations = layout.file("evaluations.npz")
     if verdict_path.is_file() and not force:
         raise BackfillError(f"{verdict_path} already exists; pass --force to re-derive it from the evidence")
 
-    record = _load_json(config_path, what="stage_config.json")
+    record = _load_json(config_path, what=STAGE_CONFIG_FILENAME)
     if not isinstance(record, Mapping):
         raise BackfillError(f"{config_path} must hold a JSON object")
-    # A record that names its model whole is the directory's model, and an
-    # override must agree with it; the override is for a record that names
-    # no model or half of one (decision D-D33).
     try:
-        recorded_model = ModelId.from_record(record)
+        model_id = ModelId.from_record(record)
     except ValueError as exc:
-        if model_id is None:
-            raise BackfillError(
-                f"stage_config.json does not name its model ({exc}); pass --species and --embodiment"
-            ) from exc
-    else:
-        if model_id is not None and model_id != recorded_model:
-            raise BackfillError(f"stage_config.json names its model {recorded_model}, not the override {model_id}")
-        model_id = recorded_model
-    stage_ref: Any = stage if stage is not None else record.get("stage")
+        raise BackfillError(f"stage_config.json does not name its model ({exc})") from exc
+    stage_ref = record.get("stage")
     if isinstance(stage_ref, bool) or not isinstance(stage_ref, (int, str)):
-        raise BackfillError(f"stage_config.json records no usable stage ({stage_ref!r}); pass --stage")
+        raise BackfillError(f"stage_config.json records no usable stage ({stage_ref!r})")
     try:
         entry = load_stage_manifest(model_id).resolve(stage_ref)
     except StageManifestError as exc:
         raise BackfillError(str(exc)) from exc
-    recorded_block = record.get("curriculum", record.get("curriculum_kwargs"))
+    recorded_block = record.get("curriculum")
     if not isinstance(recorded_block, Mapping) or not recorded_block:
         raise BackfillError("stage_config.json records no curriculum block, so the gate the stage ran under is unknown")
     # Decision D-D82's third change (R3): a hold report, panel or probe under its old name, or a renamed
@@ -362,16 +173,13 @@ def backfill_gate_verdict(
         raise BackfillError(f"the {gate} {entry.id!r} block cannot be judged: " + "; ".join(retired))
     # Recorded as declared (null when undeclared; the judge then fails it).
     gate_kind: Any = curriculum.get("gate_kind")
-    # The results builder is typed for the legacy integer but reads the
-    # reference only to label the record; a semantic id is fine.
-    stage_for_results: Any = entry.reference
 
     handoff = select_handoff_checkpoint(layout.checkpoints)
     if handoff is None:
         raise BackfillError(
             f"{layout.checkpoints} has no complete handoff pair (a checkpoint with its matched _vecnorm.pkl)"
         )
-    handoff_name, model_stem, normalization = handoff
+    _, model_stem, normalization = handoff
     model_zip = Path(model_stem + ".zip")
     normalization_path = Path(normalization)
 
@@ -387,17 +195,9 @@ def backfill_gate_verdict(
     command_report: dict[str, Any] | None = None
     rederived_command: CommandTrackingResult | None = None
     if gate_kind == STANCE_GATE_KIND:
-        stance_report = _load_json(hold_path, what="hold_gate_report.json")
-        if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{hold_path} must hold a JSON object")
-        stance_report = dict(stance_report)
-        _require_stance_report_scored_this_gate(
-            stance_report, curriculum, report_path=hold_path, stage_id=entry.id, gate=gate
-        )
-        logger.warning(
-            "The hold report records no checkpoint path; the verdict binds to the handoff pair selected now "
-            "(%s). Confirm the report scored that checkpoint before trusting the backfill.",
-            handoff_name,
+        raise BackfillError(
+            f"{gate_kind} cannot bind the report to the selected checkpoint and sidecar. "
+            "Re-evaluate the stage under the current gate."
         )
     elif gate_kind == STANCE_GATE_V2_KIND:
         stance_report = _load_json(hold_path, what="hold_gate_report.json")
@@ -468,28 +268,25 @@ def backfill_gate_verdict(
     }
     run_block = record.get("run") if isinstance(record.get("run"), Mapping) else {}
     timesteps = run_block.get("timesteps", 0) if isinstance(run_block, Mapping) else 0
-    stage_results: dict[str, Any]
-    if evaluations.is_file():
-        stage_results = build_stage_results_from_eval_data(
-            stage_path, stage_for_results, stage_config, timesteps=int(timesteps or 0)
+    try:
+        panels = backfill_evaluation_metrics(
+            layout, stage=entry.reference, checkpoint=model_zip, normalization=normalization_path
         )
-    else:
-        stage_results = {
-            "stage": entry.reference,
-            "name": stage_config["name"],
-            "description": stage_config["description"],
-            "timesteps": int(timesteps or 0),
-            "model_path": model_stem,
-            "vecnorm_path": normalization,
-        }
-    selected = selected_evidence_metrics(stage_path, model_zip=model_zip, normalization=normalization_path)
-    if selected is not None:
-        stage_results.update(selected)
-    elif stance_report is None and command_report is None and not evaluations.is_file():
-        raise BackfillError(
-            f"{stage_path} holds neither {SELECTED_EVIDENCE_CSV} nor evaluations.npz, so there is no measurement "
-            f"to judge {gate_kind!r} on"
-        )
+    except (ResultBundleError, OSError, UnicodeError) as exc:
+        raise BackfillError(str(exc)) from exc
+    if stance_report is None and command_report is None and "best_model_reward" not in panels:
+        raise BackfillError(f"{stage_path} is missing {SELECTED_EVIDENCE_CSV} for the selected handoff pair")
+    stage_results = build_stage_results_from_eval_data(
+        stage_path, entry.reference, stage_config, timesteps=int(timesteps or 0)
+    )
+    # The last training evaluation and metrics.json describe different panels. Keep
+    # training history, but never fill absent publication metrics from either one.
+    for metric in (*SELECTED_METRICS, *FINAL_METRICS):
+        stage_results.pop(metric.source, None)
+    stage_results.update(panels)
+    task_digest = _current_task_sha256(stage_path)
+    if task_digest is None:
+        raise BackfillError(f"{stage_path} has no recorded task fingerprint")
 
     passed, failures = evaluate_stage_gate(
         curriculum,
@@ -520,7 +317,7 @@ def backfill_gate_verdict(
         gate_schema_version=curriculum.get("gate_schema_version"),
         passed=passed,
         failures=failures,
-        task_sha256=_current_task_sha256(stage_path),
+        task_sha256=task_digest,
         judged_by=BACKFILL_JUDGED_BY,
         checkpoint=model_zip,
         normalization=normalization_path,
@@ -538,56 +335,6 @@ def backfill_gate_verdict(
         gate,
     )
     return written
-
-
-def _require_stance_report_scored_this_gate(
-    stance_report: Mapping[str, Any],
-    curriculum: Mapping[str, Any],
-    *,
-    report_path: Path,
-    stage_id: str,
-    gate: str,
-) -> None:
-    """Refuse a hold report that was not scored under the gate being judged under.
-
-    ``evaluate_stage_gate`` reads a ``hold_quality/v1`` verdict off the
-    report's ``passed`` and re-derives nothing, so the thresholds handed to
-    it are never consulted: a report scored under a lower rail would be
-    minted as a pass under the current one.  The report records the
-    thresholds it scored (:data:`_STANCE_REPORT_THRESHOLD_KEYS`); every one
-    must state what the judged block declares, under either ``--gate``.
-    A report without them cannot be shown to have scored any gate.
-    """
-    from environments.shared.curriculum.gate_schema import same_threshold
-    from environments.shared.curriculum.stance_gate import StanceGateThresholds
-
-    recorded = stance_report.get("thresholds")
-    if not isinstance(recorded, Mapping):
-        raise BackfillError(
-            f"{report_path} records no thresholds, so the gate its verdict scored is unknown and cannot be "
-            "shown to be the one being judged under; re-judge the node through the notebook JUDGE branch / "
-            "generate_stage_artifacts, which measures a fresh panel under the current gate"
-        )
-    try:
-        declared = StanceGateThresholds.from_curriculum(curriculum)
-    except (KeyError, TypeError, ValueError) as exc:
-        raise BackfillError(
-            f"the {gate} {stage_id!r} block does not declare a complete hold_quality/v1 gate to judge under "
-            f"({type(exc).__name__}: {exc})"
-        ) from exc
-    disagreements = [
-        f"{key}: report scored at {recorded.get(key)!r}, judging under {getattr(declared, key)!r} now"
-        for key in _STANCE_REPORT_THRESHOLD_KEYS
-        if not same_threshold(recorded.get(key), getattr(declared, key))
-    ]
-    if disagreements:
-        raise BackfillError(
-            f"{report_path} was scored under a gate that differs from the {gate} {stage_id!r} block "
-            f"({'; '.join(disagreements)}): its verdict certifies only the thresholds it scored, and the judge "
-            "re-derives nothing from the report, so it cannot be re-judged under this gate from the report alone; "
-            "re-judge the node through the notebook JUDGE branch / generate_stage_artifacts, which measures a "
-            "fresh panel under the current gate"
-        )
 
 
 def _current_curriculum_block(model_id: ModelId, stage_ref: "int | str") -> Mapping[str, Any]:
@@ -614,29 +361,6 @@ def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("stage_dir", help="the stage directory to write gate_verdict.json into")
     parser.add_argument(
-        "--species",
-        default=None,
-        choices=species_ids(),
-        help=(
-            "the model's species (with --embodiment), for a stage_config.json that does not name its model "
-            "whole; one that does must agree"
-        ),
-    )
-    parser.add_argument(
-        "--embodiment",
-        default=None,
-        choices=EMBODIMENTS,
-        help=(
-            "the model's embodiment (with --species), for a stage_config.json that does not name its model "
-            "whole; one that does must agree"
-        ),
-    )
-    parser.add_argument(
-        "--stage",
-        default=None,
-        help="override the stage reference stage_config.json records (a legacy number or a stage id)",
-    )
-    parser.add_argument(
         "--force",
         action="store_true",
         help=(
@@ -655,22 +379,9 @@ def main(argv: "list[str] | None" = None) -> int:
         ),
     )
     args = parser.parse_args(argv)
-    model_id: ModelId | None = None
-    if (args.species is None) != (args.embodiment is None):
-        parser.error("--species and --embodiment override the recorded model together")
-    if args.species is not None:
-        try:
-            model_id = require_model_id(args.species, args.embodiment)
-        except ValueError as exc:
-            parser.error(str(exc))
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    stage: "int | str | None" = None
-    if args.stage is not None:
-        stage = int(args.stage) if args.stage.isdigit() else args.stage
     try:
-        written = backfill_gate_verdict(
-            args.stage_dir, model_id=model_id, stage=stage, force=args.force, gate=args.gate
-        )
+        written = backfill_gate_verdict(args.stage_dir, force=args.force, gate=args.gate)
     except BackfillError as exc:
         logger.error("Refusing to backfill %s: %s", args.stage_dir, exc)
         return 1

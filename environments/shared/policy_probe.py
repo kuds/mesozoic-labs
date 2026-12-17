@@ -70,6 +70,7 @@ from .critic_phase import CriticPhaseSpec
 from .curriculum import sb3_compat
 from .curriculum.sb3_compat import BaseCallback
 from .model_id import ModelId
+from .run_layout import POLICY_PROBE_FILENAME as POLICY_PROBE_FILENAME
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +92,6 @@ BANK_SPEC: tuple[tuple[str, int, float, int], ...] = (
 #: The ramp of the ankle offset: 0 up to this step, 1 from :data:`RAMP_END` on.
 RAMP_START = 200
 RAMP_END = 300
-#: The file the callback writes into the stage directory.
-POLICY_PROBE_FILENAME = "policy_probe.npz"
 #: The bank rows the value differences and the gain compare (``value_<x>_minus_statue``: ``(tag, label)``).
 _STATUE = "statue"
 _LEANS: tuple[tuple[str, str], ...] = (

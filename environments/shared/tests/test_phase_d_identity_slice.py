@@ -787,7 +787,9 @@ def _parent_pair(stem: Path) -> tuple[Any, Any]:
     def factory():
         return get_species_config(COMPSOGNATHUS_LONGIPES).env_class()
 
-    model, normalizer, _ = load_sb3_checkpoint(f"{stem}.zip", f"{stem}_vecnorm.pkl", factory)
+    model, normalizer, _ = load_sb3_checkpoint(
+        f"{stem}.zip", f"{stem}_vecnorm.pkl", factory, plant_identity=current_plant_identity(COMPSOGNATHUS_LONGIPES)
+    )
     return model, normalizer
 
 

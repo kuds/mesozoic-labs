@@ -17,6 +17,7 @@ class Metric(NamedTuple):
     summary: str | None
     column: str
     unit: str
+    aggregate: str | None = None
 
     @property
     def digits(self) -> int | None:
@@ -34,25 +35,51 @@ TRAINING_METRICS = (
 )
 
 FINAL_METRICS = (
-    Metric("mean_reward", "final_eval_reward", "last_mean_reward", "reward"),
-    Metric("std_reward", "final_eval_std", "last_mean_reward_std", "reward"),
-    Metric("mean_episode_length", "avg_episode_length", "last_mean_episode_length", "steps"),
-    Metric("std_episode_length", "avg_episode_length_std", "last_mean_episode_length_std", "steps"),
-    Metric("mean_forward_vel", "avg_forward_vel", "mean_forward_vel", "m/s"),
-    Metric("std_forward_vel", "avg_forward_vel_std", "std_forward_vel", "m/s"),
-    Metric("mean_distance_traveled", "mean_distance_traveled", "mean_distance_traveled", "m"),
-    Metric("mean_success_rate", "mean_success_rate", "mean_success_rate", "fraction"),
+    Metric("mean_reward", "final_eval_reward", "last_mean_reward", "reward", "reward"),
+    Metric("std_reward", "final_eval_std", "last_mean_reward_std", "reward", "reward_std"),
+    Metric("mean_episode_length", "avg_episode_length", "last_mean_episode_length", "steps", "episode_length"),
+    Metric(
+        "std_episode_length", "avg_episode_length_std", "last_mean_episode_length_std", "steps", "episode_length_std"
+    ),
+    Metric("mean_forward_vel", "avg_forward_vel", "mean_forward_vel", "m/s", "forward_vel"),
+    Metric("std_forward_vel", "avg_forward_vel_std", "std_forward_vel", "m/s", "forward_vel_std"),
+    Metric("mean_distance_traveled", "mean_distance_traveled", "mean_distance_traveled", "m", "distance"),
+    Metric("mean_success_rate", "mean_success_rate", "mean_success_rate", "fraction", "success_rate"),
 )
 
 SELECTED_METRICS = (
-    Metric("best_model_reward", "selected_model_reward", "selected_model_mean_reward", "reward"),
-    Metric("best_model_std_reward", "selected_model_reward_std", "selected_model_reward_std", "reward"),
-    Metric("best_model_length", "selected_model_episode_length", "selected_model_mean_episode_length", "steps"),
-    Metric("best_model_std_length", "selected_model_episode_length_std", "selected_model_episode_length_std", "steps"),
-    Metric("best_model_fwd_vel", "selected_model_forward_vel", "selected_model_mean_forward_vel", "m/s"),
-    Metric("best_model_std_fwd_vel", "selected_model_forward_vel_std", "selected_model_mean_forward_vel_std", "m/s"),
-    Metric("best_model_distance", "selected_model_distance", "selected_model_mean_distance", "m"),
-    Metric("best_model_success_rate", "selected_model_success_rate", "selected_model_success_rate", "fraction"),
+    Metric("best_model_reward", "selected_model_reward", "selected_model_mean_reward", "reward", "reward"),
+    Metric("best_model_std_reward", "selected_model_reward_std", "selected_model_reward_std", "reward", "reward_std"),
+    Metric(
+        "best_model_length",
+        "selected_model_episode_length",
+        "selected_model_mean_episode_length",
+        "steps",
+        "episode_length",
+    ),
+    Metric(
+        "best_model_std_length",
+        "selected_model_episode_length_std",
+        "selected_model_episode_length_std",
+        "steps",
+        "episode_length_std",
+    ),
+    Metric("best_model_fwd_vel", "selected_model_forward_vel", "selected_model_mean_forward_vel", "m/s", "forward_vel"),
+    Metric(
+        "best_model_std_fwd_vel",
+        "selected_model_forward_vel_std",
+        "selected_model_mean_forward_vel_std",
+        "m/s",
+        "forward_vel_std",
+    ),
+    Metric("best_model_distance", "selected_model_distance", "selected_model_mean_distance", "m", "distance"),
+    Metric(
+        "best_model_success_rate",
+        "selected_model_success_rate",
+        "selected_model_success_rate",
+        "fraction",
+        "success_rate",
+    ),
 )
 
 SUMMARY_TO_CSV = {

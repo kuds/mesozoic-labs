@@ -255,7 +255,6 @@ def record_stage_video(
     label: str | None = None,
     output_dir: "str | Path | None" = None,
     plant_identity: PlantIdentity | None = None,
-    allow_legacy_plant: bool = False,
     camera_views: Mapping[str, Mapping[str, float]] | None = None,
     collect_stance_diagnostics: bool = False,
     on_progress: Callable[[], None] | None = None,
@@ -322,7 +321,6 @@ def record_stage_video(
             model,
             plant_identity,
             artifact=f"{subject} stage {stage} video model",
-            allow_legacy=allow_legacy_plant,
         )
     render_env = env_class(render_mode="rgb_array", **env_kwargs)
     vec_normalize = None
@@ -341,7 +339,6 @@ def record_stage_video(
                     vecnorm_path,
                     dummy_env,
                     plant_identity=plant_identity,
-                    allow_legacy_plant=allow_legacy_plant,
                     vec_normalize_cls=sb3["VecNormalize"],
                 )
             except BaseException:
@@ -352,7 +349,6 @@ def record_stage_video(
                     vec_normalize,
                     plant_identity,
                     artifact=vecnorm_path,
-                    allow_legacy=allow_legacy_plant,
                 )
             vec_normalize.training = False
             vec_normalize.norm_reward = False
@@ -663,7 +659,6 @@ def evaluate(
     render: bool = True,
     stage: "int | str | None" = None,
     algorithm: str = "ppo",
-    allow_legacy_plant: bool = False,
     allow_unnormalized: bool = False,
     seed: int = DEFAULT_EVAL_SEED,
 ) -> dict[str, Any]:
@@ -754,7 +749,6 @@ def evaluate(
                 vecnorm_path,
                 vec_env,
                 plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
                 vec_normalize_cls=sb3["VecNormalize"],
             )
         except Exception:
@@ -765,7 +759,6 @@ def evaluate(
                 vec_env,
                 plant_identity,
                 artifact=vecnorm_path,
-                allow_legacy=allow_legacy_plant,
             )
         except Exception:
             vec_env.close()
@@ -793,7 +786,6 @@ def evaluate(
             model,
             plant_identity,
             artifact=model_path,
-            allow_legacy=allow_legacy_plant,
         )
     except Exception:
         vec_env.close()

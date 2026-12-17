@@ -54,7 +54,6 @@ def test_stance_replay_producer_enables_the_same_outputs_and_matched_checkpoints
             model_dir=models,
             seed=42,
             stage_results={},
-            allow_legacy_plant=False,
         )
     calls = [call.kwargs for call in video.call_args_list]
     assert [call["label"] for call in calls] == ["selected", "final"]

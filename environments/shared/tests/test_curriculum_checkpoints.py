@@ -11,7 +11,9 @@ from environments.shared.curriculum import (
     SaveVecNormalizeCallback,
     load_vecnorm_stats,
 )
-from environments.shared.plant_contract import PlantCompatibilityError
+from environments.shared.plant_contract import PlantCompatibilityError, attach_plant_identity
+
+from .reporting_helpers import make_plant_identity
 
 
 def _identity_stats(width: int = 8) -> SimpleNamespace:
@@ -69,6 +71,7 @@ class TestLoadVecnormStats:
 
         # Save to disk
         save_path = str(tmp_path / "stage1_final_vecnorm.pkl")
+        attach_plant_identity(train_env, make_plant_identity())
         train_env.save(save_path)
 
         # Create fresh envs (simulating a new stage)
@@ -83,7 +86,7 @@ class TestLoadVecnormStats:
 
         # Load stats from the "previous stage"
         loaded = load_vecnorm_stats(
-            save_path, new_train, new_eval, unsafe_skip_plant_validation=True, command_mode="none"
+            save_path, new_train, new_eval, current_plant=make_plant_identity(), command_mode="none"
         )
         assert loaded is True
 
@@ -116,7 +119,7 @@ class TestLoadVecnormStats:
             "/nonexistent/path_vecnorm.pkl",
             train_env,
             eval_env,
-            unsafe_skip_plant_validation=True,
+            current_plant=make_plant_identity(),
             command_mode="none",
         )
         assert result is False
@@ -183,35 +186,13 @@ class TestLoadVecnormStatsMocked:
         with pytest.raises(PlantCompatibilityError, match="without current_plant"):
             load_vecnorm_stats("/nonexistent/path.pkl", MagicMock(), command_mode="none")
 
-        with pytest.raises(PlantCompatibilityError, match="without current_plant"):
-            load_vecnorm_stats("/nonexistent/path.pkl", MagicMock(), allow_legacy_plant=True, command_mode="none")
-
-    def test_unsafe_skip_is_explicit_and_cannot_mix_with_validation(self, caplog):
-        result = load_vecnorm_stats(
-            "/nonexistent/path.pkl",
-            MagicMock(),
-            unsafe_skip_plant_validation=True,
-            command_mode="none",
-        )
-        assert result is False
-        assert "UNSAFE" in caplog.text
-
-        with pytest.raises(ValueError, match="cannot be combined"):
-            load_vecnorm_stats(
-                "/nonexistent/path.pkl",
-                MagicMock(),
-                current_plant=MagicMock(),
-                unsafe_skip_plant_validation=True,
-                command_mode="none",
-            )
-
     def test_missing_file_returns_false_with_sb3(self):
         mods, _ = self._sb3_mock_modules()
         with patch("environments.shared.curriculum.sb3_compat._SB3_AVAILABLE", True), patch.dict(sys.modules, mods):
             result = load_vecnorm_stats(
                 "/nonexistent/path.pkl",
                 MagicMock(),
-                unsafe_skip_plant_validation=True,
+                current_plant=make_plant_identity(),
                 command_mode="none",
             )
         assert result is False
@@ -223,6 +204,7 @@ class TestLoadVecnormStatsMocked:
         mods, mock_vec_env_mod = self._sb3_mock_modules()
         mock_prev = MagicMock()
         mock_prev.obs_rms = _identity_stats()
+        attach_plant_identity(mock_prev, make_plant_identity())
         mock_vec_env_mod.VecNormalize.load.return_value = mock_prev
 
         # Caller-configured flags (e.g. SAC sets norm_reward=False in
@@ -237,7 +219,7 @@ class TestLoadVecnormStatsMocked:
                 str(fake_pkl),
                 mock_train,
                 mock_eval,
-                unsafe_skip_plant_validation=True,
+                current_plant=make_plant_identity(),
                 command_mode="none",
             )
 
@@ -255,6 +237,7 @@ class TestLoadVecnormStatsMocked:
         mods, mock_vec_env_mod = self._sb3_mock_modules()
         mock_prev = MagicMock()
         mock_prev.obs_rms = _identity_stats()
+        attach_plant_identity(mock_prev, make_plant_identity())
         mock_vec_env_mod.VecNormalize.load.return_value = mock_prev
 
         mock_train = MagicMock()
@@ -264,7 +247,7 @@ class TestLoadVecnormStatsMocked:
                 str(fake_pkl),
                 mock_train,
                 eval_env=None,
-                unsafe_skip_plant_validation=True,
+                current_plant=make_plant_identity(),
                 command_mode="none",
             )
 
@@ -296,7 +279,6 @@ class TestLoadVecnormStatsMocked:
                 str(fake_pkl),
                 mock_train,
                 current_plant=current_plant,
-                allow_legacy_plant=True,
                 command_mode="none",
             )
 
@@ -304,7 +286,6 @@ class TestLoadVecnormStatsMocked:
             mock_prev,
             current_plant,
             artifact=str(fake_pkl),
-            allow_legacy=True,
         )
         assert mock_train.obs_rms == "original stats"
 

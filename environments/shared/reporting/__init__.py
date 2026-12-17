@@ -79,7 +79,7 @@ from .csv_output import (
     write_results_csv,
 )
 from .formatting import format_duration, format_duration_hms, parse_optional_bool
-from .gates import evaluate_recorded_gate, evaluate_stage_gate
+from .gates import evaluate_stage_gate
 from .runs_summary import (
     OFFLINE_JUDGEMENT_COLUMNS,
     OFFLINE_JUDGEMENTS_PATH,
@@ -141,7 +141,6 @@ __all__ = [
     "build_result_summary",
     "build_results_csv_rows",
     "build_stage_results_from_eval_data",
-    "evaluate_recorded_gate",
     "evaluate_stage_checkpoints",
     "evaluate_stage_gate",
     "format_duration",

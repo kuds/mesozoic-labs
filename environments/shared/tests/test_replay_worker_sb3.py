@@ -41,7 +41,6 @@ def test_the_real_worker_runs_in_a_child_and_reports_a_stage_with_nothing_to_rep
         "stage_dir": str(stage_dir),
         "model_dir": str(stage_dir / "models"),
         "seed": 42,
-        "allow_legacy_plant": False,
     }
     out = tmp_path / "replays"
     out.mkdir()

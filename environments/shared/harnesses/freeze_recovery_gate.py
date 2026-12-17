@@ -84,7 +84,7 @@ from environments.shared.recovery_evaluation import (
     write_recovery_evidence,
     zero_action_controller,
 )
-from environments.shared.run_layout import RunLayout, stage_file
+from environments.shared.run_layout import GATE_RESOLUTION_FILENAME, RunLayout, stage_file
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -864,7 +864,7 @@ def freeze_recovery_gate(
         raise ValueError("recovery episodes must be a positive integer")
     stage_dir = Path(stage_dir)
     _refuse_a_judged_or_published_stage(stage_dir)
-    existing = stage_file(stage_dir, "gate_resolution.json")
+    existing = stage_file(stage_dir, GATE_RESOLUTION_FILENAME)
     if existing.is_file() and not replace:
         raise ValueError(
             f"{existing} already exists: a frozen gate resolution is replaced deliberately, never as a "

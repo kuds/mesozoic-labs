@@ -56,7 +56,7 @@ from ..curriculum.gate_schema import RENAMED_ARTIFACT_NAMES, renamed_record_note
 from ..file_io import read_json_object
 from ..model_id import ModelId
 from ..run_layout import RunLayout, stage_file
-from ..stage_manifest import retired_stage_dir_note, stage_dir_candidates, stage_dirname
+from ..stage_manifest import retired_stage_dir_note, stage_paths
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME, TRUNK_RECORD_NAME
 from .errors import ResultBundleError
 from .gate_verdict import GATE_VERDICT_FILENAME
@@ -96,7 +96,7 @@ def complete_run_writes(
     Read from the directory alone, node by node, without applying the reuse
     rule (``RETRAIN_FROM`` is :func:`refuse_complete_run_session`'s concern):
 
-    * a node whose loop directory ``stage_dirname(model_id, ref)`` holds a
+    * a node whose recorded stage directory holds a
       ``gate_verdict.json`` writes nothing: the loop reuses it in place, or its
       verdict branch raises before any write (a verdict the reuse rule refuses
       is never judged or trained over);
@@ -112,27 +112,24 @@ def complete_run_writes(
 
     Conservative on purpose: a verdict in a legacy ``stage{N}`` or bare-id
     directory does not count, because the loop judges and trains only the
-    ``stage_dirname`` directory.  What this cannot see without applying the
+    position-prefixed directory.  What this cannot see without applying the
     reuse rule — a trunk that no longer certifies a record-held node, or a
     run's own verdict refused while the trunk's copy is accepted (a record the
     run lacks) — the chain loop refuses with
     :func:`refuse_write_into_complete_run` before that node's first write.
     """
     run_path = Path(run_dir)
+    layout = RunLayout(run_path)
     writes: list[str] = []
     for entry in chain:
-        if stage_file(
-            RunLayout(run_path).stages_dir / stage_dirname(model_id, entry.reference), GATE_VERDICT_FILENAME
-        ).is_file():
+        paths = stage_paths(layout, model_id, entry.reference)
+        if stage_file(paths[0], GATE_VERDICT_FILENAME).is_file():
             continue
         held_as_record = (
             entry.id != target.id
             and trunk_dir is not None
             and (run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME).is_file()
-            and not any(
-                (RunLayout(run_path).stages_dir / name).is_dir()
-                for name in stage_dir_candidates(model_id, entry.reference)
-            )
+            and not any(path.is_dir() for path in paths)
         )
         if not held_as_record:
             writes.append(entry.id)
@@ -196,7 +193,7 @@ def refuse_pre_rename_run(
     """Refuse a session that re-enters a run written before decision D-D82 renamed its stage ids.
 
     For each node of *chain* that has no folder in *run_dir* under any name
-    :func:`stage_dir_candidates` gives, a sibling folder named with the
+    :func:`stage_paths` gives, a sibling folder named with the
     node's retired id (``01_stance/``, ``02_recovery/``, ``03_locomotion/``,
     or ``ancestors/stance/``) is explained by
     :func:`~environments.shared.stage_manifest.retired_stage_dir_note`.  Any
@@ -208,11 +205,10 @@ def refuse_pre_rename_run(
     run_path = Path(run_dir)
     if not run_path.is_dir():
         return
+    layout = RunLayout(run_path)
     notes: list[str] = []
     for node in chain:
-        if any(
-            (RunLayout(run_path).stages_dir / name).is_dir() for name in stage_dir_candidates(model_id, node.reference)
-        ):
+        if any(path.is_dir() for path in stage_paths(layout, model_id, node.reference)):
             continue
         for within in (None, ANCESTORS_DIRNAME):
             note = retired_stage_dir_note(run_path, node.reference, within=within)
@@ -265,7 +261,7 @@ def refuse_pre_report_rename_run(
     files and recorded keys under the old names: no reader accepts both, so
     a node judged or resumed there would be written beside files nothing
     reads (D-D82 as amended 2026-12-10 (R3) (vi)).  For each node of *chain*,
-    every folder :func:`stage_dir_candidates` names in *run_dir* and the
+    every folder :func:`stage_paths` names in *run_dir* and the
     node's ``ancestors/<id>/`` record are read by :func:`renamed_stage_notes`;
     any note raises :class:`ResultBundleError` naming the remedy, a new run.
     A run with none returns silently.  Called right after
@@ -274,9 +270,10 @@ def refuse_pre_report_rename_run(
     run_path = Path(run_dir)
     if not run_path.is_dir():
         return
+    layout = RunLayout(run_path)
     notes: list[str] = []
     for node in chain:
-        folders = [RunLayout(run_path).stages_dir / name for name in stage_dir_candidates(model_id, node.reference)]
+        folders = list(stage_paths(layout, model_id, node.reference))
         folders.append(run_path / ANCESTORS_DIRNAME / node.id)
         for folder in folders:
             for note in renamed_stage_notes(folder):
@@ -456,7 +453,7 @@ def unjudged_stage_dir(run_dir: "str | Path", *, model_id: ModelId, entry: "Stag
     loop judge such a directory before it consults any trunk, so a trunk's
     copy never stands in for this run's own training (except where the run
     already holds the trunk's copy as an ``ancestors/`` record, below).  The
-    directory is ``stage_dirname(model_id, entry.reference)``, the one the
+    directory is the recorded position-prefixed path, the one the
     loop judges and trains (as in :func:`complete_run_writes`), and it is
     returned when it holds any ``models/*.zip`` and no
     ``gate_verdict.json``: an intact final pair is what the loop's JUDGE
@@ -477,7 +474,7 @@ def unjudged_stage_dir(run_dir: "str | Path", *, model_id: ModelId, entry: "Stag
     ``stage_config.json`` run block, only then) and writes nothing.
     """
     run_path = Path(run_dir)
-    stage_dir = RunLayout(run_path).stages_dir / stage_dirname(model_id, entry.reference)
+    stage_dir = stage_paths(RunLayout(run_path), model_id, entry.reference)[0]
     if stage_file(stage_dir, GATE_VERDICT_FILENAME).is_file():
         return None
     if not any(stage_file(stage_dir, "models").glob("*.zip")):

@@ -64,6 +64,7 @@ from environments.shared.curriculum.cruise_ramp import (  # noqa: E402
 )
 from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view  # noqa: E402
 from environments.shared.model_id import ModelId  # noqa: E402
+from environments.shared.plant_contract import current_plant_identity  # noqa: E402
 from environments.shared.policy_loading import ACTION_DELTA_ATOL, PolicyLoadError  # noqa: E402
 from environments.shared.reporting import generate_stage_artifacts  # noqa: E402
 from environments.shared.reporting.gates import command_tracking_report_refusals  # noqa: E402
@@ -197,7 +198,7 @@ def test_the_committed_walk_trains_from_a_stance_reloads_and_is_judged(
     # The reload: identity command slice, the entry's lineage, the ramp's position, and a policy that now reads
     # the command it was blind to at entry.
     model, normalizer, _ = policy_loading.load_sb3_checkpoint(
-        f"{stem}.zip", vecnorm, lambda: build_env(model_id, "locomote")
+        f"{stem}.zip", vecnorm, lambda: build_env(model_id, "locomote"), plant_identity=current_plant_identity(model_id)
     )
     try:
         assert command_identity_gap(normalizer.obs_rms) == 0.0

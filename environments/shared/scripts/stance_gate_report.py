@@ -192,12 +192,6 @@ def main() -> int:
     )
     parser.add_argument("--episodes", type=int, default=None, help="Defaults to the stage's min_eval_episodes")
     parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="Score a checkpoint that predates the plant contract. The verdict is then about a plant "
-        "that may differ from the one in the tree, and the report records plant_validated=false.",
-    )
-    parser.add_argument(
         "--seed",
         type=int,
         default=PUBLICATION_SEED_START,
@@ -383,7 +377,6 @@ def main() -> int:
                     zero_action=args.zero_action,
                     episodes=args.episodes,
                     seed=args.seed,
-                    allow_legacy_plant=args.allow_legacy_plant,
                 )
             else:
                 report = build_stance_gate_report(
@@ -395,7 +388,6 @@ def main() -> int:
                     zero_action=args.zero_action,
                     episodes=args.episodes,
                     seed=args.seed,
-                    allow_legacy_plant=args.allow_legacy_plant,
                     filter_actions_hz=args.filter_actions,
                 )
         except StanceGateReportError as exc:
@@ -462,7 +454,6 @@ def main() -> int:
                 zero_action=args.zero_action,
                 episodes=args.hold_episodes,
                 seed=args.seed,
-                allow_legacy_plant=args.allow_legacy_plant,
                 hold_constant=variant,
             )
             for variant in variants
@@ -493,7 +484,6 @@ def main() -> int:
                     zero_action=zero_action,
                     episodes=args.impulse_episodes,
                     seed=args.seed,
-                    allow_legacy_plant=args.allow_legacy_plant,
                     impulse=variant,
                 )
                 for variant in impulse_sweep
@@ -527,7 +517,6 @@ def main() -> int:
                     zero_action=zero_action,
                     episodes=args.spawn_yaw_episodes,
                     seed=args.seed,
-                    allow_legacy_plant=args.allow_legacy_plant,
                     spawn_yaw=variant,
                 )
                 for variant in spawn_yaw_variants(spawn_yaw_offsets)

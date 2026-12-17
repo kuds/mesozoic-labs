@@ -649,9 +649,8 @@ robustness, **LOW** = cosmetic / QoL.
   parent verdict, if present, must record `passed = true`). Under the default
   bound `widen_checkpoint` refuses both parents with
   `policy_interface_revision: parent=11, current=13 (gap 2 exceeds
-  max_revision_gap=1; pass --max-revision-gap 2 / max_revision_gap=2 …)`, and
-  `--allow-legacy-plant` does not apply (it covers only an archive with NO
-  recorded identity). **The remedy is decision D-C17**: `--max-revision-gap 2`,
+  max_revision_gap=1; pass --max-revision-gap 2 / max_revision_gap=2 …)`.
+  For compatible, identified pairs use `--max-revision-gap 2` (decision D-C17),
   which for T-Rex r11 → r13 crosses `configs/plant_versions.toml`'s note 11
   (the perturbation engine) and note 12 (the command segment); the widened
   stage's `widen_report.json` then records `revision_gap: 2` /
@@ -2365,15 +2364,14 @@ robustness, **LOW** = cosmetic / QoL.
   cleanup PR owns it. (2026-08 gap review EP4)
 
 - **LOW** — **a `hold_quality/v1` stage that leaves out `min_eval_episodes`
-  gets a 10-episode panel floor in training and in the recorded-gate reader,
+  gets a 10-episode panel floor in training,
   and a 40-episode one in the hold report and publication (read from the
   code 2026-09-30).** The SB3 curriculum manager's `StageThreshold` falls
   back to `DEFAULT_MIN_EVAL_EPISODES` = 10 (`curriculum/manager.py:32-39,113`)
   and hands it to the hold gate as a field copy (`stance_thresholds`,
   :116-132), the in-training diagnostics callback sizes the gate's duty count
-  from the same 10 (`eval_diagnostics.py:636-639`), the recorded-gate reader
-  the Drive summary uses falls back to it too (`reporting/gates.py:147`), and
-  the species catalog publishes it (`species_catalog.py:545`), while the
+  from the same 10 (`eval_diagnostics.py:636-639`), and the species catalog
+  publishes it (`species_catalog.py:545`), while the
   hold report, its probes and publication fall back to
   `DEFAULT_MIN_EVAL_EPISODES_STANCE` = 40 (`curriculum/stance_gate.py:142`,
   `reporting/stage_artifacts.py:239,629`, `result_bundle/evidence.py:511`).

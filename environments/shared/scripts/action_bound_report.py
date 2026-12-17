@@ -84,6 +84,7 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.gait.constants import SATURATION_ABS
+from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.stage_manifest import StageManifestError, resolve_stage_key
@@ -142,9 +143,10 @@ def main(argv: list[str]) -> None:
                     args.model,
                     args.vecnorm,
                     lambda: build_env(model_id, stage),
+                    plant_identity=current_plant_identity(model_id),
                     allow_unnormalized=args.allow_unnormalized,
                 )
-            except PolicyLoadError as exc:
+            except (PolicyLoadError, PlantCompatibilityError) as exc:
                 # The CLI boundary is where a loading failure becomes an exit status.
                 raise SystemExit(str(exc)) from exc
 

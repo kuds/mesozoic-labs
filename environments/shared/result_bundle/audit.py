@@ -12,7 +12,7 @@ from typing import Any, Mapping
 from ..curriculum.gate_schema import GateSchemaError, declared_certification_seeds
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..run_layout import REPORTS_DIRNAME, ReportLayoutError, RunLayout, StageLayout
+from ..run_layout import REPORTS_DIRNAME, STAGE_CONFIG_FILENAME, ReportLayoutError, RunLayout, StageLayout
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from . import evidence, hashing
 from .ancestors import load_ancestor_records, project_ancestor_records
@@ -24,12 +24,18 @@ from .constants import (
 )
 from .errors import ResultBundleError
 from .gate_verdict import GATE_VERDICT_FILENAME
+from .inventory import certification_files
 
 # Imported by name, not through the module: `manifest` is also used as a local
 # variable here, so `manifest.x()` would shadow it. Patch these at this module.
 from .manifest import _audit_manifest, _reports_dir
 from .naming import _normalize_plant_identity, _portable_relative_path
 from .provenance import load_provenance
+
+#: Bundles with certified deliverables have an audited summary. Other
+#: verified bundles can still report training outcomes from their CSV.
+PUBLISHABLE_BUNDLE_STATUSES = frozenset({"canonical-valid", "canonical-partial"})
+VERIFIED_BUNDLE_STATUSES = PUBLISHABLE_BUNDLE_STATUSES | {"partial", "failed"}
 
 #: Load lineage a stage config's ``run`` block may carry once the trainer
 #: persists it (``--load`` today validates the lineage and then forgets it).
@@ -448,9 +454,6 @@ def _audit_result_bundle(
                 # never wedge as canonical-conflict. Structured runs require a
                 # verdict. Older runs must list one if they have it.
                 for stage, stage_layout in stage_layouts.items():
-                    verdict = stage_layout.file(GATE_VERDICT_FILENAME)
-                    if layout.uses_stages or verdict.is_file():
-                        required_paths.add(verdict.relative_to(run_path).as_posix())
                     # A folder named with the stage's retired id is explained beside the missing paths (decision
                     # D-D82 (5)); a publishable bundle's evidence check below gives the same note.
                     if (
@@ -460,8 +463,7 @@ def _audit_result_bundle(
                     ):
                         errors.append(f"stage {stage}: {note}")
                     required_paths.update(
-                        stage_layout.file(name).relative_to(run_path).as_posix()
-                        for name in ("stage_config.json", "evaluation_final.csv", "evaluation_selected.csv")
+                        path.relative_to(run_path).as_posix() for path in certification_files(stage_layout)
                     )
                 # Every ancestor the provenance claims must be on disk as a
                 # record: ancestor.json, the verdict it copied, the config.
@@ -502,7 +504,7 @@ def _audit_result_bundle(
             # Manifest position order — the same order save_result_bundle
             # hashed the configs in (identical to sorted-by-number for
             # integer-only runs, so historical hashes still verify).
-            config_paths = [stage_layouts[stage].file("stage_config.json") for stage in ordered_stage_refs]
+            config_paths = [stage_layouts[stage].file(STAGE_CONFIG_FILENAME) for stage in ordered_stage_refs]
             if all(path.is_file() for path in config_paths):
                 actual_config_hash = hashing.aggregate_file_hash(config_paths, root=run_path)
                 if actual_config_hash != provenance.get("config_hash"):
@@ -764,11 +766,11 @@ def validate_result_bundle(
     if require_complete is None:
         require_complete = not require_publishable
     if require_complete:
-        allowed = {"canonical-valid"}
+        allowed = frozenset({"canonical-valid"})
     elif require_publishable:
-        allowed = {"canonical-valid", "canonical-partial"}
+        allowed = PUBLISHABLE_BUNDLE_STATUSES
     else:
-        allowed = {"canonical-valid", "canonical-partial", "partial", "failed"}
+        allowed = VERIFIED_BUNDLE_STATUSES
     if report["status"] not in allowed:
         details = "; ".join([*report["errors"], *report["warnings"]])
         raise ResultBundleError(f"result bundle is {report['status']}: {details}")

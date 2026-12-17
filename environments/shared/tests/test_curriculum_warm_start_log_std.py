@@ -292,6 +292,7 @@ class TestThroughTrain:
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
+        monkeypatch.setattr(task_fingerprint, "validate_recorded_task", lambda *a, **k: None)
         monkeypatch.setattr(plant_contract, "write_plant_identity", lambda path, identity: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {"CallbackList": list})
         monkeypatch.setattr(train_base, "create_vec_env", lambda *args, **kwargs: MagicMock())

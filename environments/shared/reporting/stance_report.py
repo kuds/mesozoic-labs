@@ -127,7 +127,7 @@ from ..gait.stance_metrics import (
 )
 from ..model_id import ModelId
 from ..policy_loading import PolicyLoadError, load_sb3_checkpoint
-from ..run_layout import StageLayout, stage_file
+from ..run_layout import HOLD_PANEL_CSV, StageLayout, stage_file
 from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
@@ -156,8 +156,7 @@ def _load_policy(
     vecnorm_path: str | None,
     env_factory: Any,
     *,
-    plant_identity: Any = None,
-    allow_legacy_plant: bool = False,
+    plant_identity: Any,
 ):
     """Return ``(predict_fn, describe)`` for a saved SB3 checkpoint.
 
@@ -183,7 +182,6 @@ def _load_policy(
             guess_sidecar=False,
             allow_unnormalized=True,
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
     except PolicyLoadError as exc:
         # Same message, this module's exception: it is the type callers and
@@ -1192,7 +1190,6 @@ def build_stance_gate_report(
     zero_action: bool = False,
     episodes: int | None = None,
     seed: int = PUBLICATION_SEED_START,
-    allow_legacy_plant: bool = False,
     filter_actions_hz: float | None = None,
     hold_constant: ConstantHold | None = None,
     impulse: RootImpulse | None = None,
@@ -1206,10 +1203,7 @@ def build_stance_gate_report(
     The checkpoint and the rollout environment are validated against the
     model's current plant identity: a verdict measured on a different plant
     than the one in the tree is not a verdict about this stage, and every
-    other artifact path in the repository already refuses that pairing. Pass
-    *allow_legacy_plant* to score a checkpoint that predates the contract --
-    which is a real use for this script, since it exists partly to judge
-    already-finished runs -- and the report records that it was done.
+    other artifact path in the repository already refuses that pairing.
 
     ``episodes`` of ``None`` means the stage's own ``min_eval_episodes``,
     the panel size the bound's power is specified at. ``0`` is rejected
@@ -1276,7 +1270,6 @@ def build_stance_gate_report(
             vecnorm_path,
             lambda: env_class(**env_kwargs),
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
         description = f"{Path(model_path).name} — {note}"
 
@@ -1318,7 +1311,6 @@ def build_stance_gate_report(
             horizon=horizon,
             control_dt=control_dt,
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
 
     result = run_panel(
@@ -1380,7 +1372,7 @@ def build_stance_gate_report(
         # The rollout ENVIRONMENT is always validated regardless, so this
         # field is deliberately narrow rather than a blanket "plant_validated"
         # that would claim something false in the zero-action case.
-        "checkpoint_plant_validated": None if zero_action else not allow_legacy_plant,
+        "checkpoint_plant_validated": None if zero_action else True,
         # `None` for an ordinary run. Recorded because a filtered rollout is
         # NOT a verdict about the policy: it is a probe of a modified one, and
         # a PASS produced this way must never be mistakable for a real PASS in
@@ -1485,7 +1477,6 @@ def _stance_v2_report(
     horizon: int,
     control_dt: float,
     plant_identity: Any,
-    allow_legacy_plant: bool,
 ) -> dict[str, Any]:
     """Roll and score the ``hold_quality/v2`` panel, and the statue panel its ratios need.
 
@@ -1618,7 +1609,7 @@ def _stance_v2_report(
             "bilateral_support_duty": result["bilateral_duty"],
             "single_support_duty": result["single_duty"],
         },
-        "checkpoint_plant_validated": None if zero_action else not allow_legacy_plant,
+        "checkpoint_plant_validated": None if zero_action else True,
         # Always None: a probe on a v2 stage takes the v1 path above, so a
         # v3 report is never a probe -- but the keys stay (every
         # `_PROBE_MARKERS` key), so probe_stem and every reader of them
@@ -2106,7 +2097,6 @@ def roll_stance_heading_grid(
     zero_action: bool = False,
     episodes: int | None = None,
     seed: int = PUBLICATION_SEED_START,
-    allow_legacy_plant: bool = False,
     statue_cache: "dict[Any, Any] | None" = None,
 ) -> "tuple[dict[str, Any], StanceHeadingResult]":
     """Roll and score the six-heading hold grid (``hold_quality_heading/v1``, D-D32): ``(report, verdict)``.
@@ -2206,7 +2196,6 @@ def roll_stance_heading_grid(
             vecnorm_path,
             lambda: env_class(**env_kwargs),
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
         description = f"{Path(model_path).name} — {note}"
     statue_predict = None if zero_action else _zero_action_predict(env_class, env_kwargs)
@@ -2392,7 +2381,7 @@ def roll_stance_heading_grid(
         "task_sha256": task_sha256,
         # Recorded for the reader; bound through task_sha256, which fingerprints the plant.
         "plant_identity": plant_identity.to_dict(),
-        "checkpoint_plant_validated": None if zero_action else not allow_legacy_plant,
+        "checkpoint_plant_validated": None if zero_action else True,
         # Every probe marker, None: a certificate is never a probe, and the readers of these keys answer the same
         # way for every report shape.
         **dict.fromkeys(_PROBE_MARKERS),
@@ -2410,7 +2399,6 @@ def build_stance_heading_report(
     zero_action: bool = False,
     episodes: int | None = None,
     seed: int = PUBLICATION_SEED_START,
-    allow_legacy_plant: bool = False,
 ) -> dict[str, Any]:
     """Roll and score the six-heading hold certificate (``hold_quality_heading/v1``, D-D32).
 
@@ -2426,7 +2414,6 @@ def build_stance_heading_report(
         zero_action=zero_action,
         episodes=episodes,
         seed=seed,
-        allow_legacy_plant=allow_legacy_plant,
     )
     return report
 
@@ -4256,7 +4243,7 @@ def _write_stance_panel_evidence(directory: Path, report: dict[str, Any]) -> Pat
     # Every row is built before the file is touched, and the table is
     # published atomically: a bad episode or a reclaim leaves the previous
     # file, never a partial one (CU-3; the bytes are unchanged).
-    return atomic_write_csv(directory / "hold_panel_selected.csv", STANCE_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / HOLD_PANEL_CSV, STANCE_PANEL_FIELDNAMES, rows)
 
 
 def _optional_float_cell(value: Any) -> str | float:
@@ -4309,7 +4296,7 @@ def _write_stance_v2_panel_evidence(directory: Path, report: dict[str, Any]) -> 
         }
         row.update(stamps)
         rows.append(row)
-    return atomic_write_csv(directory / "hold_panel_selected.csv", STANCE_V2_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / HOLD_PANEL_CSV, STANCE_V2_PANEL_FIELDNAMES, rows)
 
 
 def _panel_episode_cells(episode: Mapping[str, Any]) -> dict[str, Any]:

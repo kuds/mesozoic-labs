@@ -78,7 +78,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from .model_id import ModelId
-from .run_layout import RunLayout
+from .run_layout import ReportLayoutError, RunLayout
 
 STAGE_MANIFEST_SCHEMA_V2 = "mesozoic.stage-manifest/v2"
 
@@ -825,42 +825,58 @@ def stage_dir_candidates(model_id: ModelId, ref: "int | str") -> "tuple[str, ...
     return tuple(seen)
 
 
-def find_stage_dir(run_path: "Path | str", stage: "int | str") -> "Path":
-    """Locate a stage's directory inside an existing run, any generation.
+def stage_paths(layout: RunLayout, model_id: ModelId, ref: int | str) -> tuple[Path, ...]:
+    """Return paths for one node in this run's layout, newest first.
 
-    Model-free on purpose — bundle readers often hold only a run path
-    and a stage reference. Tries the layouts in age order: the historical
-    exact name (``stage{N}`` for legacy integers, the bare id for semantic
-    stages), then the position-prefixed ``NN_{id}`` form new runs write
-    (matched by glob, because the position prefix depends on the model's
-    manifest at run time; the glob is exact after the prefix, so
-    ``follow_direction`` never matches ``06_follow_direction_speed``).
-    Returns the first directory that exists; when none does, returns the
-    historical name so callers' missing-file errors keep reading the way
-    they always have.  A folder named with a retired stage id is never
-    found; :func:`retired_stage_dir_note` explains it, and a retired stage id
-    itself is refused naming its replacement (:class:`StageManifestError`,
-    decision D-D82 (5) and (6)).
+    Only unstructured runs can predate the position-prefixed directories.
+    Never search a second location for an incomplete current stage.
     """
-    root = RunLayout(Path(run_path)).stages_dir
+    root = layout.stages_dir
+    if layout.uses_stages:
+        entry = load_stage_manifest(model_id).resolve(ref)
+        existing = _positioned_stage(root, entry.id)
+        return (existing or root / stage_dirname(model_id, ref),)
+    return tuple(root / name for name in stage_dir_candidates(model_id, ref))
+
+
+def _positioned_stage(root: Path, stage_id: str) -> Path | None:
+    matches = [path for path in root.glob(f"[0-9][0-9]_{stage_id}") if path.is_dir()]
+    if len(matches) > 1:
+        raise ReportLayoutError(f"{root} contains multiple stage directories for {stage_id!r}")
+    return matches[0] if matches else None
+
+
+def find_stage_dir(run_path: Path | str, stage: int | str) -> Path:
+    """Find a recorded stage by semantic ID even if its position has moved.
+
+    Flat archives retain their original exact names. A current run cannot
+    have two positions for one stage, or a bare historical folder.
+    """
+    layout = RunLayout(Path(run_path))
+    root = layout.stages_dir
     if isinstance(stage, int) and not isinstance(stage, bool):
         legacy_name = f"stage{stage}"
         stage_id = LEGACY_STAGE_IDS.get(stage)
-    elif isinstance(stage, str):
+    elif isinstance(stage, str) and STAGE_ID_PATTERN.fullmatch(stage):
         refuse_retired_stage_id(f"run {str(root)!r}", stage)
         legacy_name = stage
         stage_id = stage
     else:
         raise StageManifestError(f"invalid stage reference {stage!r}")
     exact = root / legacy_name
-    if exact.is_dir():
+    if not layout.uses_stages and exact.is_dir():
         return exact
     if stage_id is not None:
-        matches = sorted(root.glob(f"[0-9][0-9]_{stage_id}"))
-        for match in matches:
-            if match.is_dir():
-                return match
+        if match := _positioned_stage(root, stage_id):
+            return match
+    if layout.uses_stages and exact.is_dir():
+        raise ReportLayoutError(f"{exact} uses a retired stage name. Expected a position-prefixed directory.")
     return exact
+
+
+def is_positioned_stage(name: str) -> bool:
+    """Whether this directory name has the position and ID required under stages/."""
+    return _POSITION_PREFIXED_DIRNAME.fullmatch(name) is not None
 
 
 def stage_ref_from_dirname(name: str, *, model_id: "ModelId | None" = None) -> "int | str | None":

@@ -266,8 +266,7 @@ class TestRenamedCurriculumKeys:
     @each_renamed_key
     def test_every_recorded_reader_refuses_or_explains_it(self, old, new, tmp_path, capsys):
         pytest.importorskip("matplotlib")
-        from environments.shared.curriculum.gate_schema import GATE_SCHEMA_VERSION, renamed_curriculum_key_message
-        from environments.shared.reporting import evaluate_recorded_gate
+        from environments.shared.curriculum.gate_schema import renamed_curriculum_key_message
         from environments.shared.reporting.stance_report import stage_heading_probe_warnings
         from environments.shared.reporting.training_history import load_run_history
         from environments.shared.scripts import plot_gate_progress
@@ -275,17 +274,6 @@ class TestRenamedCurriculumKeys:
 
         message = renamed_curriculum_key_message(old)
         block = _with_old_key(_hold_block(TYRANNOSAURUS_REX), old)
-        # The recorded-history reader (the Drive summary's cell 8, seed replication): a reward gate that its history
-        # clears is not judged once it also sets the old key.
-        reward_gate = {
-            "gate_schema_version": GATE_SCHEMA_VERSION,
-            "gate_kind": "reward_and_length/v1",
-            "min_avg_reward": 1.0,
-            "required_consecutive": 1,
-        }
-        evaluations = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 30}] * 5
-        assert evaluate_recorded_gate(dict(reward_gate), evaluations) is True
-        assert evaluate_recorded_gate({**reward_gate, old: block[old]}, evaluations) is None
         stage_dir = _stage_record(tmp_path / "20261211_090000" / "01_hold", block)
         before = _files(stage_dir)
         # The backfill tool, under the recorded block and under the current one, writes nothing.
@@ -806,7 +794,8 @@ class TestRenamedArtifactNames:
         assert not names & set(RENAMED_ARTIFACT_NAMES)
 
     def test_the_run_index_lists_an_old_file_under_renamed_and_explains_it_once(self, tmp_path):
-        from environments.shared.reporting.run_index import ROLES, UNCLASSIFIED, build_run_index, classify
+        from environments.shared.reporting.run_index import build_run_index
+        from environments.shared.result_bundle.inventory import ROLES, UNCLASSIFIED, classify
 
         assert "renamed" in ROLES
         run = TYRANNOSAURUS_REX.path(tmp_path / "logs") / "ppo" / "20261211_090000"

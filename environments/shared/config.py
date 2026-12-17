@@ -48,6 +48,7 @@ from typing import TYPE_CHECKING, Any
 from .file_io import read_json_object
 from .paths import REPOSITORY_ROOT as _REPO_ROOT
 from .run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout, stage_file
+from .run_layout import STAGE_CONFIG_FILENAME as STAGE_CONFIG_FILENAME
 
 if TYPE_CHECKING:
     from .model_id import ModelId
@@ -689,10 +690,6 @@ def _recorded_checkpoint_task_sha256(checkpoint: Path) -> str | None:
 #: would otherwise report the judge session's 0.0 seconds.  Not a lineage
 #: key — the audit ignores it.
 STAGE_DURATION_KEY = "duration_seconds"
-
-
-#: The record :func:`save_stage_config` writes into every stage directory.
-STAGE_CONFIG_FILENAME = "stage_config.json"
 
 
 def read_recorded_stage_config(stage_dir: str | Path) -> dict[str, Any] | None:

@@ -1,15 +1,11 @@
 """Curriculum-gate evaluation.
 
-Two entry points, for two different questions:
+:func:`evaluate_stage_gate` decides whether a completed stage may advance
+and whether its artifacts may claim a pass. The trainer and the gate
+backfill tool use this decision. The Drive summary reads audited verdicts.
 
-* :func:`evaluate_recorded_gate` — "does this *history* of evaluations show a
-  pass?", used by the Drive summary notebook to describe finished runs.
-* :func:`evaluate_stage_gate` — "may this completed stage advance, and may its
-  artifacts claim it passed?", used by the training notebook (through
-  ``generate_stage_artifacts``) and the gate backfill tool.
-
-The second exists because it did not, and every trainer carried its own copy
-of the rule.  ``notebooks/sb3_training.ipynb`` checked ``min_avg_reward`` /
+Previously, every trainer carried its own copy of the rule.
+``notebooks/sb3_training.ipynb`` checked ``min_avg_reward`` /
 ``min_avg_episode_length`` / ``min_avg_forward_vel`` / ``min_success_rate``
 inline and knew nothing about ``gate_kind``; when T-Rex stage 1 moved to
 ``hold_quality/v1`` and retired ``min_avg_episode_length``, that checklist
@@ -66,7 +62,6 @@ chosen by the gated statistic on the selection panel), the task, horizon,
 control step and command config the stage recorded, and the verdict is
 re-derived from every episode record through
 :func:`~environments.shared.curriculum.command_tracking_gate.evaluate_command_tracking_gate`.
-A history (:func:`evaluate_recorded_gate`) always reads ``None`` for it.
 
 The dispatch is closed at the end: a kind registered in ``GATE_KINDS`` with
 no arm here is refused by name, never routed to the reward conjunction.  It
@@ -91,7 +86,6 @@ from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
 from ..curriculum.gate_schema import positive_gate_count
-from ..curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from ..file_io import read_json_object
 from ..run_layout import StageLayout, stage_file
 
@@ -99,239 +93,6 @@ if TYPE_CHECKING:
     from ..curriculum.command_tracking_gate import CommandTrackingResult
     from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..curriculum.stance_heading_gate import StanceHeadingResult
-
-
-def evaluate_recorded_gate(
-    curriculum: dict[str, Any],
-    evaluations: list[dict[str, Any]],
-) -> bool | None:
-    """Evaluate a curriculum gate only when every enabled metric is recorded.
-
-    Evaluations must be chronological. ``None`` means the available records
-    cannot prove either a pass or a failure—for example, when a velocity
-    gate is enabled but that metric was not saved.
-
-    A history whose curriculum declares a retired gate kind or key
-    (``task_success/v1`` or ``min_success_rate``, among others; decision
-    D-D59) is always ``None``: no reader evaluates the criterion it was
-    judged on, and judging it on the thresholds it has left would prove a
-    pass of a gate nobody declared.
-
-    A ``hold_quality/v1`` evaluation must record how many full-horizon
-    episodes supplied the duty bound. The total episode count includes
-    falls and episodes with no measurable duty.
-
-    A ``hold_quality/v2`` history is read from each evaluation's
-    ``stance_clean_count`` / ``n_stance_samples`` through the exact binomial
-    bound the gate certifies with — and since
-    the in-training manager refuses the kind and records neither today, it
-    reads ``None``: never the generic arm below, which would judge a v2
-    stage on the reward rail its statue clears.
-
-    A ``hold_quality_heading/v1`` history is always ``None``: no recorded
-    count can stand for every seed at every heading of the grid, so a
-    history can prove neither a pass nor a failure of the certificate.
-
-    A ``command_tracking/v1`` history (decision D-D61) is always ``None``
-    too: its verdict is a per-episode classification of the stage's own
-    command panel (seeds planned from the certification seed, each
-    episode's floor-truth gait clause included) on its chosen handoff pair,
-    and an in-training evaluation rolls other seeds on other checkpoints
-    without the gait recorder, so no recorded scalar can stand for it.
-    """
-    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-    from environments.shared.curriculum.gate_schema import finite_gate_metric, retired_gate_declarations
-    from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
-    from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
-    from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
-    from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
-
-    if retired_gate_declarations(curriculum):
-        return None
-    gate_kind = curriculum.get("gate_kind")
-    if gate_kind == STANCE_GATE_KIND:
-        return _recorded_stance_gate(curriculum, evaluations)
-    if gate_kind == STANCE_GATE_V2_KIND:
-        return _recorded_stance_v2_gate(curriculum, evaluations)
-    if gate_kind in {STANCE_HEADING_GATE_KIND, COMMAND_TRACKING_GATE_KIND, RECOVERY_GATE_KIND, "none/v1"}:
-        return None
-    if gate_kind is not None and gate_kind != "reward_and_length/v1":
-        return None
-    criteria: list[tuple[str, float]] = []
-    ceilings: list[tuple[str, float]] = []
-    for cfg_key, metric_key in (
-        ("min_avg_reward", "mean_reward"),
-        ("min_avg_episode_length", "mean_episode_length"),
-        # Older histories without a declared gate kind can carry duty criteria.
-        ("min_full_horizon_fraction", "full_horizon_fraction"),
-    ):
-        if curriculum.get(cfg_key) is not None:
-            bar = finite_gate_metric(curriculum[cfg_key])
-            if bar is None:
-                return None
-            criteria.append((metric_key, bar))
-    if curriculum.get("min_avg_forward_vel") is not None:
-        fwd_bar = finite_gate_metric(curriculum["min_avg_forward_vel"])
-        if fwd_bar is None:
-            return None
-        if fwd_bar > 0.0:
-            criteria.append(("mean_forward_vel", fwd_bar))
-    for cfg_key, metric_key in (
-        ("max_unsupported_duty", "mean_unsupported_duty"),
-        ("max_unsupported_duty_ucb", "unsupported_duty_ucb"),
-    ):
-        if curriculum.get(cfg_key) is not None:
-            bar = finite_gate_metric(curriculum[cfg_key])
-            if bar is None:
-                return None
-            ceilings.append((metric_key, bar))
-    if not (criteria or ceilings) or not evaluations:
-        return None
-
-    raw_min_ep = curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES)
-    raw_req_consec = curriculum.get("required_consecutive", 3)
-    min_ep_num = finite_gate_metric(raw_min_ep)
-    req_consec_num = finite_gate_metric(raw_req_consec)
-    if (
-        min_ep_num is None
-        or req_consec_num is None
-        or int(min_ep_num) != min_ep_num
-        or int(req_consec_num) != req_consec_num
-        or int(min_ep_num) < 1
-        or int(req_consec_num) < 1
-    ):
-        return None
-    min_eval_episodes = int(min_ep_num)
-    required_consecutive = int(req_consec_num)
-    consecutive = 0
-    incomplete = False
-    for evaluation in evaluations:
-        required_values = [evaluation.get(key) for key, _ in (*criteria, *ceilings)]
-        n_episodes = evaluation.get("n_episodes")
-        if any(value is None for value in required_values) or n_episodes is None:
-            incomplete = True
-            consecutive = 0
-            continue
-
-        n_ep_val = finite_gate_metric(n_episodes)
-        criteria_vals = [finite_gate_metric(evaluation[key]) for key, _ in criteria]
-        ceiling_vals = [finite_gate_metric(evaluation[key]) for key, _ in ceilings]
-        passes = (
-            n_ep_val is not None
-            and n_ep_val >= min_eval_episodes
-            and all(val is not None and val >= threshold for val, (_, threshold) in zip(criteria_vals, criteria))
-            and all(val is not None and val <= ceiling for val, (_, ceiling) in zip(ceiling_vals, ceilings))
-        )
-        consecutive = consecutive + 1 if passes else 0
-        if consecutive >= required_consecutive:
-            return True
-
-    return None if incomplete else False
-
-
-def _recorded_stance_gate(curriculum: Mapping[str, Any], evaluations: list[dict[str, Any]]) -> bool | None:
-    """Replay the in-training screen on the manager's recorded panel summaries."""
-    from dataclasses import fields
-
-    from environments.shared.curriculum.gate_schema import finite_gate_metric
-    from environments.shared.curriculum.stance_gate import StanceGateThresholds, StancePanel, evaluate_stance_gate
-
-    if not evaluations:
-        return None
-    for field in fields(StanceGateThresholds):
-        if field.name in curriculum:
-            value = curriculum[field.name]
-            if isinstance(value, bool) or finite_gate_metric(value) is None:
-                return None
-    for key in ("min_eval_episodes", "required_consecutive"):
-        if key in curriculum and positive_gate_count(curriculum[key]) is None:
-            return None
-    # Replay the manager's defaults for stages that predate an explicit
-    # evaluation count. The post-training report has its own panel size.
-    try:
-        thresholds = StanceGateThresholds.from_curriculum(
-            {"min_eval_episodes": DEFAULT_MIN_EVAL_EPISODES, **curriculum}
-        )
-    except (KeyError, ValueError, TypeError):
-        return None
-
-    consecutive = 0
-    incomplete = False
-    for evaluation in evaluations:
-        values = [evaluation.get(field.name) for field in fields(StancePanel)]
-        if any(value is None for value in values):
-            incomplete = True
-            consecutive = 0
-            continue
-        if any(isinstance(value, bool) or finite_gate_metric(value) is None for value in values):
-            consecutive = 0
-            continue
-        n = positive_gate_count(evaluation["n_episodes"])
-        measured = positive_gate_count(evaluation["n_duty_episodes"])
-        if n is None or measured is None or measured > n:
-            consecutive = 0
-            continue
-        panel = StancePanel(
-            n_episodes=n,
-            n_duty_episodes=measured,
-            mean_reward=float(evaluation["mean_reward"]),
-            full_horizon_fraction=float(evaluation["full_horizon_fraction"]),
-            mean_unsupported_duty=float(evaluation["mean_unsupported_duty"]),
-            unsupported_duty_ucb=float(evaluation["unsupported_duty_ucb"]),
-        )
-        passed, _ = evaluate_stance_gate(panel, thresholds)
-        consecutive = consecutive + 1 if passed else 0
-        if consecutive >= thresholds.required_consecutive:
-            return True
-    return None if incomplete else False
-
-
-def _recorded_stance_v2_gate(
-    curriculum: Mapping[str, Any],
-    evaluations: list[dict[str, Any]],
-) -> bool | None:
-    """The ``hold_quality/v2`` reading of a recorded evaluation history.
-
-    Each evaluation needs ``stance_clean_count`` and ``n_stance_samples``
-    (the scalars an in-training screen would record); the binomial bound
-    over them must clear ``min_clean_hold_lcb`` at ``n_stance_samples >=
-    min_eval_episodes``, ``required_consecutive`` times in a row.  This is a
-    reading of the RECORDED history only, so it is never a certificate: the
-    v2 verdict is the post-stage report's, and the statue-relative criteria
-    cannot be read from a history at all.  An evaluation missing a count is
-    incomplete and resets the streak; a history that never proves a pass
-    reads ``None`` when any evaluation was incomplete (every history today:
-    the manager refuses the kind and records no count) and ``False``
-    otherwise.  An undeclared or unreadable bar is ``None``.
-    """
-    from environments.shared.curriculum.recovery_gate import binomial_lcb
-    from environments.shared.curriculum.stance_gate_v2 import StanceV2Thresholds
-
-    try:
-        thresholds = StanceV2Thresholds.from_curriculum(curriculum)
-    except ValueError:
-        return None
-    if not evaluations:
-        return None
-    consecutive = 0
-    incomplete = False
-    for evaluation in evaluations:
-        count = evaluation.get("stance_clean_count")
-        n_samples = evaluation.get("n_stance_samples")
-        if count is None or n_samples is None:
-            incomplete = True
-            consecutive = 0
-            continue
-        k, n = int(count), int(n_samples)
-        if n <= 0 or k < 0 or k > n:
-            incomplete = True
-            consecutive = 0
-            continue
-        passes = n >= thresholds.min_eval_episodes and binomial_lcb(k, n) >= thresholds.min_clean_hold_lcb
-        consecutive = consecutive + 1 if passes else 0
-        if consecutive >= thresholds.required_consecutive:
-            return True
-    return None if incomplete else False
 
 
 def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
@@ -573,7 +334,7 @@ def stance_v2_report_refusals(
       under on any key (:func:`~environments.shared.curriculum.gate_schema.gate_config_differences`;
       ``settle_steps`` included);
     * a checkpoint scored with the plant contract waived
-      (``checkpoint_plant_validated`` not true: ``--allow-legacy-plant``);
+      (``checkpoint_plant_validated`` not true);
     * a ``measurement`` block that is not this checkout's
       (:func:`_measurement_refusals`);
     * a statue block that is not a separately rolled zero-action panel
@@ -706,15 +467,12 @@ def _stance_report_identity_refusals(
                 f"stage {stage} hold report was scored under other thresholds than the gate judged under "
                 f"({'; '.join(differences)}); its verdict certifies only the gate it scored"
             )
-    # A zero-action report records None here and is refused below for its
-    # None digests; a checkpoint report records False only when it was
-    # scored with --allow-legacy-plant, which judges a checkpoint the plant
-    # contract would have refused -- a verdict about another plant.
+    # A zero-action report records None. Older unverified reports may record False.
     if report.get("checkpoint_plant_validated") is not True:
         refusals.append(
             f"stage {stage} hold report records checkpoint_plant_validated="
             f"{report.get('checkpoint_plant_validated')!r}: the checkpoint was not validated against the "
-            "current plant (--allow-legacy-plant), so its panel is not a verdict about this plant's policy"
+            "current plant, so its panel is not a verdict about this plant's policy"
         )
     refusals.extend(_measurement_refusals(report, stage=stage))
     return refusals

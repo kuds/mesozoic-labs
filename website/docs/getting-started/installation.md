@@ -65,7 +65,8 @@ stage seals the bundle. See the [training guide](https://github.com/kuds/mesozoi
 for repair and how to reopen a saved report with `MODE = "view"`.
 
 The [Drive summary notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/google_drive_summary.ipynb)
-compares saved training runs.
+compares audited training bundles and includes offline judgements from the repository ledger.
+Runs without a verified bundle appear in the audit only.
 
 ## Dependencies
 

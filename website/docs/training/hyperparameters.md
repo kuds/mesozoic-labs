@@ -500,12 +500,12 @@ block you edited. The task digest a verdict is bound to covers the effective
 3. **A gate-threshold edit** leaves the digest unchanged but changes the
    gate digest the verdict records (`gate_sha256`, decision D-A22): reuse
    rule 7 refuses the old verdict naming the thresholds that differ, and a
-   trunked run then trains the node itself. The remedy is a re-judge under
-   the current gate — the notebook JUDGE branch / `generate_stage_artifacts`,
-   or `backfill_gate_verdict.py --force --gate current` for a
-   `reward_and_length/v1` directory — never a retrain, except for a run
-   whose bundle is `complete`: it is immutable and never re-judged in place,
-   so the trunked run's own training of the node is the remedy there.
+   trunked run then trains the node itself. Re-evaluate an unsealed stage
+   with the notebook JUDGE branch or `generate_stage_artifacts`. For a
+   `reward_and_length/v1` stage with evaluation rows bound to the selected
+   checkpoint and normalization file, you can also run
+   `backfill_gate_verdict.py --force --gate current`. Leave a complete
+   bundle intact and train the node in a new run.
 
 A variant is a new run directory: writing into a stage directory that already
 holds `stage_config.json` or `gate_verdict.json` is refused unless the load is

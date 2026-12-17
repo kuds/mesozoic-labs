@@ -39,15 +39,13 @@ them:
   that re-enters an existing run directory is refused before it writes
   anything (a complete bundle, a widened root's seed, a root widened beside
   a reused record of it, a resume under another trunk than the recorded
-  one, a node judged ahead of the trunk off another parent; and, for a
-  notebook copy older than cleanup ROW-4/6, a trunk over an unjudged
-  widened root)
+  one or a node judged ahead of the trunk off another parent)
 """
 
 from __future__ import annotations
 
 from .ancestors import load_ancestor_records, project_ancestor_records
-from .audit import audit_result_bundle, validate_result_bundle
+from .audit import PUBLISHABLE_BUNDLE_STATUSES, VERIFIED_BUNDLE_STATUSES, audit_result_bundle, validate_result_bundle
 from .constants import (
     ANCESTOR_RECORD_NAME,
     ANCESTOR_RECORD_SCHEMA,
@@ -105,8 +103,10 @@ __all__ = [
     "GATE_VERDICT_FILENAME",
     "GATE_VERDICT_SCHEMA",
     "PROVENANCE_SCHEMA_VERSION",
+    "PUBLISHABLE_BUNDLE_STATUSES",
     "TRUNK_RECORD_NAME",
     "TRUNK_RECORD_SCHEMA",
+    "VERIFIED_BUNDLE_STATUSES",
     "GateVerdictError",
     "ResultBundleError",
     "_normalize_plant_identity",

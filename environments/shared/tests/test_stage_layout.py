@@ -72,19 +72,10 @@ class TestIterReplayFiles:
             "tyrannosaurus_rex_anatomical_ppo_stage1_best_stance.csv",
         }
 
-    def test_legacy_flat_layout_excludes_the_publication_evidence_csvs(self, tmp_path):
-        # A legacy stage root holds the replays beside evaluation_*.csv. Those
-        # are the result-bundle evidence files, not replay artifacts; sweeping
-        # them in here would list them as replay artifacts and imply they moved.
-        _touch(tmp_path / "tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4")
-        _touch(tmp_path / "tyrannosaurus_rex_anatomical_ppo_stage1_best_stance.csv")
-        _touch(tmp_path / "evaluation_selected.csv")
-        _touch(tmp_path / "evaluation_final.csv")
-        names = {p.name for p in stage_layout.iter_replay_files(tmp_path)}
-        assert names == {
-            "tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
-            "tyrannosaurus_rex_anatomical_ppo_stage1_best_stance.csv",
-        }
+    def test_loose_files_never_count_as_replays(self, tmp_path):
+        for name in ("previous.mp4", "previous_stance.csv", "evaluation_selected.csv", "evaluation_final.csv"):
+            _touch(tmp_path / name)
+        assert list(stage_layout.iter_replay_files(tmp_path)) == []
 
     def test_a_nested_replay_shadows_its_legacy_twin(self, tmp_path):
         _touch(tmp_path / "tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4")
@@ -492,22 +483,7 @@ class TestRecordedModelPathFollowsTheSelector:
 
 
 class TestAccessorsNeverYieldDirectories:
-    """Both layouts must behave the same way.
-
-    The nested branch guarded ``is_file()`` and the legacy one did not, so a
-    directory whose name ended in ``.mp4`` was yielded for one layout but not
-    the other.
-    """
-
     def test_a_directory_named_like_a_replay_is_not_yielded(self, tmp_path):
-        (tmp_path / "weird.mp4").mkdir()
-        (tmp_path / "weird_stance.csv").mkdir()
-        _touch(tmp_path / "real.mp4")
-        found = list(stage_layout.iter_replay_files(tmp_path))
-        assert [p.name for p in found] == ["real.mp4"]
-        assert all(p.is_file() for p in found)
-
-    def test_the_nested_layout_agrees(self, tmp_path):
         (tmp_path / "replays").mkdir()
         (tmp_path / "replays" / "weird.mp4").mkdir()
         _touch(tmp_path / "replays" / "real.mp4")

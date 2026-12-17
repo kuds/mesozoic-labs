@@ -60,8 +60,6 @@ def halt(reason: str, *, in_colab: bool, auto: bool, flush_drive: bool) -> NoRet
 def display_stage_videos(stage_dir) -> None:
     """Play *stage_dir*'s replay videos inline: embedded (Colab cannot fetch a local mp4), autoplaying and looping."""
     stage_dir = Path(stage_dir)
-    # Resolved through stage_layout: replays live in `replays/` now, and this
-    # also finds them in a legacy flat stage directory.
     mp4s = sorted(p for p in stage_layout.iter_replay_files(stage_dir) if p.suffix == ".mp4")
     if not mp4s:
         print(f"No videos found in {stage_dir}")

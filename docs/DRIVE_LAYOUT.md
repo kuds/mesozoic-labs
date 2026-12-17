@@ -205,7 +205,17 @@ independent of report placement. It can be `NN_<stage_id>` (from
   files outside the manifest, including new runs' media, it reads the size
   from the listing, sets `sha256` to `null` and records `hash_source` as
   `"none"`. Building the inventory never re-hashes the run.
-  `run_index.ARTIFACT_ROLES` assigns the roles in `run_index.ROLES`.
+  `result_bundle.inventory.ARTIFACT_ROLES` assigns the roles in
+  `result_bundle.inventory.ROLES`.
+- **The stage inventory** in the run page and the JSON file’s `stages` map
+  covers each stage trained in this run. Check `certification` for files
+  needed to support a recorded pass, including the panel for that gate.
+  Check `resume` for checkpoint and normalization pairs by filename and for
+  optional training ledgers. A pair of files can still be damaged or come
+  from different steps. The trainer checks the pair when resuming.
+  Check `presentation` for missing media and probes. Those gaps leave the
+  recorded verdict unchanged. Use `result_bundle.audit_result_bundle` to
+  verify hashes and certification evidence.
 
 | Role | Files |
 |---|---|
@@ -427,7 +437,9 @@ For `stages/v1`, the table below lists filenames inside these folders.
 In the `run/v1` report layout, `figures/`, `figures/training_history/`,
 `replays/` and `media_status.json` are relative to
 `<run>/reports/NN_<stage_id>/`. Without that marker the media are inside
-the stage directory.
+the stage directory. Media checks look for plots inside `figures/` and
+replays inside `replays/`. The replay cell and cleanup leave loose videos
+and trace CSVs untouched, even if an older bundle lists them as replays.
 
 | Group | Files | Writer | Readers |
 |---|---|---|---|
@@ -437,11 +449,11 @@ the stage directory.
 | Certificate | `hold_gate_report.json`, `hold_gate_report.txt`, `hold_panel_selected.csv` (hold gates v1 and v2); `hold_heading_report.json`, `hold_heading_report.txt`, `hold_heading_panel_selected.csv` (`hold_quality_heading/v1`) | `generate_stage_artifacts`, before the verdict, and on a `hold_quality/v2` or `hold_quality_heading/v1` hold stage the CLI `curriculum`'s post-training judge (`stage_artifacts._write_stance_gate_report`, `reporting/stance_report.py`, `curriculum/stance_heading_gate.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`); `backfill_gate_verdict.py`; the audit, which re-derives a v2 or heading PASS from the panel CSV; the `.txt` files are read by people and by `reports/` |
 | Certificate (locomote and follow) | `command_tracking_report.json`, `command_tracking_report.txt`, `command_tracking_panel_selected.csv` (`command_tracking/v1`, decision D-D61): the cruise and stand panel or the changing-command panel rolled on the chosen handoff | `generate_stage_artifacts`, before the verdict, and the CLI `curriculum`'s post-training judge (`stage_artifacts._write_command_tracking_report`, `reporting/command_tracking_report.py`) | The gate judge (`reporting.gates.evaluate_stage_gate`), which admits the report; `backfill_gate_verdict.py`; the bundle writer and the audit, which re-derive a PASS from the panel CSV (`result_bundle/evidence.py`); the `.txt` file is read by people and by `reports/` |
 | Handoff choice | `checkpoints/handoff_choice.json` (`mesozoic.handoff-choice/v1`): the pair the gated statistic chose on a selection panel from seed 2042, among `robust_best_model`, `best_model` and the final pair (a locomote stage, D-D61; a six-heading hold or a recover stage, D-D80, which roll two saves of one policy once and record a stage whose candidates are all one policy without a panel, `passed` and `key` null) | `stage_artifacts.ensure_handoff_choice` (`command_tracking_report.choose_command_handoff`, `handoff_choice.choose_stance_heading_handoff` or `choose_recovery_handoff`, then `checkpoints.write_handoff_choice`): at the end of training (`train_base.py`), and in `stage_artifacts.evaluate_stage_checkpoints` when the stage holds no valid choice under its current gate | `curriculum.checkpoints.select_handoff_checkpoint`, so every reader of the handoff (the replays, the judge, the next node, reuse, the publisher, `widen_checkpoint.py`) follows the one choice; the stage's judge, which refuses a handoff that is not the choice |
-| Configs | `stage_config.json` | `config.save_stage_config` when training starts (a same-stage resume saves it again, keeping the first session's record); `widen_checkpoint.py` for a widened root | The bundle writer (the config hash) and the audit; the reuse rule; seed replication; the RESUME cell; the Drive summary's older-run reader; the training history; the run index (`reports/`) |
+| Configs | `stage_config.json` | `config.save_stage_config` when training starts (a same-stage resume saves it again, keeping the first session's record); `widen_checkpoint.py` for a widened root | The bundle writer (the config hash) and the audit; the reuse rule; seed replication; the RESUME cell; the Drive summary's configuration viewer; the training history; the run index (`reports/`) |
 | Fingerprints | `task_fingerprint.json`, `plant_identity.json` | `config.save_stage_config` | The reuse rule, and the ancestor record that copies them; the training history (the plant check) |
-| Ledgers | `evaluations.npz` (SB3's `EvalCallback`), `diagnostics.npz` (`diagnostics.py`; a resume copies the earlier file aside first as `diagnostics.prior_<UTC>.npz`, never deleted), `gate_progress.npz` and `eval_episodes.csv` (`eval_diagnostics.py`), `train_episodes.csv` (`rollout_ledger.py`), `policy_probe.npz` (`policy_probe.py`, PPO), `metrics.json` (`train_base.py`, the post-training panels) | Training | Checkpoint selection (`curriculum/checkpoints.py`); the figures; the training history; `stage_artifacts.build_stage_results_from_eval_data`; the Drive summary's older-run reader (`evaluations.npz`) |
+| Ledgers | `evaluations.npz` (SB3's `EvalCallback`), `diagnostics.npz` (`diagnostics.py`; a resume copies the earlier file aside first as `diagnostics.prior_<UTC>.npz`, never deleted), `gate_progress.npz` and `eval_episodes.csv` (`eval_diagnostics.py`), `train_episodes.csv` (`rollout_ledger.py`), `policy_probe.npz` (`policy_probe.py`, PPO), `metrics.json` (`train_base.py`, the post-training panels) | Training | Checkpoint selection (`curriculum/checkpoints.py`); the figures; the training history; `stage_artifacts.build_stage_results_from_eval_data` |
 | Progress | `progress.json` | `curriculum/progress_report.py`, during training | The training history (its checkpoint record and last step); people, mid-run |
-| Summary | `stage_summary.txt` | `reporting.text_summaries.write_stage_summary`, after the verdict | The Drive summary's older-run reader |
+| Summary | `stage_summary.txt` | `reporting.text_summaries.write_stage_summary`, after the verdict | People reading the stage's evaluation |
 | Media record | `media_status.json` (`media_status/v1`): each media step's start (the renderer, whether a GPU is visible, the CPUs and the memory), then its outcome: `done`, `warned` (the replays finished but skipped a pair that has no matched observation statistics, which a second attempt would skip again), `partial` (only some files were copied), `failed` (rendering failed or no files could be copied), `timeout` (the replay child rendered no frame and wrote no file for its timeout) or `crashed`, with the child's exit code, the time it ran and the replays it kept. A step left at `started` is ongoing or interrupted. Each step records its last attempt and the files copied, so a later loss can also be detected. | `reporting.media_runtime.MediaStatus`, from the figure and replay steps of `generate_stage_artifacts` and `stage_artifacts.regenerate_stage_media`; written directly to the stage's media folder so the record survives a process lost during a step | The run index, which warns of a step that did not finish cleanly (`run_index.stage_media_gaps`, which also flags a stage the notebook judged that holds neither this file nor its media); the SB3 notebook's media repair cell, which prints it |
 | Probes | `hold_gate_probe_filtered`, `_constant`, `_release`, `_impulse` and `hold_heading_probe`, each `.txt` and `.json`, for each `hold_probe_*` key the stage declares | `generate_stage_artifacts`, last of all (`_run_stance_probes`) | Report only: the heading-probe handoff warning reads `hold_heading_probe.json`, and the run's report warns of a declared probe that is missing on a stage whose verdict `generate_stage_artifacts` wrote (the command-line curriculum's judge rolls none) |
 | Sidecars | `handoff_in_training.json`; `hop_watch.json` (only when the hop watch trips); `widen_report.json` (a widened root) | `handoff_in_training.json`: the certificate writers, beside the certificate (`stage_artifacts._write_handoff_sidecar`), so `generate_stage_artifacts` and the CLI `curriculum`'s post-training judge (a `hold_quality/v2` or `hold_quality_heading/v1` hold stage, and the locomote stage); `curriculum/hop_watch.py`, during training; `widen_checkpoint.py` | Read by people |
@@ -508,9 +520,15 @@ them: the Drive summary lists them as skipped, `"trunk_from": "auto"` and
 replication scan only the current trees, a pinned `trunk_from` must record
 this model's species and embodiment, and the plant contract refuses their
 checkpoints. To read or rerun a pre-rename run, check out `f40c11d3`
-(CHANGELOG, decision D-D33). The Drive summary reads historical flat training runs under a current model
-directory. It skips retired sweep folders, including those placed directly
-under a model. It leaves existing sweep CSVs untouched.
+(CHANGELOG, decision D-D33).
+
+Under a registered model, the Drive summary accepts an older flat result
+bundle if it passes the same audit as a structured bundle. A run without
+both provenance and an artifact manifest can appear in the audit, but it
+contributes no training rows to the tables or CSV exports. The scanner
+does not reconstruct verdicts from stage logs or loose CSVs. It skips
+retired sweep folders and leaves existing sweep CSVs untouched. The
+separate offline judgement ledger still contributes its own rows.
 
 The current trees are read, but every run in them written before decision
 D-D59 is stranded: the plant contract refuses its checkpoints, the reuse

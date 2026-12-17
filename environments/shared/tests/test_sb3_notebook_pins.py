@@ -1749,9 +1749,9 @@ class TestJudgeBranch:
             passed[marker] = _keyword_source(cell_src, call, "evaluate") if "evaluate" in _keyword_names(call) else None
         assert passed == {CHAIN_CELL_MARKER: None, MANUAL_CELL_MARKER: None, RESUME_CELL_MARKER: "False"}
 
-    @pytest.mark.parametrize("structured", [False, True])
+    @pytest.mark.parametrize("structured,moved", [(False, False), (True, False), (True, True)])
     def test_train_stage_without_evaluate_trains_the_same_and_skips_only_the_evaluation(
-        self, tmp_path, capsys, structured
+        self, tmp_path, capsys, structured, moved
     ):
         """Executed (cleanup CU-6): the infrastructure cell's real ``train_stage``, with ``train_base.train`` and the
         evaluation stubbed. ``evaluate=False`` makes the same ``train`` call and the same prints as the default and
@@ -1802,6 +1802,9 @@ class TestJudgeBranch:
         if structured:
             (tmp_path / "provenance.json").write_text('{"artifact_layout": "stages/v1"}')
         stage_dir = (tmp_path / "stages" if structured else tmp_path) / stage_dirname(model_id, 2)
+        if moved:
+            stage_dir = stage_dir.with_name("09_locomote")
+            stage_dir.mkdir(parents=True)
         checkpoints = stage_dir / ("checkpoints" if structured else "models")
 
         evaluated_tuple = namespace["train_stage"](2, 1_000, run_dir=tmp_path, task_load_mode="resume_same_stage")
@@ -3075,7 +3078,7 @@ class TestResumeCell:
         assert _raises(spent_body, "RuntimeError") and not _calls(spent_body, "train_stage")
         assert train in [node for stmt in spent.orelse for node in ast.walk(stmt)]
         assert "entry_res = MANIFEST.resolve(RESUME_STAGE)" in src and "stage_res = entry_res.reference" in src
-        assert "stage_dirname(MODEL_ID, stage_res)" in src and "stage_label(stage_res)" in src
+        assert "stage_paths(RunLayout(RUN_DIR), MODEL_ID, stage_res)[0]" in src and "stage_label(stage_res)" in src
 
     @staticmethod
     def _write_pair(zip_path: Path, vecnorm_path: Path) -> None:

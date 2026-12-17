@@ -143,8 +143,8 @@ class TestRetiredTaskSuccessGateFailsClosed:
 
     A stage TOML or a frozen record (a ``stage_config.json``) that still
     names either must be refused by every reader, naming the decision: the
-    schema at config load, the in-training thresholds, the post-stage judge
-    and the recorded-history reading.  The failure mode this guards is the
+    schema at config load, the in-training thresholds and the post-stage
+    judge. The failure mode this guards is the
     fall-through: an unregistered kind read as merely unknown, and a
     reward_and_length/v1 block judged on the floors it has left once its
     success floor is no longer read — a hunt certified on its reward rail.
@@ -199,15 +199,6 @@ class TestRetiredTaskSuccessGateFailsClosed:
         assert passed is False
         assert failures and all(failure.startswith("stage 3: ") for failure in failures)
         assert any(re.search(message, failure) for failure in failures)
-
-    @pytest.mark.parametrize("curriculum", [_RETIRED_TASK_SUCCESS, _RETIRED_SUCCESS_FLOOR], ids=["kind", "key"])
-    def test_the_recorded_history_reading_proves_nothing(self, curriculum):
-        from environments.shared.reporting import evaluate_recorded_gate
-
-        evaluations = [
-            {"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 30, "mean_success_rate": 1.0}
-        ] * 5
-        assert evaluate_recorded_gate(dict(curriculum, required_consecutive=1), evaluations) is None
 
     def test_a_registered_kind_without_an_evaluator_is_refused_not_routed_to_the_reward_arm(self, monkeypatch):
         from environments.shared.curriculum import gate_schema
@@ -287,7 +278,7 @@ class TestRenamedGateNamesFailClosed:
 
     def test_every_reader_refuses_a_renamed_kind_naming_its_replacement(self, tmp_path, caplog):
         from environments.shared.curriculum.gate_schema import validate_gate_config
-        from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
+        from environments.shared.reporting import evaluate_stage_gate
 
         block = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "stance_quality/v1"}
         with pytest.raises(GateSchemaError) as caught:
@@ -299,8 +290,6 @@ class TestRenamedGateNamesFailClosed:
             False,
             [f"stage 1: {self.KIND_MESSAGE}"],
         )
-        evaluations = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 30}] * 5
-        assert evaluate_recorded_gate(dict(block, required_consecutive=1), evaluations) is None
         # A threshold built by hand past the schema still refuses, naming the rename.
         mgr = _manager("stance_quality/v1")
         with caplog.at_level(logging.ERROR, logger="environments.shared.curriculum.manager"):
@@ -372,8 +361,7 @@ class TestStanceV2GateIsConsulted:
     """Plan §8 invariant 10 for ``hold_quality/v2`` (decision D-D23): fail-closed in every dispatch.
 
     Registering the kind without its arms would route a v2 stage to the
-    reward conjunction at JUDGE and to the generic arm of the recorded-gate
-    reader, both of which certify on ``min_avg_reward`` -- the rail the
+    reward conjunction at JUDGE, which certifies on ``min_avg_reward`` -- the rail the
     statue clears -- and, naively wired into the v1 hold arm, would accept
     a v1-scored report labelled v2.  These pin that the manager refuses it,
     that the judge's v2 arm is what is consulted (before the reward return,
@@ -411,18 +399,6 @@ class TestStanceV2GateIsConsulted:
 
         monkeypatch.setattr(Manager, "_stance_gate_passes", lambda *a, **k: pytest.fail("v1 arm consulted"))
         assert not _manager("hold_quality/v2").should_advance(_SKY_HIGH_REWARDS, _FULL_LENGTHS)
-
-    def test_the_recorded_history_reader_never_reads_reward_for_v2(self):
-        from environments.shared.reporting import evaluate_recorded_gate
-
-        history = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 40}] * 5
-        assert evaluate_recorded_gate({**self._curriculum(), "min_avg_reward": 1.0}, history) is None
-        counted = [{"stance_clean_count": 40, "n_stance_samples": 40}] * 3
-        assert evaluate_recorded_gate(self._curriculum(), counted) is True
-        assert (
-            evaluate_recorded_gate(self._curriculum(), [{"stance_clean_count": 36, "n_stance_samples": 40}] * 3)
-            is False
-        )
 
     def test_the_judge_certifies_a_valid_report_and_refuses_its_substitutes(self, tmp_path):
         from environments.shared.reporting import evaluate_stage_gate
@@ -542,12 +518,11 @@ class TestStanceHeadingGateIsConsulted:
     """Plan §8 invariant 10 for the six-heading certificate (``hold_quality_heading/v1``, decision D-D32).
 
     Registered without its arms, the kind would fall to the closed refusal
-    at JUDGE (fail-closed, but never certifiable), to the generic arm of the
-    recorded-gate reader (the reward rail), and -- naively wired into the v2
+    at JUDGE (fail-closed, but never certifiable), and -- naively wired into the v2
     arm -- would accept a yaw-zero v2 report.  These pin that the manager
     refuses it, that the judge's heading arm is consulted before the reward
     return and down to the grouped statistic, that publication has its arm
-    before the legacy reward loop, and that a history never certifies it.
+    before the legacy reward loop.
     """
 
     @staticmethod
@@ -574,14 +549,6 @@ class TestStanceHeadingGateIsConsulted:
         )
         for _ in range(3):
             assert not mgr.should_advance(_SKY_HIGH_PANEL * 2, _FULL_PANEL * 2)
-
-    def test_the_recorded_history_reader_never_certifies_the_grid(self):
-        from environments.shared.reporting import evaluate_recorded_gate
-
-        reward_history = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 40}] * 5
-        assert evaluate_recorded_gate({**self._curriculum(), "min_avg_reward": 1.0}, reward_history) is None
-        counted = [{"stance_clean_count": 40, "n_stance_samples": 40}] * 3
-        assert evaluate_recorded_gate(self._curriculum(), counted) is None
 
     def test_what_would_have_to_be_deleted_for_the_grouped_bound_to_stop_being_consulted(self, tmp_path, monkeypatch):
         """The call chain by AST, then at runtime: with the grouped bound raising, judging a certificate raises."""
@@ -652,7 +619,7 @@ class TestCommandTrackingGateIsConsulted:
 
     The kind's verdict is a post-stage panel on the handoff chosen by the
     gated statistic.  These pin that the manager refuses it on any reward,
-    that a history never certifies it, that the judge's command arm is
+    that the judge's command arm is
     consulted before the reward return and down to the exact binomial bound,
     and that publication has its arm before the legacy reward loop.
     """
@@ -704,11 +671,9 @@ class TestCommandTrackingGateIsConsulted:
         for _ in range(3):
             assert not mgr.should_advance(_SKY_HIGH_PANEL * 2, _FULL_PANEL * 2)
 
-    def test_the_judge_and_the_history_reader_never_certify_on_reward(self, tmp_path):
-        from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
+    def test_the_judge_never_certifies_on_reward(self, tmp_path):
+        from environments.shared.reporting import evaluate_stage_gate
 
-        reward_history = [{"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 40}] * 5
-        assert evaluate_recorded_gate({**self._curriculum(), "min_avg_reward": 1.0}, reward_history) is None
         results = {"mean_reward": 1e9, "mean_episode_length": 1000.0, "n_episodes": 40}
         passed, failures = evaluate_stage_gate(self._curriculum(), results, stage=2, stage_dir=tmp_path)
         assert not passed and "no command-tracking report" in failures[0]
@@ -780,51 +745,7 @@ class TestCommandTrackingGateIsConsulted:
         assert "_validate_command_tracking_panel_evidence(" in source[command_arm:legacy_loop]
 
 
-class TestRecordedGateAndThresholdFailClosed:
-    """Regression (B3): evaluate_recorded_gate and reward/length threshold checks fail closed."""
-
-    @pytest.mark.parametrize("gate_kind", ["recover_quality/v1", "none/v1", "future_gate/v99"])
-    def test_evaluate_recorded_gate_returns_none_for_non_reward_or_unknown_kinds(self, gate_kind):
-        from environments.shared.reporting.gates import evaluate_recorded_gate
-
-        result = evaluate_recorded_gate(
-            {"gate_kind": gate_kind, "min_avg_reward": 1.0},
-            [{"mean_reward": 100.0, "mean_episode_length": 500.0, "n_episodes": 20}],
-        )
-        assert result is None
-
-    def test_evaluate_recorded_gate_returns_none_on_nan_threshold_or_metric(self):
-        import math
-
-        from environments.shared.reporting.gates import evaluate_recorded_gate
-
-        assert (
-            evaluate_recorded_gate(
-                {"gate_kind": "reward_and_length/v1", "min_avg_reward": math.nan},
-                [{"mean_reward": 100.0, "n_episodes": 20}],
-            )
-            is None
-        )
-        assert (
-            evaluate_recorded_gate(
-                {"gate_kind": "reward_and_length/v1", "min_avg_reward": 10.0, "required_consecutive": 1},
-                [{"mean_reward": math.nan, "n_episodes": 20}],
-            )
-            is False
-        )
-        assert (
-            evaluate_recorded_gate(
-                {
-                    "gate_kind": "reward_and_length/v1",
-                    "min_avg_reward": 10.0,
-                    "min_eval_episodes": 5,
-                    "required_consecutive": 1,
-                },
-                [{"mean_reward": 100.0, "n_episodes": 3}],
-            )
-            is False
-        )
-
+class TestThresholdFailClosed:
     @pytest.mark.parametrize("bad_threshold", [float("nan"), float("inf"), True])
     def test_evaluate_stage_gate_fails_closed_on_non_finite_or_bool_thresholds(self, bad_threshold):
         from environments.shared.reporting.gates import evaluate_stage_gate

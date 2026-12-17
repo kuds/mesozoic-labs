@@ -41,7 +41,7 @@ import numpy as np
 
 from .curriculum.recovery_gate import episode_recovery_success, per_push_recovery
 from .file_io import atomic_write_csv
-from .run_layout import StageLayout
+from .run_layout import StageLayout, recovery_filename
 
 #: Provisional safe-set thresholds (plan §6 / P3).  Recorded per evidence
 #: file; a calibration run replaces them WITH the re-derivation, never
@@ -353,7 +353,7 @@ def write_recovery_evidence(stage_dir: "str | Path", evidence: RecoveryPanelEvid
         ("episodes", evidence.episodes, EpisodeRecord),
         ("shoves", evidence.shoves, ShoveRecord),
     ):
-        path = evaluation / f"recovery_{name}_{evidence.controller_id}.csv"
+        path = evaluation / recovery_filename(name, evidence.controller_id)
         # Atomic, the pattern PR-13's terrain evidence writer is to follow
         # (CU-3; the bytes are unchanged).
         paths[name] = atomic_write_csv(path, list(fields.__dataclass_fields__), [asdict(row) for row in rows])

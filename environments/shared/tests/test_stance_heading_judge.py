@@ -20,7 +20,7 @@ from typing import Any, Callable
 import pytest
 
 from environments.shared.curriculum import stance_heading_gate
-from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
+from environments.shared.reporting import evaluate_stage_gate
 from environments.shared.reporting.gates import stance_heading_report_refusals
 from environments.shared.reporting.stage_artifacts import stance_heading_stage_result
 
@@ -271,9 +271,3 @@ def test_three_falls_at_one_heading_fail_its_rail_with_the_grouped_bound_met(tmp
     passed, failures = judge(report, tmp_path, min_full_horizon_fraction=0.95)
     assert passed is False and failures == ["stage 1 heading +90: full_horizon_fraction 0.9250 < 0.9500"]
     assert report["result"]["n_clean_seeds"] == 37
-
-
-def test_a_heading_history_never_certifies(tmp_path):
-    counted = [{"stance_clean_count": 40, "n_stance_samples": 40, "mean_reward": 1e9, "n_episodes": 40}] * 5
-    assert evaluate_recorded_gate(HEADING_CURRICULUM, counted) is None
-    assert evaluate_recorded_gate(HEADING_CURRICULUM, []) is None

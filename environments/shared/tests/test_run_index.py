@@ -33,7 +33,7 @@ import pytest
 from environments.shared import result_bundle
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index, save_result_bundle, stage_artifacts
-from environments.shared.result_bundle import write_gate_verdict
+from environments.shared.result_bundle import inventory, write_gate_verdict
 from environments.shared.scripts import run_report
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
@@ -115,7 +115,7 @@ REAL_STAGE_FILES = (
     "tensorboard/PPO_1/events.out.tfevents.1795744964.vm.1270.0",
     "train_episodes.csv",
 )
-#: The files no 2026-11-27 smoke stage wrote but a writer does (module comments of run_index.ARTIFACT_ROLES).
+#: The files no 2026-11-27 smoke stage wrote but a writer does (module comments of inventory.ARTIFACT_ROLES).
 OTHER_STAGE_FILES = (
     "metrics.json",
     "diagnostics.prior_20261121T175147Z.npz",
@@ -288,7 +288,7 @@ def test_every_file_a_real_stage_and_run_hold_is_classified(model_id):
     paths += [f"stage1/{name}" for name in (*REAL_STAGE_FILES, *LEGACY_FLAT_STAGE_FILES)]
     classified = {path: run_index.classify(path, model_id=model_id) for path in paths}
     assert not [path for path, (_, role) in classified.items() if role == run_index.UNCLASSIFIED]
-    assert {role for _, role in classified.values()} <= set(run_index.ROLES)
+    assert {role for _, role in classified.values()} <= set(inventory.ROLES)
     assert classified[f"{stage}/gate_verdict.json"] == ("hold", "verdict")
     assert classified[f"{stage}/hold_heading_report.txt"] == ("hold", "certificate")
     assert classified[f"{stage}/hold_heading_panel_selected.csv"] == ("hold", "evidence")
@@ -824,6 +824,10 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     page = written["report"].read_text(encoding="utf-8")
     assert f"reports/{stage}/media_status.json" in page and 'MODE = "repair"' in page
     assert "stage1.mp4" not in page
+    updated = json.loads(written["index"].read_text(encoding="utf-8"))["stages"]["hold"]
+    assert updated["presentation"]["missing"] == [f"reports/{stage}/replays/stage1.mp4"]
+    assert updated["presentation"]["media"] == {"figures": "done", "replays": "missing"}
+    assert updated["certification"]["missing"] == []
     assert _files(run)["artifact_manifest.json"] == before["artifact_manifest.json"]
     result_bundle.validate_result_bundle(run)
 
@@ -2333,3 +2337,72 @@ def test_unreadable_row_handles_symlink_outside_model_dir(tmp_path):
     assert row["tree"] == "ppo"
     assert row["state"] == run_index.UNREADABLE
     assert "ValueError: broken" in row["error"]
+
+
+def test_inventory_keeps_gate_proof_separate_from_media_and_training_history(tmp_path):
+    from .test_publish_cell import _initialize_run, _judged_run
+
+    model = VELOCIRAPTOR_MONGOLIENSIS
+    run = _run(tmp_path, model)
+    _initialize_run(run, model)
+    _judged_run(run, model, (1, 2))
+    walk = f"stages/{stage_dirname(model, 2)}"
+    panel = f"{walk}/evaluation/command_tracking_panel_selected.csv"
+    inventory_before = run_index.build_run_index(run)["stages"]
+    assert panel in inventory_before["locomote"]["certification"]["required"]
+    assert inventory_before["locomote"]["certification"]["missing"] == []
+    # A misplaced copy cannot fill a hole in certification evidence.
+    (run / walk / "training").mkdir(exist_ok=True)
+    wrong = f"{walk}/training/command_tracking_panel_selected.csv"
+    (run / panel).rename(run / wrong)
+    (run / walk / "training" / "eval_episodes.csv").touch()
+    written = run_report.write_run_report(run)
+    index = json.loads(written["index"].read_text())
+    assert {item["path"]: item["role"] for item in index["files"]}[wrong] == run_index.UNCLASSIFIED
+    record = index["stages"]["locomote"]
+    assert record["certification"]["missing"] == [panel]
+    assert record["presentation"]["media"] == {"figures": "missing", "replays": "missing"}
+    assert record["presentation"]["missing"] == [
+        f"reports/{stage_dirname(model, 2)}/figures/training_history/training_history.html"
+    ]
+    assert f"{walk}/training/eval_episodes.csv" in record["resume"]["history"]
+    page = written["report"].read_text()
+    assert "## Stage inventory" in page and panel in page
+    assert "| locomote | 1 missing |" in page
+    # A missing media file or panel never rewrites a recorded verdict.
+    assert json.loads((run / walk / "evaluation" / "gate_verdict.json").read_text())["passed"] is True
+
+
+def test_inventory_pairs_only_files_of_the_same_stage_and_step_without_opening_them(tmp_path):
+    from .test_publish_cell import _initialize_run
+
+    model = VELOCIRAPTOR_MONGOLIENSIS
+    run = _run(tmp_path, model)
+    _initialize_run(run, model)
+    folder = "stages/01_hold/checkpoints"
+    checkpoints = run / folder
+    checkpoints.mkdir(parents=True)
+    for name in (
+        "stage1_100_steps.zip",
+        "stage1_vecnormalize_100_steps.pkl",
+        "stage1_200_steps.zip",
+        "stage1_vecnormalize_300_steps.pkl",
+        "best_model.zip",
+        "robust_best_model_vecnorm.pkl",
+    ):
+        (checkpoints / name).write_bytes(b"intentionally unreadable as a checkpoint")
+    foreign = run / "stages/02_locomote/checkpoints"
+    foreign.mkdir(parents=True)
+    (foreign / "best_model_vecnorm.pkl").touch()
+    index = run_index.build_run_index(run)
+    hold = index["stages"]["hold"]
+    assert hold["certification"] == {"required": [], "missing": []}
+    assert hold["presentation"]["media"] == {}
+    pairs = {row["checkpoint"]: row for row in hold["resume"]["pairs"]}
+    assert len(pairs) == 5
+    assert pairs[f"{folder}/stage1_100_steps.zip"]["missing"] == []
+    assert pairs[f"{folder}/stage1_200_steps.zip"]["missing"] == [f"{folder}/stage1_vecnormalize_200_steps.pkl"]
+    assert pairs[f"{folder}/stage1_300_steps.zip"]["missing"] == [f"{folder}/stage1_300_steps.zip"]
+    assert pairs[f"{folder}/best_model.zip"]["missing"] == [f"{folder}/best_model_vecnorm.pkl"]
+    assert pairs[f"{folder}/robust_best_model.zip"]["missing"] == [f"{folder}/robust_best_model.zip"]
+    assert "1 of 5 (latest periodic step 100)" in run_index.render_run_report(run, index=index)

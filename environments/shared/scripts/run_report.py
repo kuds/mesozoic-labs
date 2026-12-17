@@ -14,7 +14,8 @@ writer checks that record without hashing checkpoints or evaluation files.
 Older runs keep ``<model>/reports/<run path>/report.md`` and ``index.json``.
 These folders are replaced as a unit, carrying over unrelated entries.
 The shared ``<model>/reports/INDEX.md`` and ``index.json`` link to both layouts.
-The report states and artifact roles are defined in ``reporting/run_index.py``.
+See ``reporting/run_index.py`` for report states and ``result_bundle/inventory.py``
+for artifact roles and per-stage file requirements.
 """
 
 from __future__ import annotations

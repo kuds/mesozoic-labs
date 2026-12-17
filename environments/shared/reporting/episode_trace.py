@@ -191,9 +191,8 @@ def load_trace_policy(
     vecnorm_path: str | None,
     env_factory: Any,
     *,
-    plant_identity: Any = None,
+    plant_identity: Any,
     allow_unnormalized: bool = False,
-    allow_legacy_plant: bool = False,
 ) -> TracePolicy:
     """Load the checkpoint and its statistics as the hold report does: frozen, named, checked against the plant.
 
@@ -214,7 +213,6 @@ def load_trace_policy(
             guess_sidecar=False,
             allow_unnormalized=True,
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
     except PolicyLoadError as exc:
         raise EpisodeTraceError(str(exc)) from exc
@@ -454,7 +452,6 @@ def build_episode_trace(
     holds: Sequence[ActuatorHold] = (),
     stochastic_seed: int | None = None,
     allow_unnormalized: bool = False,
-    allow_legacy_plant: bool = False,
 ) -> tuple[dict[str, Any], list[EpisodeTrace]]:
     """Trace one episode per seed and return ``(report, traces)``; the module docstring says what each holds.
 
@@ -481,7 +478,6 @@ def build_episode_trace(
         lambda: env_class(**env_kwargs),
         plant_identity=plant_identity,
         allow_unnormalized=allow_unnormalized,
-        allow_legacy_plant=allow_legacy_plant,
     )
     env = env_class(**env_kwargs)
     traces: list[EpisodeTrace] = []
@@ -509,7 +505,7 @@ def build_episode_trace(
         "checkpoint": str(model_path),
         "vecnorm": None if vecnorm_path is None else str(vecnorm_path),
         "normalization": policy.normalization,
-        "checkpoint_plant_validated": not allow_legacy_plant,
+        "checkpoint_plant_validated": True,
         # The judge's rollout only when both are absent: either one makes this a probe of a modified policy.
         "deterministic": stochastic_seed is None,
         "stochastic_seed": stochastic_seed,

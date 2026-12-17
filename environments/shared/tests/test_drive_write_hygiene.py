@@ -689,12 +689,13 @@ class TestEvalLedgerCadence:
         """The two other checkpoint-cadence records answer the trainer's ``flush_records`` too."""
         pytest.importorskip("stable_baselines3")
         from environments.shared.policy_probe import PolicyProbeCallback
-        from environments.shared.rollout_ledger import TRAIN_LEDGER_FILENAME, TrainingEpisodeLedgerCallback
+        from environments.shared.rollout_ledger import TrainingEpisodeLedgerCallback
+        from environments.shared.run_layout import TRAIN_EPISODES_FILENAME
 
         ledger = TrainingEpisodeLedgerCallback(model_id=TYRANNOSAURUS_REX, ledger_dir=tmp_path, flush_every_calls=100)
         ledger._ledger.extend([{"timesteps": 100, "env": 0}, {"timesteps": 200, "env": 1}])
         assert ledger.flush_records() is True
-        assert _on_disk(tmp_path / TRAIN_LEDGER_FILENAME) == [100, 200]
+        assert _on_disk(tmp_path / TRAIN_EPISODES_FILENAME) == [100, 200]
         assert ledger.flush_records() is False  # no row since
 
         probe = object.__new__(PolicyProbeCallback)

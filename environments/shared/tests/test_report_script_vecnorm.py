@@ -22,12 +22,15 @@ import zipfile
 import pytest
 
 from environments.shared import policy_loading
+from environments.shared.plant_contract import attach_plant_identity
 from environments.shared.policy_loading import PolicyLoadError, load_sb3_checkpoint, resolve_vecnorm_path
 from environments.shared.scripts import (
     action_bound_report,
     joint_excursion_report,
     observation_ablation_report,
 )
+
+from .reporting_helpers import make_plant_identity, stub_report_policy
 
 SCRIPTS = pytest.mark.parametrize(
     "script",
@@ -95,36 +98,28 @@ def test_allow_unnormalized_returns_none(tmp_path):
     assert resolve_vecnorm_path(str(model), None, True) is None
 
 
-class _StubModel:
-    """Stands in for a loaded PPO so the loader's sidecar branches run without a checkpoint."""
-
-    @classmethod
-    def load(cls, path, device=None, **kwargs):
-        return cls()
+PLANT = make_plant_identity()
 
 
 @pytest.fixture
 def stub_ppo(monkeypatch):
-    pytest.importorskip("stable_baselines3")
-    import stable_baselines3
-
-    monkeypatch.setattr(stable_baselines3, "PPO", _StubModel)
-    monkeypatch.setattr(policy_loading, "_checkpoint_algorithm", lambda _path: _StubModel)
-    return _StubModel
+    return stub_report_policy(monkeypatch, PLANT)
 
 
 def test_the_loader_is_fail_closed_by_default(stub_ppo, tmp_path):
     model = tmp_path / "stage1_500000_steps.zip"
     with pytest.raises(PolicyLoadError):
-        load_sb3_checkpoint(str(model), None, lambda: None)
+        load_sb3_checkpoint(str(model), None, lambda: None, plant_identity=PLANT)
     with pytest.raises(PolicyLoadError):
-        load_sb3_checkpoint(str(model), None, lambda: None, guess_sidecar=False)
+        load_sb3_checkpoint(str(model), None, lambda: None, plant_identity=PLANT, guess_sidecar=False)
 
 
 def test_the_loader_runs_unnormalised_only_when_allowed(stub_ppo, tmp_path):
     model = tmp_path / "stage1_500000_steps.zip"
-    loaded, normalizer, resolved = load_sb3_checkpoint(str(model), None, lambda: None, allow_unnormalized=True)
-    assert isinstance(loaded, _StubModel)
+    loaded, normalizer, resolved = load_sb3_checkpoint(
+        str(model), None, lambda: None, plant_identity=PLANT, allow_unnormalized=True
+    )
+    assert isinstance(loaded, stub_ppo)
     assert normalizer is None
     assert resolved is None
 
@@ -138,13 +133,26 @@ def test_the_loader_freezes_the_statistics_it_finds(stub_ppo, monkeypatch, tmp_p
 
     sidecar = tmp_path / "stage1_vecnormalize_500000_steps.pkl"
     sidecar.touch()
+    attach_plant_identity(_Normalizer, PLANT)
     monkeypatch.setattr(vec_env_module.VecNormalize, "load", staticmethod(lambda path, venv: _Normalizer()))
     monkeypatch.setattr(vec_env_module, "DummyVecEnv", lambda fns: None)
 
-    _, normalizer, resolved = load_sb3_checkpoint(str(tmp_path / "stage1_500000_steps.zip"), None, lambda: None)
+    _, normalizer, resolved = load_sb3_checkpoint(
+        str(tmp_path / "stage1_500000_steps.zip"), None, lambda: None, plant_identity=PLANT
+    )
     assert resolved == str(sidecar)
     assert normalizer.training is False
     assert normalizer.norm_reward is False
+
+
+@SCRIPTS
+def test_diagnostic_rejects_an_untagged_policy_even_when_unnormalized(script, monkeypatch):
+    stub_report_policy(monkeypatch, None)
+    argv = ["--species", "tyrannosaurus_rex", "--embodiment", "anatomical", "1"]
+    if script is not joint_excursion_report:
+        argv.append("--model")
+    with pytest.raises(SystemExit, match="has no plant identity"):
+        script.main([*argv, "untagged.zip", "--allow-unnormalized"])
 
 
 @SCRIPTS
@@ -155,7 +163,7 @@ def test_the_flag_and_banner_are_wired_into_main(script):
     assert "load_sb3_checkpoint(" in source
     assert "allow_unnormalized=args.allow_unnormalized" in source
     # A refusal is a message and an exit status at the CLI, not a traceback.
-    assert "except PolicyLoadError" in source
+    assert "except (PolicyLoadError, PlantCompatibilityError)" in source
     assert "raise SystemExit(str(exc))" in source
     assert "UNNORMALIZED_BANNER" in source
     assert script.UNNORMALIZED_BANNER is policy_loading.UNNORMALIZED_BANNER
@@ -181,7 +189,7 @@ def test_load_sb3_checkpoint_closes_vec_env_when_vecnorm_load_fails(stub_ppo, mo
     )
 
     with pytest.raises(RuntimeError, match="corrupt pickle"):
-        load_sb3_checkpoint(str(tmp_path / "stage1_500000_steps.zip"), None, lambda: None)
+        load_sb3_checkpoint(str(tmp_path / "stage1_500000_steps.zip"), None, lambda: None, plant_identity=PLANT)
     assert closed["count"] == 1
 
 

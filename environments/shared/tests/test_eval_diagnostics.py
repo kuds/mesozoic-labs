@@ -3052,18 +3052,8 @@ def test_seeded_prior_evaluations_carry_the_extensions_placeholders():
     assert callback.evaluations_reward_terms_split == [{}, {}]
 
 
-def test_the_recorded_history_reads_no_stance_v2_gate_from_the_npz_keys(tmp_path, monkeypatch):
-    """The screen's keys are not the recorded-history gate's: a history built from every npz key reads None."""
-    from environments.shared.config import load_stage_config
-    from environments.shared.reporting.gates import _recorded_stance_v2_gate
-
+def test_screen_npz_does_not_publish_certification_counts(tmp_path, monkeypatch):
     _callback, data, _traces, _settle, _hook = _real_evaluation(TYRANNOSAURUS_REX, tmp_path, monkeypatch)
-    rows = [{key: float(data[key][0]) for key in data.files if data[key].ndim == 1}]
-    curriculum = {
-        **load_stage_config(TYRANNOSAURUS_REX, "hold")["curriculum_kwargs"],
-        "gate_kind": "hold_quality/v2",
-    }
-    assert _recorded_stance_v2_gate(curriculum, rows) is None
     assert not set(data.files) & {"stance_clean_count", "n_stance_samples", "success_count", "n_success_samples"}
 
 

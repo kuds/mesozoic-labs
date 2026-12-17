@@ -85,13 +85,12 @@ def test_videos_play_embedded_in_path_order_and_stance_csvs_are_skipped(ipython,
     display_stage_videos(str(tmp_path))
 
     assert [video.data for video in ipython] == [
-        str(tmp_path / "legacy.mp4"),
         str(replays / "a.mp4"),
         str(replays / "b.mp4"),
     ]
     # Embedded, and muted, autoplaying and looping as mediapy's player was.
     assert {(video.embed, video.html_attributes) for video in ipython} == {(True, "controls loop autoplay muted")}
-    assert capsys.readouterr().out == "Playing: legacy.mp4\nPlaying: a.mp4\nPlaying: b.mp4\n"
+    assert capsys.readouterr().out == "Playing: a.mp4\nPlaying: b.mp4\n"
 
 
 def test_a_stage_without_videos_never_imports_ipython(monkeypatch, tmp_path, capsys):

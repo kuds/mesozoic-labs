@@ -127,7 +127,7 @@ done by `environments/shared/scripts/widen_checkpoint.py`, never by hand and nev
 ```bash
 python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage hold \
     --from-stage-dir <parent run>/stages/01_hold --to-stage-dir <new run>/stages/01_hold \
-    [--label L] [--parent-run-id ID] [--allow-legacy-plant] [--max-revision-gap N]
+    [--label L] [--parent-run-id ID] [--max-revision-gap N]
 # or the explicit pair: --model <zip> --vecnorm <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T
 ```
 
@@ -151,21 +151,22 @@ the current layout so the tool can find the stage's checkpoint directory.
   T-Rex hold runs of 2026-08 are r11 archives, two revisions behind r13 across the fingerprint-only r11 → r12 bump
   (note 11, the perturbation engine): refused under the default, widened under `--max-revision-gap 2`
   (`docs/KNOWN_ISSUES.md`, the Phase C entry). A bump that changed action meaning at fixed dimensions (the biped
-  home-residual examples above) is not widenable and still needs fresh checkpoints. A parent without an identity is refused unless
-  `--allow-legacy-plant`, which reads its width from the saved observation space. The VecNormalize sidecar must
-  record the parent archive's plant; under the legacy allowance an unstamped sidecar is accepted with a warning,
-  and a stamped sidecar of a legacy (unstamped) archive must record the parent's species, embodiment and width.
-- **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
+  home-residual examples above) is not widenable and still needs fresh checkpoints. Before the first write, the tool checks
+  the parent archive's task fingerprint against the requested model, stage and plant.
+  Both the archive and its VecNormalize sidecar must carry the same plant identity.
+  If either identity is missing, use the original checkout for historical inspection.
+- **What is written.** Into a fresh stage directory accepted by `stage_paths`, outside
   the parent's run: `checkpoints/<handoff>.zip` + `checkpoints/<handoff>_vecnorm.pkl` under the parent's own handoff name
   (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `handoff_choice.json` chose its
   final pair, a locomote stage or since decision D-D80 a six-heading hold or a recover stage, gets that one pair as
   `checkpoints/<stage_label>_final.*`), byte-identical `checkpoints/<stage_label>_final.*` copies (what the
-  SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`
+  SB3 notebook's JUDGE branch fires on), `config/stage_config.json` whose run block carries the parent's `seed` / `n_envs`
   / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
   `config.WIDEN_LINEAGE_KEYS` (`widened_from_path`, `widened_from_checkpoint_sha256`,
   `widened_from_normalization_sha256`, `widened_from_task_sha256`, `widened_from_policy_interface_sha256`,
   `widened_from_policy_interface_revision`, `widened_from_run_id`, `widened_by`) — never the `LOAD_LINEAGE_KEYS`, a
-  widened node is a root — plus `plant_identity.json`, `task_fingerprint.json` and `widen_report.json`. Both
+  widened node is a root — plus `config/plant_identity.json`, `config/task_fingerprint.json` and
+  `evaluation/widen_report.json`. Both
   artifacts are re-stamped with the CURRENT plant identity and the stage's CURRENT task fingerprint (the parent's
   `mesozoic_task_lineage` is kept), and the archive gains a `mesozoic_widen_lineage` attribute recording the parent
   hashes, the parent identity, the padded tensors and the commit.
@@ -381,14 +382,14 @@ three off.
 Current plant identity compares policy and physics revisions, hashes, and interface dimensions. Source-closure and
 visual differences are retained for provenance but do not block policy replay.
 
-Artifacts without plant identity are legacy artifacts. Contract validation fails closed by default; loading one requires
-an explicit `allow_legacy_plant=True` migration/evaluation choice and emits a warning. That override acknowledges missing
-provenance—it does not make the artifact current or verified.
+Every land policy and its VecNormalize statistics must carry a compatible plant
+identity. Pass `current_plant` to `curriculum.checkpoints.load_vecnorm_stats`.
+The legacy flag and the unchecked loading option have been removed. To
+inspect an unstamped checkpoint, open it with the revision that wrote it.
 
-The low-level `load_vecnorm_stats` API (`curriculum/checkpoints.py`) also requires the caller to supply
-`current_plant`; omitting it is an error, even when `allow_legacy_plant=True`. `unsafe_skip_plant_validation=True`
-exists only for deliberate low-level artifact inspection, emits an explicit warning, and must not be used to resume
-training or run evaluation.
+Resuming and warm-starting require a task fingerprint whose v3 payload matches
+its recorded digest. A resume must match the current task. A warm start checks
+the parent stage declared in the manifest and records the new task as a child.
 
 A checkpoint or statistics of another observation width are refused by their identity, not by SB3's shape checks
 (decision D-D31): SB3's `VecNormalize.load` binds the statistics to the env, asserting equal shapes, before the pickled
@@ -400,6 +401,5 @@ SB3 models, VecNormalize statistics, stage configs,
 metrics, and run directories all carry the same identity. Promotion validates the embedded model and normalization
 payloads, not only an adjacent sidecar.
 
-The checked-in result summaries predate this contract and remain schema-v2, historical, unverified records with nullable
-legacy `model_hash` fields; decision D-D33 amended only their identity in place (`species` and `embodiment`). Do not
-translate those null values into current layered fingerprints without a reproducible run and evaluation record.
+An old summary with a null `model_hash` cannot establish a checkpoint's identity.
+Only a reproducible run and its evaluation records can establish that identity.

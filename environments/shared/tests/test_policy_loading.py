@@ -675,8 +675,6 @@ CALL_TIME_READS = {
     "environments/shared/curriculum/checkpoints.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # progress.json's newest periodic checkpoint, read from the names alone (no pair check on every evaluation).
     "environments/shared/curriculum/progress_report.py": {"_PERIODIC_CHECKPOINT_RE": 1},
-    # The training-history report's checkpoint kinds, read from the names alone (report only).
-    "environments/shared/reporting/_history/checkpoints.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # The command-tracking figure's resume caveat: which recorded same-stage resumes continued the run (report only).
     "environments/shared/visualization.py": {"_PERIODIC_CHECKPOINT_RE": 1},
 }
@@ -961,7 +959,6 @@ def _ensure_sb3_callers(monkeypatch, tmp_path) -> dict[str, Callable[[], object]
             model_dir=models,
             seed=0,
             stage_results={},
-            allow_legacy_plant=False,
         ),
     }
 
@@ -2143,7 +2140,7 @@ def test_statistics_of_another_width_are_refused_by_their_plant(tmp_path):
     venv.close()
 
 
-def test_unidentified_statistics_of_another_width_are_refused_unless_legacy_is_allowed(tmp_path):
+def test_unidentified_statistics_of_another_width_are_refused(tmp_path):
     pytest.importorskip("stable_baselines3")
     from stable_baselines3.common.vec_env import DummyVecEnv
 
@@ -2153,9 +2150,6 @@ def test_unidentified_statistics_of_another_width_are_refused_unless_legacy_is_a
     venv = DummyVecEnv([_width_env(4)])
     with pytest.raises(PlantCompatibilityError, match="has no plant identity"):
         policy_loading.load_vecnormalize(legacy, venv, plant_identity=_plant(4, 4))
-    # Admitted as legacy, the identity explains nothing: the bind failure is what is wrong.
-    with pytest.raises(AssertionError, match="same shape"):
-        policy_loading.load_vecnormalize(legacy, venv, plant_identity=_plant(4, 4), allow_legacy_plant=True)
     venv.close()
 
 

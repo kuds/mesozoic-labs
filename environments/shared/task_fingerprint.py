@@ -31,13 +31,7 @@ exactly that boundary:
   lineage (parent/child hashes travel with the new checkpoint), never
   silently.
 
-Fail-closed core with one explicit, dated transition valve: no checkpoint
-minted before 2026-08-15 carries a fingerprint, so callers may pass
-``allow_unfingerprinted=True`` (train paths do, with a comment) to demote
-the missing-fingerprint error to a warning until fingerprinted checkpoints
-are the norm.  The schema-v1 valve (a v1 record resumed when its
-TOML-present kwargs matched) is gone: a v1 record names a species ID that
-decision D-D33 retired, so it could never match a current model.
+Both modes require a current, internally consistent task fingerprint.
 
 Manifest v2 (BEHAVIOR_RECIPES_PLAN §4.2) adds a third, edge-level check on
 top of the two modes: :func:`validate_declared_parent` refuses an
@@ -52,7 +46,6 @@ import dataclasses
 import hashlib
 import inspect
 import json
-import logging
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Mapping
 
@@ -66,7 +59,6 @@ from .paths import REPOSITORY_ROOT as _REPOSITORY_ROOT
 if TYPE_CHECKING:
     from .plant_contract import PlantIdentity
 
-_logger = logging.getLogger(__name__)
 
 #: v1 (04be963..2026-08-23) hashed only the TOML-present ``[env]`` kwargs;
 #: v2 hashes the effective config (constructor defaults + kwargs, F6); v3
@@ -106,8 +98,6 @@ FINGERPRINT_BACKEND = "stable-baselines3"
 #: the same exclusion ``save_stage_config`` applies when it records the
 #: effective config into ``stage_config.json``.
 NON_TASK_ENV_PARAMS = frozenset({"render_mode"})
-
-_MISSING = object()
 
 
 def inert_opt_in_env_kwargs(env_class: Any, effective: Mapping[str, Any]) -> list[str]:
@@ -363,11 +353,40 @@ def compute_task_fingerprint(
     # while the table is off, so a stage that leaves it off keeps its hash.
     if payload["env"].get("observation_noise_std") is not None:
         payload["observation_noise"] = {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
-    digest = hashlib.sha256(
-        json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
-    ).hexdigest()
-    payload["task_sha256"] = f"sha256:{digest}"
+    payload["task_sha256"] = _task_digest(payload)
     return payload
+
+
+def _task_digest(payload: Mapping[str, Any]) -> str:
+    encoded = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return "sha256:" + hashlib.sha256(encoded).hexdigest()
+
+
+def require_checkpoint_task(recorded: Mapping[str, Any] | None, *, artifact: str) -> Mapping[str, Any]:
+    """Require a current fingerprint, including the digest of the task recorded in the checkpoint."""
+    if recorded is None:
+        raise TaskFingerprintError(
+            f"{artifact} carries no task fingerprint. Use a checkpoint with a recorded task or open "
+            "the original revision to inspect this run."
+        )
+    if not isinstance(recorded, Mapping):
+        raise TaskFingerprintError(
+            f"{artifact} contains invalid task fingerprint metadata of type {type(recorded).__name__}"
+        )
+    if recorded.get("schema") != TASK_FINGERPRINT_SCHEMA:
+        raise TaskFingerprintError(
+            f"{artifact} has unsupported task fingerprint schema {recorded.get('schema')!r}. "
+            f"Expected {TASK_FINGERPRINT_SCHEMA!r}."
+        )
+    payload = dict(recorded)
+    digest = payload.pop("task_sha256", None)
+    try:
+        expected = _task_digest(payload)
+    except (ValueError, TypeError) as exc:
+        raise TaskFingerprintError(f"{artifact} contains invalid task fingerprint data") from exc
+    if digest != expected:
+        raise TaskFingerprintError(f"{artifact} has a missing or inconsistent task_sha256 in its task fingerprint")
+    return recorded
 
 
 def write_task_fingerprint(path: str | Path, fingerprint: Mapping[str, Any]) -> Path:
@@ -414,39 +433,19 @@ def validate_recorded_task(
     *,
     mode: str,
     artifact: str = "checkpoint",
-    allow_unfingerprinted: bool = False,
 ) -> dict[str, Any] | None:
     """Validate a recorded fingerprint against the current task, per mode.
 
     Returns a lineage record for ``initialize_next_stage`` (always — the
     warm-start is recorded even when the tasks happen to match), ``None``
     for a clean same-stage resume.  Raises :class:`TaskFingerprintError`
-    on a same-stage mismatch, an unknown mode, or a missing fingerprint
-    without the explicit transition valve.
+    on a same-stage mismatch, an unknown mode, or a missing or invalid fingerprint.
     """
     if mode not in LOAD_MODES:
         raise TaskFingerprintError(f"unknown load mode {mode!r}; known: {LOAD_MODES}")
-    if recorded is None:
-        message = (
-            f"{artifact} carries no task fingerprint (minted before 2026-08-15); "
-            f"its training task cannot be verified for {mode}"
-        )
-        if mode == "initialize_next_stage":
-            _logger.warning("%s — recording a parentless lineage", message)
-            return {
-                "mode": mode,
-                "parent_task_sha256": None,
-                "child_task_sha256": current["task_sha256"],
-            }
-        if allow_unfingerprinted:
-            _logger.warning("%s — loading only because allow_unfingerprinted was explicitly enabled", message)
-            return None
-        raise TaskFingerprintError(
-            message
-            + ". Pass allow_unfingerprinted=True only for deliberate transition of a pre-fingerprint checkpoint."
-        )
+    recorded = require_checkpoint_task(recorded, artifact=artifact)
     if mode == "resume_same_stage":
-        if recorded.get("task_sha256") != current.get("task_sha256"):
+        if recorded["task_sha256"] != current.get("task_sha256"):
             differing = _differing_sections(recorded, current)
             raise TaskFingerprintError(
                 f"{artifact} was trained on a different task than it is being resumed into "
@@ -456,7 +455,7 @@ def validate_recorded_task(
         return None
     return {
         "mode": mode,
-        "parent_task_sha256": recorded.get("task_sha256"),
+        "parent_task_sha256": recorded["task_sha256"],
         "child_task_sha256": current["task_sha256"],
         "parent_species": recorded.get("species"),
         "parent_embodiment": recorded.get("embodiment"),
@@ -470,21 +469,9 @@ def validate_model_task(
     *,
     mode: str,
     artifact: str = "checkpoint",
-    allow_unfingerprinted: bool = False,
 ) -> dict[str, Any] | None:
     """Validate the fingerprint embedded in a loaded SB3 model, per mode."""
-    raw = getattr(model, MODEL_TASK_ATTRIBUTE, _MISSING)
-    if raw is _MISSING:
-        return validate_recorded_task(
-            None, current, mode=mode, artifact=artifact, allow_unfingerprinted=allow_unfingerprinted
-        )
-    if not isinstance(raw, Mapping):
-        raise TaskFingerprintError(
-            f"{artifact} contains invalid task fingerprint metadata of type {type(raw).__name__}"
-        )
-    return validate_recorded_task(
-        raw, current, mode=mode, artifact=artifact, allow_unfingerprinted=allow_unfingerprinted
-    )
+    return validate_recorded_task(getattr(model, MODEL_TASK_ATTRIBUTE, None), current, mode=mode, artifact=artifact)
 
 
 def read_checkpoint_attribute(checkpoint: "str | Path", attribute: str) -> Any | None:
@@ -561,10 +548,7 @@ def validate_declared_parent(
     same-stage resume would refuse on the hash) and refuses any other node
     (decision D-A3).
 
-    A checkpoint with no fingerprint at all (*recorded* ``None``: minted before
-    2026-08-15) cannot be checked; it warns and continues — the same dated
-    valve :func:`validate_recorded_task` applies, kept so the historical
-    checkpoints stay loadable until fingerprinted ones are the norm.
+    A missing or malformed fingerprint cannot establish a parent and is refused.
 
     A recorded stage that is a retired stage id
     (``stage_manifest.RETIRED_STAGE_IDS``) and is not the expected one is
@@ -572,15 +556,7 @@ def validate_declared_parent(
     (decision D-D82 (6)).
     """
     if recorded is None:
-        _logger.warning(
-            "%s carries no task fingerprint (minted before 2026-08-15); its recorded parent stage "
-            "cannot be checked against %s stage %s's declared warm_start_from edge — loading it "
-            "under initialize_next_stage unverified",
-            artifact,
-            model_id,
-            _describe_stage(model_id, child_stage),
-        )
-        return
+        raise TaskFingerprintError(f"{artifact} carries no task fingerprint to identify its parent stage")
     try:
         same_model = model_id.matches(recorded)
     except ValueError as exc:
@@ -597,6 +573,7 @@ def validate_declared_parent(
         not isinstance(recorded_stage, bool) and isinstance(recorded_stage, (int, str)) and recorded_stage == expected
     )
     if matches:
+        require_checkpoint_task(recorded, artifact=artifact)
         return
     from .stage_manifest import RETIRED_STAGE_IDS, retired_stage_id_message
 

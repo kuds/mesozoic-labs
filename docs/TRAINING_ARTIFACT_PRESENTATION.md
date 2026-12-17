@@ -615,14 +615,13 @@ evaluation the screen could not judge (a failed capture, an episode without
 metrics). A skipped criterion keeps its key, but its count is NaN on every
 evaluation: the gate's own tally starts it at 0, which would read as "no
 episode failed it" when the screen never applied it (`progress.json` lists
-it under `evaluation.screen_v2.skipped`). The names keep the screen apart
-from a verdict: `screen_v2_yaw0_bars_met` says what it is; no key is the
-recorded-history gate's `stance_clean_count` (`reporting/gates.py`), so
-nothing reads the screen as one; the per-criterion counts end in `_count`,
-so that no key ends in a foot rail's suffix (`..._sole_cop_fore_aft`),
-which the posture readers would take for a foot; and TensorBoard files them
-under their own namespace, `screen_v2/`, apart from
-`diagnostics/eval_gate_met`.
+it under `evaluation.screen_v2.skipped`). The `screen_v2_` prefix keeps
+these diagnostics separate from the verdict. For example, a screen
+records `screen_v2_clean_count`. The post-training gate reports
+`stance_clean_count` for a judged panel. Per-criterion counts end in
+`_count` so the posture readers cannot confuse them with a foot rail
+that ends in `..._sole_cop_fore_aft`. TensorBoard files the screen
+under `screen_v2/`, apart from `diagnostics/eval_gate_met`.
 
 ### The posture-drift advisory
 
@@ -1441,9 +1440,8 @@ python -m environments.shared.scripts.warm_start_noise_scan \
 `--stage-dir` scans the stage's handoff pair (`select_handoff_checkpoint`),
 or `--model` and `--vecnorm` name a pair (a missing file is refused by name).
 The pair loads frozen and checked against the current plant, as the episode
-trace loads it (`--allow-legacy-plant` admits a pre-contract checkpoint and
-records `checkpoint_plant_validated` false), and its recorded task must be
-the locomote stage's declared parent. The locomote stage defaults to the
+trace loads it. Both files must record the plant identity. The policy's
+recorded task must match the locomote stage's declared parent. The locomote stage defaults to the
 manifest's `locomote` node that warm-starts from the parent (from the hold
 on every model). Its env is built through `config.build_env` from the
 committed `[env]` and `[commands]` keys and set as a fresh live locomote stage starts

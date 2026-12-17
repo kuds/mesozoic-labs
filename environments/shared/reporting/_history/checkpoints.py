@@ -10,36 +10,13 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from ...policy_loading import checkpoint_kind
 from .schema import (
     DIAGNOSTICS_SHARES,
     POLICY_STD_BUDGET_S,
     POLICY_STD_MAX_PERIODIC,
     ROLLOUT_ARRAYS,
 )
-
-
-def checkpoint_kind(path: Path) -> tuple[str, int | None] | None:
-    """``(kind, step from the name)`` of a checkpoint zip, or ``None`` for any other file.
-
-    ``robust_best_model.zip`` and ``best_model.zip`` are ``robust_best`` and
-    ``best``; ``<label>_final.zip`` is ``final``; a periodic checkpoint
-    ``<label>_<steps>_steps.zip`` is ``periodic`` with its step.
-    """
-    from ...policy_loading import _PERIODIC_CHECKPOINT_RE
-
-    if path.suffix != ".zip":
-        return None
-    stem = path.stem
-    if stem == "robust_best_model":
-        return "robust_best", None
-    if stem == "best_model":
-        return "best", None
-    if stem.endswith("_final"):
-        return "final", None
-    match = _PERIODIC_CHECKPOINT_RE.fullmatch(stem)
-    if match is not None:
-        return "periodic", int(match.group(2))
-    return None
 
 
 def read_log_std(path: Path) -> np.ndarray | None:
