@@ -42,6 +42,7 @@ from environments.shared.run_tree import (
     refuse_run_id_of_another_tree,
     refuse_uncertified_trunk,
     run_kind_of,
+    run_placement_error,
     run_tree_name,
     run_tree_names,
     trunk_id_hint,
@@ -594,8 +595,7 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     ],
 )
 def test_the_strict_promotion_cell_refuses_a_screen_or_a_quick_test(tmp_path, run_path, refused):
-    """The tree is a run's only record of its kind and a promoted copy loses it, so section 8 refuses a run under
-    ``<algo>_screen/`` or ``<algo>_quick_test/`` before it validates anything; a certification run is validated."""
+    """The strict cell rejects a screen or quick test before validating its bundle."""
     from environments.shared.result_bundle import ResultBundleError
 
     source = code_cell(DRIVE_SUMMARY_PATH, "STRICT_PROMOTION_VALIDATION = False")
@@ -614,6 +614,7 @@ def test_the_strict_promotion_cell_refuses_a_screen_or_a_quick_test(tmp_path, ru
         "Path": Path,
         "json": json,
         "run_kind_of": run_kind_of,
+        "run_placement_error": run_placement_error,
         "validate_result_bundle": validate,
         "ResultBundleError": ResultBundleError,
     }
@@ -624,3 +625,29 @@ def test_the_strict_promotion_cell_refuses_a_screen_or_a_quick_test(tmp_path, ru
     with pytest.raises(RuntimeError, match=rf"not ready for promotion: .* is a {refused} run, never a certification"):
         exec(compile(source, "google_drive_summary promotion", "exec"), namespace)
     assert validated == []
+
+
+@pytest.mark.parametrize(
+    ("path", "metadata", "error"),
+    [
+        ("velociraptor_mongoliensis/anatomical/ppo/copied", {"run_kind": "screen"}, "a screen run"),
+        ("velociraptor_mongoliensis/anatomical/ppo/copied", {"algorithm": "SAC"}, "algorithm 'SAC'"),
+        ("downloads/detached", {}, "no recorded run_kind"),
+    ],
+)
+def test_the_strict_promotion_cell_checks_the_recorded_placement(tmp_path, path, metadata, error):
+    run = tmp_path / path
+    run.mkdir(parents=True)
+    (run / "provenance.json").write_text(json.dumps(metadata), encoding="utf-8")
+    source = code_cell(DRIVE_SUMMARY_PATH, "STRICT_PROMOTION_VALIDATION = False")
+    source = source.replace("STRICT_PROMOTION_VALIDATION = False", "STRICT_PROMOTION_VALIDATION = True").replace(
+        'PROMOTION_RUN_DIR = ""', f"PROMOTION_RUN_DIR = {path!r}"
+    )
+    namespace = {
+        "LOGS_DIR": tmp_path,
+        "Path": Path,
+        "run_kind_of": run_kind_of,
+        "run_placement_error": run_placement_error,
+    }
+    with pytest.raises(RuntimeError, match=error):
+        exec(compile(source, "google_drive_summary promotion", "exec"), namespace)
