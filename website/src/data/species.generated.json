@@ -466,7 +466,7 @@
           "title": "Hold",
           "description": "Learn to stand and balance without falling",
           "config_path": "configs/tyrannosaurus_rex/anatomical/hold.toml",
-          "timesteps": 11000000,
+          "timesteps": 4000000,
           "deliverable": true,
           "warm_start_from": null,
           "recipe": "hold",

@@ -1,3 +1,8 @@
+# SCREEN ONLY, NEVER MERGE. MST-1 arm M″ on r12, T. rex Hold only.
+# Keyframe width at weight 0.1 and state-gated stance terms from step 1.
+# Keep reset noise 0.05 for both the policy and the judge. No reward term
+# reads the clock. Leave critic_phase unset for stock PPO (054ab483).
+# Run the 4M screen on seeds 42, 60 and 80 in separate screen directories.
 [stage]
 name = "hold"
 description = "Learn to stand and balance without falling"
@@ -173,7 +178,8 @@ stance_width_tolerance_m = 0.05                # m; between the statue's settled
                                                # and the hacks' +6.5 cm. Per unit weight: 0.04 would raise the
                                                # statue's shortfall 135 -> 190 for 5-7% more hack cost; 0.06 or
                                                # 0.08 would cut the hacks' cost 11% / 32-34%.
-stance_width_reference = "settled"             # Centres stance_width on the animal's OWN planar foot-site width at the
+stance_width_reference = "keyframe"            # M″ uses the home width from step 1. The production setting
+                                               # "settled" centres stance_width on the animal's own planar foot-site width at the
                                                # end of the settle (stance_width_settle_steps) and pays it only after, in
                                                # place of the keyframe's 0.280 m (D-D27). Both physics-r8 hold runs
                                                # (20261006_185343 seed 42, 20261006_185704 seed 44) re-seated their feet in
@@ -428,6 +434,8 @@ stance_stagger_tolerance_m = 0.045
 # 0 for a foot unloaded or off its pad), paid after stance_width_settle_steps (a locomote stage: its stand block). Only
 # the weight is set here; the other seven band keys stay at their code defaults, as the screens trained them.
 stance_cop_band_weight = 0.30
+# M″ removes the time gate on lean, stagger and CoP. Keep the support and load guards.
+stance_terms_gate = "state"
 
 [ppo]                                   # recover.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recover's hyperparameters too
 learning_rate = 3e-5                    # Setting 4 sweep: 3.23e-5 — 10x lower. All successful S1→S3 runs used this. Old 3e-4 caused instability.
@@ -581,7 +589,7 @@ net_arch = [512, 256]            # Match PPO architecture (obs is 59, heading-fr
 [curriculum]
 gate_schema_version = 1                 # Fail-closed gate declaration; see
 gate_kind = "hold_quality_heading/v1" # environments/shared/curriculum/gate_schema.py
-timesteps = 11000000
+timesteps = 4000000                      # MST-1 screening budget for each seed
 
 # ---------------------------------------------------------------------------
 # The 1a gate: physical hold quality, not return.
@@ -1120,7 +1128,9 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
 # -97.9 against 4470.6, of which -99.6 is the heading term (the same panel with heading_weight 0.1 scores
 # 4472.31 +/- 30.80) and +1.7 the plant and its re-centred targets. Floor 0.45 x 4372.7 = 1967.7. The absolute
 # hold rail stays at its published 2260; the live 0.60 statue ratio also applies.
-collapse_peak_floor_reference = 4372.7
+# M″ zero-action baseline on seeds 3042–3081 at reset noise 0.05.
+# 4393.76 ± 53.31, all 40 reached 1000 steps. Floor 0.45 × 4393.8 = 1977.21.
+collapse_peak_floor_reference = 4393.8
 # Previous calibrations: R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06):
                                          # the zero-action statue panel (zero_action_baseline.py, 40 episodes, seeds
                                          # 3042-3081, noise 0.05) on this config, physics r10: 4470.37 +/- 30.88,

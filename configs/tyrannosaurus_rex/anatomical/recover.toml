@@ -61,6 +61,10 @@ name = "recover"
 description = "Hold the stance against scheduled external pushes and recover from each"
 
 [env]
+# Keep the calibrated Recover task unchanged on the Hold-only MST-1 M″ branch.
+stance_width_reference = "settled"
+stance_terms_gate = "settle"
+
 # Written out with the hold's values rather than inherited, as the cleanup
 # plan's CU-13 row requires (its §4.2 and §7 keep the gate and weight
 # keys); test_stage_manifest.py pins all three equal to the hold's.
