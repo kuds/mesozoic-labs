@@ -642,6 +642,29 @@ from step 1, at reset noise 0.01. D-D83
 records the screen's pre-registered readings. The pair is launched after
 MST-1 is read, on the committed recipe or on an arm that passes.*
 
+*2026-12-16: the arms' switch is the T. rex env's `stance_terms_gate`
+(`"settle"`, the default, or `"state"`, which pays the three terms from step
+1 as the note above says). In `hold.toml`, arm M sets `stance_terms_gate =
+"state"`, `stance_width_weight = 0.0` and `stance_width_reference =
+"keyframe"` (moot at weight 0, but no latch at step 200), and arm M′ sets
+`stance_terms_gate = "state"`, `stance_width_reference = "keyframe"` and
+`reset_noise_scale = 0.01`. Neither declares a step gate, so the notebook
+writes no critic phase on either and both train recipe `054ab483` whatever
+`CRITIC_PHASE` says. Each arm's `collapse_peak_floor_reference` is its own
+zero-action statue (seeds 3042–3081, 40/40 full horizon): arm M 4312.2
+(4312.24 ± 39.04), arm M′ 4478.5 (4478.52 ± 4.21), against the committed
+4372.7. The statue's reward step at k = 200 (mean |Δ| over the 40) drops
+from 0.323 to 0.0011 under arm M and to 0.00003 under arm M′ (the bar is
+0.02). The statue passes the hold gate at 40/40 seeds at every heading at
+either noise, with far more room at 0.01: worst settle peak 1.126 BW (1.212
+at 0.05) and worst settle width change 4 mm (54 mm at 0.05; the bar is 80).
+In steps 1–200 the statue now pays (mean, worst of 40) stagger −8.29 and
+−22.76 and band −13.33 and −27.31 under arm M; −0.58 and −3.39, and −5.80
+and −7.46, under arm M′, whose keyframe width forfeits 1.14 over the
+episode. Arm M′'s judge also runs at noise 0.01, on easier spawns than the
+bars were set on: its P3 is read again on its checkpoints at noise 0.05
+(`stance_gate_report.py`) before the two arms are compared.*
+
 1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
    `certification_seeds = 2`; hold task `2624c86a`, gate `6ebb324c`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).
