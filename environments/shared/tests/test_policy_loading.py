@@ -615,7 +615,8 @@ def test_every_sb3_archive_load_goes_through_the_loader():
 def test_the_known_load_sites_call_the_loader():
     """The sites the incident review listed name ``load_sb3_model``."""
     expected = {
-        "environments/shared/train_base.py": 3,
+        # Loading a training checkpoint and evaluating a complete handoff pair.
+        "environments/shared/train_base.py": 2,
         "environments/shared/evaluation.py": 1,
         # Four since the task_success/v1 evidence roll left with the gate (decision D-D59).
         "environments/shared/reporting/stage_artifacts.py": 4,
@@ -640,7 +641,7 @@ def test_the_known_load_sites_call_the_loader():
 
 
 # ── CU-8b: the SB3 import helper and the sidecar resolver live here ──────────
-#
+
 MOVED_NAMES = ("_ensure_sb3", "_resolve_vecnorm_sidecar", "_PERIODIC_CHECKPOINT_RE")
 POLICY_LOADING = "environments/shared/policy_loading.py"
 PERIODIC_PATTERN = r"(.+)_(\d+)_steps$"
