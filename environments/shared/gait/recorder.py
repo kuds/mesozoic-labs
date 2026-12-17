@@ -778,7 +778,7 @@ class SubstepContactRecorder:
             self._boundary.append(self._geometry_row(data))
             self._joint_qpos.append(data.qpos[self._joint_qpos_index])
             self._ctrl.append(data.ctrl.copy())
-            if env.action_filter_cutoff_hz > 0.0:
+            if getattr(env, "action_filter_cutoff_hz", 0.0) > 0.0:
                 # Copy the normalized target before a VecEnv can auto-reset. A guide may have
                 # transformed the policy action before filtering, and ctrl may already be delayed.
                 state = getattr(env, "_action_filter_state", None)
