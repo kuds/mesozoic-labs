@@ -1743,6 +1743,29 @@ def narrow_parent_ppo_for_contrast(root: Path) -> dict:
 # ── the CLI ──────────────────────────────────────────────────────────────────
 
 
+def test_widen_into_preflighted_run(narrow_parent_ppo, tmp_path, stable_provenance):
+    from environments.shared.result_bundle import initialize_result_bundle
+
+    run = tmp_path / "managed"
+    target = run / "stages" / stage_dirname(MODEL_ID, STAGE)
+    kwargs = dict(
+        model_id=MODEL_ID, stage=STAGE, target_stage_dir=target, parent_stage_dir=narrow_parent_ppo["stage_dir"]
+    )
+    with pytest.raises(WidenError, match="Run preflight"):
+        widen_checkpoint(**kwargs)
+    assert not run.exists()
+    record = initialize_result_bundle(run, model_id=MODEL_ID, algorithm="PPO", seed=PARENT_SEED)
+    before = record.read_bytes()
+    result = widen_checkpoint(**kwargs)
+    assert record.read_bytes() == before
+    assert result.final_zip.parent == result.final_vecnorm_pkl.parent == target / "checkpoints"
+    assert result.stage_config_path == target / "config" / "stage_config.json"
+    assert (target / "evaluation" / WIDEN_REPORT_FILENAME).is_file()
+    refuse_widened_seed_mismatch(run, seed=PARENT_SEED)
+    root = load_stage_manifest(MODEL_ID).resolve("hold")
+    assert unjudged_stage_dir(run, model_id=MODEL_ID, entry=root) == target
+
+
 def test_main_cli_round_trip(narrow_parent_ppo, tmp_path, capsys, caplog):
     """The argv form writes the layout and prints the report; a second run on the same target exits 1."""
     parent = narrow_parent_ppo

@@ -23,7 +23,6 @@ from ..model_id import ModelId
 from ..run_layout import (
     ARTIFACT_LAYOUT,
     ARTIFACT_LAYOUT_KEY,
-    README_FILENAME,
     REPORT_LAYOUT,
     REPORT_LAYOUT_KEY,
     RunLayout,
@@ -458,7 +457,7 @@ def initialize_result_bundle(
             raise ResultBundleError(problem)
     # The publisher can capture provenance for the first time in an existing
     # stage tree. Keep every file in that run under the original hash rules.
-    fresh = all(child.name == README_FILENAME for child in run_path.iterdir())
+    fresh = RunLayout(run_path).can_initialize()
     if fresh:
         provenance[REPORT_LAYOUT_KEY] = REPORT_LAYOUT
         provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT

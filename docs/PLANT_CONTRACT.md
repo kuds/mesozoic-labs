@@ -126,15 +126,15 @@ done by `environments/shared/scripts/widen_checkpoint.py`, never by hand and nev
 
 ```bash
 python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage hold \
-    --from-stage-dir <parent run>/stages/01_hold --to-stage-dir <new run>/01_hold \
+    --from-stage-dir <parent run>/stages/01_hold --to-stage-dir <new run>/stages/01_hold \
     [--label L] [--parent-run-id ID] [--allow-legacy-plant] [--max-revision-gap N]
 # or the explicit pair: --model <zip> --vecnorm <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T
 ```
 
 Use `<parent run>/01_hold` for a parent with the older flat layout. Keep
-the parent run's `provenance.json` with its stages. The new destination in
-this example has no provenance yet, so the tool creates a flat stage.
-Opening that destination in the notebook preserves its layout.
+the parent run's `provenance.json` with its stages. Before widening, initialize
+the destination using `MODE = "preflight"` in the notebook. This records
+the current layout so the tool can find the stage's checkpoint directory.
 
 - **The identity gate.** The parent archive's recorded plant identity must be the current plant at most
   `max_revision_gap` interface-only revisions behind (default 1 — exactly r → r+1, the Phase C bump alone;
@@ -156,10 +156,10 @@ Opening that destination in the notebook preserves its layout.
   record the parent archive's plant; under the legacy allowance an unstamped sidecar is accepted with a warning,
   and a stamped sidecar of a legacy (unstamped) archive must record the parent's species, embodiment and width.
 - **What is written.** Into a fresh stage directory named as the stage's directory (`stage_dir_candidates`), outside
-  the parent's run: `models/<handoff>.zip` + `models/<handoff>_vecnorm.pkl` under the parent's own handoff name
+  the parent's run: `checkpoints/<handoff>.zip` + `checkpoints/<handoff>_vecnorm.pkl` under the parent's own handoff name
   (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `handoff_choice.json` chose its
   final pair, a locomote stage or since decision D-D80 a six-heading hold or a recover stage, gets that one pair as
-  `models/<stage_label>_final.*`), byte-identical `models/<stage_label>_final.*` copies (what the
+  `checkpoints/<stage_label>_final.*`), byte-identical `checkpoints/<stage_label>_final.*` copies (what the
   SB3 notebook's JUDGE branch fires on), `stage_config.json` whose run block carries the parent's `seed` / `n_envs`
   / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
   `config.WIDEN_LINEAGE_KEYS` (`widened_from_path`, `widened_from_checkpoint_sha256`,
@@ -184,17 +184,14 @@ Opening that destination in the notebook preserves its layout.
   `1e-6` both with the command slice zero and with `COMMAND_PROBE_VECTOR` in it (the measured deltas are recorded in
   `widen_report.json`); the files' hashes are unchanged by the verification. Any failure deletes the target directory.
 
-This command-line tool is the only widen path (decision D-D14 removed the SB3 notebook's widen cell and knobs). Widen
-into a NEW run id, one no run uses and the notebook has not opened yet, written as a timestamp `YYYYMMDD_HHMMSS` like
-the ids the trainer creates (`"trunk_from": "auto"` breaks a coverage tie by the greatest directory name, so an id in
-another format would outrank every later run), with
-`--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/<stage_dirname(model_id, root)>` and `--label` when the
-session sets `run_label`. In Colab, run section 1 to set up the runtime. Mount Drive in a scratch cell with
-`from google.colab import drive` and `drive.mount("/content/drive")`. The log root is
-`/content/drive/MyDrive/mesozoic-labs/logs`. Before opening the new run, execute
-`!cd /content/mesozoic-labs && python -m environments.shared.scripts.widen_checkpoint ...`.
-In the [training configuration](SB3_TRAINING.md), set `run_id` to the new ID, `SEED` to the parent's
-recorded `run.seed` and `"trunk_from": ""`. The trainer checks the seed before writing anything (D-C14)
+Use the [training configuration](SB3_TRAINING.md) to preflight a fresh
+timestamp ID (`YYYYMMDD_HHMMSS`) with the parent's original seed, the
+intended model and algorithm, and `TRUNK_FROM = ""`. The default Drive root
+is `/content/drive/MyDrive/mesozoic-labs/logs`. Once preflight has recorded
+the new run's identity, run the widening command with
+`--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/stages/01_hold`
+and supply `--label` if using a run label. Keep that run ID, switch to
+`MODE = "train"` and select **Run all**. The trainer checks the seed (D-C14)
 and judges the widened root before consulting any trunk (D-C13 as amended by cleanup ROW-4/6's decision 6 (b)).
 `docs/KNOWN_ISSUES.md` lists the pre-Phase-C checkpoints this applies to.
 

@@ -359,7 +359,9 @@ def test_resume_keeps_an_unmarked_runs_layout(tmp_path, stable_provenance, monke
     run.mkdir()
     readme = run / "README.md"
     readme.write_text("Existing notes", encoding="utf-8")
+    (run / ".DS_Store").write_text("Finder")
     path = initialize_result_bundle(run, **kwargs)
+    assert json.loads(path.read_text(encoding="utf-8"))["artifact_layout"] == "stages/v1"
     assert readme.read_text(encoding="utf-8") == "Existing notes"
     record = json.loads(path.read_text(encoding="utf-8"))
     del record["report_layout"]

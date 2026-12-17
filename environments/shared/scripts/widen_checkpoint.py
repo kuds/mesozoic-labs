@@ -99,8 +99,8 @@ failure after the first write removes the target and every directory the
 tool created above it.
 
 Run: ``python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical
---stage hold --from-stage-dir <run>/01_hold --to-stage-dir
-<newrun>/01_hold [--label L] [--parent-run-id ID] [--allow-legacy-plant]
+--stage hold --from-stage-dir <run>/stages/01_hold --to-stage-dir
+<newrun>/stages/01_hold [--label L] [--parent-run-id ID] [--allow-legacy-plant]
 [--max-revision-gap N]`` or the explicit-pair form ``--model <zip> --vecnorm
 <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T``.
 ``--max-revision-gap N`` (default 1, an integer >= 1) bounds how many
@@ -110,23 +110,18 @@ carries no identity) / ``max_revision_gap``.  Prints ``widen_report.json``.
 
 Judging a widened root in the SB3 notebook (decision D-D14)
 
-Widen into a new run that the notebook has never opened. Use a timestamp
-``YYYYMMDD_HHMMSS`` because automatic trunk selection breaks coverage ties by
-the greatest directory name. Supply
-``--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold``
-for the root's ``<stage_label>_final`` pair, and ``--label`` if setting
-``run_label`` in the notebook.
-
-1. In Colab, run the first form and the runtime setup. Mount Drive in a scratch cell with
-   ``from google.colab import drive`` and ``drive.mount("/content/drive")``.
+1. Choose a fresh timestamp ID ``YYYYMMDD_HHMMSS``. In the SB3 notebook set
+   ``MODE = "preflight"``, the original seed and
+   ``ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}``.
+   Run preflight to create the structured run directory on Drive.
    Leave the training step for after the checkpoint has been widened.
 2. Use ``/content/drive/MyDrive/mesozoic-labs/logs`` as ``LOG_BASE``
-   (``<repository>/logs`` locally).
-3. Run ``!cd /content/mesozoic-labs && python -m
-   environments.shared.scripts.widen_checkpoint ... --to-stage-dir ...``.
+   (``<repository>/logs`` locally). In Colab run ``!cd /content/mesozoic-labs && python -m
+   environments.shared.scripts.widen_checkpoint ... --to-stage-dir
+   <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/stages/01_hold``.
+   Supply ``--label`` if setting ``run_label`` in the notebook.
+3. Keep the same run settings, switch to ``MODE = "train"`` and select Run all.
 
-Set ``SEED`` to the parent's recorded ``run.seed``. In the first cell, set
-``ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}``, then select Run all.
 The trainer checks the parent's seed before writing anything and judges the
 widened root before consulting a trunk (D-C13 and D-C14). For a screen, widen
 under ``<algo>_screen/`` and include ``"run_kind": "screen"`` in ``ADVANCED``.
@@ -154,7 +149,7 @@ import numpy as np
 from environments.shared.command_frame import COMMAND_PROBE_VECTOR, COMMAND_WIDTH, pad_running_stats
 from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import _OPTIMIZER_MEMBERS, ACTION_DELTA_ATOL, VERIFICATION_ROLLOUT_SEED
-from environments.shared.run_layout import ReportLayoutError, RunLayout, StageLayout, stage_file
+from environments.shared.run_layout import STAGES_DIRNAME, ReportLayoutError, RunLayout, StageLayout, stage_file
 
 logger = logging.getLogger(__name__)
 
@@ -1241,6 +1236,8 @@ def widen_checkpoint(
     assert tuple(run_lineage) == tuple(WIDEN_LINEAGE_KEYS)
 
     target_layout = StageLayout(target)
+    if target.parent.name == STAGES_DIRNAME and not target_layout.structured:
+        raise WidenError(f"Run preflight for {target.parent.parent} before writing a stage under {STAGES_DIRNAME}/.")
     models_dir = target_layout.checkpoints
     final_zip = models_dir / f"{label_prefix}_final.zip"
     final_pkl = models_dir / f"{label_prefix}_final_vecnorm.pkl"
@@ -1464,10 +1461,11 @@ def main(argv: "list[str] | None" = None) -> int:
         "--to-stage-dir",
         required=True,
         help=(
-            "Write the widened pair under <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold. "
-            "Choose an unused timestamp ID (YYYYMMDD_HHMMSS). To judge the root in the SB3 notebook, set SEED "
+            "Choose an unused timestamp ID (YYYYMMDD_HHMMSS). In the SB3 notebook, set SEED "
             'to the parent seed and ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}. '
-            "See the module docstring for the Colab steps."
+            'Run MODE = "preflight" before widening into '
+            "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/stages/01_hold. "
+            'Then select MODE = "train" to judge the widened root.'
         ),
     )
     parser.add_argument(

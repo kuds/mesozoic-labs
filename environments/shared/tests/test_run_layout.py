@@ -84,6 +84,8 @@ def test_training_cannot_create_a_second_flat_tree_in_a_current_run(tmp_path: Pa
     run = _run_dir(tmp_path, MODEL)
     _initialize_run(run, MODEL)
     refuse_occupied_stage_dir(run / "stages" / "01_hold", task_load_mode=None)
+    with pytest.raises(StageDirectoryOccupiedError, match="run root"):
+        refuse_occupied_stage_dir(run, task_load_mode="resume_same_stage")
     with pytest.raises(StageDirectoryOccupiedError, match="under .*stages"):
         refuse_occupied_stage_dir(run / "01_hold", task_load_mode=None)
     assert not (run / "01_hold").exists()

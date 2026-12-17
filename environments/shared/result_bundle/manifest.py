@@ -13,7 +13,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Mapping
 
-from ..run_layout import CHECKPOINTS_DIRNAME, REPORTS_DIRNAME, ReportLayoutError, RunLayout
+from ..run_layout import CHECKPOINTS_DIRNAME, REPORTS_DIRNAME, ReportLayoutError, RunLayout, is_ignored_litter
 from . import hashing
 from .constants import (
     ARTIFACT_MANIFEST_SCHEMA_VERSION,
@@ -29,27 +29,7 @@ from .provenance import load_provenance
 
 _logger = logging.getLogger(__name__)
 
-#: OS and tooling litter that carries no bundle content: Finder's
-#: ``.DS_Store``, AppleDouble ``._<name>`` resource forks, NFS silly-rename
-#: ``.nfs*`` leftovers, Explorer's ``Thumbs.db``, KDE's ``.directory``, and
-#: anything under Jupyter's ``.ipynb_checkpoints/``.  Both the writer and the
-#: verifier ignore these, so opening a bundle in a file browser can neither
-#: fail its save nor turn a complete bundle into canonical-conflict.  Every
-#: OTHER dot-file is content: declared and hashed when the bundle is built,
-#: undeclared if it appears later — except hidden temporary files.
-#: The verifier rejects these. Only the legacy fixed-name JSON temporaries
-#: can safely be identified as leftovers from an older writer.
-_IGNORED_LITTER_NAMES = (".DS_Store", "._*", ".nfs*", "Thumbs.db", ".directory")
-_IGNORED_LITTER_DIRECTORIES = (".ipynb_checkpoints",)
 _STALE_TEMPORARY_NAME = ".*.tmp"
-
-
-def _is_ignored_litter(path: Path, run_path: Path) -> bool:
-    """Whether *path* (under *run_path*) is litter neither hashed nor rejected."""
-    relative = path.relative_to(run_path)
-    if any(part in _IGNORED_LITTER_DIRECTORIES for part in relative.parts[:-1]):
-        return True
-    return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in _IGNORED_LITTER_NAMES)
 
 
 def _reports_dir(layout: RunLayout) -> Path | None:
@@ -96,7 +76,7 @@ def _bundle_files(run_path: Path, manifest_path: Path, reports: Path | None) -> 
             subdirs.remove(REPORTS_DIRNAME)
         for name in filenames:
             path = parent / name
-            if path != manifest_path and not _is_ignored_litter(path, run_path) and path.is_file():
+            if path != manifest_path and not is_ignored_litter(path, run_path) and path.is_file():
                 yield path
 
 

@@ -47,7 +47,7 @@ from typing import TYPE_CHECKING, Any
 
 from .file_io import read_json_object
 from .paths import REPOSITORY_ROOT as _REPO_ROOT
-from .run_layout import RunLayout, StageLayout, stage_file
+from .run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout, stage_file
 
 if TYPE_CHECKING:
     from .model_id import ModelId
@@ -879,6 +879,8 @@ def refuse_occupied_stage_dir(stage_dir: str | Path, *, task_load_mode: str | No
     """
     directory = Path(stage_dir)
     layout = StageLayout(directory)
+    if (directory / DEFAULT_PROVENANCE_NAME).exists() or RunLayout(directory).manifest_path.exists():
+        raise StageDirectoryOccupiedError(f"{directory} is a run root. Choose a stage directory for --output-dir.")
     run = RunLayout.for_stage(directory)
     run.require_training_layout()
     if run.uses_stages and not layout.structured:

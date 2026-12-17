@@ -7,6 +7,7 @@ Keep this module usable by the notebook and lightweight report readers.
 
 from __future__ import annotations
 
+import fnmatch
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -36,6 +37,19 @@ SUMMARY_FILENAME = "summary.md"
 LEGACY_REPORT_FILENAME = "report.md"
 INDEX_JSON_FILENAME = "index.json"
 README_FILENAME = "README.md"
+
+
+#: Ignore the same OS metadata when initializing a run and verifying its manifest.
+_IGNORED_LITTER_NAMES = (".DS_Store", "._*", ".nfs*", "Thumbs.db", ".directory")
+_IGNORED_LITTER_DIRECTORIES = (".ipynb_checkpoints",)
+
+
+def is_ignored_litter(path: Path, run_path: Path) -> bool:
+    """Whether *path* (under *run_path*) is litter neither hashed nor rejected."""
+    relative = path.relative_to(run_path)
+    if any(part in _IGNORED_LITTER_DIRECTORIES for part in relative.parts[:-1]):
+        return True
+    return any(fnmatch.fnmatchcase(relative.name, pattern) for pattern in _IGNORED_LITTER_NAMES)
 
 
 class ReportLayoutError(ValueError):
@@ -95,16 +109,27 @@ class RunLayout:
     def uses_stages(self) -> bool:
         return self._record.get(ARTIFACT_LAYOUT_KEY) == ARTIFACT_LAYOUT
 
-    def require_training_layout(self) -> None:
-        """Keep managed training sessions out of earlier generations of run directories."""
+    def can_initialize(self) -> bool:
+        """Only an empty run, possibly with notes or OS metadata, can adopt the current layout."""
+        return not self.run_dir.exists() or all(
+            child.name == README_FILENAME
+            or is_ignored_litter(child, self.run_dir)
+            or child.name in _IGNORED_LITTER_DIRECTORIES
+            for child in self.run_dir.iterdir()
+        )
+
+    def require_training_layout(self, *, managed: bool = False) -> None:
+        """Refuse historical bundles before starting a session or writing a stage."""
         provenance = self.run_dir / DEFAULT_PROVENANCE_NAME
-        if not provenance.exists() and not provenance.is_symlink() and not self.manifest_path.exists():
-            # Fresh destinations and standalone CLI stages have no bundle identity yet.
-            return
+        if not provenance.exists() and not provenance.is_symlink():
+            # An unmanaged CLI stage can live beside other standalone stages.
+            if (managed and self.can_initialize()) or (not managed and not self.manifest_path.exists()):
+                return
         if not (self.uses_stages and self.uses_run_reports):
             raise ReportLayoutError(
-                f"{self.run_dir} uses an older run layout. Start a fresh RUN_ID or --output-dir for training. "
-                "Use the original revision for an in-place resume. The current report reader can still open this run."
+                f"{self.run_dir} uses an older run layout or lacks its provenance. "
+                "Start a fresh RUN_ID or --output-dir for training. Use the original revision to resume in place. "
+                "For a widened checkpoint, run preflight on a fresh ID before writing under stages/."
             )
 
     @contextmanager

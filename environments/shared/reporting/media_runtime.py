@@ -325,7 +325,7 @@ def read_media_status_in(directory: Path) -> dict[str, Any] | None:
     return record
 
 
-#: The outcomes that leave a step's media to draw again: the SB3 notebook's REPAIR_MEDIA cell
+#: The outcomes that leave a step's media to draw again: the SB3 notebook's repair mode
 #: (``stage_artifacts.missing_stage_media``) redraws these.  ``warned`` is not one: the step finished, and the pair
 #: it skipped for want of its statistics would be skipped again (a replay that raised is ``failed``).
 UNFINISHED_MEDIA_STATUSES = frozenset({"started", "failed", "timeout", "crashed", "partial", "missing"})
@@ -379,7 +379,7 @@ def unfinished_media_entries(record: "Mapping[str, Any] | None") -> list[tuple[s
     recorder finished, but skipped a pair it had no statistics for) carries
     the first warning; ``failed`` (a replay that raised among them),
     ``timeout`` and ``crashed`` the step's detail, or the figure groups that
-    failed.  The status says whether the SB3 notebook's REPAIR_MEDIA cell
+    failed.  The status says whether the SB3 notebook's repair mode
     draws the step again (:data:`UNFINISHED_MEDIA_STATUSES`) or not
     (``warned``).
     """

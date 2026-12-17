@@ -1045,6 +1045,18 @@ class TestStorageCellRerun:
         assert len(provenance_calls) == 1 and sorted(p.name for p in run_dir.iterdir()) == ["01_hold"]
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         namespace["SEED"] = 44
+        with pytest.raises(ValueError, match="run preflight"):
+            execute_storage(namespace)
+        assert not (run_dir / "provenance.json").exists()
+        # With a preflighted destination, the tool writes the widened node into stages/.
+        run_dir = run_dir.with_name("preflighted")
+        namespace["RUN_ID"] = run_dir.name
+        config_dir = run_dir / "stages" / "01_hold" / "config"
+        config_dir.mkdir(parents=True)
+        (config_dir / "stage_config.json").write_bytes((stage_dir / "stage_config.json").read_bytes())
+        (run_dir / "provenance.json").write_text(
+            json.dumps({"training_seed": 44, "artifact_layout": "stages/v1", "report_layout": "run/v1"})
+        )
         execute_storage(namespace)
         assert provenance_calls[1][1]["seed"] == 44 and provenance_calls[1][1]["run_id"] == run_dir.name
         assert namespace["RUN_DIR"] == run_dir
@@ -1880,7 +1892,7 @@ class TestJudgeBranch:
         help_text = " ".join(capsys.readouterr().out.split())
         for phrase in (
             "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run",
-            "id>/01_hold",
+            "id>/stages/01_hold",
             "unused timestamp ID",
             'ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}',
             "SEED to the parent seed",
@@ -1895,7 +1907,7 @@ class TestJudgeBranch:
             "D-C13",
             "D-C14",
             "YYYYMMDD_HHMMSS",
-            'drive.mount("/content/drive")',
+            'MODE = "preflight"',
             "Leave the training step for after the checkpoint has been widened.",
             "/content/drive/MyDrive/mesozoic-labs/logs",
         ):

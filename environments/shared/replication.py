@@ -22,7 +22,7 @@ record and re-derives only the provisional label from the CURRENT
 ``certification_seeds``, never aggregating across bundles.  A replicate that
 finishes later is counted when the run's bundle is written again with
 the sibling present: a partial bundle is rebuilt (in the SB3 notebook, by
-its publish cell, ``PUBLISH_RUN = True``), and a complete bundle —
+its publish cell, ``MODE = "publish"``), and a complete bundle —
 immutable in every certified artifact and result — regenerates its derived
 artifacts when the replication record is the only thing that changed (a
 hand-typed ``save_run_bundle`` call: the publish cell refuses a complete run).

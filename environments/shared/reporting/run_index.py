@@ -122,10 +122,9 @@ from ..result_bundle import (
     read_bundle_status,
     read_gate_verdict,
 )
+from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 
 # Ignore the same filesystem litter as the manifest.
-from ..result_bundle.manifest import _is_ignored_litter
-from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
 from ..run_layout import (
     CHECKPOINTS_DIRNAME,
     CONFIG_DIRNAME,
@@ -138,6 +137,7 @@ from ..run_layout import (
     TRAINING_DIRNAME,
     RunLayout,
     StageLayout,
+    is_ignored_litter,
     stage_file,
 )
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
@@ -1647,7 +1647,7 @@ def _listing(run_dir: Path, warnings: list[str], *, uses_run_reports: bool) -> d
                 )
             ):
                 continue
-            if _is_ignored_litter(path, run_dir):
+            if is_ignored_litter(path, run_dir):
                 continue
             try:
                 files[path.relative_to(run_dir).as_posix()] = path.stat().st_size

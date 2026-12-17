@@ -220,7 +220,7 @@ class Curriculum:
         if action in ("resume", "repair", "publish") and not _run_dir.is_dir():
             raise ValueError(f"Choose an existing RUN_ID for {action}. No run was found at {_run_dir}.")
         if action not in ("repair", "publish"):
-            RunLayout(_run_dir).require_training_layout()
+            RunLayout(_run_dir).require_training_layout(managed=True)
         if _run_dir.is_dir():
             _held = ", ".join(sorted(path.name for path in _run_dir.iterdir() if path.is_dir())) or "no directory"
             _run_state = (

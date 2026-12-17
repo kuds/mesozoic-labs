@@ -336,8 +336,9 @@ spent and no final pair survives, start a new attempt with a fresh `run_id`.
 For a [policy from an older interface](PLANT_CONTRACT.md), use the
 [`widen_checkpoint` command](../environments/shared/scripts/widen_checkpoint.py)
 when the change is supported. Use a fresh destination and the original seed.
-The default `--max-revision-gap` is one. Set `run_id` to the new directory
-name, set `trunk_from` to an empty string and select **Run all** to judge
+The default `--max-revision-gap` is one. Run `MODE = "preflight"` with a fresh
+`RUN_ID` and an empty `TRUNK_FROM` first. Widen into `stages/01_hold` inside
+that run, then select `MODE = "train"` and **Run all** to judge
 the widened stage before consulting a trunk.
 
 ### Repair media and publish a bundle
