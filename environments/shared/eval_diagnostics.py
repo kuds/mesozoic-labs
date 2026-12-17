@@ -90,10 +90,9 @@ SETTLED_SATURATION_COLUMNS: tuple[str, ...] = (
 )
 #: On a model whose env low-passes the policy's command (``action_filter_cutoff_hz`` > 0: the T. rex, the
 #: Triceratops robot), the gate's saturation reads the command BEFORE the filter.  These columns read the
-#: command the filter passes on, recomputed from the recorded clipped command with the env's own update
-#: (``action_filter.apply_low_pass``, seeded with the first action), over the gate's window (the report window on
-#: a stage without one): the actuator with the largest saturated share and that share.  Report only; an actuation
-#: delay only shifts the filtered command in time, so it is not modelled.
+#: normalized target recorded after any guide and the filter, before scaling and actuation delay. Over the
+#: gate's window (the report window on a stage without one), report the actuator with the largest saturated
+#: share and that share.
 FILTERED_SATURATION_COLUMNS: tuple[str, ...] = ("filtered_saturated_actuator", "filtered_saturated_actuator_fraction")
 #: The text columns among them (``""`` when no actuator is named).
 SATURATION_TEXT_COLUMNS: tuple[str, ...] = (
@@ -1317,7 +1316,6 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if trace is None or not out:
             return out
         try:
-            from .action_filter import apply_low_pass
             from .gait.reductions import saturated_shares
             from .gait.stance_metrics import saturated_actuator
 
@@ -1336,12 +1334,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 if found.actuator is not None:
                     out["settled_saturated_actuator"] = _actuator_name(model, found.actuator)
             if alpha > 0.0:
-                actions = np.asarray(trace.action, dtype=np.float64)
-                if actions.ndim == 2 and actions.size and np.isfinite(actions).all():
-                    filtered = np.empty_like(actions)
-                    filtered[0] = actions[0]  # the env seeds its filter with the first post-reset action
-                    for step in range(1, len(actions)):
-                        filtered[step] = apply_low_pass(filtered[step - 1], actions[step], alpha)
+                filtered = getattr(trace, "filtered_action", None)
+                if filtered is not None and filtered.ndim == 2 and filtered.shape == np.shape(trace.action):
                     shares = saturated_shares(filtered[window:])
                     if shares is not None:
                         top = float(shares.max())

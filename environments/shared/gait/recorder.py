@@ -361,6 +361,9 @@ class EpisodeTrace:
     #: Robot evaluation only. Episode-local probe buffers and floor load in N at the same (T,S,F) samples.
     robot_loads: dict[str, Any] | None = None
     leg_floor_substep: np.ndarray | None = None
+    #: (T,nu) normalized target after any guide and the command filter, before scaling and delay.
+    #: None on unfiltered models. An unavailable sample is a NaN row.
+    filtered_action: np.ndarray | None = None
 
     @property
     def length(self) -> int:
@@ -682,6 +685,7 @@ class SubstepContactRecorder:
         self._boundary: list[np.ndarray] = []  # per step
         self._joint_qpos: list[np.ndarray] = []  # per step
         self._ctrl: list[np.ndarray] = []  # per step
+        self._filtered_actions: list[np.ndarray] = []  # per step on filtered models
         self._site_rows: list[np.ndarray] = []  # per step, (K, 3): record_sites() only
         self._actions: list[np.ndarray] = []  # per closed step
         self._rewards: list[float] = []
@@ -774,6 +778,15 @@ class SubstepContactRecorder:
             self._boundary.append(self._geometry_row(data))
             self._joint_qpos.append(data.qpos[self._joint_qpos_index])
             self._ctrl.append(data.ctrl.copy())
+            if getattr(env, "action_filter_cutoff_hz", 0.0) > 0.0:
+                # Copy the normalized target before a VecEnv can auto-reset. A guide may have
+                # transformed the policy action before filtering, and ctrl may already be delayed.
+                state = getattr(env, "_action_filter_state", None)
+                self._filtered_actions.append(
+                    state.copy()
+                    if isinstance(state, np.ndarray) and state.shape == (self._nu,)
+                    else np.full(self._nu, np.nan)
+                )
             if self._sites_extra.size:
                 self._site_rows.append(data.site_xpos[self._sites_extra])
         # Called only at the substeps it copies: the spawn substep and the boundary one.
@@ -1195,6 +1208,7 @@ class SubstepContactRecorder:
             sole_corner_lift=lift,
             sole_min_height=lowest,
             action=np.asarray(self._actions),
+            filtered_action=np.asarray(self._filtered_actions) if self._filtered_actions else None,
             ctrl=np.asarray(self._ctrl),
             reward=np.asarray(self._rewards, dtype=np.float64),
             spawn_foot_pos=spawn_site[0],
