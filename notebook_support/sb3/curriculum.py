@@ -214,10 +214,13 @@ class Curriculum:
         # publishes training_seed = SEED, so any other SEED refuses here: before anything
         # is written. RUN_DIR and the memo move only once the provenance accepts the run.
         from environments.shared.result_bundle import read_bundle_status, refuse_widened_seed_mismatch
+        from environments.shared.run_layout import RunLayout
 
         refuse_widened_seed_mismatch(_run_dir, seed=SEED)
         if action in ("resume", "repair", "publish") and not _run_dir.is_dir():
             raise ValueError(f"Choose an existing RUN_ID for {action}. No run was found at {_run_dir}.")
+        if action not in ("repair", "publish"):
+            RunLayout(_run_dir).require_training_layout()
         if _run_dir.is_dir():
             _held = ", ".join(sorted(path.name for path in _run_dir.iterdir() if path.is_dir())) or "no directory"
             _run_state = (
@@ -261,7 +264,6 @@ class Curriculum:
         from environments.shared.plant_contract import current_plant_identity
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
-        from environments.shared.run_layout import RunLayout
 
         # These two seeds cover ordinary evaluations. The hold selection and
         # certification grids use their own fixed seeds shown in the plan.

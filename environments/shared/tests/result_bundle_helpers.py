@@ -23,6 +23,7 @@ from environments.shared.result_bundle import (
     ANCESTOR_RECORD_NAME,
     ANCESTOR_RECORD_SCHEMA,
     ANCESTORS_DIRNAME,
+    initialize_result_bundle,
     sha256_file,
     write_gate_verdict,
 )
@@ -147,6 +148,15 @@ class _InitializeResultBundleKwargs(TypedDict):
     plant_identity: dict[str, Any]
     run_id: str
     captured_at: str
+
+
+def _initialize_flat_bundle(run_dir: Path, **kwargs: Any) -> Path:
+    """Reconstruct a historical run with local reports and flat stages before sealing it."""
+    path = initialize_result_bundle(run_dir, **kwargs)
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if record.pop("artifact_layout", None):
+        path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path
 
 
 def _plant_identity(model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS) -> dict[str, Any]:

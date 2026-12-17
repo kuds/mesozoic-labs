@@ -33,7 +33,7 @@ import pytest
 from environments.shared import result_bundle
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import run_index, save_result_bundle, stage_artifacts
-from environments.shared.result_bundle import initialize_result_bundle, write_gate_verdict
+from environments.shared.result_bundle import write_gate_verdict
 from environments.shared.scripts import run_report
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
@@ -41,6 +41,7 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_dirnam
 from .notebook_cells import REPO_ROOT, code_cell, exec_top_level_def
 from .result_bundle_helpers import (
     _complete_bundle,
+    _initialize_flat_bundle,
     _legacy_stage_dirname,
     _plant_identity,
     _reused_trunk_bundle_inputs,
@@ -213,9 +214,8 @@ def _files(root: Path) -> dict[str, tuple[bytes, int]]:
 
 def _provenance(run_dir: Path, model_id: ModelId, *, captured_at: str | None = None, run_reports: bool = False) -> None:
     """Most historical fixtures exercise the original unmarked layout."""
-    initialize_result_bundle(
+    _initialize_flat_bundle(
         run_dir,
-        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",
@@ -756,9 +756,8 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     logs = tmp_path / "logs"
     model = model_id.path(logs)
     run = _run(logs, model_id)
-    initialize_result_bundle(
+    _initialize_flat_bundle(
         run,
-        structured=False,
         model_id=model_id,
         algorithm="PPO",
         backend="stable-baselines3",

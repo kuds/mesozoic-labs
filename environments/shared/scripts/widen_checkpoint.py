@@ -154,7 +154,7 @@ import numpy as np
 from environments.shared.command_frame import COMMAND_PROBE_VECTOR, COMMAND_WIDTH, pad_running_stats
 from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import _OPTIMIZER_MEMBERS, ACTION_DELTA_ATOL, VERIFICATION_ROLLOUT_SEED
-from environments.shared.run_layout import RunLayout, StageLayout, stage_file
+from environments.shared.run_layout import ReportLayoutError, RunLayout, StageLayout, stage_file
 
 logger = logging.getLogger(__name__)
 
@@ -1170,10 +1170,6 @@ def widen_checkpoint(
                 f"{target} lies inside the parent's directory {root} (or contains it); a widened root is written "
                 "into a fresh run directory of its own, never beside the parent's certified pair"
             )
-    try:
-        refuse_occupied_stage_dir(target, task_load_mode=None)
-    except StageDirectoryOccupiedError as exc:
-        raise WidenError(str(exc)) from exc
     # A complete bundle is immutable: a widened root written into its run is a file set its manifest never
     # listed, so the bundle would stop verifying.
     target_run = RunLayout.for_stage(resolved_target).run_dir
@@ -1190,6 +1186,10 @@ def widen_checkpoint(
             f"{target_run} holds a complete result bundle, which is immutable: a widened root is written into "
             "a fresh run directory of its own (a new run id), never into a published run"
         )
+    try:
+        refuse_occupied_stage_dir(target, task_load_mode=None)
+    except (StageDirectoryOccupiedError, ReportLayoutError) as exc:
+        raise WidenError(str(exc)) from exc
     if target.exists():
         if not target.is_dir():
             raise WidenError(f"{target} exists and is not a directory")

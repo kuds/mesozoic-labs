@@ -3676,6 +3676,7 @@ def train_curriculum(
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     base_dir = _training_directory(model_id, timestamp, output_dir=output_dir, log_dir=log_dir)
+    RunLayout(base_dir).require_training_layout()
     base_dir.mkdir(parents=True, exist_ok=True)
 
     from .plant_contract import write_plant_identity

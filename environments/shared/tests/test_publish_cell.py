@@ -89,6 +89,7 @@ from .result_bundle_helpers import (
     _ANCESTOR_TASK_SHA256,
     _TRUNK_RUN_ID,
     _complete_bundle_inputs,
+    _initialize_flat_bundle,
     _legacy_stage_dirname,
     _write_ancestor_record,
 )
@@ -151,7 +152,8 @@ def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True
     """Record the notebook run identity and the fixture's evaluation protocol before judging."""
     from environments.shared.result_bundle import initialize_result_bundle
 
-    initialize_result_bundle(
+    initialize = initialize_result_bundle if structured else _initialize_flat_bundle
+    initialize(
         run_dir,
         model_id=model_id,
         algorithm="ppo",
@@ -160,7 +162,6 @@ def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True
         hardware="local",
         plant_identity=_plant(model_id).to_dict(),
         run_id=run_dir.name,
-        structured=structured,
         **FIXTURE_PROTOCOL,
     )
 

@@ -38,7 +38,7 @@ from .constants import (
 )
 from .errors import ResultBundleError
 from .hashing import canonical_json_sha256
-from .naming import _normalize_plant_identity, canonical_algorithm, canonical_backend
+from .naming import _normalize_plant_identity, canonical_algorithm, canonical_backend, sb3_output_identity
 
 _logger = logging.getLogger(__name__)
 
@@ -233,7 +233,6 @@ def initialize_result_bundle(
     repository_root: str | Path | None = None,
     captured_at: str | None = None,
     record_session: bool = True,
-    structured: bool = True,
 ) -> Path:
     """Capture immutable run identity before training starts.
 
@@ -257,8 +256,8 @@ def initialize_result_bundle(
     ``environment_drift`` mapping when its environment differs from the one
     originally captured.
 
-    Fresh runs group stage records and publication outputs. Set ``structured=False``
-    for a producer that still writes flat stages. Existing directories retain their layout.
+    Fresh runs always group stage records and publication outputs. A publisher
+    inspecting an existing stage tree must preserve its original layout.
     Use ``record_session=False`` to check an existing run's identity before
     rebuilding derived reports. It never creates or updates run records.
     """
@@ -280,8 +279,11 @@ def initialize_result_bundle(
     if captured_datetime.tzinfo is None or captured_datetime.utcoffset() is None:
         raise ResultBundleError("captured_at must include a UTC offset")
 
-    public_algorithm = canonical_algorithm(algorithm)
-    public_backend = canonical_backend(algorithm, backend)
+    if record_session:
+        public_algorithm, public_backend = sb3_output_identity(algorithm, backend)
+    else:
+        public_algorithm = canonical_algorithm(algorithm)
+        public_backend = canonical_backend(algorithm, backend)
     evaluation_seed_list = list(evaluation_seeds or [])
     if any(not isinstance(value, int) or isinstance(value, bool) or value < 0 for value in evaluation_seed_list):
         raise ResultBundleError("evaluation_seeds must contain non-negative integers")
@@ -459,8 +461,7 @@ def initialize_result_bundle(
     fresh = all(child.name == README_FILENAME for child in run_path.iterdir())
     if fresh:
         provenance[REPORT_LAYOUT_KEY] = REPORT_LAYOUT
-        if structured:
-            provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT
+        provenance[ARTIFACT_LAYOUT_KEY] = ARTIFACT_LAYOUT
     hashing._write_json(provenance_path, provenance)
     if fresh:
         RunLayout(run_path, provenance).write_readme()

@@ -95,6 +95,18 @@ class RunLayout:
     def uses_stages(self) -> bool:
         return self._record.get(ARTIFACT_LAYOUT_KEY) == ARTIFACT_LAYOUT
 
+    def require_training_layout(self) -> None:
+        """Keep managed training sessions out of earlier generations of run directories."""
+        provenance = self.run_dir / DEFAULT_PROVENANCE_NAME
+        if not provenance.exists() and not provenance.is_symlink() and not self.manifest_path.exists():
+            # Fresh destinations and standalone CLI stages have no bundle identity yet.
+            return
+        if not (self.uses_stages and self.uses_run_reports):
+            raise ReportLayoutError(
+                f"{self.run_dir} uses an older run layout. Start a fresh RUN_ID or --output-dir for training. "
+                "Use the original revision for an in-place resume. The current report reader can still open this run."
+            )
+
     @contextmanager
     def reading_stages(self) -> Iterator[None]:
         """Let the stage readers share one provenance read during an index scan on Drive."""

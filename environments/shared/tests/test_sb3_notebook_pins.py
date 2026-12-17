@@ -1013,6 +1013,18 @@ class TestStorageCellRerun:
         assert len(provenance_calls) == 3 and not (tmp_path / "elsewhere").exists()
         assert namespace["_ACTIVE_RUN_ID"] == "20260924_120000"
 
+    @pytest.mark.parametrize("mode", ["train", "resume", "manual"])
+    def test_reopening_a_flat_run_stops_before_recording_a_session(self, tmp_path, monkeypatch, mode):
+        namespace, calls, _ = _storage_namespace(tmp_path, monkeypatch, RUN_ID="older_run", MODE=mode)
+        run = namespace["MODEL_ID"].path(tmp_path / "logs") / "ppo" / "older_run"
+        run.mkdir(parents=True)
+        path = run / "provenance.json"
+        path.write_text('{"report_layout":"run/v1"}')
+        with pytest.raises(ValueError, match="older run layout"):
+            execute_storage(namespace)
+        assert not calls and path.read_text() == '{"report_layout":"run/v1"}'
+        assert "RUN_DIR" not in namespace
+
     def test_a_widened_root_under_another_seed_refuses_before_anything_is_written(self, tmp_path, monkeypatch):
         """D-C14 without the widen cell: a root widened on the command line keeps its parent's seed, and the storage
         cell refuses another SEED before ``initialize_result_bundle`` and before it moves RUN_DIR or the memo."""
@@ -3697,7 +3709,7 @@ class TestResumeCell:
             "ancestor.json",
             "retrain_from",
             "run_label",
-            "resume_stage",
+            "stage_override",
             "run_id",
             "newest intact periodic checkpoint",
             "normalization sidecar",
