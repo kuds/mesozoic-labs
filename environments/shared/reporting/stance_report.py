@@ -2533,6 +2533,7 @@ def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str,
             "min_foot_load_share",
             "min_support_geom_coverage",
             "max_window_displacement_m",
+            "max_actuator_saturation_fraction",
         }:
             continue
         if thresholds is not None and key not in thresholds:

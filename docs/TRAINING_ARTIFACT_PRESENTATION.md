@@ -63,17 +63,28 @@ from `progress.json`. Evaluation and training rollout measurements can come
 from different steps. Warnings are advisory. A missing measurement gives no
 information about saturation.
 
-After every stage, whatever its gate, section 6 also prints an actuator
-saturation block (`reporting.saturation_summary`) read from the stage's
-`eval_episodes.csv` at its last evaluation: the top three actuators by their
-share of post-settle window steps at `|command| >= 0.99`, each with its sign,
-its worst episode and the episodes over 10%. A stage whose gate has no settle
-window (locomote, follow_direction, recover) reads the report window that
-starts 1 s after the reset instead, and a model whose env filters the command
-(the T. rex, the Triceratops robot) adds the share after the filter. The
-block is report only. The live plots and a saved report also show the
-training history's `02_saturation.png` and `13_commands.png` where they were
-drawn.
+After each stage, section 6 reads actuator saturation from `eval_episodes.csv`.
+The last evaluation shows the top three actuators by mean share of post-settle
+steps at `|command| >= 0.99`, their signs, worst episodes and counts over 10%.
+Stages without a settle window use the most saturated actuator in each
+episode starting 1 s after reset. Filtered models also show the share after
+filtering. Each count uses only finite measurements in its own window.
+An empty window is unmeasured. A measured zero means no step reached 0.99.
+
+Across evaluations, the block shows the first step with any episode over
+10% and the evaluation with the largest proportion of measured episodes
+over 10%. Ties go to the larger peak, then the earlier step. Each signed
+parked command counts once per evaluation in which it occurs, using the
+body columns' original window. The selected checkpoint uses only the
+exact training step in `handoff_in_training.json`. A checkpoint between
+evaluations has no matching row. The Hold certificate separately shows
+the worst saturation across the selected policy's heading trials.
+
+These summaries are report only. The live plots and saved reports also
+show `02_saturation.png` and `13_commands.png` when available. On Hold,
+the saturation plot counts recorded screen failures. An unmeasured window
+can fail that screen and appear as `(unmeasured)` in the plot. The block
+counts only observed excursions over 10%.
 
 To reuse a hold, keep the selected checkpoint, matching VecNormalize file,
 gate verdict and individual heading trials together. Backfill can only use
@@ -820,7 +831,7 @@ evaluation could not align with its episodes reads empty.
 | `screen_v2_clean`, `screen_v2_reasons` | Where the screen runs: 1 when the episode met every bar the screen applies, and the bars it failed, `;`-joined |
 | `saturated_actuator`, `saturated_actuator_fraction`, `saturated_actuator_positive_share`, `saturated_actuator_ties`, `actuators_saturated` | Where the recorder runs: the actuator behind the episode's `max_actuator_saturation_fraction` and its sign. The name (text; empty when no actuator saturates or the window is unmeasured) of the actuator with the largest fraction of post-settle window steps at `\|action\| >= 0.99`, the lowest index on a tie; that fraction, the screen's metric bit for bit (the same window, threshold and NaN rule: 0 when nothing saturates, `nan` unmeasured); the share of its saturated steps commanded positive (1: all at +1, 0: all at -1; `nan` when none is named); the other actuators tied at that fraction; and the actuators with at least one saturated window step. Report only, in this file only |
 | `settled_window_start_step`, `settled_saturated_actuator`, `settled_saturated_actuator_fraction`, `settled_saturated_actuator_positive_share`, `settled_saturated_actuator_ties`, `settled_actuators_saturated` | Only on a stage whose gate declares no settle window (locomote, follow_direction, recover: `settle_steps` 0, so the columns above include the reset transient): the same five over a report window that starts `eval_diagnostics.REPORT_SETTLE_S` (1 s) after the reset, and that start step. Report only, in this file only; no gate reads them, and the columns above keep their whole-episode values |
-| `filtered_saturated_actuator`, `filtered_saturated_actuator_fraction` | Only on a model whose env low-passes the policy's command (`action_filter_cutoff_hz` > 0: the T. rex, the Triceratops robot), since the gate reads the command before the filter: the actuator with the largest share of window steps at `\|command\| >= 0.99` after the filter (recomputed from the recorded command with the env's own `action_filter.apply_low_pass`, seeded with the first action) and that share, over the gate's window (the report window on a stage without one). An actuation delay is not modelled. Report only |
+| `filtered_saturated_actuator`, `filtered_saturated_actuator_fraction` | On filtered models, the actuator with the largest share of window steps at `\|command\| >= 0.99` after filtering and that share. The recorder samples the normalized target after guidance and filtering, before scaling, delay and reset. The gate still reads the policy command. These report-only fields use the same window as the saturation block and stay unmeasured if the trace is missing or misaligned. Older ledgers replayed the filter directly on policy commands, which can overstate saturation for the guided Triceratops robot. |
 | `spawn_stance_width_change_m`, `<label>_spawn_tilt_deg` | Where the recorder runs: at the episode's first substep, the largest change of a foot pair's horizontal distance from the home pose (m), and each box sole's tilt (degrees). In this file only |
 | `<label>_sole_cop_fore_aft`, `<label>_sole_cop_fore_aft_gate`, `<label>_digit_share`, `<label>_foot_cop_fore_aft`, `<label>_foot_cop_fore_aft_gate`, `<label>_toe_margin_nm`, `<label>_sole_tilt_deg`, `<label>_sole_corner_lift_m` | Per foot, where it has them: the episode values whose full-horizon means `gate_progress.npz` holds |
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |

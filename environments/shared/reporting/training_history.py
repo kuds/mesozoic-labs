@@ -847,11 +847,19 @@ def reduce_evaluations(
     # The full-horizon episodes per evaluation with an actuator at rail (parked), by actuator and sign.
     for key, column in NAMED_CLASS_COLUMNS.items():
         if column in present:
-            out[key] = [
-                tally([{label: 1} for row in group for label in named_classes(row.get(column))]) for group in fh_rows
+            # Empty labels can mean either measured zero or no usable command window.
+            count_column = "actuators_at_rail" if key == "rail_named" else "actuators_parked"
+            labels = [
+                [
+                    named_classes(row.get(column))
+                    for row in group
+                    if count_column not in present or math.isfinite(_number(row.get(count_column)))
+                ]
+                for group in fh_rows
             ]
+            out[key] = [tally({label: 1} for names in group for label in names) if group else None for group in labels]
             out[key.replace("_named", "_episodes")] = np.asarray(
-                [float(sum(1 for row in group if named_classes(row.get(column)))) for group in fh_rows], dtype=float
+                [sum(bool(names) for names in group) if group else math.nan for group in labels], dtype=float
             )
     return out
 
@@ -4573,18 +4581,18 @@ def _draw_strips(axis: Any, context: _Context, quantity: Quantity) -> bool:
     drawn = False
     for row, run in enumerate(context.runs):
         values = _values(run, quantity, None)
-        if values is None:
+        drawn = drawn or values is not None
+        if values is None or (quantity.key == "saturated" and not np.isfinite(values[1]).any()):
             axis.text(
                 0.005,
                 row,
-                "not recorded",
+                "not recorded" if values is None else "no evaluation measured",
                 transform=blended_transform_factory(axis.transAxes, axis.transData),
                 va="center",
                 fontsize=8.5,
                 color=_MUTED,
             )
             continue
-        drawn = True
         x, y = values
         finite = np.isfinite(y)
         if training and run.training is not None:
@@ -4783,6 +4791,9 @@ def _draw_count_single(axis: Any, context: _Context, quantity: Quantity) -> bool
                     color=_INK,
                 )
     if quantity.key == "saturated":
+        if not finite.size:
+            _absent(axis, "no evaluation measured")
+            return True
         hits = [i for step in run.saturation.get("flagged", []) if (i := _at(run, step)) is not None]
         axis.plot(
             x[hits], y[hits], linestyle="none", marker="o", markersize=5, color=_CRITICAL, label="flagged evaluation"
@@ -4797,9 +4808,9 @@ def _named_label(context: _Context, label: str, key: str = "flagged_actuators") 
 
 #: What an actuator tally's empty panel says.
 _NONE_NAMED = {
-    "flagged_actuators": "no saturation-flagged episode in these evaluations",
-    "rail_named": "no full-horizon episode with an actuator at rail in these evaluations",
-    "parked_named": "no full-horizon episode with an actuator parked in these evaluations",
+    "flagged_actuators": "no saturation-flagged episode in measured evaluations",
+    "rail_named": "no full-horizon episode with an actuator at rail in measured evaluations",
+    "parked_named": "no full-horizon episode with an actuator parked in measured evaluations",
 }
 
 
@@ -4836,16 +4847,8 @@ def _draw_actuators_single(axis: Any, context: _Context, quantity: Quantity) -> 
     episodes = max(run.episodes_per_evaluation or [10])
     axis.set_ylim(-0.4, max(episodes, float(bottom.max()) if bottom.size else 0.0) + 0.4)
     if not drawn:
-        axis.text(
-            0.5,
-            0.5,
-            _NONE_NAMED.get(quantity.key, "none in these evaluations"),
-            transform=axis.transAxes,
-            ha="center",
-            va="center",
-            fontsize=9.5,
-            color=_MUTED,
-        )
+        measured = any(counts is not None for counts in named)
+        _absent(axis, _NONE_NAMED[quantity.key] if measured else "no evaluation measured")
     return True
 
 
@@ -4857,18 +4860,18 @@ def _draw_actuator_strips(axis: Any, context: _Context, quantity: Quantity) -> b
     colours = context.colours_for(quantity.key)
     for row, run in enumerate(context.runs):
         named = run.evaluations.get(quantity.key)
-        if named is None:
+        drawn = drawn or named is not None
+        if named is None or not any(counts is not None for counts in named):
             axis.text(
                 0.005,
                 row,
-                "not recorded",
+                "not recorded" if named is None else "no evaluation measured",
                 transform=blended_transform_factory(axis.transAxes, axis.transData),
                 va="center",
                 fontsize=8.5,
                 color=_MUTED,
             )
             continue
-        drawn = True
         x = run.steps / 1e6
         width = _spacing(x, 0.1)
         for xi, counts in zip(x, named):
@@ -5089,11 +5092,11 @@ def _draw_rollout_single(axis: Any, context: _Context, quantity: Quantity) -> bo
     gap = _rollout_gap(run, quantity.key)
     if gap:
         axis.text(0.006, 0.94, gap, transform=axis.transAxes, fontsize=8.5, va="top", color=_MUTED)
-    if not named:
+    if not named and np.any(shares["rollout_rows"] > 0):
         axis.text(
             0.5,
             0.6,
-            f"no actuator reaches {ROLLOUT_SHARE_LEVEL:g} at either bound in any rollout",
+            f"no actuator reaches {ROLLOUT_SHARE_LEVEL:g} at either bound in any measured rollout",
             transform=axis.transAxes,
             ha="center",
             va="center",
@@ -7229,6 +7232,7 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
     for run in runs:
         sat = run.get("saturation") or {}
         alarm = sat.get("first_alarm_at")
+        measured = any(value is not None for value in run["evaluations"].get("saturated", []))
         named = ((sat.get("runs") or [{}])[0] or {}).get("named")
         rows.append(
             [
@@ -7246,6 +7250,8 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                     f'<span class="alarm">{_fmt(alarm)}{f" ({html.escape(named)})" if named else ""}</span>'
                     if alarm is not None
                     else "none"
+                    if measured
+                    else "unmeasured"
                 ),
                 "yes" if run.get("band_active") else "no",
             ]
