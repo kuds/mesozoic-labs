@@ -96,6 +96,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     from environments.shared.eval_diagnostics import StageAwareEvalCallback
     from environments.shared.species_registry import get_species_config
 
+    from .result_bundle_helpers import _managed_hold_stage
     from .test_curriculum_balance_telemetry import _instrument
 
     dumps = []
@@ -142,9 +143,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     try:
         torch.set_num_threads(1)
         run_dir = tmp_path / "full"
-        run_dir.mkdir()
-        (run_dir / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
-        stage_dir = run_dir / "stages" / "01_hold"
+        stage_dir = _managed_hold_stage(run_dir, "robot-health-test")
         full = run(stage_dir, True)
         enabled = stage_dir / "training"
         off = run(tmp_path / "plain", False)

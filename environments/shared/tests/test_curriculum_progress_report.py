@@ -35,6 +35,9 @@ from environments.shared.curriculum.progress_report import (
     termination_counts,
 )
 from environments.shared.model_id import ModelId
+from environments.shared.run_layout import StageLayout
+
+from .result_bundle_helpers import _managed_hold_stage
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 NAN = float("nan")
@@ -568,8 +571,8 @@ EPISODES = 2
 STEPS = 768
 
 
-def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
-    """Train the T. rex hold stage for 768 steps on CPU (an evaluation every 256), into ``root/run/01_hold``.
+def _train(root: Path, monkeypatch, *, additions: bool) -> StageLayout:
+    """Train the T. rex hold stage for 768 steps on CPU (an evaluation every 256), into ``root/run/stages/01_hold``.
 
     ``additions=False`` switches off everything this change adds: the
     progress file, the posture watch, the roll-rail telemetry and the
@@ -600,10 +603,7 @@ def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
     # in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
     stance["curriculum_kwargs"]["hold_report_episodes"] = 1
     run = root / "run"
-    run.mkdir(parents=True)
-    (run / "provenance.json").write_text(
-        json.dumps({"run_id": "tyrannosaurus_rex-anatomical-progress-test"}), encoding="utf-8"
-    )
+    stage = StageLayout(_managed_hold_stage(run, "tyrannosaurus_rex-anatomical-progress-test"))
     threads = torch.get_num_threads()
     torch.set_num_threads(1)
     try:
@@ -618,11 +618,11 @@ def _train(root: Path, monkeypatch, *, additions: bool) -> Path:
             save_freq=512,
             verbose=0,
             use_tensorboard=False,
-            output_dir=str(run / "01_hold"),
+            output_dir=str(stage.stage_dir),
         )
     finally:
         torch.set_num_threads(threads)
-    return run / "01_hold"
+    return stage
 
 
 @pytest.fixture(scope="module")
@@ -642,10 +642,10 @@ def trained(tmp_path_factory):
 
 
 def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
-    stage_dir, _ = trained
-    record = json.loads((stage_dir / PROGRESS_FILENAME).read_text(encoding="utf-8"))
-    evaluations = np.load(stage_dir / "evaluations.npz")
-    gate = np.load(stage_dir / "gate_progress.npz")
+    stage, _ = trained
+    record = json.loads((stage.training / PROGRESS_FILENAME).read_text(encoding="utf-8"))
+    evaluations = np.load(stage.training / "evaluations.npz")
+    gate = np.load(stage.training / "gate_progress.npz")
     assert record["schema"] == PROGRESS_SCHEMA and record["status"] == "ended"
     assert (record["species"], record["embodiment"], record["stage"]) == ("tyrannosaurus_rex", "anatomical", "hold")
     assert (record["run_id"], record["run_dir"], record["stage_dir"]) == (
@@ -768,7 +768,7 @@ def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
     assert counts.tolist() == [float(EPISODES)] * len(evaluations["timesteps"])
     assert {"r_sole_tilt_deg", "l_sole_corner_lift_m", "max_sole_tilt_deg_over_bar_fraction"} <= set(gate.files)
     # Nothing stranded beside it.
-    assert not [path.name for path in stage_dir.iterdir() if path.name.startswith(".")]
+    assert not [path.name for path in stage.training.iterdir() if path.name.startswith(".")]
 
 
 def _policy_tensors(path: Path) -> dict[str, np.ndarray]:
@@ -782,22 +782,25 @@ def _policy_tensors(path: Path) -> dict[str, np.ndarray]:
 def test_the_additions_change_no_evaluation_and_no_checkpoint(trained):
     """Report-only: the run without this change's additions gets the same evaluations and policy parameters."""
     with_additions, without = trained
-    assert not (without / PROGRESS_FILENAME).exists()
-    first, second = np.load(with_additions / "evaluations.npz"), np.load(without / "evaluations.npz")
+    assert not (without.training / PROGRESS_FILENAME).exists()
+    first, second = np.load(with_additions.training / "evaluations.npz"), np.load(without.training / "evaluations.npz")
     assert sorted(first.files) == sorted(second.files)
     for key in first.files:
         assert np.array_equal(first[key], second[key]), key
-    gate, plain = np.load(with_additions / "gate_progress.npz"), np.load(without / "gate_progress.npz")
+    gate, plain = (
+        np.load(with_additions.training / "gate_progress.npz"),
+        np.load(without.training / "gate_progress.npz"),
+    )
     added = set(gate.files) - set(plain.files)
     assert set(plain.files) <= set(gate.files)
     assert added and all(key.startswith("termination_") or "sole_tilt" in key or "corner_lift" in key for key in added)
     for key in plain.files:
         assert np.array_equal(gate[key], plain[key], equal_nan=True), key
-    models = sorted(path.name for path in (without / "models").glob("*.zip"))
-    assert models == sorted(path.name for path in (with_additions / "models").glob("*.zip"))
+    models = sorted(path.name for path in without.checkpoints.glob("*.zip"))
+    assert models == sorted(path.name for path in with_additions.checkpoints.glob("*.zip"))
     assert {"best_model.zip", "robust_best_model.zip", "stage1_final.zip", "stage1_512_steps.zip"} <= set(models)
     for name in models:
-        ours, theirs = _policy_tensors(with_additions / "models" / name), _policy_tensors(without / "models" / name)
+        ours, theirs = _policy_tensors(with_additions.checkpoints / name), _policy_tensors(without.checkpoints / name)
         assert ours.keys() == theirs.keys()
         assert all(np.array_equal(ours[key], theirs[key]) for key in ours), name
 

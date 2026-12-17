@@ -1087,7 +1087,7 @@ def one_torch_thread():
     torch.set_num_threads(previous)
 
 
-@pytest.mark.parametrize("structured", [False, True], ids=["legacy", "structured"])
+@pytest.mark.parametrize("structured", [False, True], ids=["standalone", "structured"])
 def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     tmp_path, monkeypatch, one_torch_thread, structured
 ):
@@ -1105,11 +1105,12 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     from environments.shared.species_registry import get_species_config
     from environments.shared.task_fingerprint import TaskFingerprintError
 
+    from .result_bundle_helpers import _managed_hold_stage
+
     configs = copy.deepcopy(load_all_stages(COMPSOGNATHUS_LONGIPES))
     configs[1]["ppo_kwargs"].update(n_steps=256, batch_size=64, n_epochs=1)
     if structured:
-        (tmp_path / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
-        out = tmp_path / "stages" / "01_hold"
+        out = _managed_hold_stage(tmp_path / "run", "two-sessions-test")
         training, checkpoints, config = out / "training", out / "checkpoints", out / "config"
     else:
         out = tmp_path / "01_hold"

@@ -27,7 +27,14 @@ from environments.shared.result_bundle import (
     sha256_file,
     write_gate_verdict,
 )
-from environments.shared.run_layout import RunLayout, StageLayout
+from environments.shared.run_layout import (
+    ARTIFACT_LAYOUT,
+    ARTIFACT_LAYOUT_KEY,
+    REPORT_LAYOUT,
+    REPORT_LAYOUT_KEY,
+    RunLayout,
+    StageLayout,
+)
 from environments.shared.stage_manifest import load_stage_manifest, stage_label
 
 from .reporting_helpers import make_plant_identity
@@ -148,6 +155,14 @@ class _InitializeResultBundleKwargs(TypedDict):
     plant_identity: dict[str, Any]
     run_id: str
     captured_at: str
+
+
+def _managed_hold_stage(run_dir: Path, run_id: str) -> Path:
+    """Set the current layout for live training tests that only need a run ID and a stage path."""
+    run_dir.mkdir(parents=True)
+    provenance = {"run_id": run_id, ARTIFACT_LAYOUT_KEY: ARTIFACT_LAYOUT, REPORT_LAYOUT_KEY: REPORT_LAYOUT}
+    (run_dir / "provenance.json").write_text(json.dumps(provenance), encoding="utf-8")
+    return RunLayout(run_dir).stages_dir / "01_hold"
 
 
 def _initialize_flat_bundle(run_dir: Path, **kwargs: Any) -> Path:
