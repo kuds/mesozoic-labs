@@ -8,7 +8,12 @@ from pathlib import Path
 import pytest
 
 from environments.shared.reporting.run_index import UNCLASSIFIED, build_run_index
-from environments.shared.result_bundle import ResultBundleError, read_bundle_status, verify_artifact_manifest
+from environments.shared.result_bundle import (
+    ResultBundleError,
+    audit_result_bundle,
+    read_bundle_status,
+    verify_artifact_manifest,
+)
 from environments.shared.result_bundle.reentry import refuse_write_into_complete_run
 from environments.shared.run_layout import ARTIFACT_LAYOUT_KEY, ReportLayoutError, RunLayout, StageLayout, stage_file
 from environments.shared.scripts.run_report import write_run_report
@@ -134,3 +139,17 @@ def test_index_reads_structured_provenance_once_and_releases_it(
     directory = run / "stages" / "01_hold"
     (run / "provenance.json").write_text("{}")
     assert StageLayout(directory).config == directory
+
+
+@pytest.mark.parametrize("relative", ["stages", "stages/01_hold/config", "stages/01_hold/evaluation"])
+def test_audit_reports_redirected_stage_as_a_conflict(tmp_path: Path, relative: str) -> None:
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    configs = _judged_run(run, MODEL, (1,))
+    _publish(_namespace(run, MODEL, "hold", configs))
+    path = run / relative
+    relocated = path.rename(run / "relocated")
+    path.symlink_to(relocated, target_is_directory=True)
+    audit = audit_result_bundle(run, verify_hashes=False, reject_unlisted=False)
+    assert audit["status"] == "canonical-conflict"
+    assert any("symbolic link" in error for error in audit["errors"])

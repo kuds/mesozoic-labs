@@ -173,22 +173,17 @@ def audit_result_bundle(
     about to write, so a failed validation never leaves a completion marker
     behind.
     """
-    from ..result_schema import (
-        ResultSchemaError,
-        ordered_stage_entries,
-        validate_captured_provenance,
-        validate_result_summary,
-    )
-    from ..run_exclusions import excluded_stage_config_reason
-
-    run_path = Path(run_dir).resolve()
-    layout = RunLayout(run_path)
+    layout = RunLayout(Path(run_dir).resolve())
     try:
-        manifest_path = layout.manifest_path
-        summary_path = layout.summary_json
-        csv_path = layout.results_csv
+        with layout.reading_stages():
+            return _audit_result_bundle(
+                layout,
+                verify_hashes=verify_hashes,
+                reject_unlisted=reject_unlisted,
+                prospective_manifest=prospective_manifest,
+            )
     except ReportLayoutError as exc:
-        # A malformed marker or two competing seals leave no authoritative summary to read.
+        # An ambiguous seal or redirected stage cannot be trusted, even during a lightweight scan.
         return {
             "status": "canonical-conflict",
             "canonical": True,
@@ -200,6 +195,27 @@ def audit_result_bundle(
             "deliverables": {},
             "primary_deliverable": None,
         }
+
+
+def _audit_result_bundle(
+    layout: RunLayout,
+    *,
+    verify_hashes: bool,
+    reject_unlisted: bool,
+    prospective_manifest: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    from ..result_schema import (
+        ResultSchemaError,
+        ordered_stage_entries,
+        validate_captured_provenance,
+        validate_result_summary,
+    )
+    from ..run_exclusions import excluded_stage_config_reason
+
+    run_path = layout.run_dir
+    manifest_path = layout.manifest_path
+    summary_path = layout.summary_json
+    csv_path = layout.results_csv
     provenance_path = run_path / DEFAULT_PROVENANCE_NAME
     plant_path = run_path / "plant_identity.json"
     canonical = provenance_path.exists() or manifest_path.exists() or prospective_manifest is not None

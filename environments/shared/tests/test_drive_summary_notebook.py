@@ -641,6 +641,18 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     assert len(namespace["BUNDLE_AUDITS"]) == 1
     assert len(namespace["QUARANTINED_RUNS"]) == 1
 
+    # A bad stage link in a structured run must not prevent the other runs from being listed.
+    redirected = model_dir / "ppo" / "20261201_123456"
+    _initialize_run(redirected, ModelId(model_dir.parent.name, model_dir.name))
+    stage = redirected / "stages" / "01_hold"
+    stage.mkdir(parents=True)
+    (stage / "config").symlink_to(prov_only, target_is_directory=True)
+    for index in indexes[-2:]:
+        exec(compile(sources[index], f"drive_summary_redirected_{index}", "exec"), namespace)
+    assert str(redirected) in namespace["BUNDLE_AUDITS"]
+    assert len(namespace["QUARANTINED_RUNS"]) == 2
+    redirected.rename(tmp_path / "moved")
+
     # Re-running the discovery and normalization cells must not accumulate stale audits or double-prefix sweeps/.
     for index in indexes[-2:]:
         exec(compile(sources[index], f"drive_summary_rerun_{index}", "exec"), namespace)
