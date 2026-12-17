@@ -785,3 +785,74 @@ def test_terminal_residual_excludes_unplotted_rewards_and_successes(callback):
     }
     callback._on_step()
     assert callback._step_infos["reward_termination"] == [-50, 0]
+
+
+class TestPerActuatorTrainingSaturation:
+    """diagnostics.npz's per-actuator saturated shares, for every model and both algorithms (report only)."""
+
+    @staticmethod
+    def _rollout(callback, timesteps, action_batches):
+        callback.num_timesteps = timesteps
+        for actions in action_batches:
+            callback.locals = {"infos": [{"forward_vel": 0.0}], "actions": np.asarray(actions, dtype=float)}
+            callback._on_step()
+        callback._on_rollout_end()
+
+    def test_the_shares_are_per_actuator_and_signed_and_aligned_with_timesteps(self, callback, tmp_path):
+        # Two envs x three actuators per step (PPO's raw Gaussian samples can exceed the bound).
+        self._rollout(callback, 100, [[[1.5, 0.0, -0.99], [0.2, 0.0, -2.0]], [[0.99, 0.5, 0.0], [-1.2, 0.98, 0.0]]])
+        self._rollout(callback, 200, [[[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]])
+        callback._on_training_end()
+        data = np.load(str(tmp_path / "diagnostics.npz"))
+        assert data["timesteps"].tolist() == [100, 200]
+        assert data["action_saturated_high_share"].tolist() == [[0.5, 0.0, 0.0], [0.0, 0.0, 0.0]]
+        assert data["action_saturated_low_share"].tolist() == [[0.25, 0.0, 0.5], [0.0, 0.0, 0.0]]
+        # The scalar keeps its pooled value: the per-actuator shares sum to it.
+        pooled = (data["action_saturated_high_share"] + data["action_saturated_low_share"]).mean(axis=1)
+        records = [
+            c.args[1] for c in callback.logger.record.call_args_list if c.args[0].endswith("raw_action_saturation")
+        ]
+        assert records == pytest.approx(pooled.tolist())
+
+    def test_a_sac_block_of_one_sample_is_a_row(self, callback, tmp_path):
+        """Under SAC each train_freq block ends a "rollout": one row per block, even of a single sample."""
+        for step in range(3):
+            self._rollout(callback, 100 + step, [[[0.995, -0.2]]])
+        callback._on_training_end()
+        data = np.load(str(tmp_path / "diagnostics.npz"))
+        assert data["action_saturated_high_share"].shape == (3, 2)
+        assert data["action_saturated_high_share"][:, 0].tolist() == [1.0, 1.0, 1.0]
+
+    def test_the_npz_keys_avoid_the_enumerated_prefixes(self, callback, tmp_path):
+        self._rollout(callback, 100, [[[1.0, 0.0]]])
+        callback._on_training_end()
+        added = {"action_saturated_high_share", "action_saturated_low_share"}
+        assert added <= set(np.load(str(tmp_path / "diagnostics.npz")).files)
+        assert not [key for key in added if key.startswith(("rollout_", "term_", "algo_"))]
+
+    def test_a_resume_keeps_the_two_dimensional_rows(self, tmp_path):
+        first = DiagnosticsCallback(log_dir=str(tmp_path))
+        first.init_callback(_make_mock_model())
+        self._rollout(first, 100, [[[1.0, 0.0]]])
+        self._rollout(first, 200, [[[0.0, -1.0]]])
+        self._rollout(first, 300, [[[1.0, -1.0]]])
+        first._on_training_end()
+        resumed = DiagnosticsCallback(log_dir=str(tmp_path))
+        resumed.init_callback(_make_mock_model())
+        assert resumed.seed_prior_diagnostics(tmp_path / "diagnostics.npz", max_timesteps=200) == 2
+        self._rollout(resumed, 300, [[[0.0, 0.0]]])
+        resumed._on_training_end()
+        data = np.load(str(tmp_path / "diagnostics.npz"))
+        assert data["timesteps"].tolist() == [100, 200, 300]
+        assert data["action_saturated_high_share"].tolist() == [[1.0, 0.0], [0.0, 0.0], [0.0, 0.0]]
+        assert data["action_saturated_low_share"].tolist() == [[0.0, 0.0], [0.0, 1.0], [0.0, 0.0]]
+
+    def test_a_resume_from_a_file_without_them_reads_nan_rows(self, tmp_path):
+        np.savez(tmp_path / "diagnostics.npz", timesteps=np.array([100]), action_abs_mean=np.array([0.1]))
+        resumed = DiagnosticsCallback(log_dir=str(tmp_path))
+        resumed.init_callback(_make_mock_model())
+        resumed.seed_prior_diagnostics(tmp_path / "diagnostics.npz")
+        self._rollout(resumed, 200, [[[1.0, 0.0]]])
+        resumed._on_training_end()
+        high = np.load(str(tmp_path / "diagnostics.npz"))["action_saturated_high_share"]
+        assert np.isnan(high[0]).all() and high[1].tolist() == [1.0, 0.0]

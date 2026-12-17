@@ -11,6 +11,7 @@ import numpy as np
 
 from environments.shared.curriculum.sb3_compat import BaseCallback
 from environments.shared.file_io import atomic_write_bytes, atomic_write_csv, atomic_write_json
+from environments.shared.gait.reductions import saturated_shares
 from environments.shared.policy_probe import GlobalRngGuard
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 
@@ -126,6 +127,11 @@ class SwimProgress(BaseCallback):
             "mean_abs_action": float(np.abs(applied).mean()),
             "action_clip_fraction": float(clipped.mean()),
         }
+        # Report only: the applied command's share at |a| >= SATURATION_ABS (the land gates' threshold), per
+        # actuator, through the shared reduction. A clipped sample is at the bound, so it counts too.
+        saturated = saturated_shares(applied)
+        if saturated is not None:
+            self.pending["action_saturated_share_max"] = float(saturated.max())
         if self.behavior == "follow_direction":
             # Keep the CSV columns even when an entire rollout ended before scoring.
             count = self.scored_decisions or math.nan
@@ -140,6 +146,8 @@ class SwimProgress(BaseCallback):
             self.pending[f"{name}_applied_mean"] = float(applied[:, i].mean())
             self.pending[f"{name}_mean_abs_action"] = float(np.abs(applied[:, i]).mean())
             self.pending[f"{name}_clip_fraction"] = float(clipped[:, i].mean())
+            if saturated is not None:
+                self.pending[f"{name}_saturated_share"] = float(saturated[i])
 
     def _on_training_end(self) -> None:
         if self.pending is not None:

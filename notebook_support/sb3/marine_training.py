@@ -261,6 +261,15 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
         if notify is not None:
             show_progress()
     print(f"Screen complete. Reports saved in {output / 'reports'}")
+    # Report only: the latest policy episodes' most saturated commands (and motors or fin forces, where recorded).
+    try:
+        from examples.shared.swim_report import saturation_block
+
+        summary = read_json_object(output / "reports" / "summary.json") or {}
+        if block := saturation_block(summary):
+            print(block)
+    except Exception as exc:  # noqa: BLE001 - a saturation summary must never fail a finished run
+        print(f"Actuator saturation summary unavailable ({type(exc).__name__}).")
 
 
 def train(

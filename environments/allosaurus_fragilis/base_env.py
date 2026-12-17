@@ -11,9 +11,11 @@ from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.heading_observation import heading_free_root_segments
 from environments.shared.reward_functions import (
+    ACTION_SATURATION_RAMP_START,
     reward_action_saturation,
     reward_bilateral_support,
     reward_soft_home_pose,
+    validate_action_saturation_threshold,
 )
 from environments.shared.stance_diagnostics import derive_stance_info
 
@@ -132,7 +134,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         leg_home_pose_broad_fraction: float = 0.25,
         leg_home_pose_broad_scale: float = 6.0,
         action_saturation_weight: float = 0.0,
-        action_saturation_threshold: float = 0.9,
+        action_saturation_threshold: float = ACTION_SATURATION_RAMP_START,
         action_jerk_weight: float = 0.0,
         floor_impact_weight: float = 0.0,
         floor_impact_threshold_bw: float = 1.4,
@@ -174,8 +176,7 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             raise ValueError("leg_home_pose_broad_scale must exceed 1 (it widens the narrow Gaussian)")
         if not 0.0 <= leg_home_pose_broad_fraction <= 1.0:
             raise ValueError("leg_home_pose_broad_fraction must be in [0, 1]")
-        if not 0.0 <= action_saturation_threshold < 1.0:
-            raise ValueError("action_saturation_threshold must be in [0, 1)")
+        validate_action_saturation_threshold(action_saturation_threshold)
         # Same-named attributes, read at step time: a locomote stand block
         # (decision D-D62) swaps the *_weight ones for a live zero command.
         self.bilateral_support_weight = bilateral_support_weight

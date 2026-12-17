@@ -3096,7 +3096,8 @@ class TestTheBodyColumnsOnARealEvaluation:
             reader = csv.DictReader(handle)
             header, rows = list(reader.fieldnames or []), list(reader)
         body = list(callback.body_columns)
-        assert len(body) == 118 and header[-len(body) :] == body  # after the posture columns, last
+        # 118 before the 15 <actuator>_saturated_share columns (one per T. rex actuator) joined the commands.
+        assert len(body) == 133 and header[-len(body) :] == body  # after the posture columns, last
         assert header[-len(body) - 1] == "l_hip_roll_max_abs_deg"
         assert body[0] == "neck_pitch_act_command_mean" and "root_pitch_mean_deg" not in body  # the balance has it
         (layout,) = callback._body_layouts
@@ -3414,3 +3415,117 @@ def test_cruise_startup_warning_counts_only_measured_evaluations_after_a_resume(
         assert [w["source"] for w in warnings] == ([] if i < 3 else ["cruise_tracking_lcb"])
     _, history = callback.gate_progress_series("cruise_tracking_lcb")
     assert np.isnan(history[:4]).all() and history[4:] == [0.1] * 4
+
+
+class TestReportWindowAndFilteredSaturation:
+    """The report-only saturation columns: a stage without a settle window, and a model with a command filter."""
+
+    @staticmethod
+    def _callback(settle_steps: int, alpha: float, control_dt: float = 0.02):
+        from environments.shared.eval_diagnostics import StageAwareEvalCallback
+
+        callback = StageAwareEvalCallback.__new__(StageAwareEvalCallback)
+        callback.settle_steps = settle_steps
+        callback.control_dt = control_dt
+        env = SimpleNamespace(unwrapped=SimpleNamespace(_action_filter_alpha=alpha))
+        callback._foot_setup = [(env, None, None, None)]
+        return callback
+
+    def test_a_stage_with_a_settle_window_and_no_filter_adds_nothing(self):
+        trace = SimpleNamespace(action=np.ones((60, 2)))
+        assert self._callback(10, 0.0)._episode_saturation_extras(trace, 0) == {}
+
+    def test_a_stage_without_a_settle_window_reads_the_report_window(self):
+        from environments.shared.eval_diagnostics import REPORT_SETTLE_S
+
+        callback = self._callback(0, 0.0, control_dt=0.02)
+        start = callback.report_settle_steps()
+        assert start == round(REPORT_SETTLE_S / 0.02) == 50
+        actions = np.zeros((100, 3))
+        actions[:start, 0] = 1.0  # the reset transient: actuator 0 pinned, then released
+        actions[start:, 2] = -1.0
+        actions[start : start + 10, 1] = 1.0
+        out = callback._episode_saturation_extras(SimpleNamespace(action=actions), 0)
+        assert out["settled_window_start_step"] == 50
+        assert out["settled_saturated_actuator"] == "actuator[2]"
+        assert out["settled_saturated_actuator_fraction"] == 1.0
+        assert out["settled_saturated_actuator_positive_share"] == 0.0
+        assert out["settled_actuators_saturated"] == 2
+        assert "filtered_saturated_actuator" not in out
+
+    def test_guided_hold_records_the_filtered_target_before_auto_reset_and_keeps_the_gate_on_the_policy(
+        self, tmp_path, monkeypatch
+    ):
+        import csv
+
+        robot = ModelId("triceratops_horridus", "robot")
+        sign = -1.0
+
+        def predict(observations, *, episode_start, **kwargs):
+            nonlocal sign
+            if episode_start[0]:
+                sign = -sign
+            action = np.zeros((len(observations), 12), dtype=np.float32)
+            action[:, 1] = sign
+            action[:, 2] = sign if episode_start[0] else 0.0
+            return action, None
+
+        callback, _, traces, settle, _ = _real_evaluation(robot, tmp_path, monkeypatch, policy=predict)
+        with (tmp_path / "eval_episodes.csv").open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        assert len(rows) == len(traces) == 2
+        for row, trace, direction in zip(rows, traces, (1.0, -1.0)):
+            assert trace.length > settle
+            np.testing.assert_array_equal(trace.action[:, 1], direction)
+            assert row["saturated_actuator_fraction"] == "1.0"
+            assert "max_actuator_saturation_fraction" in row["screen_v2_reasons"].split(";")
+            # Hold limits each correction to 0.002 rad, with 0.40 rad of pitch reach.
+            assert row["filtered_saturated_actuator_fraction"] == "0.0"
+            assert row["filtered_saturated_actuator"] == ""
+            np.testing.assert_allclose(trace.filtered_action[:, 1], direction * 0.002 / 0.40)
+            # The filter seeds from the first guided flexion command and smooths the release.
+            decay = 1.0 - callback._filter_alpha(0)
+            np.testing.assert_allclose(trace.filtered_action[:2, 2], direction * 0.005 * np.array([1.0, decay]))
+
+    def test_a_filtered_model_reads_the_command_the_filter_passes_on(self):
+        from environments.shared.action_filter import apply_low_pass
+
+        alpha = 0.3
+        callback = self._callback(5, alpha)
+        actions = np.zeros((40, 2))
+        actions[5::2, 0] = 1.0  # a bang-bang command the filter smooths below the threshold
+        actions[5:, 1] = -1.0  # a held command the filter passes on
+        filtered = [actions[0]]
+        for row in actions[1:]:
+            filtered.append(apply_low_pass(filtered[-1], row, alpha))
+        trace = SimpleNamespace(action=actions, filtered_action=np.asarray(filtered))
+        out = callback._episode_saturation_extras(trace, 0)
+        expected = (np.abs(np.asarray(filtered)[5:]) >= 0.99).mean(axis=0)
+        assert out["filtered_saturated_actuator_fraction"] == float(expected.max())
+        assert out["filtered_saturated_actuator"] == "actuator[1]"
+        assert expected[0] == 0.0 and 0.0 < expected[1] < 1.0  # the filter's lag shortens the held command's share
+        assert "settled_saturated_actuator" not in out
+
+    def test_filtered_report_window_requires_aligned_samples_and_excludes_the_reset_transient(self):
+        callback = self._callback(0, 0.3)
+        actions = np.ones((60, 2))
+        filtered = np.zeros_like(actions)
+        filtered[:50, 0] = 1.0
+        filtered[-1, 1] = -1.0
+        out = callback._episode_saturation_extras(SimpleNamespace(action=actions, filtered_action=filtered), 0)
+        assert out["settled_saturated_actuator_fraction"] == 1.0
+        assert out["filtered_saturated_actuator_fraction"] == 0.1
+        assert out["filtered_saturated_actuator"] == "actuator[1]"
+
+        filtered[-1, 1] = np.nan
+        for missing in (None, filtered, filtered[:-1], filtered[:, :1]):
+            out = callback._episode_saturation_extras(SimpleNamespace(action=actions, filtered_action=missing), 0)
+            assert out["settled_saturated_actuator_fraction"] == 1.0
+            assert math.isnan(out["filtered_saturated_actuator_fraction"])
+            assert out["filtered_saturated_actuator"] == ""
+
+    def test_no_trace_reads_nan_and_empty_text(self):
+        out = self._callback(0, 0.3)._episode_saturation_extras(None, 0)
+        assert out["settled_saturated_actuator"] == out["filtered_saturated_actuator"] == ""
+        assert math.isnan(out["settled_saturated_actuator_fraction"])
+        assert math.isnan(out["filtered_saturated_actuator_fraction"])

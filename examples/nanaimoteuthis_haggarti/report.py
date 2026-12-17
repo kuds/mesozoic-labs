@@ -412,7 +412,16 @@ def build_report(roots: list[Path], output: Path, *, plot: bool = True) -> dict:
 
         plot_report(output, episodes, checkpoints, learning)
     summary = _summary(episodes, checkpoints, paired)
-    atomic_write_text(output / "summary.md", _markdown(summary, checkpoints, episodes))
+    # Report only: the latest checkpoint's policy episodes' saturation, ranked (the swim report's summary and block).
+    from examples.shared.swim_report import saturation_block, saturation_summary
+
+    policy = [e for e in episodes if e.get("phase") == "policy" and e.get("total_decisions") is not None]
+    newest = max((e["total_decisions"] for e in policy), default=None)
+    summary["saturation"] = saturation_summary([e for e in policy if e["total_decisions"] == newest])
+    markdown = _markdown(summary, checkpoints, episodes)
+    if block := saturation_block(summary):
+        markdown += "\n## Actuator saturation\n\n```\n" + block + "\n```\n"
+    atomic_write_text(output / "summary.md", markdown)
     atomic_write_json(output / "summary.json", summary, allow_nan=False)
     return summary
 

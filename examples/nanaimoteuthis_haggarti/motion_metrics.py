@@ -4,6 +4,8 @@ from math import isclose
 
 import numpy as np
 
+from environments.shared.gait.reductions import saturated_shares
+
 from .hold import DEPTH_M, DRIFT_M, TILT_DEG
 from .strokes import STROKE_PERIOD
 from .training import FinHeadingEnv
@@ -76,6 +78,9 @@ def _window(trace: dict, start: int, end: int) -> dict:
         # Scripted cruise has four amplitudes followed by biases. Heading has just one steering action.
         if actions.size and trace["task"] != "heading":
             row[f"{joint}_mean_abs_action"] = float(actions[:, i].mean())
+            # Report only: the share of commands at |a| >= 0.99 (the land gates' SATURATION_ABS, shared reduction).
+            share = saturated_shares(actions[:, i : i + 1])
+            row[f"{joint}_saturated_share"] = float(share[0]) if share is not None else None
         row[f"{joint}_limit_fraction"] = float(saturation[i])
         row[f"{joint}_target_mae_rad"] = float(error[i])
         row[f"{joint}_peak_abs_torque_Nm"] = float(peaks[i])

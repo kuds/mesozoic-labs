@@ -665,6 +665,38 @@ episode. Arm M′'s judge also runs at noise 0.01, on easier spawns than the
 bars were set on: its P3 is read again on its checkpoints at noise 0.05
 (`stance_gate_report.py`) before the two arms are compared.*
 
+**MST-1 extension, arm M″.** Keep the home keyframe width reward from
+step 1 at weight 0.1, with reset noise 0.05 in both training and evaluation.
+As in M and M′, set `stance_terms_gate = "state"` and leave the critic clock
+off. Comparing M″ to M isolates the width reward at the same noise.
+Comparing M″ to M′ isolates reset noise. Keep the original screening criteria
+and check foot re-seating and the full saturation history for all three.
+
+The r12 zero-action baseline for M″ was 4393.76 ± 53.31 across seeds
+3042–3081. All 40 reached the horizon at 0°. Mean absolute reward change
+from step 200 to 201 was 0.00110. Use `collapse_peak_floor_reference = 4393.8`.
+Expect task `bdd732c5`, stock PPO `054ab483` and gate `6ebb324c`.
+
+For Colab, use the Hold-only screen branch
+`REPO_REF = "codex/screen-trex-mst1-arm-mdoubleprime"` and pin its commit
+on resume. Set `SPECIES = "tyrannosaurus_rex"`, `EMBODIMENT = "anatomical"`,
+`BEHAVIOR = "hold"`, `ALGORITHM = "ppo"`, `RUN_KIND = "screen"`,
+`N_ENVS = 4`, `TOTAL_TIMESTEPS = "4000000"` and `CRITIC_PHASE = False`.
+Start fresh with seeds 42, 60 and 80, each with its own `RUN_ID` such as
+`mst1_mdoubleprime_s42`. Leave `TRUNK_FROM` and `RETRAIN_FROM` blank.
+
+For a local single-stage run from the standard checkout, use the same
+settings as overrides. Change the seed and output directory together.
+
+```bash
+python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
+  train --stage hold --algorithm ppo --n-envs 4 --seed 42 \
+  --output-dir logs/tyrannosaurus_rex/anatomical/ppo_screen/mst1_mdoubleprime_s42/01_hold \
+  --override hold.env.stance_terms_gate=state hold.env.stance_width_reference=keyframe \
+    hold.env.stance_width_weight=0.1 hold.env.reset_noise_scale=0.05 \
+    hold.curriculum.collapse_peak_floor_reference=4393.8 hold.curriculum.timesteps=4000000
+```
+
 1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
    `certification_seeds = 2`; hold task `2624c86a`, gate `6ebb324c`, recipe
    `c64211e8` with `CRITIC_PHASE = True`).

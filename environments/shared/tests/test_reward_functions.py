@@ -557,3 +557,40 @@ class TestSoftHomePoseBroadTail:
         _, _, q_far_n = reward_soft_home_pose(far, home, 0.1, 1.0)
         _, _, q_nearer_n = reward_soft_home_pose(nearer, home, 0.1, 1.0)
         assert abs(float(q_nearer_n) - float(q_far_n)) < 1e-6
+
+
+class TestActionSaturationRampDefault:
+    """One ramp default and one validation for every env that prices a parked command."""
+
+    def test_every_env_defaults_to_the_shared_ramp_start(self):
+        import inspect
+
+        from environments.allosaurus_fragilis.base_env import AllosaurusFragilisEnv
+        from environments.compsognathus_longipes.anatomical.env import CompsognathusLongipesAnatomicalEnv
+        from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, reward_action_saturation
+        from environments.tyrannosaurus_rex.base_env import TyrannosaurusRexEnv
+        from environments.velociraptor_mongoliensis.base_env import VelociraptorMongoliensisEnv
+
+        assert ACTION_SATURATION_RAMP_START == 0.9
+        assert inspect.signature(reward_action_saturation).parameters["threshold"].default == 0.9
+        for cls in (
+            AllosaurusFragilisEnv,
+            CompsognathusLongipesAnatomicalEnv,
+            TyrannosaurusRexEnv,
+            VelociraptorMongoliensisEnv,
+        ):
+            default = inspect.signature(cls.__init__).parameters["action_saturation_threshold"].default
+            assert default == ACTION_SATURATION_RAMP_START, cls.__name__
+
+    @pytest.mark.parametrize("threshold", [-0.1, 1.0, 1.5])
+    def test_an_invalid_ramp_start_is_refused(self, threshold):
+        from environments.shared.reward_functions import validate_action_saturation_threshold
+
+        with pytest.raises(ValueError, match=r"action_saturation_threshold must be in \[0, 1\)"):
+            validate_action_saturation_threshold(threshold)
+
+    def test_a_valid_ramp_start_passes_through(self):
+        from environments.shared.reward_functions import validate_action_saturation_threshold
+
+        assert validate_action_saturation_threshold(0.0) == 0.0
+        assert validate_action_saturation_threshold(0.95) == 0.95

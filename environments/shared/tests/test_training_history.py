@@ -896,7 +896,10 @@ class TestTolerance:
         assert run.series("mean_return").tolist() == [1.0, 1.0]
         assert run.series("clean") is None and run.series("falls") is None and run.series("saturated") is None
         assert run.evaluations["columns"] == {} and run.feet == [] and run.lr == {}
-        assert run.saturation == {"computed": False, "why": "no screen_v2_reasons column"}
+        assert run.saturation == {
+            "computed": False,
+            "why": "no screen_v2_reasons or settled_saturated_actuator_fraction column",
+        }
         assert f"{th.EVAL_EPISODES_FILENAME}: column screen_v2_reasons" in run.absent
         assert th.STAGE_CONFIG_FILENAME in run.absent and th.TRAIN_EPISODES_FILENAME in run.absent
 
@@ -2648,3 +2651,137 @@ class TestGaitLedgerEdges:
         pages, errors = th.render_pages([run], title="t", marks=[], dpi=30)
         assert errors == [f"{th.GAIT_LEDGER_PAGE}: RuntimeError: boom"]
         assert [page.name for page in pages] == th.page_names()[:-1]
+
+
+class TestPerActuatorSaturationEverywhere:
+    """The per-actuator saturation every model and stage records: diagnostics.npz, the report window, the shares."""
+
+    @pytest.mark.parametrize("measured", [False, True])
+    def test_unmeasured_windows_and_rollouts_are_distinct_from_zero(self, tmp_path, measured):
+        stage = _stage(tmp_path)
+        values = [math.nan, 0.0 if measured else math.nan]
+        steps = np.array([STEP, 2 * STEP])
+        rows = [
+            {"timesteps": step, "full_horizon": 1, th.SETTLED_FRACTION_COLUMN: value}
+            for step, value in zip(steps, values)
+        ]
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows)
+        shares = np.asarray(values)[:, None]
+        np.savez(
+            stage / "diagnostics.npz",
+            timesteps=steps,
+            action_saturated_high_share=shares,
+            action_saturated_low_share=shares,
+        )
+        run = th.load_run_history(stage, read_std=False)
+        document = th.summary([run], title="t", marks=[], smooth=1)
+        record = document["runs"][0]
+        assert record["evaluations"]["saturated"] == [None, 0.0 if measured else None]
+        assert record["training_saturation"]["rollouts_measured"] == int(measured)
+        alarm = "none" if measured else "unmeasured"
+        assert f"<td>{alarm}</td>" in th.render_html(document, []).split("</table>")[0]
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.PAGES}["02_saturation"]
+        figure = th._page_figure(spec, context, title="t", dpi=30, width=12.0)
+        for axis in figure.axes[:2]:
+            assert ("no evaluation measured" in [text.get_text() for text in axis.texts]) == (not measured)
+        assert any("no saturation-flagged episode" in t.get_text() for t in figure.axes[1].texts) == measured
+        notes = [t.get_text() for t in figure.axes[-1].texts]
+        assert ("no rollout measured" in notes) == (not measured)
+        assert any("no actuator reaches" in note for note in notes) == measured
+        other = th.load_run_history(_stage(tmp_path, name="other"), read_std=False)
+        comparison = th._make_context([run, other], marks=[], smooth=1)
+        strips = th._page_figure(spec, comparison, title="t", dpi=30, width=12.0)
+        for axis in strips.axes[:2]:
+            assert [text.get_text() for text in axis.texts].count("no evaluation measured") == int(not measured)
+
+    def test_unmeasured_command_windows_supply_no_rail_or_parked_counts(self, tmp_path):
+        stage = _stage(tmp_path)
+        rows = [
+            dict(
+                timesteps=STEP,
+                full_horizon=1,
+                actuators_at_rail=math.nan,
+                rail_actuators="",
+                actuators_parked=math.nan,
+                parked_actuators="",
+            )
+        ]
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows)
+        run = th.load_run_history(stage, read_std=False)
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.BODY_PAGES}["13_commands"]
+        figure = th._page_figure(spec, context, title="t", dpi=30, width=12.0)
+        for key, axis in zip(("rail", "parked"), figure.axes[3:5]):
+            assert run.evaluations[f"{key}_named"] == [None]
+            assert np.isnan(run.series(f"{key}_episodes")).all()
+            assert "no evaluation measured" in [text.get_text() for text in axis.texts]
+
+    def test_diagnostics_shares_load_and_draw_without_a_probe(self, tmp_path):
+        stage = _stage(tmp_path)
+        steps = np.array([2048, 4096, 6144])
+        high = np.array([[0.0, 0.2], [0.0, 0.4], [np.nan, np.nan]])
+        low = np.array([[0.05, 0.0], [0.0, 0.0], [np.nan, np.nan]])
+        np.savez(
+            stage / "diagnostics.npz", timesteps=steps, action_saturated_high_share=high, action_saturated_low_share=low
+        )
+        run = th.load_run_history(stage, read_std=False)
+        assert run.rollout_shares is None  # no policy_probe.npz, as under SAC
+        shares = run.training_saturation
+        assert shares is not None and shares["rollout_rows"].tolist() == [1, 1, 0]
+        assert len(run.training_saturation_actuators) == 2
+        summary = th.training_saturation_summary(run)
+        assert summary["recorded"] and summary["rollouts_measured"] == 2
+        second = run.training_saturation_actuators[1]
+        assert summary["per_actuator"][second]["max+"] == pytest.approx(0.4)
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.PAGES}
+        figure = th._page_figure(spec["02_saturation"], context, title="t", dpi=30, width=12.0)
+        labels = {line.get_label() for axis in figure.axes for line in axis.get_lines()}
+        assert f"{second} +" in labels
+
+    def test_a_run_without_them_says_so(self, tmp_path):
+        run = th.load_run_history(_stage(tmp_path), read_std=False)
+        assert run.training_saturation is None
+        assert any(entry.startswith("training saturation shares: no diagnostics.npz") for entry in run.absent)
+        assert th.training_saturation_summary(run) == {"recorded": False, "why": "no diagnostics.npz"}
+
+    def test_a_stage_without_a_screen_is_flagged_from_its_report_window(self, tmp_path):
+        stage = _stage(tmp_path)
+        rows = list(csv.DictReader((stage / th.EVAL_EPISODES_FILENAME).open(newline="", encoding="utf-8")))
+        columns = [c for c in COLUMNS if c not in ("screen_v2_clean", "screen_v2_reasons")]
+        settled = [f"settled_{name}" for name in th.SATURATED_ACTUATOR_COLUMNS]
+        for row in rows:
+            k, episode = int(row["evaluation"]), int(row["episode"])
+            hot = k >= 2 and episode < 6
+            row.update(
+                settled_saturated_actuator="r_hip_pitch_act" if hot else "",
+                settled_saturated_actuator_fraction=0.4 if hot else 0.05,
+                settled_saturated_actuator_positive_share=0.0 if hot else math.nan,
+                settled_saturated_actuator_ties=0,
+                settled_actuators_saturated=1,
+            )
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows, columns + settled)
+        run = th.load_run_history(stage, read_std=False)
+        assert run.series("saturated").tolist() == [0.0, 0.0, 6.0, 6.0]
+        assert run.evaluations["flagged_actuators"][2] == {"r_hip_pitch_act -": 6}
+        assert run.saturation["alarm"] and run.saturation["first_alarm_at"] == 4 * STEP
+        assert run.saturation["source"] == "settled_saturated_actuator_fraction"
+        assert "settled_saturated_actuator_fraction > 0.1" in run.saturation["rule"]
+        assert run.saturation["runs"][0]["named"].startswith("r_hip_pitch_act")
+
+    def test_the_commands_page_draws_each_actuators_share(self, tmp_path):
+        stage = _body_stage(tmp_path)
+        rows = list(csv.DictReader((stage / th.EVAL_EPISODES_FILENAME).open(newline="", encoding="utf-8")))
+        shares = [f"{actuator}_saturated_share" for actuator in TYRANNOSAURUS_REX_ACTUATORS]
+        for row in rows:
+            row.update({column: 0.0 for column in shares})
+            row["tail_3_pitch_act_saturated_share"] = 0.05 * int(row["evaluation"])
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows, list(rows[0]))
+        run = th.load_run_history(stage, read_std=False)
+        assert run.column("tail_3_pitch_act_saturated_share").tolist() == pytest.approx([0.0, 0.05, 0.1, 0.15])
+        context = th._make_context([run], marks=[], smooth=1)
+        spec = {page.name: page for page in th.BODY_PAGES}
+        figure = th._page_figure(spec["13_commands"], context, title="t", dpi=30, width=12.0)
+        drawn = {line.get_label() for line in figure.axes[5].get_lines()}
+        assert "tail_3_pitch_act" in drawn

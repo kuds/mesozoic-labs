@@ -8,6 +8,7 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 
+from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
 from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.hold import DEPTH_M, DRIFT_M, TILT_DEG, _start, fin_targets
@@ -258,6 +259,8 @@ class SwimmingEnv(gym.Env):
         dt = self.model.opt.timestep
         water = np.zeros(3)
         work = 0.0
+        # Report only (record_forces): the substeps each force-limited actuator spends at its forcerange cap.
+        capped = np.zeros(self.model.nu)
         # The push lasts exactly one second, with no direct edit to position or velocity.
         applied = self.mantle.xfrc_applied[2]
         if 2 <= self.steps * DECISION_S < 3:
@@ -272,6 +275,7 @@ class SwimmingEnv(gym.Env):
                 if self.record_forces:
                     water += self.data.qfrc_fluid[:3] + self.solver.acceleration_reaction(self.data)
                     work += float(np.maximum(0, self.data.actuator_force * self.data.actuator_velocity).sum()) * dt
+                    capped += at_cap(self.model, self.data)
         finally:
             self.mantle.xfrc_applied[2] = applied
         self.solver.forward(self.data)
@@ -283,6 +287,9 @@ class SwimmingEnv(gym.Env):
                 water_forward_N=float(self.direction @ water),
                 positive_actuator_work_J=work,
             )
+            for index in np.flatnonzero(self.model.actuator_forcelimited):
+                name = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_ACTUATOR, int(index))
+                forces[f"{name}_force_cap_share"] = float(capped[index] / self.substeps)
         end = (self.steps + 1) * DECISION_S
         return physics_fault(self.data, end), end, forces
 
