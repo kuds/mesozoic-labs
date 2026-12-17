@@ -833,7 +833,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             float(r_contact), float(l_contact), self.gait_symmetry_weight
         )
         info["alternation_ratio"] = alternation_ratio
-        info["contact_asymmetry"] = alternation_ratio  # backward compat with metrics
         info["reward_gait"] = reward_gait
 
         # 9b. Floor impact and airborne substeps (each off unless its weight is

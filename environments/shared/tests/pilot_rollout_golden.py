@@ -210,6 +210,23 @@ def plain(value: Any) -> Any:
     raise TypeError(f"no portable form for {type(value).__name__}")
 
 
+def captured_step_info(info: dict[str, Any]) -> dict[str, Any]:
+    """Encode the original pilot and command-free fixtures without changing their digests.
+
+    Both fixtures hashed the duplicate column immediately after alternation_ratio.
+    Require its absence on the live environment before reconstructing the old row.
+    """
+    assert "contact_asymmetry" not in info
+    if "alternation_ratio" not in info:
+        return info
+    row = {}
+    for key, value in info.items():
+        row[key] = value
+        if key == "alternation_ratio":
+            row["contact_asymmetry"] = value
+    return row
+
+
 def portable_row(reward: Any, terminated: Any, truncated: Any, info: dict[str, Any]) -> list[Any]:
     """One ``portable`` row, in the order of :data:`PORTABLE_COLUMNS`."""
     keys = hashlib.sha256(json.dumps(list(info)).encode("utf-8")).hexdigest()[:STEP_DIGEST_HEX]
@@ -365,6 +382,7 @@ def capture_pilot(species: str, embodiment: str, recipe: str, run_seed: int, amp
             ended_by = "steps"
             for t in range(steps):
                 observation, reward, terminated, truncated, info = env.step(actions[episode, t])
+                info = captured_step_info(info)
                 rewards.append(float(reward))
                 step_digests.append(
                     digest(

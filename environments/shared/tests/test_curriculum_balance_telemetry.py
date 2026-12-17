@@ -99,7 +99,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     alternation_ratio all_feet_support_duty fr_foot_contact_duty fl_foot_contact_duty
     rr_foot_contact_duty rl_foot_contact_duty fr_foot_load_share fl_foot_load_share rr_foot_load_share rl_foot_load_share
     abs_speed action_abs_mean action_delta action_jerk action_saturation action_std
-    backward_vel bilateral_support_duty contact_asymmetry distance_traveled drift_distance
+    backward_vel bilateral_support_duty distance_traveled drift_distance
     foot_load_asymmetry foot_load_balance foot_load_imbalance forward_vel forward_z
     head_pelvis_rel_z head_tip_z heading_alignment heading_alignment_std height_error
     l_foot_contact l_foot_contact_duty l_foot_load_share lateral_vel leg_home_pose_error

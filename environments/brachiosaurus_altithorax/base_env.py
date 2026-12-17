@@ -424,7 +424,6 @@ class BrachiosaurusAltithoraxEnv(BaseDinoEnv):
             self.gait_symmetry_weight,
         )
         info["alternation_ratio"] = alternation_ratio
-        info["contact_asymmetry"] = alternation_ratio
         info["reward_gait_symmetry"] = reward_gait_sym
 
         # 10. Action smoothness (shared helper)
