@@ -37,8 +37,12 @@ from environments.shared.command_frame import (
     validate_command_mode,
     zero_command,
 )
+from environments.shared.plant_contract import attach_plant_identity
+
+from .reporting_helpers import make_plant_identity
 
 OBS_DIM = 10
+PLANT = make_plant_identity(observation_dim=OBS_DIM, action_dim=2)
 
 
 def _dummy_env_class():
@@ -75,6 +79,7 @@ def _saved_vecnorm_with_dead_command_slice(path):
     saved.obs_rms.mean[-COMMAND_WIDTH:] = 0.0
     saved.obs_rms.var[-COMMAND_WIDTH:] = 1e-11
     saved.obs_rms.count = 8e6
+    attach_plant_identity(saved, PLANT)
     saved.save(str(path))
     return env_class
 
@@ -251,6 +256,7 @@ def _saved_vecnorm_at_identity(path):
     saved.obs_rms.var[:] = 2.0
     hold_command_identity(saved.obs_rms)
     saved.obs_rms.count = 8e6
+    attach_plant_identity(saved, PLANT)
     saved.save(str(path))
     return env_class
 
@@ -267,9 +273,7 @@ def test_load_vecnorm_stats_loads_identity_statistics_unchanged_for_every_mode(t
     train_env = VecNormalize(DummyVecEnv([env_class]))
     eval_env = VecNormalize(DummyVecEnv([env_class]))
     try:
-        assert load_vecnorm_stats(
-            str(path), train_env, eval_env, unsafe_skip_plant_validation=True, command_mode=command_mode
-        )
+        assert load_vecnorm_stats(str(path), train_env, eval_env, current_plant=PLANT, command_mode=command_mode)
         for destination in (train_env, eval_env):
             assert destination.obs_rms.count == 8e6
             np.testing.assert_array_equal(
@@ -300,9 +304,7 @@ def test_load_vecnorm_stats_reimposes_identity_for_a_none_stage_and_says_so(tmp_
     eval_env = VecNormalize(DummyVecEnv([env_class]))
     try:
         with caplog.at_level("WARNING"):
-            assert load_vecnorm_stats(
-                str(path), train_env, eval_env, unsafe_skip_plant_validation=True, command_mode="none"
-            )
+            assert load_vecnorm_stats(str(path), train_env, eval_env, current_plant=PLANT, command_mode="none")
         assert f"{path}: the command slice of its observation statistics was off identity" in caplog.text
         assert "identity re-imposed for this command-free stage" in caplog.text
         for destination in (train_env, eval_env):
@@ -337,7 +339,7 @@ def test_load_vecnorm_stats_refuses_a_slice_off_identity_for_a_live_stage(tmp_pa
                 str(path),
                 train_env,
                 eval_env,
-                unsafe_skip_plant_validation=True,
+                current_plant=PLANT,
                 carry_ret_rms=carry_ret_rms,
                 command_mode=command_mode,
             )
@@ -352,9 +354,9 @@ def test_load_vecnorm_stats_needs_a_known_command_mode(tmp_path):
     from environments.shared.curriculum.checkpoints import load_vecnorm_stats
 
     with pytest.raises(TypeError, match="command_mode"):
-        load_vecnorm_stats(str(tmp_path / "x.pkl"), object(), unsafe_skip_plant_validation=True)  # type: ignore[call-arg]
+        load_vecnorm_stats(str(tmp_path / "x.pkl"), object(), current_plant=PLANT)  # type: ignore[call-arg]
     with pytest.raises(ValueError, match="command_mode='walk'"):
-        load_vecnorm_stats(str(tmp_path / "x.pkl"), object(), unsafe_skip_plant_validation=True, command_mode="walk")
+        load_vecnorm_stats(str(tmp_path / "x.pkl"), object(), current_plant=PLANT, command_mode="walk")
 
 
 @pytest.mark.parametrize("task_load_mode", ["initialize_next_stage", "resume_same_stage"])
@@ -380,15 +382,13 @@ def test_load_vecnorm_into_envs_passes_the_stage_command_mode_on_every_load(monk
         "runs/parent/models/best_model",
         object(),
         eval_env,
+        plant_identity=PLANT,
         task_load_mode=task_load_mode,
         command_mode=command_mode,
     )
     assert captured["path"].endswith("best_model_vecnorm.pkl")
-    assert captured["kwargs"].get("unsafe_skip_plant_validation") is True
-    if task_load_mode == "resume_same_stage":
-        assert captured["kwargs"]["carry_ret_rms"] is True
-    else:
-        assert "carry_ret_rms" not in captured["kwargs"]
+    assert captured["kwargs"]["current_plant"] == PLANT
+    assert captured["kwargs"]["carry_ret_rms"] is (task_load_mode == "resume_same_stage")
     assert captured["kwargs"]["command_mode"] == command_mode
     assert "reseed_command_slice" not in captured["kwargs"]
 
@@ -417,7 +417,7 @@ def test_the_train_base_loaders_require_the_stage_command_mode(monkeypatch):
     assert not captured, "nothing loads without the mode"
 
 
-def test_load_sb3_checkpoint_hold_command_identity_flag(tmp_path):
+def test_load_sb3_checkpoint_freezes_statistics_as_recorded(tmp_path):
     sb3 = pytest.importorskip("stable_baselines3")
     from stable_baselines3.common.vec_env import DummyVecEnv
 
@@ -436,20 +436,18 @@ def test_load_sb3_checkpoint_hold_command_identity_flag(tmp_path):
         seed=0,
     )
     model_path = tmp_path / "tiny.zip"
+    attach_plant_identity(model, PLANT)
     model.save(str(model_path))
 
-    _, normalizer, resolved = load_sb3_checkpoint(str(model_path), str(vecnorm_path), env_class)
+    _, normalizer, resolved = load_sb3_checkpoint(str(model_path), str(vecnorm_path), env_class, plant_identity=PLANT)
     assert resolved == str(vecnorm_path)
     np.testing.assert_array_equal(normalizer.obs_rms.var[-COMMAND_WIDTH:], 1e-11)
     assert np.all(np.abs(_live_command_normalised(normalizer)) >= normalizer.clip_obs)
 
-    _, held, _ = load_sb3_checkpoint(str(model_path), str(vecnorm_path), env_class, hold_command_identity=True)
-    np.testing.assert_array_equal(held.obs_rms.mean[-COMMAND_WIDTH:], 0.0)
-    np.testing.assert_array_equal(held.obs_rms.var[-COMMAND_WIDTH:], 1.0)
-    np.testing.assert_array_equal(held.obs_rms.var[:-COMMAND_WIDTH], 2.0)
-    assert held.obs_rms.count == 8e6
-    assert held.training is False and held.norm_reward is False
-    assert np.all(np.abs(_live_command_normalised(held)) <= 1.5)
+    assert normalizer.obs_rms.count == 8e6
+    assert normalizer.training is False and normalizer.norm_reward is False
+    normalizer.close()
+    model.get_env().close()
 
 
 def test_module_imports_without_stable_baselines3(monkeypatch):

@@ -94,11 +94,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="trace without VecNormalize statistics (the trace then describes a different policy)",
     )
     parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="trace a checkpoint that predates the plant contract; the summary records checkpoint_plant_validated=false",
-    )
-    parser.add_argument(
         "--seed", type=int, default=PUBLICATION_SEED_START, help="First episode seed (default: publication seed)"
     )
     parser.add_argument("--episodes", type=int, default=1, help="Episodes from --seed (default 1)")
@@ -160,7 +155,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             holds=holds,
             stochastic_seed=args.stochastic,
             allow_unnormalized=args.allow_unnormalized,
-            allow_legacy_plant=args.allow_legacy_plant,
         )
     except EpisodeTraceError as exc:
         # The CLI boundary is where a diagnosable failure becomes an exit status.

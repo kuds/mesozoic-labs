@@ -165,10 +165,6 @@ def test_a_changed_plant_is_refused_by_name_unless_allowed():
         check_plant(recorded, current, allow=False)
     with pytest.warns(UserWarning, match="plant change is allowed"):
         check_plant(recorded, current, allow=True)
-    # A record in another schema, or none that can be read, differs as a whole.
-    for unreadable in (dict(current, schema="marine.plant/v0"), {"sha256": current["sha256"]}, "digest"):
-        with pytest.raises(PlantChangeError, match="schema changed"):
-            check_plant(unreadable, current, allow=False)
 
 
 def test_many_changes_are_summarized():
@@ -178,9 +174,26 @@ def test_many_changes_are_summarized():
         check_plant(recorded, current, allow=False)
 
 
-def test_a_checkpoint_from_before_fingerprints_loads_with_a_warning():
-    with pytest.warns(UserWarning, match="no plant fingerprint"):
-        check_plant(None, current_plant(FIN), allow=False)
+@pytest.mark.parametrize("allow", [False, True])
+def test_a_plant_override_requires_a_complete_fingerprint(allow):
+    current = current_plant(FIN)
+    components = dict(current["components"])
+    del components["options.timestep"]
+    with pytest.raises(PlantChangeError, match="no plant fingerprint"):
+        check_plant(None, current, allow=allow)
+    for unreadable in (
+        "digest",
+        {"sha256": current["sha256"]},
+        dict(current, schema="marine.plant/v0"),
+        dict(current, sha256="g" * 64),
+        dict(current, components=components),
+        dict(current, components={**components, "options.timestep": "bad"}),
+        {**current, ":serialized:": "opaque"},
+    ):
+        with pytest.raises(PlantChangeError, match="complete marine.plant/v1"):
+            check_plant(unreadable, current, allow=allow)
+    with pytest.raises(PlantChangeError, match="disagree"):
+        check_plant(dict(current, components={**components, "options.timestep": "0" * 16}), current, allow=allow)
 
 
 def test_the_current_plant_is_computed_once_per_process(monkeypatch):

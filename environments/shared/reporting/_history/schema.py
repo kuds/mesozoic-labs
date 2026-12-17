@@ -8,18 +8,18 @@ from ...gait import body_telemetry as _body
 from ...gait.constants import SATURATION_ABS
 from ...gait.posture_telemetry import HEAD_POSTURE_COLUMNS, HIP_ROLL_FIELDS
 from ...gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
+from ...run_layout import EVAL_EPISODES_FILENAME as EVAL_EPISODES_FILENAME
+from ...run_layout import POLICY_PROBE_FILENAME as POLICY_PROBE_FILENAME
+from ...run_layout import STAGE_CONFIG_FILENAME as STAGE_CONFIG_FILENAME
+from ...run_layout import TRAIN_EPISODES_FILENAME as TRAIN_EPISODES_FILENAME
+from ...run_layout import TRAINING_HISTORY_HTML
 
 #: The JSON summary's schema string.
 SCHEMA = "mesozoic.training-history/v1"
-EVAL_EPISODES_FILENAME = "eval_episodes.csv"
-TRAIN_EPISODES_FILENAME = "train_episodes.csv"
 PROGRESS_FILENAME = "progress.json"
-STAGE_CONFIG_FILENAME = "stage_config.json"
 PLANT_IDENTITY_FILENAME = "plant_identity.json"
-#: The policy probe's file (``policy_probe.py``); only its per-rollout ``rollout_*`` arrays are read.
-POLICY_PROBE_FILENAME = "policy_probe.npz"
 #: The files a report writes into its output directory.
-HTML_FILENAME = "training_history.html"
+HTML_FILENAME = TRAINING_HISTORY_HTML
 JSON_FILENAME = "training_history.json"
 
 #: The screen bar whose failures are counted as saturation flags.

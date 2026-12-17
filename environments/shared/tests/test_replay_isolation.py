@@ -115,7 +115,7 @@ FAKE_WORKER = textwrap.dedent(
         seen = os.environ.get("FAKE_REPLAY_WORKER_SEEN")
         if seen:
             keys = (
-                "model_id", "env_class", "stage", "algorithm", "seed", "allow_legacy_plant", "stage_dir", "model_dir",
+                "model_id", "env_class", "stage", "algorithm", "seed", "stage_dir", "model_dir",
                 "parent_pid", "timeout_s",
             )
             _write(seen, {key: request[key] for key in keys})
@@ -194,7 +194,6 @@ def _request(stage_dir: Path) -> dict[str, Any]:
         "stage_dir": str(stage_dir),
         "model_dir": str(stage_dir / "models"),
         "seed": 42,
-        "allow_legacy_plant": False,
     }
 
 
@@ -620,12 +619,7 @@ class TestGenerateStageArtifacts:
         request = json.loads(seen.read_text())
         assert request["env_class"] == [__name__, "StubEnv"]
         assert request["model_id"] == ["velociraptor_mongoliensis", "anatomical"]
-        assert (request["stage"], request["algorithm"], request["seed"], request["allow_legacy_plant"]) == (
-            1,
-            "ppo",
-            42,
-            False,
-        )
+        assert (request["stage"], request["algorithm"], request["seed"]) == (1, "ppo", 42)
         assert request["model_dir"] == str(stage_dir / "models")
         assert sorted(path.name for path in stage_layout.replays_dir(stage_dir).iterdir()) == [
             "final.mp4",
@@ -760,7 +754,6 @@ class TestGenerateStageArtifacts:
             "stage_dir": tmp_path,
             "model_dir": tmp_path / "models",
             "seed": 42,
-            "allow_legacy_plant": False,
         }
         assert _replay_worker_request(stage_config={"env_kwargs": {"sim_dt": 0.01}}, **arguments) is not None
         assert _replay_worker_request(stage_config={"env_kwargs": {"spawn": thing()}}, **arguments) is None
@@ -774,7 +767,8 @@ class TestGenerateStageArtifacts:
         (stage_dir / "x_final.mp4").write_bytes(b"a legacy root replay")
         with _inline_recorder(VELOCIRAPTOR_MONGOLIENSIS, MagicMock(side_effect=RuntimeError("EGL: no display"))):
             _judge(stage_dir, _mock_species(), replay_isolation="inline", generate_graphs=False)
-        assert list(stage_layout.iter_replay_files(stage_dir)) == [], "no replay of another judgement stands"
+        assert list(stage_layout.iter_replay_files(stage_dir)) == []
+        assert (stage_dir / "x_final.mp4").read_bytes() == b"a legacy root replay"
         assert missing_stage_media(stage_dir) == ("figures", "replays")
 
 
@@ -1114,24 +1108,26 @@ class TestRegenerateStageMedia:
             _judge(stage_dir, _mock_species(), replay_isolation="inline")
         return stage_dir
 
-    def test_missing_media_reads_either_layout(self, tmp_path):
+    def test_media_must_be_in_their_own_directories(self, tmp_path):
         assert missing_stage_media(tmp_path) == ("figures", "replays")
         (tmp_path / "training_curves.png").write_bytes(b"png")
         (tmp_path / "x_selected.mp4").write_bytes(b"mp4")
-        assert missing_stage_media(tmp_path) == ()
+        assert missing_stage_media(tmp_path) == ("figures", "replays")
         stage = tmp_path / "new"
         (stage / "figures" / "training_history").mkdir(parents=True)
         (stage / "figures" / "training_history" / "01_outcomes.png").write_bytes(b"png")
         (stage / "replays").mkdir()
         (stage / "replays" / "x_selected_stance.csv").write_text("t\n")
         assert missing_stage_media(stage) == ("replays",)
+        (stage / "replays" / "x_selected.mp4").write_bytes(b"mp4")
+        assert missing_stage_media(stage) == ()
 
     def test_a_skipped_pair_is_only_retried_if_a_published_file_disappears(self, tmp_path):
         from environments.shared.reporting import run_index
 
         status = MediaStatus(tmp_path)
-        (tmp_path / "figure.png").write_bytes(b"png")
-        status.finish("figures", {}, "done", files=["figure.png"])
+        (stage_layout.figures_dir(tmp_path, create=True) / "figure.png").write_bytes(b"png")
+        status.finish("figures", {}, "done", files=["figures/figure.png"])
         status.finish("replays", {}, "warned", warnings=1, first_warning="no matched pair", files=[])
         assert missing_stage_media(tmp_path) == ()
         assert [code for code, _ in run_index.stage_media_gaps(tmp_path, None)] == ["warned"]

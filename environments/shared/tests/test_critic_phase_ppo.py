@@ -31,7 +31,7 @@ from environments.shared import critic_phase_ppo as CPP  # noqa: E402
 from environments.shared import mirror_kl_ppo as MK  # noqa: E402
 from environments.shared import symmetry as SY  # noqa: E402
 from environments.shared.model_id import ModelId  # noqa: E402
-from environments.shared.plant_contract import current_plant_identity  # noqa: E402
+from environments.shared.plant_contract import attach_plant_identity, current_plant_identity  # noqa: E402
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 SETTLE, HORIZON, GAMMA = 5, 12, 0.98
@@ -496,15 +496,23 @@ def test_the_policy_probe_gives_each_bank_state_its_own_phase():
 def test_the_checkpoint_loads_on_the_deploy_path_with_the_env_s_own_observation(tmp_path):
     from environments.shared.policy_loading import load_sb3_checkpoint
 
+    from .reporting_helpers import make_plant_identity
+
     model = _make()
     model.learn(total_timesteps=64)
+    plant = make_plant_identity(observation_dim=59, action_dim=15)
+    attach_plant_identity(model, plant)
+    attach_plant_identity(model.get_vec_normalize_env(), plant)
     model.save(tmp_path / "stage1_64_steps.zip")
     model.get_vec_normalize_env().save(tmp_path / "stage1_64_steps_vecnorm.pkl")
     data = json.loads(zipfile.ZipFile(tmp_path / "stage1_64_steps.zip").read("data"))
     assert data["policy_kwargs"]["critic_phase_settle_steps"] == SETTLE
     assert data["observation_space"]["_shape"] == [59]
     loaded, normalizer, _ = load_sb3_checkpoint(
-        str(tmp_path / "stage1_64_steps.zip"), str(tmp_path / "stage1_64_steps_vecnorm.pkl"), lambda: PhaseToyEnv()
+        str(tmp_path / "stage1_64_steps.zip"),
+        str(tmp_path / "stage1_64_steps_vecnorm.pkl"),
+        PhaseToyEnv,
+        plant_identity=plant,
     )
     assert type(loaded.policy) is CPP.CriticPhaseActorCriticPolicy and loaded.policy.critic_phase == SPEC
     assert type(normalizer) is VecNormalize and normalizer.observation_space.shape == (59,)
@@ -547,6 +555,7 @@ def test_save_load_and_resume_keep_the_phase_and_continue_identically(plant, mir
     model.save(f"{stem}.zip")
     # As train_base's periodic checkpoint saves it: the command slice held at identity first (decision D-D60).
     hold_vec_normalize_command_identity(model.get_vec_normalize_env())
+    attach_plant_identity(model.get_vec_normalize_env(), plant)
     model.get_vec_normalize_env().save(f"{stem}_vecnorm.pkl")
     saved, saved_adam = _parameters(model), _adam(model)
     saved_rms = model.get_vec_normalize_env().obs_rms
@@ -557,8 +566,7 @@ def test_save_load_and_resume_keep_the_phase_and_continue_identically(plant, mir
         assert load_vecnorm_stats(
             f"{stem}_vecnorm.pkl",
             venv,
-            current_plant=None,
-            unsafe_skip_plant_validation=True,
+            current_plant=plant,
             carry_ret_rms=True,
             command_mode="none",
         )

@@ -84,7 +84,9 @@ EDITED_SINCE_MEASUREMENT = {
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
     # PR #776 routes the episode and shove CSVs through StageLayout.evaluation after the panel has been scored.
     # Only the destination changes for structured runs. The rollout, scoring, CSV fields and rows are unchanged.
-    "environments/shared/recovery_evaluation.py": "ed5ad0de7e3475dbc78f7b4deda89afce8d62a595f609228d50ed82f69491e06",
+    # PR #779 shares the same recovery_{panel}_{controller}.csv filename with the artifact inventory.
+    # The helper runs after scoring. The destination, serialized rows and measured task are unchanged.
+    "environments/shared/recovery_evaluation.py": "a93a4a9acb79a20f05e9e1f1f74cad17dbd93beb9731f7dd708a627f2690e138",
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
     # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
     # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.

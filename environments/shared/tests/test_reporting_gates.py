@@ -3,94 +3,7 @@
 import pytest
 
 from environments.shared.curriculum.gate_schema import GATE_KINDS
-from environments.shared.reporting import evaluate_recorded_gate, evaluate_stage_gate
-
-
-class TestStrictRecordedGate:
-    def test_requires_every_enabled_metric_and_consecutive_windows(self):
-        curriculum = {
-            "min_avg_reward": 100.0,
-            "min_avg_forward_vel": 2.0,
-            "min_eval_episodes": 10,
-            "required_consecutive": 2,
-        }
-        incomplete = [
-            {"mean_reward": 120.0, "n_episodes": 10},
-            {"mean_reward": 130.0, "n_episodes": 10},
-        ]
-        assert evaluate_recorded_gate(curriculum, incomplete) is None
-
-        complete = [
-            {"mean_reward": 120.0, "mean_forward_vel": 2.1, "n_episodes": 10},
-            {"mean_reward": 130.0, "mean_forward_vel": 2.2, "n_episodes": 10},
-        ]
-        assert evaluate_recorded_gate(curriculum, complete) is True
-
-    def test_returns_false_when_complete_history_never_passes(self):
-        curriculum = {"min_avg_reward": 100.0, "required_consecutive": 2}
-        evaluations = [
-            {"mean_reward": 120.0, "n_episodes": 10},
-            {"mean_reward": 90.0, "n_episodes": 10},
-        ]
-        assert evaluate_recorded_gate(curriculum, evaluations) is False
-
-
-class TestStanceQualityRecordedGate:
-    """The hold criteria are CEILINGS, so the direction has to be right.
-
-    Reporting them as floors, or omitting them, would describe a hold-gated
-    stage as gated on its reward rail alone -- a threshold the statue clears
-    by 68%, which is the claim the gate exists to refute.
-    """
-
-    CURRICULUM = {
-        "min_avg_reward": 1950.0,
-        "min_full_horizon_fraction": 0.95,
-        "max_unsupported_duty": 0.02,
-        "max_unsupported_duty_ucb": 0.02,
-        "min_eval_episodes": 40,
-        "required_consecutive": 2,
-    }
-
-    def _eval(self, duty, ucb=None, horizon=1.0, reward=3271.8):
-        return {
-            "mean_reward": reward,
-            "full_horizon_fraction": horizon,
-            "mean_unsupported_duty": duty,
-            "unsupported_duty_ucb": duty if ucb is None else ucb,
-            "n_episodes": 40,
-        }
-
-    def test_statue_panel_passes(self):
-        assert evaluate_recorded_gate(self.CURRICULUM, [self._eval(0.0)] * 2) is True
-
-    def test_chatterer_panel_fails_despite_clearing_the_reward_rail(self):
-        # Measured: duty 0.319, reward 2133.4 -- above the 1950 rail.
-        history = [self._eval(0.319, ucb=0.322, reward=2133.4)] * 2
-        assert evaluate_recorded_gate(self.CURRICULUM, history) is False
-
-    def test_duty_is_a_ceiling_not_a_floor(self):
-        """A duty far ABOVE the threshold must fail, not pass."""
-        assert evaluate_recorded_gate(self.CURRICULUM, [self._eval(0.9)] * 2) is False
-
-    def test_bound_binds_when_the_raw_mean_would_pass(self):
-        history = [self._eval(0.018, ucb=0.021)] * 2
-        assert evaluate_recorded_gate(self.CURRICULUM, history) is False
-
-    def test_missing_stance_metrics_cannot_prove_a_pass(self):
-        """An old history lacking the hold keys is unprovable, not a pass."""
-        legacy = [{"mean_reward": 3271.8, "n_episodes": 40}] * 2
-        assert evaluate_recorded_gate(self.CURRICULUM, legacy) is None
-
-    def test_v1_requires_enough_duty_measurements_in_each_consecutive_panel(self):
-        curriculum = dict(self.CURRICULUM, gate_kind="hold_quality/v1", required_consecutive=3)
-        complete = dict(self._eval(0.02, horizon=0.95), n_duty_episodes=38)
-        assert evaluate_recorded_gate(curriculum, [complete] * 3) is True
-        assert evaluate_recorded_gate(curriculum, [complete, self._eval(0.0), complete]) is None
-        for n in (5, 37, 38.5, 41, float("nan")):
-            short = dict(complete, n_duty_episodes=n)
-            assert evaluate_recorded_gate(curriculum, [complete, short, complete, complete]) is False
-            assert evaluate_recorded_gate(curriculum, [short, complete, complete, complete]) is True
+from environments.shared.reporting import evaluate_stage_gate
 
 
 class TestEvaluateStageGate:
@@ -318,8 +231,7 @@ class TestRetiredTaskSuccessGate:
     """task_success/v1 and min_success_rate were deleted with the hunt nodes (decision D-D59).
 
     A frozen record that still names either is refused naming the decision,
-    never judged on the reward rail and floors it has left; the recorded
-    history of such a stage proves nothing.
+    never judged on the reward rail and floors it has left.
     """
 
     TASK_SUCCESS = {
@@ -337,26 +249,6 @@ class TestRetiredTaskSuccessGate:
         "min_success_rate": 0.5,
         "required_consecutive": 1,
     }
-
-    def test_a_task_success_history_with_its_counts_proves_nothing(self):
-        history = [
-            {
-                "mean_reward": 600.0,
-                "mean_episode_length": 1000.0,
-                "n_episodes": 30,
-                "mean_success_rate": 1.0,
-                "success_count": 30,
-                "n_success_samples": 30,
-            }
-        ] * 3
-        assert evaluate_recorded_gate(self.TASK_SUCCESS, history) is None
-
-    def test_a_success_floor_history_proves_nothing_even_when_every_metric_clears(self):
-        history = [{"mean_reward": 600.0, "n_episodes": 30, "mean_success_rate": 1.0}] * 3
-        assert evaluate_recorded_gate(self.SUCCESS_FLOOR, history) is None
-        # Without the retired key the same history is judged as before.
-        floor_free = {key: value for key, value in self.SUCCESS_FLOOR.items() if key != "min_success_rate"}
-        assert evaluate_recorded_gate(floor_free, history) is True
 
     def test_the_judge_names_every_retired_name(self):
         passed, failures = evaluate_stage_gate(

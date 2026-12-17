@@ -21,7 +21,6 @@ from environments.shared.result_bundle import validate_result_bundle
 from environments.shared.stage_manifest import (
     load_stage_manifest,
     retired_stage_dir_note,
-    stage_dirname,
     stage_display_name,
     stage_label,
 )
@@ -717,7 +716,7 @@ class Curriculum:
             evaluation, (model, None, final_model_path, stage_dir, None, None).
             """
             from environments.shared.run_layout import RunLayout, StageLayout
-            from environments.shared.stage_manifest import stage_display_name
+            from environments.shared.stage_manifest import stage_display_name, stage_paths
             from notebook_support.sb3.experiment import evaluation_interval
 
             NODE = MANIFEST.resolve(stage)
@@ -748,7 +747,7 @@ class Curriculum:
                 )
             # Directory names sort in curriculum order and carry the id (01_hold,
             # 02_recover, ...); files inside keep their stage_label prefixes.
-            stage_dir = RunLayout(Path(run_dir)).stages_dir / stage_dirname(MODEL_ID, stage)
+            stage_dir = stage_paths(RunLayout(Path(run_dir)), MODEL_ID, stage)[0]
             config = STAGE_CONFIGS[stage]
             print(f"{'=' * 60}")
             print(f"Node {NODE.id} (stage {stage}): {stage_display_name(stage, config['name'])} ({ALGORITHM})")
@@ -964,7 +963,7 @@ class Curriculum:
                 refuse_write_into_complete_run,
             )
             from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout
-            from environments.shared.stage_manifest import retired_stage_dir_note, stage_dirname, stage_label
+            from environments.shared.stage_manifest import retired_stage_dir_note, stage_label, stage_paths
             from notebook_support.sb3.experiment import recorded_checkpoint_interval
 
             # An id or a number, as in the manual cell: STAGE_CONFIGS, the checkpoint
@@ -991,7 +990,7 @@ class Curriculum:
             stage_res = entry_res.reference
             budget_res = node_budget(stage_res)
             label_res = stage_label(stage_res)
-            stage_dir_res = RunLayout(RUN_DIR).stages_dir / stage_dirname(MODEL_ID, stage_res)
+            stage_dir_res = stage_paths(RunLayout(RUN_DIR), MODEL_ID, stage_res)[0]
             if not stage_dir_res.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, stage_res)
                 if _note is not None:
@@ -1244,7 +1243,7 @@ class Curriculum:
             unjudged_stage_dir,
         )
         from environments.shared.run_layout import RunLayout, StageLayout, stage_file
-        from environments.shared.stage_manifest import stage_display_name
+        from environments.shared.stage_manifest import stage_display_name, stage_paths
         from environments.shared.task_fingerprint import stage_task_fingerprint
 
         print(f"Behavior {BEHAVIOR!r} -> {TARGET_NODE.id}; chain: {' -> '.join(node.id for node in CHAIN)}")
@@ -1259,11 +1258,11 @@ class Curriculum:
                     "kernel. Check the settings and select Run all again."
                 )
             TRUNK_DIR = _selection.run_dir
-        stages_dir = RunLayout(Path(RUN_DIR)).stages_dir
+        run_layout = RunLayout(Path(RUN_DIR))
         for NODE in CHAIN:
             stage = NODE.reference
             config = STAGE_CONFIGS[stage]
-            stage_dir = stages_dir / stage_dirname(MODEL_ID, stage)
+            stage_dir = stage_paths(run_layout, MODEL_ID, stage)[0]
             if not stage_dir.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, stage)
                 if _note is not None:
@@ -2082,13 +2081,14 @@ class Curriculum:
                 refuse_write_into_complete_run,
             )
             from environments.shared.run_layout import RunLayout, stage_file
+            from environments.shared.stage_manifest import stage_paths
 
             _manual_entry = MANIFEST.resolve(MANUAL_NODE)
             # A complete bundle is immutable: refused here, before the freeze or the training below writes anything.
             refuse_write_into_complete_run(RUN_DIR, what=f"The manual node {_manual_entry.id!r}")
             _manual_stage = _manual_entry.reference
             _manual_config = STAGE_CONFIGS[_manual_stage]
-            _manual_dir = RunLayout(Path(RUN_DIR)).stages_dir / stage_dirname(MODEL_ID, _manual_stage)
+            _manual_dir = stage_paths(RunLayout(Path(RUN_DIR)), MODEL_ID, _manual_stage)[0]
             if not _manual_dir.is_dir():
                 _note = retired_stage_dir_note(RUN_DIR, _manual_stage)
                 if _note is not None:

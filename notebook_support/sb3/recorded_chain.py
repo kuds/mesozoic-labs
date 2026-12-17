@@ -15,7 +15,7 @@ from environments.shared.result_bundle import (
     read_gate_verdict,
 )
 from environments.shared.run_layout import RunLayout, stage_file
-from environments.shared.stage_manifest import StageEntry, StageManifest, stage_dir_candidates
+from environments.shared.stage_manifest import StageEntry, StageManifest, stage_paths
 
 
 @dataclass(frozen=True)
@@ -37,8 +37,7 @@ class RecordedChain:
     chain: Sequence[StageEntry]
 
     def _directories(self, entry: StageEntry) -> tuple[Path, ...]:
-        root = self.layout.stages_dir
-        return tuple(root / name for name in stage_dir_candidates(self.model_id, entry.reference))
+        return stage_paths(self.layout, self.model_id, entry.reference)
 
     def has_nodes(self) -> bool:
         """A wrong run id can open an empty directory in a fresh runtime."""

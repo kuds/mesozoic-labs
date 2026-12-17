@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..model_id import ModelId
-from ..run_layout import stage_file
+from ..run_layout import GATE_RESOLUTION_FILENAME, STAGE_CONFIG_FILENAME, stage_file
 from .recovery_gate import (
     RecoveryGateResult,
     RecoveryGateThresholds,
@@ -142,12 +142,12 @@ def write_gate_resolution(stage_dir: "str | Path", resolution: Mapping[str, Any]
     """
     from ..file_io import atomic_write_json
 
-    return atomic_write_json(stage_file(stage_dir, "gate_resolution.json"), dict(resolution), sort_keys=True)
+    return atomic_write_json(stage_file(stage_dir, GATE_RESOLUTION_FILENAME), dict(resolution), sort_keys=True)
 
 
 def require_gate_resolution(stage_dir: "str | Path", *, current_task_sha256: str) -> dict[str, Any]:
     """Load the stage's resolution, blocking on absence or staleness."""
-    path = stage_file(stage_dir, "gate_resolution.json")
+    path = stage_file(stage_dir, GATE_RESOLUTION_FILENAME)
     if not path.is_file():
         raise GateResolutionError(
             f"no gate_resolution.json in {stage_dir}: the null baselines have not been measured "
@@ -264,7 +264,7 @@ def _resolution_model_id(
         if isinstance(record, Mapping) and (named := _named_model(record, source=source)) is not None:
             identities.add(named)
     if stage_dir is not None:
-        for name in ("task_fingerprint.json", "stage_config.json"):
+        for name in ("task_fingerprint.json", STAGE_CONFIG_FILENAME):
             path = stage_file(stage_dir, name)
             if not path.is_file():
                 continue
@@ -272,7 +272,7 @@ def _resolution_model_id(
                 record = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError) as exc:
                 raise GateResolutionError(f"cannot verify the recovery model from {path}: {exc}") from exc
-            if name == "stage_config.json" and isinstance(record, Mapping):
+            if name == STAGE_CONFIG_FILENAME and isinstance(record, Mapping):
                 record = record.get("task_fingerprint")
             if isinstance(record, Mapping) and record.get("task_sha256") == resolution.get("task_sha256"):
                 named = _named_model(record, source=str(path))

@@ -206,7 +206,6 @@ def main(argv: list[str] | None = None) -> int:
             model_dir=Path(request["model_dir"]),
             seed=int(request["seed"]),
             stage_results={},
-            allow_legacy_plant=bool(request["allow_legacy_plant"]),
             on_recorded=on_recorded,
             on_progress=heartbeat,
             on_failed=replay_errors.append,

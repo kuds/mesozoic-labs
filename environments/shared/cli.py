@@ -364,11 +364,6 @@ def main(species_cfg):
         ),
     )
     train_parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="Explicitly allow an untagged pre-contract model/VecNormalize artifact",
-    )
-    train_parser.add_argument(
         "--allow-fresh-vecnorm",
         action="store_true",
         help="Explicitly allow --load to proceed when its VecNormalize sidecar is missing "
@@ -530,11 +525,6 @@ def main(species_cfg):
     eval_parser.add_argument("--no-render", action="store_true", help="Disable rendering")
     eval_parser.add_argument("--algorithm", type=str, choices=["ppo", "sac"], default="ppo")
     eval_parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="Explicitly allow untagged pre-contract evaluation artifacts",
-    )
-    eval_parser.add_argument(
         "--allow-unnormalized",
         action="store_true",
         help="Explicitly allow evaluation to proceed when the model's VecNormalize sidecar is missing "
@@ -562,7 +552,6 @@ def main(species_cfg):
             args.timesteps = None
             args.n_envs = 4
             args.load = None
-            args.allow_legacy_plant = False
             args.allow_fresh_vecnorm = False
             args.seed = 42
             args.eval_freq = DEFAULT_EVAL_FREQ
@@ -631,7 +620,6 @@ def main(species_cfg):
             verbose=args.verbose,
             algorithm=args.algorithm,
             output_dir=args.output_dir,
-            allow_legacy_plant=args.allow_legacy_plant,
             allow_fresh_vecnorm=getattr(args, "allow_fresh_vecnorm", False),
             post_eval_episodes=args.post_eval_episodes,
             label=getattr(args, "label", None),
@@ -715,7 +703,6 @@ def main(species_cfg):
             render=not args.no_render,
             stage=eval_stage,
             algorithm=args.algorithm,
-            allow_legacy_plant=args.allow_legacy_plant,
             allow_unnormalized=args.allow_unnormalized,
             seed=args.seed,
         )

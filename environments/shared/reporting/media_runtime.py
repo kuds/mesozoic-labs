@@ -62,12 +62,11 @@ from pathlib import Path
 from typing import Any, Iterator, Mapping
 
 from ..file_io import atomic_copy, atomic_write_json, read_json_object
+from ..run_layout import MEDIA_STATUS_FILENAME as MEDIA_STATUS_FILENAME
 from . import stage_layout
 
 logger = logging.getLogger(__name__)
 
-#: The record beside the stage's media.
-MEDIA_STATUS_FILENAME = "media_status.json"
 #: Its schema tag.
 MEDIA_STATUS_SCHEMA = "media_status/v1"
 
@@ -334,11 +333,12 @@ UNFINISHED_MEDIA_STATUSES = frozenset({"started", "failed", "timeout", "crashed"
 def media_coverage(stage_dir: "str | Path") -> dict[str, str]:
     """Resolve the stage's layout and check the published media against its last attempt."""
     directory = stage_layout.reports_dir(stage_dir)
-    return media_coverage_in(directory, read_media_status_in(directory))
+    coverage, _ = media_inventory_in(directory, read_media_status_in(directory))
+    return coverage
 
 
-def media_coverage_in(directory: Path, record: Mapping[str, Any] | None) -> dict[str, str]:
-    """Return each media step's outcome, checking that its recorded files still exist.
+def media_inventory_in(directory: Path, record: Mapping[str, Any] | None) -> tuple[dict[str, str], list[str]]:
+    """Return the media outcomes and missing recorded outputs relative to the media directory.
 
     A failed or interrupted attempt takes precedence over older files. Legacy
     runs without a file inventory retain the original presence-based check.
@@ -351,10 +351,24 @@ def media_coverage_in(directory: Path, record: Mapping[str, Any] | None) -> dict
         "replays": {path.name for path in stage_layout.iter_replay_files_in(directory)},
     }
     coverage: dict[str, str] = {}
+    missing: list[str] = []
     for step, suffix in (("figures", ".png"), ("replays", ".mp4")):
         entry = steps.get(step)
         status = entry.get("status") if isinstance(entry, dict) else None
         expected = entry.get("files") if isinstance(entry, dict) else None
+        absent = (
+            [name for name in expected if not isinstance(name, str) or name not in files[step]]
+            if isinstance(expected, list)
+            else []
+        )
+        for name in absent:
+            # Do not turn untrusted paths into links or paths outside this stage.
+            if not isinstance(name, str) or not name or ".." in Path(name).parts or Path(name).anchor or "\\" in name:
+                continue
+            if step == "replays" and Path(name).name == name:
+                missing.append(f"{stage_layout.REPLAYS_DIRNAME}/{name}")
+            elif step == "figures":
+                missing.append(name)
         if isinstance(status, str) and status in UNFINISHED_MEDIA_STATUSES:
             coverage[step] = status
         elif status == "warned" and expected == []:
@@ -362,13 +376,11 @@ def media_coverage_in(directory: Path, record: Mapping[str, Any] | None) -> dict
             coverage[step] = "warned"
         elif not any(name.endswith(suffix) for name in files[step]):
             coverage[step] = "missing"
-        elif isinstance(expected, list) and any(
-            not isinstance(name, str) or name not in files[step] for name in expected
-        ):
+        elif absent:
             coverage[step] = "partial"
         else:
             coverage[step] = "warned" if status == "warned" else "done"
-    return coverage
+    return coverage, missing
 
 
 def unfinished_media_entries(record: "Mapping[str, Any] | None") -> list[tuple[str, str]]:
@@ -515,7 +527,7 @@ def run_replay_worker(request: Mapping[str, Any], *, replays_out: "str | Path", 
     *request* holds ``_record_stage_replays``' arguments but the species
     configuration and the output directory: ``model_id``, ``env_class``
     (``(module, qualname)``), ``stage_config``, ``stage``, ``algorithm``,
-    ``stage_dir``, ``model_dir``, ``seed`` and ``allow_legacy_plant``.  It is
+    ``stage_dir``, ``model_dir`` and ``seed``.  It is
     pickled to a private directory; the child
     (:mod:`~environments.shared.reporting.replay_worker`) records into a
     directory of its own and lists each replay's files once the recorder has

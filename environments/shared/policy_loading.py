@@ -98,6 +98,7 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 if TYPE_CHECKING:
     from environments.shared.model_id import ModelId
+    from environments.shared.plant_contract import PlantIdentity
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +214,28 @@ def _ensure_sb3() -> dict[str, Any]:
         raise SystemExit(1) from exc
 
 
+def checkpoint_kind(path: Path) -> tuple[str, int | None] | None:
+    """``(kind, step from the name)`` of a checkpoint zip, or ``None`` for any other file.
+
+    ``robust_best_model.zip`` and ``best_model.zip`` are ``robust_best`` and
+    ``best``; ``<label>_final.zip`` is ``final``; a periodic checkpoint
+    ``<label>_<steps>_steps.zip`` is ``periodic`` with its step.
+    """
+    if path.suffix != ".zip":
+        return None
+    stem = path.stem
+    if stem == "robust_best_model":
+        return "robust_best", None
+    if stem == "best_model":
+        return "best", None
+    if stem.endswith("_final"):
+        return "final", None
+    match = _PERIODIC_CHECKPOINT_RE.fullmatch(stem)
+    if match is not None:
+        return "periodic", int(match.group(2))
+    return None
+
+
 def _periodic_sidecar_checkpoint(sidecar: str) -> str | None:
     """The periodic checkpoint stem named by either sidecar convention, if recognizable."""
     name = Path(sidecar).name
@@ -224,6 +247,16 @@ def _periodic_sidecar_checkpoint(sidecar: str) -> str | None:
         if match and match.group(1).endswith("_vecnormalize"):
             return f"{match.group(1).removesuffix('_vecnormalize')}_{match.group(2)}_steps"
     return None
+
+
+def vecnorm_sidecar_candidates(base: str) -> tuple[str, ...]:
+    """Normalization paths for a checkpoint stem, in lookup order, without probing disk."""
+    curated = base + "_vecnorm.pkl"
+    match = _PERIODIC_CHECKPOINT_RE.fullmatch(Path(base).name)
+    if match is None:
+        return (curated,)
+    periodic = Path(base).parent / f"{match.group(1)}_vecnormalize_{match.group(2)}_steps.pkl"
+    return curated, str(periodic)
 
 
 def _resolve_vecnorm_sidecar(load_path: str) -> str:
@@ -249,15 +282,8 @@ def _resolve_vecnorm_sidecar(load_path: str) -> str:
     if load_path.endswith(".pkl"):
         return load_path
     base = load_path[:-4] if load_path.endswith(".zip") else load_path
-    curated = base + "_vecnorm.pkl"
-    if Path(curated).exists():
-        return curated
-    match = _PERIODIC_CHECKPOINT_RE.match(Path(base).name)
-    if match:
-        periodic = Path(base).parent / f"{match.group(1)}_vecnormalize_{match.group(2)}_steps.pkl"
-        if periodic.exists():
-            return str(periodic)
-    return curated
+    candidates = vecnorm_sidecar_candidates(base)
+    return next((name for name in candidates if Path(name).exists()), candidates[0])
 
 
 def resolve_vecnorm_path(model_path: str, vecnorm_arg: str | None, allow_unnormalized: bool) -> str | None:
@@ -585,7 +611,6 @@ def load_vecnormalize(
     venv: Any,
     *,
     plant_identity: Any = None,
-    allow_legacy_plant: bool = False,
     vec_normalize_cls: Any = None,
 ) -> Any:
     """``VecNormalize.load(path, venv)`` that refuses another plant's statistics by plant, not by shape.
@@ -617,13 +642,11 @@ def load_vecnormalize(
         return vec_normalize_cls.load(str(path), venv)
     except (AssertionError, ValueError):
         if plant_identity is not None:
-            _refuse_unbindable_statistics_by_plant(path, plant_identity, allow_legacy_plant=allow_legacy_plant)
+            _refuse_unbindable_statistics_by_plant(path, plant_identity)
         raise
 
 
-def _refuse_unbindable_statistics_by_plant(
-    path: "str | Path", plant_identity: Any, *, allow_legacy_plant: bool
-) -> None:
+def _refuse_unbindable_statistics_by_plant(path: "str | Path", plant_identity: Any) -> None:
     """Raise the plant contract's refusal for the statistics at *path*, when their identity explains it.
 
     Unpickles the file the way ``VecNormalize.load`` already did a moment
@@ -646,7 +669,7 @@ def _refuse_unbindable_statistics_by_plant(
     recorded = SimpleNamespace()
     if MODEL_IDENTITY_ATTRIBUTE in state:
         setattr(recorded, MODEL_IDENTITY_ATTRIBUTE, state[MODEL_IDENTITY_ATTRIBUTE])
-    validate_model_plant(recorded, plant_identity, artifact=str(path), allow_legacy=allow_legacy_plant)
+    validate_model_plant(recorded, plant_identity, artifact=str(path))
 
 
 def load_sb3_checkpoint(
@@ -656,9 +679,7 @@ def load_sb3_checkpoint(
     *,
     guess_sidecar: bool = True,
     allow_unnormalized: bool = False,
-    plant_identity: Any = None,
-    allow_legacy_plant: bool = False,
-    hold_command_identity: bool = False,
+    plant_identity: PlantIdentity,
 ) -> tuple[Any, Any, str | None]:
     """Return ``(model, normalizer, resolved_vecnorm_path)`` for a saved SB3 checkpoint.
 
@@ -679,34 +700,26 @@ def load_sb3_checkpoint(
     ``normalizer`` and the resolved path are both ``None`` for an
     unnormalised run, and the caller prints :data:`UNNORMALIZED_BANNER`.
 
-    With *plant_identity*, both artifacts are validated against it in the
-    order they load -- the model right after the algorithm's ``load``, the statistics
+    Both artifacts are validated against *plant_identity* in the order
+    they load -- the model right after the algorithm's ``load``, the statistics
     right after :func:`load_vecnormalize`, which refuses statistics it cannot
     bind to the env (another observation width) by plant too -- so a
     checkpoint from another plant is refused before anything is scored;
-    *allow_legacy_plant* admits one that predates the contract.  An
-    unreadable sidecar raises :class:`PolicyLoadError` naming the file; plant
+    an unreadable sidecar raises :class:`PolicyLoadError` naming the file; plant
     refusals propagate as ``PlantCompatibilityError``.
 
     The statistics are scored as saved: a checkpoint's own sidecar is the
-    normaliser its policy trained under.  Training holds the command slice at
-    identity since decision D-D60, so a sidecar saved since then carries it;
-    *hold_command_identity* re-imposes it (``command_frame.hold_command_identity``,
-    a no-op on such a sidecar) for one saved before the rule whose command
-    slice was never live -- a ``command_mode = "none"`` checkpoint scored
-    under a live command, whose zero-command statistics decayed toward
-    variance 0 and would clip a live command at ``clip_obs``.  No caller
-    passes it yet.  A sidecar of a recipe (``train_behaviors``), whose
-    command statistics keep updating (decision D-D3), would be scored under a
-    normaliser its policy never saw, so the default stays ``False``.
+    normaliser its policy trained under. Only the training loader adjusts
+    the command slice when preparing a new stage.
     """
     from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
-    model = load_sb3_model(model_path, device="cpu")
-    if plant_identity is not None:
-        from environments.shared.plant_contract import validate_model_plant
+    from environments.shared.plant_contract import PlantCompatibilityError, validate_model_plant
 
-        validate_model_plant(model, plant_identity, artifact=model_path, allow_legacy=allow_legacy_plant)
+    if plant_identity is None:
+        raise PlantCompatibilityError(f"refusing to load {model_path} without the current plant identity")
+    model = load_sb3_model(model_path, device="cpu")
+    validate_model_plant(model, plant_identity, artifact=model_path)
 
     if vecnorm_path is None:
         if guess_sidecar:
@@ -720,8 +733,6 @@ def load_sb3_checkpoint(
     if vecnorm_path is None:
         return model, None, None
 
-    from environments.shared.plant_contract import PlantCompatibilityError
-
     vec_env = None
     normalizer = None
     try:
@@ -731,7 +742,6 @@ def load_sb3_checkpoint(
                 vecnorm_path,
                 vec_env,
                 plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
                 vec_normalize_cls=VecNormalize,
             )
         except PlantCompatibilityError:
@@ -750,15 +760,7 @@ def load_sb3_checkpoint(
             ) from exc
         normalizer.training = False
         normalizer.norm_reward = False
-        if hold_command_identity:
-            from environments.shared.command_frame import hold_command_identity as _hold_command_identity
-
-            _hold_command_identity(normalizer.obs_rms)
-
-        if plant_identity is not None:
-            from environments.shared.plant_contract import validate_model_plant
-
-            validate_model_plant(normalizer, plant_identity, artifact=vecnorm_path, allow_legacy=allow_legacy_plant)
+        validate_model_plant(normalizer, plant_identity, artifact=vecnorm_path)
     except BaseException:
         if normalizer is not None and hasattr(normalizer, "close"):
             normalizer.close()
@@ -776,11 +778,10 @@ def _root_handoff_archive(model_id: ModelId, root_reference: "int | str", run_di
     """The chain root's handoff archive under *run_dir* (either stage-directory naming, newest first), or ``None``."""
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.run_layout import RunLayout, StageLayout
-    from environments.shared.stage_manifest import stage_dir_candidates
+    from environments.shared.stage_manifest import stage_paths
 
-    stages = RunLayout(Path(run_dir)).stages_dir
-    for name in stage_dir_candidates(model_id, root_reference):
-        handoff = select_handoff_checkpoint(StageLayout(stages / name).checkpoints)
+    for stage in stage_paths(RunLayout(Path(run_dir)), model_id, root_reference):
+        handoff = select_handoff_checkpoint(StageLayout(stage).checkpoints)
         if handoff is not None:
             return Path(handoff[1] + ".zip")
     return None

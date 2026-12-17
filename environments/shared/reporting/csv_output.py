@@ -17,7 +17,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
-from ..run_layout import RunLayout, stage_file
+from ..run_layout import RunLayout, evaluation_filename, stage_file
 from .formatting import _optional_metric, parse_optional_bool, stage_metric_values
 
 logger = logging.getLogger(__name__)
@@ -454,7 +454,7 @@ def save_evaluation_episodes(
     if counts == {0}:
         raise ValueError("evaluation evidence must contain at least one episode")
 
-    output = stage_file(stage_dir, f"evaluation_{checkpoint_label}.csv")
+    output = stage_file(stage_dir, evaluation_filename(checkpoint_label))
     output.parent.mkdir(parents=True, exist_ok=True)
     rows = []
     for index, (reward, length, forward_velocity, distance, success) in enumerate(

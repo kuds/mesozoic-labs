@@ -32,10 +32,8 @@ Protocol:
   refused by name.  The pair loads through
   ``policy_loading.load_sb3_checkpoint`` (through
   ``reporting.episode_trace.load_trace_policy``), checked against the
-  model's current plant as it loads; ``--allow-legacy-plant`` admits a
-  checkpoint that predates the plant contract, as training's flag does, and
-  the JSON then records ``checkpoint_plant_validated`` false.  Its recorded
-  task must be the locomote stage's declared parent
+  model's current plant as it loads. Its recorded task must be the
+  locomote stage's declared parent
   (``task_fingerprint.validate_declared_parent``, the refusal training
   makes).  The policy must be a diagonal Gaussian with one state-independent
   ``log_std`` per actuator (no gSDE, no SAC), the policy a warm-start reset
@@ -687,8 +685,8 @@ def prepare_warm_start_policy(
     the statistics' command slice must be
     at identity (``command_frame.require_command_identity``, the refusal
     ``load_vecnorm_stats`` makes), and a parent whose recorded task
-    (``task_fingerprint.MODEL_TASK_ATTRIBUTE``) has no ``command`` section,
-    or none at all, has its command columns zeroed and is proven unchanged
+    (``task_fingerprint.MODEL_TASK_ATTRIBUTE``) has no ``command`` section
+    has its command columns zeroed and is proven unchanged
     on zero commands and blind to live ones
     (``policy_loading.assert_command_blind`` with
     ``neutralize_command_columns`` as its preparation).  A refusal of any of
@@ -701,7 +699,7 @@ def prepare_warm_start_policy(
     from environments.shared.critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
     from environments.shared.critic_phase import CriticPhaseError
     from environments.shared.policy_loading import PolicyLoadError, assert_command_blind, neutralize_command_columns
-    from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
+    from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, TaskFingerprintError, require_checkpoint_task
 
     model = policy.model
     record: dict[str, Any] = {
@@ -710,6 +708,7 @@ def prepare_warm_start_policy(
         "command_blind_probe": None,
     }
     try:
+        parent_task = require_checkpoint_task(getattr(model, MODEL_TASK_ATTRIBUTE, None), artifact="parent checkpoint")
         if getattr(model, "__dict__", {}).get(CRITIC_PHASE_ATTRIBUTE) is not None and not walk_critic_phase:
             from environments.shared.critic_phase_ppo import drop_critic_phase
 
@@ -718,14 +717,13 @@ def prepare_warm_start_policy(
             return record
         statistics = FrozenStatistics(policy)
         require_command_identity(statistics.obs_rms, artifact=vecnorm_path, command_mode=command_mode)
-        parent_task = getattr(model, MODEL_TASK_ATTRIBUTE, None)
-        if isinstance(parent_task, Mapping) and "command" in parent_task:
+        if "command" in parent_task:
             return record
         observation_dim = int(model.observation_space.shape[0])
         probe = assert_command_blind(
             model, statistics, prepare=lambda: neutralize_command_columns(model, observation_dim=observation_dim)
         )
-    except (CriticPhaseError, CommandNormalizationError, PolicyLoadError) as exc:
+    except (CriticPhaseError, CommandNormalizationError, PolicyLoadError, TaskFingerprintError) as exc:
         raise NoiseScanError(str(exc)) from exc
     record["zeroed_command_parameters"] = list(probe.pop("prepared"))
     record["command_blind_probe"] = probe
@@ -891,7 +889,6 @@ class ScanSpec:
     reward_weights: Mapping[str, float]
     horizon: int
     seeds: tuple[int, ...]
-    allow_legacy_plant: bool = False
     command_config: Any = None  # direction_commands.DirectionCommandConfig
     walk_critic_phase: bool = False
 
@@ -925,7 +922,6 @@ def open_context(spec: ScanSpec) -> ScanContext:
             spec.vecnorm_path,
             walk_env,
             plant_identity=identity,
-            allow_legacy_plant=spec.allow_legacy_plant,
         )
         policy_log_std(policy.model)
         parent_policy = {"algorithm": type(policy.model).__name__, "policy_class": type(policy.model.policy).__name__}
@@ -1346,11 +1342,10 @@ def render_scan(report: Mapping[str, Any]) -> str:
     seeds = report["seeds"]
     handoff = f" (the stage's handoff, {report['handoff']})" if report["handoff"] else ""
     declared = report["declared_warm_start_log_std"]
-    validated = "" if report["checkpoint_plant_validated"] else " (legacy plant admitted: not plant-validated)"
     lines = [
         f"Warm-start noise scan: {report['species']}/{report['embodiment']}, "
         f"{report['parent_stage']} -> {report['walk_stage']} ({report['walk_config']})",
-        f"  checkpoint: {report['checkpoint']}{handoff}{validated}",
+        f"  checkpoint: {report['checkpoint']}{handoff}",
         f"  statistics: {report['vecnorm']} (frozen)",
         f"  policy: {report['policy']['algorithm']} / {report['policy']['policy_class']}",
         f"  warm-start policy: {preparation_text(report['warm_start_policy'])}",
@@ -1512,11 +1507,6 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--horizon", type=int, help="Episode length (default: the locomote stage's max_episode_steps)")
     parser.add_argument("--jobs", type=int, default=1, help="Processes to split the scan across (default 1)")
     parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="scan a checkpoint that predates the plant contract; the JSON records checkpoint_plant_validated=false",
-    )
-    parser.add_argument(
         "--out-dir",
         type=Path,
         help="Where to write; refused if it already holds a scan "
@@ -1626,7 +1616,6 @@ def _scan(
         reward_weights=warm_start_reward_weights(config, parent_id=parent.id, load_path=str(model_path)),
         horizon=horizon,
         seeds=seeds,
-        allow_legacy_plant=bool(args.allow_legacy_plant),
         command_config=command_config,
         walk_critic_phase=read_critic_phase(config["ppo_kwargs"]),
     )
@@ -1651,7 +1640,7 @@ def _scan(
             "vecnorm": str(vecnorm_path),
             "handoff": handoff,
             "sha256": sha256,
-            "checkpoint_plant_validated": not args.allow_legacy_plant,
+            "checkpoint_plant_validated": True,
             "normalization": context.policy.normalization,
             "policy": dict(context.parent_policy),
             "warm_start_policy": dict(context.preparation),

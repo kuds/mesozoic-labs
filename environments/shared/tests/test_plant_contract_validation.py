@@ -46,13 +46,14 @@ def test_compiled_backend_binding_rejects_different_model(velociraptor_mongolien
         validate_compiled_plant(mujoco.MjModel.from_xml_string(changed_source), current)
 
 
-def test_missing_checkpoint_identity_fails_closed_unless_explicitly_allowed():
+def test_missing_checkpoint_identity_fails_closed():
     current = current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical"), verify_generated=False)
 
     with pytest.raises(PlantCompatibilityError, match="has no plant identity"):
         validate_recorded_identity(None, current)
 
-    validate_recorded_identity(None, current, allow_legacy=True)
+    with pytest.raises(PlantCompatibilityError, match="has no plant identity"):
+        validate_model_plant(SimpleNamespace(), current)
 
 
 def test_malformed_checkpoint_identity_is_a_compatibility_error():
@@ -83,7 +84,7 @@ def test_non_mapping_model_identity_is_not_treated_as_legacy():
     model = SimpleNamespace(**{MODEL_IDENTITY_ATTRIBUTE: "corrupt"})
 
     with pytest.raises(PlantCompatibilityError, match="invalid plant identity metadata"):
-        validate_model_plant(model, current, allow_legacy=True)
+        validate_model_plant(model, current)
 
 
 def test_visual_and_source_changes_do_not_invalidate_policy_checkpoint():

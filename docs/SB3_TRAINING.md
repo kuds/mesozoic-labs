@@ -43,6 +43,23 @@ and `"report_layout": "run/v1"` in its provenance. For an older run, use
 place. Start a fresh run ID to train with current code. Keep the original
 provenance, checkpoint pairs and manifest intact.
 
+For land training, the policy and normalization file must both identify the
+plant. Resume and warm-start checkpoints must carry an intact v3 task
+fingerprint. Checkpoints without this metadata require their original
+checkout. [Checkpoint widening](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
+still supports the documented change in observation width for identified pairs.
+
+For swimmers, use an archive that records the species, behavior and plant
+fingerprint. Run the fin swimmer example with
+`python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold`.
+
+The Drive summary exports audited results. Use the audit to locate older
+runs whose results cannot be verified. The replay cell looks in each stage's
+`replays/` directory. Open loose videos directly. If you need to restore a
+verdict, check the [evidence requirements](RESULT_BUNDLES.md) before using
+`backfill_gate_verdict`. An unbound evaluation CSV or a training curve cannot
+establish which checkpoint pair passed.
+
 ## Run all or work section by section
 
 Choose `MODE` in section 2 before selecting **Run all**. The same sections
@@ -430,7 +447,8 @@ on fresh starts, keep `MODE = "train"`, supply its path in `CHECKPOINT_PATH`
 and set `TOTAL_TIMESTEPS` to zero. Reserve zero for checkpoint evaluation.
 Preflight and the trainer refuse a swimmer checkpoint trained on a different
 plant and name the changed arrays or code. Add `"allow_plant_change": True` to
-`ADVANCED` only to accept that change deliberately. See
+`ADVANCED` only to accept that change deliberately. A missing or malformed
+fingerprint always blocks loading. See
 [the plant fingerprint](../examples/shared/SWIMMING.md#run-a-screen).
 
 ```python

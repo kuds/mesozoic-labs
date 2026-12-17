@@ -51,8 +51,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    files of its handoff pair, and judged this node's id;
 3. the verdict's ``task_sha256`` equals the fingerprint derived from the
    CURRENT stage config and the stage directory's own recorded task — exact
-   equality, the same check ``resume_same_stage`` applies (the schema-v1
-   fingerprint valve is deliberately not extended to reuse);
+   equality, the same check ``resume_same_stage`` applies;
 7. the gate (decision D-A22): the verdict's ``gate_sha256`` — the digest of
    the gate configuration it was judged under (``gate``: kind, schema
    version and the thresholds the kind consumes, numerics normalised;
@@ -109,7 +108,7 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    records copy no certificate.  The fresh-audit grid on seeds 7042-7081
    stays a recorded manual step, not a reuse check;
 6. the checkpoint's recorded plant identity validates against the current
-   plant with no legacy allowance.
+   plant.
 
 Trunks therefore compose on the command line: a run that reused hold and
 trained locomote serves as a ``--trunk-from`` for both, and a run trunked from
@@ -339,17 +338,21 @@ def find_certified_ancestor(
     the refusal saying why that folder does not resolve
     (``stage_manifest.retired_stage_dir_note``, decision D-D82 (5)).
     """
-    return _find_certified_ancestor(
-        Path(run_dir),
-        model_id=model_id,
-        entry=entry,
-        current_task_sha256=current_task_sha256,
-        plant_identity=plant_identity,
-        current_gate_config=current_gate_config,
-        parent_model_sha256=parent_model_sha256,
-        follow_records=follow_records,
-        via=(),
-    )
+    try:
+        return _find_certified_ancestor(
+            Path(run_dir),
+            model_id=model_id,
+            entry=entry,
+            current_task_sha256=current_task_sha256,
+            plant_identity=plant_identity,
+            current_gate_config=current_gate_config,
+            parent_model_sha256=parent_model_sha256,
+            follow_records=follow_records,
+            via=(),
+        )
+    except ReportLayoutError as exc:
+        # A stage directory can resolve before a redirected artifact directory is detected.
+        raise AncestorReuseError(str(exc)) from exc
 
 
 def _load_ancestor_record(record_path: Path, *, entry: "StageEntry") -> dict[str, Any]:
@@ -462,7 +465,7 @@ def _follow_ancestor_record(
             follow_records=True,
             via=path,
         )
-    except AncestorReuseError as exc:
+    except (AncestorReuseError, ReportLayoutError) as exc:
         raise AncestorReuseError(f"{prefix}{exc}") from exc
     # The record binds the reuse to one checkpoint pair: a source rewritten
     # and re-judged since is a different checkpoint, which the run holding
@@ -532,7 +535,7 @@ def _find_certified_ancestor(
         verdict_is_reusable,
     )
     from .run_exclusions import excluded_run_reason
-    from .stage_manifest import retired_stage_dir_note, stage_dir_candidates
+    from .stage_manifest import retired_stage_dir_note, stage_paths
     from .task_fingerprint import read_checkpoint_attribute
 
     if not run_path.is_dir():
@@ -541,16 +544,12 @@ def _find_certified_ancestor(
     # (1) The stage directory, in any layout generation — else, for a caller
     # that opted in, the record of a reuse, followed to the run that
     # certified the node (D-A23).
-    candidates = stage_dir_candidates(model_id, entry.reference)
-    try:
-        stages = RunLayout(run_path).stages_dir
-    except ReportLayoutError as exc:
-        raise AncestorReuseError(str(exc)) from exc
-    stage_dir = next((stages / name for name in candidates if (stages / name).is_dir()), None)
+    candidates = stage_paths(RunLayout(run_path), model_id, entry.reference)
+    stage_dir = next((path for path in candidates if path.is_dir()), None)
     if stage_dir is None:
         record_name = f"{ANCESTORS_DIRNAME}/{entry.id}/{ANCESTOR_RECORD_NAME}"
         record_path = run_path / ANCESTORS_DIRNAME / entry.id / ANCESTOR_RECORD_NAME
-        reason = f"{run_path} has no stage directory for {entry.id!r} (looked for {', '.join(candidates)})"
+        reason = f"{run_path} has no stage directory for {entry.id!r} (looked for {', '.join(path.name for path in candidates)})"
         if not record_path.is_file():
             # A folder or record named with the stage's retired id is explained, never read (decision D-D82 (5)).
             note = retired_stage_dir_note(run_path, entry.id) or retired_stage_dir_note(
@@ -617,7 +616,7 @@ def _find_certified_ancestor(
         raise AncestorReuseError(
             f"{stage_dir}/gate_verdict.json was judged under task {recorded_task}, but {entry.id!r} is "
             f"configured as task {current_task_sha256} now; a certified checkpoint proves only the task it "
-            "was judged on (exact equality, the schema-v1 fingerprint valve does not apply to reuse)"
+            "was judged on"
         )
     own_task = _current_task_sha256(stage_dir)
     if own_task != current_task_sha256:
@@ -707,14 +706,14 @@ def _find_certified_ancestor(
     # (8) The six-heading certificate, re-derived from its rows (D-D32).
     _check_heading_certificate(stage_dir, entry=entry, current_gate_config=current_gate_config)
 
-    # (6) The plant, with no legacy allowance: an untagged ancestor is refused.
+    # (6) An untagged ancestor is refused.
     raw_identity = read_checkpoint_attribute(model_zip, MODEL_IDENTITY_ATTRIBUTE)
     if raw_identity is not None and not isinstance(raw_identity, Mapping):
         raise AncestorReuseError(
             f"{model_zip} contains invalid plant identity metadata of type {type(raw_identity).__name__}"
         )
     try:
-        validate_recorded_identity(raw_identity, plant_identity, artifact=str(model_zip), allow_legacy=False)
+        validate_recorded_identity(raw_identity, plant_identity, artifact=str(model_zip))
     except PlantCompatibilityError as exc:
         raise AncestorReuseError(str(exc)) from exc
 
@@ -1060,12 +1059,10 @@ def _older_interface_root(
     from .plant_contract import PlantIdentity
     from .result_bundle import GateVerdictError, read_gate_verdict
     from .run_exclusions import excluded_run_reason
-    from .stage_manifest import stage_dir_candidates
+    from .stage_manifest import stage_paths
 
-    stages = RunLayout(run_dir).stages_dir
-    stage_dir = next(
-        (stages / name for name in stage_dir_candidates(model_id, root.reference) if (stages / name).is_dir()), None
-    )
+    candidates = stage_paths(RunLayout(run_dir), model_id, root.reference)
+    stage_dir = next((path for path in candidates if path.is_dir()), None)
     if stage_dir is None or excluded_run_reason(run_dir, stage_dir) is not None:
         return None
     try:
@@ -1170,7 +1167,7 @@ def _identity_mismatch(
     """
     from .config import read_recorded_stage_config
     from .result_bundle import DEFAULT_PROVENANCE_NAME, ResultBundleError, load_provenance
-    from .stage_manifest import stage_dir_candidates
+    from .stage_manifest import stage_paths
 
     wanted = _canonical_algorithm_label(algorithm)
     if (run_dir / DEFAULT_PROVENANCE_NAME).is_file():
@@ -1198,15 +1195,13 @@ def _identity_mismatch(
     if wanted is None:
         return None
     try:
-        stages = RunLayout(run_dir).stages_dir
+        candidates = stage_paths(RunLayout(run_dir), model_id, root.reference)
+        stage_dir = next((path for path in candidates if path.is_dir()), None)
+        if stage_dir is None:
+            return None
+        stage_config = read_recorded_stage_config(stage_dir)
     except ReportLayoutError as exc:
         return str(exc)
-    stage_dir = next(
-        (stages / name for name in stage_dir_candidates(model_id, root.reference) if (stages / name).is_dir()), None
-    )
-    if stage_dir is None:
-        return None
-    stage_config = read_recorded_stage_config(stage_dir)
     recorded = _canonical_algorithm_label(stage_config.get("algorithm")) if stage_config else None
     if recorded is not None and recorded != wanted:
         return f"{stage_dir} records algorithm {recorded}, not {wanted}"

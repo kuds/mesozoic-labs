@@ -27,7 +27,14 @@ from ..curriculum.checkpoints import select_handoff_checkpoint
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
 from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
-from ..run_layout import RunLayout, StageLayout, stage_file
+from ..run_layout import (
+    EPISODE_LEDGERS,
+    GATE_RESOLUTION_FILENAME,
+    STAGE_CONFIG_FILENAME,
+    RunLayout,
+    StageLayout,
+    stage_file,
+)
 from . import csv_output, stage_layout, text_summaries
 from .formatting import format_metric
 from .media_runtime import (
@@ -72,7 +79,7 @@ EVALUATION_PANEL_EPISODES = 30
 
 def build_stage_results_from_eval_data(
     stage_dir: "str | Path",
-    stage: int,
+    stage: int | str,
     stage_config: dict[str, Any],
     timesteps: int,
     duration_seconds: float = 0.0,
@@ -165,7 +172,7 @@ def build_stage_results_from_eval_data(
     }
     plant_identity = metrics.get("plant_identity")
     if not isinstance(plant_identity, Mapping):
-        saved_config_path = layout.file("stage_config.json")
+        saved_config_path = layout.file(STAGE_CONFIG_FILENAME)
         if saved_config_path.exists():
             saved_config = _json.loads(saved_config_path.read_text(encoding="utf-8"))
             plant_identity = saved_config.get("plant_identity")
@@ -788,7 +795,7 @@ def ensure_handoff_choice(
         )
     if kind not in HANDOFF_CHOICE_GATE_KINDS:
         return None
-    if kind == RECOVERY_GATE_KIND and not stage_file(Path(model_dir).parent, "gate_resolution.json").is_file():
+    if kind == RECOVERY_GATE_KIND and not stage_file(Path(model_dir).parent, GATE_RESOLUTION_FILENAME).is_file():
         logger.info("Stage %s has no frozen gate_resolution.json, so its handoff is not chosen", stage)
         return None
     try:
@@ -2312,7 +2319,6 @@ def generate_stage_artifacts(
     timesteps: int = 0,
     record_videos: bool = True,
     generate_graphs: bool = True,
-    allow_legacy_plant: bool = False,
     recovery_successes_by_seed: "dict[int, bool] | None" = None,
     replay_isolation: str | None = None,
     replay_timeout_s: float | None = None,
@@ -2464,7 +2470,6 @@ def generate_stage_artifacts(
             stage_dir=stage_dir,
             model_dir=model_dir,
             seed=seed,
-            allow_legacy_plant=allow_legacy_plant,
             media_status=media_status,
             replay_isolation=replay_isolation,
             replay_timeout_s=replay_timeout_s,
@@ -2627,7 +2632,6 @@ def _replay_worker_request(
     stage_dir: Path,
     model_dir: Path,
     seed: int,
-    allow_legacy_plant: bool,
 ) -> dict[str, Any] | None:
     """The replay worker's request, or ``None`` when this species configuration cannot cross a process boundary.
 
@@ -2664,7 +2668,6 @@ def _replay_worker_request(
             "stage_dir": str(stage_dir),
             "model_dir": str(model_dir),
             "seed": int(seed),
-            "allow_legacy_plant": bool(allow_legacy_plant),
         }
         # A reference to __main__ pickles here and fails to load in the child; a string "__main__" in the
         # configuration reads the same and only costs the child (the replays record in this process).
@@ -2693,7 +2696,6 @@ def _record_stage_replays_step(
     stage_dir: Path,
     model_dir: Path,
     seed: int,
-    allow_legacy_plant: bool,
     media_status: MediaStatus,
     replay_isolation: str | None,
     replay_timeout_s: float | None,
@@ -2728,7 +2730,6 @@ def _record_stage_replays_step(
             stage_dir=stage_dir,
             model_dir=model_dir,
             seed=seed,
-            allow_legacy_plant=allow_legacy_plant,
         )
     isolated = request is not None
     entry = media_status.start(
@@ -2762,7 +2763,6 @@ def _record_stage_replays_step(
                         model_dir=model_dir,
                         seed=seed,
                         stage_results={},
-                        allow_legacy_plant=allow_legacy_plant,
                         on_failed=replay_errors.append,
                     )
                 # As the child's outcome reads: a replay that raised is failed, a pair skipped is warned.
@@ -2838,7 +2838,6 @@ def regenerate_stage_media(
     *,
     figures: bool = True,
     replays: bool = True,
-    allow_legacy_plant: bool = False,
     replay_isolation: str | None = None,
     replay_timeout_s: float | None = None,
 ) -> dict[str, Any]:
@@ -2942,7 +2941,6 @@ def regenerate_stage_media(
             stage_dir=stage_dir,
             model_dir=StageLayout(stage_dir).checkpoints,
             seed=seed,
-            allow_legacy_plant=allow_legacy_plant,
             media_status=media_status,
             replay_isolation=replay_isolation,
             replay_timeout_s=replay_timeout_s,
@@ -3003,10 +3001,9 @@ def _write_training_history(stage_dir: Path, staging: Path) -> Path | None:
     """
     from . import training_history
 
-    ledgers = (training_history.EVAL_EPISODES_FILENAME, training_history.TRAIN_EPISODES_FILENAME)
     layout = StageLayout(stage_dir)
-    if not any(layout.file(name).is_file() for name in ledgers):
-        logger.info("No training history drawn: %s holds neither %s nor %s.", stage_dir, *ledgers)
+    if not any(layout.file(name).is_file() for name in EPISODE_LEDGERS):
+        logger.info("No training history drawn: %s holds neither %s nor %s.", stage_dir, *EPISODE_LEDGERS)
         return None
     private = Path(tempfile.mkdtemp(prefix="mesozoic-training-history-"))
     try:
@@ -3036,7 +3033,6 @@ def _record_stage_replays(
     model_dir: Path,
     seed: int,
     stage_results: dict[str, Any],
-    allow_legacy_plant: bool,
     on_recorded: "Callable[[str], None] | None" = None,
     on_progress: "Callable[[], None] | None" = None,
     on_failed: "Callable[[str], None] | None" = None,
@@ -3111,7 +3107,6 @@ def _record_stage_replays(
                 selected_model,
                 plant_identity,
                 artifact=f"{selected_path}.zip",
-                allow_legacy=allow_legacy_plant,
             )
             record_stage_video(
                 selected_model,
@@ -3126,7 +3121,6 @@ def _record_stage_replays(
                 vecnorm_path=selected_vecnorm,
                 label="selected",
                 plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
                 camera_views=replay_camera_views,
                 collect_stance_diagnostics=replay_diagnostics,
                 on_progress=on_progress,
@@ -3147,7 +3141,6 @@ def _record_stage_replays(
                 final_model,
                 plant_identity,
                 artifact=str(final_path) + ".zip",
-                allow_legacy=allow_legacy_plant,
             )
             record_stage_video(
                 final_model,
@@ -3162,7 +3155,6 @@ def _record_stage_replays(
                 vecnorm_path=final_vecnorm_path,
                 label="final",
                 plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
                 camera_views=replay_camera_views,
                 collect_stance_diagnostics=replay_diagnostics,
                 on_progress=on_progress,

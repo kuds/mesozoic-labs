@@ -601,7 +601,14 @@ class TestLoadVecnormIntoEnvs:
     def test_no_load_path_disables_eval_training(self):
         train_env = MagicMock()
         eval_env = MagicMock()
-        _load_vecnorm_into_envs(None, train_env, eval_env, task_load_mode="resume_same_stage", command_mode="none")
+        _load_vecnorm_into_envs(
+            None,
+            train_env,
+            eval_env,
+            plant_identity=_plant_identity(),
+            task_load_mode="resume_same_stage",
+            command_mode="none",
+        )
         assert eval_env.training is False
         assert eval_env.norm_reward is False
 
@@ -611,14 +618,20 @@ class TestLoadVecnormIntoEnvs:
         eval_env = MagicMock()
         with patch("environments.shared.curriculum.load_vecnorm_stats", return_value=True) as mock_load:
             _load_vecnorm_into_envs(
-                "/path/to/model.zip", train_env, eval_env, task_load_mode="initialize_next_stage", command_mode="none"
+                "/path/to/model.zip",
+                train_env,
+                eval_env,
+                plant_identity=_plant_identity(),
+                task_load_mode="initialize_next_stage",
+                command_mode="none",
             )
         mock_load.assert_called_once_with(
             "/path/to/model_vecnorm.pkl",
             train_env,
             eval_env,
             command_mode="none",
-            unsafe_skip_plant_validation=True,
+            current_plant=_plant_identity(),
+            carry_ret_rms=False,
         )
 
     @patch("environments.shared.train_base.logger")
@@ -627,14 +640,20 @@ class TestLoadVecnormIntoEnvs:
         eval_env = MagicMock()
         with patch("environments.shared.curriculum.load_vecnorm_stats", return_value=True) as mock_load:
             _load_vecnorm_into_envs(
-                "/path/model.zip", train_env, eval_env, task_load_mode="initialize_next_stage", command_mode="none"
+                "/path/model.zip",
+                train_env,
+                eval_env,
+                plant_identity=_plant_identity(),
+                task_load_mode="initialize_next_stage",
+                command_mode="none",
             )
         mock_load.assert_called_once_with(
             "/path/model_vecnorm.pkl",
             train_env,
             eval_env,
             command_mode="none",
-            unsafe_skip_plant_validation=True,
+            current_plant=_plant_identity(),
+            carry_ret_rms=False,
         )
 
     @patch("environments.shared.train_base.logger")
@@ -645,14 +664,19 @@ class TestLoadVecnormIntoEnvs:
         eval_env = MagicMock()
         with patch("environments.shared.curriculum.load_vecnorm_stats", return_value=True) as mock_load:
             _load_vecnorm_into_envs(
-                "/path/model.zip", train_env, eval_env, task_load_mode="resume_same_stage", command_mode="none"
+                "/path/model.zip",
+                train_env,
+                eval_env,
+                plant_identity=_plant_identity(),
+                task_load_mode="resume_same_stage",
+                command_mode="none",
             )
         mock_load.assert_called_once_with(
             "/path/model_vecnorm.pkl",
             train_env,
             eval_env,
             command_mode="none",
-            unsafe_skip_plant_validation=True,
+            current_plant=_plant_identity(),
             carry_ret_rms=True,
         )
 
@@ -664,7 +688,12 @@ class TestLoadVecnormIntoEnvs:
         with patch("environments.shared.curriculum.load_vecnorm_stats", return_value=False):
             with pytest.raises(FileNotFoundError, match="allow-fresh-vecnorm"):
                 _load_vecnorm_into_envs(
-                    "/path/model", train_env, eval_env, task_load_mode="resume_same_stage", command_mode="none"
+                    "/path/model",
+                    train_env,
+                    eval_env,
+                    plant_identity=_plant_identity(),
+                    task_load_mode="resume_same_stage",
+                    command_mode="none",
                 )
 
     @patch("environments.shared.train_base.logger")
@@ -676,6 +705,7 @@ class TestLoadVecnormIntoEnvs:
                 "/path/model",
                 train_env,
                 eval_env,
+                plant_identity=_plant_identity(),
                 task_load_mode="resume_same_stage",
                 allow_fresh_vecnorm=True,
                 command_mode="none",
@@ -687,7 +717,7 @@ class TestLoadVecnormIntoEnvs:
         # env trains under fresh statistics too, and the warning must say so.
         assert "train" in mock_logger.warning.call_args.args[0].lower()
 
-    def test_forwards_plant_contract_and_legacy_override(self):
+    def test_forwards_plant_contract(self):
         train_env = MagicMock()
         eval_env = MagicMock()
         identity = _plant_identity()
@@ -697,7 +727,6 @@ class TestLoadVecnormIntoEnvs:
                 train_env,
                 eval_env,
                 plant_identity=identity,
-                allow_legacy_plant=True,
                 task_load_mode="initialize_next_stage",
                 command_mode="none",
             )
@@ -708,7 +737,7 @@ class TestLoadVecnormIntoEnvs:
             eval_env,
             command_mode="none",
             current_plant=identity,
-            allow_legacy_plant=True,
+            carry_ret_rms=False,
         )
 
     def test_an_explicit_sidecar_is_loaded_instead_of_the_derived_one(self):
@@ -720,12 +749,18 @@ class TestLoadVecnormIntoEnvs:
                 "/path/model.zip",
                 train_env,
                 eval_env,
+                plant_identity=_plant_identity(),
                 task_load_mode="initialize_next_stage",
                 vecnorm_path="/elsewhere/stats.pkl",
                 command_mode="none",
             )
         mock_load.assert_called_once_with(
-            "/elsewhere/stats.pkl", train_env, eval_env, command_mode="none", unsafe_skip_plant_validation=True
+            "/elsewhere/stats.pkl",
+            train_env,
+            eval_env,
+            command_mode="none",
+            current_plant=_plant_identity(),
+            carry_ret_rms=False,
         )
 
 
@@ -813,26 +848,7 @@ class TestCreateOrLoadModel:
                 plant_identity=_plant_identity(),
             )
 
-    def test_explicit_legacy_load_is_retagged_for_next_save(self):
-        sb3 = self._make_sb3()
-        legacy_model = SimpleNamespace()
-        sb3["PPO"].load.return_value = legacy_model
-        identity = _plant_identity()
-
-        model = _create_or_load_model(
-            sb3,
-            "ppo",
-            {},
-            MagicMock(),
-            load_path="/legacy/model.zip",
-            plant_identity=identity,
-            allow_legacy_plant=True,
-        )
-
-        assert model is legacy_model
-        assert getattr(model, MODEL_IDENTITY_ATTRIBUTE) == identity.to_dict()
-
-    def test_tagged_incompatible_model_is_rejected_even_with_legacy_override(self):
+    def test_tagged_incompatible_model_is_rejected(self):
         sb3 = self._make_sb3()
         loaded_model = SimpleNamespace()
         attach_plant_identity(loaded_model, _plant_identity(physics_revision=2))
@@ -846,7 +862,6 @@ class TestCreateOrLoadModel:
                 MagicMock(),
                 load_path="/wrong/model.zip",
                 plant_identity=_plant_identity(),
-                allow_legacy_plant=True,
             )
 
     def test_a_recorded_incompatible_identity_is_refused_before_sb3_rebuilds_the_model(self, tmp_path):
@@ -865,7 +880,6 @@ class TestCreateOrLoadModel:
                 MagicMock(),
                 load_path=str(archive),
                 plant_identity=_plant_identity(policy_interface_revision=14, observation_dim=63),
-                allow_legacy_plant=True,
             )
 
         assert "policy_interface_revision: checkpoint=13, current=14" in str(excinfo.value)
@@ -2554,15 +2568,18 @@ class TestTrainRefusesAnUndeclaredParent:
     def _checkpoint(path, stage):
         import zipfile
 
-        from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
+        from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, compute_task_fingerprint
 
+        task = compute_task_fingerprint(
+            model_id=TYRANNOSAURUS_REX,
+            stage=stage,
+            backend="stable-baselines3",
+            env_kwargs={},
+            plant_identity=None,
+            perturbation_manifest=None,
+        )
         with zipfile.ZipFile(path, "w") as archive:
-            archive.writestr(
-                "data",
-                json.dumps(
-                    {MODEL_TASK_ATTRIBUTE: {"species": "tyrannosaurus_rex", "embodiment": "anatomical", "stage": stage}}
-                ),
-            )
+            archive.writestr("data", json.dumps({MODEL_TASK_ATTRIBUTE: task}))
         return path
 
     def _train(self, tmp_path, monkeypatch, *, parent_stage, child_stage, parent_stem=None):
@@ -2725,7 +2742,12 @@ class TestTrainRefusesAnUndeclaredParent:
         monkeypatch.setattr(
             "environments.shared.policy_loading._ensure_sb3", lambda: (_ for _ in ()).throw(KeyboardInterrupt())
         )
-        parent = self._checkpoint(tmp_path / "parent.zip", 3)
+        parent = self._checkpoint(tmp_path / "parent.zip", 2)
+        monkeypatch.setattr(
+            task_fingerprint,
+            "derive_stage_task_fingerprint",
+            lambda **kw: task_fingerprint.read_checkpoint_task_fingerprint(parent),
+        )
         with pytest.raises(KeyboardInterrupt):
             train_base.train(
                 SimpleNamespace(model_id=TYRANNOSAURUS_REX, env_class=object),
@@ -2763,7 +2785,7 @@ class TestTrainRefusesAnOccupiedStageDirectory:
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         # The declared-parent check (pinned above) runs first and reads the checkpoint; the guard
         # under test is what happens once a load has passed it.
-        monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
+        monkeypatch.setattr(task_fingerprint, "validate_recorded_task", lambda *a, **k: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
         monkeypatch.setattr(config_module, "prepare_stage_config", save_config)
@@ -2883,7 +2905,7 @@ class TestTrainResumeKeepsTheEdge:
 
         monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: _plant_identity())
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
-        monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
+        monkeypatch.setattr(task_fingerprint, "validate_recorded_task", lambda *a, **k: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
         monkeypatch.setattr(train_base, "_train_stage_body", learn_reached)
@@ -2941,6 +2963,7 @@ class TestTrainSeedsRecordsDurationAndServesTheNotebook:
             return model_dir / "stage1_final"
 
         monkeypatch.setattr(train_base, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        monkeypatch.setattr(task_fingerprint, "validate_recorded_task", lambda *a, **k: None)
         monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: _plant_identity())
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {"CallbackList": list})
@@ -3135,6 +3158,7 @@ class TestOneStageBody:
 
         monkeypatch.setattr(train_base, "_train_stage_body", body)
         monkeypatch.setattr(train_base, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        monkeypatch.setattr(task_fingerprint, "validate_recorded_task", lambda *a, **k: None)
         monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: _plant_identity())
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {"CallbackList": callback_list})
@@ -3673,23 +3697,28 @@ class TestCommandColumnWarmStart:
             )
             for seed in (0, 1000)
         ]
-        _load_vecnorm_into_envs(
-            str(stem),
-            *envs,
-            plant_identity=walkers["identity"],
-            task_load_mode=mode,
-            command_mode="heading_and_speed" if child == "live" else "none",
-        )
-        model = _create_or_load_model(
-            _ensure_sb3(),
-            algorithm,
-            {"device": "cpu", "seed": 0},
-            envs[0],
-            str(stem),
-            plant_identity=walkers["identity"],
-            task_fingerprint=walkers["fingerprints"][child],
-            task_load_mode=mode,
-        )
+        try:
+            _load_vecnorm_into_envs(
+                str(stem),
+                *envs,
+                plant_identity=walkers["identity"],
+                task_load_mode=mode,
+                command_mode="heading_and_speed" if child == "live" else "none",
+            )
+            model = _create_or_load_model(
+                _ensure_sb3(),
+                algorithm,
+                {"device": "cpu", "seed": 0},
+                envs[0],
+                str(stem),
+                plant_identity=walkers["identity"],
+                task_fingerprint=walkers["fingerprints"][child],
+                task_load_mode=mode,
+            )
+        except BaseException:
+            for env in envs:
+                env.close()
+            raise
         return model, envs
 
     @pytest.mark.parametrize("algorithm", ["ppo", "sac"])
@@ -3780,7 +3809,6 @@ class TestCommandColumnWarmStart:
             ("stem", "hold", "resume_same_stage"),
             ("live_parent", "live", "initialize_next_stage"),  # a parent that saw commands keeps what it learned
             ("live_parent", "live", "resume_same_stage"),
-            ("unfingerprinted", "live", "resume_same_stage"),  # minted before 2026-08-15: no lineage, no zeroing
         ],
     )
     def test_any_other_load_leaves_the_policy_untouched_and_never_calls_the_primitive(
@@ -3821,24 +3849,13 @@ class TestCommandColumnWarmStart:
             for env in envs:
                 env.close()
 
-    def test_a_parent_without_a_fingerprint_counts_as_never_live(self, never_live_walkers):
-        """Minted before 2026-08-15: nothing records a command, so the columns are neutralized (parentless lineage)."""
-        from environments.shared.task_fingerprint import MODEL_TASK_LINEAGE_ATTRIBUTE
+    @pytest.mark.parametrize("mode", ["initialize_next_stage", "resume_same_stage"])
+    def test_a_parent_without_a_fingerprint_is_refused(self, never_live_walkers, mode):
+        from environments.shared.task_fingerprint import TaskFingerprintError
 
         walker = never_live_walkers["ppo"]
-        model, envs = self._warm_start(
-            never_live_walkers, "ppo", walker["unfingerprinted"], "live", "initialize_next_stage"
-        )
-        try:
-            assert getattr(model, MODEL_TASK_LINEAGE_ATTRIBUTE) == {
-                "mode": "initialize_next_stage",
-                "parent_task_sha256": None,
-                "child_task_sha256": never_live_walkers["fingerprints"]["live"]["task_sha256"],
-                "zeroed_command_parameters": _COMMAND_LAYERS["ppo"],
-            }
-        finally:
-            for env in envs:
-                env.close()
+        with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
+            self._warm_start(never_live_walkers, "ppo", walker["unfingerprinted"], "live", mode)
 
     @pytest.mark.parametrize("algorithm", ["ppo", "sac"])
     def test_the_zeroing_and_its_probe_draw_no_global_rng(self, never_live_walkers, algorithm):

@@ -92,11 +92,12 @@ class TestResumeSameStage:
         with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
             validate_recorded_task(None, _fingerprint(), mode="resume_same_stage")
 
-    def test_missing_fingerprint_warns_through_the_transition_valve(self, caplog):
-        with caplog.at_level("WARNING"):
-            result = validate_recorded_task(None, _fingerprint(), mode="resume_same_stage", allow_unfingerprinted=True)
-        assert result is None
-        assert "allow_unfingerprinted" in caplog.text
+    @pytest.mark.parametrize("mode", ["resume_same_stage", "initialize_next_stage"])
+    @pytest.mark.parametrize("change", [{"task_sha256": None}, {"stage": 2}, {"task_sha256": "sha256:" + "0" * 64}])
+    def test_task_digest_must_match_the_recorded_payload(self, mode, change):
+        recorded = {**_fingerprint(), **change}
+        with pytest.raises(TaskFingerprintError, match="task_sha256"):
+            validate_recorded_task(recorded, _fingerprint(), mode=mode)
 
     def test_unknown_mode_is_fatal(self):
         with pytest.raises(TaskFingerprintError, match="unknown load mode"):
@@ -117,12 +118,9 @@ class TestInitializeNextStage:
             "parent_stage": 1,
         }
 
-    def test_unfingerprinted_parent_records_parentless_lineage(self, caplog):
-        child = _fingerprint(stage=2)
-        with caplog.at_level("WARNING"):
-            lineage = validate_recorded_task(None, child, mode="initialize_next_stage")
-        assert lineage["parent_task_sha256"] is None
-        assert lineage["child_task_sha256"] == child["task_sha256"]
+    def test_unfingerprinted_parent_is_refused(self):
+        with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
+            validate_recorded_task(None, _fingerprint(stage=2), mode="initialize_next_stage")
 
 
 class TestModelAttachment:
@@ -344,7 +342,11 @@ class TestDeclaredParent:
         with pytest.raises(TaskFingerprintError):
             self._check(recorded, declared_parent=1, child_stage=2)
 
-    def test_an_unfingerprinted_checkpoint_warns_through_the_dated_valve(self, caplog):
-        with caplog.at_level("WARNING"):
+    def test_an_unfingerprinted_parent_is_refused_before_crossing_the_edge(self):
+        with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
             self._check(None, declared_parent=1, child_stage=2)
-        assert any("carries no task fingerprint" in record.message for record in caplog.records)
+
+    def test_a_parent_with_the_right_stage_and_wrong_digest_is_refused(self):
+        recorded = {**_fingerprint(stage=1), "task_sha256": "sha256:" + "0" * 64}
+        with pytest.raises(TaskFingerprintError, match="task_sha256"):
+            self._check(recorded, declared_parent=1, child_stage=2)

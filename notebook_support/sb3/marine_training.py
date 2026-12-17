@@ -132,18 +132,21 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         if not path.is_file():
             raise ValueError(f"CHECKPOINT_PATH does not name a file: {checkpoint!r} (relative paths start at {root}).")
         archive = inspect_sb3_archive(path)
-        print(f"Checkpoint metadata verified: {archive.path}")
 
     # The examples package becomes available only after expanding the sparse checkout.
-    from examples.shared.marine_plant import check_plant, current_plant, recorded_plant
-    from examples.shared.train_marine import Task
+    from examples.shared.marine_plant import current_plant
+    from examples.shared.train_marine import Task, check_checkpoint
 
-    if archive is not None:
-        # The trainer refuses the same change. Report it before launching.
-        current = current_plant(config.species)
-        check_plant(recorded_plant(archive.path.read_bytes()), current, allow=config.allow_plant_change)
-        print(f"Checkpoint plant checked against this checkout's plant {current['sha256'][:12]}")
     task = Task(config.species, config.behavior)
+    if archive is not None:
+        check_checkpoint(
+            archive.path.read_bytes(),
+            task,
+            training=timestep_budget(config) > 0,
+            allow_plant_change=config.allow_plant_change,
+        )
+        print(f"Checkpoint metadata verified: {archive.path}")
+        print(f"Checkpoint plant checked against this checkout's plant {current_plant(config.species)['sha256'][:12]}")
     with closing(task.factory()) as env:
         if env.action_space.shape != (len(task.actions),):
             raise RuntimeError(f"Action space does not match the controls for {task.species}.")

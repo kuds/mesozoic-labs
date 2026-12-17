@@ -68,6 +68,7 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.model_id import ModelId
+from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 
@@ -207,26 +208,30 @@ def main(argv: list[str]) -> None:
     if model_id not in SLICES:
         raise SystemExit(f"no observation slice table for {model_id}; add one to SLICES")
 
-    env = build_env(model_id, args.stage)
     try:
         model, normalizer, _ = load_sb3_checkpoint(
             args.model,
             args.vecnorm,
             lambda: build_env(model_id, args.stage),
+            plant_identity=current_plant_identity(model_id),
             allow_unnormalized=args.allow_unnormalized,
         )
-    except PolicyLoadError as exc:
+    except (PolicyLoadError, PlantCompatibilityError) as exc:
         # The CLI boundary is where a loading failure becomes an exit status.
         raise SystemExit(str(exc)) from exc
 
-    print(f"\n{model_id} stage {args.stage}: {Path(args.model).name}")
-    print(f"{args.episodes} episodes, seeds {args.seed}..{args.seed + args.episodes - 1}, deterministic")
-    print(f"VecNormalize: {'loaded' if normalizer is not None else 'NONE — ' + UNNORMALIZED_BANNER}\n")
+    try:
+        with build_env(model_id, args.stage) as env:
+            print(f"\n{model_id} stage {args.stage}: {Path(args.model).name}")
+            print(f"{args.episodes} episodes, seeds {args.seed}..{args.seed + args.episodes - 1}, deterministic")
+            print(f"VecNormalize: {'loaded' if normalizer is not None else 'NONE — ' + UNNORMALIZED_BANNER}\n")
 
-    results = []
-    for condition in build_conditions(model_id, args.slices):
-        results.append(rollout(env, model, normalizer, condition, args.episodes, args.seed))
-    env.close()
+            results = []
+            for condition in build_conditions(model_id, args.slices):
+                results.append(rollout(env, model, normalizer, condition, args.episodes, args.seed))
+    finally:
+        if normalizer is not None:
+            normalizer.close()
 
     baseline = results[0]["reward_mean"]
     width = max(len(result["name"]) for result in results)

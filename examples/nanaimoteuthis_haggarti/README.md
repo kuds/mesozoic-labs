@@ -214,7 +214,7 @@ and the failure does not recur, the replay reports that the actions ran out.
 
 [FinHoldEnv](hold.py) is a standalone Gymnasium screen for the first stage of the
 [marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
-The [PPO runner](train_hold.py) uses the same added-mass solver as the scripted studies. It runs
+The [PPO runner](../shared/train_marine.py) uses the same added-mass solver as the scripted studies. It runs
 from a checkout with the project's `train` extra installed.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
@@ -227,7 +227,7 @@ cruise, directional and recovery commands. These experiments are outside the cer
 
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
-python -m examples.nanaimoteuthis_haggarti.train_hold \
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --output /tmp/hold-first --timesteps 4096 --seed 42 --workers 2 --eval-seeds 9001 8006
 ```
 
@@ -241,7 +241,7 @@ Use only a trusted Hold checkpoint. To evaluate it on the full panel without fur
 run the following command.
 
 ```bash
-python -m examples.nanaimoteuthis_haggarti.train_hold \
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --checkpoint /tmp/hold-first/hold.zip --timesteps 0 --output /tmp/hold-panel --workers 3 \
     --eval-seeds 9001 9002 9003 9004 9005 9006 9007 9008 8001 8002 8003 8004 8005 8006
 ```
@@ -251,7 +251,7 @@ The saved weights, optimizer and step count carry over. The environment resets a
 restarts from the supplied seed. Pick a new seed to draw different starts.
 
 ```bash
-python -m examples.nanaimoteuthis_haggarti.train_hold \
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --checkpoint /tmp/hold-first/hold.zip --timesteps 8192 --seed 43 --output /tmp/hold-next
 ```
 
@@ -295,7 +295,7 @@ session the following example evaluates the same two starts every 16,384 decisio
 Each evaluation runs the saved policy and neutral fins at both timesteps.
 
 ```bash
-python -m examples.nanaimoteuthis_haggarti.train_hold \
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --output /tmp/hold-study --timesteps 65536 --seed 42 --workers 2 \
     --checkpoint-every 16384 --eval-seeds 9001 8006 --record-forces
 ```
@@ -307,7 +307,8 @@ update, only the final model is saved. Intermediate archives are named
 `checkpoints/hold-<total decisions>.zip` and their screens live in the matching
 directory without the extension. Each screen records the archive's SHA-256
 and the [plant fingerprint](../shared/SWIMMING.md#run-a-screen). A checkpoint
-trained on a different plant is refused unless you pass `--allow-plant-change`.
+must record its species, behavior and plant fingerprint. To accept a change
+between two recorded plants, pass `--allow-plant-change`.
 To resume after interruption, use the latest complete archive with `--checkpoint`,
 a fresh output directory and an additional training budget. Checkpoint evaluation
 preserves the trainer's random generators.

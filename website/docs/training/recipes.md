@@ -416,32 +416,24 @@ verbatim copies of the ancestor stage's `gate_verdict.json`,
 small records only, never the checkpoint pair — and the child node's lineage
 names the ancestor's run as `parent_run_id`.
 
-A stage directory judged before Phase A has no verdict file and is refused by
-rule 2 until it is re-judged from its recorded evidence:
+To recover a missing verdict in an unsealed run, use the recorded model,
+stage, task and evidence from that stage directory.
 
 ```bash
-python -m environments.shared.scripts.backfill_gate_verdict logs/<run>/<stage_dir>
+python -m environments.shared.scripts.backfill_gate_verdict logs/<run>/stages/<stage_dir>
 ```
 
-`--species` with `--embodiment` names the model of a directory whose
-`stage_config.json` does not name it whole (a pre-D-D33 directory records no
-`embodiment`; an override that disagrees with a whole record is refused),
-`--stage` overrides the stage it records, and `--force` re-derives over an
-existing verdict — the path for a verdict written before D-A22, which records
-no `gate_sha256` and is refused by rule 7. `--gate recorded` (the default) judges under the block
-`stage_config.json` recorded and digests it; `--gate current` judges under
-the checkout's block for the stage and digests that one, the re-judge path
-after a threshold edit for a `reward_and_length/v1` directory, whose episode
-rows are re-aggregated under the new floors. A `hold_quality/v1` verdict is
-read off `hold_gate_report.json` and re-derives nothing, so the tool refuses
-a report whose recorded `thresholds` are not the ones being judged under
-(under either `--gate`): a hold directory whose rail moved is re-judged
-through the notebook's JUDGE branch, which measures a fresh panel. The tool
-refuses when the evidence is missing, and cannot backfill
-`recover_quality/v1`. It refuses, before it writes anything and `--force` or
-not, a stage directory whose run holds a `complete` bundle: that bundle is
-immutable, and a verdict added or rewritten in it would stop its manifest
-verifying.
+The tool reads the model and stage from `stage_config.json`. Its default,
+`--gate recorded`, uses the recorded curriculum. Choose `--gate current`
+after changing thresholds and add `--force` to replace an existing verdict.
+A complete bundle is immutable.
+
+Reward gates require the recorded evaluation seed and episode count plus
+`evaluation_selected.csv` bound to the selected policy and normalization
+file by SHA-256. Hold v2, six-heading and command gates use the saved panel
+rows for the matching checkpoint pair. Hold v1 reports cannot identify
+that pair and recovery needs a fresh panel. Use the notebook to measure
+these stages under the current gate.
 
 ## In the notebook
 
@@ -490,10 +482,14 @@ for certification exclude both experimental directories, even when task,
 gate, plant and recipe digests match. Runs within an experimental directory
 may count one another as replicates.
 
-The folder is the run's only record of its kind (`environments/shared/run_tree.py`).
-The Drive summary notebook reads it into the `run_kind` column. Restore the
-original `RUN_KIND` before reopening a run in a fresh runtime. The notebook
-refuses a `run_id` found only in another run tree before writing anything.
+New notebook runs save `run_kind` in `provenance.json`. The Drive summary
+notebook checks the recorded model, algorithm and kind against the folder
+and quarantines conflicting copies. Older bundles without a recorded kind
+use their tree. Runs without a verified bundle appear in the audit and
+contribute no training rows to the tables or exports.
+
+Restore the original `RUN_KIND` before reopening a run in a fresh runtime.
+The notebook refuses a `run_id` found only in another run tree before writing anything.
 A screen pins a screen trunk as
 `../<algorithm>_screen/<id>` or by its absolute path, since a bare `trunk_from`
 id resolves in `<algorithm>/`. The trainer checks the tree during automatic trunk selection,
@@ -972,7 +968,7 @@ thresholds. That one fact decides what an edit does to a trunked run:
 |---|---|---|
 | Algorithm block (`[ppo]`, `[sac]`, `warmup_` / `ramp_` shaping) | unchanged | Reuses the old certified checkpoint unless the node is the run's target or `--retrain-from` / `retrain_from` covers it. The reuse prints a warning naming the differing keys (`ppo.learning_rate`, `shaping.warmup_timesteps`) and pointing at the retrain knob — never a refusal. |
 | Environment block (`[env]`, pushes, plant) | changes | Rule 3 refuses the old checkpoint; the node and everything below it retrain. Older checkpoints stay valid in the runs that certified them. |
-| Gate thresholds | unchanged | Rule 7 refuses the old verdict, naming the thresholds that differ (`gate_sha256` no longer matches). Re-judge the directory under the current gate — the notebook JUDGE branch / `generate_stage_artifacts`, or `backfill_gate_verdict.py --force --gate current` for a `reward_and_length/v1` directory — never retrain; until then a trunked run trains the node itself. A run whose bundle is `complete` is never re-judged in place, so for its verdict the trunked run's training is the only route. |
+| Gate thresholds | unchanged | Rule 7 refuses the old verdict, naming the thresholds that differ (`gate_sha256` no longer matches). Re-judge the directory under the current gate — the notebook JUDGE branch / `generate_stage_artifacts`, or `backfill_gate_verdict.py --force --gate current` for a `reward_and_length/v1` directory with bound evaluation rows; until then a trunked run trains the node itself. A run whose bundle is `complete` is never re-judged in place, so for its verdict the trunked run's training is the only route. |
 
 Two variants of one node are two runs: writing into a stage directory that
 already records a node is refused, so give each variant a fresh

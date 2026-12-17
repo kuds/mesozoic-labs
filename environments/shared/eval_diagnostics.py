@@ -42,6 +42,7 @@ from .diagnostics import with_terminal_reward
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
 from .robot_eval import RobotEvaluation
+from .run_layout import EVAL_EPISODES_FILENAME
 from .stance_diagnostics import derive_stance_info
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,6 @@ TERMINATION_KEY_PREFIX = "termination_"
 #: tail and body posture, energy, drift and slip, and the body's dynamics:
 #: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), last
 #: (:meth:`StageAwareEvalCallback._ledger_rows`).
-EVAL_LEDGER_FILENAME = "eval_episodes.csv"
 EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "evaluation",
     "timesteps",
@@ -100,7 +100,7 @@ SATURATION_TEXT_COLUMNS: tuple[str, ...] = (
     "filtered_saturated_actuator",
 )
 #: The prefix of ``gate_progress.npz``'s in-training ``hold_quality/v2`` screen keys (and their TensorBoard
-#: namespace, ``screen_v2/``): deliberately not the recorded-history gate's ``stance_clean_count``.
+#: namespace, ``screen_v2/``) separates these counters from the judged panel's ``stance_clean_count``.
 SCREEN_KEY_PREFIX = "screen_v2_"
 #: The per-pad-foot fields the ledger keeps, in order (of the pad and roll-rail keys a foot has).
 _LEDGER_FOOT_FIELDS: tuple[str, ...] = (
@@ -605,7 +605,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 except Exception:
                     logger.warning("Robot drive report unavailable for %s", model_id, exc_info=True)
             self._ledger = EpisodeLedger(
-                None if ledger_dir is None else Path(ledger_dir) / EVAL_LEDGER_FILENAME,
+                None if ledger_dir is None else Path(ledger_dir) / EVAL_EPISODES_FILENAME,
                 fixed_columns=EVAL_LEDGER_FIXED_COLUMNS,
             )
         # Each evaluation's pad, rail and generic balance measurements
@@ -1670,7 +1670,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             return 0
         if self.robot_health is not None:
             self.robot_health.seed_prior(Path(directory), max_timesteps)
-        return int(ledger.seed_prior(Path(directory) / EVAL_LEDGER_FILENAME, max_timesteps=max_timesteps))
+        return int(ledger.seed_prior(Path(directory) / EVAL_EPISODES_FILENAME, max_timesteps=max_timesteps))
 
     def _publish_action_statistics(self) -> None:
         """Reduce one evaluation's accumulators into the published series.

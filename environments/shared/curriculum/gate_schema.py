@@ -39,6 +39,7 @@ import math
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from ..run_layout import HOLD_PANEL_CSV
 from .command_tracking_gate import (
     COMMAND_TRACKING_GATE_KIND,
     COMMAND_TRACKING_REQUIRED_KEYS,
@@ -416,7 +417,7 @@ NON_THRESHOLD_CURRICULUM_KEYS = frozenset(
 #: declares it (:func:`validate_gate_config`, and ``train_base.train`` before
 #: it builds anything) or a frozen record does (a ``stage_config.json`` read
 #: by the in-training manager, the post-stage judge
-#: ``reporting.gates.evaluate_stage_gate``, the recorded-history reading and
+#: ``reporting.gates.evaluate_stage_gate`` and
 #: publication), and none of them judges such a stage on the reward
 #: conjunction instead.  ``task_success/v1`` was removed with the hunt nodes,
 #: the T. rex bite having been the only stage that declared it (decision
@@ -513,7 +514,7 @@ RENAMED_ARTIFACT_NAMES: dict[str, tuple[str, str]] = {
         )
         for extension in ("json", "txt")
     },
-    "stance_panel_selected.csv": ("hold_panel_selected.csv", "D-D82"),
+    "stance_panel_selected.csv": (HOLD_PANEL_CSV, "D-D82"),
     "stance_heading_panel_selected.csv": ("hold_heading_panel_selected.csv", "D-D82"),
 }
 

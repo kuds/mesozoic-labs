@@ -5,7 +5,8 @@ import, scan and display cells over logs that exercise every route through the s
 The tree holds a complete run and one whose summary no longer matches its manifest
 in today's layout (``<run_id>/stages/NN_<stage id>/``), a partial and a failed run with stages
 directly under the run root, an older flat run and a March 2026 sweep. The walk also finds an
-interrupted run without a published bundle, which the audit quarantines. Retired sweeps must yield no rows or audits.
+interrupted run without a published bundle, which the audit quarantines. Unversioned runs appear only in the
+audit. Retired sweeps must yield no rows or audits.
 
 Section 9's cell saves the table to ``runs_summary.csv`` with the repository's offline judgements
 (``reporting.runs_summary``, tested by itself in ``test_reporting_runs_summary.py``); its test runs the
@@ -233,7 +234,8 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
 
     out = capsys.readouterr().out
     # The Velociraptor runs end at locomote. The T. rex run also has recovery and direction following.
-    assert "Found 9 stage results across 4 training runs." in out
+    assert "Found 8 stage results across 3 training runs." in out
+    assert "Runs marked legacy-unverified appear only in this audit." in out
     assert "Skipped top-level directories (not a species of the manifest; not read): pre_rename_tree" in out
     assert namespace["SKIPPED_DIRS"] == ["pre_rename_tree"]
     assert set(zip(namespace["df"]["species"], namespace["df"]["embodiment"])) == {
@@ -265,23 +267,19 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
             ("velociraptor_mongoliensis", failed, str(s), f"Stage {s}", "False", "training", sb3, "failed")
             for s in (1, 2)
         ),
-        ("velociraptor_mongoliensis", legacy, "1", "Stance", "True", "training", sb3, "legacy-unverified"),
     ]
     assert sorted(rows) == sorted(expected)
     df = namespace["df"]
     assert set(df["algorithm"]) == {"PPO"}
-    bundled = df[df["bundle_status"].isin(["canonical-valid", "canonical-partial", "failed"])]
-    assert set(zip(bundled["run_dir"], bundled["run_id"])) == {
+    assert set(zip(df["run_dir"], df["run_id"])) == {
         (valid, Path(valid).name),
         (partial, "tyrannosaurus_rex-anatomical-stable-baselines3-ppo-test"),
         (failed, "velociraptor_mongoliensis-anatomical-stable-baselines3-ppo-failed"),
     }
-    # library_version is the mesozoic-labs version on every row: a bundle's from provenance.json (the fixture's
-    # 0.3.3.dev0), a legacy run's from its stage_config.json; the training backend's version has its own column.
-    assert set(bundled["library_version"]) == {"0.3.3.dev0"}
-    assert set(df.loc[df["bundle_status"] == "legacy-unverified", "library_version"]) == {"0.3.0"}
+    # The training library and backend versions come from their own provenance fields.
+    assert set(df["library_version"]) == {"0.3.3.dev0"}
     assert set(df.loc[df["bundle_status"] == "failed", "backend_version"]) == {"test-backend-1.0"}
-    assert bundled["backend_version"].astype(bool).all()
+    assert df["backend_version"].astype(bool).all()
     assert df["best_mean_reward"].notna().all() and df["timesteps"].notna().all()
     # The scanner reads these from summary.json with .get(), so a renamed key would give None, not an error.
     summary_metrics = [
@@ -370,21 +368,23 @@ def test_malformed_records_are_quarantined_without_interrupting_the_scan(tmp_pat
     tree = ModelId("velociraptor_mongoliensis", "anatomical").path(logs) / "ppo"
     broken, failed, valid = (tree / f"20261201_0{hour}0000" for hour in range(3))
     _legacy_run(broken)
-    (broken / "stage1" / "stage_config.json").write_text('{"hyperparameters":{"policy_kwargs":null}}', encoding="utf-8")
+    (broken / "summary.json").write_text("[]", encoding="utf-8")
     _failed_bundle(failed)
     (failed / "collected_results.csv").write_text("reward\n0\n", encoding="utf-8")
     write_artifact_manifest(failed, status="failed")
-    _legacy_run(valid)
+    _failed_bundle(valid)
 
     scan = scan_logs(logs)
-    assert [row["run_path"] for row in scan.rows] == [f"ppo/{valid.name}"]
+    assert [row["run_path"] for row in scan.rows] == [f"ppo/{valid.name}"] * 2
     assert [record["status"] for record in scan.quarantined] == ["legacy-conflict", "canonical-conflict"]
-    assert "policy_kwargs" in str(scan.audits[str(broken)]["errors"])
+    assert "summary.json must contain an object" in scan.audits[str(broken)]["errors"]
     assert "stage" in str(scan.audits[str(failed)]["errors"])
 
 
-def test_scan_legacy_sources_keep_gate_precedence_and_ignore_sweep_analysis(tmp_path):
-    pytest.importorskip("pandas")
+@pytest.mark.parametrize("with_csv", [False, True])
+def test_unversioned_runs_are_audited_without_reconstructing_stage_verdicts(tmp_path, monkeypatch, with_csv):
+    from .result_bundle_helpers import _snapshot_files
+
     logs = tmp_path / "logs"
     model_dir = ModelId("velociraptor_mongoliensis", "anatomical").path(logs)
     legacy = model_dir / "ppo_20260101_000000"
@@ -399,21 +399,22 @@ def test_scan_legacy_sources_keep_gate_precedence_and_ignore_sweep_analysis(tmp_
         "trial_id,stage,stage_passed,sac_gamma,best_mean_reward\nt1,recover,false,0.99,20.123\n",
         encoding="utf-8",
     )
-    first = scan_logs(logs)
-    (training,) = first.rows
-    assert set(first.audits) == {str(legacy)}
-    assert training["stage_passed"] is True and training["best_mean_reward"] == 12.0
-    assert training["training_duration_seconds"] == 3723 and training["mean_success_rate"] == 0.85
-    assert training["mean_forward_vel"] == 0.432
+    if with_csv:
+        (legacy / "collected_results.csv").write_text(
+            "stage,stage_passed,best_mean_reward,mean_forward_vel\n1,true,19.5,0.234\n", encoding="utf-8"
+        )
 
-    # The CSV's gate overrides the NPZ history. Repeated scans cannot alter the earlier result.
-    (legacy / "collected_results.csv").write_text(
-        "stage,stage_passed,best_mean_reward,mean_forward_vel\n1,false,9.5,0.234\n",
-        encoding="utf-8",
-    )
-    updated = scan_logs(logs).rows[0]
-    assert updated["stage_passed"] is False and updated["best_mean_reward"] == 9.5
-    assert updated["mean_forward_vel"] == 0.234 and training["stage_passed"] is True
+    def unexpected(*args, **kwargs):
+        pytest.fail("a loose CSV or NPZ cannot establish a verdict")
+
+    monkeypatch.setattr(np, "load", unexpected)
+    monkeypatch.setattr("notebook_support.drive_summary._csv_rows", unexpected)
+    before = _snapshot_files(logs)
+    scan = scan_logs(logs)
+    assert set(scan.audits) == {str(legacy)}
+    assert scan.audits[str(legacy)]["status"] == "legacy-unverified"
+    assert scan.rows == [] and scan.quarantined == []
+    assert _snapshot_files(logs) == before
 
 
 #: A T. rex run trained before decision D-D82 renamed its stage ids: its folders, and why each does not resolve.

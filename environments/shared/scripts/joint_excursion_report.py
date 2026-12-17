@@ -40,6 +40,7 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 
 from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 
@@ -61,62 +62,65 @@ def main(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
 
-    env = build_env(model_id, args.stage)
     try:
         model, normalizer, _ = load_sb3_checkpoint(
             args.model,
             args.vecnorm,
             lambda: build_env(model_id, args.stage),
+            plant_identity=current_plant_identity(model_id),
             allow_unnormalized=args.allow_unnormalized,
         )
-    except PolicyLoadError as exc:
+    except (PolicyLoadError, PlantCompatibilityError) as exc:
         # The CLI boundary is where a loading failure becomes an exit status.
         raise SystemExit(str(exc)) from exc
 
-    mj = env.model
-    ctrl_log: list[np.ndarray] = []
-    qpos_log: list[np.ndarray] = []
+    try:
+        with build_env(model_id, args.stage) as env:
+            mj = env.model
+            ctrl_log: list[np.ndarray] = []
+            qpos_log: list[np.ndarray] = []
 
-    for i in range(args.episodes):
-        obs, _ = env.reset(seed=args.seed + i)
-        while True:
-            obs_input = normalizer.normalize_obs(obs) if normalizer is not None else obs
-            action, _ = model.predict(obs_input, deterministic=True)
-            obs, _, terminated, truncated, _ = env.step(action)
-            ctrl_log.append(env.data.ctrl.copy())
-            qpos_log.append(env.data.qpos.copy())
-            if terminated or truncated:
-                break
+            for i in range(args.episodes):
+                obs, _ = env.reset(seed=args.seed + i)
+                while True:
+                    obs_input = normalizer.normalize_obs(obs) if normalizer is not None else obs
+                    action, _ = model.predict(obs_input, deterministic=True)
+                    obs, _, terminated, truncated, _ = env.step(action)
+                    ctrl_log.append(env.data.ctrl.copy())
+                    qpos_log.append(env.data.qpos.copy())
+                    if terminated or truncated:
+                        break
 
-    ctrl = np.asarray(ctrl_log)
-    qpos = np.asarray(qpos_log)
-    print(f"\n{model_id} stage {args.stage}: {len(ctrl)} steps over {args.episodes} episodes")
-    if normalizer is None:
-        print(f"  {UNNORMALIZED_BANNER}")
-    print(
-        f"  {'joint':<18}{'cmd p5-p95':>14}{'cmd full':>11}{'achieved':>11}"
-        f"{'ctrl span':>11}{'used':>7}{'delta/step':>12}"
-    )
+            ctrl = np.asarray(ctrl_log)
+            qpos = np.asarray(qpos_log)
+            print(f"\n{model_id} stage {args.stage}: {len(ctrl)} steps over {args.episodes} episodes")
+            if normalizer is None:
+                print(f"  {UNNORMALIZED_BANNER}")
+            print(
+                f"  {'joint':<18}{'cmd p5-p95':>14}{'cmd full':>11}{'achieved':>11}"
+                f"{'ctrl span':>11}{'used':>7}{'delta/step':>12}"
+            )
 
-    for a in range(mj.nu):
-        name = mujoco.mj_id2name(mj, mujoco.mjtObj.mjOBJ_ACTUATOR, a)
-        jid = int(mj.actuator_trnid[a, 0])
-        qadr = mj.jnt_qposadr[jid]
-        lo, hi = mj.actuator_ctrlrange[a]
-        span = np.degrees(hi - lo)
+            for a in range(mj.nu):
+                name = mujoco.mj_id2name(mj, mujoco.mjtObj.mjOBJ_ACTUATOR, a)
+                jid = int(mj.actuator_trnid[a, 0])
+                qadr = mj.jnt_qposadr[jid]
+                lo, hi = mj.actuator_ctrlrange[a]
+                span = np.degrees(hi - lo)
 
-        c = np.degrees(ctrl[:, a])
-        q = np.degrees(qpos[:, qadr])
-        band = np.percentile(c, 95) - np.percentile(c, 5)
-        full = c.max() - c.min()
-        achieved = q.max() - q.min()
-        delta = float(np.sqrt(np.mean(np.diff(c, axis=0) ** 2)))
-        print(
-            f"  {name:<18}{band:11.1f} deg{full:8.1f} deg{achieved:8.1f} deg"
-            f"{span:8.0f} deg{100 * full / span:6.0f}%{delta:9.1f} deg"
-        )
-
-    env.close()
+                c = np.degrees(ctrl[:, a])
+                q = np.degrees(qpos[:, qadr])
+                band = np.percentile(c, 95) - np.percentile(c, 5)
+                full = c.max() - c.min()
+                achieved = q.max() - q.min()
+                delta = float(np.sqrt(np.mean(np.diff(c, axis=0) ** 2)))
+                print(
+                    f"  {name:<18}{band:11.1f} deg{full:8.1f} deg{achieved:8.1f} deg"
+                    f"{span:8.0f} deg{100 * full / span:6.0f}%{delta:9.1f} deg"
+                )
+    finally:
+        if normalizer is not None:
+            normalizer.close()
 
 
 if __name__ == "__main__":

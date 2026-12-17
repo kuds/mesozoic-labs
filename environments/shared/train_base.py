@@ -771,23 +771,14 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     evaluation- and training-episode ledgers, and the stage's periodic checkpoints
     (``<stage_lbl>_<steps>_steps.zip``), its final checkpoint and the two best-model pairs.
     """
-    from .eval_diagnostics import EVAL_LEDGER_FILENAME
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
     from .robot_eval import ROBOT_FILES
-    from .rollout_ledger import TRAIN_LEDGER_FILENAME
+    from .run_layout import TRAINING_HISTORY_FILES
 
     layout = StageLayout(stage_dir)
     found = [
         path.relative_to(layout.stage_dir).as_posix()
-        for name in (
-            "evaluations.npz",
-            "diagnostics.npz",
-            "policy_probe.npz",
-            "gate_progress.npz",
-            EVAL_LEDGER_FILENAME,
-            TRAIN_LEDGER_FILENAME,
-            *ROBOT_FILES,
-        )
+        for name in (*TRAINING_HISTORY_FILES, *ROBOT_FILES)
         if (path := layout.training / name).is_file()
     ]
     models = layout.checkpoints
@@ -926,7 +917,6 @@ def _load_vecnorm_into_envs(
     eval_env,
     *,
     plant_identity: PlantIdentity | None = None,
-    allow_legacy_plant: bool = False,
     task_load_mode: str,
     allow_fresh_vecnorm: bool = False,
     command_mode: str,
@@ -970,17 +960,14 @@ def _load_vecnorm_into_envs(
 
     if load_path:
         _vecnorm_path = _checkpoint_sidecar(load_path, vecnorm_path)
-        load_kwargs: dict[str, Any]
-        if plant_identity is not None:
-            load_kwargs = {
-                "current_plant": plant_identity,
-                "allow_legacy_plant": allow_legacy_plant,
-            }
-        else:
-            load_kwargs = {"unsafe_skip_plant_validation": True}
-        if task_load_mode == "resume_same_stage":
-            load_kwargs["carry_ret_rms"] = True
-        if not load_vecnorm_stats(_vecnorm_path, train_env, eval_env, command_mode=command_mode, **load_kwargs):
+        if not load_vecnorm_stats(
+            _vecnorm_path,
+            train_env,
+            eval_env,
+            current_plant=plant_identity,
+            carry_ret_rms=task_load_mode == "resume_same_stage",
+            command_mode=command_mode,
+        ):
             if not allow_fresh_vecnorm:
                 raise FileNotFoundError(
                     f"VecNormalize sidecar not found for {load_path!r} (probed {_vecnorm_path!r}). "
@@ -1007,7 +994,6 @@ def _create_or_load_model(
     load_path: str | None = None,
     *,
     plant_identity: PlantIdentity | None = None,
-    allow_legacy_plant: bool = False,
     task_fingerprint: "dict[str, Any] | None" = None,
     task_load_mode: str = "resume_same_stage",
     symmetry: "SymmetryConfig | None" = None,
@@ -1027,7 +1013,7 @@ def _create_or_load_model(
     ``initialize_next_stage`` records the boundary as lineage on the new
     checkpoint instead of forbidding it.  When that child is live (its
     fingerprint has a ``command`` section) and the parent's recorded
-    fingerprint has none, or there is none, the parent's command columns and
+    fingerprint has none, the parent's command columns and
     their optimizer moments are zeroed and the policy proven unchanged on
     zero commands and blind to live ones before the first update
     (:func:`~environments.shared.policy_loading.neutralize_command_columns`,
@@ -1121,7 +1107,6 @@ def _create_or_load_model(
                     recorded_plant,
                     plant_identity,
                     artifact=str(load_path),
-                    allow_legacy=allow_legacy_plant,
                 )
         model = load_sb3_model(load_path, algorithm=alg_cls, env=train_env, **alg_kwargs)
         # Both ways, any load mode: a critic built for the phase cannot train without it, nor one built without
@@ -1189,20 +1174,13 @@ def _create_or_load_model(
                 model,
                 plant_identity,
                 artifact=str(load_path),
-                allow_legacy=allow_legacy_plant,
             )
         if task_fingerprint is not None:
-            # allow_unfingerprinted: transition valve — no checkpoint minted
-            # before 2026-08-15 carries a task fingerprint, so a missing one
-            # warns instead of failing.  Tighten to fail-closed once no live
-            # lineage resumes a pre-2026-08-15 checkpoint (today the certified
-            # hold parent 20260810_145546 still does).
             task_lineage = validate_model_task(
                 model,
                 task_fingerprint,
                 mode=task_load_mode,
                 artifact=str(load_path),
-                allow_unfingerprinted=True,
             )
             if task_load_mode == "initialize_next_stage" and task_lineage is not None and "command" in task_fingerprint:
                 # A live child.  A parent whose recorded fingerprint has no
@@ -1219,8 +1197,7 @@ def _create_or_load_model(
                 from .policy_loading import assert_command_blind, neutralize_command_columns
                 from .task_fingerprint import MODEL_TASK_ATTRIBUTE
 
-                parent_task = getattr(model, MODEL_TASK_ATTRIBUTE, None)
-                if not isinstance(parent_task, Mapping) or "command" not in parent_task:
+                if "command" not in getattr(model, MODEL_TASK_ATTRIBUTE):
                     observation_dim = int(model.observation_space.shape[0])
                     probe = assert_command_blind(
                         model,
@@ -1256,8 +1233,6 @@ def _create_or_load_model(
         model = alg_cls("MlpPolicy", train_env, policy_kwargs=policy_kwargs, **alg_kwargs)
 
     if plant_identity is not None:
-        # Attach after validation so an explicit legacy migration is tagged on
-        # its next save, while an incompatible checkpoint is never relabelled.
         attach_plant_identity(model, plant_identity)
     if task_fingerprint is not None:
         # Same ordering contract as the plant identity above.
@@ -1990,7 +1965,6 @@ def _train_stage_body(
     vecnorm_load_path: str | None,
     vecnorm_path: str | None = None,
     allow_fresh_vecnorm: bool,
-    allow_legacy_plant: bool = False,
     stage_callback: Callable[..., Any] | None = None,
     save_on_interrupt: bool,
     announce: bool,
@@ -2096,7 +2070,6 @@ def _train_stage_body(
         train_env,
         eval_env,
         plant_identity=plant_identity,
-        allow_legacy_plant=allow_legacy_plant,
         task_load_mode=task_load_mode,
         allow_fresh_vecnorm=allow_fresh_vecnorm,
         command_mode=str(config.get("env_kwargs", {}).get("command_mode", "none")),
@@ -2131,7 +2104,6 @@ def _train_stage_body(
         train_env,
         load_path,
         plant_identity=plant_identity,
-        allow_legacy_plant=allow_legacy_plant,
         task_fingerprint=task_fingerprint,
         # train()'s default resume_same_stage: a user --load continues the same
         # task; its --load-mode initialize_next_stage, and every load the
@@ -2485,12 +2457,18 @@ def _training_directory(
     stage: int | str | None = None,
 ) -> Path:
     """Honor explicit run directories before choosing a timestamped stage or curriculum directory."""
-    from .stage_manifest import stage_dirname
+    from .stage_manifest import stage_dirname, stage_paths
 
-    if output_dir is not None:
-        return Path(output_dir)
-    if log_dir is not None:
-        return Path(log_dir)
+    explicit = output_dir if output_dir is not None else log_dir
+    if explicit is not None:
+        path = Path(explicit)
+        if stage is not None:
+            layout = RunLayout.for_stage(path)
+            if layout.uses_stages:
+                (expected,) = stage_paths(layout, model_id, stage)
+                if StageLayout(path).stage_dir != expected:
+                    raise ValueError(f"Expected {expected} for stage {stage!r} in this managed run, got {path}")
+        return path
     name = "curriculum" if stage is None else stage_dirname(model_id, stage)
     return model_id.path(training_logs_root()) / f"{name}_{timestamp}"
 
@@ -2511,7 +2489,6 @@ def train(
     algorithm: str = "ppo",
     output_dir: str | None = None,
     use_tensorboard: bool = True,
-    allow_legacy_plant: bool = False,
     task_load_mode: str = "resume_same_stage",
     allow_fresh_vecnorm: bool = False,
     post_eval_episodes: int | None = None,
@@ -2543,9 +2520,8 @@ def train(
     The load must come from the node's declared parent: under
     ``initialize_next_stage`` the checkpoint's recorded stage must be this
     stage's manifest ``warm_start_from`` (a root accepts only an earlier
-    checkpoint of itself), refused before any directory exists; a
-    checkpoint with no fingerprint warns through the dated valve
-    (:func:`~environments.shared.task_fingerprint.validate_declared_parent`).
+    checkpoint of itself). Both modes reject missing task fingerprints
+    before creating the stage directory.
 
     A same-stage periodic PPO load is a **continuation** of the
     interrupted run: the SB3 step counter keeps counting from the
@@ -2696,11 +2672,10 @@ def train(
             refuse_occupied_stage_dir(Path(explicit_dir), task_load_mode=task_load_mode)
         # A same-stage resume continues the task its checkpoint records: a checkpoint trained on another task is
         # refused here, read off the archive, before the stage directory or stage_config.json is written (the load
-        # in _create_or_load_model checks the loaded model again; one recording no fingerprint goes through the
-        # dated valve there).
-        recorded_task = read_checkpoint_task_fingerprint(load_path)
-        if recorded_task is not None and isinstance(task_fingerprint.get("task_sha256"), str):
-            validate_recorded_task(recorded_task, task_fingerprint, mode="resume_same_stage", artifact=str(load_path))
+        # in _create_or_load_model checks the loaded model again).
+        validate_recorded_task(
+            read_checkpoint_task_fingerprint(load_path), task_fingerprint, mode=task_load_mode, artifact=str(load_path)
+        )
     # A phase checkpoint into a stage without [ppo] critic_phase: the warm-start drop's record, or its refusal,
     # before the stage directory exists.
     critic_phase_dropped = _critic_phase_drop_record(
@@ -2854,7 +2829,6 @@ def train(
         vecnorm_load_path=load_path,
         vecnorm_path=resume_plan.vecnorm if resume_plan is not None else vecnorm_path,
         allow_fresh_vecnorm=allow_fresh_vecnorm,
-        allow_legacy_plant=allow_legacy_plant,
         stage_callback=(lambda **_: progress) if progress is not None else None,
         save_on_interrupt=save_on_interrupt,
         announce=True,
@@ -3139,12 +3113,7 @@ def _post_training_eval_panels(
         eval_model = load_sb3_model(ckpt_path, algorithm=alg_cls, env=eval_env, seed=None)
         if plant_identity is not None:
             validate_model_plant(eval_model, plant_identity, artifact=ckpt_path + ".zip")
-        load_kwargs: dict[str, Any]
-        if plant_identity is not None:
-            load_kwargs = {"current_plant": plant_identity}
-        else:
-            load_kwargs = {"unsafe_skip_plant_validation": True}
-        if not load_vecnorm_stats(ckpt_vecnorm, eval_env, command_mode=command_mode, **load_kwargs):
+        if not load_vecnorm_stats(ckpt_vecnorm, eval_env, command_mode=command_mode, current_plant=plant_identity):
             logger.warning("Skipping post-training evaluation: %s disappeared after selection.", ckpt_vecnorm)
             return {"post_eval_skipped": True, "quality_eval_checkpoint": None}
         panel["quality_eval_checkpoint"] = ckpt_name
@@ -3621,7 +3590,7 @@ def train_curriculum(
     from .curriculum.gate_schema import gate_config_view
     from .policy_loading import _ensure_sb3
     from .result_bundle import write_gate_verdict
-    from .stage_manifest import load_stage_manifest, stage_dirname
+    from .stage_manifest import load_stage_manifest, stage_paths
     from .task_fingerprint import stage_task_fingerprint
 
     sb3 = _ensure_sb3()
@@ -3895,7 +3864,7 @@ def train_curriculum(
             _warn_on_heading_probe_handoff(parent_node.stage_dir, stage=entry.id)
         # The warm-start drop's record (a phase parent into a node without [ppo] critic_phase), or its refusal,
         # before the node's stage directory exists.
-        stage_dir = RunLayout(base_dir).stages_dir / stage_dirname(model_id, stage)
+        stage_dir = stage_paths(RunLayout(base_dir), model_id, stage)[0]
         warm_start_record = _warm_start_record(
             stage_dir,
             critic_phase_dropped=_critic_phase_drop_record(

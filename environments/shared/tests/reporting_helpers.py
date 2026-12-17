@@ -9,7 +9,29 @@ from __future__ import annotations
 
 from typing import Any
 
-from environments.shared.plant_contract import PlantIdentity
+from environments.shared.plant_contract import PlantIdentity, attach_plant_identity
+
+
+def stub_report_policy(monkeypatch: Any, identity: PlantIdentity | None) -> type:
+    """Replace the PPO reader with a model carrying the requested plant tag."""
+    import pytest
+
+    sb3 = pytest.importorskip("stable_baselines3")
+
+    class StubPolicy:
+        @classmethod
+        def load(cls, path, device=None, **kwargs):
+            return cls()
+
+        def predict(self, obs, deterministic=True):
+            return obs, None
+
+    if identity is not None:
+        attach_plant_identity(StubPolicy, identity)
+    monkeypatch.setattr(sb3, "PPO", StubPolicy)
+    monkeypatch.setattr("environments.shared.policy_loading._checkpoint_algorithm", lambda _path: StubPolicy)
+    return StubPolicy
+
 
 #: The fake velociraptor plant every test that needs a PlantIdentity shares.
 _PLANT_IDENTITY_FIELDS: dict[str, Any] = {

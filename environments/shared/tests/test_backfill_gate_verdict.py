@@ -10,8 +10,8 @@ compare it.  A pre-D-A22 verdict (no ``gate_sha256``) is re-derived with
 ``--force``.
 
 SB3-free: the handoff pair is a pair of opaque files (the tool hashes them,
-it never loads them) and the evidence is a hand-written
-``evaluation_selected.csv`` bound to that checkpoint's digest.
+it never loads them) and the evidence is the production writer's
+``evaluation_selected.csv`` bound to that pair.
 """
 
 from __future__ import annotations
@@ -88,6 +88,7 @@ def _stage_dir(
     curriculum: dict[str, Any] | None = None,
     evidence: bool = True,
     model_id: ModelId = DIBOTHROSUCHUS_ELAPHROS,
+    stage: int | str = 1,
 ) -> Path:
     """A pre-Phase-A hold directory with the recorded config, handoff pair and selected CSV evidence."""
     stage_dir = tmp_path / "20260801_120000" / "stage1"
@@ -101,7 +102,7 @@ def _stage_dir(
         json.dumps(
             {
                 **model_id.record(),
-                "stage": 1,
+                "stage": stage,
                 "name": "Balance",
                 "description": "Stand",
                 "reward_weights": {"forward_vel_weight": 0.0},
@@ -115,34 +116,22 @@ def _stage_dir(
         encoding="utf-8",
     )
     if evidence:
-        with (stage_dir / SELECTED_EVIDENCE_CSV).open("w", newline="", encoding="utf-8") as handle:
-            writer = csv.DictWriter(
-                handle,
-                fieldnames=[
-                    "episode",
-                    "reward",
-                    "length",
-                    "mean_forward_velocity",
-                    "distance_traveled",
-                    "task_success",
-                    "checkpoint_sha256",
-                    "normalization_sha256",
-                ],
-            )
-            writer.writeheader()
-            for episode, reward in enumerate((180.0, 220.0, 200.0)):
-                writer.writerow(
-                    {
-                        "episode": episode,
-                        "reward": reward,
-                        "length": 1000,
-                        "mean_forward_velocity": 0.0,
-                        "distance_traveled": 0.0,
-                        "task_success": "False",
-                        "checkpoint_sha256": sha256_file(checkpoint),
-                        "normalization_sha256": sha256_file(normalization),
-                    }
-                )
+        from environments.shared.reporting import save_evaluation_episodes
+
+        protocol = {"evaluation_episodes": 3, "evaluation_seeds": [101], "seed_roles": {"publication_evaluation": 101}}
+        (stage_dir.parent / "provenance.json").write_text(json.dumps(protocol), encoding="utf-8")
+        save_evaluation_episodes(
+            stage_dir,
+            checkpoint_label="selected",
+            evaluation_seed=101,
+            checkpoint_path=checkpoint,
+            normalization_path=normalization,
+            rewards=[180.0, 220.0, 200.0],
+            lengths=[1000] * 3,
+            forward_velocities=[0.0] * 3,
+            distances=[0.0] * 3,
+            successes=[False] * 3,
+        )
     return stage_dir
 
 
@@ -241,6 +230,87 @@ def _phase_a_verdict(stage_dir: Path) -> dict[str, Any]:
 
 
 class TestBackfill:
+    @pytest.mark.parametrize("widened", [False, True])
+    def test_backfill_can_publish_the_final_and_selected_panels(self, tmp_path, stable_provenance, widened):
+        """Notebook publication consumes the saved verdict, including for a root with no training history."""
+        import numpy as np
+
+        from environments.shared.result_bundle import validate_result_bundle
+
+        from .result_bundle_helpers import VELOCIRAPTOR_MONGOLIENSIS as model
+        from .test_publish_cell import _initialize_run, _judged_run, _namespace, _publish, _run_dir
+
+        run = _run_dir(tmp_path, model)
+        _initialize_run(run, model)
+        configs = _judged_run(run, model, (1,))
+        stage = run / "stages" / "01_hold"
+        config_path = stage / "config" / "stage_config.json"
+        config = json.loads(config_path.read_text())
+        config["curriculum"] = config.pop("curriculum_kwargs")
+        config["run"]["timesteps"] = 100_000
+        if widened:
+            config["run"]["widened_from_run_id"] = "parent"
+        else:
+            training = stage / "training"
+            training.mkdir(exist_ok=True)
+            np.savez(training / "evaluations.npz", results=[[999.0]], ep_lengths=[[901]], timesteps=[100_000])
+            (training / "metrics.json").write_text(json.dumps({"mean_forward_vel": 12, "mean_success_rate": 1}))
+        config_path.write_text(json.dumps(config))
+
+        backfill_gate_verdict(stage, force=True)
+        _publish(_namespace(run, model, "hold", configs))
+        assert validate_result_bundle(run)["status"] == "canonical-valid"
+        result = json.loads((run / "publication" / "summary.json").read_text())["stages"]["1"]
+        assert result["best_eval_reward"] == (None if widened else 999.0)
+        assert result["selected_model_reward"] == 2.0
+        assert result["final_eval_reward"] == 51.0
+        assert result["avg_episode_length"] == 201.0
+        assert result["avg_forward_vel"] == 0.25
+        assert result["mean_success_rate"] == pytest.approx(1 / 3, abs=0.0001)
+
+    @pytest.mark.parametrize("file", ["stage1_final.zip", "stage1_final_vecnorm.pkl"])
+    def test_changed_final_pair_cannot_replace_a_verdict(self, tmp_path, file):
+        from environments.shared.reporting import save_evaluation_episodes
+
+        stage = _stage_dir(tmp_path)
+        models = stage / "models"
+        checkpoint = models / "stage1_final.zip"
+        normalization = models / "stage1_final_vecnorm.pkl"
+        checkpoint.write_bytes(b"final weights")
+        normalization.write_bytes(b"final statistics")
+        (stage / "metrics.json").write_text(json.dumps({"mean_success_rate": 1}))
+        save_evaluation_episodes(
+            stage,
+            checkpoint_label="final",
+            evaluation_seed=101,
+            checkpoint_path=checkpoint,
+            normalization_path=normalization,
+            rewards=[1, 2, 3],
+            lengths=[4, 5, 6],
+            forward_velocities=[0] * 3,
+            distances=[0] * 3,
+            successes=[],
+        )
+        path = backfill_gate_verdict(stage)
+        before = path.read_bytes()
+        assert "mean_success_rate" not in json.loads(before)["stage_result"]
+        (models / file).write_bytes(b"changed")
+        with pytest.raises(BackfillError, match="not bound to the final"):
+            backfill_gate_verdict(stage, force=True)
+        assert path.read_bytes() == before
+
+    def test_absent_final_panel_does_not_inherit_training_metrics(self, tmp_path):
+        import numpy as np
+
+        stage = _stage_dir(tmp_path)
+        np.savez(stage / "evaluations.npz", results=[[999.0]], ep_lengths=[[901]], timesteps=[1000])
+        (stage / "metrics.json").write_text(json.dumps({"mean_forward_vel": 12, "mean_success_rate": 1}))
+        backfill_gate_verdict(stage)
+        result = read_gate_verdict(stage)["stage_result"]
+        assert result["best_eval_reward"] == 999.0
+        assert result["best_model_reward"] == 200.0
+        assert not {"mean_reward", "mean_episode_length", "mean_forward_vel", "mean_success_rate"} & result.keys()
+
     def test_a_reward_gate_is_re_derived_from_hash_bound_evidence_and_records_the_recorded_gate(self, tmp_path, caplog):
         stage_dir = _stage_dir(tmp_path)
         with caplog.at_level(logging.INFO):
@@ -411,35 +481,51 @@ class TestBackfill:
                 "recovery_dwell_steps": 50,
             },
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
+            stage="recover",
         )
         with pytest.raises(BackfillError, match="never persisted"):
-            backfill_gate_verdict(stage_dir, stage="recover")
+            backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 
-    def test_an_override_names_the_model_only_of_a_record_that_does_not_name_it_whole(self, tmp_path):
-        """Decision D-D33: a pre-D-D33 record (no ``embodiment``) needs the override, and a record that names
-        its model whole is the directory's model, so an override naming another model, even the other
-        embodiment of the same species, is refused and writes nothing."""
-        robot = ModelId("compsognathus_longipes", "robot")
-        anatomical = ModelId("compsognathus_longipes", "anatomical")
-        stage_dir = _stage_dir(tmp_path, model_id=robot)
-        with pytest.raises(
-            BackfillError,
-            match="names its model compsognathus_longipes/robot, not the override compsognathus_longipes/anatomical",
-        ):
-            backfill_gate_verdict(stage_dir, model_id=anatomical)
+    @pytest.mark.parametrize(
+        ("field", "message"),
+        [
+            ("embodiment", "does not name its model"),
+            ("stage", "no usable stage"),
+            ("task_fingerprint", "no recorded task"),
+        ],
+    )
+    def test_missing_identity_cannot_be_supplied_at_judgement(self, tmp_path, field, message):
+        stage_dir = _stage_dir(tmp_path)
+        config = stage_dir / "stage_config.json"
+        record = json.loads(config.read_text(encoding="utf-8"))
+        del record[field]
+        config.write_text(json.dumps(record), encoding="utf-8")
+        with pytest.raises(BackfillError, match=message):
+            backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
-        backfill_gate_verdict(stage_dir, model_id=robot)
-        assert ModelId.from_record(read_gate_verdict(stage_dir)) == robot
 
-        config_path = stage_dir / "stage_config.json"
-        record = json.loads(config_path.read_text(encoding="utf-8"))
-        del record["embodiment"]
-        config_path.write_text(json.dumps(record), encoding="utf-8")
-        with pytest.raises(BackfillError, match="does not name its model .*pass --species and --embodiment"):
+    @pytest.mark.parametrize(
+        ("field", "value", "message"),
+        [
+            ("normalization_sha256", "", "not bound to the selected VecNormalize"),
+            ("normalization_sha256", "sha256:" + "d" * 64, "not bound to the selected VecNormalize"),
+            ("checkpoint", "final", "wrong checkpoint label"),
+            ("evaluation_seed", "987", "not recorded in provenance"),
+            ("reward", "nan", "non-finite"),
+            ("length", "0", "must be positive"),
+        ],
+    )
+    def test_invalid_episode_evidence_leaves_the_previous_verdict_untouched(self, tmp_path, field, value, message):
+        from .result_bundle_helpers import _rewrite_csv_column
+
+        stage_dir = _stage_dir(tmp_path)
+        path = backfill_gate_verdict(stage_dir)
+        before = path.read_bytes()
+        _rewrite_csv_column(stage_dir / SELECTED_EVIDENCE_CSV, field=field, value=value)
+        with pytest.raises(BackfillError, match=message):
             backfill_gate_verdict(stage_dir, force=True)
-        backfill_gate_verdict(stage_dir, model_id=anatomical, force=True)
-        assert ModelId.from_record(read_gate_verdict(stage_dir)) == anatomical
+        assert path.read_bytes() == before
 
     def test_evidence_without_a_task_success_column_records_no_success_rate(self, tmp_path):
         """A model with no success keys writes no task_success column (decision D-D59's amendment); the verdict then
@@ -462,7 +548,10 @@ class TestBackfill:
 
     def test_missing_evidence_is_refused(self, tmp_path):
         stage_dir = _stage_dir(tmp_path, evidence=False)
-        with pytest.raises(BackfillError, match="neither evaluation_selected.csv nor evaluations.npz"):
+        import numpy as np
+
+        np.savez(stage_dir / "evaluations.npz", results=[[200.0]], ep_lengths=[[1000]], timesteps=[1000])
+        with pytest.raises(BackfillError, match="missing evaluation_selected.csv"):
             backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 
@@ -481,29 +570,15 @@ class TestBackfill:
         config_path.write_text(json.dumps(record), encoding="utf-8")
         with pytest.raises(BackfillError, match="records no curriculum block"):
             backfill_gate_verdict(stage_dir)
-        # The loaded-config spelling of the block is read too.
         record["curriculum_kwargs"] = RECORDED_CURRICULUM
         config_path.write_text(json.dumps(record), encoding="utf-8")
-        assert read_gate_verdict(backfill_gate_verdict(stage_dir).parent)["gate"] == gate_config_view(
-            RECORDED_CURRICULUM
-        )
+        with pytest.raises(BackfillError, match="records no curriculum block"):
+            backfill_gate_verdict(stage_dir)
+        assert read_gate_verdict(stage_dir) is None
 
 
 class TestStanceReports:
-    """A hold verdict is read off the report's ``passed`` — the judge re-derives nothing — so the
-    report certifies only the thresholds it scored.  The rail moved 1940.0 -> 2100.0 the day the
-    certified run trained; a report scored under 1940.0 must never be minted as a pass under 2100.0."""
-
-    def test_a_report_scored_under_the_recorded_gate_backfills_under_it(self, tmp_path):
-        stage_dir = _stance_stage_dir(
-            tmp_path, recorded=STANCE_CURRICULUM_AT_1940, report=_stance_report(STANCE_CURRICULUM_AT_1940)
-        )
-        backfill_gate_verdict(stage_dir)
-        verdict = read_gate_verdict(stage_dir)
-        assert verdict is not None and verdict["passed"] is True and verdict["gate_kind"] == "hold_quality/v1"
-        assert verdict["gate"] == gate_config_view(STANCE_CURRICULUM_AT_1940)
-        assert verdict["gate"]["thresholds"]["min_avg_reward"] == 1940.0
-        assert verdict["gate_sha256"] == gate_config_sha256(gate_config_view(STANCE_CURRICULUM_AT_1940))
+    """A report must identify the checkpoint and normalization used to score it."""
 
     @pytest.mark.parametrize(
         "model_id",
@@ -517,13 +592,11 @@ class TestStanceReports:
         stage_dir = _stage_dir(tmp_path, model_id=model_id, curriculum=legacy, evidence=False)
         report = {**_stance_report(legacy), **model_id.record()}
         (stage_dir / "hold_gate_report.json").write_text(json.dumps(report), encoding="utf-8")
-        backfill_gate_verdict(stage_dir, gate="recorded")
-        recorded = read_gate_verdict(stage_dir)
-        assert recorded["passed"] is True and recorded["gate_kind"] == "hold_quality/v1"
-
+        with pytest.raises(BackfillError, match="cannot bind"):
+            backfill_gate_verdict(stage_dir, gate="recorded")
         with pytest.raises(BackfillError, match=r"hold_heading_report\.json is missing"):
             backfill_gate_verdict(stage_dir, gate="current", force=True)
-        assert read_gate_verdict(stage_dir) == recorded
+        assert read_gate_verdict(stage_dir) is None
 
     def test_the_certified_run_s_own_record_is_refused_by_the_kind_rename(self, tmp_path):
         """The run recorded ``stance_quality/v1`` in ``01_stance``; decision D-D82 renamed the kind to
@@ -571,11 +644,8 @@ class TestStanceReports:
         assert "notebook JUDGE branch" in message
         assert read_gate_verdict(stage_dir) is None
         (stage_dir / "hold_heading_report.json").unlink()
-        # The same evidence still backfills under the gate it was scored under.
-        backfill_gate_verdict(stage_dir, gate="recorded")
-        assert read_gate_verdict(stage_dir)["gate_sha256"] == gate_config_sha256(
-            gate_config_view(STANCE_CURRICULUM_AT_1940)
-        )
+        with pytest.raises(BackfillError, match="cannot bind"):
+            backfill_gate_verdict(stage_dir, gate="recorded")
         # And under the current gate once a certificate scored under it is on disk:
         # the synthetic grid re-derives, so its verdict is written -- the FAIL it
         # re-derives to, since its statue-like episodes score 1000 at every heading
@@ -639,33 +709,6 @@ class TestStanceReports:
         assert verdict["passed"] is False and verdict["stage_result"]["stance_clean_count"] == 40
         assert verdict["failures"] == [f"stage 1 mean_reward 1000.0 < {rail} (rail)"]
 
-    def test_a_report_that_disagrees_with_the_recorded_block_is_refused_under_the_default_too(self, tmp_path):
-        """A stale report beside an edited stage_config.json proves nothing about the recorded gate either."""
-        recorded = {**STANCE_CURRICULUM_AT_1940, "max_unsupported_duty_ucb": 0.01}
-        stage_dir = _stance_stage_dir(tmp_path, recorded=recorded, report=_stance_report(STANCE_CURRICULUM_AT_1940))
-        with pytest.raises(
-            BackfillError, match="max_unsupported_duty_ucb: report scored at 0.02, judging under 0.01 now"
-        ):
-            backfill_gate_verdict(stage_dir)
-        assert read_gate_verdict(stage_dir) is None
-
-    def test_a_report_without_thresholds_is_refused(self, tmp_path):
-        stage_dir = _stance_stage_dir(
-            tmp_path,
-            recorded=STANCE_CURRICULUM_AT_1940,
-            report=_stance_report(STANCE_CURRICULUM_AT_1940, thresholds=False),
-        )
-        with pytest.raises(BackfillError, match="records no thresholds"):
-            backfill_gate_verdict(stage_dir)
-        assert read_gate_verdict(stage_dir) is None
-
-    def test_a_judged_block_without_a_complete_stance_gate_is_refused(self, tmp_path):
-        recorded = {k: v for k, v in STANCE_CURRICULUM_AT_1940.items() if k != "max_unsupported_duty_ucb"}
-        stage_dir = _stance_stage_dir(tmp_path, recorded=recorded, report=_stance_report(STANCE_CURRICULUM_AT_1940))
-        with pytest.raises(BackfillError, match="does not declare a complete hold_quality/v1 gate"):
-            backfill_gate_verdict(stage_dir)
-        assert read_gate_verdict(stage_dir) is None
-
 
 class TestCommandLine:
     def test_the_default_judges_under_the_recorded_gate(self, tmp_path, capsys):
@@ -688,11 +731,11 @@ class TestCommandLine:
             main([str(stage_dir), "--gate", "edited"])
         assert read_gate_verdict(stage_dir) is None
 
-    def test_an_override_that_disagrees_with_the_record_is_refused(self, tmp_path, caplog):
+    @pytest.mark.parametrize("flag", ["--stage", "--species", "--embodiment"])
+    def test_command_line_cannot_replace_recorded_identity(self, tmp_path, flag):
         stage_dir = _stage_dir(tmp_path)
-        with caplog.at_level(logging.ERROR):
-            assert main([str(stage_dir), "--species", "tyrannosaurus_rex", "--embodiment", "anatomical"]) == 1
-        assert "names its model dibothrosuchus_elaphros/anatomical, not the override" in caplog.text
+        with pytest.raises(SystemExit):
+            main([str(stage_dir), flag, "other"])
         assert read_gate_verdict(stage_dir) is None
 
 

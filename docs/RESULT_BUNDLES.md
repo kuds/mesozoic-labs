@@ -155,33 +155,28 @@ In a new stage, `evaluation/gate_verdict.json` (`mesozoic.gate-verdict/v2`)
 records the verdict, the paths of the handoff checkpoint and VecNormalize
 sidecar relative to the stage, and both files' SHA-256 digests.
 `config/stage_config.json` records the original training settings.
-Older runs keep both records at the stage root. Pre-Phase-A bundles lack
-the verdict, which the audit allows for those runs. A run judged before Phase A
-therefore cannot serve as a `--trunk-from` / `trunk_from` trunk until its
-stage directories are re-judged — by `generate_stage_artifacts`, or by
-`python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`,
-which re-derives a `hold_quality/v1` or `reward_and_length/v1` verdict
-from the evidence the directory already holds (`judged_by = "backfill"`),
-refuses a recorded block that names a gate kind or key retired with the hunt
-nodes (`task_success/v1`, `min_success_rate` and the rest; decision D-D59)
-or a gate kind decision D-D82 renamed (`stance_quality/v1` and the rest,
-naming the new kind),
-re-derives a `hold_quality/v2` verdict only
-from a `hold_gate_report.json` the judge admits for the stage's gate,
-measurement definition, handoff pair and recorded task and can re-derive
-from its own rows (decision D-D23), re-derives a `hold_quality_heading/v1`
-verdict only from a `hold_heading_report.json` the judge admits the same
-way and for its protocol, six-heading grid and certification seeds (decision
-D-D32; a directory holding only a v2 report is refused), re-derives a
-`command_tracking/v1` verdict only from a `command_tracking_report.json` the
-judge admits for the stage's gate, handoff pair, handoff choice, task and
-command (decision D-D61) and for the current panel protocol
-(`command_panel/v2` since decision D-D64, which refuses a v1 report), refuses
-to invent one from missing evidence, and cannot backfill
-`recover_quality/v1` (re-judge that through the notebook chain, which rolls
-the panel). It also refuses, `--force` or not and before it writes anything,
-a stage directory whose run holds a `complete` bundle, which a new or
-rewritten verdict would stop verifying. The verdict also records the gate it
+Older runs keep both records at the stage root. To recheck an unsealed
+stage, run `python -m environments.shared.scripts.backfill_gate_verdict <stage_dir>`.
+The command takes the model and stage from the training record. It requires
+the recorded task and will never overwrite a complete bundle, even with
+`--force`. Use `--gate current` to check the evidence against today's gate.
+
+- Reward gates require the recorded evaluation seed, episode count and
+  `evaluation_selected.csv` bound to the selected checkpoint and normalization.
+  When present, `evaluation_final.csv` must match the final checkpoint pair.
+  Backfill never supplies missing evaluation metrics from training history.
+- Hold v2, six-heading and command-tracking reports must match the handoff
+  pair, task and applicable measurement protocol. The judge reconstructs
+  the verdict from the panel rows.
+- Hold v1 reports lack a binding to the handoff pair. Recovery needs a new
+  policy panel. Use the notebook to re-evaluate these stages under a current gate.
+
+For SB3 publication and audit, selected and final evaluation CSVs must
+identify both the policy and the normalization data by SHA-256. The optional
+per-episode event column is `task_success`. Runs using the former `success`
+column or missing these hashes require their original revision for analysis.
+
+The verdict also records the gate it
 was judged under —
 `gate` (kind, schema version and the thresholds the kind consumes) and
 `gate_sha256`, its digest (decision D-A22) — which reuse rule 7 compares with
@@ -261,8 +256,8 @@ The `LOAD_LINEAGE_KEYS` rule:
 no reader consumes. The same parent digests sit in the archive's
 `mesozoic_widen_lineage` attribute; both artifacts are re-stamped with the
 current plant identity and the stage's current task fingerprint (the
-parent's `mesozoic_task_lineage`, when present, is kept). `widen_report.json`
-beside `stage_config.json` (`mesozoic.widen-report/v2`; since 2026-09-19 also
+parent's `mesozoic_task_lineage`, when present, is kept). The report in
+`evaluation/widen_report.json` (`mesozoic.widen-report/v2`; since 2026-09-19 also
 `schedule_members_restated`, a member-name to `repr` map of the parent's
 cloudpickled schedule members the tool re-stated so the widened archive
 carries no interpreter-specific bytecode, and `schedule_members_source`,
@@ -274,14 +269,12 @@ their columns, the inserted-at map (SAC critics), the optimizer members
 padded, the max |padded column| (0.0), the max action delta on zero and on
 probe commands over the seeded 200-step rollout, the inherited
 `num_timesteps`, the commit and the library versions. It also records
-`revision_gap` (how many interface revisions the widening crossed, `current
-- parent`, or `null` for an `--allow-legacy-plant` parent that carries no
-identity; the same value sits in the archive's `mesozoic_widen_lineage`)
+`revision_gap`, the current interface revision minus the parent revision,
 and `max_revision_gap` (the `--max-revision-gap` bound it was admitted
 under, default 1; decision D-C17 — a gap above 1 is only reachable across
 fingerprint-only bumps, since every width and physics field is still
-gated). The tool writes the
-parent's own handoff name plus byte-identical `<stage_label>_final.*` copies
+gated). The tool writes the parent's own handoff name plus byte-identical
+`<stage_label>_final.*` copies
 (so the notebook JUDGE branch fires) and never writes `gate_verdict.json`,
 `provenance.json`, `gate_resolution.json`, `evaluations.npz`, `metrics.json`
 or periodic checkpoints — the widened node is re-paneled before it certifies.
@@ -593,9 +586,10 @@ checking out the captured `repository_commit` and reinstalling that revision
 before continuing.
 
 The Google Drive summary notebook calls `notebook_support.drive_summary.scan_logs`.
-The scanner audits canonical bundles first and uses its
-older CSV/text/NPZ reconstruction only as a historical fallback; it reads
-`summary.json` for both `canonical-valid` and `canonical-partial` bundles.
+The scanner reads verified `canonical-valid` and `canonical-partial` summaries.
+It lists unverified historical folders in the audit and excludes them from
+training rows, exports and charts. Text logs, loose CSVs and training arrays
+cannot establish a training result.
 New notebook runs capture `run_kind` in the hashed provenance. The Drive
 reader quarantines copies whose recorded model, algorithm or kind conflicts
 with the folder. A screen or quick test cannot become a certification run

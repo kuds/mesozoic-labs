@@ -11,7 +11,7 @@ trunk; the hand-kept list in ``run_exclusions.py`` was the only guard. ``RUN_KIN
 a certification run refuses a pinned trunk from a screen or a quick-test tree, and
 every session a ``RUN_ID`` that names a run only in another tree (a screen resumed in
 a fresh runtime, ``RUN_KIND`` back at its default), before anything is written; and
-the Drive summary labels every run with the kind its tree (or the ledger) gives it and
+the Drive summary labels each audited training bundle with its kind and
 refuses to promote a screen.
 
 The storage tests open sessions through Curriculum.open_run. Drive summary tests
@@ -522,8 +522,8 @@ def test_a_screen_of_the_landed_recipe_is_never_a_replicate_of_a_certification_r
 # ---------------------------------------------------------------------------------------------- the Drive summary
 def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path, monkeypatch, stable_provenance):
     """``discover_runs`` walks into ``<algo>_screen/`` as into ``<algo>_quick_test/``; every training row carries
-    the ``run_kind`` its tree gives it, ``screen`` for a run of ``<algo>/`` the ledger names (the r10 hold screens
-    trained there before RUN_KIND). Retired sweeps are skipped. The identity table, the pass/fail pivot, the detailed and
+    the ``run_kind`` its tree gives it. Unversioned screens are audit-only and retired sweeps are skipped.
+    The identity table, the pass/fail pivot, the detailed and
     settings tables and ``runs_summary.csv`` all show it."""
     pytest.importorskip("pandas")
     from environments.shared import reporting
@@ -537,14 +537,13 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     logs = tmp_path / "logs"
     model_dir = VELOCIRAPTOR_MONGOLIENSIS.path(logs)
     certify, screen, quick = "ppo/20261001_000000", "ppo_screen/20261002_000000", "ppo_quick_test/20261003_000000"
-    for run in (certify, screen):
+    for run in (certify, screen, quick):
         _complete_bundle(
             model_dir / run,
             algorithm="PPO",
             backend="stable-baselines3",
             dirname=lambda stage: stage_dirname(VELOCIRAPTOR_MONGOLIENSIS, stage),
         )
-    _legacy_run(model_dir / quick)
     # A pre-knob screen under <algo>/: a legacy run whose stage config records a ledger commit.
     ledger = "ppo/stance7_r10LTSBpc_s42"
     _legacy_run(model_dir / ledger)
@@ -560,7 +559,8 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     for marker in READER_CELL_MARKERS:
         index = cell_index(sources, marker)
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
-    kinds = {certify: "certify", screen: "screen", quick: "quick_test", ledger: "screen"}
+    assert namespace["BUNDLE_AUDITS"][str(model_dir / ledger)]["status"] == "legacy-unverified"
+    kinds = {certify: "certify", screen: "screen", quick: "quick_test"}
     df = namespace["df"]
     assert set(df["run_path"]) == set(kinds)
     assert dict(zip(df["run_path"], df["run_kind"])) == kinds
@@ -570,7 +570,7 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     for marker in ("Training runs pivot", "styled =", "Settings vs Outcome", "Combined CSV across all models"):
         exec(compile(sources[cell_index(sources, marker)], f"google_drive_summary {marker}", "exec"), namespace)
     pivot = namespace["df_training_pivot"]
-    assert sorted(pivot["run_kind"]) == ["certify", "quick_test", "screen", "screen"]
+    assert sorted(pivot["run_kind"]) == ["certify", "quick_test", "screen"]
     assert list(pivot.columns[:4]) == ["species", "embodiment", "algorithm", "run_kind"]
     details = [shown.data for shown in displayed if hasattr(shown, "data")]
     settings = [shown for shown in displayed if not hasattr(shown, "data") and "stage_passed" in shown.columns]

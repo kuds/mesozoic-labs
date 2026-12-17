@@ -106,15 +106,7 @@ def test_save_evaluation_episodes_records_the_evaluated_checkpoint_hash(tmp_path
         )
 
 
-def test_legacy_success_header_still_audits(tmp_path: Path, stable_provenance: None) -> None:
-    """Bundles written before the 2026-08-15 column rename must keep auditing.
-
-    The per-episode task-event column was renamed ``success`` ->
-    ``task_success`` (the bare name was misread as the stage-gate verdict in
-    hold-gated stages). The reader accepts either header; this pins the
-    legacy side so the fallback cannot be dropped while pre-rename bundles
-    exist.
-    """
+def test_legacy_success_header_is_refused(tmp_path: Path, stable_provenance: None) -> None:
     run_dir = tmp_path / "run"
     _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
     evidence_path = run_dir / "stage1" / "evaluation_selected.csv"
@@ -124,8 +116,8 @@ def test_legacy_success_header_still_audits(tmp_path: Path, stable_provenance: N
     write_artifact_manifest(run_dir, status="complete")
 
     report = audit_result_bundle(run_dir)
-    assert report["status"] == "canonical-valid"
-    assert not report["errors"]
+    assert report["status"] == "canonical-conflict"
+    assert any("retired success column" in error for error in report["errors"])
 
 
 def test_save_evaluation_episodes_writes_no_success_column_without_success_flags(tmp_path: Path) -> None:
@@ -798,23 +790,20 @@ def test_selected_evidence_checkpoint_hash_is_bound_at_audit(
     assert any(expected_error in error for error in report["errors"])
 
 
-def test_evidence_without_a_checkpoint_hash_audits_with_a_warning(
-    tmp_path: Path,
-    stable_provenance: None,
-) -> None:
-    """Bundles written before the column existed stay valid — visibly unbound."""
+@pytest.mark.parametrize("label", ["selected", "final"])
+@pytest.mark.parametrize("field", ["checkpoint_sha256", "normalization_sha256"])
+def test_unbound_sb3_evidence_is_refused(tmp_path, stable_provenance, label, field):
     run_dir = tmp_path / "run"
     _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
-    for label in ("selected", "final"):
-        _rewrite_csv_column(run_dir / "stage1" / f"evaluation_{label}.csv", field="checkpoint_sha256", value=None)
+    _rewrite_csv_column(run_dir / "stage1" / f"evaluation_{label}.csv", field=field, value=None)
     write_artifact_manifest(run_dir, status="complete")
 
     report = audit_result_bundle(run_dir)
-    assert report["status"] == "canonical-valid"
-    assert report["errors"] == []
-    assert any("stage 1 selected evaluation evidence records no checkpoint_sha256" in w for w in report["warnings"])
-    assert any("stage 1 final evaluation evidence records no checkpoint_sha256" in w for w in report["warnings"])
-    assert validate_result_bundle(run_dir)["status"] == "canonical-valid"
+    assert report["status"] == "canonical-conflict"
+    message = f"stage 1 {label} evaluation evidence records no {field}"
+    assert any(message in error for error in report["errors"])
+    with pytest.raises(ResultBundleError, match=message):
+        validate_result_bundle(run_dir)
 
 
 def test_a_sidecar_rewritten_after_evaluation_cannot_be_published(
@@ -864,25 +853,6 @@ def test_selected_evidence_normalization_hash_is_bound_at_audit(
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-conflict"
     assert any(expected_error in error for error in report["errors"])
-
-
-def test_evidence_without_a_normalization_hash_audits_with_a_warning(
-    tmp_path: Path,
-    stable_provenance: None,
-) -> None:
-    """SB3 bundles written before the column existed stay valid — visibly unbound."""
-    run_dir = tmp_path / "run"
-    _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
-    for label in ("selected", "final"):
-        _rewrite_csv_column(run_dir / "stage1" / f"evaluation_{label}.csv", field="normalization_sha256", value=None)
-    write_artifact_manifest(run_dir, status="complete")
-
-    report = audit_result_bundle(run_dir)
-    assert report["status"] == "canonical-valid"
-    assert report["errors"] == []
-    assert any("stage 1 selected evaluation evidence records no normalization_sha256" in w for w in report["warnings"])
-    assert any("stage 1 final evaluation evidence records no normalization_sha256" in w for w in report["warnings"])
-    assert not any("stage 2" in w and "normalization_sha256" in w for w in report["warnings"])
 
 
 def test_jax_evidence_has_no_sidecar_to_bind_and_no_warning(

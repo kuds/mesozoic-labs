@@ -184,7 +184,6 @@ def roll_command_trace(
     vecnorm_path: str | None = None,
     zero_action: bool = False,
     seed_start: int = PUBLICATION_SEED_START,
-    allow_legacy_plant: bool = False,
 ) -> list[dict[str, Any]]:
     """Roll the chart episodes of a ``command_tracking/v1`` stage's panel with their step rows kept: the trace rows.
 
@@ -219,7 +218,6 @@ def roll_command_trace(
         vecnorm_path=vecnorm_path,
         zero_action=zero_action,
         plant_identity=plant_identity,
-        allow_legacy_plant=allow_legacy_plant,
     )
     plan = chart_plan(plan_command_panel(thresholds, command_config, seed_start=seed_start))
     try:

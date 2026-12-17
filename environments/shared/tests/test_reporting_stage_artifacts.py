@@ -1375,7 +1375,11 @@ def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypa
 
         def load(self, path, **kwargs):
             loaded_with.append(self.name)
-            return SimpleNamespace(name=self.name)
+            from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
+
+            model = SimpleNamespace(name=self.name)
+            attach_plant_identity(model, current_plant_identity(VELOCIRAPTOR_MONGOLIENSIS))
+            return model
 
     monkeypatch.setattr(policy_loading, "_ensure_sb3", lambda: {"PPO": _FakeAlgo("PPO"), "SAC": _FakeAlgo("SAC")})
     monkeypatch.setattr(
@@ -1390,7 +1394,6 @@ def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypa
     monkeypatch.setattr(evaluation, "record_stage_video", lambda *a, **k: None)
 
     species_cfg = SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS)
-    monkeypatch.setattr(stage_artifacts, "validate_model_plant", lambda *a, **k: None, raising=False)
     stage_artifacts._record_stage_replays(
         species_cfg=species_cfg,
         stage_config={"env_kwargs": {}},
@@ -1401,7 +1404,6 @@ def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypa
         model_dir=stage_dir / "models",
         seed=42,
         stage_results={},
-        allow_legacy_plant=True,
     )
     assert loaded_with == ["SAC"]
 

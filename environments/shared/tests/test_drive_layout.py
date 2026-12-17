@@ -8,7 +8,7 @@ command is missing from the stage-level section, when the page names the hunt
 nodes that decision D-D59 removed as anything but what older runs hold, when the
 run-state table drifts from ``reporting.run_index.RUN_STATES`` (or the index's
 ``unreadable`` group goes unnamed), or when the role table drifts from
-``run_index.ROLES``. The living-docs link check covers links to and from this page.
+``inventory.ROLES``. The living-docs link check covers links to and from this page.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ import pytest
 
 from environments.shared.config import load_stage_config
 from environments.shared.reporting import run_index
+from environments.shared.result_bundle import inventory
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 
@@ -153,12 +154,12 @@ def test_the_run_states_table_follows_the_run_index() -> None:
 
 
 def test_the_role_table_follows_the_run_index() -> None:
-    """Every role ``run_index.ARTIFACT_ROLES`` assigns, and ``unclassified``, has a row, and no row names another."""
+    """Every role ``inventory.ARTIFACT_ROLES`` assigns, and ``unclassified``, has a row, and no row names another."""
     section = _section("The reports tree")
     table = section.split("| Role | Files |", 1)[1].split("\n\n", 1)[0]
     roles = [role for cell in re.findall(r"^\| ([^|]+) \|", table, re.M) for role in re.findall(r"`([a-z_]+)`", cell)]
-    assert sorted(roles) == sorted([*run_index.ROLES, run_index.UNCLASSIFIED])
-    assert {role for _, _, role in run_index.ARTIFACT_ROLES} == set(run_index.ROLES)
+    assert sorted(roles) == sorted([*inventory.ROLES, run_index.UNCLASSIFIED])
+    assert {role for _, _, role in inventory.ARTIFACT_ROLES} == set(inventory.ROLES)
 
 
 @pytest.mark.parametrize(

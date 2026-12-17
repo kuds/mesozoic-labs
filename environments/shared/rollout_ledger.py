@@ -63,11 +63,10 @@ from .curriculum import sb3_compat
 from .curriculum.sb3_compat import BaseCallback
 from .episode_ledger import EpisodeLedger
 from .model_id import ModelId
+from .run_layout import TRAIN_EPISODES_FILENAME
 
 logger = logging.getLogger(__name__)
 
-#: The file the callback writes into the stage directory.
-TRAIN_LEDGER_FILENAME = "train_episodes.csv"
 #: The columns every row has, in this order; the touch-share columns follow.
 TRAIN_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "timesteps",
@@ -288,7 +287,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         self.settle_steps = int(settle_steps)
         self.flush_every_calls = int(flush_every_calls)
         self.window_timesteps = int(window_timesteps)
-        path = None if ledger_dir is None else Path(ledger_dir) / TRAIN_LEDGER_FILENAME
+        path = None if ledger_dir is None else Path(ledger_dir) / TRAIN_EPISODES_FILENAME
         self._ledger = EpisodeLedger(path, fixed_columns=TRAIN_LEDGER_FIXED_COLUMNS)
         self._envs: list[Any] | None = None
         self._layouts: list[_EnvLayout | None] = []
@@ -514,7 +513,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
     # ------------------------------------------------------------------ resume and report
     def seed_prior_record(self, directory: str | Path, *, max_timesteps: int | None = None) -> int:
         """Keep the prior session's rows in *directory*'s ``train_episodes.csv`` at or before *max_timesteps*."""
-        return self._ledger.seed_prior(Path(directory) / TRAIN_LEDGER_FILENAME, max_timesteps=max_timesteps)
+        return self._ledger.seed_prior(Path(directory) / TRAIN_EPISODES_FILENAME, max_timesteps=max_timesteps)
 
     def summary(self, timesteps: int | None = None) -> dict[str, Any]:
         """``progress.json``'s ``training_rollouts``: the episodes that ended in the last :attr:`window_timesteps`.

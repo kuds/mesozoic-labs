@@ -23,9 +23,9 @@ never re-trained:
   is still checked.  Opting in asserts, from ``plant_versions.toml``'s
   numbered notes, that no intermediate bump changed an observation layout,
   physics or action field.  Anything else is refused with the differing
-  fields named, the measured gap and the bound.  A parent without an
-  identity is refused unless ``--allow-legacy-plant`` (then the saved
-  observation space is its width).
+  fields named, the measured gap and the bound. Both files must record the
+  same plant, and the archive must carry a verified task fingerprint for
+  this model, stage and parent plant.
 * **Archive rewrite** through SB3's own serializer: every 2-D tensor whose
   ``in_features`` equals the parent width gets the zero columns APPENDED
   (PPO ``mlp_extractor.policy_net.0`` / ``value_net.0``, SAC
@@ -87,12 +87,11 @@ its judge chooses again among the pairs it holds.
 Refusals (exit 1, nothing written): a parent ``gate_verdict.json`` that did
 not pass; an algorithm that disagrees with the archive; an occupied or
 non-empty target directory, one not named as the stage's directory
-(``stage_dir_candidates``), one inside the parent's run directory, or one
+(``stage_paths``), one inside the parent's run directory, or one
 in a run whose result bundle is complete (it is immutable, and a new stage
 directory in it stops its manifest verifying); an
-explicit ``--model`` that is not a handoff checkpoint; a missing identity
-without ``--allow-legacy-plant``; a missing or unstamped sidecar (or, under
-the legacy allowance, one recording another model / width); any
+explicit ``--model`` that is not a handoff checkpoint; a missing or invalid
+plant identity or task fingerprint; a missing or mismatched sidecar; any
 identity-gate failure (a parent further behind than ``--max-revision-gap``
 named with the gap and the bound); a ``--max-revision-gap`` below 1.  A
 failure after the first write removes the target and every directory the
@@ -100,13 +99,12 @@ tool created above it.
 
 Run: ``python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical
 --stage hold --from-stage-dir <run>/stages/01_hold --to-stage-dir
-<newrun>/stages/01_hold [--label L] [--parent-run-id ID] [--allow-legacy-plant]
+<newrun>/stages/01_hold [--label L] [--parent-run-id ID]
 [--max-revision-gap N]`` or the explicit-pair form ``--model <zip> --vecnorm
 <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T``.
 ``--max-revision-gap N`` (default 1, an integer >= 1) bounds how many
 interface revisions behind the parent may be; the report records
-``revision_gap`` (``null`` for an ``--allow-legacy-plant`` parent that
-carries no identity) / ``max_revision_gap``.  Prints ``widen_report.json``.
+``revision_gap`` and ``max_revision_gap``. Prints ``widen_report.json``.
 
 Judging a widened root in the SB3 notebook (decision D-D14)
 
@@ -142,14 +140,28 @@ import shutil
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Mapping, cast
+from typing import TYPE_CHECKING, Any, Mapping, cast
 
 import numpy as np
 
 from environments.shared.command_frame import COMMAND_PROBE_VECTOR, COMMAND_WIDTH, pad_running_stats
 from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import _OPTIMIZER_MEMBERS, ACTION_DELTA_ATOL, VERIFICATION_ROLLOUT_SEED
-from environments.shared.run_layout import STAGES_DIRNAME, ReportLayoutError, RunLayout, StageLayout, stage_file
+from environments.shared.run_layout import (
+    DEFAULT_PROVENANCE_NAME,
+    GATE_RESOLUTION_FILENAME,
+    STAGE_CONFIG_FILENAME,
+    STAGES_DIRNAME,
+    ReportLayoutError,
+    RunLayout,
+    StageLayout,
+    stage_file,
+)
+
+if TYPE_CHECKING:
+    from stable_baselines3.common.vec_env import VecNormalize
+
+    from environments.shared.plant_contract import PlantIdentity
 
 logger = logging.getLogger(__name__)
 
@@ -186,8 +198,8 @@ FORBIDDEN_OUTPUT_FILES = (
     "gate_verdict.json",
     "evaluations.npz",
     "metrics.json",
-    "provenance.json",
-    "gate_resolution.json",
+    DEFAULT_PROVENANCE_NAME,
+    GATE_RESOLUTION_FILENAME,
 )
 
 
@@ -214,8 +226,8 @@ class WidenResult:
     widened_normalization_sha256: str
     from_observation_dim: int
     to_observation_dim: int
-    #: ``current - parent`` interface revisions crossed (``None`` for a legacy parent without an identity).
-    revision_gap: int | None
+    #: ``current - parent`` interface revisions crossed.
+    revision_gap: int
     max_action_delta_zero_command: float
     max_action_delta_probe_command: float
     report: dict[str, Any] = field(repr=False)
@@ -294,7 +306,7 @@ def _resolve_parent(
             raise WidenError(f"{stage_dir} is not a stage directory")
         layout = StageLayout(stage_dir)
         run_dir = RunLayout.for_stage(stage_dir).run_dir
-        config_path = layout.file("stage_config.json")
+        config_path = layout.file(STAGE_CONFIG_FILENAME)
         verdict_path = layout.file(GATE_VERDICT_FILENAME)
         if verdict_path.is_file():
             verdict = _load_json(verdict_path, what=GATE_VERDICT_FILENAME)
@@ -309,7 +321,7 @@ def _resolve_parent(
         exclusion = excluded_run_reason(run_dir, stage_dir)
         if exclusion is not None:
             raise WidenError(f"{stage_dir} is never widened: {exclusion}")
-        record = _load_json(config_path, what="stage_config.json")
+        record = _load_json(config_path, what=STAGE_CONFIG_FILENAME)
         if not isinstance(record, Mapping):
             raise WidenError(f"{config_path} must hold a JSON object")
         # A renamed gate kind first (decision D-D82 (5) and (6)): the choice check below routes on the recorded kind,
@@ -739,7 +751,7 @@ def _parent_schedule_objects(
 
     recorded: Any = None
     if parent.stage_dir is not None:
-        record = _load_json(stage_file(parent.stage_dir, "stage_config.json"), what="stage_config.json")
+        record = _load_json(stage_file(parent.stage_dir, STAGE_CONFIG_FILENAME), what=STAGE_CONFIG_FILENAME)
         recorded = record.get("hyperparameters") if isinstance(record, Mapping) else None
     if isinstance(recorded, Mapping) and recorded:
         block: Mapping[str, Any] = recorded
@@ -778,27 +790,13 @@ def _save_archive(
     save_to_zip_file(str(out_zip), data=data, params=params, pytorch_variables=pytorch_variables)
 
 
-def _widen_sidecar(
-    parent_pkl: Path,
-    out_pkl: Path,
-    *,
-    model_id: ModelId,
-    stage: "int | str",
-    parent_obs: int,
-    new_dim: int,
-    current: Any,
-    parent_identity: Any,
-    allow_legacy_plant: bool,
-) -> None:
-    """Rewrite the parent VecNormalize sidecar into *out_pkl* (amendment A13a)."""
-    from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
+def _prepare_sidecar(parent_pkl: Path, parent_identity: PlantIdentity) -> VecNormalize:
+    """Check the archive's plant and pad its Box statistics before creating any output."""
+    from stable_baselines3.common.vec_env import VecNormalize
 
-    from environments.shared.config import build_env
     from environments.shared.plant_contract import (
         MODEL_IDENTITY_ATTRIBUTE,
         PlantCompatibilityError,
-        PlantIdentity,
-        attach_plant_identity,
         validate_recorded_identity,
     )
 
@@ -816,39 +814,36 @@ def _widen_sidecar(
     recorded = vecnorm.__dict__.get(MODEL_IDENTITY_ATTRIBUTE)
     if recorded is not None and not isinstance(recorded, Mapping):
         raise WidenError(f"{parent_pkl} contains invalid plant identity metadata of type {type(recorded).__name__}")
-    if parent_identity is not None:
-        try:
-            validate_recorded_identity(
-                recorded, parent_identity, artifact=str(parent_pkl), allow_legacy=allow_legacy_plant
-            )
-        except PlantCompatibilityError as exc:
-            raise WidenError(f"the sidecar does not record the parent archive's plant: {exc}") from exc
-    elif recorded is not None:
-        # A legacy archive gives the sidecar's identity nothing to validate
-        # against; the model and the width it records must still be the
-        # parent's.
-        try:
-            sidecar_identity = PlantIdentity.from_mapping(recorded)
-        except PlantCompatibilityError as exc:
-            raise WidenError(f"{parent_pkl}: {exc}") from exc
-        if sidecar_identity.model_id != model_id or int(sidecar_identity.observation_dim) != parent_obs:
-            raise WidenError(
-                f"{parent_pkl} records a {sidecar_identity.model_id} plant of observation_dim "
-                f"{sidecar_identity.observation_dim}, not the {model_id} parent's {parent_obs}; the sidecar "
-                "does not belong to the archive being widened"
-            )
-    obs_rms = getattr(vecnorm, "obs_rms", None)
+    try:
+        validate_recorded_identity(recorded, parent_identity, artifact=str(parent_pkl))
+    except PlantCompatibilityError as exc:
+        raise WidenError(f"the sidecar does not record the parent archive's plant: {exc}") from exc
+    parent_obs = parent_identity.observation_dim
+    obs_rms = vecnorm.__dict__.get("obs_rms")
     mean = getattr(obs_rms, "mean", None)
     if isinstance(obs_rms, dict) or not isinstance(mean, np.ndarray):
         raise WidenError(f"{parent_pkl} holds no Box observation statistics to widen")
     if mean.shape != (parent_obs,):
         raise WidenError(f"{parent_pkl} normalises {mean.shape} observations, not the parent width ({parent_obs},)")
-    # SB3 types obs_rms from its Dict-space branch; the Box statistics checked
-    # above are one RunningMeanStd.
-    vecnorm.obs_rms = cast(Any, pad_running_stats(obs_rms, COMMAND_WIDTH))
+    try:
+        # SB3 types obs_rms from its Dict-space branch. This wrapper has Box statistics.
+        vecnorm.obs_rms = cast(Any, pad_running_stats(obs_rms, COMMAND_WIDTH))
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise WidenError(f"{parent_pkl} holds invalid observation statistics: {exc}") from exc
+    return vecnorm
+
+
+def _save_sidecar(vecnorm: VecNormalize, out_pkl: Path, *, stage: "int | str", current: PlantIdentity) -> None:
+    """Bind the widened sidecar to the current plant and save it frozen."""
+    from stable_baselines3.common.vec_env import DummyVecEnv
+
+    from environments.shared.config import build_env
+    from environments.shared.plant_contract import attach_plant_identity
+
+    new_dim = current.observation_dim
     vecnorm.observation_space = _widened_box(new_dim)
     attach_plant_identity(vecnorm, current)
-    venv = DummyVecEnv([lambda: build_env(model_id, stage)])
+    venv = DummyVecEnv([lambda: build_env(current.model_id, stage)])
     try:
         vecnorm.set_venv(venv)
         vecnorm.old_obs = np.zeros((vecnorm.num_envs, new_dim), dtype=np.float32)
@@ -1013,7 +1008,6 @@ def widen_checkpoint(
     vecnorm_pkl: "str | Path | None" = None,
     algorithm: str | None = None,
     label: str | None = None,
-    allow_legacy_plant: bool = False,
     parent_run_id: str | None = None,
     seed: Any = None,
     n_envs: Any = None,
@@ -1056,13 +1050,16 @@ def widen_checkpoint(
     from environments.shared.stage_manifest import (
         StageManifestError,
         load_stage_manifest,
-        stage_dir_candidates,
         stage_label,
+        stage_paths,
     )
     from environments.shared.task_fingerprint import (
+        FINGERPRINT_BACKEND,
         MODEL_TASK_ATTRIBUTE,
+        TaskFingerprintError,
         read_checkpoint_attribute,
         read_checkpoint_task_fingerprint,
+        require_checkpoint_task,
         stage_task_fingerprint,
     )
 
@@ -1107,43 +1104,32 @@ def widen_checkpoint(
         )
 
     raw_identity = read_checkpoint_attribute(parent.model_zip, MODEL_IDENTITY_ATTRIBUTE)
-    parent_identity: Any = None
     if raw_identity is None:
-        if not allow_legacy_plant:
-            raise WidenError(
-                f"{parent.model_zip} has no plant identity; it predates the plant-safety contract and its "
-                "interface revision cannot be verified. Pass --allow-legacy-plant only for a deliberate widening "
-                "of a historical checkpoint whose width is read from its saved observation space."
-            )
-        logger.warning("%s has no plant identity; widening under --allow-legacy-plant", parent.model_zip)
-    else:
-        if not isinstance(raw_identity, Mapping):
-            raise WidenError(f"{parent.model_zip} contains invalid plant identity metadata")
-        try:
-            parent_identity = PlantIdentity.from_mapping(raw_identity)
-        except PlantCompatibilityError as exc:
-            raise WidenError(f"{parent.model_zip}: {exc}") from exc
-        problems = identity_gate_errors(parent_identity, current, max_revision_gap=max_revision_gap)
-        if problems:
-            raise WidenError(
-                f"{parent.model_zip} is not the current {model_id} plant "
-                f"{revision_gap_bound_text(max_revision_gap)}:\n- " + "\n- ".join(problems)
-            )
-    revision_gap: int | None = (
-        int(current.policy_interface_revision) - int(parent_identity.policy_interface_revision)
-        if parent_identity is not None
-        else None
-    )
-    new_dim = int(current.observation_dim)
-    parent_obs = int(parent_identity.observation_dim) if parent_identity is not None else new_dim - COMMAND_WIDTH
-    action_dim = int(current.action_dim)
+        raise WidenError(f"{parent.model_zip} has no plant identity. Its interface revision cannot be verified.")
+    if not isinstance(raw_identity, Mapping):
+        raise WidenError(f"{parent.model_zip} contains invalid plant identity metadata")
+    try:
+        parent_identity = PlantIdentity.from_mapping(raw_identity)
+    except PlantCompatibilityError as exc:
+        raise WidenError(f"{parent.model_zip}: {exc}") from exc
+    problems = identity_gate_errors(parent_identity, current, max_revision_gap=max_revision_gap)
+    if problems:
+        raise WidenError(
+            f"{parent.model_zip} is not the current {model_id} plant "
+            f"{revision_gap_bound_text(max_revision_gap)}:\n- " + "\n- ".join(problems)
+        )
+    revision_gap = current.policy_interface_revision - parent_identity.policy_interface_revision
+    new_dim = current.observation_dim
+    parent_obs = parent_identity.observation_dim
+    action_dim = current.action_dim
 
     target = Path(target_stage_dir)
     # The widened node is located inside its run the way every reader
-    # locates a stage (``stage_dir_candidates``): a target under any other
+    # locates a stage (``stage_paths``): a target under any other
     # name would be written in full and then invisible to the reuse rule and
     # the chain loop.
-    candidates = stage_dir_candidates(model_id, reference)
+    run_layout = RunLayout.for_stage(target.resolve())
+    candidates = tuple(path.name for path in stage_paths(run_layout, model_id, reference))
     if target.name not in candidates:
         raise WidenError(
             f"{target} is not a {model_id} {entry.id} stage directory (its name must be one of "
@@ -1167,7 +1153,7 @@ def widen_checkpoint(
             )
     # A complete bundle is immutable: a widened root written into its run is a file set its manifest never
     # listed, so the bundle would stop verifying.
-    target_run = RunLayout.for_stage(resolved_target).run_dir
+    target_run = run_layout.run_dir
     try:
         target_bundle = read_bundle_status(target_run)
     except ResultBundleError as exc:
@@ -1197,8 +1183,27 @@ def widen_checkpoint(
 
     stage_config = load_stage_config(model_id, reference)
     task_fingerprint = stage_task_fingerprint(model_id, reference, stage_config=stage_config, plant_identity=current)
-    parent_task = read_checkpoint_task_fingerprint(parent.model_zip)
-    parent_task_sha256 = parent_task.get("task_sha256") if parent_task else None
+    try:
+        parent_task = require_checkpoint_task(
+            read_checkpoint_task_fingerprint(parent.model_zip), artifact=str(parent.model_zip)
+        )
+    except TaskFingerprintError as exc:
+        raise WidenError(str(exc)) from exc
+    # The widened task can have different environment settings. Its parent must still
+    # identify this stage and bind the task to the exact plant that is being widened.
+    required = {
+        **model_id.record(),
+        "stage": reference,
+        "backend": FINGERPRINT_BACKEND,
+        "plant": {
+            "physics_sha256": parent_identity.physics_sha256,
+            "policy_interface_sha256": parent_identity.policy_interface_sha256,
+        },
+    }
+    mismatches = [key for key, value in required.items() if parent_task.get(key) != value]
+    if mismatches:
+        raise WidenError(f"{parent.model_zip} has a conflicting parent task fingerprint: {', '.join(mismatches)}")
+    parent_task_sha256 = parent_task["task_sha256"]
     parent_checkpoint_sha256 = sha256_file(parent.model_zip)
     parent_normalization_sha256 = sha256_file(parent.vecnorm_pkl)
     commit = get_git_commit()
@@ -1210,7 +1215,7 @@ def widen_checkpoint(
         "parent_checkpoint_sha256": parent_checkpoint_sha256,
         "parent_normalization_sha256": parent_normalization_sha256,
         "parent_task_sha256": parent_task_sha256,
-        "parent_plant_identity": parent_identity.to_dict() if parent_identity is not None else None,
+        "parent_plant_identity": parent_identity.to_dict(),
         "parent_path": str(parent.model_zip),
         "from_observation_dim": parent_obs,
         "to_observation_dim": new_dim,
@@ -1224,12 +1229,8 @@ def widen_checkpoint(
         "widened_from_checkpoint_sha256": parent_checkpoint_sha256,
         "widened_from_normalization_sha256": parent_normalization_sha256,
         "widened_from_task_sha256": parent_task_sha256,
-        "widened_from_policy_interface_sha256": (
-            parent_identity.policy_interface_sha256 if parent_identity is not None else None
-        ),
-        "widened_from_policy_interface_revision": (
-            parent_identity.policy_interface_revision if parent_identity is not None else None
-        ),
+        "widened_from_policy_interface_sha256": parent_identity.policy_interface_sha256,
+        "widened_from_policy_interface_revision": parent_identity.policy_interface_revision,
         "widened_from_run_id": parent.run_id,
         "widened_by": widened_by,
     }
@@ -1238,6 +1239,7 @@ def widen_checkpoint(
     target_layout = StageLayout(target)
     if target.parent.name == STAGES_DIRNAME and not target_layout.structured:
         raise WidenError(f"Run preflight for {target.parent.parent} before writing a stage under {STAGES_DIRNAME}/.")
+    widened_sidecar = _prepare_sidecar(parent.vecnorm_pkl, parent_identity)
     models_dir = target_layout.checkpoints
     final_zip = models_dir / f"{label_prefix}_final.zip"
     final_pkl = models_dir / f"{label_prefix}_final_vecnorm.pkl"
@@ -1284,17 +1286,7 @@ def widen_checkpoint(
             },
         )
         del data, params, pytorch_variables
-        _widen_sidecar(
-            parent.vecnorm_pkl,
-            widened_pkl,
-            model_id=model_id,
-            stage=reference,
-            parent_obs=parent_obs,
-            new_dim=new_dim,
-            current=current,
-            parent_identity=parent_identity,
-            allow_legacy_plant=allow_legacy_plant,
-        )
+        _save_sidecar(widened_sidecar, widened_pkl, stage=reference, current=current)
         if not handoff_is_final:
             shutil.copyfile(widened_zip, final_zip)
             shutil.copyfile(widened_pkl, final_pkl)
@@ -1371,7 +1363,6 @@ def widen_checkpoint(
                 "task_sha256": parent_task_sha256,
                 "policy_interface_revision": run_lineage["widened_from_policy_interface_revision"],
                 "policy_interface_sha256": run_lineage["widened_from_policy_interface_sha256"],
-                "legacy_plant": parent_identity is None,
             },
             "widened": {
                 "model_path": str(widened_zip),
@@ -1484,11 +1475,6 @@ def main(argv: "list[str] | None" = None) -> int:
         "--parent-run-id", default=None, help="override the parent run id recorded as widened_from_run_id"
     )
     parser.add_argument(
-        "--allow-legacy-plant",
-        action="store_true",
-        help="widen a parent that carries no plant identity (its width is read from its saved observation space)",
-    )
-    parser.add_argument(
         "--max-revision-gap",
         type=int,
         default=DEFAULT_MAX_REVISION_GAP,
@@ -1521,7 +1507,6 @@ def main(argv: "list[str] | None" = None) -> int:
             vecnorm_pkl=args.vecnorm,
             algorithm=args.algorithm,
             label=args.label,
-            allow_legacy_plant=args.allow_legacy_plant,
             parent_run_id=args.parent_run_id,
             seed=args.seed,
             n_envs=args.n_envs,

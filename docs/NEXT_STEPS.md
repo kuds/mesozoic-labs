@@ -2008,11 +2008,8 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
   kernel. Every load now goes through `policy_loading.load_sb3_model`;
   `behavior_checkpoint._load_ppo`'s own `custom_objects` guard is redundant
   with it and goes with PR-12 as planned.
-- Two dated task-fingerprint valves (`allow_unfingerprinted`, the schema-v1 valve)
-  may be dead on r13 species (~60-line follow-up once no r11 parent is left to
-  widen, which holds since 2026-09-20: the seed-44 parent is widened and the
-  seed-42 parent's widen is superseded); task lineage may need
-  `parent_normalization_sha256` (~15 lines).
+- Training now requires an intact v2 task fingerprint. Use the recorded
+  revision to inspect older checkpoints that lack one.
 - `EpisodeManifestRecorder` (per-episode terrain manifests) must survive PR-12 as
   an info key under `train_base`'s Monitor/DiagnosticsCallback;
   `read_recipe`'s allowed-`[env]`-keys check (the species constructor's

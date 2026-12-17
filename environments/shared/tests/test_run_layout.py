@@ -26,6 +26,8 @@ pytestmark = pytest.mark.usefixtures("stable_provenance")
 
 
 def test_structured_stage_uses_its_own_runs_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from environments.shared.train_base import _training_directory
+
     run = _run_dir(tmp_path, MODEL)
     _initialize_run(run, MODEL)
     stage = run / "stages" / "01_hold"
@@ -46,6 +48,8 @@ def test_structured_stage_uses_its_own_runs_marker(tmp_path: Path, monkeypatch: 
         monkeypatch.chdir(directory)
         assert RunLayout.for_stage(relative).run_dir == run
         assert StageLayout(Path(relative)).checkpoints == stage / "checkpoints"
+        chosen = _training_directory(MODEL, "now", stage=1, output_dir=relative, log_dir=None)
+        assert chosen.absolute() == stage
 
 
 def test_unmarked_stage_and_run_named_stages_keep_their_original_paths(tmp_path: Path) -> None:
@@ -89,6 +93,52 @@ def test_training_cannot_create_a_second_flat_tree_in_a_current_run(tmp_path: Pa
     with pytest.raises(StageDirectoryOccupiedError, match="under .*stages"):
         refuse_occupied_stage_dir(run / "01_hold", task_load_mode=None)
     assert not (run / "01_hold").exists()
+
+
+def test_managed_stage_resolution_never_uses_a_flat_alias(tmp_path: Path) -> None:
+    from environments.shared.stage_manifest import stage_paths
+    from environments.shared.train_base import _training_directory
+
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    stages = run / "stages"
+    old = stages / "stage1"
+    old.mkdir(parents=True)
+    expected = stages / "01_hold"
+    with pytest.raises(ReportLayoutError, match="retired stage name"):
+        find_stage_dir(run, 1)
+    with pytest.raises(ValueError, match="Expected .*01_hold"):
+        _training_directory(MODEL, "now", stage=1, output_dir=str(old), log_dir=None)
+    assert not expected.exists()
+    expected.mkdir()
+    assert stage_paths(RunLayout(run), MODEL, 1) == (expected,)
+    assert find_stage_dir(run, 1) == find_stage_dir(run, "hold") == expected
+    assert _training_directory(MODEL, "now", stage=1, output_dir=str(expected), log_dir=None) == expected
+    stale = old / "evaluation" / "gate_verdict.json"
+    stale.parent.mkdir()
+    stale.write_text("{}")
+    index = build_run_index(run)
+    assert [node["dir"] for node in index["summary"]["nodes"]] == ["01_hold"]
+    alias = next(row for row in index["files"] if row["path"] == stale.relative_to(run).as_posix())
+    assert alias["role"] == UNCLASSIFIED
+
+
+def test_stage_position_can_move_but_two_positions_are_ambiguous(tmp_path: Path) -> None:
+    from environments.shared.stage_manifest import stage_paths
+
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    recorded = run / "stages" / "03_locomote"
+    recorded.mkdir(parents=True)
+    assert stage_paths(RunLayout(run), MODEL, 2) == (recorded,)
+    assert find_stage_dir(run, "locomote") == recorded
+    (recorded.parent / "02_locomote").mkdir()
+    with pytest.raises(ReportLayoutError, match="multiple stage directories"):
+        stage_paths(RunLayout(run), MODEL, 2)
+    with pytest.raises(ReportLayoutError, match="multiple stage directories"):
+        find_stage_dir(run, 2)
+    with pytest.raises(ReportLayoutError, match="multiple stage directories"):
+        build_run_index(run)
 
 
 def test_refresh_and_reentry_preserve_a_structured_seal(tmp_path: Path) -> None:

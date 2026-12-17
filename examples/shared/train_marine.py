@@ -2,8 +2,10 @@
 
 import argparse
 import hashlib
+import io
 import json
 import platform
+import zipfile
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
@@ -25,7 +27,7 @@ from examples.nanaimoteuthis_haggarti.motion import save_trace
 from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 
-from .marine_plant import check_plant, current_plant, plant_fingerprint, plant_sha256, recorded_plant
+from .marine_plant import check_plant, current_plant, plant_fingerprint
 from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
 from .zero_cache import ZeroCache
 
@@ -88,32 +90,41 @@ class Task:
         return swim_report(root)
 
 
-def _load_policy(archive: bytes, task: Task, *, allow_plant_change: bool = False, **kwargs):
-    """Inspect and load the same frozen bytes the screen hashes, even on mounted storage.
+def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_change: bool) -> Task:
+    """Check the task and plant in SB3's JSON before loading any policy or launching a notebook job."""
+    from environments.shared.policy_loading import PolicyLoadError
 
-    Refuse a checkpoint trained on a different plant unless the change is allowed.
-    """
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive)) as contents:
+            data = json.loads(contents.read("data"))
+    except (KeyError, OSError, ValueError, zipfile.BadZipFile) as exc:
+        raise PolicyLoadError(f"Cannot read swimming checkpoint metadata: {exc}") from exc
+    if (
+        not isinstance(data, dict)
+        or data.get("marine_species") not in SPECIES
+        or data.get("marine_behavior") not in BEHAVIORS
+    ):
+        raise ValueError("Checkpoint requires valid marine_species and marine_behavior tags.")
+    source = Task(data["marine_species"], data["marine_behavior"])
+    if source != task and not (training and source.species == task.species and source.behavior == "hold"):
+        raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
+    if source.behavior == "follow_direction" and data.get("marine_command_schema") != FOLLOW_COMMAND_SCHEMA:
+        raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
+    check_plant(data.get("marine_plant"), current_plant(task.species), allow=allow_plant_change)
+    return source
+
+
+def _load_policy(archive: bytes, task: Task, *, allow_plant_change: bool = False, **kwargs):
+    """Inspect and load the same frozen bytes the screen hashes, even on mounted storage."""
     from environments.shared.policy_loading import load_sb3_model, neutralize_command_columns
 
+    source = check_checkpoint(
+        archive, task, training=kwargs.get("env") is not None, allow_plant_change=allow_plant_change
+    )
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "hold.zip"
         path.write_bytes(archive)
         model = load_sb3_model(path, algorithm="ppo", device="cpu", **kwargs)
-    # The original fin Hold archives predate task tags. Only its own 124-input,
-    # four-action policies can be used without tags. A Hold may train a new behavior.
-    source = Task(getattr(model, "marine_species", FIN), getattr(model, "marine_behavior", "hold"))
-    if hasattr(model, "marine_species") != hasattr(model, "marine_behavior") or (
-        not hasattr(model, "marine_species")
-        and (model.observation_space.shape != (124,) or model.action_space.shape != (4,))
-    ):
-        raise ValueError("Unrecognized swimming checkpoint")
-    if source != task and not (
-        kwargs.get("env") is not None and source.species == task.species and source.behavior == "hold"
-    ):
-        raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
-    if source.behavior == "follow_direction" and getattr(model, "marine_command_schema", None) != FOLLOW_COMMAND_SCHEMA:
-        raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
-    check_plant(getattr(model, "marine_plant", None), current_plant(task.species), allow=allow_plant_change)
     if source.behavior == "hold" and task.behavior in ("locomote", "follow_direction"):
         # Hold's three command inputs never varied. Do not turn random initial
         # columns or stale Adam moments into a response to the first turn or dive.
@@ -199,7 +210,7 @@ def train(
             archive = checkpoint.read_bytes()
             model = _load_policy(archive, task, env=env, seed=seed, allow_plant_change=allow_plant_change)
             parent_digest = hashlib.sha256(archive).hexdigest()
-            parent_plant = plant_sha256(getattr(model, "marine_plant", None))
+            parent_plant = model.marine_plant["sha256"]
         else:
             parent_digest = None
             parent_plant = None
@@ -277,7 +288,7 @@ def screen_start(
     record_forces: bool = False,
     allow_plant_change: bool = False,
     zero_cache: ZeroCache | None = None,
-) -> tuple[int, list[dict]]:
+) -> tuple[int, str, list[dict]]:
     configure_tensorboard()
     import torch
 
@@ -292,7 +303,7 @@ def screen_start(
         pairs.append(evaluate_pair("zero", None, seed, output, record_forces=record_forces, env_factory=task.factory))
     else:
         pairs.append(zero_cache.pair(seed, output, task=task, record_forces=record_forces))
-    return model.num_timesteps, pairs
+    return model.num_timesteps, model.marine_plant["sha256"], pairs
 
 
 def screen(
@@ -326,22 +337,22 @@ def screen(
     else:
         with ProcessPoolExecutor(min(workers, len(seeds)), mp_context=get_context("spawn")) as pool:
             results = list(pool.map(evaluate, seeds))
-    counts = {count for count, _ in results}
-    if len(counts) != 1:
+    identities = {(count, digest) for count, digest, _ in results}
+    if len(identities) != 1:
         raise ValueError("Evaluation workers loaded different checkpoints")
-    report = summarize_pairs([pair for _, pairs in results for pair in pairs])
+    total_decisions, checkpoint_plant_sha256 = identities.pop()
+    report = summarize_pairs([pair for _, _, pairs in results for pair in pairs])
     report.update(
         species=task.species,
         behavior=task.behavior,
         action_names=task.actions,
         seeds=seeds,
         checkpoint=str(path),
-        total_decisions=counts.pop(),
+        total_decisions=total_decisions,
         record_forces=record_forces,
         checkpoint_sha256=hashlib.sha256(archive).hexdigest(),
-        # The plant screened, and the one the checkpoint recorded (None before fingerprints).
         plant=current_plant(task.species),
-        checkpoint_plant_sha256=plant_sha256(recorded_plant(archive)),
+        checkpoint_plant_sha256=checkpoint_plant_sha256,
         **task.command_metadata,
     )
     atomic_write_json(output / "screen.json", report, allow_nan=False)

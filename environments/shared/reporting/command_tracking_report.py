@@ -121,7 +121,6 @@ def _policy(
     vecnorm_path: str | None,
     zero_action: bool,
     plant_identity: Any,
-    allow_legacy_plant: bool,
 ) -> tuple[Any, str, dict[str, Any]]:
     """``(predict, description, normalization)`` for a saved checkpoint, or the zero-action statue."""
     from ..command_tracking_panel import zero_action_predict
@@ -144,7 +143,6 @@ def _policy(
             vecnorm_path,
             lambda: env_class(**dict(env_kwargs)),
             plant_identity=plant_identity,
-            allow_legacy_plant=allow_legacy_plant,
         )
     except StanceGateReportError as exc:
         raise CommandTrackingReportError(str(exc)) from exc
@@ -174,7 +172,6 @@ def build_command_tracking_report(
     reference_model_path: str | None = None,
     reference_vecnorm_path: str | None = None,
     seed_start: int = PUBLICATION_SEED_START,
-    allow_legacy_plant: bool = False,
 ) -> dict[str, Any]:
     """Roll and judge a ``command_tracking/v1`` panel on a checkpoint (or the statue), as a report.
 
@@ -219,7 +216,6 @@ def build_command_tracking_report(
         vecnorm_path=vecnorm_path,
         zero_action=zero_action,
         plant_identity=plant_identity,
-        allow_legacy_plant=allow_legacy_plant,
     )
     plan = plan_command_panel(thresholds, command_config, seed_start=seed_start)
     try:
@@ -236,7 +232,6 @@ def build_command_tracking_report(
                 vecnorm_path=reference_vecnorm_path,
                 zero_action=False,
                 plant_identity=plant_identity,
-                allow_legacy_plant=allow_legacy_plant,
             )
             reference_rollout = roll_command_panel(
                 model_id,
@@ -279,7 +274,7 @@ def build_command_tracking_report(
         ),
         task_sha256=task_sha256,
         plant_identity=plant_identity.to_dict(),
-        checkpoint_plant_validated=None if zero_action else not allow_legacy_plant,
+        checkpoint_plant_validated=None if zero_action else True,
         reference=reference_block,
         reference_episodes=None if reference_rollout is None else reference_rollout.episodes,
     )

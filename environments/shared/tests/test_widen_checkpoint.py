@@ -115,9 +115,7 @@ ALGORITHMS = ("ppo", "sac")
 #: The ``widened`` fixture's parametrisation: one r-1 widening per algorithm
 #: plus a PPO r-2 widening under ``max_revision_gap=2`` (D-C17).
 WIDENED_CASES = ("ppo", "sac", "ppo_r2")
-#: Every key the archive's ``mesozoic_widen_lineage`` attribute carries — the
-#: same set for an identity-bearing parent and a legacy one (``revision_gap``
-#: is then ``None``, never dropped).
+#: Every key the archive's ``mesozoic_widen_lineage`` attribute carries.
 WIDEN_LINEAGE_ATTRIBUTE_KEYS = frozenset(
     {
         "schema",
@@ -588,7 +586,7 @@ def test_widen_round_trip(widened):
     assert report["widened"]["normalization_sha256"] == sha256_file(result.vecnorm_pkl)
     assert report["widened"]["policy_interface_revision"] == current.policy_interface_revision
     assert report["parent"]["run_id"] == PARENT_RUN_NAME
-    assert report["parent"]["legacy_plant"] is False
+    assert "legacy_plant" not in report["parent"]
     assert report["rollout"] == {
         "seed": VERIFICATION_ROLLOUT_SEED,
         "steps": VERIFICATION_ROLLOUT_STEPS,
@@ -1114,8 +1112,13 @@ REFUSAL_CASES = (
     "missing_identity",
     "missing_sidecar",
     "unstamped_sidecar",
-    "legacy_sidecar_foreign_species",
-    "legacy_sidecar_of_another_embodiment",
+    "sidecar_truncated_variance",
+    "sidecar_foreign_species",
+    "sidecar_of_another_embodiment",
+    "missing_task",
+    "corrupt_task",
+    "task_from_another_stage",
+    "task_from_another_plant",
     "target_not_a_stage_dirname",
     "target_inside_parent_run",
     "parent_inside_target",
@@ -1125,7 +1128,7 @@ REFUSAL_CASES = (
 
 
 @pytest.mark.parametrize("case", REFUSAL_CASES)
-def test_refusals(case, narrow_parent_ppo, tmp_path):
+def test_refusals(case, narrow_parent_ppo, tmp_path, monkeypatch):
     """Every refusal names its reason and writes nothing (the target directory never appears)."""
     parent = copy_parent(narrow_parent_ppo, tmp_path / "parent")
     current = parent["current"]
@@ -1244,7 +1247,27 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
         fragments = ("--algorithm sac disagrees with the PPO the parent's stage_config.json records",)
     elif case == "missing_identity":
         restamp_identity(parent["model_zip"], None)
-        fragments = (f"{parent['model_zip']} has no plant identity", "--allow-legacy-plant")
+        fragments = (f"{parent['model_zip']} has no plant identity", "interface revision cannot be verified")
+    elif case == "missing_task":
+        rewrite_archive(parent["model_zip"], lambda data, params: data.pop(MODEL_TASK_ATTRIBUTE))
+        fragments = (str(parent["model_zip"]), "task fingerprint")
+    elif case == "corrupt_task":
+        rewrite_archive(
+            parent["model_zip"], lambda data, params: data[MODEL_TASK_ATTRIBUTE].__setitem__("stage", "other")
+        )
+        fragments = (str(parent["model_zip"]), "task")
+    elif case in ("task_from_another_stage", "task_from_another_plant"):
+        # A valid task digest alone cannot authorize widening for a different stage or plant.
+        different_stage = case == "task_from_another_stage"
+        task = derive_stage_task_fingerprint(
+            model_id=MODEL_ID,
+            stage=2 if different_stage else parent["reference"],
+            backend=FINGERPRINT_BACKEND,
+            env_kwargs=load_stage_config(MODEL_ID, STAGE)["env_kwargs"],
+            plant_identity=(narrow if different_stage else current).to_dict(),
+        )
+        rewrite_archive(parent["model_zip"], lambda data, params: data.__setitem__(MODEL_TASK_ATTRIBUTE, task))
+        fragments = ("conflicting parent task fingerprint", "stage" if different_stage else "plant")
     elif case == "missing_sidecar":
         parent["vecnorm_pkl"].unlink()
         fragments = ("no complete handoff pair",)
@@ -1254,27 +1277,23 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
         rewrite_sidecar(parent["vecnorm_pkl"], lambda wrapper: wrapper.__dict__.pop(MODEL_IDENTITY_ATTRIBUTE))
         fragments = ("the sidecar does not record the parent archive's plant", str(parent["vecnorm_pkl"]))
         fragments += ("has no plant identity",)
-    elif case == "legacy_sidecar_foreign_species":
-        # Under the legacy allowance the sidecar's own identity still has to be the parent's species and width.
-        restamp_identity(parent["model_zip"], None)
+    elif case == "sidecar_truncated_variance":
+        rewrite_sidecar(
+            parent["vecnorm_pkl"], lambda wrapper: setattr(wrapper.obs_rms, "var", wrapper.obs_rms.var[:-1])
+        )
+        fragments = (str(parent["vecnorm_pkl"]), "invalid observation statistics", "matching 1-D arrays")
+    elif case == "sidecar_foreign_species":
         foreign = current_plant_identity(ModelId("velociraptor_mongoliensis", "anatomical"))
         rewrite_sidecar(parent["vecnorm_pkl"], lambda wrapper: attach_plant_identity(wrapper, foreign))
-        kwargs["allow_legacy_plant"] = True
         fragments = (
-            f"{parent['vecnorm_pkl']} records a velociraptor_mongoliensis/anatomical plant of observation_dim {foreign.observation_dim}, "
-            f"not the {MODEL_ID} parent's {narrow.observation_dim}",
+            "the sidecar does not record the parent archive's plant",
+            "species: checkpoint='velociraptor_mongoliensis'",
         )
-    elif case == "legacy_sidecar_of_another_embodiment":
-        # Decision D-D33 (review H3): a sidecar of the species' other embodiment with the parent's width is
-        # still not the parent's; the observation width alone does not tell two embodiments apart.
-        restamp_identity(parent["model_zip"], None)
+    elif case == "sidecar_of_another_embodiment":
+        # The same observation width cannot identify the parent's embodiment.
         other = dataclasses.replace(narrow, embodiment="robot")
         rewrite_sidecar(parent["vecnorm_pkl"], lambda wrapper: attach_plant_identity(wrapper, other))
-        kwargs["allow_legacy_plant"] = True
-        fragments = (
-            f"{parent['vecnorm_pkl']} records a tyrannosaurus_rex/robot plant of observation_dim "
-            f"{narrow.observation_dim}, not the {MODEL_ID} parent's {narrow.observation_dim}",
-        )
+        fragments = ("the sidecar does not record the parent archive's plant", "embodiment: checkpoint='robot'")
     elif case == "target_not_a_stage_dirname":
         target = tmp_path / "widened" / "01_hol"
         kwargs["target_stage_dir"] = target
@@ -1308,6 +1327,11 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
         kwargs.setdefault("parent_stage_dir", parent["stage_dir"])
     rechoose(parent)  # the refusal under test, not the stale choice an edited archive leaves (decision D-D80)
     parent_digests = file_digests(parent["run_dir"])
+
+    def refuse_write(*args, **kwargs):
+        pytest.fail("a rejected parent must not reach the archive writer")
+
+    monkeypatch.setattr(widen_module, "_save_archive", refuse_write)
     with pytest.raises(WidenError) as excinfo:
         widen_checkpoint(**kwargs)
     message = str(excinfo.value)
@@ -1338,46 +1362,30 @@ def test_refusals(case, narrow_parent_ppo, tmp_path):
         with pytest.raises(WidenError, match="sidecar not found"):
             widen_checkpoint(**explicit)
         assert not target.exists()
-    elif case == "unstamped_sidecar":
-        # A failure after the first write (the archive is written before the sidecar is read) removes
-        # the target AND the run directory the tool created above it, but nothing that pre-existed.
-        kept = tmp_path / "kept"
-        kept.mkdir()
-        (kept / "marker.txt").write_text("pre-existing\n", encoding="utf-8")
-        kept_target = kept / WIDENED_RUN_NAME / stage_dirname(MODEL_ID, STAGE)
-        with pytest.raises(WidenError, match="has no plant identity"):
-            widen_checkpoint(**{**kwargs, "target_stage_dir": kept_target})
-        assert not kept_target.parent.exists()
-        assert sorted(path.name for path in kept.iterdir()) == ["marker.txt"]
-        # Under the legacy allowance the unstamped sidecar is accepted (its width still checked) and
-        # the archive's own identity keeps the gate.
-        legacy = widen_checkpoint(**kwargs, allow_legacy_plant=True)
-        assert legacy.report["parent"]["legacy_plant"] is False
-        assert legacy.report["parent"]["policy_interface_revision"] == narrow.policy_interface_revision
-        with open(legacy.vecnorm_pkl, "rb") as handle:
-            assert pickle.load(handle).__dict__[MODEL_IDENTITY_ATTRIBUTE] == current.to_dict()
-    elif case == "missing_identity":
-        # The deliberate path: --allow-legacy-plant reads the width off the saved Box and
-        # records a parent without an interface revision.
-        legacy = widen_checkpoint(**kwargs, allow_legacy_plant=True)
-        assert legacy.from_observation_dim == current.observation_dim - COMMAND_WIDTH
-        assert legacy.report["parent"]["legacy_plant"] is True
-        assert legacy.report["parent"]["policy_interface_revision"] is None
-        # No parent revision, so no gap to measure: revision_gap is None (JSON null) in the report,
-        # the result and the lineage attribute, while the bound it was admitted under is still recorded.
-        assert legacy.revision_gap is None
-        assert "revision_gap" in legacy.report and legacy.report["revision_gap"] is None
-        assert legacy.report["max_revision_gap"] == DEFAULT_MAX_REVISION_GAP == 1
-        lineage = read_checkpoint_attribute(legacy.model_zip, MODEL_WIDEN_LINEAGE_ATTRIBUTE)
-        assert lineage["parent_plant_identity"] is None
-        assert "revision_gap" in lineage and lineage["revision_gap"] is None
-        assert set(lineage) == WIDEN_LINEAGE_ATTRIBUTE_KEYS
-        run = json.loads((target / "stage_config.json").read_text())["run"]
-        assert set(WIDEN_LINEAGE_KEYS) <= set(run)
-        assert run["widened_from_policy_interface_revision"] is None
-        assert run["widened_from_policy_interface_sha256"] is None
-        assert run["widened_from_checkpoint_sha256"] == sha256_file(parent["model_zip"])
-        assert read_checkpoint_attribute(legacy.model_zip, MODEL_IDENTITY_ATTRIBUTE) == current.to_dict()
+    elif case in ("unstamped_sidecar", "missing_identity", "missing_task", "corrupt_task"):
+        # The explicit-pair form enforces the same requirements even outside a stage directory.
+        with pytest.raises(WidenError) as explicit_error:
+            widen_checkpoint(**explicit)
+        assert str(explicit_error.value) == message
+        assert not target.parent.exists()
+
+
+def test_sidecar_write_failure_rolls_back_only_new_outputs(narrow_parent_ppo, tmp_path, monkeypatch):
+    marker = tmp_path / "marker.txt"
+    marker.write_text("pre-existing", encoding="utf-8")
+    target = tmp_path / WIDENED_RUN_NAME / stage_dirname(MODEL_ID, STAGE)
+
+    def fail_sidecar_save(vecnorm, out_pkl, **kwargs):
+        assert (out_pkl.parent / narrow_parent_ppo["model_zip"].name).is_file()
+        raise OSError("interrupted sidecar write")
+
+    monkeypatch.setattr(widen_module, "_save_sidecar", fail_sidecar_save)
+    with pytest.raises(WidenError, match="interrupted sidecar write"):
+        widen_checkpoint(
+            model_id=MODEL_ID, stage=STAGE, target_stage_dir=target, parent_stage_dir=narrow_parent_ppo["stage_dir"]
+        )
+    assert list(tmp_path.iterdir()) == [marker]
+    assert marker.read_text(encoding="utf-8") == "pre-existing"
 
 
 def test_identity_gate_revision_gap_bound(narrow_parent_ppo_r2):
@@ -1785,6 +1793,9 @@ def test_main_cli_round_trip(narrow_parent_ppo, tmp_path, capsys, caplog):
         "--label",
         "cli round trip",
     ]
+    with pytest.raises(SystemExit, match="2"):
+        widen_main([*argv, "--allow-legacy-plant"])
+    assert not target.exists()
     assert widen_main(argv) == 0
     printed = capsys.readouterr().out
     report = json.loads(printed)

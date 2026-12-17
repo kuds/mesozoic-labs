@@ -395,7 +395,11 @@ def test_a_refused_load_leaves_no_stage_directory(phase_zip, tmp_path):  # D8
     from environments.shared import train_base
     from environments.shared.config import load_all_stages
     from environments.shared.species_registry import get_species_config
+    from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE, stage_task_fingerprint
 
+    checkpoint = _edited(
+        phase_zip, tmp_path / "tagged.zip", **{MODEL_TASK_ATTRIBUTE: stage_task_fingerprint(TYRANNOSAURUS_REX, 1)}
+    )
     with pytest.raises(CP.CriticPhaseError, match="crosses none"):
         train_base.train(
             get_species_config(TYRANNOSAURUS_REX),
@@ -403,7 +407,7 @@ def test_a_refused_load_leaves_no_stage_directory(phase_zip, tmp_path):  # D8
             1,
             64,
             n_envs=1,
-            load_path=str(phase_zip),
+            load_path=str(checkpoint),
             task_load_mode="resume_same_stage",
             output_dir=str(tmp_path / "stage"),
             use_tensorboard=False,
@@ -651,7 +655,8 @@ def manifest() -> dict[str, Any]:
     return record
 
 
-def test_an_archive_the_screen_branch_wrote_loads_on_the_deploy_path(manifest):  # L2
+def test_an_untagged_archive_the_screen_branch_wrote_is_refused_on_the_deploy_path(manifest):  # L2
+    from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
     from environments.shared.policy_loading import inspect_sb3_archive, load_sb3_checkpoint
 
     archive = FIXTURE / manifest["archive"]
@@ -660,12 +665,13 @@ def test_an_archive_the_screen_branch_wrote_loads_on_the_deploy_path(manifest): 
     data = json.loads(zipfile.ZipFile(archive).read("data"))
     assert data[CP.CHECKPOINT_ATTRIBUTE] == manifest["record"] == SPEC.record()
     assert data["policy_class"]["__module__"] == "environments.shared.critic_phase_ppo"
-    model, normalizer, _ = load_sb3_checkpoint(str(archive), str(FIXTURE / manifest["sidecar"]), PhaseToyEnv)
-    assert type(model.policy) is CPP.CriticPhaseActorCriticPolicy and model.policy.critic_phase == SPEC
-    assert type(normalizer) is VecNormalize and normalizer.observation_space.shape == (63,)
-    observations = np.asarray(manifest["observations"], dtype=np.float32)
-    actions = model.predict(observations, deterministic=True)[0]
-    np.testing.assert_allclose(actions, np.asarray(manifest["actions"]), rtol=0, atol=1e-6)
+    with pytest.raises(PlantCompatibilityError, match="has no plant identity"):
+        load_sb3_checkpoint(
+            str(archive),
+            str(FIXTURE / manifest["sidecar"]),
+            PhaseToyEnv,
+            plant_identity=current_plant_identity(TYRANNOSAURUS_REX),
+        )
 
 
 def test_an_archive_the_screen_branch_wrote_drops_across_an_edge_and_resumes_under_its_phase(manifest):  # L2

@@ -24,8 +24,16 @@ from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..result_metrics import SUMMARY_TO_CSV
-from ..run_layout import StageLayout
+from ..result_metrics import FINAL_METRICS, SELECTED_METRICS, SUMMARY_TO_CSV, Metric
+from ..run_layout import (
+    FINAL_EVIDENCE_CSV,
+    GATE_RESOLUTION_FILENAME,
+    HOLD_PANEL_CSV,
+    RECOVERY_PANEL_CSV,
+    SELECTED_EVIDENCE_CSV,
+    STAGE_CONFIG_FILENAME,
+    StageLayout,
+)
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
 from .judgement import resolve_judgement
@@ -266,12 +274,11 @@ def _evaluation_evidence_aggregates(
         reader = csv.DictReader(source)
         fieldnames = set(reader.fieldnames or [])
         rows = list(reader)
-    # The task-event column was renamed "success" -> "task_success" on
-    # 2026-08-15 (the bare name was misread as the stage-gate verdict in
-    # hold-gated stages). Accept the legacy header so bundles written
-    # before the rename still audit; both names carry the same quantity.
-    # Neither is present for a model without success keys.
-    success_column = next((name for name in ("task_success", "success") if name in fieldnames), None)
+    if "success" in fieldnames:
+        raise ResultBundleError(
+            f"{evidence_path} uses the retired success column. Record task_success for task events."
+        )
+    success_column = "task_success" if "task_success" in fieldnames else None
     missing_columns = sorted(required_columns - fieldnames)
     if missing_columns:
         raise ResultBundleError(
@@ -1209,7 +1216,7 @@ def _validate_recovery_panel_evidence(
 
     kind = RECOVERY_GATE_KIND
     layout = StageLayout(stage_dir)
-    resolution_path = layout.file("gate_resolution.json")
+    resolution_path = layout.file(GATE_RESOLUTION_FILENAME)
     if not resolution_path.is_file():
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but gate_resolution.json is missing, so its frozen null "
@@ -1241,7 +1248,7 @@ def _validate_recovery_panel_evidence(
                 f"resolved at {spec.get(key)!r}"
             )
 
-    panel_path = layout.file("recovery_episodes_policy.csv")
+    panel_path = layout.file(RECOVERY_PANEL_CSV)
     if not panel_path.is_file():
         raise ResultBundleError(
             f"stage {stage} declares gate_kind {kind!r} but {panel_path.name} is missing, so its pushed-panel "
@@ -1331,25 +1338,8 @@ def _validate_recovery_panel_evidence(
             )
 
 
-def validate_evaluation_evidence(
-    run_dir: str | Path,
-    summary: Mapping[str, Any],
-    provenance: Mapping[str, Any],
-    *,
-    warnings: list[str] | None = None,
-) -> None:
-    """Bind selected and terminal-policy episode rows to canonical claims.
-
-    Contradictions raise.  Conditions that are legitimate but must not pass
-    unseen — a training-budget shortfall, evidence written before it recorded
-    the evaluated checkpoint's hash — are appended to *warnings* when given
-    and logged otherwise.
-    """
-    sink = warnings if warnings is not None else []
-    run_path = Path(run_dir).resolve()
-    selected_checkpoints = provenance.get("selected_checkpoints")
-    if not isinstance(selected_checkpoints, Mapping):
-        selected_checkpoints = {}
+def evaluation_protocol(provenance: Mapping[str, Any]) -> tuple[int, list[int], int]:
+    """Return the episode count, permitted seeds and the seed for the published evaluation."""
     expected_episodes = provenance.get("evaluation_episodes")
     evaluation_seeds = provenance.get("evaluation_seeds")
     if not isinstance(expected_episodes, int) or isinstance(expected_episodes, bool) or expected_episodes <= 0:
@@ -1366,6 +1356,78 @@ def validate_evaluation_evidence(
         or publication_evaluation_seed < 0
     ):
         raise ResultBundleError("provenance publication_evaluation seed role must be a non-negative integer")
+    if any(isinstance(seed, bool) or not isinstance(seed, int) or seed < 0 for seed in evaluation_seeds):
+        raise ResultBundleError("provenance evaluation_seeds must contain non-negative integers")
+    return expected_episodes, evaluation_seeds, publication_evaluation_seed
+
+
+def _metric_map(metrics: Sequence[Metric]) -> dict[str, tuple[str, float]]:
+    return {
+        metric.summary: (metric.aggregate, 0.0501 if metric.unit == "steps" else 0.0051)
+        for metric in metrics
+        if metric.summary is not None and metric.aggregate is not None
+    }
+
+
+def backfill_evaluation_metrics(
+    layout: StageLayout, *, stage: int | str, checkpoint: Path, normalization: Path
+) -> dict[str, float]:
+    """Rebuild publication metrics from each saved panel and its own verified checkpoint pair."""
+    from ..curriculum.checkpoints import FINAL_PAIR_SUFFIX
+    from ..file_io import sha256_file
+    from ..run_layout import RunLayout
+    from ..stage_manifest import stage_label
+    from .provenance import load_provenance
+
+    selected = layout.file(SELECTED_EVIDENCE_CSV)
+    final = layout.file(FINAL_EVIDENCE_CSV)
+    final_stem = layout.checkpoints / f"{stage_label(stage)}{FINAL_PAIR_SUFFIX}"
+    panels = (
+        ("selected", selected, checkpoint, normalization, SELECTED_METRICS),
+        ("final", final, Path(f"{final_stem}.zip"), Path(f"{final_stem}_vecnorm.pkl"), FINAL_METRICS),
+    )
+    available = [panel for panel in panels if panel[1].is_file()]
+    if not available:
+        return {}  # A CLI judgement can have only the gate's dedicated certificate.
+    provenance = load_provenance(RunLayout.for_stage(layout.stage_dir).run_dir)
+    count, seeds, seed = evaluation_protocol(provenance)
+    result: dict[str, float] = {}
+    for label, path, model, sidecar, metrics in available:
+        values = _evaluation_evidence_aggregates(
+            path, checkpoint_label=label, expected_episodes=count, evaluation_seeds=seeds, stage=stage
+        )
+        if values["evaluation_seed"] != seed:
+            raise ResultBundleError(f"stage {stage} {label} evidence does not use the publication_evaluation seed")
+        if not model.is_file() or values["checkpoint_sha256"] != sha256_file(model):
+            role = "selected handoff" if label == "selected" else "final"
+            raise ResultBundleError(f"{path} is not bound to the {role} checkpoint {model.name}")
+        if not sidecar.is_file() or values["normalization_sha256"] != sha256_file(sidecar):
+            raise ResultBundleError(f"{path} is not bound to the {label} VecNormalize sidecar {sidecar.name}")
+        for metric in metrics:
+            if metric.aggregate is not None and values[metric.aggregate] is not None:
+                result[metric.source] = values[metric.aggregate]
+    return result
+
+
+def validate_evaluation_evidence(
+    run_dir: str | Path,
+    summary: Mapping[str, Any],
+    provenance: Mapping[str, Any],
+    *,
+    warnings: list[str] | None = None,
+) -> None:
+    """Bind selected and terminal-policy episode rows to canonical claims.
+
+    Missing checkpoint identities and contradictions raise. Training-budget
+    shortfalls go to *warnings* when given and are logged otherwise.
+    """
+    sink = warnings if warnings is not None else []
+    run_path = Path(run_dir).resolve()
+    selected_checkpoints = provenance.get("selected_checkpoints")
+    if not isinstance(selected_checkpoints, Mapping):
+        selected_checkpoints = {}
+    expected_episodes, evaluation_seeds, publication_evaluation_seed = evaluation_protocol(provenance)
+    seed_roles = provenance["seed_roles"]
     # The certification panel's start seed (decision D-B17).  Optional in
     # the provenance — a pre-Phase-B bundle has none — but the evidence it
     # binds (a hold PASS, a frozen recover-gate resolution) then refuses.
@@ -1409,26 +1471,8 @@ def validate_evaluation_evidence(
     if not stage_entries:
         raise ResultBundleError("summary records no stages to validate evidence for")
 
-    selected_metric_map = {
-        "selected_model_reward": ("reward", 0.0051),
-        "selected_model_reward_std": ("reward_std", 0.0051),
-        "selected_model_episode_length": ("episode_length", 0.0501),
-        "selected_model_episode_length_std": ("episode_length_std", 0.0501),
-        "selected_model_forward_vel": ("forward_vel", 0.0051),
-        "selected_model_forward_vel_std": ("forward_vel_std", 0.0051),
-        "selected_model_distance": ("distance", 0.0051),
-        "selected_model_success_rate": ("success_rate", 0.0051),
-    }
-    final_metric_map = {
-        "final_eval_reward": ("reward", 0.0051),
-        "final_eval_std": ("reward_std", 0.0051),
-        "avg_episode_length": ("episode_length", 0.0501),
-        "avg_episode_length_std": ("episode_length_std", 0.0501),
-        "avg_forward_vel": ("forward_vel", 0.0051),
-        "avg_forward_vel_std": ("forward_vel_std", 0.0051),
-        "mean_distance_traveled": ("distance", 0.0051),
-        "mean_success_rate": ("success_rate", 0.0051),
-    }
+    selected_metric_map = _metric_map(SELECTED_METRICS)
+    final_metric_map = _metric_map(FINAL_METRICS)
     for stage_key, stage_entry in stage_entries:
         # `stage` is the manifest reference (legacy int, or the semantic id
         # for recover): what find_stage_dir resolves and messages print.
@@ -1442,7 +1486,7 @@ def validate_evaluation_evidence(
         if not stage_dir.is_dir() and (note := retired_stage_dir_note(run_path, stage)) is not None:
             raise ResultBundleError(f"stage {stage}: {note}")
         selected_aggregates = _evaluation_evidence_aggregates(
-            layout.file("evaluation_selected.csv"),
+            layout.file(SELECTED_EVIDENCE_CSV),
             checkpoint_label="selected",
             expected_episodes=expected_episodes,
             evaluation_seeds=evaluation_seeds,
@@ -1458,10 +1502,7 @@ def validate_evaluation_evidence(
         certified_hash = certified.get("model_hash") if isinstance(certified, Mapping) else None
         recorded_hash = selected_aggregates["checkpoint_sha256"]
         if recorded_hash is None:
-            sink.append(
-                f"stage {stage} selected evaluation evidence records no checkpoint_sha256 (written before "
-                "the column existed), so the evaluated checkpoint cannot be bound to the certified one"
-            )
+            raise ResultBundleError(f"stage {stage} selected evaluation evidence records no checkpoint_sha256")
         elif certified_hash is not None and recorded_hash != certified_hash:
             raise ResultBundleError(
                 f"stage {stage} selected evaluation evidence was produced by checkpoint {recorded_hash}, "
@@ -1476,11 +1517,7 @@ def validate_evaluation_evidence(
         recorded_normalization = selected_aggregates["normalization_sha256"]
         if certified_normalization is not None:
             if recorded_normalization is None:
-                sink.append(
-                    f"stage {stage} selected evaluation evidence records no normalization_sha256 (written before "
-                    "the column existed), so the VecNormalize statistics it ran under cannot be bound to the "
-                    "certified ones"
-                )
+                raise ResultBundleError(f"stage {stage} selected evaluation evidence records no normalization_sha256")
             elif recorded_normalization != certified_normalization:
                 raise ResultBundleError(
                     f"stage {stage} selected evaluation evidence ran under VecNormalize statistics "
@@ -1493,7 +1530,7 @@ def validate_evaluation_evidence(
             label="selected",
             metric_map=selected_metric_map,
         )
-        config_path = layout.file("stage_config.json")
+        config_path = layout.file(STAGE_CONFIG_FILENAME)
         try:
             config_value = json.loads(config_path.read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
@@ -1583,7 +1620,7 @@ def validate_evaluation_evidence(
         # A frozen recover-gate resolution (``gate_resolution.json``) registers
         # the panel it was judged on; its start seed must be the declared
         # certification panel (D-B17), whatever the recorded verdict.
-        resolution_path = layout.file("gate_resolution.json")
+        resolution_path = layout.file(GATE_RESOLUTION_FILENAME)
         if resolution_path.is_file():
             _check_resolution_panel_seed(resolution_path, stage=stage, panel_seed_start=certification_panel_seed)
         if recorded_pass and gate_kind == STANCE_GATE_KIND:
@@ -1601,7 +1638,7 @@ def validate_evaluation_evidence(
                     f"(stage {stage}): the hold panel rows are bound to that seed block"
                 )
             _validate_stance_panel_evidence(
-                layout.file("hold_panel_selected.csv"),
+                layout.file(HOLD_PANEL_CSV),
                 curriculum,
                 # `save_stage_config` names the env block `reward_weights`;
                 # `env_kwargs` is the in-memory name the same dict carries.
@@ -1623,7 +1660,7 @@ def validate_evaluation_evidence(
                 )
             recorded_task = config_value.get("task_fingerprint")
             _validate_stance_v2_panel_evidence(
-                layout.file("hold_panel_selected.csv"),
+                layout.file(HOLD_PANEL_CSV),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,
@@ -1731,7 +1768,7 @@ def validate_evaluation_evidence(
                         f"evidence={actual:.6g} threshold={threshold:.6g}"
                     )
         final_aggregates = _evaluation_evidence_aggregates(
-            layout.file("evaluation_final.csv"),
+            layout.file(FINAL_EVIDENCE_CSV),
             checkpoint_label="final",
             expected_episodes=expected_episodes,
             evaluation_seeds=evaluation_seeds,
@@ -1740,15 +1777,9 @@ def validate_evaluation_evidence(
         if int(final_aggregates["evaluation_seed"]) != publication_evaluation_seed:
             raise ResultBundleError(f"stage {stage} final evidence does not use the publication_evaluation seed")
         if final_aggregates["checkpoint_sha256"] is None:
-            sink.append(
-                f"stage {stage} final evaluation evidence records no checkpoint_sha256 (written before "
-                "the column existed)"
-            )
+            raise ResultBundleError(f"stage {stage} final evaluation evidence records no checkpoint_sha256")
         if certified_normalization is not None and final_aggregates["normalization_sha256"] is None:
-            sink.append(
-                f"stage {stage} final evaluation evidence records no normalization_sha256 (written before "
-                "the column existed)"
-            )
+            raise ResultBundleError(f"stage {stage} final evaluation evidence records no normalization_sha256")
         _compare_evaluation_aggregates(
             stage_summary,
             final_aggregates,

@@ -1414,12 +1414,15 @@ def test_a_certified_artifact_changed_after_publication_is_never_recertified(
     """
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _save_bundle(run_dir, stage_results, stage_configs)
     if pre_column_evidence:
+        # Reconstruct the historical seal without asking the current writer
+        # to publish episodes that cannot identify their checkpoint.
         for stage in (1, 2):
             for label in ("selected", "final"):
                 for column in ("checkpoint_sha256", "normalization_sha256"):
                     _rewrite_csv_column(run_dir / f"stage{stage}" / f"evaluation_{label}.csv", field=column, value=None)
-    _save_bundle(run_dir, stage_results, stage_configs)
+        write_artifact_manifest(run_dir, status="complete")
     pristine = _snapshot_files(run_dir)
     replacement = _edited(run_dir, artifact)
     (run_dir / artifact).write_bytes(replacement)

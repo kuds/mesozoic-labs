@@ -39,11 +39,8 @@ path already states (the model is two parts since decision D-D33); dropping
 it is a separate rename, and doing both at once would make a mechanical move
 indistinguishable from a semantic one in review.
 
-Reading old runs
-----------------
-:func:`iter_replay_files` falls back to the legacy flat location, so a
-stage written before ``replays/`` existed keeps resolving.  New runs write
-only the nested form; nothing rewrites history.
+Only files in ``replays/`` belong to the replay step. Loose videos and CSVs
+may be hand-produced or from a prior judgement. Leave them untouched.
 """
 
 from __future__ import annotations
@@ -97,31 +94,16 @@ def replays_dir(stage_dir: "str | Path", *, create: bool = False) -> Path:
 
 
 def iter_replay_files(stage_dir: "str | Path") -> Iterator[Path]:
-    """Yield every replay video and stance CSV, nested or legacy.
-
-    Legacy stage roots hold the videos beside ``evaluation_*.csv`` and
-    ``stage_config.json``, so the flat branch matches ``*.mp4`` plus only
-    those CSVs whose name ends in ``_stance`` — matching every CSV there
-    would sweep up the publication evidence files.
-    """
+    """Yield the stage's replay videos and their trace CSVs."""
     yield from iter_replay_files_in(reports_dir(stage_dir))
 
 
 def iter_replay_files_in(stage_path: Path) -> Iterator[Path]:
     """List replays in an already resolved stage report directory."""
-    seen: set[str] = set()
     nested = report_directory(stage_path, REPLAYS_DIRNAME)
     if nested.is_dir():
         for path in sorted(nested.iterdir()):
             if path.is_file() and path.suffix in _REPLAY_SUFFIXES:
-                seen.add(path.name)
-                yield path
-    # `is_file()` on the legacy branch too: the nested branch guards it, and an
-    # accessor that yields a directory for one layout but not the other hands
-    # its caller -- ``notebook_runtime.display_stage_videos`` -- something it cannot read.
-    for pattern in ("*.mp4", "*_stance.csv"):
-        for path in sorted(stage_path.glob(pattern)):
-            if path.name not in seen and path.is_file():
                 yield path
 
 
@@ -129,7 +111,6 @@ def iter_figure_files_in(directory: Path) -> Iterator[Path]:
     """List figures and training-history files in an already resolved stage report directory."""
     figures = report_directory(directory, FIGURES_DIRNAME)
     yield from (path for path in figures.rglob("*") if path.is_file())
-    yield from (path for path in directory.glob("*.png") if path.is_file())
 
 
 @dataclass

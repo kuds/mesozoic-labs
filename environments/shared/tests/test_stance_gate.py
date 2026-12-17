@@ -410,9 +410,8 @@ class TestManagerReachesThePanelVerdict:
             {"unsupported_duty_ucb": 0.005},
         ],
     )
-    def test_inconsistent_panels_fail_in_training_and_on_replay(self, changes):
+    def test_inconsistent_panels_fail_in_training(self, changes):
         from environments.shared.curriculum.manager import CurriculumManager
-        from environments.shared.reporting.gates import evaluate_recorded_gate
 
         model = ModelId("allosaurus_fragilis", "anatomical")
         cfg = legacy_hold_curriculum(model)
@@ -422,7 +421,6 @@ class TestManagerReachesThePanelVerdict:
         panel = replace(_panel(0.01, 2000.0), **changes)
         assert not evaluate_stance_gate(panel, thresholds)[0]
         assert not manager.should_advance([2000.0] * 40, [HORIZON] * 40, stance_panel=panel)
-        assert evaluate_recorded_gate(settings, manager.summary()["eval_history"][1]) is False
 
     @pytest.mark.parametrize(
         "duty,reward,expected",

@@ -22,35 +22,25 @@ import numpy as np
 import pytest
 
 from environments.shared.model_id import ModelId
+from environments.shared.plant_contract import attach_plant_identity
 from environments.shared.reporting import stance_report
 from environments.shared.reporting.stance_report import (
     StanceGateReportError,
     write_stance_gate_report,
 )
 
+from .reporting_helpers import make_plant_identity, stub_report_policy
+
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 
-class _StubModel:
-    """Stands in for a loaded PPO so the tests exercise the vecnorm branch."""
-
-    @classmethod
-    def load(cls, path, device=None, **kwargs):
-        return cls()
-
-    def predict(self, obs, deterministic=True):
-        return obs, None
+PLANT = make_plant_identity()
 
 
 @pytest.fixture
 def stub_ppo(monkeypatch):
-    pytest.importorskip("stable_baselines3")
-    import stable_baselines3
-
-    monkeypatch.setattr(stable_baselines3, "PPO", _StubModel)
-    monkeypatch.setattr("environments.shared.policy_loading._checkpoint_algorithm", lambda _path: _StubModel)
-    return _StubModel
+    return stub_report_policy(monkeypatch, PLANT)
 
 
 def test_corrupt_vecnorm_is_fatal_with_a_diagnosable_message(stub_ppo, tmp_path: Path) -> None:
@@ -58,7 +48,7 @@ def test_corrupt_vecnorm_is_fatal_with_a_diagnosable_message(stub_ppo, tmp_path:
     truncated.write_bytes(pickle.dumps({"obs_rms": None})[:12])
 
     with pytest.raises(StanceGateReportError) as excinfo:
-        stance_report._load_policy("model.zip", str(truncated), lambda: None)
+        stance_report._load_policy("model.zip", str(truncated), lambda: None, plant_identity=PLANT)
 
     message = str(excinfo.value)
     # Names the file, says why it is fatal, and points at the likely cause.
@@ -69,7 +59,7 @@ def test_corrupt_vecnorm_is_fatal_with_a_diagnosable_message(stub_ppo, tmp_path:
 
 def test_no_vecnorm_is_allowed_but_labelled(stub_ppo) -> None:
     """Running unnormalised is permitted only when explicitly not supplied."""
-    _predict, description = stance_report._load_policy("model.zip", None, lambda: None)
+    _predict, description = stance_report._load_policy("model.zip", None, lambda: None, plant_identity=PLANT)
     assert "no obs normalisation" in description
 
 
@@ -84,6 +74,7 @@ class _FakeNormalizer:
 
     def __init__(self, obs_rms):
         self.obs_rms = obs_rms
+        attach_plant_identity(self, PLANT)
 
 
 def test_dict_observation_statistics_are_rejected(stub_ppo, monkeypatch) -> None:
@@ -98,7 +89,7 @@ def test_dict_observation_statistics_are_rejected(stub_ppo, monkeypatch) -> None
     monkeypatch.setattr(vec_env_module, "DummyVecEnv", lambda fns: None)
 
     with pytest.raises(StanceGateReportError) as excinfo:
-        stance_report._load_policy("model.zip", "v.pkl", lambda: None)
+        stance_report._load_policy("model.zip", "v.pkl", lambda: None, plant_identity=PLANT)
 
     message = str(excinfo.value)
     assert "Dict observation space" in message
@@ -115,7 +106,7 @@ def test_flat_statistics_are_applied(stub_ppo, monkeypatch) -> None:
     )
     monkeypatch.setattr(vec_env_module, "DummyVecEnv", lambda fns: None)
 
-    _predict, description = stance_report._load_policy("model.zip", "v.pkl", lambda: None)
+    _predict, description = stance_report._load_policy("model.zip", "v.pkl", lambda: None, plant_identity=PLANT)
     assert "VecNormalize stats applied" in description
 
 
@@ -717,25 +708,18 @@ class TestPlantValidation:
             "env_kwargs": {"max_episode_steps": 1000},
         }
 
-    def test_a_checkpoint_without_a_plant_identity_is_refused(self, stub_ppo):
-        from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
+    def test_a_checkpoint_without_a_plant_identity_is_refused(self, monkeypatch):
+        from environments.shared.plant_contract import PlantCompatibilityError
 
-        identity = current_plant_identity(TYRANNOSAURUS_REX, verify_generated=False)
-        with pytest.raises(PlantCompatibilityError):
-            stance_report._load_policy("model.zip", None, lambda: None, plant_identity=identity)
+        stub_report_policy(monkeypatch, None)
+        with pytest.raises(PlantCompatibilityError, match="has no plant identity"):
+            stance_report._load_policy("model.zip", None, lambda: None, plant_identity=PLANT)
 
-    def test_allow_legacy_plant_permits_it(self, stub_ppo):
-        from environments.shared.plant_contract import current_plant_identity
+    def test_a_missing_current_plant_is_refused(self, stub_ppo):
+        from environments.shared.plant_contract import PlantCompatibilityError
 
-        identity = current_plant_identity(TYRANNOSAURUS_REX, verify_generated=False)
-        predict, _ = stance_report._load_policy(
-            "model.zip", None, lambda: None, plant_identity=identity, allow_legacy_plant=True
-        )
-        assert callable(predict)
-
-    def test_no_identity_supplied_skips_validation(self, stub_ppo):
-        predict, _ = stance_report._load_policy("model.zip", None, lambda: None)
-        assert callable(predict)
+        with pytest.raises(PlantCompatibilityError, match="without the current plant identity"):
+            stance_report._load_policy("model.zip", None, lambda: None, plant_identity=None)
 
     def test_the_report_records_whether_the_plant_was_validated(self, tmp_path):
         # The flag travels with the number rather than being reconstructable
@@ -786,10 +770,8 @@ class TestPlantValidation:
 class TestCheckpointPlantProvenance:
     """The recorded flag must describe what was actually checked.
 
-    It was ``plant_validated = not allow_legacy_plant``, but the rollout
-    environment is validated unconditionally and ``allow_legacy_plant`` only
-    relaxes the *checkpoint* check -- so for ``--zero-action``, which has no
-    checkpoint at all, a ``False`` here claimed something untrue.
+    A checkpoint is validated against the current plant. A zero-action rollout
+    validates only its environment because there is no checkpoint.
     """
 
     def _stage_config(self):
@@ -840,11 +822,6 @@ class TestCheckpointPlantProvenance:
         # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
         # decision D-D82 renamed the family (R3), past every number the family used.
         assert report["schema"] == "mesozoic.hold-gate-report/v7"
-        assert report["checkpoint_plant_validated"] is None
-
-    def test_zero_action_with_allow_legacy_still_records_none(self, monkeypatch):
-        # The flag is about a checkpoint; there isn't one either way.
-        report = self._report(monkeypatch, zero_action=True, allow_legacy_plant=True)
         assert report["checkpoint_plant_validated"] is None
 
 

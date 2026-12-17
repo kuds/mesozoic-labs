@@ -56,11 +56,28 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 
 
+def _hold_task(energy_penalty_weight: float = 0.02) -> dict[str, Any]:
+    from environments.shared.task_fingerprint import compute_task_fingerprint
+
+    return compute_task_fingerprint(
+        model_id=VELOCIRAPTOR_MONGOLIENSIS,
+        stage=1,
+        backend="stable-baselines3",
+        env_kwargs={"energy_penalty_weight": energy_penalty_weight},
+        plant_identity=None,
+        perturbation_manifest=None,
+    )
+
+
 def _sb3_style_zip(path: Path, data: dict | None = None) -> Path:
     """An SB3 checkpoint archive's shape: a JSON ``data`` member beside the weights."""
+    from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
+
+    if data is None:
+        data = {MODEL_TASK_ATTRIBUTE: _hold_task()}
     path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(path, "w") as archive:
-        archive.writestr("data", json.dumps(data or {}))
+        archive.writestr("data", json.dumps(data))
         archive.writestr("policy.pth", b"weights")
     return path
 
@@ -80,7 +97,7 @@ def _train_to_the_config_save(
 ) -> None:
     """``train_base.train`` on the velociraptor hold stage, stopped at its stage-config save (raising
     :class:`_ConfigReached`): the declared-parent, D-A20 and resume refusals before that save run for real.
-    *task* is the task fingerprint this session derives (``{}`` by default)."""
+    *task* is the task fingerprint this session derives (the fixture hold by default)."""
     from environments.shared import config as config_module
     from environments.shared import task_fingerprint, train_base
 
@@ -88,7 +105,7 @@ def _train_to_the_config_save(
         raise _ConfigReached()
 
     monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
-    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: dict(task or {}))
+    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: dict(task or _hold_task()))
     monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
     monkeypatch.setattr(config_module, "prepare_stage_config", reached)
     train_base.train(
@@ -120,7 +137,7 @@ def _train_into_a_stubbed_body(monkeypatch, stage_dir: Path, *, learns: bool, **
         raise _BodyReached()
 
     monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
-    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
+    monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: _hold_task())
     monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
     monkeypatch.setattr(train_base, "_train_stage_body", body)
     with pytest.raises(_BodyReached):
@@ -618,31 +635,33 @@ class TestAResumeKeepsTheRecipe:
 
         configs = load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)
         stage_dir, _ = self._recorded(tmp_path, configs[1])
-        recorded_task = {"task_sha256": "sha256:" + "a" * 64, "env": {"energy_penalty_weight": 0.02}}
+        recorded_task = _hold_task()
         checkpoint = _sb3_style_zip(
             stage_dir / "models" / "stage1_400_steps.zip", {MODEL_TASK_ATTRIBUTE: recorded_task}
         )
         before = _listing(stage_dir)
-        current = {"task_sha256": "sha256:" + "b" * 64, "env": {"energy_penalty_weight": 0.52}}
+        current = _hold_task(energy_penalty_weight=0.52)
         with pytest.raises(TaskFingerprintError, match=r"differing sections: \['env'\]"):
             _train_to_the_config_save(
                 monkeypatch, stage_dir, load_path=str(checkpoint), task_load_mode="resume_same_stage", task=current
             )
         assert _listing(stage_dir) == before
-        # The same task trains on (to the save), and a checkpoint that records none is left to the load's valve.
+        # The same task reaches the save. A missing fingerprint is refused before any write.
         with pytest.raises(_ConfigReached):
             _train_to_the_config_save(
                 monkeypatch,
                 stage_dir,
                 load_path=str(checkpoint),
                 task_load_mode="resume_same_stage",
-                task={**current, "task_sha256": recorded_task["task_sha256"]},
+                task=recorded_task,
             )
-        bare = _sb3_style_zip(stage_dir / "models" / "stage1_200_steps.zip")
-        with pytest.raises(_ConfigReached):
+        bare = _sb3_style_zip(stage_dir / "models" / "stage1_200_steps.zip", data={})
+        before = _listing(stage_dir)
+        with pytest.raises(TaskFingerprintError, match="no task fingerprint"):
             _train_to_the_config_save(
                 monkeypatch, stage_dir, load_path=str(bare), task_load_mode="resume_same_stage", task=current
             )
+        assert _listing(stage_dir) == before
 
     def test_a_shaping_edit_is_refused_too(self, tmp_path):
         from environments.shared.config import ResumeRefusedError, refuse_resume_recipe_change

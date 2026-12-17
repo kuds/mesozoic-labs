@@ -33,10 +33,39 @@ REPORTS_DIRNAME = "reports"
 FIGURES_DIRNAME = "figures"
 TRAINING_HISTORY_DIRNAME = "training_history"
 REPLAYS_DIRNAME = "replays"
+MEDIA_STATUS_FILENAME = "media_status.json"
+STAGE_CONFIG_FILENAME = "stage_config.json"
+GATE_RESOLUTION_FILENAME = "gate_resolution.json"
+HOLD_PANEL_CSV = "hold_panel_selected.csv"
+TRAIN_EPISODES_FILENAME = "train_episodes.csv"
+EVAL_EPISODES_FILENAME = "eval_episodes.csv"
+POLICY_PROBE_FILENAME = "policy_probe.npz"
+EPISODE_LEDGERS = (EVAL_EPISODES_FILENAME, TRAIN_EPISODES_FILENAME)
+TRAINING_HISTORY_FILES = (
+    "evaluations.npz",
+    "diagnostics.npz",
+    POLICY_PROBE_FILENAME,
+    "gate_progress.npz",
+    *EPISODE_LEDGERS,
+)
+TRAINING_HISTORY_HTML = "training_history.html"
 SUMMARY_FILENAME = "summary.md"
 LEGACY_REPORT_FILENAME = "report.md"
 INDEX_JSON_FILENAME = "index.json"
 README_FILENAME = "README.md"
+
+
+def evaluation_filename(checkpoint_label: str) -> str:
+    return f"evaluation_{checkpoint_label}.csv"
+
+
+def recovery_filename(panel: str, controller: str) -> str:
+    return f"recovery_{panel}_{controller}.csv"
+
+
+SELECTED_EVIDENCE_CSV = evaluation_filename("selected")
+FINAL_EVIDENCE_CSV = evaluation_filename("final")
+RECOVERY_PANEL_CSV = recovery_filename("episodes", "policy")
 
 
 #: Ignore the same OS metadata when initializing a run and verifying its manifest.
@@ -230,20 +259,30 @@ def _stage_path(stage_dir: str | Path) -> Path:
     return stage
 
 
-_CONFIG_FILES = frozenset({"stage_config.json", "task_fingerprint.json", "plant_identity.json", "gate_resolution.json"})
+_CONFIG_FILES = frozenset(
+    {STAGE_CONFIG_FILENAME, "task_fingerprint.json", "plant_identity.json", GATE_RESOLUTION_FILENAME}
+)
 _TRAINING_FILES = frozenset(
     {
         "progress.json",
         "hop_watch.json",
         "metrics.json",
         "tensorboard",
-        "train_episodes.csv",
-        "eval_episodes.csv",
+        *EPISODE_LEDGERS,
         "robot_calibration.json",
         "robot_hardware.json",
         "robot_rating_profile.json",
     }
 )
+
+
+def stage_bucket(name: str) -> str:
+    """Canonical subdirectory for a logical stage filename in a structured run."""
+    if name in _CONFIG_FILES:
+        return CONFIG_DIRNAME
+    if name in _TRAINING_FILES or name.endswith(".npz") or name.startswith("eval_robot_"):
+        return TRAINING_DIRNAME
+    return EVALUATION_DIRNAME
 
 
 @dataclass(frozen=True)
@@ -286,11 +325,8 @@ class StageLayout:
         """Translate a logical stage filename to its location for this generation."""
         if name == "models":
             return self.checkpoints
-        if name in _CONFIG_FILES:
-            return self.config / name
-        if name in _TRAINING_FILES or name.endswith(".npz") or name.startswith("eval_robot_"):
-            return self.training / name
-        return self.evaluation / name
+        directory = _checked_directory(self.stage_dir, stage_bucket(name)) if self.structured else self.stage_dir
+        return directory / name
 
 
 def stage_file(stage_dir: str | Path, name: str) -> Path:

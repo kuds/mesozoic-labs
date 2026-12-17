@@ -220,12 +220,11 @@ class TestFindCertifiedAncestor:
         with pytest.raises(AncestorReuseError, match="no complete handoff pair"):
             _find(tmp_path)
 
-    def test_a_v1_schema_fingerprint_is_not_valved_for_reuse(self, tmp_path):
-        """Invariant 6: reuse compares task digests exactly; the dated schema-v1
-        valve resume_same_stage applies is deliberately not extended here."""
+    def test_a_v1_schema_fingerprint_is_refused_for_reuse(self, tmp_path):
+        """Reuse compares task digests exactly, just like same-stage resume."""
         v1_digest = "sha256:" + "f" * 64
         build_trunk_run(tmp_path, fingerprint_schema="mesozoic.task-fingerprint/v1", task_sha256=v1_digest)
-        with pytest.raises(AncestorReuseError, match="schema-v1 fingerprint valve does not apply"):
+        with pytest.raises(AncestorReuseError, match="a certified checkpoint proves only the task"):
             _find(tmp_path, current_task_sha256=STANCE_TASK)
 
     def test_a_reuse_is_refused_before_the_handoff_is_hashed_when_the_verdict_fails(self, tmp_path):
@@ -1304,6 +1303,28 @@ class TestSelectTrunk:
         selection = _select(tmp_path, plant_identity=current)
 
         assert [parent.run_dir.name for parent in selection.older_interface] == ["20260815_205206"]
+
+    @pytest.mark.parametrize("relative", ["01_hold", "01_hold/config", "01_hold/evaluation"])
+    def test_a_redirected_stage_refuses_that_run_only(self, tmp_path, fixture_tasks, relative):
+        usable = tmp_path / "20260901_000000"
+        build_trunk_run(usable, algorithm="ppo", hyperparameters={"n_steps": 8}, record_recipe_digest=True)
+        broken = tmp_path / "20260910_000000"
+        redirected = broken / "stages" / relative
+        redirected.mkdir(parents=True)
+        relocated = redirected.rename(broken / "relocated")
+        redirected.symlink_to(relocated, target_is_directory=True)
+        (broken / "provenance.json").write_text(
+            json.dumps({"run_id": broken.name, "artifact_layout": "stages/v1", "report_layout": "run/v1"})
+        )
+
+        selection = _select(tmp_path, algorithm="ppo")
+
+        assert selection.run_dir == usable
+        refusal = next(c.refusal for c in selection.candidates if c.run_dir == broken)
+        assert refusal is not None and refusal[0] == "hold"
+        assert "symbolic link" in refusal[1] and str(redirected) in refusal[1]
+        with pytest.raises(AncestorReuseError, match="symbolic link"):
+            _find(broken)
 
     def test_an_unreadable_checkpoint_refuses_that_run_only(self, tmp_path, fixture_tasks, monkeypatch):
         """No neighbour aborts the scan: rule 5 hashes the handoff pair, and a checkpoint the mount cannot
