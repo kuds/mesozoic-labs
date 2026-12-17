@@ -1,7 +1,6 @@
 """The documented PPO entry point for the marine tasks, end to end on its smallest run."""
 
 import json
-import sys
 
 import pytest
 
@@ -151,7 +150,7 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
 def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monkeypatch, capsys):
     from stable_baselines3 import PPO
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, train_hold
+    from examples.nanaimoteuthis_haggarti import evaluate_hold
     from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 
     # Exercise one real PPO rollout. End only the held-out evaluation trials early.
@@ -164,12 +163,9 @@ def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monk
 
     monkeypatch.setattr(FinHoldEnv, "step", short_screen)
     monkeypatch.setattr(evaluate_hold, "plot_motion", lambda traces, path: None)
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        ["train_hold", "--output", str(tmp_path), "--timesteps", "1", "--seed", "42", "--eval-seeds", "9001"],
+    train_marine.main(
+        [train_marine.FIN, "--behavior", "hold", "--output", str(tmp_path), "--timesteps", "1", "--eval-seeds", "9001"]
     )
-    train_hold.main()
     screen = json.loads(capsys.readouterr().out)
     assert screen["screen_only"] and screen["policy"]["passed_both"] == 0
     training = json.loads((tmp_path / "training.json").read_text())
@@ -191,7 +187,7 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
 
     import stable_baselines3 as sb3
 
-    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot, train_hold
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
     from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 
     class TinyRollout(sb3.PPO):
@@ -213,11 +209,11 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
     monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
     monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
     first = tmp_path / "first"
-    monkeypatch.setattr(
-        sys,
-        "argv",
+    train_marine.main(
         [
-            "train_hold",
+            train_marine.FIN,
+            "--behavior",
+            "hold",
             "--timesteps",
             "16",
             "--checkpoint-every",
@@ -227,9 +223,8 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
             "--eval-seeds",
             "9001",
             "--record-forces",
-        ],
+        ]
     )
-    train_hold.main()
     final = json.loads(capsys.readouterr().out)
     progress = json.loads((first / "progress.json").read_text())
     settings = json.loads((first / "settings.json").read_text())
@@ -255,11 +250,11 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
         row = next(r for r in csv.DictReader(handle) if r["phase"] == "policy")
     assert row["positive_actuator_work_J"] and row["physics_failure"] == "True"
     assert float(row["return"]) == pytest.approx(sum(float(v) for k, v in row.items() if k.startswith("reward_")))
-    monkeypatch.setattr(
-        sys,
-        "argv",
+    train_marine.main(
         [
-            "train_hold",
+            train_marine.FIN,
+            "--behavior",
+            "hold",
             "--timesteps",
             "0",
             "--checkpoint",
@@ -268,14 +263,13 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
             str(tmp_path / "rescreen"),
             "--eval-seeds",
             "9001",
-        ],
+        ]
     )
-    train_hold.main()
     assert json.loads(capsys.readouterr().out)["total_decisions"] == 8
     # A fresh run can resume a periodic archive, with a distinct evaluation-only path above.
     resumed = tmp_path / "resume"
     resumed.mkdir()
-    train_hold.train(resumed, 8, 43, middle.with_suffix(".zip"))
+    train_marine.train(resumed, 8, 43, middle.with_suffix(".zip"))
     metadata = json.loads((resumed / "settings.json").read_text())
     assert metadata["parent_checkpoint_sha256"] == json.loads((middle / "screen.json").read_text())["checkpoint_sha256"]
     assert metadata["initial_decisions"] == 8
@@ -357,21 +351,27 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
         record = json.loads(screen.read_text())
         assert record["plant"] == plant and record["checkpoint_plant_sha256"] == plant["sha256"]
     source = root / "hold.zip"
-    assert marine_plant.recorded_plant(source.read_bytes()) == plant
     assert train_marine._load_policy(source.read_bytes(), train_marine.Task()).marine_plant == plant
 
-    # An archive saved before fingerprints still loads, and continues on the current plant.
+    # Even the original 124-input, four-action policy requires explicit species and behavior tags.
+    untagged = tmp_path / "untagged.zip"
+    model = PPO.load(source, device="cpu")
+    del model.marine_species, model.marine_behavior
+    model.save(untagged)
+    with pytest.raises(ValueError, match="marine_species and marine_behavior"):
+        train_marine._load_policy(untagged.read_bytes(), train_marine.Task(), allow_plant_change=True)
+
+    # No override can establish which plant trained an unmarked checkpoint.
     old = tmp_path / "old.zip"
     model = PPO.load(source, device="cpu")
     del model.marine_plant
     model.save(old)
-    with pytest.warns(UserWarning, match="no plant fingerprint"):
-        train_marine._load_policy(old.read_bytes(), train_marine.Task())
-    (tmp_path / "from_old").mkdir()
-    with pytest.warns(UserWarning, match="no plant fingerprint"):
-        train_marine.train(tmp_path / "from_old", 4, 43, old, checkpoint_every=0)
-    settings = json.loads((tmp_path / "from_old" / "settings.json").read_text())
-    assert settings["parent_plant_sha256"] is None and settings["plant"] == plant
+    for budget in ("0", "4"):
+        name = f"missing-plant-{budget}"
+        with pytest.raises(marine_plant.PlantChangeError, match="no plant fingerprint"):
+            run(name, "--checkpoint", str(old), "--timesteps", budget, "--allow-plant-change")
+        assert not (tmp_path / name / "settings.json").exists()
+        assert not (tmp_path / name / "screen.json").exists()
 
     # Doubling a servo gain makes a different plant.
     marine_plant._current_plant.cache_clear()
@@ -396,7 +396,8 @@ def test_checkpoints_and_screens_record_the_plant_and_refuse_another(tmp_path, m
             run("continued", "--checkpoint", str(source), "--timesteps", "4", "--allow-plant-change")
         settings = json.loads((tmp_path / "continued" / "settings.json").read_text())
         assert settings["parent_plant_sha256"] == plant["sha256"] and settings["plant"] == changed
-        assert marine_plant.recorded_plant((tmp_path / "continued" / "hold.zip").read_bytes()) == changed
+        continued = (tmp_path / "continued" / "hold.zip").read_bytes()
+        assert train_marine._load_policy(continued, train_marine.Task()).marine_plant == changed
     finally:
         marine_plant._current_plant.cache_clear()
 

@@ -49,7 +49,11 @@ adds a right dive and seed 2 a left climb.
 
 Supply a trusted `--checkpoint` and set `--timesteps 0` to evaluate the same
 behavior without training. For additional training, supply a positive number
-of new decisions.
+of new decisions. The trainer and notebook preflight require the archive’s
+`marine_species` and `marine_behavior` tags and a complete `marine.plant/v1`
+fingerprint. To use an archive that predates these records, open the original
+revision or start a fresh run.
+
 A Hold checkpoint can initialize another behavior of the same animal. Hold never
 varied its three command inputs, so for `locomote` and `follow_direction` the
 warm start zeroes the weights and optimizer moments that read them. The new
@@ -75,11 +79,10 @@ so a change to comments, docstrings or formatting does not count. Continuing,
 warm-starting or screening a checkpoint whose fingerprint differs stops with
 the names of the changed arrays or code. Pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
-Every `screen.json` records the screened plant's fingerprint and the
-checkpoint's plant digest, so an allowed change stays visible. A checkpoint
-saved before fingerprints loads with a warning that its physics cannot be
-checked. The raw `physics.py` hash and git commit in the record are provenance
-only.
+The override still requires a valid source fingerprint. Every `screen.json`
+records the screened plant's fingerprint and the checkpoint's plant digest,
+so an allowed change stays visible. The raw `physics.py` hash and git commit
+in the record are provenance only.
 
 The neutral controls give the same result at every screen of a run. The first
 screen stores each start's pair and its traces in `zero_cache/` in the run

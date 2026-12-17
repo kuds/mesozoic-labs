@@ -7,11 +7,10 @@ screening a checkpoint refuses a different plant unless the caller allows the ch
 """
 
 import hashlib
-import io
 import json
+import re
 import subprocess
 import warnings
-import zipfile
 from functools import cache
 from pathlib import Path
 
@@ -37,7 +36,7 @@ _BY_COLUMN = {"dynamics_geoms.geom_fluid"}
 
 
 class PlantChangeError(ValueError):
-    """A checkpoint was trained on a different plant and the change was not allowed."""
+    """A checkpoint's plant identity is missing, invalid or incompatible."""
 
 
 def _portable(value, *, by_column: bool = False):
@@ -140,45 +139,36 @@ def current_plant(species: str) -> dict:
     return plant
 
 
-def recorded_plant(archive: bytes) -> dict | None:
-    """Read a checkpoint's fingerprint from SB3's JSON without loading the policy."""
-    with zipfile.ZipFile(io.BytesIO(archive)) as contents:
-        data = json.loads(contents.read("data"))
-    # SB3 saves the model's marine_plant attribute there, like marine_species.
-    return data.get("marine_plant") if isinstance(data, dict) else None
-
-
-def plant_sha256(recorded: object) -> str | None:
-    return recorded.get("sha256") if isinstance(recorded, dict) else None
-
-
 def plant_changes(recorded: object, current: dict) -> list[str]:
-    """Name the components that differ. An unreadable or older-schema record differs as a whole."""
+    """Compare complete fingerprints. A plant override requires a known source plant."""
+    if recorded is None:
+        raise PlantChangeError("Checkpoint records no plant fingerprint. Start fresh or use the original revision.")
     if (
         not isinstance(recorded, dict)
-        or recorded.get("schema") != current["schema"]
+        or ":serialized:" in recorded
+        or recorded.get("schema") != PLANT_SCHEMA
+        or not isinstance(recorded.get("sha256"), str)
+        or not re.fullmatch("[0-9a-f]{64}", recorded["sha256"])
         or not isinstance(recorded.get("components"), dict)
+        or recorded["components"].keys() != current["components"].keys()
+        or any(not isinstance(v, str) or not re.fullmatch("[0-9a-f]{16}", v) for v in recorded["components"].values())
     ):
-        return ["schema"]
-    if recorded.get("sha256") == current["sha256"]:
-        return []
+        raise PlantChangeError(f"Checkpoint requires a complete {PLANT_SCHEMA} plant fingerprint.")
     old, new = recorded["components"], current["components"]
-    return sorted(name for name in old.keys() | new.keys() if old.get(name) != new.get(name)) or ["sha256"]
+    if recorded["sha256"] == current["sha256"]:
+        if old != new:
+            raise PlantChangeError("Checkpoint plant digest and component fingerprints disagree.")
+        return []
+    return sorted(name for name in old if old[name] != new[name]) or ["sha256"]
 
 
-def check_plant(recorded: object, current: dict, *, allow: bool, artifact: str = "Checkpoint") -> None:
-    """Refuse a checkpoint trained on another plant unless *allow*. Warn if it predates fingerprints."""
-    if recorded is None:
-        warnings.warn(
-            f"{artifact} records no plant fingerprint. It predates them, so its physics cannot be checked.",
-            stacklevel=2,
-        )
-        return
+def check_plant(recorded: object, current: dict, *, allow: bool) -> None:
+    """Refuse a checkpoint trained on another plant unless the caller accepts the change."""
     changed = plant_changes(recorded, current)
     if not changed:
         return
     names = ", ".join(changed[:_SHOWN]) + (f" and {len(changed) - _SHOWN} more" if len(changed) > _SHOWN else "")
-    message = f"{artifact} was trained on a different plant: {names} changed"
+    message = f"Checkpoint was trained on a different plant: {names} changed"
     if not allow:
         raise PlantChangeError(
             f"{message}. Train on the current plant, or use --allow-plant-change "
