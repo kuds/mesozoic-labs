@@ -323,7 +323,7 @@ class TestRegistration:
         assert gate_config_sha256(gate_config_view(walk)) != gate_config_sha256(gate_config_view(tightened))
 
     def test_the_gate_module_is_pure_and_never_reads_the_certificate(self):
-        """stdlib, behavior_evaluation's event logic, direction_commands, the pure locomotion metrics and recovery_gate."""
+        """stdlib, behavior_evaluation's event logic, direction_commands, the pure metrics and gate checks."""
         tree = ast.parse(Path(command_tracking_gate.__file__).read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):
@@ -341,6 +341,7 @@ class TestRegistration:
             "..behavior_evaluation",
             "..direction_commands",
             "..gait.locomotion_metrics",
+            ".gate_checks",
             ".recovery_gate",
             ".gate_schema",
         }
