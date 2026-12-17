@@ -10,6 +10,7 @@ argument parsing and config-override helpers.
 import argparse
 import logging
 import tomllib
+from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -147,12 +148,15 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
     """
     if not overrides:
         return
-    from .config import _RETIRED_CURRICULUM_TABLE
+    from .config import _RETIRED_CURRICULUM_TABLE, validate_stage_ramps
     from .stage_manifest import RETIRED_STAGE_IDS, retired_stage_id_message
 
     def is_section(token: str) -> bool:
         return any(_kwargs_key(token) in cfg for cfg in configs.values())
 
+    # Resolve the complete override list before changing any caller-owned table.
+    # An all-stages override may be valid for hold but invalid for locomote.
+    pending: dict[int | str, dict[str, dict]] = {}
     for item in overrides:
         if "=" not in item:
             raise ValueError(f"--override {item!r} must use KEY=VALUE syntax")
@@ -193,20 +197,24 @@ def _apply_overrides(configs: dict, overrides: list | None, model_id: "ModelId |
             )
         if section == "env" and len(path) == 1 and isinstance(value, list):
             value = tuple(value)
-        # Every target stage is checked before any is written, so a refused
-        # all-stages override leaves no stage half-overridden.
+        section_key = _kwargs_key(section)
         for stage, stage_config in targets.items():
-            _check_override_path(key, stage, stage_config, section, path)
-        for stage_config in targets.values():
-            table = stage_config[_kwargs_key(section)]
+            changes = pending.setdefault(stage, {})
+            _check_override_path(key, stage, stage_config | changes, section, path)
+            if section_key not in changes:
+                changes[section_key] = deepcopy(stage_config[section_key])
+            table = changes[section_key]
             for name in path[:-1]:
                 table = table.setdefault(name, {})
-            table[path[-1]] = value
-        dotted = ".".join([section, *path])
-        if targets is configs:
-            logger.info("Override applied: %s = %r", dotted, value)
-        else:
-            logger.info("Stage %s override: %s = %r", stage_key, dotted, value)
+            table[path[-1]] = deepcopy(value)
+
+    for stage, changes in pending.items():
+        validate_stage_ramps(configs[stage] | changes, source=f"--override for stage {stage}")
+    for stage, changes in pending.items():
+        for section_key, table in changes.items():
+            configs[stage][section_key].update(table)
+    for item in overrides:
+        logger.info("Override applied: %s", item)
 
 
 def _non_negative_int(value: str) -> int:

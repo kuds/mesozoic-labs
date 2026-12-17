@@ -266,6 +266,19 @@ COMMAND_FREE_STAGE_ID = "hold"
 FORWARD_VELOCITY_RAMP_KEYS = ("ramp_start_value", "ramp_timesteps")
 
 
+def validate_stage_ramps(stage_config: Mapping[str, Any], *, source: str | Path) -> None:
+    """Reject shaping keys the trainer would ignore after resolving the command task."""
+    if stage_config.get("env_kwargs", {}).get("command_config") is None:
+        return
+    curriculum = stage_config.get("curriculum_kwargs", {})
+    if ramp_keys := [key for key in FORWARD_VELOCITY_RAMP_KEYS if key in curriculum]:
+        raise ValueError(
+            f"{source}: [curriculum] {ramp_keys}: a stage with a live command trains no forward-velocity "
+            "ramp. Set the commanded speed ramp in [commands] with cruise_ramp_start_fraction and "
+            "cruise_ramp_timesteps (decision D-D62)."
+        )
+
+
 def _stage_command_kwargs(path: Path, stage_id: "str | None", table: Any) -> dict[str, Any]:
     """The ``command_mode`` and ``command_config`` env kwargs a stage's ``[commands]`` table declares.
 
@@ -586,14 +599,8 @@ def load_stage_config(
         if stage_id is None:
             stage_id = _resolved_stage_id(model_id, stage)
         env_kwargs.update(_stage_command_kwargs(path, stage_id, raw["commands"]))
-        if ramp_keys := [key for key in FORWARD_VELOCITY_RAMP_KEYS if key in curriculum_raw]:
-            raise ValueError(
-                f"{path}: [curriculum] {ramp_keys}: a stage with a live command trains no forward-velocity "
-                "ramp; its commanded speeds ramp in through [commands] cruise_ramp_start_fraction and "
-                "cruise_ramp_timesteps (decision D-D62)"
-            )
 
-    return {
+    config = {
         "name": stage_meta.get("name", f"stage{stage}"),
         "description": stage_meta.get("description", ""),
         "env_kwargs": env_kwargs,
@@ -601,6 +608,8 @@ def load_stage_config(
         "sac_kwargs": dict(sac_raw),
         "curriculum_kwargs": dict(curriculum_raw),
     }
+    validate_stage_ramps(config, source=path)
+    return config
 
 
 def load_all_stages(model_id: ModelId) -> "dict[int | str, dict[str, Any]]":
@@ -1020,6 +1029,8 @@ def hyperparameters_sha256(stage_config: dict[str, Any], algorithm: str) -> str:
     """
     from .result_bundle import canonical_json_sha256
 
+    # Programmatic callers can change the recipe after TOML and CLI validation.
+    validate_stage_ramps(stage_config, source="training recipe")
     view = _hyperparameter_view(
         algorithm,
         stage_config.get(_algorithm_kwargs_key(algorithm), {}),
