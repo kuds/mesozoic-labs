@@ -628,9 +628,9 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
     assert "cut off during" not in page and "cut off after" not in page, "a state names the files a run holds"
     # An unfinished run of a notebook tree names what finishes it (a flat stage<N> run is a legacy run instead).
     next_steps = {
-        "judged_no_bundle": f'Next: set `"publish_run": True` and `"run_id": "{run_dir.name}"` in `ADVANCED` '
+        "judged_no_bundle": f'Next: set `MODE = "publish"` and `RUN_ID = "{run_dir.name}"` '
         "in the SB3 notebook and select Run all. This writes the training summary and the bundle",
-        "post_training_cut": f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all.',
+        "post_training_cut": f'Next: set `MODE = "train"` and `RUN_ID = "{run_dir.name}"` in the SB3 notebook and select Run all.',
         "bundle_unreadable": "Restore `artifact_manifest.json` (Drive keeps a file's earlier versions)",
     }
     if state in next_steps:
@@ -823,7 +823,7 @@ def test_a_sealed_run_keeps_its_report_and_media_together_without_resealing(tmp_
     video.unlink()
     written = run_report.write_run_report(run)
     page = written["report"].read_text(encoding="utf-8")
-    assert f"reports/{stage}/media_status.json" in page and '"repair_media": True' in page
+    assert f"reports/{stage}/media_status.json" in page and 'MODE = "repair"' in page
     assert "stage1.mp4" not in page
     assert _files(run)["artifact_manifest.json"] == before["artifact_manifest.json"]
     result_bundle.validate_result_bundle(run)
@@ -1216,7 +1216,7 @@ def test_a_stranded_run_is_named_and_no_step_reuses_its_checkpoints(tmp_path, st
         "the run, whose `provenance.json` records its plant. Every checkpoint written before decision D-D59 is "
         "stranded (`configs/plant_versions.toml`, note 24)."
     ) in page
-    assert "Next: " not in page and 'set `"run_id":' not in page
+    assert "Next: " not in page and "set `RUN_ID =" not in page
     if state == "complete":
         assert "Certified on the plant the run recorded, which is not the current one" in page
     [row] = run_index.build_model_index(model_id.path(logs))
@@ -1327,7 +1327,7 @@ def test_a_run_recorded_on_another_appearance_names_no_step_the_storage_cell_ref
     the whole identity and refuses a run whose provenance.json records another: the page says so, keeps the run's
     checkpoints usable, and names no step that re-enters it."""
     run_dir, _ = _state_run("judged_no_bundle", tmp_path / "logs")
-    assert 'Next: set `"publish_run": True`' in run_index.render_run_report(run_dir)
+    assert 'Next: set `MODE = "publish"`' in run_index.render_run_report(run_dir)
     _reappear(run_dir)
     summary = run_index.build_run_index(run_dir)["summary"]
     assert summary["stranded"] is None, "every field a checkpoint depends on is the current plant's"
@@ -1401,7 +1401,7 @@ def test_without_mujoco_the_plant_is_unknown_and_every_report_is_written(tmp_pat
         "checkpoints still load"
     ) in page
     assert "Stranded" not in page and "Re-entry refused" not in page
-    assert f'Next: set `"run_id": "{run_dir.name}"` in `ADVANCED` in the SB3 notebook and select Run all' in page
+    assert f'Next: set `MODE = "train"` and `RUN_ID = "{run_dir.name}"` in the SB3 notebook and select Run all' in page
 
 
 def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, monkeypatch):

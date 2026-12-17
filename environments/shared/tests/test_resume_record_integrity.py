@@ -989,7 +989,7 @@ def _run_resume_cell(
             behavior=behavior,
             algorithm=algorithm,
             mode="resume",
-            resume_stage=resume_stage,
+            stage_override=resume_stage,
             run_id="interrupted",
         )
     )

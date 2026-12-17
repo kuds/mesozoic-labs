@@ -11,9 +11,7 @@ from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSessio
 
 def execute_storage(namespace: dict[str, Any]) -> Curriculum:
     """Repeat configuration and run opening, retaining the kernel even on refusal."""
-    session = TrainingSession(
-        namespace["repo_root"], in_colab=namespace["IN_COLAB"], repo_ref=namespace.get("REPO_REF", "main")
-    )
+    session = TrainingSession(namespace["repo_root"], in_colab=namespace["IN_COLAB"])
     session.runtime = namespace.setdefault("runtime", Runtime())
     options = {
         field.name: namespace[field.name.upper()] for field in fields(TrainingConfig) if field.name.upper() in namespace

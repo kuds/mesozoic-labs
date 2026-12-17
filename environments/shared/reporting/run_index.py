@@ -210,7 +210,7 @@ _STAGE_N_DIRNAME = re.compile(r"stage[0-9]+")
 _COMMAND_LINE_JUDGED_BY = "train_base.train_curriculum/"
 #: The remedy a media step that did not finish names while the run's bundle is not complete.
 MEDIA_REPAIR_REMEDY = (
-    'add `"repair_media": True` to `ADVANCED` in the SB3 notebook to draw missing figures and replays '
+    'select `MODE = "repair"` in the SB3 notebook to draw missing figures and replays '
     "before publishing. A completed bundle can no longer take them"
 )
 #: What a ``warned`` media step says: it finished, and drawing it again would repeat it.
@@ -239,19 +239,19 @@ NOT_PUBLISHED_MEDIA_NOTE = (
 )
 #: The Next line's opening for a run, not yet sealed complete, with a stage whose media step did not finish.
 MEDIA_FIRST_STEP = (
-    'Next: first use `"repair_media": True` in `ADVANCED` with `"run_id": "{run_id}"` to restore missing figures '
-    "or replays for {stages}. After repair, remove `repair_media`. Then "
+    'Next: first use `MODE = "repair"` with `RUN_ID = "{run_id}"` to restore missing figures '
+    "or replays for {stages}. Then "
 )
 #: What finishes a run in each unfinished state, for a run of a notebook tree (``{run_id}`` is its directory name).
 NEXT_STEPS = {
-    JUDGED_NO_BUNDLE: 'Next: set `"publish_run": True` and `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook '
+    JUDGED_NO_BUNDLE: 'Next: set `MODE = "publish"` and `RUN_ID = "{run_id}"` in the SB3 notebook '
     "and select Run all. This writes the training summary and the bundle from the verdicts the run holds, once every "
     "node of `BEHAVIOR`'s chain down to its first failed verdict is judged here or reused (it refuses the run "
     "otherwise). Training or judging a further node in this run also writes them",
-    POST_TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook and select Run all. '
+    POST_TRAINING_CUT: 'Next: set `MODE = "train"` and `RUN_ID = "{run_id}"` in the SB3 notebook and select Run all. '
     "The trainer judges a node with an intact final pair and no verdict, then saves the bundle",
-    TRAINING_CUT: 'Next: set `"run_id": "{run_id}"` in `ADVANCED` in the SB3 notebook. To resume an interrupted '
-    "PPO stage, set `resume_stage` to its stage ID and `trunk_from` to the value in `trunk_run.json`. "
+    TRAINING_CUT: 'Next: set `RUN_ID = "{run_id}"` in the SB3 notebook. To resume an interrupted '
+    "PPO stage, choose `resume` mode, set `STAGE_OVERRIDE` to its stage ID and `TRUNK_FROM` to the value in `trunk_run.json`. "
     "Select Run all to finish training and judge the node. An interrupted SAC stage needs a new run",
     BUNDLE_UNREADABLE: "Next: nothing writes into this run while its bundle's status is unknown: the bundle writer, "
     "and every operation that writes into a run, refuse a manifest they cannot read (`result_bundle.read_bundle_status`). "
@@ -1732,7 +1732,7 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
         remedy = UNREADABLE_BUNDLE_MEDIA_NOTE
     elif summary["uses_run_reports"]:
         remedy = (
-            'add `"repair_media": True` and `"run_id": "' + run.name + '"` to `ADVANCED` in the SB3 notebook '
+            'select `MODE = "repair"` and `RUN_ID = "' + run.name + '"` in the SB3 notebook '
             "to rebuild the missing media under `reports/` without changing the training records"
         )
     else:

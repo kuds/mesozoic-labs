@@ -65,15 +65,11 @@ RUN_KINDS = tuple(TREE_SUFFIXES)
 TREE_KNOBS = {kind: f'RUN_KIND = "{kind}"' for kind in RUN_KINDS}
 
 
-def run_tree_name(algorithm: str, *, run_kind: str, quick_test: bool = False) -> str:
-    """Choose the notebook run directory for the selected algorithm and run kind.
-
-    Older notebooks passed a separate *quick_test* flag. Preserve its precedence
-    while still refusing an unknown *run_kind* before creating any directories.
-    """
+def run_tree_name(algorithm: str, *, run_kind: str) -> str:
+    """Choose the notebook run directory for the selected algorithm and run kind."""
     if run_kind not in RUN_KINDS:
         raise ValueError(f'RUN_KIND={run_kind!r} is not a run kind. Choose "{CERTIFY}", "{SCREEN}" or "{QUICK_TEST}".')
-    return algorithm.lower() + TREE_SUFFIXES[QUICK_TEST if quick_test else run_kind]
+    return algorithm.lower() + TREE_SUFFIXES[run_kind]
 
 
 def run_tree_names(algorithm: str) -> tuple[str, ...]:

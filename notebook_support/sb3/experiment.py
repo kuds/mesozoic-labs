@@ -32,7 +32,7 @@ def _policy_recipe(session: TrainingSession) -> dict:
 
     config = session._settings()
     task = Task(config.species, config.behavior)
-    if checkpoint := config.checkpoint.strip():
+    if checkpoint := config.checkpoint_path.strip():
         source = "PPO checkpoint (recorded numeric settings only)"
         params = _checkpoint_parameters(session.repo_root / checkpoint)
     else:
@@ -59,7 +59,7 @@ def _policy_recipe(session: TrainingSession) -> dict:
         },
         "evaluation": {
             "seeds": seeds,
-            "workers": min(config.workers, len(seeds)),
+            "workers": min(config.eval_workers, len(seeds)),
             "timesteps_ms": (4, 1),
             "record_forces": config.record_forces,
             "checkpoint_interval_steps": config.checkpoint_interval,

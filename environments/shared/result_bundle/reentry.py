@@ -26,15 +26,7 @@ naming the way out:
   block and keeps its parent run's ``seed``, while the provenance the storage
   cell mints publishes ``training_seed = SEED`` (decision D-C14):
   :func:`refuse_widened_seed_mismatch` (the storage cell, before
-  ``initialize_result_bundle``) refuses another ``SEED``.  Until the chain
-  loop has judged that root, a trunk run would satisfy the root from another
-  run and bypass it (decision D-C13):
-  :func:`refuse_trunk_over_unjudged_widened_root` refuses such a trunk.  The
-  resolve cell called it until cleanup ROW-4/6 (2026-10-03); the notebook no
-  longer does, because its chain loop now judges a widened root before it
-  consults any trunk (decision 6 (b), below), and refuses one widened into a
-  run that already holds that root as an ``ancestors/`` record.  It stays
-  exported.
+  ``initialize_result_bundle``) refuses another ``SEED``.  The chain loop judges a widened root before consulting a trunk.
 * **The trunk a run's ancestor records came through** (cleanup ROW-4/6,
   decision 4 (a)): ``trunk_run.json`` records the trunk a session resolved
   for the run and is fixed once the run holds an ``ancestors/`` record, the
@@ -379,55 +371,6 @@ def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
                 f"D-C14). The storage cell refused before writing anything: set SEED = {recorded} in the "
                 "configuration cell and run the notebook again from there."
             )
-
-
-def refuse_trunk_over_unjudged_widened_root(
-    run_dir: "str | Path",
-    *,
-    model_id: ModelId,
-    chain: "Sequence[StageEntry]",
-    target: "StageEntry",
-    retrain_from: "StageEntry | None",
-    trunk_dir: "str | Path | None",
-) -> None:
-    """Refuse a trunk while the chain's root in *run_dir* is a widened root without a verdict (D-C13).
-
-    The chain loop tries this run's root directory first; a widened root holds
-    no ``gate_verdict.json`` until the loop's JUDGE branch writes one, so the
-    loop would take the root from the trunk instead and never judge the
-    widened copy.  Passes when there is no trunk, when the root is the target
-    (the loop never consults a trunk for it, D-A18) or is named by
-    ``RETRAIN_FROM`` (it then trains, and D-A20 refuses the occupied directory
-    before any write), and once the root holds a verdict.
-
-    The resolve cell called this once the trunk was known until cleanup
-    ROW-4/6 (2026-10-03).  The notebook no longer calls it: its chain loop
-    judges a node the run holds trained but unjudged, a widened root among
-    them, before it consults any trunk (decision 6 (b), amending D-C13;
-    :func:`unjudged_stage_dir`, which refuses a root widened into a run that
-    already holds that root as an ``ancestors/`` record).  It stays exported,
-    with its message and its tests, for a notebook copy older than that
-    change.
-    """
-    chain = tuple(chain)
-    if trunk_dir is None or not chain:
-        return
-    root = chain[0]
-    if root.id == target.id or (retrain_from is not None and retrain_from.id == root.id):
-        return
-    stage_dir = RunLayout(Path(run_dir)).stages_dir / stage_dirname(model_id, root.reference)
-    run = _run_block(stage_dir)
-    if run is None or WIDENED_FROM_RUN_ID not in run or stage_file(stage_dir, GATE_VERDICT_FILENAME).is_file():
-        return
-    raise ResultBundleError(
-        f"{stage_dir} holds {root.id!r} widened from run {run[WIDENED_FROM_RUN_ID]!r} and not judged yet, and this "
-        f"session has a trunk run ({trunk_dir}): the chain loop would reuse {root.id!r} from the trunk and never "
-        "judge the widened root (decision D-C13). Nothing has been trained or judged; this run's provenance.json "
-        "(minted by the storage cell) already fixes SEED, N_ENVS and the plant for this run, so change only "
-        'TRUNK_FROM: set TRUNK_FROM = "" in the configuration cell for the session that judges it (no node below a '
-        "widened root is reusable from another run anyway: reuse chains on the parent's checkpoint digest) and run "
-        "the notebook again from there."
-    )
 
 
 def refuse_trunk_other_than_recorded(

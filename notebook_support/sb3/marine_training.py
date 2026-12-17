@@ -53,29 +53,21 @@ def validate(config: TrainingConfig) -> None:
     # Don't silently discard overrides that only the staged trainer understands.
     staged_options = {
         "n_envs",
-        "quick_test",
         "verbose",
         "trunk_from",
         "retrain_from",
         "run_label",
         "run_id",
         "run_kind",
-        "resume_stage",
-        "manual_node",
-        "manual_load_path",
+        "stage_override",
         "manual_vecnorm_path",
         "manual_load_mode",
-        "manual_timesteps",
-        "repair_media",
-        "publish_run",
     }
     overrides = [
         field.name.upper()
         for field in fields(config)
         if field.name in staged_options and getattr(config, field.name) != field.default
     ]
-    if "RUN_KIND" in overrides and "QUICK_TEST" in overrides:
-        overrides.remove("QUICK_TEST")
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
 
@@ -86,13 +78,13 @@ def validate(config: TrainingConfig) -> None:
     if not isinstance(config.allow_plant_change, bool):
         raise ValueError("Set ALLOW_PLANT_CHANGE to True or False.")
     budget = timestep_budget(config)
-    if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint.strip()):
+    if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint_path.strip()):
         raise ValueError(
             "Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT_PATH with zero to evaluate only."
         )
     if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
         raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of timesteps.")
-    if type(config.workers) is not int or config.workers < 1:
+    if type(config.eval_workers) is not int or config.eval_workers < 1:
         raise ValueError("Set EVAL_WORKERS to a positive integer.")
     try:
         seeds = [int(value) for value in config.eval_seeds.split()]
@@ -130,7 +122,7 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
     validate(config)
     ensure_sources(root, in_colab=in_colab, species=config.species)
     archive = None
-    if checkpoint := config.checkpoint.strip():
+    if checkpoint := config.checkpoint_path.strip():
         from environments.shared.policy_loading import inspect_sb3_archive
 
         # The runner's working directory is the checkout, even when Jupyter starts in notebooks/.
@@ -292,11 +284,11 @@ def train(
         "--seed",
         str(config.seed),
         "--workers",
-        str(config.workers),
+        str(config.eval_workers),
         "--eval-seeds",
         *config.eval_seeds.split(),
     ]
-    if checkpoint := config.checkpoint.strip():
+    if checkpoint := config.checkpoint_path.strip():
         args.extend(["--checkpoint", checkpoint])
     if config.record_forces:
         args.append("--record-forces")

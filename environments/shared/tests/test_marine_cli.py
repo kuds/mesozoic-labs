@@ -37,7 +37,9 @@ def test_swimming_timesteps(tmp_path, monkeypatch, species, options, expected):
         budget.assert_not_called()
 
 
-@pytest.mark.parametrize("options", [["--behavior", "heading_pilot"], ["--motion-dir", "traces"]])
+@pytest.mark.parametrize(
+    "options", [["--behavior", "heading_pilot"], ["--behavior", "heading_pilot", "--motion-dir", "traces"]]
+)
 def test_heading_pilot_keeps_short_default(monkeypatch, options):
     run = Mock()
     monkeypatch.setattr(heading_pilot, "run", run)
@@ -45,3 +47,11 @@ def test_heading_pilot_keeps_short_default(monkeypatch, options):
     train_marine.main([train_marine.FIN, *options])
 
     assert run.call_args.args[0].timesteps == 4096
+
+
+def test_motion_output_never_selects_the_heading_pilot_implicitly(monkeypatch, capsys):
+    monkeypatch.setattr(heading_pilot, "run", lambda *_: pytest.fail("implicit heading pilot"))
+    with pytest.raises(SystemExit) as exc:
+        train_marine.main([train_marine.FIN, "--motion-dir", "traces"])
+    assert exc.value.code == 2
+    assert "require --behavior heading_pilot" in capsys.readouterr().err

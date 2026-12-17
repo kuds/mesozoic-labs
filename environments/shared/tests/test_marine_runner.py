@@ -18,15 +18,15 @@ def test_sparse_checkout_choices_match_trainer():
     ("changes", "setting"),
     [
         ({"n_envs": 8}, "N_ENVS"),
-        ({"quick_test": True}, "QUICK_TEST"),
+        ({"run_kind": "quick_test"}, "RUN_KIND"),
         ({"run_id": "repeat"}, "RUN_ID"),
         ({"trunk_from": "other-run"}, "TRUNK_FROM"),
-        ({"manual_timesteps": 200}, "MANUAL_TIMESTEPS"),
-        ({"total_timesteps": 0, "checkpoint": " "}, "CHECKPOINT"),
+        ({"stage_override": "hold"}, "STAGE_OVERRIDE"),
+        ({"total_timesteps": 0, "checkpoint_path": " "}, "CHECKPOINT"),
         ({"total_timesteps": -1}, "TOTAL_TIMESTEPS"),
         ({"total_timesteps": 1.5}, "TOTAL_TIMESTEPS"),
         ({"checkpoint_every": -1}, "CHECKPOINT_EVERY"),
-        ({"workers": 0}, "WORKERS"),
+        ({"eval_workers": 0}, "WORKERS"),
         ({"record_forces": "false"}, "RECORD_FORCES"),
         ({"allow_plant_change": "yes"}, "ALLOW_PLANT_CHANGE"),
         ({"seed": -1}, "SEED"),
@@ -53,9 +53,9 @@ def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
         seed=123,
         auto_disconnect=False,
         total_timesteps=0,
-        checkpoint=" /saved run/model.zip ",
+        checkpoint_path=" /saved run/model.zip ",
         checkpoint_every=0,
-        workers=1,
+        eval_workers=1,
         eval_seeds="123   456",
         record_forces=False,
     )
@@ -104,7 +104,7 @@ def test_preflight_and_baseline_use_the_selected_model(species, behavior, capsys
 def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name, monkeypatch, capsys):
     from zipfile import ZipFile
 
-    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint=name)
+    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint_path=name)
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
     archive = tmp_path / "saved model.zip"
     with ZipFile(archive, "w") as z:
@@ -122,7 +122,7 @@ def test_preflight_refuses_missing_or_corrupt_checkpoint(tmp_path, monkeypatch):
     from environments.shared.policy_loading import PolicyLoadError
 
     monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
-    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint="missing")
+    config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", checkpoint_path="missing")
     with pytest.raises(ValueError, match="CHECKPOINT"):
         marine_training.preflight(tmp_path, config, in_colab=False)
     assert not list(tmp_path.iterdir())
@@ -145,17 +145,17 @@ def test_preflight_refuses_a_checkpoint_from_another_plant_unless_allowed(tmp_pa
     for name, data in (("same", {"marine_plant": current}), ("other", {"marine_plant": changed}), ("old", {})):
         with ZipFile(tmp_path / f"{name}.zip", "w") as archive:
             archive.writestr("data", json.dumps(data))
-    config = TrainingConfig(species=species, embodiment="anatomical", checkpoint="same.zip")
+    config = TrainingConfig(species=species, embodiment="anatomical", checkpoint_path="same.zip")
     marine_training.preflight(tmp_path, config, in_colab=False)
     assert f"plant {current['sha256'][:12]}" in capsys.readouterr().out
     with pytest.raises(PlantChangeError, match="sites.site_pos changed"):
-        marine_training.preflight(tmp_path, replace(config, checkpoint="other"), in_colab=False)
+        marine_training.preflight(tmp_path, replace(config, checkpoint_path="other"), in_colab=False)
     with pytest.warns(UserWarning, match="plant change is allowed"):
         marine_training.preflight(
-            tmp_path, replace(config, checkpoint="other", allow_plant_change=True), in_colab=False
+            tmp_path, replace(config, checkpoint_path="other", allow_plant_change=True), in_colab=False
         )
     with pytest.warns(UserWarning, match="no plant fingerprint"):
-        marine_training.preflight(tmp_path, replace(config, checkpoint="old"), in_colab=False)
+        marine_training.preflight(tmp_path, replace(config, checkpoint_path="old"), in_colab=False)
 
 
 def test_baseline_rejects_a_masked_physics_failure_and_closes_the_env(monkeypatch):

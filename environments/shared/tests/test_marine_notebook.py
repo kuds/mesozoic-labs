@@ -224,10 +224,8 @@ def test_bad_budgets_are_rejected_before_opening_storage(notebook, settings):
     assert not calls and ns["session"].config is None
 
 
-def test_saved_form_defaults_do_not_shorten_staged_training(notebook):
+def test_current_advanced_budget_reaches_staged_training(notebook):
     ns, _ = notebook
-    session = _select(ns, ADVANCED={"decisions": 512})
-    assert session.config.total_timesteps is None
     session = _select(ns, ADVANCED={"total_timesteps": 65_536})
     assert session.config.total_timesteps == 65_536
 
@@ -261,43 +259,58 @@ def test_invalid_shared_controls_fail_before_drive(notebook, settings, field):
     assert ns["session"].config is None and not calls
 
 
-def test_run_kind_selects_isolated_quick_test_with_legacy_support(notebook):
+def test_run_kind_selects_isolated_quick_test(notebook):
     from notebook_support.sb3.curriculum import Curriculum
 
     ns, calls = notebook
-    for values in ({"RUN_KIND": "quick_test"}, {"ADVANCED": {"quick_test": True}}):
-        session = _select(ns, **values)
-        assert session.config.quick_test and session.config.run_kind == "quick_test"
-        assert Curriculum(session).node_budget(1) == 50_000
-        assert session.config.checkpoint_interval == 100_000
+    session = _select(ns, RUN_KIND="quick_test")
+    assert session.config.quick_test
+    assert Curriculum(session).node_budget(1) == 50_000
+    assert session.config.checkpoint_interval == 100_000
     session = _select(ns, RUN_KIND="screen", CHECKPOINT_EVERY=" 16384 ")
-    assert not session.config.quick_test and session.config.run_kind == "screen"
+    assert not session.config.quick_test
     assert session.config.checkpoint_interval == 16_384
     assert not calls
 
 
-def test_consolidated_options_preserve_saved_recipes_and_old_notebooks(notebook):
+@pytest.mark.parametrize(
+    "name",
+    [
+        "quick_test",
+        "decisions",
+        "checkpoint",
+        "workers",
+        "manual_node",
+        "manual_load_path",
+        "manual_timesteps",
+        "resume_stage",
+        "repair_media",
+        "publish_run",
+    ],
+)
+def test_retired_options_never_change_run_kind_budget_or_action(notebook, name):
     ns, calls = notebook
-    session = _select(ns, SPECIES=SPECIES[0], ADVANCED={"checkpoint": "old.zip", "workers": 1})
-    assert session.config.checkpoint_path == "old.zip" and session.config.eval_workers == 1
-    session = _select(
-        ns, SPECIES=SPECIES[0], ADVANCED={"checkpoint_path": "new.zip", "eval_workers": 1, "checkpoint_every": 0}
-    )
-    assert session.config.checkpoint == "new.zip" and session.config.checkpoint_interval == 0
-    session = _select(
-        ns, ADVANCED={"manual_node": "hold", "manual_load_path": "policy", "manual_vecnorm_path": "stats.pkl"}
-    )
-    assert session.action == "manual" and session.config.checkpoint_path == "policy"
-    session.configure_form(
-        {},
-        species="compsognathus_longipes",
-        embodiment="robot",
-        quick_test=False,
-        checkpoint_every=16_384,
-        workers=2,
-        checkpoint="",
-    )
-    assert session.config.checkpoint_interval == 100_000
+    with pytest.raises(ValueError, match=f"Unsupported settings {name}"):
+        _select(ns, ADVANCED={name: 512 if name == "decisions" else True})
+    assert ns["session"].config is None
+    assert not calls
+
+
+def test_old_notebook_form_fails_before_training_or_storage(notebook):
+    ns, calls = notebook
+    session = _select(ns)
+    with pytest.raises(ValueError, match="notebook matching this checkout"):
+        session.configure_form(
+            {},
+            species="compsognathus_longipes",
+            embodiment="robot",
+            quick_test=False,
+            decisions=512,
+            checkpoint_every=16_384,
+            workers=2,
+            checkpoint="",
+        )
+    assert session.config is None
     assert not calls
 
 
@@ -305,9 +318,8 @@ def test_consolidated_options_preserve_saved_recipes_and_old_notebooks(notebook)
 def test_manual_stage_and_checkpoint_accept_stems_and_archive_paths(notebook, path):
     ns, calls = notebook
     session = _select(ns, MODE="manual", BEHAVIOR="locomote", STAGE_OVERRIDE=" 1 ", CHECKPOINT_PATH=path)
-    assert session.config.manual_node == 1
-    assert session.config.manual_load_path == "folder/my model"
-    assert session.config.checkpoint == ""
+    assert session.config.stage_override == 1
+    assert session.config.checkpoint_path == "folder/my model"
     assert not calls
 
 
@@ -356,8 +368,7 @@ def test_failed_reselection_cannot_launch_the_last_model(notebook, species, over
 
 @pytest.mark.parametrize("species", SPECIES)
 @pytest.mark.parametrize("behavior", BEHAVIORS)
-@pytest.mark.parametrize("budget", [{"TOTAL_TIMESTEPS": "0"}, {"ADVANCED": {"decisions": 0}}])
-def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, species, behavior, budget):
+def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, species, behavior):
     ns, calls = notebook
     session = _select(
         ns,
@@ -366,7 +377,7 @@ def test_launch_maps_all_free_swimming_tasks_and_protects_vm_results(notebook, s
         USE_GOOGLE_DRIVE=False,
         SEED=123,
         CHECKPOINT_PATH="/path with spaces/model.zip",
-        **budget,
+        TOTAL_TIMESTEPS="0",
     )
     assert session.model_id == ModelId(species, "anatomical") and session.species_config is None
     _run(ns, OPEN)
@@ -735,11 +746,11 @@ def test_all_sections_respect_selected_mode(notebook, monkeypatch, mode, expecte
     assert calls == expected
     assert captured["resolve"].n_envs == 2 and captured["resolve"].run_kind == "screen"
     if mode == "resume":
-        assert captured["resume"].resume_stage == 1
+        assert captured["resume"].stage_override == 1
     if mode == "manual":
         config = captured["manual"]
-        assert (config.manual_node, config.total_timesteps) == ("hold", 128)
-        assert (config.manual_load_path, config.manual_vecnorm_path) == ("model", "norm.pkl")
+        assert (config.stage_override, config.total_timesteps) == ("hold", 128)
+        assert (config.checkpoint_path, config.manual_vecnorm_path) == ("model", "norm.pkl")
         assert config.manual_load_mode == "resume_same_stage"
 
 

@@ -90,14 +90,12 @@ def _provenance_run(run_dir: Path) -> Path:
 
 
 # ---------------------------------------------------------------------------------------------- the library
-def test_the_tree_is_the_algorithm_then_the_kinds_suffix_and_a_quick_test_wins():
+def test_the_tree_is_the_algorithm_then_the_kinds_suffix():
     assert RUN_KINDS == (CERTIFY, SCREEN, QUICK_TEST) == ("certify", "screen", "quick_test")
     assert run_tree_name("PPO", run_kind=CERTIFY) == "ppo"
     assert run_tree_name("ppo", run_kind=SCREEN) == "ppo_screen"
-    assert run_tree_name("SAC", run_kind=SCREEN, quick_test=False) == "sac_screen"
+    assert run_tree_name("SAC", run_kind=SCREEN) == "sac_screen"
     assert run_tree_name("PPO", run_kind=QUICK_TEST) == "ppo_quick_test"
-    for kind in RUN_KINDS:
-        assert run_tree_name("PPO", run_kind=kind, quick_test=True) == "ppo_quick_test"
     assert run_tree_names("PPO") == ("ppo", "ppo_screen", "ppo_quick_test")
     # Read back from a run directory in each tree, the kind is the one the tree was built for.
     for kind in RUN_KINDS:
@@ -106,10 +104,9 @@ def test_the_tree_is_the_algorithm_then_the_kinds_suffix_and_a_quick_test_wins()
 
 
 @pytest.mark.parametrize("run_kind", ["Screen", "pilot", "certification", "quick-test", ""])
-def test_an_unknown_run_kind_is_refused_under_quick_test_too(run_kind):
-    for quick_test in (False, True):
-        with pytest.raises(ValueError, match=r'is not a run kind.*"certify", "screen" or "quick_test"'):
-            run_tree_name("PPO", run_kind=run_kind, quick_test=quick_test)
+def test_an_unknown_run_kind_is_refused(run_kind):
+    with pytest.raises(ValueError, match=r'is not a run kind.*"certify", "screen" or "quick_test"'):
+        run_tree_name("PPO", run_kind=run_kind)
 
 
 @pytest.mark.parametrize(
@@ -249,12 +246,11 @@ class TestOpenRun:
         assert provenance_calls[-1][0] == screen and provenance_calls[-1][1]["run_id"] == screen.name
         assert namespace["TRUNK_DIR"] == real, "a pinned id resolves under the certification tree"
         assert sorted(path.name for path in (model_dir / "ppo").iterdir()) == [real.name]
-        # QUICK_TEST wins over RUN_KIND.
-        namespace.update(QUICK_TEST=True, RUN_ID="")
+        namespace.update(RUN_KIND=QUICK_TEST, RUN_ID="")
         execute_storage(namespace)
         assert namespace["RUN_DIR"] == model_dir / "ppo_quick_test" / "20260101_000002"
         # The refusal of a bad RUN_ID names the tree RUN_KIND selects.
-        namespace.update(QUICK_TEST=False, RUN_ID="../x")
+        namespace.update(RUN_KIND=SCREEN, RUN_ID="../x")
         with pytest.raises(ValueError, match=r"names a run directory under .*ppo_screen"):
             execute_storage(namespace)
 
@@ -309,9 +305,9 @@ class TestOpenRun:
         assert namespace["RUN_DIR"] == earlier and namespace["_ACTIVE_RUN_ID"] == earlier.name
         for run_id, knobs, tree in (
             ("20260924_120001", {"RUN_KIND": "screen"}, "ppo_screen"),
-            ("20260924_120002", {"QUICK_TEST": True}, "ppo_quick_test"),
+            ("20260924_120002", {"RUN_KIND": QUICK_TEST}, "ppo_quick_test"),
         ):
-            namespace.update({"RUN_KIND": "certify", "QUICK_TEST": False, "RUN_ID": run_id, **knobs})
+            namespace.update({"RUN_KIND": "certify", "RUN_ID": run_id, **knobs})
             execute_storage(namespace)
             assert namespace["RUN_DIR"] == model_dir / tree / run_id
             assert namespace["TRUNK_DIR"].resolve() == screen
@@ -460,13 +456,13 @@ def _leftmost(node: ast.expr) -> str:
 
 
 def test_every_step_reads_the_run_tree_open_run_resolved():
-    """Only open_run builds a run's tree from ``RUN_KIND`` and ``QUICK_TEST`` (once, as ``_runs_root``) and
+    """Only open_run builds a run's tree from ``RUN_KIND`` (once, as ``_runs_root``) and
     binds ``RUN_DIR``; every other algorithm tree a step derives from the model's log directory is the certification
     tree a ``TRUNK_FROM`` id resolves under and ``select_trunk`` scans: the storage step's id resolution, refusal and
     hint, the resolution step's selection and trunk record, the resume step's trunk check and the chain loop's selection
     check. No step builds a path from a screen or quick-test tree's name."""
     sources = steps()
-    runs_root = "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)"
+    runs_root = "MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND)"
     trees: dict[str, list[str]] = {}
     for method, src in sources.items():
         tree = ast.parse(src)
@@ -509,8 +505,8 @@ def test_a_screen_of_the_landed_recipe_is_never_a_replicate_of_a_certification_r
     plant and recipe digests and another seed is no replicate of a run in ``<algo>/`` (a sibling there is); screens
     may count one another, as quick tests do."""
     model_dir = _model_dir(tmp_path)
-    certify = _judged_run(model_dir / run_tree_name("ppo", run_kind=CERTIFY, quick_test=False) / "cert_s42", 42)
-    screen_tree = model_dir / run_tree_name("ppo", run_kind=SCREEN, quick_test=False)
+    certify = _judged_run(model_dir / run_tree_name("ppo", run_kind=CERTIFY) / "cert_s42", 42)
+    screen_tree = model_dir / run_tree_name("ppo", run_kind=SCREEN)
     screen = _judged_run(screen_tree / "screen_s60", 60)
     _judged_run(screen_tree / "screen_s80", 80)
 
@@ -527,7 +523,7 @@ def test_a_screen_of_the_landed_recipe_is_never_a_replicate_of_a_certification_r
 def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path, monkeypatch, stable_provenance):
     """``discover_runs`` walks into ``<algo>_screen/`` as into ``<algo>_quick_test/``; every training row carries
     the ``run_kind`` its tree gives it, ``screen`` for a run of ``<algo>/`` the ledger names (the r10 hold screens
-    trained there before RUN_KIND), and sweep rows none. The identity table, the pass/fail pivot, the detailed and
+    trained there before RUN_KIND). Retired sweeps are skipped. The identity table, the pass/fail pivot, the detailed and
     settings tables and ``runs_summary.csv`` all show it."""
     pytest.importorskip("pandas")
     from environments.shared import reporting
@@ -564,7 +560,7 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     for marker in READER_CELL_MARKERS:
         index = cell_index(sources, marker)
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
-    kinds = {certify: "certify", screen: "screen", quick: "quick_test", ledger: "screen", sweep: ""}
+    kinds = {certify: "certify", screen: "screen", quick: "quick_test", ledger: "screen"}
     df = namespace["df"]
     assert set(df["run_path"]) == set(kinds)
     assert dict(zip(df["run_path"], df["run_kind"])) == kinds
@@ -579,11 +575,12 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     details = [shown.data for shown in displayed if hasattr(shown, "data")]
     settings = [shown for shown in displayed if not hasattr(shown, "data") and "stage_passed" in shown.columns]
     for table in (*details, *settings):
-        assert sorted(set(table["run_kind"])) == ["", "certify", "quick_test", "screen"], table.columns
+        assert sorted(set(table["run_kind"])) == ["certify", "quick_test", "screen"], table.columns
     assert len(details) == 1 and len(settings) == 1
     with (logs / "runs_summary.csv").open(encoding="utf-8", newline="") as handle:
         exported = {(row["run_path"], row["run_kind"]) for row in csv.DictReader(handle)}
     assert exported == set(kinds.items())
+    assert not (model_dir / "sweeps" / "sweeps_summary.csv").exists()
 
 
 @pytest.mark.parametrize(

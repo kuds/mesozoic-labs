@@ -203,8 +203,9 @@ class TestManualTrainingRefusesAJudgedNode:
         session.configure(
             TrainingConfig(
                 **TYRANNOSAURUS_REX.record(),
-                manual_node="hold",
-                manual_load_path=load_path,
+                mode="manual",
+                stage_override="hold",
+                checkpoint_path=load_path or "",
                 manual_vecnorm_path=load_path and load_path + "_vecnorm.pkl",
                 manual_load_mode=load_mode,
             )

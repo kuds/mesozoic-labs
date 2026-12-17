@@ -98,9 +98,9 @@ def _with_media(stage_dir: Path) -> None:
 class TestShape:
     def test_repair_is_opt_in_and_documented(self):
         config = TrainingConfig(species="velociraptor_mongoliensis", embodiment="anatomical")
-        assert config.repair_media is False
+        assert config.mode == "train"
         guide = (REPO_ROOT / "docs" / "SB3_TRAINING.md").read_text(encoding="utf-8")
-        assert guide.index('"repair_media": True') < guide.index('"publish_run": True')
+        assert guide.index('MODE = "repair"') < guide.index('MODE = "publish"')
         assert "media_status.json" in guide and "completed bundle" in guide
         (guard,) = ast.parse(_cell(REPAIR_CELL_MARKER)).body
         assert isinstance(guard, ast.If) and ast.unparse(guard.test) == "REPAIR_MEDIA"
@@ -156,7 +156,7 @@ class TestRepair:
         assert "hold: has its figures and replays; nothing to regenerate" in printed
         assert "locomote: the last attempt: the replays step ended crashed: the worker died of SIGKILL" in printed
         assert "locomote: regenerating its replays in" in printed
-        assert "Publish the run now. Replace repair_media with publish_run in ADVANCED" in printed
+        assert "Publish the run now. Select publish mode and keep the same RUN_ID" in printed
         assert read_bundle_status(run_dir) is None, "the cell writes no bundle"
 
         _publish(namespace)
@@ -177,8 +177,8 @@ class TestRepair:
         assert [(call["stage_dir"], call["figures"], call["replays"]) for call in calls] == [(hold, True, True)]
         assert "locomote: no gate verdict in this run; skipped" in printed
         # The publisher refuses a run with a chain node it cannot judge: the cell names the chain loop instead.
-        assert "locomote is not judged in this run. Remove repair_media from ADVANCED" in printed
-        assert "set STAGE_OVERRIDE and restore TRUNK_FROM" in printed and "publish_run" not in printed
+        assert "locomote is not judged in this run. Leave repair mode" in printed
+        assert "set STAGE_OVERRIDE and restore TRUNK_FROM" in printed and "publish mode" not in printed
         with pytest.raises(RuntimeError, match="'locomote' is not judged in run"):
             _publish(_namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, "locomote", configs))
 
@@ -324,8 +324,7 @@ class TestRepair:
         printed = capsys.readouterr().out
         assert [call["stage_dir"] for call in calls] == [hold], "the publisher publishes nothing below a failure"
         assert (
-            "locomote" not in printed
-            and "Publish the run now. Replace repair_media with publish_run in ADVANCED" in printed
+            "locomote" not in printed and "Publish the run now. Select publish mode and keep the same RUN_ID" in printed
         )
         _publish(namespace)
         assert read_bundle_status(run_dir) == "failed"
@@ -373,7 +372,7 @@ class TestRepair:
         assert "WARNING: hold: replays refused: the checkpoint was created for another plant" in printed
         assert "not regenerated" not in printed
         assert (
-            "Regenerated the media of hold. Publish the run now. Replace repair_media with publish_run in ADVANCED"
+            "Regenerated the media of hold. Publish the run now. Select publish mode and keep the same RUN_ID"
             in printed
         )
 

@@ -72,7 +72,6 @@ class Curriculum:
         self.species_cfg = session.species_config
         self.model_display_name = session.display_name
         self.in_colab = session.in_colab
-        self.repo_ref = session.repo_ref
         self.resume_info: dict | None = None
 
     def open_run(self) -> None:
@@ -82,8 +81,6 @@ class Curriculum:
         IN_COLAB = self.in_colab
         MODEL_ID = self.model_id
         N_ENVS = self.config.n_envs
-        QUICK_TEST = self.config.quick_test
-        REPO_REF = self.repo_ref
         RUN_ID = self.config.run_id
         RUN_KIND = self.config.run_kind
         SEED = self.config.seed
@@ -105,38 +102,28 @@ class Curriculum:
         # own siblings, so a 50k-step quick test can never become a TRUNK_FROM = "auto"
         # parent or a replicate of a real run (quick tests may still count one another).
         # RUN_KIND = "screen" puts a branch screen, pilot or experiment under <algo>_screen/ for
-        # the same reason (screens may count one another), and a quick test stays under
-        # <algo>_quick_test/ whatever RUN_KIND says (environments/shared/run_tree.py).
+        # the same reason (screens may count one another).
         import re
 
-        try:
-            from environments.shared.run_tree import (
-                TREE_KNOBS,
-                refuse_run_id_of_another_tree,
-                refuse_uncertified_trunk,
-                run_kind_of,
-                run_tree_name,
-                run_tree_names,
-                trunk_id_hint,
-            )
-        except ImportError as _error:
-            # REPO_REF in setup installed a library from before the run-tree change.
-            raise RuntimeError(
-                f"REPO_REF={REPO_REF!r} installed a library without environments/shared/run_tree.py "
-                "(a commit from before 2026-11-24), which the trainer needs. Set REPO_REF to main or a later "
-                "commit (the change moved no recipe, task or plant digest), restart the runtime and run setup again; "
-                "or open this notebook at that commit instead. No run directory has been written."
-            ) from _error
+        from environments.shared.run_tree import (
+            TREE_KNOBS,
+            refuse_run_id_of_another_tree,
+            refuse_uncertified_trunk,
+            run_kind_of,
+            run_tree_name,
+            run_tree_names,
+            trunk_id_hint,
+        )
         from environments.shared.species_names import model_display_name, model_ids
 
-        _runs_root = MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND, quick_test=QUICK_TEST)
+        _runs_root = MODEL_ID.path(LOG_BASE) / run_tree_name(ALGORITHM, run_kind=RUN_KIND)
 
         # RUN_ID (configuration cell) names this session's run directory. "" re-enters the
         # run this cell resolved last in this runtime (_ACTIVE_RUN_ID, the memo every later
         # cell reads as this run's id) and mints a fresh timestamped run only when there is
         # none, so re-running the configuration cell (which resets RUN_ID to "") never moves
         # the run. The memo counts only in the tree it was opened in: after SPECIES,
-        # EMBODIMENT, ALGORITHM, RUN_KIND or QUICK_TEST changed, "" mints a fresh run instead of reusing its id in
+        # EMBODIMENT, ALGORITHM or RUN_KIND changed, "" mints a fresh run instead of reusing its id in
         # another tree. An explicit RUN_ID always wins over the memo and, once the provenance
         # accepts it, is memoised in turn: a new id is how to start a fresh run in this
         # runtime. An existing run's id re-enters that run in place, to finish an
@@ -157,8 +144,8 @@ class Curriculum:
         _run_dir = _runs_root / _run_id
 
         # Four refusals, all before anything is written. A run id names one run of this model,
-        # whatever its tree: an explicit RUN_ID that names no run in the tree RUN_KIND and
-        # QUICK_TEST select but a run in another tree is refused, so a screen resumed in a fresh
+        # whatever its tree: an explicit RUN_ID that names no run in the tree RUN_KIND
+        # selects but a run in another tree is refused, so a screen resumed in a fresh
         # runtime (RUN_KIND back at "certify") never opens a certification run under its id.
         refuse_run_id_of_another_tree(RUN_ID, algorithm=ALGORITHM, run_dir=_run_dir)
         # SPECIES and EMBODIMENT select the model, never RUN_ID (the maintainer's decisions of
@@ -175,8 +162,7 @@ class Curriculum:
         # banner below names every other run of the id, so re-entering a run of this model whose
         # id another model's run also has (the 2026-10-27 run itself) says so. A run directory
         # named on the command line (--output-dir, widen_checkpoint --to-stage-dir) is held to
-        # none of this. All of it uses only names run_tree.py has had since 2026-11-24, so a
-        # REPO_REF at any commit that has it still runs this cell.
+        # none of this.
         _session_trees = run_tree_names(ALGORITHM)
         _namesakes = [
             (
@@ -409,14 +395,14 @@ class Curriculum:
         ALGORITHM = self.config.algorithm
         AUTO_TRUNK = self.auto_trunk
         BEHAVIOR = self.config.behavior
-        MANUAL_NODE = self.config.manual_node
+        MANUAL_NODE = self.config.stage_override if self.config.mode == "manual" else None
         CRITIC_PHASE = self.config.critic_phase
         LOG_BASE = self.log_base
         MODEL_DISPLAY_NAME = self.model_display_name
         MODEL_ID = self.model_id
         PLANT_IDENTITY = self.plant_identity
         QUICK_TEST = self.config.quick_test
-        REPAIR_MEDIA = self.config.repair_media
+        REPAIR_MEDIA = self.config.mode == "repair"
         RETRAIN_FROM = self.config.retrain_from
         RUN_DIR = self.run_dir
         SPECIES_CFG = self.species_cfg
@@ -873,7 +859,7 @@ class Curriculum:
             are recorded as each deliverable's replicates, and a deliverable with fewer
             certifying runs than its config's `certification_seeds` is labelled
             provisional. Once a replicate finishes, the publish cell (section 6,
-            PUBLISH_RUN = True) counts it into a partial bundle, which is rebuilt; a
+            MODE = "publish") counts it into a partial bundle, which is rebuilt; a
             complete one, which that cell refuses, regenerates its derived artifacts
             through a hand-typed call when the replication record is its only change
             (everything else in it stays immutable). Then the run's report and the model's run index are rewritten
@@ -955,7 +941,7 @@ class Curriculum:
         LOG_BASE = self.log_base
         MANIFEST = self.manifest
         MODEL_ID = self.model_id
-        RESUME_STAGE = self.config.resume_stage
+        RESUME_STAGE = self.config.stage_override if self.config.mode == "resume" else None
         RETRAIN_NODE = self.retrain_node
         RUN_DIR = self.run_dir
         RUN_LABEL = self.config.run_label
@@ -1626,7 +1612,7 @@ class Curriculum:
         CHAIN = self.chain
         MANIFEST = self.manifest
         MODEL_ID = self.model_id
-        REPAIR_MEDIA = self.config.repair_media
+        REPAIR_MEDIA = self.config.mode == "repair"
         RUN_DIR = self.run_dir
         SEED = self.config.seed
         SPECIES_CFG = self.species_cfg
@@ -1696,7 +1682,7 @@ class Curriculum:
                 print(
                     f"WARNING: nothing regenerated: run {_repair_run.name!r}'s result bundle is complete, and a complete bundle "
                     f"is immutable, so the media of {', '.join(entry.id for entry, _, _ in _repair_todo)} cannot be added to it. "
-                    "Remove repair_media from ADVANCED."
+                    "Leave repair mode."
                 )
                 _repair_todo = []
             # Never regenerate media under another target.
@@ -1814,13 +1800,13 @@ class Curriculum:
                 # The publish cell refuses a run with a node of the chain it cannot judge: the chain loop judges it first.
                 print(
                     f"Regenerated the media of {', '.join(_repair_done)}. {', '.join(_repair_unjudged)} is not judged in this "
-                    "run. Remove repair_media from ADVANCED. For interrupted PPO training, select resume, set STAGE_OVERRIDE and "
+                    "run. Leave repair mode. For interrupted PPO training, select resume, set STAGE_OVERRIDE and "
                     "restore TRUNK_FROM. Select Run all to finish judging and publish the run with the new files."
                 )
             elif _repair_done:
                 print(
                     f"Regenerated the media of {', '.join(_repair_done)}. Publish the run now. "
-                    "Replace repair_media with publish_run in ADVANCED, keeping its value True and the same run_id. "
+                    "Select publish mode and keep the same RUN_ID. "
                     "Select Run all so the result bundle declares the new files."
                 )
             elif not _repair_unfinished:
@@ -1832,7 +1818,7 @@ class Curriculum:
         MANIFEST = self.manifest
         MODEL_ID = self.model_id
         NODE_RESULTS = self.node_results
-        PUBLISH_RUN = self.config.publish_run
+        PUBLISH_RUN = self.config.mode == "publish"
         RUN_DIR = self.run_dir
         SPECIES_CFG = self.species_cfg
         STAGE_CONFIGS = self.stage_configs
@@ -1871,7 +1857,7 @@ class Curriculum:
                     raise
                 raise ResultBundleError(
                     f"Run {_publish_run.name!r} is already published. Its result bundle is complete and immutable. "
-                    "Nothing was written. Remove publish_run from ADVANCED. For a seed replicate that certified "
+                    "Nothing was written. Leave publish mode. For a seed replicate that certified "
                     "after publication, see docs/RESULT_BUNDLES.md. Only the replication record can be refreshed."
                 ) from _publish_refusal
             # Nor is the run retargeted: the target its last bundle recorded is the one BEHAVIOR must resolve to (a run that
@@ -1896,8 +1882,8 @@ class Curriculum:
                 raise RuntimeError(
                     f"Publishing this run is refused before anything is written: run {_publish_run.name!r} ({_publish_run}) "
                     f"holds no node of {MODEL_ID.species} {MODEL_ID.embodiment}, neither a stage directory nor an "
-                    f"{ANCESTORS_DIRNAME}/ record, so there is nothing to publish. Set run_id in ADVANCED to the "
-                    "existing run to publish and select Run all. Keep publish_run enabled to skip training."
+                    f"{ANCESTORS_DIRNAME}/ record, so there is nothing to publish. Set RUN_ID to the "
+                    "existing run to publish and select Run all. Stay in publish mode to skip training."
                 )
 
             # Refuse an unjudged node before reading any later stage. A reused
@@ -1918,7 +1904,7 @@ class Curriculum:
                         f"Publishing this run is refused before anything is written: {_publish_entry.id!r} is not judged in "
                         f"run {_publish_run.name!r} (no {GATE_VERDICT_FILENAME} in {_publish_dir}), {_publish_why}. "
                         f"BEHAVIOR={BEHAVIOR!r} resolves to {TARGET_NODE.id!r}. If the target is wrong, {_publish_again}. "
-                        "Otherwise remove publish_run from ADVANCED and select Run all to judge or train this stage. "
+                        "Otherwise select train mode and Run all to judge or train this stage. "
                         "For interrupted PPO training, select resume, set STAGE_OVERRIDE and restore TRUNK_FROM."
                     )
                 if not isinstance(_publish_verdict.get("stage_result"), dict):
@@ -2060,9 +2046,8 @@ class Curriculum:
         ALGORITHM = self.config.algorithm
         MANIFEST = self.manifest
         MANUAL_LOAD_MODE = self.config.manual_load_mode
-        MANUAL_LOAD_PATH = self.config.manual_load_path
-        MANUAL_NODE = self.config.manual_node
-        MANUAL_TIMESTEPS = self.config.manual_timesteps
+        MANUAL_LOAD_PATH = self.config.checkpoint_path or None
+        MANUAL_NODE = self.config.stage_override if self.config.mode == "manual" else None
         MANUAL_VECNORM_PATH = self.config.manual_vecnorm_path
         MODEL_ID = self.model_id
         NODE_RESULTS = self.node_results
@@ -2117,7 +2102,7 @@ class Curriculum:
                     "ancestors)."
                 )
             _manual_gate_kind = _manual_config.get("curriculum_kwargs", {}).get("gate_kind")
-            _manual_budget = MANUAL_TIMESTEPS or node_budget(_manual_stage)
+            _manual_budget = node_budget(_manual_stage)
             _manual_policy_zip = f"{MANUAL_LOAD_PATH}.zip" if MANUAL_LOAD_PATH else None
 
             # A frozen-null kind (recover) pre-registers its gate before training,

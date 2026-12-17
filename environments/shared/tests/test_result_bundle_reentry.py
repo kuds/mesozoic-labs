@@ -35,7 +35,6 @@ from environments.shared.result_bundle import (
     refuse_complete_run_session,
     refuse_judging_off_the_resolved_parent,
     refuse_trunk_other_than_recorded,
-    refuse_trunk_over_unjudged_widened_root,
     refuse_widened_seed_mismatch,
     refuse_write_into_complete_run,
     sha256_file,
@@ -317,38 +316,6 @@ class TestWidenedRoot:
         _widened_root(tmp_path, seed=None)
         with pytest.raises(ResultBundleError, match="without an integer run seed"):
             refuse_widened_seed_mismatch(tmp_path, seed=42)
-
-    def test_a_trunk_is_refused_until_the_widened_root_holds_a_verdict(self, tmp_path):
-        trunk = tmp_path.parent / "trunk"
-        kwargs = dict(model_id=TYRANNOSAURUS_REX, chain=WALK, target=LOCOMOTION, retrain_from=None)
-        refuse_trunk_over_unjudged_widened_root(tmp_path, trunk_dir=trunk, **kwargs)  # nothing widened
-        stage_dir = _widened_root(tmp_path)
-        refuse_trunk_over_unjudged_widened_root(tmp_path, trunk_dir=None, **kwargs)
-        with pytest.raises(ResultBundleError, match="never judge the widened root") as excinfo:
-            refuse_trunk_over_unjudged_widened_root(tmp_path, trunk_dir=trunk, **kwargs)
-        # The storage cell has minted the run's provenance by the time this refuses: say so, and what may change.
-        message = str(excinfo.value)
-        assert "Nothing has been trained or judged" in message and "Nothing has been trained or written" not in message
-        assert "fixes SEED, N_ENVS and the plant" in message and 'set TRUNK_FROM = ""' in message
-        # The root is the target (never reused across runs) or RETRAIN_FROM names it: no trunk stands in.
-        refuse_trunk_over_unjudged_widened_root(
-            tmp_path,
-            model_id=TYRANNOSAURUS_REX,
-            chain=(STANCE,),
-            target=STANCE,
-            retrain_from=None,
-            trunk_dir=trunk,
-        )
-        refuse_trunk_over_unjudged_widened_root(
-            tmp_path,
-            model_id=TYRANNOSAURUS_REX,
-            chain=WALK,
-            target=LOCOMOTION,
-            retrain_from=STANCE,
-            trunk_dir=trunk,
-        )
-        (stage_dir / GATE_VERDICT_FILENAME).write_text("{}")
-        refuse_trunk_over_unjudged_widened_root(tmp_path, trunk_dir=trunk, **kwargs)
 
 
 # ---------------------------------------------------------------------------
