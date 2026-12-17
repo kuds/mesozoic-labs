@@ -26,12 +26,14 @@ commands no vertical motion. The new stage retains the parent's command scales,
 learned command weights and observation statistics, with no new cruise ramp.
 Each model's `follow_direction.toml` beside `locomote.toml` sets a 3M-step budget.
 
-Read `command_tracking_report.json` and `command_tracking_panel_selected.csv`
+In a new notebook run, open `stages/<stage_dir>/evaluation/` for
+`command_tracking_report.json` and `command_tracking_panel_selected.csv`
 for the chosen checkpoint. The `command_tracking/v1` follow profile checks
 survival, tracking, event settling, stop and turn coverage and gait.
-The thresholds are provisional. See `figures/command_tracking.png` for a trace,
-`figures/command_gate_progress.png` for gate progress and
-[the run layout](DRIVE_LAYOUT.md) for the verdict and checkpoint files.
+The thresholds are provisional. Under `reports/<stage_dir>/figures/`,
+open `command_tracking.png` for a trace and `command_gate_progress.png` for
+gate progress. See [the run layout](DRIVE_LAYOUT.md) for the verdict,
+checkpoints and older paths.
 
 ## Follow direction in open water
 

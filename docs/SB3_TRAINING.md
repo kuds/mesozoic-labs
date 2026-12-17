@@ -117,12 +117,24 @@ Copy the absolute **run directory** from the notebook output. The
   and identifies the run in `screen.json` or `reports/summary.json`.
 
 To read saved results, select the original model and behavior, choose `MODE = "view"`
-and paste the absolute path into `REPORT_DIR`. Use the directory **above** any
-`reports/` or stage subdirectory. Select **Run all** to display the saved summary
+and paste the absolute path into `REPORT_DIR`. Use the directory **above**
+`reports/`, `stages/` and `publication/`. Select **Run all** to display the saved summary
 and available figures. For registered models, the notebook opens the run's
 `reports/summary.md` when available and falls back to `training_summary.txt`.
 Viewing does not load a policy, train or evaluate it.
 Clear `REPORT_DIR` before switching back to `train`.
+
+For a new registered-model run, inspect a locally trained hold in
+`stages/01_hold/`. Its `training/progress.json` shows the latest evaluation.
+`checkpoints/handoff_choice.json` names the selected policy and its matching
+normalization file. `evaluation/gate_verdict.json` records the decision.
+For a reused hold, check `ancestors/hold/ancestor.json` for the source run.
+
+After a bundle save, `publication/collected_results.csv` holds the stage rows
+and `publication/artifact_manifest.json` records the bundle status. Look for
+`publication/summary.json` when at least one deliverable is certified.
+Older runs may keep stage records and result files in different places.
+The [layout table](DRIVE_LAYOUT.md#the-run-level) shows how to find them.
 
 With `AUTO_DISCONNECT = True`, Colab flushes Drive writes before releasing a
 training runtime. A failed certification gate can also release the runtime
@@ -202,8 +214,9 @@ reset seeds and certifies the chosen checkpoint on a separate set. A seed
 counts as clean only when it passes every required heading.
 
 Section 6 shows the recorded hold result and available robot drive warnings.
-These warnings are advisory. For details, see `gate_verdict.json` and
-`hold_heading_report.json`. Preserve previous verdicts and completed bundles.
+These warnings are advisory. For details, see `evaluation/gate_verdict.json`
+and `evaluation/hold_heading_report.json` in the hold stage. Preserve previous
+verdicts and completed bundles.
 An older single-heading hold needs fresh checkpoint selection and six-heading
 certification with matching normalization statistics. Resuming an interrupted
 budget or backfilling a verdict cannot supply missing trials.
@@ -333,7 +346,8 @@ ADVANCED = {"run_id": "locomote_seed42", "publish_run": True}
 ```
 
 Publication rebuilds the training summary and [result bundle](RESULT_BUNDLES.md)
-from the run's records. It skips training and evaluation. Every stage through
+from the run's records. It checks the gate and handoff recorded by the
+judge and skips training and evaluation. Every stage through
 the first failed verdict must have a verdict or a recorded ancestor. The
 publish cell refuses a completed bundle. Choose one action at a time
 and clear any overrides for a previous action.

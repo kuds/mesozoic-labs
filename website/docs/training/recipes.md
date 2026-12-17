@@ -79,8 +79,8 @@ mean (`[commands] tracking_window_s`), so at a command it matches every
 reference walk in the repository clears the in-tolerance fraction and the
 speed ratio (the T-Rex and Allosaurus fail `heading_settle` on their
 scripted starts), though no controller has yet passed a committed locomote
-panel. Its handoff is the pair the gate prefers
-(`models/handoff_choice.json`). The
+panel. Its handoff is the pair the gate prefers, recorded in
+`handoff_choice.json`. The
 hold and recover stages run no command, and their task and gate digests did not
 move. Because a locomote node warm-starts from a hold with its command inputs
 zeroed, the hold it starts from must be one trained on the current plant
@@ -103,7 +103,7 @@ the certificate and disjoint from its seeds (for the six-heading hold
 certificate, its six headings, against one statue grid when the hold
 declares a statue-relative bar; for the recover node, the
 frozen gate's panel paired against its nulls rolled on the same seeds), and
-the one the gate ranks first is recorded in `models/handoff_choice.json` and
+the one the gate ranks first is recorded in `handoff_choice.json` and
 certified; a tie keeps the reward rule's order. Their in-training evaluation
 env is reseeded before every evaluation as the locomote node's is, so `best_model` and
 `robust_best_model` are ranked on the same episodes (on the Triceratops robot,
@@ -116,8 +116,8 @@ All nine legged models now use the six-heading hold test. The earlier
 by reward. Older `hold_quality/v1` and `reward_and_length/v1` runs chose by
 reward on fresh evaluation episodes. To qualify a compatible checkpoint
 under the current criteria, repeat selection and certification. Keep
-`models/handoff_choice.json`, the selected checkpoint, its normalization
-file, `hold_heading_report.json` and `hold_heading_panel_selected.csv`
+`checkpoints/handoff_choice.json`, the selected checkpoint, its normalization
+file, `evaluation/hold_heading_report.json` and `evaluation/hold_heading_panel_selected.csv`
 together.
 
 ## The stage manifest
@@ -198,6 +198,13 @@ Compsognathus models; an older run may also hold `03_behavior` or
 `04_behavior`), and file labels keep `stage1`, `stage2` for the
 legacy-numbered stages and the bare id otherwise (`recover_final.zip`).
 
+New notebook runs store these directories in `stages/`. For example,
+`stages/01_hold/checkpoints/` holds the selected policy, its normalization
+file and `handoff_choice.json`. Look in `config/` for the stage settings,
+`training/` for progress and `evaluation/` for verdicts and panels.
+Older runs and standalone CLI stages keep records at the stage root and
+policies in `models/`.
+
 ## What one run does
 
 A run names a target: `BEHAVIOR` in the notebook, or `--target BEHAVIOR` on
@@ -236,7 +243,7 @@ root-first. At each node it does exactly one of three things:
    such parent check (see `docs/KNOWN_ISSUES.md`).
 3. **Train** it otherwise, warm-started from its parent's handoff checkpoint
    and VecNormalize sidecar along the declared edge, then judge its gate and
-   write `gate_verdict.json` beside the handoff.
+   write `gate_verdict.json` with the handoff paths and hashes.
 
 The target node is never reused across runs: it is what the run exists to
 certify, and an earlier run's certified target is that run's deliverable,
@@ -267,10 +274,11 @@ first locomote run:
 ```bash
 python -m environments.shared.scripts.warm_start_noise_scan \
   --species velociraptor_mongoliensis --embodiment anatomical \
-  --stage-dir logs/<run>/01_hold --jobs 4 --out-dir scratch/noise_scan
+  --stage-dir RUN/stages/01_hold --jobs 4 --out-dir scratch/noise_scan
 ```
 
-It loads the stage's handoff pair (or `--model` and `--vecnorm`), checked
+Replace `RUN` with the notebook run directory. For a flat run use
+`RUN/01_hold`. The scan loads the stage's handoff pair (or `--model` and `--vecnorm`), checked
 against the current plant, into the locomote stage's env, built from its
 committed config with the parent's VecNormalize statistics frozen. The env
 and the policy are set as a fresh locomote run starts training. Every locomote node is a
@@ -445,7 +453,12 @@ for [swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks). Both s
 use the `anatomical` embodiment.
 
 To read saved results, select `MODE = "view"` and set `REPORT_DIR` to the absolute path
-of the run directory.
+of the run directory. New runs for registered models keep the report at
+`reports/summary.md` and the inventory at `reports/index.json`. The
+`publication/` folder holds the CSV, manifest and any certified summary.
+Runs with `"report_layout": "run/v1"` in `provenance.json` support
+`MODE = "repair"` to regenerate missing media even after publication.
+The training records stay sealed.
 
 For interactive work, set `AUTO_DISCONNECT = False` and run sections 1–4 in
 order to set up the runtime, select the task, open the run and check the plan.
@@ -589,11 +602,16 @@ the first failed verdict, that is neither judged in the run (a
 bundle would leave out, and a node whose verdict passed but whose stage no
 longer hands on the pair the verdict hashes (the loop's reuse refuses it too;
 on the command-driven locomote node, the six-heading hold and the recover node, the
-pair its handoff choice, `models/handoff_choice.json`, names). A judged
+pair its handoff choice, `handoff_choice.json`, names). A judged
 node's results re-enter the
 bundle from its verdict, as the loop's reuse does (the locomote node's from its
 `command_tracking/v1` verdict), and a missing report-only file, such as a
 probe the cut-off skipped, does not block it.
+
+The [result bundle](https://github.com/kuds/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md#which-gate-judged-the-checkpoint)
+identifies both the gate used during training and the one recorded in the
+verdict. A later judgement may change the gate. Publication checks the
+evidence against the recorded judgement.
 
 **Locomote on a hold trunk.** An earlier run `20261211_150000` certified
 hold for the Velociraptor under PPO. In a fresh session, select
@@ -788,31 +806,41 @@ or embodiment, algorithm or backend.
 
 ## What a run directory holds
 
-After a notebook locomote run that reused a trunk's hold, a T-Rex run directory
-(under `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/`) looks like this:
+A new Tyrannosaurus rex notebook run under
+`<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/` that trained Locomote
+and reused a trunk's Hold has this layout.
 
-```
-20261212_120000/
-├── provenance.json             deliverables {locomote}, with certified;
-│                               ancestors {hold} — reused, still published by run 20261211_150000
-├── plant_identity.json, trunk_run.json, zero_action_baseline.json,
-│   collected_results.csv, training_summary.txt
-├── summary.json                written whenever anything certified; status complete | partial
-├── artifact_manifest.json      the bundle's status and every file's hash; written last
-├── ancestors/
-│   └── hold/                   reused from run 20261211_150000: ancestor.json + copies of its
-│       ├── ancestor.json         gate_verdict, stage_config, task_fingerprint, plant_identity
-│       └── ...                   (never the checkpoint)
-└── 03_locomote/                NN is the node's manifest position; 02 is recover, off this chain
-    ├── models/                 the robust_best_model, best_model and final pairs (.zip + _vecnorm.pkl)
-    │                             and handoff_choice.json, the pair the gated statistic chose (D-D61)
-    ├── stage_config.json       run block: load_mode = initialize_next_stage,
-    │                             parent_checkpoint_sha256 = the hold digest, parent_run_id
-    └── gate_verdict.json       passed, hash-bound to the handoff pair above; the target,
-                                  always trained here
+```text
+<run_id>/
+├── README.md                   links to the run page and file inventory
+├── provenance.json             includes the layout markers
+├── plant_identity.json
+├── trunk_run.json
+├── zero_action_baseline.json
+├── training_summary.txt
+├── publication/
+│   ├── collected_results.csv
+│   ├── summary.json            when at least one deliverable is certified
+│   └── artifact_manifest.json  bundle status and hashes, written last
+├── reports/
+│   ├── summary.md
+│   ├── index.json
+│   └── 03_locomote/            figures, replays and media status
+├── ancestors/hold/             ancestor.json and copies of records from the trunk
+└── stages/03_locomote/         02 is Recover, off this chain
+    ├── config/                 stage_config.json records the parent run and checkpoint
+    ├── training/               progress, episode logs and diagnostics
+    ├── checkpoints/            policy pairs and handoff_choice.json
+    └── evaluation/             gate_verdict.json, certificate and panel evidence
 ```
 
-A run that trained its hold has `01_hold/` instead of
+The `"artifact_layout": "stages/v1"` marker selects `stages/` and
+`publication/`. Without it, stages and publication files sit directly
+under the run. A separate `"report_layout": "run/v1"` marker allows
+rebuilding generated reports without changing the manifest. Keep
+`provenance.json` and the run's relative paths intact when copying it.
+
+A run that trained its own hold has `stages/01_hold/` instead of
 `ancestors/hold/`. A run can have both when its own hold verdict failed or
 no longer passes the reuse rule and the chain loop then reused the trunk's
 certified hold: the record stands for the node, and the bundle records
@@ -961,7 +989,8 @@ or beside the variant under the same log base.
 - Hold and recover deliverables headline a metric name with a null value
   until per-stage gate metrics are exported into the summary (a later phase,
   decision D-B15). A verdict records the gate it was judged under (`gate` /
-  `gate_sha256`, decision D-A22), but the deliverable's summary does not
-  surface it yet. The hunt deliverable was the exception, exporting its
+  `gate_sha256`, decision D-A22). The stage row now records the judged
+  gate kind, schema version and digest alongside the training gate kind
+  and digest. The hunt deliverable was the exception, exporting its
   `task_success/v1` bound into the stage row, until decision D-D59 removed
   the hunt and, with it, that gate kind and its export.

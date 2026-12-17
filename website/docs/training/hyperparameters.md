@@ -395,9 +395,11 @@ step), at the tolerances the stage's
 `gate_stop_speed_tolerance` and `gate_stop_yaw_rate_tolerance` replace one
 for the gate only.
 
-The stage directory holds the checkpoint choice and certification records.
+In new notebook runs, open `<run>/stages/<stage_dir>/` for the checkpoint
+choice and certification records. Older runs and CLI stages keep the
+handoff choice in `models/` and the certificate files at the stage root.
 
-- `models/handoff_choice.json`: the handoff checkpoint, chosen by the gate
+- `checkpoints/handoff_choice.json` records the handoff checkpoint, chosen by the gate
   rather than by reward. `robust_best_model`, `best_model` and the final
   checkpoint are each rolled on a selection panel (seeds from 2042) and
   ranked by passing, then by the profile's success bound. The certificate is
@@ -412,8 +414,8 @@ The stage directory holds the checkpoint choice and certification records.
   its standard deviation, weighted by the stop probability), since a stand
   episode earns several times a cruise episode and, pooled, the gap would
   read as risk (decision D-D62 (20)).
-- `command_tracking_report.json`, `command_tracking_report.txt` and
-  `command_tracking_panel_selected.csv`: the certification panel, one record
+- `evaluation/` holds `command_tracking_report.json`, `command_tracking_report.txt` and
+  `command_tracking_panel_selected.csv`. The certification panel has one record
   per episode with its classification. The verdict is derived again from
   those records, and publication derives it again from the CSV. Each record
   carries the measurement it was reduced under, protocol `command_panel/v2`
@@ -523,7 +525,34 @@ the original run's checkpoint. See
 1. **Start from the committed config** — Treat it as a reproducible baseline, not a validated optimum
 2. **Compare algorithms under the same protocol** — The published historical runs do not provide a controlled PPO-versus-SAC comparison
 3. **Monitor with TensorBoard** — Every stage logs its per-component rewards as `diagnostics/*` scalars; point `tensorboard --logdir` at the run directory
-4. **Watch a run mid-training** — Every stage directory holds `progress.json`, rewritten after each evaluation: steps against the budget, steps per second and the projected finish, the latest evaluation and how its episodes ended, the posture against the stage's bars (centre of pressure, sole tilt and corner lift, per foot), the checkpoints so far and any warnings. On Colab, open it from Drive at `MyDrive/mesozoic-labs/logs/<species>/<embodiment>/<algorithm>/<run>/<stage_dir>/progress.json` while the notebook trains; the full per-evaluation series are in `gate_progress.npz` beside it. A line starting `PostureDrift` in the training output means that on two evaluations in a row, half or more of the evaluation episodes that reached the horizon stood over the stage's fore-aft centre-of-pressure bar; training continues. An evaluation in which no episode reached the horizon measures no posture and breaks the streak, so a seed whose episodes all fall gets no `PostureDrift` line; its falls show in `progress.json`'s `evaluation.falls`. A line starting `PostureTrend` comes earlier: on two evaluations in a row, at least a tenth of those episodes stood over the bar, and the feet's signed centre of pressure is moving toward the edge it is on. It is a prompt to look at the run, not a sign the stage will fail, and training continues. Beside `progress.json`, `eval_episodes.csv` has one row per evaluation episode (its return, how it ended, its posture, balance and floor forces) and `train_episodes.csv` one row per training episode, so the falls the policy learns from can be read too; both are rewritten at each periodic checkpoint (`CHECKPOINT_EVERY` in the notebook, 100,000 steps by default for staged runs) and when the stage ends, so mid-run they can trail `progress.json` by up to one checkpoint, and after a crash or an interrupt in the notebook they end at the newest checkpoint. To plot a run mid-training, download its stage directory and run `python -m environments.shared.scripts.plot_gate_progress <stage_dir>` from the repository root. The command writes the figure to the current directory.
+4. **Watch a run mid-training** — For a new notebook run, open
+   `<run>/stages/<stage_dir>/training/progress.json` on Drive. For an older
+   flat run, open `<run>/<stage_dir>/progress.json`. After each evaluation
+   the file shows the steps against budget, throughput, projected finish,
+   latest results and episode endings, posture against each foot's bars
+   (centre of pressure, sole tilt and corner lift), checkpoints and warnings.
+   The full series is in `gate_progress.npz` beside it.
+
+   `PostureDrift` means that for two evaluations in a row, at least half
+   the episodes that reached the horizon stood over the stage's fore-aft
+   centre-of-pressure bar. `PostureTrend` warns earlier, when at least a
+   tenth of those episodes stood over the bar for two evaluations in a row
+   and the signed centre of pressure is moving toward that edge. Training
+   continues after either warning. If no episode reaches the horizon, that
+   evaluation breaks the streak. Check `evaluation.falls` in `progress.json`.
+
+   `eval_episodes.csv` records returns, episode endings, posture, balance
+   and floor forces. `train_episodes.csv` also lets you inspect falls during
+   training. Each ledger has one row per episode. Both update at every
+   periodic checkpoint (`CHECKPOINT_EVERY`, 100,000 steps by default for
+   staged notebook runs) and at stage end. They can trail the progress file
+   by up to one checkpoint and end at the newest checkpoint on interruption.
+
+   To plot a hold mid-training, download the run, keeping `provenance.json`
+   and `stages/` together. From the repository root, run
+   `python -m environments.shared.scripts.plot_gate_progress RUN/stages/01_hold`
+   with the downloaded run path in place of `RUN`. The command writes the
+   figure to the current directory.
 
    When the stage ends, open `<run>/reports/<stage_dir>/figures/` (or
    `<run>/<stage_dir>/figures/` on older runs). `gate_progress.png` plots
