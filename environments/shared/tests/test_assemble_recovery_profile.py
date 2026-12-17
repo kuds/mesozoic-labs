@@ -82,7 +82,9 @@ EDITED_SINCE_MEASUREMENT = {
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
     "environments/shared/curriculum/recovery_gate.py": "87a7d6ec4db3dbd4d8ab7e44f15ae8103792a32eff61b1456db3ac063208c768",
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
-    "environments/shared/recovery_evaluation.py": "befc14f7e0a9b23fcf86ed46588e27c97f1f4cc116929f4b7280ad5f6ee0c504",
+    # PR #776 routes the episode and shove CSVs through StageLayout.evaluation after the panel has been scored.
+    # Only the destination changes for structured runs. The rollout, scoring, CSV fields and rows are unchanged.
+    "environments/shared/recovery_evaluation.py": "ed5ad0de7e3475dbc78f7b4deda89afce8d62a595f609228d50ed82f69491e06",
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
     # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
     # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.
