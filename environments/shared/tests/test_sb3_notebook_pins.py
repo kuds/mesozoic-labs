@@ -3822,10 +3822,16 @@ class TestCommandSliceIdentity:
         src = TRAIN_BASE_PATH.read_text(encoding="utf-8")
         train = _top_level_def(src, "train")
         assert not _calls(train, "_load_vecnorm_into_envs"), "train() loads the statistics only through the body"
+        # Periodic PPO continuations resolve the notebook's sidecar with its checkpoint.
+        # Other loads pass the notebook's argument straight through.
+        plan = _call(train, "_plan_resume")
+        assert _keyword_source(src, plan, "load_path") == "load_path"
+        assert _keyword_source(src, plan, "vecnorm_path") == "vecnorm_path"
         body_call = _call(train, "_train_stage_body")
         for name, value in (
             ("vecnorm_load_path", "load_path"),
-            ("vecnorm_path", "vecnorm_path"),
+            ("resume_plan", "resume_plan"),
+            ("vecnorm_path", "resume_plan.vecnorm if resume_plan is not None else vecnorm_path"),
             ("task_load_mode", "task_load_mode"),
             ("plant_identity", "plant_identity"),
         ):
