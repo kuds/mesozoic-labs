@@ -2229,9 +2229,19 @@ def test_the_storage_cell_survives_a_model_index_it_cannot_reach(tmp_path, monke
 
 
 # ---------------------------------------------------------------------------------------------- the Drive summary
-def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
-    from notebook_support.drive_summary import discover_runs
+def test_the_index_and_drive_scans_skip_archived_sweeps_but_allow_similar_run_ids(tmp_path):
+    model = TYRANNOSAURUS_REX.path(tmp_path)
+    name = "stage1_ppo_20260315_101500"
+    current = model / "ppo" / name
+    nested = model / "archive" / "ppo" / "older"
+    for folder in (model / "sweeps" / name, model / name, current, nested):
+        folder.mkdir(parents=True)
+        (folder / "collected_results.csv").touch()
+    assert run_index.discover_runs(model) == [current]
+    assert run_index.discover_runs(model, max_depth=6) == [nested, current]
 
+
+def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
     model_dir = TYRANNOSAURUS_REX.path(tmp_path / "logs")
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
     _provenance(run_dir, TYRANNOSAURUS_REX)
@@ -2247,8 +2257,7 @@ def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
         return real_iterdir(self)
 
     monkeypatch.setattr(Path, "iterdir", iterdir)
-    runs, sweeps = discover_runs(model_dir)
-    assert runs == [run_dir] and sweeps == []
+    assert run_index.discover_runs(model_dir, max_depth=6) == [run_dir]
     assert not [path for path in listed if (model_dir / "reports") in (path, *path.parents)]
 
 

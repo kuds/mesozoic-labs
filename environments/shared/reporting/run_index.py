@@ -471,9 +471,9 @@ PROBE_REPORTS = {
     "impulse": "hold_gate_probe_impulse.txt",
     "heading": "hold_heading_probe.txt",
 }
-#: Directories of a model directory that hold no run tree: this tree, ``sweeps/`` (the March 2026 sweeps, retired
-#: by D-D17; the Drive summary notebook reads them apart) and the zero-action baseline records.
-_NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, "sweeps", "zero_action_baselines"})
+#: Output directories and retired sweeps may contain a collected_results.csv of their own.
+_NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, STAGES_DIRNAME, PUBLICATION_DIRNAME, "sweeps", "zero_action_baselines"})
+_SWEEP_DIR = re.compile(r"stage\d+_.+_\d{8}_\d{6}")
 #: A stage directory a reader recognises by its contents (the Drive summary notebook's ``_is_run_dir`` rule).
 _STAGE_MARKERS = ("stage_config.json", "evaluations.npz", "stage_summary.txt", GATE_VERDICT_FILENAME)
 _EVALUATION_CSVS = ("evaluation_selected.csv", "evaluation_final.csv")
@@ -624,27 +624,33 @@ def report_dir_for(run_dir: "str | Path", model_dir: "str | Path") -> Path:
     return RunLayout(run, read_json_object(run / DEFAULT_PROVENANCE_NAME) or {}).report_path(model).parent
 
 
-def discover_runs(model_dir: "str | Path") -> list[Path]:
-    """Every run of the model at *model_dir*: each run of each tree, and each flat run from before 2026-03-31.
+def discover_runs(model_dir: "str | Path", *, max_depth: int = 1) -> list[Path]:
+    """Find flat and nested runs in path order, stopping at each run's root.
 
-    The ``reports/`` tree, ``sweeps/`` and ``zero_action_baselines/`` are no
-    run trees, and a hidden directory is skipped.  Sorted by path.
+    The model index visits the model and its immediate trees. The Drive
+    reader can also search historical runs filed under extra directories.
+    Skip archived sweeps and generated outputs even if they contain CSVs.
     """
-    root = Path(model_dir)
     runs: list[Path] = []
-    if not root.is_dir():
-        return runs
-    for entry in sorted(root.iterdir()):
-        if not entry.is_dir() or entry.name in _NOT_RUN_TREES or entry.name.startswith("."):
-            continue
-        if is_run_dir(entry):
-            runs.append(entry)
-            continue
+
+    def visit(parent: Path, depth: int) -> None:
         try:
-            children = sorted(entry.iterdir())
+            children = sorted(parent.iterdir())
         except OSError:
-            continue
-        runs.extend(child for child in children if not child.name.startswith(".") and is_run_dir(child))
+            return
+        # In a managed tree even a name like "reports" can be a run ID.
+        managed = depth == 1 and parent.name in RUN_TREES
+        for entry in children:
+            if entry.name.startswith(".") or not entry.is_dir():
+                continue
+            if not managed and (entry.name in _NOT_RUN_TREES or _SWEEP_DIR.fullmatch(entry.name)):
+                continue
+            if is_run_dir(entry):
+                runs.append(entry)
+            elif depth < max_depth:
+                visit(entry, depth + 1)
+
+    visit(Path(model_dir), 0)
     return runs
 
 
