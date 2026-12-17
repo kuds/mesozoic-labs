@@ -362,9 +362,7 @@ def deliverable_chain(entry: Any, manifest: Any) -> "tuple[Any, ...]":
     """*entry*'s transitive ``warm_start_from`` ancestors, root first (manifest order).
 
     The loader only accepts edges to earlier entries, so the chain is finite
-    and its order is the manifest's.  Under a v1 manifest the
-    derived edge is "the previous advancing entry", so the chain of the last
-    advancing node is exactly ``advancing_stages[:-1]``.
+    and its order is the manifest's.
     """
     return tuple(manifest.ancestors(entry.id))
 
@@ -493,11 +491,8 @@ def bundle_status_for(
     stage the run recorded (a bool or a record with ``stage_passed`` per
     key) — refines ``failed``: a run in which nothing is certified because
     no DELIVERABLE is present yet, while every recorded stage passed, is
-    still in progress and reads ``partial``.  That is the pre-Phase-A rule
-    for a v1 manifest, whose only deliverable is the last
-    advancing node (a passing hold-only run was ``partial`` without a
-    summary).  Under the committed v2 manifests every node is a
-    deliverable, so the refinement never changes a status.
+    still in progress and reads ``partial``. Every committed model marks all
+    nodes as deliverables, so this case only arises for custom manifests.
     """
     manifest = _load_manifest_for(model_id, field="provenance.deliverables")
     entries = ordered_stage_entries(deliverables, model_id=model_id, field="provenance.deliverables")

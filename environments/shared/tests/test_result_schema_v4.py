@@ -19,14 +19,11 @@ hunt, ``"3"``.
 
 from __future__ import annotations
 
-import shutil
 from copy import deepcopy
-from pathlib import Path
 from typing import Any
 
 import pytest
 
-from environments.shared import stage_manifest
 from environments.shared.model_id import ModelId
 from environments.shared.result_schema import (
     CANONICAL_RUNTIME_PROVENANCE_FIELDS,
@@ -146,9 +143,7 @@ def test_bundle_status_is_target_aware() -> None:
     )
 
 
-def test_a_run_with_no_deliverable_yet_but_every_stage_passing_is_partial() -> None:
-    # The pre-Phase-A rule under a v1 / synthesized manifest (one deliverable,
-    # the last advancing node): a passing hold-only run is partial, not failed.
+def test_a_run_with_no_deliverable_yet_but_every_stage_passing_is_partial(locomote_only_manifest: None) -> None:
     assert bundle_status_for({}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2", stages={"1": True}) == "partial"
     assert bundle_status_for({}, model_id=VELOCIRAPTOR_MONGOLIENSIS, target="2", stages={"1": False}) == "failed"
 
@@ -596,20 +591,7 @@ def test_v4_an_unknown_deliverable_field_is_still_refused_beside_the_optional_on
         _canonical_publishable(summary)
 
 
-def test_v4_rejects_a_deliverable_key_the_manifest_does_not_flag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Under a v1 manifest only the last advancing node is a deliverable."""
-    configs = tmp_path / "configs"
-    model_dir = VELOCIRAPTOR_MONGOLIENSIS.path(configs)
-    shutil.copytree(VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), model_dir)
-    (model_dir / "stages.toml").write_text(
-        f'schema = "{stage_manifest.STAGE_MANIFEST_SCHEMA_V1}"\n'
-        '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-        '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n',
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
+def test_v4_rejects_a_deliverable_key_the_manifest_does_not_flag(locomote_only_manifest: None) -> None:
     assert [entry.id for entry in load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS).deliverables] == ["locomote"]
 
     summary = _canonical_summary_v5()

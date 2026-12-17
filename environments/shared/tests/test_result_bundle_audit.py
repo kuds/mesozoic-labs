@@ -222,31 +222,11 @@ def test_a_growing_run_saves_partial_then_complete_without_tripping_immutability
         _save(run_dir, stage_results, stage_configs)
 
 
-def test_v1_manifest_species_bundle_rules_are_unchanged(
+def test_bundle_requires_the_declared_deliverable_to_publish(
     tmp_path: Path,
     stable_provenance: None,
-    monkeypatch: pytest.MonkeyPatch,
+    locomote_only_manifest: None,
 ) -> None:
-    """Under a v1 manifest — one deliverable, the last advancing node — the v4
-    rules collapse to the pre-Phase-A ones, byte for byte in outcome."""
-    import shutil
-
-    from environments.shared import stage_manifest
-    from environments.shared.stage_manifest import STAGE_MANIFEST_SCHEMA_V1, load_stage_manifest
-
-    configs = tmp_path / "configs"
-    model_dir = VELOCIRAPTOR_MONGOLIENSIS.path(configs)
-    shutil.copytree(VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), model_dir)
-    (model_dir / "stages.toml").write_text(
-        f'schema = "{STAGE_MANIFEST_SCHEMA_V1}"\n'
-        '[[stages]]\nid = "hold"\nconfig = "hold.toml"\nlegacy_number = 1\n'
-        '[[stages]]\nid = "locomote"\nconfig = "locomote.toml"\nlegacy_number = 2\n',
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", configs)
-    manifest = load_stage_manifest(VELOCIRAPTOR_MONGOLIENSIS)
-    assert manifest.schema == STAGE_MANIFEST_SCHEMA_V1 and [entry.id for entry in manifest.deliverables] == ["locomote"]
-
     # A passing hold-only run: partial WITHOUT a summary.
     stance_dir = tmp_path / "hold-only"
     stance_only, stance_configs = _complete_bundle_inputs(stance_dir, algorithm="PPO", stage_refs=(1,))
