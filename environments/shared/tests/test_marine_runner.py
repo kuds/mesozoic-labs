@@ -22,19 +22,11 @@ def test_sparse_checkout_choices_match_trainer():
         ({"run_id": "repeat"}, "RUN_ID"),
         ({"trunk_from": "other-run"}, "TRUNK_FROM"),
         ({"stage_override": "hold"}, "STAGE_OVERRIDE"),
-        ({"total_timesteps": 0, "checkpoint_path": " "}, "CHECKPOINT"),
-        ({"total_timesteps": -1}, "TOTAL_TIMESTEPS"),
         ({"total_timesteps": 1.5}, "TOTAL_TIMESTEPS"),
-        ({"checkpoint_every": -1}, "CHECKPOINT_EVERY"),
-        ({"eval_workers": 0}, "WORKERS"),
         ({"record_forces": "false"}, "RECORD_FORCES"),
         ({"allow_plant_change": "yes"}, "ALLOW_PLANT_CHANGE"),
-        ({"seed": -1}, "SEED"),
         ({"eval_seeds": ""}, "EVAL_SEEDS"),
-        ({"eval_seeds": "1 -2"}, "EVAL_SEEDS"),
-        ({"eval_seeds": "1 01"}, "EVAL_SEEDS"),
         ({"eval_seeds": "3,4"}, "EVAL_SEEDS"),
-        ({"eval_seeds": "3 4", "seed": 4}, "EVAL_SEEDS"),
         ({"mode": "view"}, "Viewing reports"),
     ],
 )
@@ -42,6 +34,32 @@ def test_invalid_launch_fails_before_sparse_checkout(tmp_path, changes, setting)
     config = TrainingConfig(species=swimming.SPECIES[0], embodiment="anatomical", behavior="hold", **changes)
     with pytest.raises(ValueError, match=setting):
         marine_training.train(tmp_path, tmp_path / "logs", config, in_colab=False)
+    assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    ("changes", "options", "setting"),
+    [
+        ({"total_timesteps": 0, "checkpoint_path": " "}, ["--timesteps", "0"], "CHECKPOINT"),
+        ({"total_timesteps": -1}, ["--timesteps", "-1"], "TOTAL_TIMESTEPS"),
+        ({"checkpoint_every": -1}, ["--checkpoint-every", "-1"], "CHECKPOINT_EVERY"),
+        ({"eval_workers": 0}, ["--workers", "0"], "EVAL_WORKERS"),
+        ({"seed": -1}, ["--seed", "-1"], "SEED"),
+        ({"eval_seeds": "1 -2"}, ["--eval-seeds", "1", "-2"], "EVAL_SEEDS"),
+        ({"eval_seeds": "1 01"}, ["--eval-seeds", "1", "01"], "EVAL_SEEDS"),
+        ({"eval_seeds": "3 4", "seed": 4}, ["--eval-seeds", "3", "4", "--seed", "4"], "EVAL_SEEDS"),
+    ],
+)
+def test_cli_and_notebook_reject_invalid_runs_before_writing(tmp_path, capsys, changes, options, setting):
+    from examples.shared import train_marine
+
+    config = TrainingConfig(species=swimming.FIN, embodiment="anatomical", **changes)
+    with pytest.raises(ValueError, match=setting) as error:
+        marine_training.train(tmp_path, tmp_path / "logs", config, in_colab=False)
+    with pytest.raises(SystemExit) as cli:
+        train_marine.main([config.species, "--output", str(tmp_path / "run"), *options])
+    assert cli.value.code == 2
+    assert str(error.value) in capsys.readouterr().err
     assert not list(tmp_path.iterdir())
 
 
@@ -73,7 +91,7 @@ def test_checkpoint_only_can_replay_training_seed(tmp_path, monkeypatch):
     assert args[args.index("--workers") + 1] == "1"
     i = args.index("--eval-seeds")
     assert args[i + 1 : i + 3] == ["123", "456"]
-    assert "--record-forces" not in args and "--allow-plant-change" not in args
+    assert "--no-record-forces" in args and "--allow-plant-change" not in args
     marine_training.train(tmp_path, tmp_path / "logs", replace(config, allow_plant_change=True), in_colab=False)
     assert "--allow-plant-change" in calls[-1][2]
 

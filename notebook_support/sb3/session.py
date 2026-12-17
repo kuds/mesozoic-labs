@@ -1,4 +1,4 @@
-"""One notebook session for model selection, training, reporting and safe Colab shutdown."""
+"""One managed session for model selection, training, reporting and safe Colab shutdown."""
 
 from __future__ import annotations
 
@@ -8,10 +8,14 @@ from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from environments.shared import swimmer_config
 from notebook_support.sb3 import marine_training, saved_reports
 
 if TYPE_CHECKING:
     from notebook_support.sb3.curriculum import Curriculum
+
+
+MODES = ("train", "preflight", "resume", "repair", "publish", "manual", "view")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -43,9 +47,9 @@ class TrainingConfig:
 
     checkpoint_path: str = ""
     checkpoint_every: int | None = None
-    eval_seeds: str = "9001 8006"
-    eval_workers: int = 2
-    record_forces: bool = True
+    eval_seeds: str = " ".join(map(str, swimmer_config.EVAL_SEEDS))
+    eval_workers: int = swimmer_config.EVAL_WORKERS
+    record_forces: bool = swimmer_config.RECORD_FORCES
     # Marine only: continue or screen a checkpoint trained on a different plant.
     allow_plant_change: bool = False
 
@@ -53,13 +57,18 @@ class TrainingConfig:
     def checkpoint_interval(self) -> int:
         if self.checkpoint_every is not None:
             return self.checkpoint_every
-        return marine_training.DEFAULT_CHECKPOINT_EVERY if self.species in marine_training.SPECIES else 100_000
+        return swimmer_config.CHECKPOINT_EVERY if self.species in marine_training.SPECIES else 100_000
 
     @property
     def quick_test(self) -> bool:
         from environments.shared.run_tree import QUICK_TEST
 
         return self.run_kind == QUICK_TEST
+
+    def check_manual_inputs(self) -> None:
+        """A manual policy and its normalization must always be supplied together."""
+        if bool(self.checkpoint_path) != bool(self.manual_vecnorm_path):
+            raise ValueError("Provide both CHECKPOINT_PATH and MANUAL_VECNORM_PATH or leave them both empty.")
 
 
 @dataclass(frozen=True)
@@ -98,15 +107,22 @@ def log_directory(repo_root: Path, *, in_colab: bool, use_drive: bool) -> Path:
             "WARNING: USE_GOOGLE_DRIVE is False. Results live only on this Colab VM's disk. "
             "Download them before disconnecting. AUTO_DISCONNECT will keep this runtime."
         )
-    return repo_root / "logs"
+    from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
+
+    return training_logs_root() if repo_root == REPOSITORY_ROOT else repo_root / "logs"
 
 
 class TrainingSession:
-    """Bind a validated choice to its trainer and the artifacts of this invocation."""
+    """Bind a validated choice to its trainer and the artifacts of this invocation.
 
-    def __init__(self, repo_root: Path, *, in_colab: bool = False):
+    Set ``display_inline=False`` to print text and file paths in a terminal.
+    Both modes generate, publish and verify the same artifacts.
+    """
+
+    def __init__(self, repo_root: Path, *, in_colab: bool = False, display_inline: bool = True):
         self.repo_root = repo_root
         self.in_colab = in_colab
+        self.display_inline = display_inline
         self.runtime = _kernel
         self.config: TrainingConfig | None = None
         self.action = ""
@@ -165,7 +181,7 @@ class TrainingSession:
         self._clear_run()
         self.config = None
         self.species_config = None
-        if config.mode not in ("train", "view", "preflight", "resume", "repair", "publish", "manual"):
+        if config.mode not in MODES:
             raise ValueError("Choose train, view, preflight, resume, repair, publish or manual.")
         self.action = config.mode
         if config.run_kind not in RUN_KINDS:
@@ -380,10 +396,10 @@ class TrainingSession:
         self._require("baseline")
         self._on_progress = on_progress
         if self.action == "preflight":
-            print("Preflight complete. Select a training mode in section 2 when ready.")
+            print("Preflight complete. Select a training mode when ready.")
         elif self._curriculum is not None:
             self._curriculum.prepare_trainer()
-            if self.action in ("train", "resume"):
+            if self.display_inline and self.action in ("train", "resume"):
                 self._curriculum.prepare_plots()
         self._phase = "ready"
 
@@ -394,7 +410,7 @@ class TrainingSession:
         if self._curriculum is not None:
             self._curriculum.resume()
         else:
-            print("Checkpoint selected. Section 6 will continue training into a fresh directory.")
+            print("Checkpoint selected. Training will continue in a fresh directory.")
         self._phase = "resumed"
         return self._curriculum.resume_info if self._curriculum is not None else None
 
@@ -502,8 +518,7 @@ class TrainingSession:
             manual_vecnorm_path=vecnorm_path.strip() or config.manual_vecnorm_path,
             manual_load_mode=load_mode or config.manual_load_mode,
         )
-        if bool(selected.checkpoint_path) != bool(selected.manual_vecnorm_path):
-            raise ValueError("Provide both CHECKPOINT_PATH and MANUAL_VECNORM_PATH or leave them both empty.")
+        selected.check_manual_inputs()
         self._curriculum.config = selected
         self._phase = "training"
         self._curriculum.manual()
@@ -512,6 +527,8 @@ class TrainingSession:
 
     def run(self) -> None:
         """Convenience entry point following the same order as sections 3–7."""
+        if self.action == "manual":
+            self._settings().check_manual_inputs()
         self.open_run()
         self.resolve()
         self.preflight()
@@ -542,7 +559,9 @@ class TrainingSession:
                 return self._curriculum.evaluate_target()
             return self._curriculum.evaluate_target(n_episodes)
         assert self.run_dir is not None
-        return saved_reports.display_summary(self.run_dir, self.model_id, self._settings().behavior)
+        return saved_reports.display_summary(
+            self.run_dir, self.model_id, self._settings().behavior, display_inline=self.display_inline
+        )
 
     def plots(self) -> tuple[saved_reports.Media, ...]:
         if not self._reportable():
@@ -562,11 +581,11 @@ class TrainingSession:
 
     def show_plots(self) -> None:
         if self.action in ("train", "resume", "view"):
-            saved_reports.display_media(self.plots(), "plots")
+            saved_reports.display_media(self.plots(), "plots", display_inline=self.display_inline)
 
     def show_replays(self) -> None:
         if self.action in ("train", "resume", "view"):
-            saved_reports.display_media(self.replays(), "replays")
+            saved_reports.display_media(self.replays(), "replays", display_inline=self.display_inline)
 
     def verify(self) -> None:
         if self._reportable():
@@ -578,9 +597,9 @@ class TrainingSession:
                 print(f"Verified saved results: {self.run_dir}")
             self._reported = True
 
-    def report(self) -> None:
-        """The four independently rerunnable report steps in section 8."""
-        self.evaluate()
+    def report(self, *, n_episodes: int | None = None) -> None:
+        """Run the four report steps. Only the live diagnostic uses the episode count."""
+        self.evaluate(n_episodes)
         self.show_plots()
         self.show_replays()
         self.verify()
@@ -619,6 +638,16 @@ def _stage_ref(value: str) -> str | int:
 
 
 def _check_curriculum_settings(config: TrainingConfig) -> None:
+    if type(config.n_envs) is not int or config.n_envs < 1:
+        raise ValueError("N_ENVS must be a positive integer.")
+    if type(config.seed) is not int or config.seed < 0:
+        raise ValueError("SEED must be a nonnegative integer.")
+    if config.manual_load_mode not in ("resume_same_stage", "initialize_next_stage"):
+        raise ValueError("Choose resume_same_stage or initialize_next_stage for MANUAL_LOAD_MODE.")
+    if config.mode != "manual" and (
+        config.manual_vecnorm_path or config.manual_load_mode != TrainingConfig.manual_load_mode
+    ):
+        raise ValueError("MANUAL_VECNORM_PATH and MANUAL_LOAD_MODE apply only to manual mode.")
     if config.total_timesteps == 0:
         raise ValueError("TOTAL_TIMESTEPS must be positive or blank for a staged run.")
     if config.checkpoint_interval == 0:

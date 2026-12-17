@@ -565,7 +565,11 @@ Screens and pilots trained before 2026-11-24 sit in `<algo>/`:
   `plot_training_history.py` all use `result_bundle.refuse_output_inside_run`.
   Their examples write under `scratch/` or `/tmp/`. No code names a scratch
   tree on Drive.
-- **The command line.** `python -m environments.shared.train ... train` writes
+- **Managed CLI.** `python -m environments.shared.train ... run` uses the
+  notebook's session and run tree under local `logs/`. Use `--run-id` to
+  reopen a run and `--mode view --report-dir /absolute/path/to/run` to
+  inspect saved results.
+- **Standalone commands.** `python -m environments.shared.train ... train` writes
   one stage directory: its `--output-dir` (or `--log-dir`), by default
   `logs/<species>/<embodiment>/<NN_stage_id>_<timestamp>/` in the checkout.
   `... curriculum` writes a run directory, by default

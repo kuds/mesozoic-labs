@@ -685,6 +685,25 @@ D-D16).
 
 ## On the command line
 
+### Run a notebook session locally
+
+The `run` command uses the [SB3 notebook's session](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
+with local storage. Start with a preflight to check the environment and
+baseline. Change the mode to `train` when ready.
+
+```bash
+python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
+  run --mode preflight --behavior hold
+```
+
+Use the same settings in either interface. For example, `--behavior recover`
+selects the recovery branch on supported models. The terminal prints paths
+to the generated media. Use `run --mode view --report-dir /absolute/path/to/run`
+with the original model and behavior to inspect saved results. Use `run --help`
+after the model flags for the resume, repair, publish and manual controls.
+
+### Standalone training
+
 The `curriculum` command walks the chain in manifest order. Each node loads
 its passed parent's checkpoint and VecNormalize sidecar. A failed parent
 stops the run. Each trained node writes `gate_verdict.json`, using the
@@ -693,9 +712,9 @@ post-training judge for command tracking.
 The default target is `locomote`. Use `--target hold` for hold alone, or
 `--target follow` (also `--target follow_direction`) to extend the numbered
 ladder by one stage. The command panel judges follow after training, outside
-the integer-keyed manager. The CLI still refuses skipped ladder stages and
-the independent `recover` branch. Train the latter in the notebook with
-`BEHAVIOR = "recover"`. The target is never reused from a trunk.
+the integer-keyed manager. The standalone curriculum refuses skipped ladder
+stages and the independent `recover` branch. Use `run --behavior recover`
+or the notebook for recovery. The target is never reused from a trunk.
 `--retrain-from` must name a node on the target's chain.
 
 ```bash

@@ -717,7 +717,7 @@ class Curriculum:
             """
             from environments.shared.run_layout import RunLayout, StageLayout
             from environments.shared.stage_manifest import stage_display_name, stage_paths
-            from notebook_support.sb3.experiment import evaluation_interval
+            from environments.shared.train_base import evaluation_interval
 
             NODE = MANIFEST.resolve(stage)
             if task_load_mode not in ("initialize_next_stage", "resume_same_stage"):
@@ -1014,7 +1014,7 @@ class Curriculum:
                     "one with its JUDGE branch; training it further is a new attempt, in a fresh RUN_ID."
                 )
             else:
-                # Only PPO continues a periodic checkpoint in place (train_base._is_resume_continuation): a SAC load
+                # Only PPO continues a periodic checkpoint in place (train_base.resume_checkpoint_steps): a SAC load
                 # restarts the step counter with an empty replay buffer and seeds nothing, so its first evaluation would
                 # rewrite this node's evaluation history, ledgers and best models from the new session alone.
                 # train_base.train refuses that load into this directory; refused here first, before anything is written.
@@ -1189,8 +1189,6 @@ class Curriculum:
         chain_results = self.chain_results
         completed_stages = self.completed_stages
         node_budget = self.node_budget
-        plot_diagnostics_graphs = self.plot_diagnostics_graphs
-        plot_training_curves = self.plot_training_curves
         save_run_bundle = self.save_run_bundle
         train_stage = self.train_stage
         write_training_summary = self.write_training_summary
@@ -1580,9 +1578,10 @@ class Curriculum:
             reporting.print_stage_diagnostics(stage_dir, results, model_id=MODEL_ID)
             NODE_RESULTS[NODE.id] = results
             completed_stages.append((stage, stage_dir))
-            display_stage_videos(stage_dir)
-            plot_training_curves([(stage, stage_dir)], STAGE_CONFIGS, ALGORITHM)
-            plot_diagnostics_graphs([(stage, stage_dir)], STAGE_CONFIGS, ALGORITHM)
+            if self.session.display_inline:
+                display_stage_videos(stage_dir)
+                self.plot_training_curves([(stage, stage_dir)], STAGE_CONFIGS, ALGORITHM)
+                self.plot_diagnostics_graphs([(stage, stage_dir)], STAGE_CONFIGS, ALGORITHM)
 
             # Summary and bundle BEFORE the gate check, so every certified deliverable
             # above a failure is published (result schema v4: the bundle is `partial`).
@@ -1611,6 +1610,7 @@ class Curriculum:
         ALGORITHM = self.config.algorithm
         BEHAVIOR = self.config.behavior
         CHAIN = self.chain
+        display_inline = self.session.display_inline
         MANIFEST = self.manifest
         MODEL_ID = self.model_id
         REPAIR_MEDIA = self.config.mode == "repair"
@@ -1756,7 +1756,7 @@ class Curriculum:
                     _repair_figures_left.append(_repair_entry.id)
                 if _repair_drawn and not _repair_left:
                     _repair_done.append(_repair_entry.id)
-                if "replays" in _repair_drawn:
+                if display_inline and "replays" in _repair_drawn:
                     display_stage_videos(_repair_dir)
             for _repair_line in _repair_unfinished:
                 print(f"WARNING: {_repair_line}")
@@ -2168,7 +2168,8 @@ class Curriculum:
             reporting.print_stage_diagnostics(_manual_dir, _manual_results, model_id=MODEL_ID)
             NODE_RESULTS[_manual_entry.id] = _manual_results
             completed_stages.append((_manual_stage, _manual_dir))
-            display_stage_videos(_manual_dir)
+            if self.session.display_inline:
+                display_stage_videos(_manual_dir)
 
             # Recorded, never enforced: this cell is a probe, not a chain step, so a
             # failed verdict raises nothing and disconnects nothing — and it never
@@ -2233,10 +2234,13 @@ class Curriculum:
         }
 
     def plots(self) -> tuple[saved_reports.Media, ...]:
-        """Collect live plots for completed stages in this run, with no writes to the sealed bundle."""
-        items = []
+        """List live charts in notebooks and existing chart files in terminals."""
+        items: list[saved_reports.Media] = []
         for stage_ref, stage_dir in self.completed_stages:
             stage_id = self.manifest.resolve(stage_ref).id
+            if not self.session.display_inline:
+                items.extend(saved_reports.stage_plots(stage_dir, stage_id))
+                continue
             for title, plot in (
                 ("Training curves", self.plot_training_curves),
                 ("Diagnostics", self.plot_diagnostics_graphs),
@@ -2263,10 +2267,10 @@ class Curriculum:
         return tuple(items)
 
     def show_plots(self) -> None:
-        saved_reports.display_media(self.plots(), "plots")
+        saved_reports.display_media(self.plots(), "plots", display_inline=self.session.display_inline)
 
     def show_videos(self) -> None:
-        saved_reports.display_media(self.replays(), "replays")
+        saved_reports.display_media(self.replays(), "replays", display_inline=self.session.display_inline)
 
     def verify_bundle(self) -> None:
         ALGORITHM = self.config.algorithm
@@ -2310,6 +2314,5 @@ class Curriculum:
                 print(f"  {entry.id}: reused from run {handoff['run_id']} — {handoff['model']}.zip")
             else:
                 print(f"  {entry.id}: certified in this run — {handoff['model']}.zip")
-        print("\nTo run the other algorithm, change ALGORITHM at the top and re-run all cells.")
-        # The run's report and the model's run index, refreshed (best-effort; written outside the run).
+        # Refresh the run's report and the model's index after verification.
         write_run_report_quietly()

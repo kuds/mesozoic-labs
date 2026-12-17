@@ -20,6 +20,52 @@ together. The notebook checks the selected combination before training.
 | Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote`, `follow_direction` | PPO or SAC |
 | `nanaimoteuthis_haggarti` and `keuppia_levante` | `hold`, `locomote`, `recover`, `follow_direction` | PPO |
 
+## Run the same session from a terminal
+
+From the checkout, install `python -m pip install -c constraints.txt -e ".[train,viz]"`.
+The following command checks the environment, policy archive loading and
+baseline without training.
+
+```bash
+python -m environments.shared.train --species compsognathus_longipes --embodiment anatomical \
+    run --mode preflight --behavior hold
+```
+
+Change `--mode preflight` to `--mode train` to train. Use `run --help`
+after the model flags for all controls. The CLI takes the form's setting
+names in lowercase with hyphens. For example, `RUN_KIND = "screen"` and
+`TOTAL_TIMESTEPS = 65536` become `--run-kind screen --total-timesteps 65536`.
+Leave a flag out to use the same default as the form.
+
+| Notebook action | Arguments after `run` |
+| --- | --- |
+| Train a behavior | `--behavior hold --algorithm ppo --seed 42` |
+| Resume a land stage | `--mode resume --behavior hold --run-id RUN_ID` |
+| Resume a swimmer | `--mode resume --behavior hold --checkpoint-path POLICY.zip` |
+| Train one land stage as a probe | `--mode manual --stage-override hold --run-kind screen --total-timesteps 65536` |
+| Rebuild missing land media | `--mode repair --behavior hold --run-id RUN_ID` |
+| Publish recorded land results | `--mode publish --behavior hold --run-id RUN_ID` |
+| Read a saved report | `--mode view --behavior hold --report-dir /absolute/path/to/run` |
+
+Replace the example values with the original settings when reopening a run.
+For a land run, match the run tree, seed, algorithm, behavior and budget.
+Use `--trunk-from` for a prerequisite run and `--retrain-from` to retrain
+part of a chain. With a manual land checkpoint, pass both `--checkpoint-path`
+and `--manual-vecnorm-path`. For swimmers, quote the evaluation seeds as
+in `--eval-seeds "9001 8006"`. Use `--no-record-forces` to disable force
+recording. Swimmer training requires the checkout's example files.
+
+Each invocation starts a fresh session with local storage. The CLI prints
+media paths. Drive mounting, inline display and runtime disconnect are
+notebook controls. Both interfaces save the evidence before stopping on a
+failed training gate. The CLI then exits with a nonzero status. In `manual`
+mode a failed gate is a recorded probe outcome.
+
+The standalone `train`, `curriculum` and `eval` commands remain available
+for stage-level experiments, custom output paths and TOML overrides.
+Use `run` for the notebook's managed layout, recovery branch, publication
+and report verification.
+
 ## Updating a saved notebook
 
 Use the notebook and training code from the same Git revision. The current

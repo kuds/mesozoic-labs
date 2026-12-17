@@ -117,6 +117,7 @@ MODELS = model_ids()
 RECOVERY_MODELS = tuple(model for model in MODELS if "recover" in {e.id for e in load_stage_manifest(model).stages})
 #: The evaluation protocol of the helpers' evidence (result_bundle_helpers._complete_bundle_inputs).
 FIXTURE_PROTOCOL: dict[str, Any] = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
+FIXTURE_PUBLICATION = {**FIXTURE_PROTOCOL, "backend_version": "2.9.0"}
 #: The names the publisher must never call: it trains, judges, probes, records and releases nothing.
 NEVER_CALLED = (
     "train_stage",
@@ -146,6 +147,20 @@ def _run_dir(tmp_path: Path, model_id: ModelId, tree: str = "ppo", run_id: str =
 def _plant(model_id: ModelId) -> Any:
     """The plant identity the helpers' stage results and stage configs record (result_bundle_helpers._plant_identity)."""
     return make_plant_identity(**model_id.record(), model_path=model_id.asset_path(Path("environments")).as_posix())
+
+
+def _use_fixture_publication(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Bind a real session to the synthetic panel and its recorded trainer, even without SB3 installed."""
+    from environments.shared import plant_contract, reporting, result_bundle
+
+    initialize = result_bundle.initialize_result_bundle
+    monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
+    monkeypatch.setattr(
+        result_bundle, "initialize_result_bundle", lambda path, **kw: initialize(path, **{**kw, **FIXTURE_PROTOCOL})
+    )
+    monkeypatch.setattr(
+        reporting, "save_result_bundle", lambda rows, **kw: save_result_bundle(rows, **{**kw, **FIXTURE_PUBLICATION})
+    )
 
 
 def _initialize_run(run_dir: Path, model_id: ModelId, *, structured: bool = True) -> None:
@@ -396,7 +411,7 @@ def _namespace(
 
     def library_writer(stage_results_list, **kwargs):
         calls.append({"stage_results_list": stage_results_list, **kwargs})
-        return save_result_bundle(stage_results_list, **{**kwargs, **FIXTURE_PROTOCOL, "backend_version": "2.9.0"})
+        return save_result_bundle(stage_results_list, **{**kwargs, **FIXTURE_PUBLICATION})
 
     namespace: dict[str, Any] = {
         "Path": Path,

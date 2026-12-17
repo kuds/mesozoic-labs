@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `python -m environments.shared.train --species SPECIES --embodiment EMBODIMENT run`
+  uses the [same session as the SB3 notebook](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal).
+  The terminal prints saved media paths and returns a failure status when
+  a training gate stops the chain.
+
 - Each run's `reports/index.json` and `reports/summary.md` list the evidence,
   checkpoint pairs, training history and media available for each stage.
   Missing files are called out separately from the recorded gate result.

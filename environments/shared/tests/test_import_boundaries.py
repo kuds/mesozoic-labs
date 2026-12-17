@@ -28,6 +28,8 @@ def _violations(source: str, package: str) -> list[str]:
             continue
         for name in names:
             parts = name.split(".")
+            if parts[:2] == ["notebook_support", "sb3"]:
+                continue  # The managed CLI's shared session is included in the wheel.
             if parts[0] in {"docs", "examples", "notebook_support", "notebooks", "tests"} or (
                 parts[0] == "environments" and "tests" in parts
             ):
@@ -36,6 +38,10 @@ def _violations(source: str, package: str) -> list[str]:
 
 
 def test_runtime_import_boundaries() -> None:
+    import tomllib
+
+    project = tomllib.loads((REPOSITORY_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    assert "notebook_support.sb3" in project["tool"]["setuptools"]["packages"]["find"]["include"]
     issues = []
     for path in sorted(ENVIRONMENTS_ROOT.rglob("*.py")):
         relative = path.relative_to(REPOSITORY_ROOT)
@@ -53,13 +59,14 @@ from ..result_bundle.hashing import sha256_file as digest
 from .. import tests
 def load():
     import examples.shared as shared
-    from notebook_support.sb3 import session
+    from notebook_support.colab import install
+    from notebook_support.sb3.cli import run
 """
     assert _violations(source, "environments.shared.reporting") == [
         "1: import sha256_file from environments.shared.result_bundle",
         "2: environments.shared.tests is unavailable in the wheel",
         "4: examples.shared is unavailable in the wheel",
-        "5: notebook_support.sb3.session is unavailable in the wheel",
+        "5: notebook_support.colab.install is unavailable in the wheel",
     ]
     assert not _violations("from .hashing import sha256_file", "environments.shared.result_bundle")
     assert not _violations("from ..result_bundle import sha256_file", "environments.shared.reporting")

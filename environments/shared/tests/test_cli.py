@@ -457,21 +457,28 @@ class TestMainDispatch:
         kwargs = self._run_curriculum(species_cfg, []).call_args.kwargs
         assert not {"gcs_bucket", "gcs_project"} & set(kwargs)
 
-    @pytest.mark.parametrize("command", ["train", "curriculum"])
+    @pytest.mark.parametrize(
+        "command, option",
+        [
+            (command, option)
+            for command in ("train", "curriculum")
+            for option in ("--eval-freq", "--save-freq", "--n-envs")
+        ]
+        + [("train", "--timesteps")],
+    )
     @pytest.mark.parametrize("raw", ["0", "-50000", "1e4"])
-    def test_a_non_positive_eval_freq_is_a_usage_error(self, species_cfg, capsys, command, raw):
-        """``--eval-freq 0`` used to reach the trainer as an evaluation interval EvalCallback never reaches."""
+    def test_invalid_training_counts_are_usage_errors(self, species_cfg, capsys, command, option, raw):
         mock_load = MagicMock(return_value={n: {"env_kwargs": {}, "ppo_kwargs": {}} for n in (1, 2)})
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train") as mock_train,
             patch("environments.shared.train_base.train_curriculum") as mock_curriculum,
-            patch("sys.argv", ["prog", command, f"--eval-freq={raw}"]),
+            patch("sys.argv", ["prog", command, f"{option}={raw}"]),
             pytest.raises(SystemExit) as excinfo,
         ):
             main(species_cfg)
         assert excinfo.value.code == 2
-        assert "argument --eval-freq: expected a positive number of steps, got" in capsys.readouterr().err
+        assert f"argument {option}: expected a positive integer, got" in capsys.readouterr().err
         mock_train.assert_not_called()
         mock_curriculum.assert_not_called()
 
@@ -486,15 +493,64 @@ class TestMainDispatch:
             main(species_cfg)
         assert mock_train.call_args.kwargs["eval_freq"] == 1
         assert self._run_curriculum(species_cfg, ["--eval-freq", "2048"]).call_args.kwargs["eval_freq"] == 2048
-        # 100,000 since 2026-11-28 (constants.DEFAULT_EVAL_FREQ; 50,000 before), as the SB3 notebook evaluates.
-        assert self._run_curriculum(species_cfg, []).call_args.kwargs["eval_freq"] == 100_000
+        # The curriculum computes its default separately for each stage.
+        assert self._run_curriculum(species_cfg, []).call_args.kwargs["eval_freq"] is None
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train", mock_train),
             patch("sys.argv", ["prog", "train", "--timesteps", "1000"]),
         ):
             main(species_cfg)
-        assert mock_train.call_args.kwargs["eval_freq"] == 100_000
+        assert mock_train.call_args.kwargs["eval_freq"] == 2048 * 4  # the default PPO rollout across four envs
+
+    @pytest.mark.parametrize("raw", ["0", "-1", "0.5", "true"])
+    def test_budget_overrides_also_require_a_positive_integer(self, raw):
+        with pytest.raises(ValueError, match="requires a positive integer"):
+            _apply_overrides({1: {"curriculum_kwargs": {}}}, [f"curriculum.timesteps={raw}"])
+
+    def test_initialize_requires_a_checkpoint(self, species_cfg, capsys):
+        with (
+            patch("environments.shared.train_base.train") as train,
+            patch("sys.argv", ["prog", "train", "--load-mode", "initialize_next_stage"]),
+            pytest.raises(SystemExit) as error,
+        ):
+            main(species_cfg)
+        assert error.value.code == 2 and "requires --load" in capsys.readouterr().err
+        train.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "argv, expected_steps, expected_interval",
+        [
+            ([], 5000, 5000),
+            (["--timesteps", "10"], 10, 2048),
+            (["--timesteps", "10", "--eval-freq", "10000"], 10, 10000),
+            (["--timesteps", "10", "--algorithm", "sac"], 10, 10),
+            (["--load", "stage1_100_steps.zip", "--load-mode", "initialize_next_stage"], 5000, 5000),
+            (["--load", "stage2_100_steps.zip"], 4900, 100_000),
+            (["--load", "stage2_100_steps", "--timesteps", "25"], 25, 100_000),
+            (["--load", "stage1_100_steps.zip"], 5000, 100_000),
+            (["--algorithm", "sac", "--load", "stage2_100_steps.zip"], 5000, 100_000),
+        ],
+    )
+    def test_training_budget_and_cadence(self, species_cfg, argv, expected_steps, expected_interval):
+        recipe = {"ppo_kwargs": {"n_steps": 512}, "curriculum_kwargs": {"timesteps": 5000}}
+        with (
+            patch("environments.shared.config.load_all_stages", return_value={2: recipe}),
+            patch("environments.shared.train_base.train") as train,
+            patch("sys.argv", ["prog", "train", "--stage", "locomote", *argv]),
+        ):
+            main(species_cfg)
+        assert train.call_args.kwargs["total_timesteps"] == expected_steps
+        assert train.call_args.kwargs["eval_freq"] == expected_interval
+
+    @pytest.mark.parametrize("raw", ["0", "-1"])
+    def test_eval_refuses_a_nonpositive_episode_count(self, species_cfg, raw):
+        with (
+            patch("sys.argv", ["prog", "eval", "/tmp/model.zip", "--episodes", raw]),
+            pytest.raises(SystemExit) as error,
+        ):
+            main(species_cfg)
+        assert error.value.code == 2
 
     def test_eval_command(self, species_cfg):
         """main() with 'eval' should call evaluate()."""
@@ -527,7 +583,7 @@ class TestMainDispatch:
         assert self._run_curriculum(species_cfg, []).call_args.kwargs["label"] is None
 
     def test_no_command_defaults_to_train(self, species_cfg):
-        """main() with no subcommand should default to train."""
+        """An implicit train receives exactly the explicit command's options."""
         mock_train = MagicMock()
         mock_load = MagicMock(
             return_value={
@@ -538,10 +594,12 @@ class TestMainDispatch:
         with (
             patch("environments.shared.config.load_all_stages", mock_load),
             patch("environments.shared.train_base.train", mock_train),
-            patch("sys.argv", ["prog"]),
         ):
-            main(species_cfg)
-            mock_train.assert_called_once()
+            for argv in (["prog"], ["prog", "train"]):
+                with patch("sys.argv", argv):
+                    main(species_cfg)
+            assert mock_train.call_count == 2
+            assert mock_train.call_args_list[0] == mock_train.call_args_list[1]
 
     def test_train_with_overrides(self, species_cfg):
         """main() should pass overrides through _apply_overrides."""

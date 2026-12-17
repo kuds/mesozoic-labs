@@ -84,6 +84,7 @@ def _stub_regenerate(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
 
 def _repair_namespace(run_dir: Path, behavior: str, configs: dict) -> dict[str, Any]:
     namespace = _namespace(run_dir, VELOCIRAPTOR_MONGOLIENSIS, behavior, configs)
+    namespace["display_inline"] = True
     shown: list[Path] = []
     namespace["display_stage_videos"] = lambda stage_dir: shown.append(Path(stage_dir))
     namespace["shown"] = shown
@@ -224,8 +225,9 @@ class TestRepair:
 
     @pytest.mark.parametrize(("target", "status"), [("hold", "complete"), ("locomote", "partial")])
     @pytest.mark.parametrize("structured", [False, True])
+    @pytest.mark.parametrize("display_inline", [False, True])
     def test_repair_refreshes_reports_without_republishing(
-        self, tmp_path, monkeypatch, capsys, target, status, structured
+        self, tmp_path, monkeypatch, capsys, target, status, structured, display_inline
     ):
         from environments.shared import plant_contract, result_bundle
         from environments.shared.result_bundle import provenance
@@ -256,8 +258,9 @@ class TestRepair:
         monkeypatch.setattr(result_bundle, "initialize_result_bundle", initialize)
         monkeypatch.setattr(provenance, "_PROCESS_SESSION_TOKEN", "fresh-process")
         monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
-        monkeypatch.setattr(curriculum, "display_stage_videos", lambda stage: None)
-        session = TrainingSession(tmp_path)
+        shown = []
+        monkeypatch.setattr(curriculum, "display_stage_videos", shown.append)
+        session = TrainingSession(tmp_path, display_inline=display_inline)
         session.runtime = Runtime()
         session.configure(
             TrainingConfig(**model.record(), behavior=target, mode="repair", run_id=run_dir.name, trunk_from="")
@@ -266,6 +269,7 @@ class TestRepair:
         output = capsys.readouterr().out
         assert "No need to republish" in output and "Publish the run now" not in output
         assert len(calls) == 1
+        assert shown == ([calls[0]["stage_dir"]] if display_inline else [])
         after = _files(run_dir)
         assert {k: v for k, v in before.items() if not k.startswith("reports/")} == {
             k: v for k, v in after.items() if not k.startswith("reports/")

@@ -4732,8 +4732,10 @@ class TestOneBehaviorASession:
         train_stage = _top_level_def(_cell(INFRA_CELL_MARKER), "train_stage")
         defaults = dict(zip([arg.arg for arg in train_stage.args.kwonlyargs], train_stage.args.kw_defaults))
         assert ast.literal_eval(defaults["eval_freq"]) == DEFAULT_EVAL_FREQ
-        for function in (train_base.train, train_base.train_curriculum):
-            assert inspect.signature(function).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
+        assert inspect.signature(train_base.train).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
+        # The curriculum computes the default separately for each stage, just like train_stage.
+        assert inspect.signature(train_base.train_curriculum).parameters["eval_freq"].default is None
+        assert inspect.signature(train_base.evaluation_interval).parameters["frequency"].default == DEFAULT_EVAL_FREQ
         # The command line's --eval-freq defaults are pinned in test_cli.py
         # (test_a_positive_eval_freq_reaches_both_trainers).
 

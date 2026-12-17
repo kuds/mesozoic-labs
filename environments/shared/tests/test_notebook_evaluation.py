@@ -66,7 +66,7 @@ def test_recorded_screen_uses_selected_instead_of_last_checkpoint(tmp_path, monk
     display = Mock()
     monkeypatch.setattr(saved_reports, "_show_summary", display)
     result = saved_reports.display_summary(tmp_path, model, "locomote")
-    display.assert_called_once_with(reports / "summary.md")
+    display.assert_called_once_with(reports / "summary.md", display_inline=True)
     assert result["source"] == "recorded" and result["checkpoint"] == "previous.zip"
     assert result["n_episodes"] is None and result["metrics"] == selected
 

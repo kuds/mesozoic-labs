@@ -27,29 +27,48 @@ To reopen saved results without training or evaluating again, select the same mo
 behavior, set `MODE = "view"` and paste the absolute path of the timestamped run directory
 into `REPORT_DIR`. Select **Run all**.
 
-For the same experiment from the repository root, install the training extra and
-start in a fresh output directory. This example trains one PPO update and screens
-the resulting policy on a right turn while ascending and a left turn while descending.
+Run the same session from the repository root with the training extra installed.
+This example trains one PPO update and screens the policy on a right turn while
+ascending and a left turn while descending.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+python -m environments.shared.train --species keuppia_levante --embodiment anatomical run \
+    --behavior follow_direction --total-timesteps 512 --seed 42 \
+    --eval-seeds "9001 8006" --eval-workers 2 --record-forces
+```
+
+`run` uses the notebook's directory layout. Append `--mode preflight` to check
+the settings and model without training. To choose a fresh output directory
+yourself, invoke the swimmer trainer directly.
+
+```bash
 python -m examples.shared.train_marine keuppia_levante \
     --behavior follow_direction --timesteps 512 --seed 42 \
     --eval-seeds 9001 8006 --workers 2 --record-forces \
     --output /tmp/keuppia-turns
 ```
 
-Without `--timesteps`, the command line uses the species' TOML budget of
-11,000,000 steps for Hold and 4,096 steps for other behaviors.
+The command line and notebook use the same defaults for both swimmers.
+Hold uses the species' TOML budget of 11,000,000 steps. The other three
+behaviors use 512 steps. The trainer saves and screens every 16,384 additional
+decisions, with two evaluation workers and force recording enabled. Use
+`--checkpoint-every 0` for a final screen only or `--no-record-forces` to skip
+force measurements. To run the starts in sequence, use `--eval-workers 1` with
+`run` or `--workers 1` with the direct trainer. The separate
+command-line heading pilot still defaults to 4,096 steps with force recording off.
 
 Substitute `nanaimoteuthis_haggarti` for the fin swimmer. To test both ascent
-and descent on each turn direction, use `--eval-seeds 9001 8006 1 2`. Seed 1
-adds a right dive and seed 2 a left climb.
+and descent on each turn direction, use `--eval-seeds "9001 8006 1 2"` with
+`run`. Omit the quotes with the direct trainer. Seed 1 adds a right dive and
+seed 2 a left climb.
 
-Supply a trusted `--checkpoint` and set `--timesteps 0` to evaluate the same
-behavior without training. For additional training, supply a positive number
-of new decisions. The trainer and notebook preflight require the archive’s
+To evaluate a trusted checkpoint on the same behavior without training, use
+`--checkpoint-path /path/to/model.zip --total-timesteps 0` with `run` or
+`--checkpoint /path/to/model.zip --timesteps 0` with the direct trainer.
+For additional training, supply a positive number of new decisions. The
+trainer and notebook preflight require the archive’s
 `marine_species` and `marine_behavior` tags and a complete `marine.plant/v1`
 fingerprint. To use an archive that predates these records, open the original
 revision or start a fresh run.

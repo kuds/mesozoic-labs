@@ -13,26 +13,16 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from environments.shared.swimmer_config import hold_timesteps
+from environments.shared import swimmer_config
+from environments.shared.swimmer_config import BEHAVIORS, SPECIES
 
 if TYPE_CHECKING:
     from environments.shared.live_progress import ProgressObserver
     from notebook_support.sb3.session import TrainingConfig
 
-# The examples module providing these choices is absent from a fresh sparse checkout.
-SPECIES = ("nanaimoteuthis_haggarti", "keuppia_levante")
-BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
-DEFAULT_TIMESTEPS = 512
-DEFAULT_CHECKPOINT_EVERY = 16_384
-
 
 def timestep_budget(config: TrainingConfig) -> int:
-    """Use the species' full Hold budget or one rollout for other behaviors."""
-    if config.total_timesteps is not None:
-        return config.total_timesteps  # Zero evaluates a checkpoint.
-    if config.behavior == "hold" and config.species in SPECIES:
-        return hold_timesteps(config.species)
-    return DEFAULT_TIMESTEPS
+    return swimmer_config.timestep_budget(config.species, config.behavior, config.total_timesteps)
 
 
 def validate(config: TrainingConfig) -> None:
@@ -71,29 +61,22 @@ def validate(config: TrainingConfig) -> None:
     if overrides:
         raise ValueError(f"Reset unsupported settings for {config.species} to their defaults: {', '.join(overrides)}.")
 
-    if type(config.seed) is not int:
-        raise ValueError("Set SEED to an integer.")
     if not isinstance(config.record_forces, bool):
         raise ValueError("Set RECORD_FORCES to True or False.")
     if not isinstance(config.allow_plant_change, bool):
         raise ValueError("Set ALLOW_PLANT_CHANGE to True or False.")
-    budget = timestep_budget(config)
-    if type(budget) is not int or budget < 0 or (budget == 0 and not config.checkpoint_path.strip()):
-        raise ValueError(
-            "Set TOTAL_TIMESTEPS to a positive integer or supply CHECKPOINT_PATH with zero to evaluate only."
-        )
-    if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
-        raise ValueError("Set CHECKPOINT_EVERY to zero or a positive number of timesteps.")
-    if type(config.eval_workers) is not int or config.eval_workers < 1:
-        raise ValueError("Set EVAL_WORKERS to a positive integer.")
     try:
         seeds = [int(value) for value in config.eval_seeds.split()]
-    except ValueError as exc:
+    except (AttributeError, ValueError) as exc:
         raise ValueError("Set EVAL_SEEDS to space-separated integers.") from exc
-    if config.seed < 0 or not seeds or min(seeds) < 0 or len(set(seeds)) != len(seeds):
-        raise ValueError("Use a nonnegative SEED and one or more distinct, nonnegative EVAL_SEEDS.")
-    if budget and config.seed in seeds:
-        raise ValueError("Keep the training SEED separate from EVAL_SEEDS.")
+    swimmer_config.validate_run(
+        timesteps=timestep_budget(config),
+        has_checkpoint=bool(config.checkpoint_path.strip()),
+        checkpoint_every=config.checkpoint_interval,
+        seed=config.seed,
+        eval_seeds=seeds,
+        workers=config.eval_workers,
+    )
 
 
 def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:
@@ -126,12 +109,7 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         from environments.shared.policy_loading import inspect_sb3_archive
 
         # The runner's working directory is the checkout, even when Jupyter starts in notebooks/.
-        path = root / checkpoint
-        if not path.is_file():
-            path = Path(f"{path}.zip")
-        if not path.is_file():
-            raise ValueError(f"CHECKPOINT_PATH does not name a file: {checkpoint!r} (relative paths start at {root}).")
-        archive = inspect_sb3_archive(path)
+        archive = inspect_sb3_archive(swimmer_config.checkpoint_file(root / checkpoint))
 
     # The examples package becomes available only after expanding the sparse checkout.
     from examples.shared.marine_plant import current_plant
@@ -293,8 +271,7 @@ def train(
     ]
     if checkpoint := config.checkpoint_path.strip():
         args.extend(["--checkpoint", checkpoint])
-    if config.record_forces:
-        args.append("--record-forces")
+    args.append("--record-forces" if config.record_forces else "--no-record-forces")
     if config.allow_plant_change:
         args.append("--allow-plant-change")
     if on_progress is None:
