@@ -214,9 +214,10 @@ lineage keys. Every same-stage resume into a directory whose
 `label` stay the first session's, and each resume session that reached
 training (its model loaded) appends its commit, library version, timesteps,
 continued-from checkpoint and UTC time to `run.resume_sessions`
-(`config.RESUME_SESSIONS_KEY`, `config.record_resume_session`; before
-2026-11-24 a resume rewrote all four with its own, the remaining budget as
-`timesteps`, and a root's lineage with its own load). A resume whose
+(`config.RESUME_SESSIONS_KEY`). The trainer prepares this record with
+`config.prepare_stage_config` and writes the checkpoint lineage and session
+together after loading the model and normalization data. A failed load
+leaves the prior config byte-identical. A resume whose
 `hyperparameters_sha256`, or whose non-empty label, differs from the
 record's is refused before anything is written
 (`config.refuse_resume_recipe_change`), as are a checkpoint trained on
@@ -334,6 +335,13 @@ names the file; that bundle needs a new run ID.
 `publication/collected_results.csv` uses the same normalized stage values
 and adds the resolved hyperparameters for analysis. A promoted summary
 feeds the README and website tables.
+
+The metric definitions in `environments/shared/result_metrics.py` keep
+the in-training peak, final policy and selected handoff separate. Gate
+checks use the unrounded episode statistics. For display and export,
+rewards use two decimal places, speeds and distances use three, and
+success fractions use four. An unmeasured success rate stays empty.
+The Drive table reads the published values without rounding again.
 
 Do not manually copy metrics among JSON, CSV, and documentation. The bundle
 validator treats disagreements as conflicts.
@@ -585,15 +593,21 @@ per-session `sessions` record. For faithful reproduction, still prefer
 checking out the captured `repository_commit` and reinstalling that revision
 before continuing.
 
-The Google Drive summary notebook audits canonical bundles first and uses its
+The Google Drive summary notebook calls `notebook_support.drive_summary.scan_logs`.
+The scanner audits canonical bundles first and uses its
 older CSV/text/NPZ reconstruction only as a historical fallback; it reads
 `summary.json` for both `canonical-valid` and `canonical-partial` bundles.
-Before promotion, run strict validation, on a run of the certification tree
-`<algo>/` only: a run's tree is its only record of its kind
-(`environments/shared/run_tree.py`; nothing in `provenance.json` names it, as
-decision D-D16 (b) left quick tests), a copy promoted into `results/` loses
-it, and the Drive summary notebook's strict promotion cell refuses a run under
-`<algo>_screen/` or `<algo>_quick_test/` before it validates:
+New notebook runs capture `run_kind` in the hashed provenance. The Drive
+reader quarantines copies whose recorded model, algorithm or kind conflicts
+with the folder. A screen or quick test cannot become a certification run
+by being moved. To validate a historical run without a recorded kind for
+promotion, use its original certification tree.
+
+The optional strict promotion cell checks placement and requires a complete
+bundle. The catalog can display certified deliverables from a partial run.
+For a direct integrity check, the default remains complete. Pass
+`require_publishable=True` to accept certified subsets. If both flags are
+explicitly true, the stricter completion check wins.
 
 ```python
 from environments.shared.result_bundle import validate_result_bundle

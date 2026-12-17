@@ -749,6 +749,19 @@ layout. A hand-chained ladder therefore cannot be passed as `--trunk-from`
 until each stage directory has been re-judged from its recorded evidence
 with the backfill tool above.
 
+A same-stage periodic PPO checkpoint keeps the cumulative step count and
+learning schedule. Choose the destination according to the history you need.
+
+- To keep the evaluation history, episode ledgers and previous best models,
+  set `--output-dir` to the interrupted stage's directory and load its own
+  periodic checkpoint. Only a complete model and normalization pair can
+  protect a previous best score. The trainer records the resume session and
+  checkpoint lineage together once the model and normalization have loaded.
+- With a fresh output directory (the CLI default), the trainer starts new
+  ledgers and selects best models from the new evaluations. The original
+  directory stays intact. A periodic checkpoint from another directory
+  cannot be combined with existing training records.
+
 Refusals:
 
 - `--retrain-from` without `--trunk-from` is a usage error (without a trunk

@@ -1229,6 +1229,8 @@ def test_a_resumed_robust_tracker_scores_the_prior_record_on_the_plan(tmp_path):
     record = tmp_path / "evaluations.npz"
     np.savez(record, timesteps=[100, 200], results=[good, poor], ep_lengths=[[1] * 30, [1] * 30])
     eval_callback = SimpleNamespace(command_evaluation=plan, evaluations_command_families=[], n_eval_episodes=30)
+    (tmp_path / "robust_best_model.zip").touch()
+    (tmp_path / "robust_best_model_vecnorm.pkl").touch()
     callback = _robust_callback(tmp_path, plan, [], [])
     callback.eval_callback = eval_callback
     seed_resume_eval_state(eval_callback, [callback], record, max_timesteps=200)
@@ -1270,6 +1272,8 @@ def test_a_resume_scores_and_seeds_the_families_the_record_carries(tmp_path):
         **{EVALUATION_COMMAND_FAMILIES_KEY: np.array([rolled, rolled])},
     )
     eval_callback = SimpleNamespace(command_evaluation=plan, evaluations_command_families=[], n_eval_episodes=30)
+    (tmp_path / "robust_best_model.zip").touch()
+    (tmp_path / "robust_best_model_vecnorm.pkl").touch()
     callback = _robust_callback(tmp_path, plan, [], [])
     callback.eval_callback = eval_callback
     assert seed_resume_eval_state(eval_callback, [callback], record, max_timesteps=100) == 1

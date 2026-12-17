@@ -152,7 +152,7 @@ def test_a_resumed_run_writes_the_uninterrupted_runs_gate_progress(tmp_path, fre
     first_dir = tmp_path / "first"
     first_dir.mkdir()
     before = _first_session(first_dir, prior)
-    # The default CLI resume mints a fresh stage directory and seeds from the interrupted one's records.
+    # The reader also supports callers that explicitly seed a different output directory.
     resumed_dir = tmp_path / "resumed" if fresh_stage_dir else first_dir
     resumed_dir.mkdir(exist_ok=True)
     resumed_eval, resumed = _session(resumed_dir)

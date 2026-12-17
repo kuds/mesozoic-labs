@@ -223,12 +223,7 @@ def select_handoff_checkpoint(model_dir: Path) -> tuple[str, str, str] | None:
         return name, str(model_dir / name), str(model_dir / f"{name}_vecnorm.pkl")
     if problem is not None and (Path(model_dir) / HANDOFF_CHOICE_FILENAME).exists():
         logger.warning("%s is ignored: %s", Path(model_dir) / HANDOFF_CHOICE_FILENAME, problem)
-    for candidate in REWARD_HANDOFF_NAMES:
-        cand_zip = model_dir / f"{candidate}.zip"
-        cand_vecnorm = model_dir / f"{candidate}_vecnorm.pkl"
-        if cand_zip.exists() and cand_vecnorm.exists():
-            return candidate, str(model_dir / candidate), str(cand_vecnorm)
-    return None
+    return next(iter(handoff_candidates(model_dir)), None)
 
 
 #: The pairs a stage hands on when no choice is recorded, in preference order: the risk-adjusted
@@ -240,6 +235,27 @@ FINAL_PAIR_SUFFIX = "_final"
 #: The record of a handoff chosen by the gated statistic, in the stage's ``models/`` (decision D-D61).
 HANDOFF_CHOICE_FILENAME = "handoff_choice.json"
 HANDOFF_CHOICE_SCHEMA = "mesozoic.handoff-choice/v1"
+
+
+def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" = None) -> list[tuple[str, str, str]]:
+    """The complete pairs a handoff choice ranks: ``robust_best_model``, ``best_model``, then the final pair.
+
+    Each ``(name, stem, vecnorm path)``, only when both its ``.zip`` and its
+    ``_vecnorm.pkl`` exist; *final_stem* is the final checkpoint's stem
+    (``<stage_label>_final`` in the checkpoint directory), skipped when ``None``.
+    """
+    directory = Path(model_dir)
+    stems = [directory / name for name in REWARD_HANDOFF_NAMES]
+    if final_stem is not None:
+        stems.append(Path(final_stem))
+    candidates: list[tuple[str, str, str]] = []
+    for stem in stems:
+        if stem.parent.resolve() != directory.resolve():
+            raise ValueError(f"the candidate {stem} is not in {directory}, the stage's checkpoint directory")
+        zip_path, vecnorm_path = Path(f"{stem}.zip"), Path(f"{stem}_vecnorm.pkl")
+        if zip_path.is_file() and vecnorm_path.is_file() and stem.name not in {name for name, _, _ in candidates}:
+            candidates.append((stem.name, str(stem), str(vecnorm_path)))
+    return candidates
 
 
 def _is_stem(name: Any) -> TypeGuard[str]:
@@ -528,6 +544,7 @@ def seed_resume_eval_state(
     prior_npz_path: "str | Path",
     *,
     max_timesteps: "int | None" = None,
+    eligible_candidates: Sequence[str] | None = None,
 ) -> int:
     """Seed eval history and best-model trackers from a prior session's record.
 
@@ -537,7 +554,10 @@ def seed_resume_eval_state(
     ``robust_best_model.zip`` even when it scored far below the pre-crash
     best, and the published eval history was replaced with only the
     post-resume slice (review TC2).  This seeds, from the stage directory's
-    published ``evaluations.npz``:
+    published ``evaluations.npz``. A best score can protect only a candidate
+    with both files available to the handoff chooser. The trainer passes
+    the candidate names from the resume plan. Standalone callbacks use
+    their own checkpoint directory.
 
     * ``eval_callback.best_mean_reward`` and ``RobustBestModelCallback``'s
       ``best_score`` — computed over the FULL prior record, so a best model
@@ -628,9 +648,16 @@ def seed_resume_eval_state(
     # stay protected even when its evaluation postdates the resumed
     # checkpoint and is therefore dropped from the history below.
     best_mean = max(float(np.asarray(row, dtype=float).mean()) for row in results)
-    eval_callback.best_mean_reward = best_mean
+    if eligible_candidates is None:
+        model_dir = next(
+            (cb.model_dir for cb in callbacks if isinstance(cb, RobustBestModelCallback)),
+            getattr(eval_callback, "best_model_save_path", None),
+        )
+        eligible_candidates = [name for name, _, _ in handoff_candidates(model_dir)] if model_dir else []
+    if "best_model" in eligible_candidates:
+        eval_callback.best_mean_reward = best_mean
     for callback in callbacks:
-        if isinstance(callback, RobustBestModelCallback):
+        if isinstance(callback, RobustBestModelCallback) and "robust_best_model" in eligible_candidates:
             # A live stage's prior evaluations are scored by family (RobustBestModelCallback.prior_score): on the
             # families the record carries, else on this session's plan; a row of another episode count is not
             # scored.

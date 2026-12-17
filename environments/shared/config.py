@@ -40,7 +40,7 @@ import logging
 import math
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -779,6 +779,30 @@ def record_run_entry(stage_dir: str | Path, key: str, value: Any) -> Path:
     return path
 
 
+def _append_resume_session(
+    run_block: dict[str, Any],
+    lineage: Mapping[str, Any],
+    *,
+    timesteps: int | None,
+    save_freq: int | None,
+    n_envs: int | None,
+) -> None:
+    """Use the same checkpoint digest for the stage lineage and this session."""
+    sessions = run_block.get(RESUME_SESSIONS_KEY)
+    run_block[RESUME_SESSIONS_KEY] = [
+        *(sessions if isinstance(sessions, list) else []),
+        {
+            "git_commit": get_git_commit(),
+            "library_version": get_library_version(),
+            "timesteps": timesteps,
+            **({"save_freq": save_freq, "n_envs": n_envs} if save_freq is not None and n_envs is not None else {}),
+            "resume_load_path": lineage["load_path"],
+            "resume_checkpoint_sha256": lineage["parent_checkpoint_sha256"],
+            "resumed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        },
+    ]
+
+
 def record_resume_session(
     stage_dir: str | Path,
     *,
@@ -789,9 +813,8 @@ def record_resume_session(
 ) -> Path:
     """Append this session to ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`) in ``stage_config.json``.
 
-    ``train_base.train`` calls it for a ``resume_same_stage`` load into a directory whose record the session
-    continues (:func:`save_stage_config` kept that record's identity and its earlier sessions), once the model
-    has loaded and just before ``learn()``: a resume refused or failed before it trains leaves no entry.  The
+    For a caller appending to an already published config. The trainer publishes
+    the session together with the updated config via :func:`prepare_stage_config`. The
     entry records this checkout's ``git_commit`` and ``library_version``, *timesteps* (the steps the session was
     set to train; one stopped early trained fewer), the checkpoint frequency and environment count,
     the checkpoint it continued from as
@@ -809,19 +832,7 @@ def record_resume_session(
     run_block = data.get("run")
     if not isinstance(run_block, dict):
         run_block = {}
-    sessions = run_block.get(RESUME_SESSIONS_KEY)
-    run_block[RESUME_SESSIONS_KEY] = [
-        *(sessions if isinstance(sessions, list) else []),
-        {
-            "git_commit": get_git_commit(),
-            "library_version": get_library_version(),
-            "timesteps": timesteps,
-            **({"save_freq": save_freq, "n_envs": n_envs} if save_freq is not None and n_envs is not None else {}),
-            "resume_load_path": lineage["load_path"],
-            "resume_checkpoint_sha256": lineage["parent_checkpoint_sha256"],
-            "resumed_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        },
-    ]
+    _append_resume_session(run_block, lineage, timesteps=timesteps, save_freq=save_freq, n_envs=n_envs)
     data["run"] = run_block
     atomic_write_text(path, json.dumps(data, indent=2) + "\n")
     return path
@@ -1130,7 +1141,7 @@ def ignored_hyperparameter_edits(config: dict[str, Any], algorithm: str, ancesto
 
 
 #: The ``run`` block key under which a same-stage resume over a recorded stage appends its own session
-#: (:func:`record_resume_session`, once its model has loaded): one entry per resume session that reached
+#: (:func:`prepare_stage_config`, once its model has loaded): one entry per resume session that reached
 #: training, oldest first, each ``{"git_commit", "library_version", "timesteps", "resume_load_path",
 #: "resume_checkpoint_sha256", "resumed_at"}``.  The top-level ``git_commit`` and ``library_version`` and the
 #: run block's ``timesteps`` and ``label`` stay the first session's (:func:`save_stage_config`).
@@ -1366,16 +1377,56 @@ def save_stage_config(
     without a *label* inherits it; ``train_base.train`` refuses another one
     first, :func:`refuse_resume_recipe_change`), and carries over its
     ``run.resume_sessions`` (:data:`RESUME_SESSIONS_KEY`).  This session is
-    appended to that list by :func:`record_resume_session`, which
-    ``train_base.train`` calls once the model has loaded, so a resume refused
-    or failed before it trains adds no entry.  A resume into a fresh
+    appended only when the trainer publishes a prepared config once the model
+    has loaded. A resume refused or failed before training adds no entry.  A resume into a fresh
     directory (the CLI's default) records its own session as the first.
 
     Returns:
         Path to the written JSON file.
     """
+    publish = prepare_stage_config(
+        stage_dir,
+        stage,
+        stage_config,
+        algorithm,
+        extra,
+        env_class,
+        model_id=model_id,
+        plant_identity=plant_identity,
+        task_fingerprint=task_fingerprint,
+        load_path=load_path,
+        load_mode=load_mode,
+        parent_run_id=parent_run_id,
+        label=label,
+    )
+    return publish()
+
+
+def prepare_stage_config(
+    stage_dir: str | Path,
+    stage: "int | str",
+    stage_config: dict[str, Any],
+    algorithm: str,
+    extra: dict[str, Any] | None = None,
+    env_class: type | None = None,
+    *,
+    model_id: ModelId,
+    plant_identity: PlantIdentity | None = None,
+    task_fingerprint: dict[str, Any] | None = None,
+    load_path: str | None = None,
+    load_mode: str | None = None,
+    parent_run_id: str | None = None,
+    label: str | None = None,
+    record_resume: bool = False,
+) -> Callable[[], Path]:
+    """Build the stage record before loading and return its deferred writer.
+
+    The single-stage trainer calls this writer for a resume only after the
+    checkpoint, its normalization and the callbacks are ready. In particular,
+    the checkpoint digest is captured once, before loading. A failed load
+    cannot add a session, change lineage or replace the recorded sidecars.
+    """
     stage_dir = Path(stage_dir)
-    stage_dir.mkdir(parents=True, exist_ok=True)
 
     algo_key = _algorithm_kwargs_key(algorithm)
 
@@ -1447,13 +1498,13 @@ def save_stage_config(
     recorded = read_recorded_stage_config(stage_dir) if resuming_record else None
     if recorded is not None:
         # The resume continues the recorded stage: its first session's identity and its earlier sessions stay
-        # (record_resume_session appends this one once its model has loaded).
+        # (publish appends this one once its model has loaded).
         recorded_block = recorded.get("run")
         recorded_run: Mapping[str, Any] = recorded_block if isinstance(recorded_block, Mapping) else {}
         for key in ("git_commit", "library_version"):
             if isinstance(recorded.get(key), str):
                 data[key] = recorded[key]
-        for key in ("timesteps", "label"):
+        for key in ("timesteps", "label", STAGE_DURATION_KEY):
             if key in recorded_run:
                 run_block[key] = recorded_run[key]
         # Don't overwrite the last known checkpoint cadence if this load fails
@@ -1476,22 +1527,34 @@ def save_stage_config(
     if gpu_info:
         data["gpu"] = gpu_info
 
-    from .file_io import atomic_write_json
+    def publish() -> Path:
+        if record_resume and recorded is not None:
+            session = extra or {}
+            _append_resume_session(
+                run_block,
+                lineage,
+                timesteps=session.get("timesteps"),
+                save_freq=session.get("save_freq"),
+                n_envs=session.get("n_envs"),
+            )
+        from .file_io import atomic_write_json
 
-    # Atomic, like record_stage_duration's rewrite: a same-stage resume reads
-    # this file back (its duration and parent edge), and a reclaim mid-write
-    # would otherwise leave it truncated (CU-3; the bytes are unchanged).
-    layout = StageLayout(stage_dir)
-    out_path = atomic_write_json(layout.file(STAGE_CONFIG_FILENAME), data)
-    if plant_identity is not None:
-        from .plant_contract import write_plant_identity
+        # Atomic, like record_stage_duration's rewrite: a same-stage resume reads
+        # this file back (its duration and parent edge), and a reclaim mid-write
+        # would otherwise leave it truncated (CU-3; the bytes are unchanged).
+        layout = StageLayout(stage_dir)
+        out_path = atomic_write_json(layout.file(STAGE_CONFIG_FILENAME), data)
+        if plant_identity is not None:
+            from .plant_contract import write_plant_identity
 
-        write_plant_identity(layout.file("plant_identity.json"), plant_identity)
-    if task_fingerprint is not None:
-        from .task_fingerprint import write_task_fingerprint
+            write_plant_identity(layout.file("plant_identity.json"), plant_identity)
+        if task_fingerprint is not None:
+            from .task_fingerprint import write_task_fingerprint
 
-        write_task_fingerprint(layout.file("task_fingerprint.json"), task_fingerprint)
-    return out_path
+            write_task_fingerprint(layout.file("task_fingerprint.json"), task_fingerprint)
+        return out_path
+
+    return publish
 
 
 def append_stage_result_csv(csv_path: str | Path, data: dict) -> Path:

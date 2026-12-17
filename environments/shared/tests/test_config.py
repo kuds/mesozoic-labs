@@ -1209,7 +1209,7 @@ class TestSaveStageConfigLoadLineage:
         repo_root = Path(__file__).resolve().parents[3]
         cell = step_source("prepare_trainer")
         train_src = (repo_root / "environments" / "shared" / "train_base.py").read_text(encoding="utf-8")
-        save_call = train_src.index("    save_stage_config(\n        log_path,")
+        save_call = train_src.index("prepare_stage_config(\n        log_path,")
         call_text = train_src[save_call : train_src.index("\n    )\n", save_call)]
         assert "load_path=load_path" in call_text
         assert "load_mode=task_load_mode if load_path else None" in call_text

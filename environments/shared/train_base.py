@@ -246,8 +246,7 @@ def _refuse_resume_seed_change(
     under another seed would rank the prior evaluations' mean against
     another panel's and rewrite the record's ``run.seed``.  The run's seed is
     read from this stage's ``stage_config.json``, else from the stage that
-    supplied the checkpoint. The CLI defaults to a fresh directory and
-    seeds its history from that stage.
+    supplied the checkpoint. The seed rule holds even for a fresh CLI destination.
     A stage whose evaluations are not reseeded is untouched; a record that
     names no ``run.seed`` is not refused for a seed change.  A
     *continuation* (``_is_resume_continuation``: the stage's own periodic
@@ -774,7 +773,7 @@ def _is_resume_continuation(
     """Whether this load CONTINUES an interrupted run of the same stage.
 
     Continuation semantics (``reset_num_timesteps=False``, cumulative
-    checkpoint numbering, seeded best trackers/eval history, the cumulative
+    checkpoint numbering, in-place best tracking and history, the cumulative
     entropy-decay anchor) apply only when all of these hold:
 
     * the load mode is ``resume_same_stage`` — a boundary crossing is a new
@@ -791,7 +790,7 @@ def _is_resume_continuation(
       SAC keeps the old fresh-counter semantics (with a warning at the call
       site) until periodic checkpoints save and restore the buffer.
 
-    :func:`_refuse_non_continuation_resume` keeps every same-stage load that
+    :func:`_plan_resume` keeps every same-stage load that
     is not a continuation (a SAC load, a curated checkpoint) out of a stage
     directory that already holds the stage's training records.
     """
@@ -821,7 +820,15 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     layout = StageLayout(stage_dir)
     found = [
         path.relative_to(layout.stage_dir).as_posix()
-        for name in ("evaluations.npz", EVAL_LEDGER_FILENAME, TRAIN_LEDGER_FILENAME, *ROBOT_FILES)
+        for name in (
+            "evaluations.npz",
+            "diagnostics.npz",
+            "policy_probe.npz",
+            "gate_progress.npz",
+            EVAL_LEDGER_FILENAME,
+            TRAIN_LEDGER_FILENAME,
+            *ROBOT_FILES,
+        )
         if (path := layout.training / name).is_file()
     ]
     models = layout.checkpoints
@@ -835,36 +842,78 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
     return found
 
 
-def _refuse_non_continuation_resume(
+@dataclasses.dataclass(frozen=True)
+class _ResumePlan:
+    """One periodic PPO continuation. Only an in-place resume inherits selection history."""
+
+    checkpoint: Path
+    vecnorm: str
+    evaluations: Path | None
+    eligible_candidates: tuple[str, ...]
+
+
+def _checkpoint_sidecar(load_path: str, explicit: str | None) -> str:
+    from .policy_loading import _resolve_vecnorm_sidecar
+
+    return explicit or _resolve_vecnorm_sidecar(load_path)
+
+
+def _plan_resume(
     stage_dir: Path,
     *,
-    load_path: "str | None",
+    load_path: str | None,
     task_load_mode: str,
     stage_lbl: str,
     algorithm: str,
-) -> None:
-    """Refuse a same-stage load that cannot continue a run into a directory holding the stage's records.
+    vecnorm_path: str | None = None,
+) -> _ResumePlan | None:
+    """Resolve the checkpoint, sidecar and historical records before any stage writes.
 
-    Only a PPO load of one of the stage's periodic checkpoints continues a run (:func:`_is_resume_continuation`).
-    Any other ``resume_same_stage`` load restarts the step counter and seeds nothing: SAC, because nothing
-    persists its replay buffer; a curated PPO checkpoint (``best_model.zip``, ``<label>_final.zip``), because
-    its name carries no cumulative step count.  Into the interrupted stage directory its first evaluation
-    would rewrite ``evaluations.npz``, ``gate_progress.npz`` and the episode ledgers with this session's rows
-    alone, replace both best-model pairs whatever they scored (the trackers start at ``-inf``) and number its
-    periodic checkpoints from the start again, over or under the earlier ones; the node would then be judged
-    on that tail.  Raises :class:`~environments.shared.config.ResumeRefusedError` before anything is written
-    when *stage_dir* holds any of :func:`_stage_training_records`.  A load into a fresh or empty directory
-    (the CLI's default, which mints one) trains a new record of the stage and is allowed.
+    Only a stage's own periodic PPO pair can continue its existing history.
+    A fresh destination keeps the periodic counter and schedule, but starts
+    its own selection history. The source's mutable best pairs have no
+    binding to the periodic snapshot and cannot compete in the new folder.
+    SAC and curated loads reset the step counter and require a fresh record.
     """
     if not load_path or task_load_mode != "resume_same_stage":
-        return
+        return None
+    from .config import STAGE_CONFIG_FILENAME, ResumeRefusedError
+
+    layout = StageLayout(stage_dir)
     if _is_resume_continuation(load_path, task_load_mode=task_load_mode, stage_lbl=stage_lbl, algorithm=algorithm):
-        return
+        from .curriculum.checkpoints import handoff_candidates
+        from .policy_loading import _archive_path, _periodic_sidecar_checkpoint
+
+        checkpoint = _archive_path(load_path)
+        vecnorm = _checkpoint_sidecar(load_path, vecnorm_path)
+        paired = _periodic_sidecar_checkpoint(vecnorm)
+        if paired is not None and paired != checkpoint.name.removesuffix(".zip"):
+            raise ResumeRefusedError(
+                f"VecNormalize sidecar {vecnorm} belongs to {paired}.zip, not {checkpoint}. "
+                "Use the matching checkpoint pair. Nothing was written."
+            )
+        if checkpoint.resolve().parent == layout.checkpoints.resolve():
+            if Path(vecnorm).resolve().parent != layout.checkpoints.resolve():
+                raise ResumeRefusedError(
+                    f"Cannot continue {stage_dir} with a VecNormalize sidecar from another directory: {vecnorm}. "
+                    "Use the matching checkpoint pair or a fresh output directory. Nothing was written."
+                )
+            return _ResumePlan(
+                checkpoint,
+                vecnorm,
+                layout.training / "evaluations.npz",
+                tuple(name for name, _, _ in handoff_candidates(layout.checkpoints)),
+            )
+        if layout.file(STAGE_CONFIG_FILENAME).exists() or _stage_training_records(stage_dir, stage_lbl):
+            raise ResumeRefusedError(
+                f"Cannot combine {stage_dir}'s recorded stage with a periodic checkpoint from another directory: "
+                f"{checkpoint}. Use its own checkpoint in {layout.checkpoints} or a fresh --output-dir. Nothing was written."
+            )
+        return _ResumePlan(checkpoint, vecnorm, None, ())
+
     found = _stage_training_records(stage_dir, stage_lbl)
     if not found:
-        return
-    from .config import ResumeRefusedError
-
+        return None
     if algorithm != "ppo":
         why = (
             f"a {algorithm.upper()} --load under resume_same_stage cannot continue them: nothing persists the "
@@ -959,10 +1008,9 @@ def _load_vecnorm_into_envs(
     command columns of a parent that never saw a command.
     """
     from .curriculum import load_vecnorm_stats
-    from .policy_loading import _resolve_vecnorm_sidecar
 
     if load_path:
-        _vecnorm_path = vecnorm_path or _resolve_vecnorm_sidecar(load_path)
+        _vecnorm_path = _checkpoint_sidecar(load_path, vecnorm_path)
         load_kwargs: dict[str, Any]
         if plant_identity is not None:
             load_kwargs = {
@@ -1990,6 +2038,7 @@ def _train_stage_body(
     save_on_interrupt: bool,
     announce: bool,
     before_learn: Callable[[], Any] | None = None,
+    resume_plan: _ResumePlan | None = None,
 ) -> _TrainedStage:
     """Train one stage: the body :func:`train` and :func:`train_curriculum` share (cleanup CU-10b).
 
@@ -1999,7 +2048,7 @@ def _train_stage_body(
     same-stage resume as a continuation, builds the callbacks, trains, and
     saves the final pair.  The stage directory (``log_path``), its
     ``stage_config.json`` and the declared-parent check are the caller's,
-    done before this is called; so are the duration record and everything
+    prepared before this is called. So are the duration record and everything
     after the final save.  Both environments are returned open: ``train()``
     reports on the evaluation environment, and the curriculum selects its
     handoff and writes its verdict before closing them.
@@ -2025,8 +2074,8 @@ def _train_stage_body(
     it the early end is logged as the curriculum logs it, naming the stage.
     ``before_learn`` is called once the model has loaded and the
     callbacks are built, just before ``learn()``: ``train()`` records a
-    same-stage resume's session there
-    (:func:`~environments.shared.config.record_resume_session`), so a load
+    same-stage resume's config and session there
+    (:func:`~environments.shared.config.prepare_stage_config`), so a load
     refused or failed before training records none.
     """
     config = stage_configs[stage]
@@ -2178,12 +2227,7 @@ def _train_stage_body(
     # progress, entropy decay, eval history timesteps) stays on the run's
     # cumulative axis.  See _is_resume_continuation for what deliberately
     # does NOT count as a continuation.
-    resuming = _is_resume_continuation(
-        load_path,
-        task_load_mode=task_load_mode,
-        stage_lbl=stage_label(stage),
-        algorithm=algorithm,
-    )
+    resuming = resume_plan is not None
     loaded_steps = int(getattr(model, "num_timesteps", 0)) if resuming else 0
     target_timesteps = loaded_steps + total_timesteps
     if resuming and loaded_steps > 0:
@@ -2195,7 +2239,7 @@ def _train_stage_body(
         )
     elif load_path and task_load_mode == "resume_same_stage":
         if algorithm != "ppo":
-            # train() refused this load over the stage's training records (_refuse_non_continuation_resume), so the
+            # train() refused this load over the stage's training records (_plan_resume), so the
             # directory holds none for this session to overwrite; the curated PPO load below likewise.
             logger.warning(
                 "SAC --load is NOT a continuation: the replay buffer is not persisted, so the "
@@ -2203,7 +2247,7 @@ def _train_stage_body(
                 "This session starts a new record of the stage."
             )
         else:
-            # Refused over the stage's training records too (_refuse_non_continuation_resume).
+            # Refused over the stage's training records too (_plan_resume).
             logger.info(
                 "Loaded checkpoint has no cumulative step count in its name (curated checkpoint); "
                 "training runs with a fresh step counter rather than continuation semantics, and this session "
@@ -2240,32 +2284,25 @@ def _train_stage_body(
         scratch_dirs=_active_stage_scratch_dirs(),
     )
 
-    if resuming:
+    if resume_plan is not None:
         from .curriculum import seed_resume_eval_state
 
-        # Seed best-model trackers and the in-memory eval history from the
-        # published record, so the first post-resume eval cannot overwrite a
-        # better pre-interruption best_model / robust_best_model, and
-        # evaluations.npz (with the records beside it, diagnostics.npz
-        # included) keeps the whole run.  The default CLI resume mints
-        # a FRESH stage directory, so when the current one has no record yet,
-        # fall back to the interrupted stage directory the checkpoint came
-        # from (two levels up from the checkpoint).
-        # `resuming` implies load_path is set; the assert narrows the type.
-        assert load_path is not None
-        seed_candidates = [
-            stage_file(log_path, "evaluations.npz"),
-            stage_file(Path(load_path).resolve().parent.parent, "evaluations.npz"),
-        ]
-        seed_path = next((p for p in seed_candidates if p.exists()), seed_candidates[0])
-        if seed_path == seed_candidates[1]:
-            logger.info(
-                "Seeding eval history from the interrupted stage directory: %s "
-                "(this run's directory %s had no record yet)",
-                seed_path,
+        if resume_plan.evaluations is None:
+            logger.warning(
+                "Continuing %s in a fresh directory. Keeping the step counter and starting new "
+                "evaluation history and best-model selection in %s. To keep the original records, "
+                "resume in the checkpoint's own stage directory.",
+                resume_plan.checkpoint,
                 log_path,
             )
-        seed_resume_eval_state(eval_callback, callbacks, seed_path, max_timesteps=loaded_steps)
+        else:
+            seed_resume_eval_state(
+                eval_callback,
+                callbacks,
+                resume_plan.evaluations,
+                max_timesteps=loaded_steps,
+                eligible_candidates=resume_plan.eligible_candidates,
+            )
 
     # The decay anchor is an ABSOLUTE step count.  On a resume the default
     # (when the TOML sets no ent_coef_decay_timesteps) must be the cumulative
@@ -2553,15 +2590,16 @@ def train(
     checkpoint with no fingerprint warns through the dated valve
     (:func:`~environments.shared.task_fingerprint.validate_declared_parent`).
 
-    A ``resume_same_stage`` load is treated as a **continuation** of the
+    A same-stage periodic PPO load is a **continuation** of the
     interrupted run: the SB3 step counter keeps counting from the
     checkpoint (``reset_num_timesteps=False``), so ``total_timesteps``
     means "train this many MORE steps", periodic checkpoints keep their
     cumulative numbering (retention would otherwise delete each fresh
     checkpoint while keeping stale pre-crash ones — review TC1),
     progress-anchored LR/clip schedules continue instead of snapping back
-    to their starts (review TC3), and the best-model trackers and
-    evaluation history are seeded from the stage directory's existing
+    to their starts (review TC3). A fresh output directory starts its own
+    selection and evaluation history. In place, the best-model trackers
+    for complete pairs and evaluation history are seeded from the stage's
     ``evaluations.npz`` so a post-resume evaluation can only overwrite
     ``best_model``/``robust_best_model`` by genuinely beating the
     pre-interruption best (review TC2).  The rollout diagnostics continue
@@ -2586,7 +2624,7 @@ def train(
     anything is written, when it cannot continue the recorded stage: a load
     that is not a continuation (a SAC load, or a curated PPO checkpoint)
     into a directory holding the stage's training records
-    (:func:`_refuse_non_continuation_resume`), and any resume whose
+    (:func:`_plan_resume`), and any resume whose
     ``hyperparameters_sha256`` or non-empty ``label`` differs from the one
     the directory's ``stage_config.json`` records
     (:func:`~environments.shared.config.refuse_resume_recipe_change`), and
@@ -2602,7 +2640,7 @@ def train(
     session's commit, library version, budget, label and load lineage, and
     this session is listed under ``run.resume_sessions`` once its model has
     loaded, just before ``learn()``
-    (:func:`~environments.shared.config.record_resume_session`).
+    (:func:`~environments.shared.config.prepare_stage_config`).
 
     ``label`` is free text naming the run (``--label``); it is recorded in
     the stage config's ``run`` block beside the ``hyperparameters_sha256``
@@ -2634,13 +2672,11 @@ def train(
 
     from .config import (
         ResumeRefusedError,
-        read_recorded_stage_config,
+        prepare_stage_config,
         read_stage_duration,
-        record_resume_session,
         record_stage_duration,
         refuse_occupied_stage_dir,
         refuse_resume_recipe_change,
-        save_stage_config,
     )
     from .policy_loading import _ensure_sb3
     from .stage_manifest import load_stage_manifest
@@ -2749,9 +2785,10 @@ def train(
     # A same-stage resume continues the stage the directory records, so it must be able to: an algorithm that
     # cannot continue a run is refused over that stage's records, and every resume over a recorded recipe or
     # label other than this session's.  Both before anything is written.
-    _refuse_non_continuation_resume(
+    resume_plan = _plan_resume(
         log_path,
         load_path=load_path,
+        vecnorm_path=vecnorm_path,
         task_load_mode=task_load_mode,
         stage_lbl=stage_label(stage),
         algorithm=algorithm,
@@ -2785,9 +2822,7 @@ def train(
         log_path=log_path,
         load_path=load_path,
         task_load_mode=task_load_mode,
-        continuation=_is_resume_continuation(
-            load_path, task_load_mode=task_load_mode, stage_lbl=stage_label(stage), algorithm=algorithm
-        ),
+        continuation=resume_plan is not None,
     )
 
     log_path.mkdir(parents=True, exist_ok=True)
@@ -2796,15 +2831,8 @@ def train(
 
     logger.info("Log directory: %s", log_path)
     logger.info("Model directory: %s", model_dir)
-    # D-A15: a same-stage resume continues a recorded stage, so its duration
-    # accumulates on the record's, read before the re-save below rewrites it.
-    prior_duration = read_stage_duration(log_path) if (load_path and task_load_mode == "resume_same_stage") else None
-    # Whether this resume continues a record (the re-save keeps its identity): its session is appended once the
-    # model has loaded, so a load refused or failed before training lists none.
-    continues_record = (
-        bool(load_path) and task_load_mode == "resume_same_stage" and read_recorded_stage_config(log_path) is not None
-    )
-    # Read before the re-save below rewrites the record a resume keeps it from.
+    same_stage_load = bool(load_path) and task_load_mode == "resume_same_stage"
+    prior_duration = read_stage_duration(log_path) if same_stage_load else None
     warm_start_record = _warm_start_record(
         log_path,
         critic_phase_dropped=critic_phase_dropped,
@@ -2813,7 +2841,7 @@ def train(
         load_path=load_path,
     )
 
-    save_stage_config(
+    publish_config = prepare_stage_config(
         log_path,
         stage,
         config,
@@ -2838,10 +2866,10 @@ def train(
         load_mode=task_load_mode if load_path else None,
         parent_run_id=parent_run_id,
         label=label,
+        record_resume=same_stage_load,
     )
-    if prior_duration is not None:
-        # Keep the earlier sessions' sum on disk: this session may stop before its final save.
-        record_stage_duration(log_path, prior_duration)
+    if not same_stage_load:
+        publish_config()
 
     progress = LiveProgressCallback(on_progress) if on_progress is not None else None
     trained = _train_stage_body(
@@ -2867,21 +2895,14 @@ def train(
         load_path=load_path,
         task_load_mode=task_load_mode,
         vecnorm_load_path=load_path,
-        vecnorm_path=vecnorm_path,
+        vecnorm_path=resume_plan.vecnorm if resume_plan is not None else vecnorm_path,
         allow_fresh_vecnorm=allow_fresh_vecnorm,
         allow_legacy_plant=allow_legacy_plant,
         stage_callback=(lambda **_: progress) if progress is not None else None,
         save_on_interrupt=save_on_interrupt,
         announce=True,
-        before_learn=(
-            (
-                lambda: record_resume_session(
-                    log_path, load_path=str(load_path), timesteps=total_timesteps, save_freq=save_freq, n_envs=n_envs
-                )
-            )
-            if continues_record
-            else None
-        ),
+        before_learn=publish_config if same_stage_load else None,
+        resume_plan=resume_plan,
     )
     model, train_env, eval_env, final_path = trained.model, trained.train_env, trained.eval_env, trained.final_path
     try:
