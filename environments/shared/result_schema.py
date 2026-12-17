@@ -31,10 +31,9 @@ target and every present deliverable are certified, ``partial`` when at
 least one is, ``failed`` when none is — and a summary exists whenever at
 least one is.
 
-Under a v1 stage manifest the loader derives exactly one deliverable (the
-last advancing node) with edges to the previous advancing node, so the
-deliverable rules collapse to the v3 "every advancing stage present and
-passed / terminal = last advancing" rule.
+The stage manifest declares publishable nodes and their warm-start
+dependencies explicitly. Integer stage references still resolve through
+the declared legacy numbers, independent of the order of the nodes.
 
 Schema v5 (decision D-D33, 2026-10-11): a summary names its model by two
 fields, ``species`` (the binomial ID) and ``embodiment``, and lives at
