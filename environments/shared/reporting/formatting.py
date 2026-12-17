@@ -6,7 +6,9 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Literal
+
+from ..result_metrics import DECIMAL_PLACES, FINAL_METRICS, SELECTED_METRICS, TRAINING_METRICS
 
 
 def json_safe_metrics(value: Any) -> Any:
@@ -72,6 +74,36 @@ def _optional_metric(value: Any, *, digits: int | None = None) -> int | float | 
     if digits is None and isinstance(value, int):
         return int(value)
     return round(numeric, digits) if digits is not None else numeric
+
+
+def stage_metric_values(
+    result: Mapping[str, Any], *, target: Literal["summary", "csv"]
+) -> dict[str, int | float | None]:
+    """Round once at the export boundary, retaining each format's absent-field rules."""
+    defaults = {"best_eval_timestep": result.get("best_eval_step"), "duration_seconds": 0.0}
+    output: dict[str, int | float | None] = {}
+    for metric in (*TRAINING_METRICS, *FINAL_METRICS, *SELECTED_METRICS):
+        key = metric.column if target == "csv" else metric.summary
+        if key is None:
+            continue
+        # Historical summaries can omit selected metrics. CSV always has the columns.
+        if target == "summary" and metric in SELECTED_METRICS and metric.source not in result:
+            continue
+        value = result.get(metric.source, defaults.get(metric.source))
+        output[key] = _optional_metric(value, digits=metric.digits)
+    return output
+
+
+def format_metric(unit: str, mean: Any, std: Any = None) -> str:
+    """Format a measured value and its optional deviation for a human-readable report."""
+    if mean is None or mean == "":
+        return "not measured"
+    digits = DECIMAL_PLACES[unit]
+    spec = f".{digits}f" if digits is not None else ""
+    value = format(float(mean), spec)
+    if std is not None and std != "":
+        value += f" +/- {float(std):{spec}}"
+    return value
 
 
 def format_duration(seconds: float) -> str:

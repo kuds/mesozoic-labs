@@ -60,8 +60,12 @@ also shows the lowercase keys for `ADVANCED` overrides.
 | `reports/` | `environments/shared/scripts/run_report.py`, through `environments/shared/reporting/run_index.py` (next section). The SB3 notebook updates the run page, file index and model index after every `save_run_bundle` and in the verification step (`write_run_report_quietly`, best-effort), and the Drive summary notebook's section 9 updates the pages and indexes for every model (`write_model_reports`); a file whose text is unchanged is not rewritten | People; the trainer prints the first lines of `INDEX.md`. The Drive summary's walker skips it |
 | `<algo>/`, `<algo>_screen/`, `<algo>_quick_test/` | The trainer creates the run directory in the tree selected by `RUN_KIND` (`run_tree.run_tree_name`) | `"trunk_from": "auto"` scans `<algo>/` only (`ancestors.select_trunk`); seed-replicate discovery scans a run's own siblings (`replication.discover_replicates`); the Drive summary walks the model directory and reads each run's tree into `run_kind` (`run_tree.run_kind_of`) |
 
-The three run trees are the only record of a run's kind: nothing in
-`provenance.json`, a stage record or a digest names it.
+New notebook runs store `run_kind` in `provenance.json`. The manifest
+covers this field, so a copied screen or quick test keeps its original kind.
+The Drive reader compares the recorded model, algorithm and kind with the
+folder and quarantines mismatches. Older runs without `run_kind` retain
+their tree-based classification. For promotion, verify an older run in
+its original tree.
 
 ## The reports tree
 

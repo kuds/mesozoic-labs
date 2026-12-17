@@ -1647,15 +1647,9 @@ class Curriculum:
                 unfinished_media_entries,
                 unfinished_media_steps,
             )
-            from environments.shared.result_bundle import (
-                ANCESTOR_RECORD_NAME,
-                ANCESTORS_DIRNAME,
-                GATE_VERDICT_FILENAME,
-                read_bundle_status,
-                read_gate_verdict,
-            )
-            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, stage_file
-            from environments.shared.stage_manifest import stage_dir_candidates
+            from environments.shared.result_bundle import read_bundle_status
+            from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout
+            from notebook_support.sb3.recorded_chain import RecordedChain
 
             # The library of 2026-12-10 that first had this cell raised the task-or-gate refusal as a plain ValueError: at a
             # stage's training commit (REPO_REF) that refusal does not arise, and any other is said as one.
@@ -1665,37 +1659,20 @@ class Curriculum:
             _repair_run = Path(RUN_DIR)
             _repair_provenance = read_json_object(_repair_run / DEFAULT_PROVENANCE_NAME)
             _layout = RunLayout(_repair_run, provenance=_repair_provenance)
-            _repair_stages = _layout.stages_dir
-            # The nodes the publish cell publishes, walked as it walks them: root first, an ancestor this run reused from
-            # another run skipped (its media are that run's), and stopping after the first FAILED verdict. Nothing is written
-            # while the walk reads.
-            _repair_todo, _repair_judged_ids, _repair_reused_ids, _repair_unjudged, _repair_failed = (
-                [],
-                [],
-                [],
-                [],
-                None,
-            )
-            for _repair_entry in CHAIN:
-                # In any layout generation, as the publish cell finds a stage directory.
-                _repair_names = stage_dir_candidates(MODEL_ID, _repair_entry.reference)
-                _repair_dir = next(
-                    (_repair_stages / name for name in _repair_names if (_repair_stages / name).is_dir()),
-                    _repair_stages / _repair_names[0],
-                )
-                _repair_reused = _repair_run / ANCESTORS_DIRNAME / _repair_entry.id / ANCESTOR_RECORD_NAME
-                if _repair_entry.id != TARGET_NODE.id and _repair_reused.is_file():
+            records = RecordedChain(_layout, MODEL_ID, MANIFEST, CHAIN)
+            stages = tuple(records.walk())
+            _repair_todo, _repair_unjudged = [], []
+            for node in stages:
+                _repair_entry, _repair_dir = node.entry, node.directory
+                if node.reused:
                     print(f"{_repair_entry.id}: reused from another run; skipped (its media belong to that run)")
-                    _repair_reused_ids.append(_repair_entry.id)
                     continue
-                _repair_verdict = read_gate_verdict(_repair_dir)
-                if _repair_verdict is None:
+                if node.verdict is None:
                     print(
                         f"{_repair_entry.id}: no gate verdict in this run; skipped (the chain loop judges a node and draws its media)"
                     )
                     _repair_unjudged.append(_repair_entry.id)
                     continue
-                _repair_judged_ids.append(_repair_entry.id)
                 for _repair_line in unfinished_media_steps(read_media_status(_repair_dir)):
                     print(f"{_repair_entry.id}: the last attempt: {_repair_line}")
                 _repair_missing = missing_stage_media(_repair_dir)
@@ -1703,36 +1680,17 @@ class Curriculum:
                     _repair_todo.append((_repair_entry, _repair_dir, _repair_missing))
                 else:
                     print(f"{_repair_entry.id}: has its figures and replays; nothing to regenerate")
-                if not _repair_verdict["passed"]:
-                    _repair_failed = _repair_entry.id
-                    break
 
-            # Only legacy bundles must publish the regenerated files and every judged node together.
-            for _repair_entry in MANIFEST.stages:
-                if (
-                    _repair_todo
-                    and not _layout.uses_run_reports
-                    and _repair_entry.id not in _repair_judged_ids
-                    and _repair_entry.id not in _repair_reused_ids
-                ):
-                    _other_verdicts = [
-                        _path
-                        for name in stage_dir_candidates(MODEL_ID, _repair_entry.reference)
-                        if (_path := stage_file(_repair_stages / name, GATE_VERDICT_FILENAME)).is_file()
-                    ]
-                    if _other_verdicts:
-                        _repair_where = (
-                            f"it lies below {_repair_failed!r}, whose verdict FAILED, where the chain loop stops"
-                            if _repair_entry in CHAIN
-                            else f"it is not on the chain of BEHAVIOR={BEHAVIOR!r} ({' -> '.join(node.id for node in CHAIN)})"
-                        )
-                        print(
-                            f"WARNING: nothing regenerated: {_repair_entry.id!r} is judged in run {_repair_run.name!r} "
-                            f"({_other_verdicts[0]}), and {_repair_where}, so the publisher would refuse to publish the run "
-                            "and the new files would stay undeclared. If the run was trained toward another node, set "
-                            "BEHAVIOR to the original target and select Run all."
-                        )
-                        _repair_todo = []
+            # Only legacy bundles must publish regenerated files and every judged node together.
+            if _repair_todo and not _layout.uses_run_reports:
+                omitted = records.omitted_verdict(stages, BEHAVIOR)
+                if omitted:
+                    print(
+                        f"WARNING: nothing regenerated: {omitted}, so the publisher would refuse to publish the run "
+                        "and the new files would stay undeclared. If the run was trained toward another node, set "
+                        "BEHAVIOR to the original target and select Run all."
+                    )
+                    _repair_todo = []
 
             if _repair_todo and not _layout.uses_run_reports and read_bundle_status(RUN_DIR) == "complete":
                 print(
@@ -1889,18 +1847,16 @@ class Curriculum:
             from environments.shared.curriculum import select_handoff_checkpoint
             from environments.shared.file_io import read_json_object
             from environments.shared.result_bundle import (
-                ANCESTOR_RECORD_NAME,
                 ANCESTORS_DIRNAME,
                 GATE_VERDICT_FILENAME,
                 ResultBundleError,
                 read_bundle_status,
-                read_gate_verdict,
                 refuse_write_into_complete_run,
                 sha256_file,
                 validate_result_bundle,
             )
             from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, RunLayout, StageLayout, stage_file
-            from environments.shared.stage_manifest import stage_dir_candidates
+            from notebook_support.sb3.recorded_chain import RecordedChain
 
             _publish_run = Path(RUN_DIR)
             _publish_ids = {entry.key: entry.id for entry in MANIFEST.stages}
@@ -1922,7 +1878,7 @@ class Curriculum:
             # never wrote a bundle records none). A shallower target would drop the nodes below it from a bundle sealed
             # complete under it, which then stays immutable.
             _publish_provenance = read_json_object(_publish_run / DEFAULT_PROVENANCE_NAME)
-            _publish_stages = RunLayout(_publish_run, provenance=_publish_provenance).stages_dir
+            _layout = RunLayout(_publish_run, provenance=_publish_provenance)
             _publish_target = (_publish_provenance or {}).get("target_deliverable")
             if _publish_target is not None and str(_publish_target) != TARGET_NODE.key:
                 _publish_target_id = _publish_ids.get(str(_publish_target), str(_publish_target))
@@ -1935,11 +1891,8 @@ class Curriculum:
             # A run that holds no node of the model, neither a stage directory nor an ancestors/ record, is no run to
             # publish: RUN_ID names the wrong run, or RUN_ID = "" in a fresh runtime let the storage cell open a new one.
             # Running the chain loop on it would train the whole chain into that run.
-            if not (_publish_run / ANCESTORS_DIRNAME).is_dir() and not any(
-                (_publish_stages / name).is_dir()
-                for _publish_stage in MANIFEST.stages
-                for name in stage_dir_candidates(MODEL_ID, _publish_stage.reference)
-            ):
+            records = RecordedChain(_layout, MODEL_ID, MANIFEST, CHAIN)
+            if not records.has_nodes():
                 raise RuntimeError(
                     f"Publishing this run is refused before anything is written: run {_publish_run.name!r} ({_publish_run}) "
                     f"holds no node of {MODEL_ID.species} {MODEL_ID.embodiment}, neither a stage directory nor an "
@@ -1947,30 +1900,19 @@ class Curriculum:
                     "existing run to publish and select Run all. Keep publish_run enabled to skip training."
                 )
 
-            # BEHAVIOR's chain, root first, read from the run's own records as the chain loop would meet it. An ancestor's
-            # ancestors/<id> record stands for it, as in the chain loop's cross-run reuse (the bundle writer reads it, and a
-            # verdict of the run's own beside it is not published); the target never is reused from another run (D-A18).
-            # Every other node is judged in this run (a gate_verdict.json in its stage directory) and re-enters the bundle
-            # from that verdict, as the chain loop's REUSE branch re-enters a node of this run. The walk stops after the first
-            # FAILED verdict, where the chain loop halted after publishing it. Any other node is refused by name.
-            _publish_judged, _publish_reused, _publish_failed = {}, [], None
-            for _publish_entry in CHAIN:
-                # In any layout generation, as the reuse rule finds a stage directory (stage_dir_candidates).
-                _publish_names = stage_dir_candidates(MODEL_ID, _publish_entry.reference)
-                _publish_dir = next(
-                    (_publish_stages / name for name in _publish_names if (_publish_stages / name).is_dir()),
-                    _publish_stages / _publish_names[0],
-                )
-                _publish_record = _publish_run / ANCESTORS_DIRNAME / _publish_entry.id / ANCESTOR_RECORD_NAME
-                if _publish_entry.id != TARGET_NODE.id and _publish_record.is_file():
-                    _publish_reused.append(_publish_entry.id)
+            # Refuse an unjudged node before reading any later stage. A reused
+            # ancestor is represented by the record the bundle writer reads.
+            stages = []
+            for node in records.walk():
+                stages.append(node)
+                if node.reused:
                     continue
-                _publish_verdict = read_gate_verdict(_publish_dir)
+                _publish_entry, _publish_dir, _publish_verdict = node.entry, node.directory, node.verdict
                 if _publish_verdict is None:
                     _publish_why = (
                         "and the target is never reused from another run (D-A18)"
                         if _publish_entry.id == TARGET_NODE.id
-                        else f"nor recorded as a reused ancestor (no {_publish_record})"
+                        else f"nor recorded as a reused ancestor (no {node.ancestor_record})"
                     )
                     raise RuntimeError(
                         f"Publishing this run is refused before anything is written: {_publish_entry.id!r} is not judged in "
@@ -1986,39 +1928,24 @@ class Curriculum:
                         "run environments/shared/scripts/backfill_gate_verdict.py --force on that directory. "
                         "A single-heading hold needs fresh selection and six-heading certification. See section 6."
                     )
-                _publish_judged[_publish_entry.id] = (_publish_entry, _publish_dir, _publish_verdict)
-                if not _publish_verdict["passed"]:
-                    _publish_failed = _publish_entry.id
-                    break
-            # A verdict this publication would leave out (a node off the chain, or below the failed one, as the manual cell
-            # writes them) would drop that node from the run's bundle: refused, before anything is written.
-            for _publish_entry in MANIFEST.stages:
-                if _publish_entry.id in _publish_judged or _publish_entry.id in _publish_reused:
-                    continue
-                _publish_left = [
-                    _path
-                    for name in stage_dir_candidates(MODEL_ID, _publish_entry.reference)
-                    if (_path := stage_file(_publish_stages / name, GATE_VERDICT_FILENAME)).is_file()
-                ]
-                if _publish_left:
-                    _publish_where = (
-                        f"it lies below {_publish_failed!r}, whose verdict FAILED, where the chain loop stops"
-                        if _publish_entry in CHAIN
-                        else f"it is not on the chain of BEHAVIOR={BEHAVIOR!r} ({' -> '.join(node.id for node in CHAIN)})"
-                    )
-                    raise RuntimeError(
-                        f"Publishing this run is refused before anything is written: {_publish_entry.id!r} is judged in run "
-                        f"{_publish_run.name!r} ({_publish_left[0]}), and {_publish_where}, so the bundle would leave it out. "
-                        f"If the run was trained toward another node, {_publish_again}. "
-                        "Manual training publishes its own result."
-                    )
+            omitted = records.omitted_verdict(stages, BEHAVIOR)
+            if omitted:
+                raise RuntimeError(
+                    f"Publishing this run is refused before anything is written: {omitted}, so the bundle would leave it out. "
+                    f"If the run was trained toward another node, {_publish_again}. "
+                    "Manual training publishes its own result."
+                )
 
             # Each judged node's results, from its verdict. A checkpoint the verdict was judged on under another root (a run
             # copied off Drive, or opened under another mount) is found again from the verdict's stage-directory-relative,
             # hash-bound pair. The control step the summary multiplies episode lengths by is not in a verdict: a bare env of
             # the node's task answers it, as generate_stage_artifacts takes it (the Compsognathus pair steps at 0.02 s).
             _publish_results = {}
-            for _publish_id, (_publish_entry, _publish_dir, _publish_verdict) in _publish_judged.items():
+            for node in stages:
+                if node.verdict is None:  # Reused from the trunk.
+                    continue
+                _publish_entry, _publish_dir, _publish_verdict = node.entry, node.directory, node.verdict
+                _publish_id = _publish_entry.id
                 _publish_result = dict(_publish_verdict["stage_result"])
                 for _publish_key, _publish_field in (("model_path", "checkpoint"), ("vecnorm_path", "normalization")):
                     _publish_recorded = _publish_result.get(_publish_key)
@@ -2123,8 +2050,11 @@ class Curriculum:
                 )
             if not _published["deliverables"]:
                 print("  nothing certified (the bundle has no summary.json)")
-            for _publish_id in _publish_reused:
-                print(f"  {_publish_id}: reused from another run (ancestors/{_publish_id}/), published by that run")
+            for node in stages:
+                if node.reused:
+                    print(
+                        f"  {node.entry.id}: reused from another run (ancestors/{node.entry.id}/), published by that run"
+                    )
 
     def manual(self) -> None:
         ALGORITHM = self.config.algorithm

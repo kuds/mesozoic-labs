@@ -70,6 +70,7 @@ from environments.shared.result_schema import (
     validate_provenance,
     validate_result_summary,
 )
+from environments.shared.run_tree import CERTIFY
 from environments.shared.species_names import SPECIES_MANIFEST_SCHEMA_VERSION as SPECIES_MANIFEST_SCHEMA_VERSION
 from environments.shared.species_names import _read_manifest as _read_species_manifest
 from environments.shared.stage_manifest import stage_display_name
@@ -733,7 +734,7 @@ def _validate_result_summary(summary: Any, *, model_id: ModelId, relative_path: 
     every published result certifies at least one deliverable.
     """
     try:
-        return validate_result_summary(
+        validated = validate_result_summary(
             summary,
             expected_model_id=model_id,
             relative_path=relative_path,
@@ -742,6 +743,10 @@ def _validate_result_summary(summary: Any, *, model_id: ModelId, relative_path: 
         )
     except ResultSchemaError as exc:
         raise CatalogError(str(exc)) from exc
+    kind = validated["provenance"].get("run_kind", CERTIFY)
+    if kind != CERTIFY:
+        raise CatalogError(f"{relative_path} records a {kind} run, which cannot be promoted")
+    return validated
 
 
 def _declared_certification_seeds(curriculum: dict[str, Any], *, stage: "int | str") -> int:

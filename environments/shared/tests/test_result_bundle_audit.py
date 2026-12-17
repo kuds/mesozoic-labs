@@ -90,6 +90,11 @@ def test_a_stance_only_certified_run_is_partial_and_publishes_its_stance(
     assert report["status"] == "canonical-partial"
     assert report["errors"] == []
     assert report["primary_deliverable"] == "1"
+    with pytest.raises(ResultBundleError, match="result bundle is canonical-partial"):
+        validate_result_bundle(run_dir)
+    with pytest.raises(ResultBundleError, match="result bundle is canonical-partial"):
+        validate_result_bundle(run_dir, require_complete=True, require_publishable=True)
+    assert validate_result_bundle(run_dir, require_publishable=True)["status"] == "canonical-partial"
     assert validate_result_bundle(run_dir, require_complete=False)["status"] == "canonical-partial"
     assert validate_result_bundle(run_dir, require_complete=False, require_publishable=True)["status"] == (
         "canonical-partial"

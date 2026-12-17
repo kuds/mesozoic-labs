@@ -142,7 +142,8 @@ from ..run_layout import (
 )
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 from ..run_layout import REPORTS_DIRNAME as REPORTS_DIRNAME
-from ..run_tree import run_kind_of, run_tree_names
+from ..run_tree import RUN_TREES as RUN_TREES
+from ..run_tree import run_kind_of, run_placement_error
 from ..stage_manifest import (
     LEGACY_STAGE_IDS,
     StageManifest,
@@ -473,8 +474,6 @@ PROBE_REPORTS = {
 #: Directories of a model directory that hold no run tree: this tree, ``sweeps/`` (the March 2026 sweeps, retired
 #: by D-D17; the Drive summary notebook reads them apart) and the zero-action baseline records.
 _NOT_RUN_TREES = frozenset({REPORTS_DIRNAME, "sweeps", "zero_action_baselines"})
-#: The trees a notebook run of either algorithm lives in (run_tree.run_tree_names).
-RUN_TREES = frozenset(run_tree_names("ppo") + run_tree_names("sac"))
 #: A stage directory a reader recognises by its contents (the Drive summary notebook's ``_is_run_dir`` rule).
 _STAGE_MARKERS = ("stage_config.json", "evaluations.npz", "stage_summary.txt", GATE_VERDICT_FILENAME)
 _EVALUATION_CSVS = ("evaluation_selected.csv", "evaluation_final.csv")
@@ -1566,8 +1565,12 @@ def _summarize(
     handoff = primary["handoff"] if primary is not None else None
     if handoff is None and passed:
         handoff = passed[-1]["handoff"]
-    kind = run_kind_of(run_dir) if relative.parent.parts else None
-    excluded = _exclusion(run_dir, provenance, cache) if kind == "certify" else None
+    kind = run_kind_of(run_dir, provenance=provenance or {}) if relative.parent.parts else None
+    excluded = run_placement_error(run_dir, provenance=provenance or {})
+    if excluded:
+        warnings.append(excluded)
+    elif kind == "certify":
+        excluded = _exclusion(run_dir, provenance, cache)
     trunk = None
     if detail and (run_dir / TRUNK_RECORD_NAME).exists():
         from ..result_bundle import read_trunk_record

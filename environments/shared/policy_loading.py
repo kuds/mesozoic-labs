@@ -215,6 +215,19 @@ def _ensure_sb3() -> dict[str, Any]:
         raise SystemExit(1) from exc
 
 
+def _periodic_sidecar_checkpoint(sidecar: str) -> str | None:
+    """The periodic checkpoint stem named by either sidecar convention, if recognizable."""
+    name = Path(sidecar).name
+    if name.endswith("_vecnorm.pkl"):
+        stem = name.removesuffix("_vecnorm.pkl")
+        return stem if _PERIODIC_CHECKPOINT_RE.fullmatch(stem) else None
+    if name.endswith(".pkl"):
+        match = _PERIODIC_CHECKPOINT_RE.fullmatch(name.removesuffix(".pkl"))
+        if match and match.group(1).endswith("_vecnormalize"):
+            return f"{match.group(1).removesuffix('_vecnormalize')}_{match.group(2)}_steps"
+    return None
+
+
 def _resolve_vecnorm_sidecar(load_path: str) -> str:
     """Resolve the VecNormalize sidecar path for a checkpoint being loaded.
 

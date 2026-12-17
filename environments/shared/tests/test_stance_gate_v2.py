@@ -159,7 +159,7 @@ class TestRegistration:
         assert all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in view.values())
 
     def test_the_gate_module_is_pure(self):
-        """stdlib, recovery_gate and the pure gait row type only: reporting and result_bundle both import it."""
+        """stdlib, gate_checks, recovery_gate and the pure gait row type only: reporting and result_bundle both import it."""
         tree = ast.parse(Path(stance_gate_v2.__file__).read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):
@@ -177,6 +177,7 @@ class TestRegistration:
             "pathlib",
             "typing",
             "..gait.stance_metrics",
+            ".gate_checks",
             ".recovery_gate",
         }
 

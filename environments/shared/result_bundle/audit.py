@@ -742,14 +742,15 @@ def _audit_result_bundle(
 def validate_result_bundle(
     run_dir: str | Path,
     *,
-    require_complete: bool = True,
+    require_complete: bool | None = None,
     require_publishable: bool = False,
     reject_unlisted: bool = True,
     prospective_manifest: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Validate a canonical Drive bundle and raise on conflicts.
 
-    ``require_complete`` accepts only ``canonical-valid`` (the target
+    By default, or with explicit ``require_complete=True``, accept only
+    ``canonical-valid`` (the target
     deliverable and every present deliverable certified);
     ``require_publishable`` (decision D-A2) also accepts
     ``canonical-partial`` (at least one certified deliverable, with its
@@ -760,6 +761,8 @@ def validate_result_bundle(
         reject_unlisted=reject_unlisted,
         prospective_manifest=prospective_manifest,
     )
+    if require_complete is None:
+        require_complete = not require_publishable
     if require_complete:
         allowed = {"canonical-valid"}
     elif require_publishable:

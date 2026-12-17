@@ -295,3 +295,14 @@ def test_a_pre_d_a21_node_derives_its_own_recipe_digest(log_base: Path) -> None:
     assert discover_replicates_for_run(this_run, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant()) == {
         "1": [{"run_id": "20260902_120000", "training_seed": 43}]
     }
+
+
+def test_misplaced_screen_and_invalid_sibling_do_not_displace_valid_replicates(log_base: Path) -> None:
+    own = _run(log_base, "20260901_120000", seed=42)
+    _run(log_base, "20260902_120000", seed=43)
+    screen = _run(log_base, "20260903_120000", seed=44)
+    record = screen / "provenance.json"
+    record.write_text(json.dumps({**TYRANNOSAURUS_REX.record(), "algorithm": "PPO", "run_kind": "screen"}))
+    damaged = _run(log_base, "20260904_120000", seed=45)
+    (damaged / "provenance.json").write_text("{")
+    assert _discover(own) == [{"run_id": "20260902_120000", "training_seed": 43}]

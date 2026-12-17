@@ -210,9 +210,13 @@ class TestFindCertifiedAncestor:
         with pytest.raises(AncestorReuseError, match="has no plant identity"):
             _find(tmp_path)
 
-    def test_refuses_when_the_handoff_pair_is_incomplete(self, tmp_path):
+    @pytest.mark.parametrize("as_directory", [False, True], ids=["missing", "directory"])
+    def test_refuses_when_the_handoff_pair_is_incomplete(self, tmp_path, as_directory):
         stage_dir = build_trunk_run(tmp_path)
-        (stage_dir / "models" / "robust_best_model_vecnorm.pkl").unlink()
+        sidecar = stage_dir / "models" / "robust_best_model_vecnorm.pkl"
+        sidecar.unlink()
+        if as_directory:
+            sidecar.mkdir()
         with pytest.raises(AncestorReuseError, match="no complete handoff pair"):
             _find(tmp_path)
 
@@ -1303,22 +1307,30 @@ class TestSelectTrunk:
 
         assert [parent.run_dir.name for parent in selection.older_interface] == ["20260815_205206"]
 
-    def test_an_unreadable_checkpoint_refuses_that_run_only(self, tmp_path, fixture_tasks):
+    def test_an_unreadable_checkpoint_refuses_that_run_only(self, tmp_path, fixture_tasks, monkeypatch):
         """No neighbour aborts the scan: rule 5 hashes the handoff pair, and a checkpoint the mount cannot
         read is listed as refused while a usable sibling is still selected."""
+        from environments.shared import result_bundle
+
         usable = tmp_path / "20260901_000000"
         build_trunk_run(usable)
         broken = tmp_path / "20260910_000000"
         stage_dir = build_trunk_run(broken)
         archive = stage_dir / "models" / "robust_best_model.zip"
-        archive.unlink()
-        archive.mkdir()  # exists, so the handoff selector offers it; hashing it raises IsADirectoryError
+        sha256_file = result_bundle.sha256_file
+
+        def hash_on_mount(path):
+            if Path(path) == archive:
+                raise PermissionError(f"cannot read {archive}")
+            return sha256_file(path)
+
+        monkeypatch.setattr(result_bundle, "sha256_file", hash_on_mount)
 
         selection = _select(tmp_path)
 
         assert selection.run_dir == usable
         refusal = next(c.refusal for c in selection.candidates if c.run_dir == broken)
-        assert refusal[0] == "hold" and refusal[1].startswith("unreadable:")
+        assert refusal == ("hold", f"unreadable: cannot read {archive}")
         assert "refused 20260910_000000: hold: unreadable:" in selection.describe()
 
     def test_a_plant_identity_that_names_no_model_refuses_that_run_only(self, tmp_path, fixture_tasks):

@@ -84,6 +84,8 @@ from typing import Any, Mapping, cast
 
 from . import record_fields
 from .model_id import ModelId
+from .result_metrics import FINAL_METRICS, SELECTED_METRICS
+from .run_tree import RUN_KINDS
 
 RESULT_SCHEMA_VERSION = 5
 #: Versions this reader accepts (module docstring): the version writers emit,
@@ -104,6 +106,14 @@ ALLOWED_BUNDLE_STATUSES = frozenset({"complete", "partial", "failed"})
 #: Stages predating this distinction may carry only the first two fields or neither.
 GATE_BINDING_FIELDS = ("gate_sha256", "training_gate_kind", "training_gate_sha256")
 GATE_IDENTITY_FIELDS = ("gate_kind", "gate_schema_version", *GATE_BINDING_FIELDS)
+# Historical rows require just these keys. Canonical rows also carry
+# the rest of both checkpoint panels, including unmeasured success rates.
+_REQUIRED_STAGE_METRICS = ("best_eval_reward", "final_eval_reward", "avg_forward_vel", "avg_episode_length")
+_CANONICAL_PANEL_METRICS = tuple(
+    metric.summary
+    for metric in (*SELECTED_METRICS, *FINAL_METRICS)
+    if metric.summary is not None and metric.summary not in _REQUIRED_STAGE_METRICS
+)
 #: The stage-row success rates a canonical summary must carry but may leave
 #: null: a model that declares no success keys (the hunt's were removed by
 #: decision D-D59) records no success flag, so its rate is null rather than a
@@ -1147,6 +1157,11 @@ def validate_provenance(
                         field=f"provenance.{key} in {result_path}",
                     )
 
+    if "run_kind" in provenance:
+        if provenance["run_kind"] not in RUN_KINDS:
+            raise ResultSchemaError(f"invalid provenance.run_kind in {result_path}: {provenance['run_kind']!r}")
+        canonical_runtime["run_kind"] = provenance["run_kind"]
+
     return {
         "model_revision_status": model_revision_status,
         "verification_status": verification_status,
@@ -1394,12 +1409,7 @@ def validate_result_summary(
         _require_nonempty_string(raw_stage.get("name"), field=f"name for {prefix}")
         _require_nonempty_string(raw_stage.get("description"), field=f"description for {prefix}")
         stage_timesteps += _require_positive_int(raw_stage.get("timesteps"), field=f"timesteps for {prefix}")
-        for metric_key in (
-            "best_eval_reward",
-            "final_eval_reward",
-            "avg_forward_vel",
-            "avg_episode_length",
-        ):
+        for metric_key in _REQUIRED_STAGE_METRICS:
             if metric_key not in raw_stage:
                 raise ResultSchemaError(f"{metric_key} is required for {prefix}")
             metric_value = _optional_number(raw_stage[metric_key], field=f"{metric_key} for {prefix}")
@@ -1412,30 +1422,7 @@ def validate_result_summary(
                     else ""
                 )
                 raise ResultSchemaError(f"{metric_key} must be a finite number for canonical {prefix}{hint}")
-        for metric_key in (
-            "selected_model_reward",
-            "selected_model_reward_std",
-            "selected_model_episode_length",
-            "selected_model_episode_length_std",
-            "selected_model_forward_vel",
-            "selected_model_forward_vel_std",
-            "selected_model_distance",
-            "selected_model_success_rate",
-        ):
-            if metric_key not in raw_stage:
-                if canonical_provenance:
-                    raise ResultSchemaError(f"{metric_key} is required for canonical {prefix}")
-                continue
-            metric_value = _optional_number(raw_stage[metric_key], field=f"{metric_key} for {prefix}")
-            if canonical_provenance and metric_value is None and metric_key not in NULLABLE_SUCCESS_RATE_METRICS:
-                raise ResultSchemaError(f"{metric_key} must be a finite number for canonical {prefix}")
-        for metric_key in (
-            "final_eval_std",
-            "avg_episode_length_std",
-            "avg_forward_vel_std",
-            "mean_distance_traveled",
-            "mean_success_rate",
-        ):
+        for metric_key in _CANONICAL_PANEL_METRICS:
             if metric_key not in raw_stage:
                 if canonical_provenance:
                     raise ResultSchemaError(f"{metric_key} is required for canonical {prefix}")

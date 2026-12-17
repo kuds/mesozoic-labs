@@ -417,3 +417,82 @@ def test_render_stance_v2_report_handles_zero_and_one_hop_keys(tmp_path):
     text1 = _render_stance_v2_report(r1)
     assert "max_hop_or_fall_episodes" in text1
     assert "episodes end early or fail" in text1
+
+
+def test_export_and_drive_columns_keep_checkpoint_roles_units_and_precision(tmp_path):
+    from environments.shared.reporting import write_stage_summary
+    from environments.shared.result_metrics import summary_metric_columns
+
+    model = ModelId("velociraptor_mongoliensis", "anatomical")
+    result = make_stage_result(
+        best_eval_reward=41.239,
+        best_eval_std=1.236,
+        best_eval_step=75123,
+        best_eval_length=72.19,
+        mean_reward=30.299,
+        std_reward=0.831,
+        mean_episode_length=311.98,
+        std_episode_length=20.27,
+        mean_forward_vel=1.05643,
+        std_forward_vel=0.26782,
+        mean_distance_traveled=3.45678,
+        mean_success_rate=1 / 3,
+        duration_seconds=112.48,
+        best_model_reward=34.299,
+        best_model_std_reward=2.831,
+        best_model_length=411.98,
+        best_model_std_length=19.27,
+        best_model_fwd_vel=2.05643,
+        best_model_std_fwd_vel=0.83782,
+        best_model_distance=6.45678,
+        best_model_success_rate=2 / 3,
+    )
+    original = result.copy()
+    path = save_results_json([result], model, "PPO", 42, tmp_path)
+    csv_path = save_results_csv([result], {1: {}}, model, "PPO", 42, tmp_path)
+    assert result == original
+    stage = json.loads(path.read_text(encoding="utf-8"))["stages"]["1"]
+    with csv_path.open(newline="", encoding="utf-8") as source:
+        row = next(csv.DictReader(source))
+    expected = {
+        "best_mean_reward": 41.24,
+        "best_mean_reward_std": 1.24,
+        "best_eval_step": 75123,
+        "last_mean_reward": 30.30,
+        "last_mean_reward_std": 0.83,
+        "last_mean_episode_length": 312.0,
+        "last_mean_episode_length_std": 20.3,
+        "mean_forward_vel": 1.056,
+        "std_forward_vel": 0.268,
+        "mean_distance_traveled": 3.457,
+        "mean_success_rate": 0.3333,
+        "training_duration_seconds": 112.5,
+        "selected_model_mean_reward": 34.30,
+        "selected_model_reward_std": 2.83,
+        "selected_model_mean_episode_length": 412.0,
+        "selected_model_episode_length_std": 19.3,
+        "selected_model_mean_forward_vel": 2.056,
+        "selected_model_mean_forward_vel_std": 0.838,
+        "selected_model_mean_distance": 6.457,
+        "selected_model_success_rate": 0.6667,
+    }
+    assert summary_metric_columns(stage) == expected
+    assert {column: float(row[column]) for column in expected} == expected
+    assert float(row["best_mean_episode_length"]) == 72.2
+    text = write_stage_summary(tmp_path, result, model, "PPO").read_text(encoding="utf-8")
+    assert "34.30 +/- 2.83" in text
+    assert "2.056 +/- 0.838 m/s" in text
+
+
+def test_legacy_missing_handoff_metrics_keep_their_json_and_csv_shapes(tmp_path):
+    model = ModelId("velociraptor_mongoliensis", "anatomical")
+    result = make_stage_result(best_model_success_rate="", best_eval_timestep=42, best_eval_step=7)
+    path = save_results_json([result], model, "PPO", 42, tmp_path)
+    csv_path = save_results_csv([result], {1: {}}, model, "PPO", 42, tmp_path)
+    stage = json.loads(path.read_text(encoding="utf-8"))["stages"]["1"]
+    with csv_path.open(newline="", encoding="utf-8") as source:
+        row = next(csv.DictReader(source))
+    assert "selected_model_reward" not in stage
+    assert stage["selected_model_success_rate"] is None
+    assert row["selected_model_mean_reward"] == row["selected_model_success_rate"] == ""
+    assert stage["best_eval_step"] == int(row["best_eval_step"]) == 42

@@ -132,7 +132,7 @@ def test_installed_training_directory(tmp_path, monkeypatch, curriculum, options
             monkeypatch.setattr(plant_contract, "write_plant_identity", writer)
             train_base.train_curriculum(species, stages, **options)
         else:
-            monkeypatch.setattr(config, "save_stage_config", writer)
+            monkeypatch.setattr(config, "prepare_stage_config", writer)
             train_base.train(species, stages, 1, total_timesteps=1, **options)
 
     path = writer.call_args.args[0]
@@ -2463,7 +2463,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
 
 class TestTrainRecordsTheLabel:
     """Decision D-A21 at the single-stage launch path: ``train(..., label=...)`` hands the label to
-    ``save_stage_config`` (which records it beside the digest) exactly as given."""
+    ``prepare_stage_config`` (which records it beside the digest) exactly as given."""
 
     class ConfigReached(RuntimeError):
         pass
@@ -2482,7 +2482,7 @@ class TestTrainRecordsTheLabel:
         monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        monkeypatch.setattr(config_module, "save_stage_config", save_config)
+        monkeypatch.setattr(config_module, "prepare_stage_config", save_config)
         with pytest.raises(self.ConfigReached):
             train_base.train(
                 SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object),
@@ -2544,7 +2544,7 @@ class TestTrainDerivesTheTaskThroughTheStageHelper:
         monkeypatch.setattr(task_fingerprint, "stage_task_fingerprint", helper)
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", derive)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        monkeypatch.setattr(config_module, "save_stage_config", save_config)
+        monkeypatch.setattr(config_module, "prepare_stage_config", save_config)
         with pytest.raises(self.ConfigReached):
             train_base.train(
                 SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object),
@@ -2793,7 +2793,7 @@ class TestTrainRefusesAnOccupiedStageDirectory:
         monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        monkeypatch.setattr(config_module, "save_stage_config", save_config)
+        monkeypatch.setattr(config_module, "prepare_stage_config", save_config)
         try:
             train_base.train(
                 SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object),
@@ -2862,8 +2862,8 @@ class TestTrainResumeKeepsTheEdge:
     rule 4; BEHAVIOR_RECIPES_PLAN §4.7 branch 3). The notebook's ``train_stage`` trains through
     ``train`` itself (consolidation PR-14c), so its RESUME cell's re-save is this one."""
 
-    class EnvsReached(RuntimeError):
-        """The stage config was written; train() went on to build its environments."""
+    class LearnReached(RuntimeError):
+        """Interrupt immediately after the checkpoint and callbacks are ready."""
 
     @staticmethod
     def _zip(path):
@@ -2904,16 +2904,17 @@ class TestTrainResumeKeepsTheEdge:
         assert set(edge) == {"load_path", "load_mode", "parent_checkpoint_sha256", "parent_run_id"}
         periodic = self._zip(stage_dir / "models" / "locomote_100_steps.zip")
 
-        def envs_reached(*args, **kwargs):
-            raise self.EnvsReached()
+        def learn_reached(*args, before_learn, **kwargs):
+            before_learn()
+            raise self.LearnReached()
 
         monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: _plant_identity())
         monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: {})
         monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        monkeypatch.setattr(train_base, "create_vec_env", envs_reached)
-        with pytest.raises(self.EnvsReached):
+        monkeypatch.setattr(train_base, "_train_stage_body", learn_reached)
+        with pytest.raises(self.LearnReached):
             train_base.train(
                 SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object),
                 stage_configs,

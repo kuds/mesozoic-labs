@@ -124,7 +124,7 @@ class TestAJudgedStageIsNeverResumedInPlace:
         monkeypatch.setattr(task_fingerprint, "read_checkpoint_task_fingerprint", lambda path: None)
         monkeypatch.setattr(task_fingerprint, "validate_declared_parent", lambda *a, **k: None)
         monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-        monkeypatch.setattr(config_module, "save_stage_config", save_config)
+        monkeypatch.setattr(config_module, "prepare_stage_config", save_config)
         judged = tmp_path / "run" / "01_hold"
         judged.mkdir(parents=True)
         (judged / "stage_config.json").write_text("{}")

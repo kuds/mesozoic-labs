@@ -17,7 +17,7 @@ from ..model_id import ModelId
 from ..run_layout import stage_file
 from ..species_names import model_display_name
 from ..stage_manifest import stage_display_name
-from .formatting import format_duration
+from .formatting import format_duration, format_metric
 
 
 def _forward_velocity(results: dict[str, Any]) -> str:
@@ -30,9 +30,7 @@ def _forward_velocity(results: dict[str, Any]) -> str:
     mean_vel = results.get("mean_forward_vel")
     if mean_vel is None or mean_vel == "":
         return "not measured"
-    std_vel = results.get("std_forward_vel")
-    std_text = f" +/- {std_vel:.2f}" if isinstance(std_vel, (int, float)) else ""
-    return f"{mean_vel:.2f}{std_text} m/s"
+    return f"{format_metric('m/s', mean_vel, results.get('std_forward_vel'))} m/s"
 
 
 def _command_tracking_lines(results: dict[str, Any]) -> list[str]:
@@ -119,8 +117,8 @@ def write_stage_summary(
         f"Date:           {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         f"Timesteps:      {results_dict['timesteps']:,}",
         f"Duration:       {format_duration(results_dict['duration_seconds'])}",
-        f"Final eval:     {results_dict['mean_reward']:.2f} +/- {results_dict['std_reward']:.2f}",
-        f"Avg ep length:  {mean_len:.1f} +/- {std_len:.1f} steps ({avg_duration_s:.2f}s sim time)",
+        f"Final eval:     {format_metric('reward', results_dict['mean_reward'], results_dict['std_reward'])}",
+        f"Avg ep length:  {format_metric('steps', mean_len, std_len)} steps ({avg_duration_s:.2f}s sim time)",
         f"Avg fwd vel:    {_forward_velocity(results_dict)}",
     ]
     import numbers
@@ -139,10 +137,12 @@ def write_stage_summary(
             if isinstance(best_ts, numbers.Integral) and not isinstance(best_ts, bool)
             else ""
         )
-        lines.append(f"Best eval:      {best_r} +/- {best_s}{ts_label}")
+        lines.append(f"Best eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
         if _present(best_len):
             best_dur_s = best_len * sim_dt
-            lines.append(f"Best ep length: {best_len} +/- {best_len_s} steps ({best_dur_s:.2f}s sim time)")
+            lines.append(
+                f"Best ep length: {format_metric('steps', best_len, best_len_s)} steps ({best_dur_s:.2f}s sim time)"
+            )
     bm_r = results_dict.get("best_model_reward", "")
     if _present(bm_r):
         bm_s = results_dict.get("best_model_std_reward", "")
@@ -155,12 +155,12 @@ def write_stage_summary(
         panel = f" ({evaluation_episodes} episodes)" if evaluation_episodes is not None else ""
         lines.append(f"Best Model Evaluation{panel}")
         lines.append("-" * 40)
-        lines.append(f"  Reward:       {bm_r} +/- {bm_s}")
+        lines.append(f"  Reward:       {format_metric('reward', bm_r, bm_s)}")
         if _present(bm_len):
             bm_dur_s = bm_len * sim_dt
-            lines.append(f"  Ep length:    {bm_len} +/- {bm_len_s} steps ({bm_dur_s:.2f}s sim time)")
+            lines.append(f"  Ep length:    {format_metric('steps', bm_len, bm_len_s)} steps ({bm_dur_s:.2f}s sim time)")
         if _present(bm_vel):
-            lines.append(f"  Fwd vel:      {bm_vel} +/- {bm_vel_s} m/s")
+            lines.append(f"  Fwd vel:      {format_metric('m/s', bm_vel, bm_vel_s)} m/s")
         if _present(bm_sr):
             lines.append(f"  Success rate: {bm_sr:.0%}")
     _model_path = results_dict.get("model_path", "")
@@ -235,8 +235,8 @@ def write_training_summary(
                 f"  Description:    {r['description']}",
                 f"  Timesteps:      {r['timesteps']:,}",
                 f"  Duration:       {format_duration(r['duration_seconds'])}",
-                f"  Final eval:     {r['mean_reward']:.2f} +/- {r['std_reward']:.2f}",
-                f"  Avg ep length:  {mean_len:.1f} +/- {std_len:.1f} steps ({mean_len * sim_dt:.2f}s sim time)",
+                f"  Final eval:     {format_metric('reward', r['mean_reward'], r['std_reward'])}",
+                f"  Avg ep length:  {format_metric('steps', mean_len, std_len)} steps ({mean_len * sim_dt:.2f}s sim time)",
                 f"  Avg fwd vel:    {_forward_velocity(r)}",
             ]
         )
@@ -245,7 +245,7 @@ def write_training_summary(
             best_s = r.get("best_eval_std", "")
             best_ts = r.get("best_eval_timestep", "")
             ts_label = f"  (at {best_ts:,} steps)" if isinstance(best_ts, int) else ""
-            lines.append(f"  Best eval:      {best_r} +/- {best_s}{ts_label}")
+            lines.append(f"  Best eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
         model_path = r.get("model_path")
         if model_path is not None:
             model_path_str = str(model_path)

@@ -684,7 +684,7 @@ CALL_TIME_READS = {
     # progress.json's newest periodic checkpoint, read from the names alone (no pair check on every evaluation).
     "environments/shared/curriculum/progress_report.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # The training-history report's checkpoint kinds, read from the names alone (report only).
-    "environments/shared/reporting/training_history.py": {"_PERIODIC_CHECKPOINT_RE": 1},
+    "environments/shared/reporting/_history/checkpoints.py": {"_PERIODIC_CHECKPOINT_RE": 1},
     # The command-tracking figure's resume caveat: which recorded same-stage resumes continued the run (report only).
     "environments/shared/visualization.py": {"_PERIODIC_CHECKPOINT_RE": 1},
 }

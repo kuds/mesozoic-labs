@@ -13,6 +13,7 @@ disabled entropy decay forever (EE3), and the CLI retrained the full budget
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -20,6 +21,7 @@ import pytest
 from environments.shared.cli import _default_resume_timesteps
 from environments.shared.curriculum.checkpoints import (
     RobustBestModelCallback,
+    handoff_candidates,
     prune_periodic_checkpoints,
     seed_resume_eval_state,
 )
@@ -73,6 +75,12 @@ def _write_prior_npz(path, results, timesteps=None, successes=None):
     np.savez(path, **payload)
 
 
+def _write_best_pairs(model_dir: Path) -> None:
+    for name in ("best_model", "robust_best_model"):
+        for suffix in (".zip", "_vecnorm.pkl"):
+            (model_dir / f"{name}{suffix}").touch()
+
+
 class TestSeedResumeEvalState:
     def test_seeds_best_trackers_and_history(self, tmp_path):
         npz = tmp_path / "evaluations.npz"
@@ -80,6 +88,7 @@ class TestSeedResumeEvalState:
         # best is 2300 and must survive the resume.
         _write_prior_npz(npz, [[2300.0, 2300.0], [900.0, 900.0]])
         eval_cb = _FakeEvalCallback()
+        _write_best_pairs(tmp_path)
         robust = RobustBestModelCallback(eval_cb, model_dir=tmp_path)
 
         seeded = seed_resume_eval_state(eval_cb, [robust], npz)
@@ -98,6 +107,7 @@ class TestSeedResumeEvalState:
         npz = tmp_path / "evaluations.npz"
         _write_prior_npz(npz, [[2300.0, 2300.0]])
         eval_cb = _FakeEvalCallback()
+        _write_best_pairs(tmp_path)
         robust = RobustBestModelCallback(eval_cb, model_dir=tmp_path)
         seed_resume_eval_state(eval_cb, [robust], npz)
 
@@ -109,6 +119,77 @@ class TestSeedResumeEvalState:
         latest = eval_cb.evaluations_results[-1]
         assert len(eval_cb.evaluations_results) > robust._last_seen_n
         assert float(latest.mean() - latest.std()) < robust.best_score
+
+    @pytest.mark.parametrize("incomplete", ["best_model", "robust_best_model"])
+    def test_only_available_handoff_pairs_can_block_new_bests(self, tmp_path, incomplete):
+        _write_best_pairs(tmp_path)
+        (tmp_path / f"{incomplete}_vecnorm.pkl").unlink()
+        record = tmp_path / "evaluations.npz"
+        _write_prior_npz(record, [[100.0, 100.0]])
+        eval_cb = _FakeEvalCallback()
+        robust = RobustBestModelCallback(eval_cb, model_dir=tmp_path)
+        assert seed_resume_eval_state(eval_cb, [robust], record) == 1
+        assert eval_cb.best_mean_reward == (-np.inf if incomplete == "best_model" else 100.0)
+        assert robust.best_score == (-np.inf if incomplete == "robust_best_model" else 100.0)
+
+    def test_a_previous_runs_higher_score_cannot_prevent_the_first_local_save(self, tmp_path):
+        source, destination = tmp_path / "source", tmp_path / "destination"
+        source.mkdir()
+        destination.mkdir()
+        _write_best_pairs(source)
+        record = source / "evaluations.npz"
+        _write_prior_npz(record, [[100.0, 100.0]])
+        callback = _FakeEvalCallback()
+        robust = RobustBestModelCallback(callback, model_dir=destination)
+        normalizer = SimpleNamespace(save=lambda path: Path(path).touch())
+        robust.model = SimpleNamespace(
+            save=lambda stem: Path(f"{stem}.zip").touch(), get_vec_normalize_env=lambda: normalizer
+        )
+        assert seed_resume_eval_state(callback, [robust], record) == 1
+        assert callback.best_mean_reward == -np.inf and robust.best_score == -np.inf
+        callback.evaluations_results.append(np.asarray([90.0, 90.0]))
+        assert robust._on_step()
+        assert robust.best_score == 90.0
+        assert [name for name, _, _ in handoff_candidates(destination)] == ["robust_best_model"]
+
+    @pytest.mark.parametrize("structured", [False, True])
+    def test_the_checkpoint_and_its_selection_history_have_one_source(self, tmp_path, structured):
+        from environments.shared.run_layout import StageLayout
+        from environments.shared.train_base import _plan_resume
+
+        source = tmp_path / "interrupted"
+        if structured:
+            source.mkdir()
+            (source / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+            source = source / "stages" / "01_hold"
+        layout = StageLayout(source)
+        layout.checkpoints.mkdir(parents=True)
+        layout.training.mkdir(exist_ok=True)
+        checkpoint = layout.checkpoints / "stage1_100_steps.zip"
+        stats = layout.checkpoints / "stage1_vecnormalize_100_steps.pkl"
+        checkpoint.touch()
+        stats.touch()
+        _write_best_pairs(layout.checkpoints)
+        evaluations = layout.training / "evaluations.npz"
+        _write_prior_npz(evaluations, [[100.0, 100.0]])
+
+        def plan_for(directory):
+            return _plan_resume(
+                directory,
+                load_path=str(checkpoint.with_suffix("")),
+                task_load_mode="resume_same_stage",
+                stage_lbl="stage1",
+                algorithm="ppo",
+            )
+
+        continued = plan_for(source)
+        assert continued.checkpoint == checkpoint and continued.vecnorm == str(stats)
+        assert continued.evaluations == evaluations
+        assert continued.eligible_candidates == ("robust_best_model", "best_model")
+        fresh = plan_for(tmp_path / "new")
+        assert fresh.checkpoint == checkpoint and fresh.vecnorm == str(stats)
+        assert fresh.evaluations is None and fresh.eligible_candidates == ()
+        assert not (tmp_path / "new").exists()
 
     def test_successes_are_seeded_when_present(self, tmp_path):
         npz = tmp_path / "evaluations.npz"
@@ -193,6 +274,7 @@ class TestSeedResumeEvalStateGuards:
         npz = tmp_path / "evaluations.npz"
         _write_prior_npz(npz, [[2300.0, 2300.0, 2300.0]])  # 3 episodes/eval
         eval_cb = _FakeEvalCallback(n_eval_episodes=2)  # this session: 2
+        _write_best_pairs(tmp_path)
         robust = RobustBestModelCallback(eval_cb, model_dir=tmp_path)
         seeded = seed_resume_eval_state(eval_cb, [robust], npz)
 
@@ -213,6 +295,7 @@ class TestSeedResumeEvalStateGuards:
             timesteps=[512, 1024, 1536],
         )
         eval_cb = _FakeEvalCallback(n_eval_episodes=2)
+        _write_best_pairs(tmp_path)
         robust = RobustBestModelCallback(eval_cb, model_dir=tmp_path)
         seeded = seed_resume_eval_state(eval_cb, [robust], npz, max_timesteps=1024)
 

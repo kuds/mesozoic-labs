@@ -20,7 +20,7 @@ from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..result_schema import GATE_IDENTITY_FIELDS
 from ..run_layout import RunLayout
-from .formatting import _optional_metric, format_duration_hms, parse_optional_bool
+from .formatting import _optional_metric, format_duration_hms, parse_optional_bool, stage_metric_values
 
 
 def _backend_version(algorithm: str) -> "str | None":
@@ -90,20 +90,7 @@ def _canonical_stage_summary(result: Mapping[str, Any]) -> dict[str, Any]:
         "name": str(result.get("name") or f"Stage {stage}"),
         "description": str(result.get("description") or f"Curriculum stage {stage}"),
         "timesteps": int(result["timesteps"]),
-        "best_eval_reward": _optional_metric(result.get("best_eval_reward"), digits=2),
-        "best_eval_std": _optional_metric(result.get("best_eval_std"), digits=2),
-        "best_eval_step": _optional_metric(
-            result.get("best_eval_timestep", result.get("best_eval_step")),
-        ),
-        "final_eval_reward": _optional_metric(result.get("mean_reward"), digits=2),
-        "final_eval_std": _optional_metric(result.get("std_reward"), digits=2),
-        "avg_episode_length": _optional_metric(result.get("mean_episode_length"), digits=1),
-        "avg_episode_length_std": _optional_metric(result.get("std_episode_length"), digits=1),
-        "avg_forward_vel": _optional_metric(result.get("mean_forward_vel"), digits=3),
-        "avg_forward_vel_std": _optional_metric(result.get("std_forward_vel"), digits=3),
-        "mean_distance_traveled": _optional_metric(result.get("mean_distance_traveled"), digits=3),
-        "mean_success_rate": _optional_metric(result.get("mean_success_rate"), digits=4),
-        "training_time_seconds": round(duration, 1),
+        **stage_metric_values(result, target="summary"),
         "training_time": format_duration_hms(duration),
         "stage_passed": passed,
         "publication_gate_passed": passed,
@@ -113,19 +100,6 @@ def _canonical_stage_summary(result: Mapping[str, Any]) -> dict[str, Any]:
     for key in GATE_IDENTITY_FIELDS:
         if key in result:
             stage_summary[key] = result[key]
-    selected_metrics = {
-        "selected_model_reward": ("best_model_reward", 2),
-        "selected_model_reward_std": ("best_model_std_reward", 2),
-        "selected_model_episode_length": ("best_model_length", 1),
-        "selected_model_episode_length_std": ("best_model_std_length", 1),
-        "selected_model_forward_vel": ("best_model_fwd_vel", 3),
-        "selected_model_forward_vel_std": ("best_model_std_fwd_vel", 3),
-        "selected_model_distance": ("best_model_distance", 3),
-        "selected_model_success_rate": ("best_model_success_rate", 4),
-    }
-    for output_key, (result_key, digits) in selected_metrics.items():
-        if result_key in result:
-            stage_summary[output_key] = _optional_metric(result.get(result_key), digits=digits)
     # command_tracking/v1 (decision D-D61): the profile and each family's
     # counts and bounds the post-stage judgement re-derived, under their
     # stage-result names, which the catalog headline reads (the walk profile's

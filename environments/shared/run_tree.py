@@ -20,11 +20,11 @@ tree is its kind (:func:`run_tree_name` picks it from ``ALGORITHM`` and ``RUN_KI
   50,000-step pipeline check, never a trunk or a replicate of a real run (decision
   D-D16 (b)).
 
-The folder is the run's only record of its kind, as it is for quick tests: nothing
-in ``provenance.json``, a stage record or a digest names it.  :func:`run_kind_of`
-reads it back from a run's path (the Drive summary notebook's ``run_kind`` column,
-and its strict promotion cell, which refuses a screen or a quick test), and the
-storage cell refuses, before anything is written, a ``RUN_ID`` that names a run in
+New runs in the notebook trees capture their kind in hashed provenance. A
+screen or quick test stays ineligible after a copy. Historical runs still
+use their tree. The Drive reader checks the placement against the record
+before including a run in its tables. The storage cell refuses, before
+anything is written, a ``RUN_ID`` that names a run in
 another tree of the model (:func:`refuse_run_id_of_another_tree`: a fresh runtime
 resets ``RUN_KIND``) and a certification run's ``TRUNK_FROM``
 that pins a screen or a quick test (:func:`refuse_uncertified_trunk`).  The storage cell's own
@@ -46,7 +46,12 @@ only.
 from __future__ import annotations
 
 import os
+from collections.abc import Mapping
 from pathlib import Path
+
+from .file_io import read_json_object
+from .model_id import ModelId
+from .run_layout import DEFAULT_PROVENANCE_NAME
 
 #: ``RUN_KIND`` for a run that may certify: the ``<algo>/`` tree.
 CERTIFY = "certify"
@@ -76,21 +81,72 @@ def run_tree_names(algorithm: str) -> tuple[str, ...]:
     return tuple(algorithm.lower() + suffix for suffix in TREE_SUFFIXES.values())
 
 
-def run_kind_of(run_dir: "str | Path") -> str:
-    """The kind of the run at *run_dir*, read off the tree it sits in (its parent directory's name).
+RUN_TREES = frozenset(run_tree_names("ppo") + run_tree_names("sac"))
 
-    :data:`QUICK_TEST` under a ``*_quick_test`` directory, :data:`SCREEN` under a
-    ``*_screen`` one, else :data:`CERTIFY`: the ``<algo>/`` tree, and a run outside
-    the notebook's trees (a flat ``<algo>_<timestamp>`` run from before 2026-03-31,
-    a copy elsewhere).  Nothing is read and the path need not exist; a relative path
-    such as ``ppo_screen/<run_id>`` works.  Resolve the path first to read the tree a
-    link or a ``..`` lands in.
-    """
+
+def tree_kind(run_dir: str | Path) -> str:
+    """Classify a path, including historical runs and directories that do not yet exist."""
     tree = Path(run_dir).parent.name
     for kind in (QUICK_TEST, SCREEN):
         if tree.endswith(TREE_SUFFIXES[kind]):
             return kind
     return CERTIFY
+
+
+def run_kind_of(run_dir: str | Path, *, provenance: Mapping[str, object] | None = None) -> str:
+    """Keep a recorded screen or quick test ineligible even outside its source tree."""
+    if provenance is None:
+        provenance = read_json_object(Path(run_dir) / DEFAULT_PROVENANCE_NAME) or {}
+    recorded = provenance.get("run_kind")
+    if recorded in (SCREEN, QUICK_TEST):
+        return str(recorded)
+    return tree_kind(run_dir)
+
+
+def run_placement_error(
+    run_dir: str | Path,
+    model_id: ModelId | None = None,
+    *,
+    provenance: Mapping[str, object] | None = None,
+    require_known_kind: bool = False,
+) -> str | None:
+    """Explain a mismatch between a run's source and the folder in which it was found.
+
+    A detached copy can still be audited. Strict promotion needs a recorded
+    kind or the original managed tree. Missing historical fields are never
+    filled in by rewriting the bundle.
+    """
+    path = Path(run_dir)
+    if provenance is None:
+        provenance = read_json_object(path / DEFAULT_PROVENANCE_NAME) or {}
+    tree = path.parent.name
+    kind = provenance.get("run_kind")
+    if "run_kind" in provenance and kind not in RUN_KINDS:
+        return f"provenance.json records an unknown run_kind {kind!r}"
+    issues = []
+    if tree in RUN_TREES:
+        if model_id is None:
+            folder = path.parent.parent
+            try:
+                model_id = ModelId(folder.parent.name, folder.name)
+            except ValueError:
+                pass  # A downloaded tree may have no model directory.
+        algorithm = provenance.get("algorithm")
+        if isinstance(algorithm, str) and tree not in run_tree_names(algorithm):
+            issues.append(f"algorithm {algorithm!r} in tree {tree!r}")
+        if kind is not None and kind != tree_kind(path):
+            issues.append(f"run_kind {kind!r} in tree {tree!r}")
+    elif require_known_kind and kind is None:
+        issues.append("no recorded run_kind outside a recognized run tree. Verify the original run before promotion")
+    if model_id is not None and ("species" in provenance or "embodiment" in provenance):
+        try:
+            recorded = ModelId.from_record(provenance)
+        except ValueError as exc:
+            issues.append(f"invalid recorded model ({exc})")
+        else:
+            if recorded != model_id:
+                issues.append(f"model {recorded} under {model_id}")
+    return "provenance.json disagrees with run placement: " + ", ".join(issues) if issues else None
 
 
 def refuse_run_id_of_another_tree(run_id: str, *, algorithm: str, run_dir: "str | Path") -> None:

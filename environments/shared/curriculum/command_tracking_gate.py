@@ -224,6 +224,7 @@ from typing import Any, ClassVar
 from ..behavior_evaluation import summarize_episode
 from ..direction_commands import DirectionCommandConfig, wrap_angle
 from ..gait.locomotion_metrics import GAIT_MEASUREMENT, LOCOMOTION_METRIC_FIELDS
+from .gate_checks import threshold_failure
 from .recovery_gate import binomial_lcb, paired_difference_lcb
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
@@ -1471,17 +1472,6 @@ def reduce_command_episode(
 # ── per-episode classification ───────────────────────────────────────────────
 
 
-def _bar_failure(key: str, metric: str, direction: str, value: float, bar: float) -> str | None:
-    """The reason *value* fails the bar, or ``None`` when it holds (NaN never holds)."""
-    if not math.isfinite(value):
-        return f"{key}: {metric} is unmeasured ({value!r})"
-    if direction == "min" and value < bar:
-        return f"{key}: {metric} {value:.6g} < {bar:.6g}"
-    if direction == "max" and value > bar:
-        return f"{key}: {metric} {value:.6g} > {bar:.6g}"
-    return None
-
-
 def _horizon_failure(episode: CommandTrackingEpisode) -> str | None:
     if episode.survived:
         return None
@@ -1510,7 +1500,7 @@ def gait_failures(episode: CommandTrackingEpisode, clause: GaitClause) -> list[s
     reasons = _limb_failures(metrics, clause)
     for key, bar in clause.bars:
         metric, direction = spec[key]
-        failure = _bar_failure(key, metric, direction, float(metrics.get(metric, math.nan)), float(bar))
+        failure = threshold_failure(key, metric, direction, float(metrics.get(metric, math.nan)), float(bar))
         if failure is not None:
             reasons.append(failure)
     return reasons
@@ -1558,7 +1548,7 @@ def classify_cruise_episode(episode: CommandTrackingEpisode, thresholds: WalkThr
         ("min_cruise_tracking_fraction", "tracking_fraction_after_settle", episode.tracking_fraction_after_settle),
         ("min_cruise_speed_ratio", "speed_ratio", episode.speed_ratio),
     ):
-        failure = _bar_failure(key, metric, "min", value, float(getattr(thresholds, key)))
+        failure = threshold_failure(key, metric, "min", value, float(getattr(thresholds, key)))
         if failure is not None:
             reasons.append(failure)
     reasons.extend(gait_failures(episode, thresholds.gait))
@@ -1575,7 +1565,7 @@ def classify_stand_episode(episode: CommandTrackingEpisode, thresholds: WalkThre
         reasons.append(
             f"{STOP_SETTLE_REASON}: the stop did not settle within {SETTLE_BASE_S:g} s and hold for {DWELL_S:g} s"
         )
-    failure = _bar_failure(
+    failure = threshold_failure(
         "min_stand_hold_fraction",
         "stand_hold_fraction",
         "min",
@@ -1596,7 +1586,7 @@ def classify_stand_episode(episode: CommandTrackingEpisode, thresholds: WalkThre
         if value < 0.0 or (metric == "all_limb_support_fraction" and value > 1.0):
             reasons.append(f"{key}: invalid {metric} {value!r}")
             continue
-        failure = _bar_failure(key, metric, direction, value, bar)
+        failure = threshold_failure(key, metric, direction, value, bar)
         if failure is not None:
             reasons.append(failure)
     return tuple(reasons)
@@ -1656,7 +1646,7 @@ def classify_follow_episode(
             )
         )
     for key, metric, value, bar in checks:
-        failure = _bar_failure(key, metric, "min", value, bar)
+        failure = threshold_failure(key, metric, "min", value, bar)
         if failure is not None:
             reasons.append(failure)
     reasons.extend(gait_failures(episode, thresholds.gait))

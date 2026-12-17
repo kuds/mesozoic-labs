@@ -7,7 +7,7 @@ Three findings on the same-stage resume path (the SB3 notebook's RESUME cell, it
   evaluation history, ledgers and best models from the new session alone, and the node was judged on that
   tail: the RESUME cell refuses ``ALGORITHM`` other than ``"ppo"``, and the library refuses such a load, or
   a curated PPO checkpoint's, into a directory holding the stage's training records
-  (``_refuse_non_continuation_resume``);
+  (``_plan_resume``);
 * a resume rewrote ``diagnostics.npz`` from the new session's rows: a PPO continuation now seeds
   ``DiagnosticsCallback`` from the file (``seed_prior_diagnostics``), and the first rewrite of an existing
   file copies it aside as ``diagnostics.prior_<UTC>.npz``;
@@ -90,7 +90,7 @@ def _train_to_the_config_save(
     monkeypatch.setattr(train_base, "current_plant_identity", lambda model_id: SimpleNamespace(to_dict=dict))
     monkeypatch.setattr(task_fingerprint, "derive_stage_task_fingerprint", lambda **kwargs: dict(task or {}))
     monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {})
-    monkeypatch.setattr(config_module, "save_stage_config", reached)
+    monkeypatch.setattr(config_module, "prepare_stage_config", reached)
     train_base.train(
         cast(Any, SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, env_class=object)),
         configs if configs is not None else load_all_stages(VELOCIRAPTOR_MONGOLIENSIS),
@@ -219,7 +219,8 @@ class TestOnlyAContinuationResumesInPlace:
 
     @pytest.mark.parametrize("record", TRAINING_RECORDS)
     def test_ppo_still_continues_over_its_records(self, tmp_path, monkeypatch, record):
-        stage_dir, checkpoint = self._interrupted_stage(tmp_path, record)
+        stage_dir, _ = self._interrupted_stage(tmp_path, record)
+        checkpoint = _sb3_style_zip(stage_dir / "models" / "stage1_200000_steps.zip")
         # The record was saved as SAC above; resave it as PPO, the algorithm this resume trains.
         save_stage_config(
             stage_dir,
@@ -233,6 +234,56 @@ class TestOnlyAContinuationResumesInPlace:
             _train_to_the_config_save(
                 monkeypatch, stage_dir, load_path=str(checkpoint), task_load_mode="resume_same_stage"
             )
+
+    @pytest.mark.parametrize(
+        "record", [*TRAINING_RECORDS, "diagnostics.npz", "gate_progress.npz", "policy_probe.npz", "stage_config.json"]
+    )
+    def test_a_periodic_checkpoint_cannot_be_mixed_with_another_stages_history(self, tmp_path, monkeypatch, record):
+        from environments.shared.config import ResumeRefusedError
+
+        stage = tmp_path / "destination"
+        target = stage / record
+        target.parent.mkdir(parents=True)
+        target.write_text("{}")
+        checkpoint = _sb3_style_zip(tmp_path / "elsewhere" / "models" / "stage1_200000_steps.zip")
+        before = _listing(stage)
+        with pytest.raises(ResumeRefusedError, match="checkpoint from another directory"):
+            _train_to_the_config_save(monkeypatch, stage, load_path=str(checkpoint.with_suffix("")))
+        assert _listing(stage) == before
+
+    @pytest.mark.parametrize("in_place", [False, True])
+    @pytest.mark.parametrize(
+        "sidecar",
+        ["stage1_vecnormalize_500_steps.pkl", "stage2_vecnormalize_400_steps.pkl", "stage1_500_steps_vecnorm.pkl"],
+    )
+    def test_a_mismatched_periodic_pair_is_refused(self, tmp_path, monkeypatch, in_place, sidecar):
+        from environments.shared.config import ResumeRefusedError
+
+        stage = tmp_path / "source"
+        checkpoint = _sb3_style_zip(stage / "models" / "stage1_400_steps.zip")
+        stats = checkpoint.with_name(sidecar)
+        stats.touch()
+        before = _listing(tmp_path)
+        with pytest.raises(ResumeRefusedError, match="matching checkpoint pair"):
+            _train_to_the_config_save(
+                monkeypatch,
+                stage if in_place else tmp_path / "fresh",
+                load_path=str(checkpoint),
+                vecnorm_path=str(stats),
+            )
+        assert _listing(tmp_path) == before
+
+    def test_a_foreign_sidecar_cannot_be_mixed_with_an_existing_stages_history(self, tmp_path, monkeypatch):
+        from environments.shared.config import ResumeRefusedError
+
+        stage = tmp_path / "run" / "01_hold"
+        checkpoint = _sb3_style_zip(stage / "models" / "stage1_400_steps.zip")
+        before = _listing(stage)
+        with pytest.raises(ResumeRefusedError, match="VecNormalize sidecar from another directory"):
+            _train_to_the_config_save(
+                monkeypatch, stage, load_path=str(checkpoint), vecnorm_path=str(tmp_path / "foreign.pkl")
+            )
+        assert _listing(stage) == before
 
     @pytest.mark.parametrize("curated", ["best_model.zip", "robust_best_model.zip", "stage1_final.zip"])
     @pytest.mark.parametrize("record", ["evaluations.npz", "train_episodes.csv", "models/stage1_300000_steps.zip"])
@@ -758,9 +809,9 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
             record_resume_session(tmp_path / "nowhere", load_path=str(periodic), timesteps=1)
 
     def test_train_lists_a_session_only_once_its_model_has_loaded(self, tmp_path, monkeypatch):
-        """A resume that fails after the save (a load refused at model load, an environment that will not
-        build) trained nothing, so it lists no session; one that reaches ``learn()`` does, interrupted or not."""
+        """A failed load leaves every byte intact. A session reaching ``learn()`` records its lineage and session together."""
         from environments.shared import config as config_module
+        from environments.shared import file_io
 
         stage_dir = tmp_path / "run" / "01_hold"
         save_stage_config(
@@ -773,14 +824,25 @@ class TestAResumeKeepsTheFirstSessionsIdentity:
         )
         periodic = _sb3_style_zip(stage_dir / "models" / "stage1_400_steps.zip")
         monkeypatch.setattr(config_module, "get_git_commit", lambda: "d" * 40)
+        publish = MagicMock(wraps=file_io.atomic_write_json)
+        monkeypatch.setattr(file_io, "atomic_write_json", publish)
+        before = _listing(stage_dir)
         _train_into_a_stubbed_body(monkeypatch, stage_dir, learns=False, load_path=str(periodic))
+        publish.assert_not_called()
+        assert _listing(stage_dir) == before
         record = json.loads((stage_dir / "stage_config.json").read_text())
         assert "resume_sessions" not in record["run"] and record["run"]["timesteps"] == 1_000
         _train_into_a_stubbed_body(monkeypatch, stage_dir, learns=True, load_path=str(periodic))
-        [session] = json.loads((stage_dir / "stage_config.json").read_text())["run"]["resume_sessions"]
+        [write] = [call for call in publish.call_args_list if Path(call.args[0]).name == "stage_config.json"]
+        run = json.loads((stage_dir / "stage_config.json").read_text())["run"]
+        assert write.args[1]["run"] == run
+        [session] = run["resume_sessions"]
+        assert session["resume_checkpoint_sha256"] == run["parent_checkpoint_sha256"]
         assert session["git_commit"] == "d" * 40 and session["timesteps"] == 600
         # A resume into a fresh directory is its own first session: nothing to append to.
         fresh = tmp_path / "fresh" / "01_hold"
+        _train_into_a_stubbed_body(monkeypatch, fresh, learns=False, load_path=str(periodic))
+        assert not (fresh / "stage_config.json").exists()
         _train_into_a_stubbed_body(monkeypatch, fresh, learns=True, load_path=str(periodic))
         assert "resume_sessions" not in json.loads((fresh / "stage_config.json").read_text())["run"]
 

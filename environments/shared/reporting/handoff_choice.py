@@ -48,6 +48,7 @@ from typing import Any
 
 from ..constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from ..curriculum.checkpoints import REWARD_HANDOFF_NAMES
+from ..curriculum.checkpoints import handoff_candidates as handoff_candidates
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
@@ -82,27 +83,6 @@ class HandoffChoiceError(RuntimeError):
 def shared_panel_seeds(selection: Sequence[Any], certification: Sequence[Any]) -> list[int]:
     """The seeds a handoff choice's selection panel and a certification panel share, ascending (empty: disjoint)."""
     return sorted(set(int(seed) for seed in selection) & set(int(seed) for seed in certification))
-
-
-def handoff_candidates(model_dir: "str | Path", final_stem: "str | Path | None" = None) -> list[tuple[str, str, str]]:
-    """The complete pairs a handoff choice ranks: ``robust_best_model``, ``best_model``, then the final pair.
-
-    Each ``(name, stem, vecnorm path)``, only when both its ``.zip`` and its
-    ``_vecnorm.pkl`` exist; *final_stem* is the final checkpoint's stem
-    (``<stage_label>_final`` in the checkpoint directory), skipped when ``None``.
-    """
-    directory = Path(model_dir)
-    stems = [directory / name for name in HANDOFF_CANDIDATE_NAMES]
-    if final_stem is not None:
-        stems.append(Path(final_stem))
-    candidates: list[tuple[str, str, str]] = []
-    for stem in stems:
-        if stem.parent.resolve() != directory.resolve():
-            raise ValueError(f"the candidate {stem} is not in {directory}, the stage's checkpoint directory")
-        zip_path, vecnorm_path = Path(f"{stem}.zip"), Path(f"{stem}_vecnorm.pkl")
-        if zip_path.is_file() and vecnorm_path.is_file() and stem.name not in {name for name, _, _ in candidates}:
-            candidates.append((stem.name, str(stem), str(vecnorm_path)))
-    return candidates
 
 
 def _pair_record(model_path: str | None, vecnorm_path: str | None) -> dict[str, Any]:

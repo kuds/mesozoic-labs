@@ -18,7 +18,7 @@ from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
 from ..run_layout import RunLayout, stage_file
-from .formatting import _optional_metric, parse_optional_bool
+from .formatting import _optional_metric, parse_optional_bool, stage_metric_values
 
 logger = logging.getLogger(__name__)
 
@@ -293,32 +293,7 @@ def build_results_csv_rows(
             row[f"curriculum_{key}"] = val
 
         # ── Metrics ─────────────────────────────────────────────────
-        row["best_mean_reward"] = _optional_metric(r.get("best_eval_reward"), digits=2)
-        row["best_mean_reward_std"] = _optional_metric(r.get("best_eval_std"), digits=2)
-        row["best_eval_step"] = _optional_metric(
-            r.get("best_eval_timestep", r.get("best_eval_step")),
-        )
-        row["best_mean_episode_length"] = _optional_metric(r.get("best_eval_length"), digits=1)
-        row["last_mean_reward"] = _optional_metric(r.get("mean_reward"), digits=2)
-        row["last_mean_reward_std"] = _optional_metric(r.get("std_reward"), digits=2)
-        row["last_mean_episode_length"] = _optional_metric(r.get("mean_episode_length"), digits=1)
-        row["last_mean_episode_length_std"] = _optional_metric(r.get("std_episode_length"), digits=1)
-        row["mean_forward_vel"] = _optional_metric(r.get("mean_forward_vel"), digits=3)
-        row["std_forward_vel"] = _optional_metric(r.get("std_forward_vel"), digits=3)
-        row["mean_distance_traveled"] = _optional_metric(r.get("mean_distance_traveled"), digits=3)
-        row["mean_success_rate"] = _optional_metric(r.get("mean_success_rate"), digits=4)
-        row["training_duration_seconds"] = round(r.get("duration_seconds", 0.0), 1)
-        row["selected_model_mean_reward"] = _optional_metric(r.get("best_model_reward"), digits=2)
-        row["selected_model_reward_std"] = _optional_metric(r.get("best_model_std_reward"), digits=2)
-        row["selected_model_mean_episode_length"] = _optional_metric(r.get("best_model_length"), digits=1)
-        row["selected_model_episode_length_std"] = _optional_metric(r.get("best_model_std_length"), digits=1)
-        row["selected_model_mean_forward_vel"] = _optional_metric(r.get("best_model_fwd_vel"), digits=3)
-        row["selected_model_mean_forward_vel_std"] = _optional_metric(
-            r.get("best_model_std_fwd_vel"),
-            digits=3,
-        )
-        row["selected_model_mean_distance"] = _optional_metric(r.get("best_model_distance"), digits=3)
-        row["selected_model_success_rate"] = _optional_metric(r.get("best_model_success_rate"), digits=4)
+        row.update(stage_metric_values(r, target="csv"))
 
         # A re-judgement can change both the gate and its thresholds. The
         # bundle resolves this block from the verdict before either export.

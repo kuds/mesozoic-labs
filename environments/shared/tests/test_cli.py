@@ -1,11 +1,13 @@
 """Tests for the CLI entry point (cli.py)."""
 
+from copy import deepcopy
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 from environments.shared.cli import _apply_overrides, _cast_value, main
 from environments.shared.model_id import ModelId
+from environments.shared.species_names import model_ids
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
@@ -806,6 +808,48 @@ class TestNestedOverrides:
         assert all(cfg["ppo_kwargs"]["policy_kwargs"]["log_std_init"] == -1.25 for cfg in configs.values())
         with pytest.raises(ValueError, match="which is not a table"):
             _apply_overrides(configs, ["env.max_episode_steps.x=1"], TYRANNOSAURUS_REX)
+
+
+@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+@pytest.mark.parametrize("setting", ["ramp_timesteps=123", "ramp_start_value=0.25"])
+def test_live_command_refuses_the_same_ramps_from_toml_and_overrides(tmp_path, model_id, setting):
+    from environments.shared.config import load_all_stages, load_stage_config
+    from environments.shared.paths import REPOSITORY_ROOT
+    from environments.shared.stage_manifest import load_stage_manifest
+
+    entry = load_stage_manifest(model_id).by_id("locomote")
+    source = model_id.path(REPOSITORY_ROOT / "configs") / entry.config_file
+    path = tmp_path / entry.config_file
+    text = source.read_text(encoding="utf-8")
+    path.write_text(text.replace("[curriculum]\n", f"[curriculum]\n{setting}\n", 1), encoding="utf-8")
+    with pytest.raises(ValueError, match="trains no forward-velocity ramp") as error:
+        load_stage_config(model_id, entry.reference, config_path=str(path))
+
+    configs = load_all_stages(model_id)
+    original = deepcopy(configs)
+    for prefix in ("locomote.", "2.", ""):
+        with pytest.raises(ValueError, match="--override") as refusal:
+            _apply_overrides(configs, ["hold.ppo.learning_rate=1e-4", f"{prefix}curriculum.{setting}"], model_id)
+        assert str(refusal.value).partition(": ")[2] == str(error.value).partition(": ")[2]
+        assert configs == original
+
+
+def test_command_free_stage_keeps_the_forward_ramp_override():
+    configs = {1: {"env_kwargs": {"forward_vel_weight": 1.0}, "curriculum_kwargs": {}}}
+    _apply_overrides(configs, ["curriculum.ramp_timesteps=123"])
+    assert configs[1]["curriculum_kwargs"] == {"ramp_timesteps": 123}
+
+
+def test_a_live_ramp_cannot_be_added_in_memory_then_hashed_or_saved(tmp_path):
+    from environments.shared.config import hyperparameters_sha256, load_stage_config, save_stage_config
+
+    config = load_stage_config(TYRANNOSAURUS_REX, "locomote")
+    config["curriculum_kwargs"]["ramp_timesteps"] = 0
+    with pytest.raises(ValueError, match="trains no forward-velocity ramp"):
+        hyperparameters_sha256(config, "PPO")
+    with pytest.raises(ValueError, match="trains no forward-velocity ramp"):
+        save_stage_config(tmp_path, 2, config, "PPO", model_id=TYRANNOSAURUS_REX)
+    assert not (tmp_path / "stage_config.json").exists()
 
 
 class TestRetiredCurriculumJaxOverride:

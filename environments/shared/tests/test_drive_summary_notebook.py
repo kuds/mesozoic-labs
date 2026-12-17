@@ -1,11 +1,8 @@
 """Executed tests of ``notebooks/google_drive_summary.ipynb`` (cleanup CU-15).
 
-The Drive summary keeps its own run reader (cells 5, 8, 9, 11 and 12; the cleanup plan's
-section 4.9 keeps it in the notebook), so no library test reaches it, and a change it depends on
-would otherwise surface only in a Colab session. The reader test runs those cells whole and in
-order -- cell 9 keeps cell 8's ``scan_run`` as ``_legacy_scan_run`` before replacing it, so
-defining one function at a time would not do -- on a logs tree that takes every route of cell 9's
-``scan_run``. The tree holds a complete run and one whose summary no longer matches its manifest
+The scanner lives in ``notebook_support.drive_summary``. Run the actual
+import, scan and display cells over logs that exercise every route through the scanner.
+The tree holds a complete run and one whose summary no longer matches its manifest
 in today's layout (``<run_id>/stages/NN_<stage id>/``), a partial and a failed run with stages
 directly under the run root, an older flat run and a March 2026 sweep. The walk also finds an
 interrupted run without a published bundle, which the audit quarantines. The ``sweeps/`` branch
@@ -13,7 +10,7 @@ of ``discover_runs`` keeps ``sweeps/<algorithm>_<timestamp>/`` out of the run wa
 plan's section 7). This last format from the sweep command retired in PR-A yields no rows
 (the 2026-08 gap review's NB2, retired by D-D17 without a fix).
 
-Section 9's cell (24) saves the table to ``runs_summary.csv`` with the repository's offline judgements
+Section 9's cell saves the table to ``runs_summary.csv`` with the repository's offline judgements
 (``reporting.runs_summary``, tested by itself in ``test_reporting_runs_summary.py``); its test runs the
 cell with runs and a ledger, with each alone, with neither, and with no logs directory.
 
@@ -27,6 +24,7 @@ from __future__ import annotations
 import ast
 import json
 import os
+import shutil
 import subprocess
 import sys
 import types
@@ -37,23 +35,17 @@ import pytest
 
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import save_result_bundle
-from environments.shared.result_bundle import initialize_result_bundle
+from environments.shared.result_bundle import initialize_result_bundle, write_artifact_manifest
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
+from notebook_support.drive_summary import discover_runs, scan_logs
 
 from .notebook_cells import REPO_ROOT, cell_index, code_cell, code_cell_sources
 from .result_bundle_helpers import _complete_bundle, _complete_bundle_inputs, _plant_identity
 from .test_publish_cell import _initialize_run, _judged_run, _namespace, _publish
 
 DRIVE_SUMMARY_PATH = REPO_ROOT / "notebooks" / "google_drive_summary.ipynb"
-#: The reader cells, in the order the notebook runs them: imports (5), the legacy parser (8), the
-#: bundle router (9), the scan (11) and the identity and audit tables (12).
-READER_CELL_MARKERS = (
-    "import pandas as pd",
-    "def parse_run_dir_name(",
-    "_legacy_scan_run = scan_run",
-    "def discover_runs(",
-    "bundle_audit_df = ",
-)
+#: Imports, scanner and audit tables, in notebook order.
+READER_CELL_MARKERS = ("import pandas as pd", "scan = scan_logs(LOGS_DIR)", "bundle_audit_df = ")
 
 
 @pytest.mark.parametrize("importable,mounted,mounts", [(True, False, True), (True, True, False), (False, False, False)])
@@ -296,7 +288,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert set(df.loc[df["bundle_status"] == "failed", "backend_version"]) == {"test-backend-1.0"}
     assert bundled["backend_version"].astype(bool).all()
     assert df["best_mean_reward"].notna().all() and df.loc[df["source"] == "training", "timesteps"].notna().all()
-    # Cell 9 reads these from summary.json with .get(), so a renamed key would give None, not an error.
+    # The scanner reads these from summary.json with .get(), so a renamed key would give None, not an error.
     summary_metrics = [
         "best_mean_reward",
         "last_mean_reward",
@@ -324,7 +316,7 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     }
     assert [record["run_path"] for record in namespace["QUARANTINED_RUNS"]] == [interrupted, conflict]
     assert records[interrupted]["errors"] == ["canonical bundle is missing artifact_manifest.json"]
-    assert len(displayed) == 3, "cell 12 shows the audits, the quarantined runs and the run identities"
+    assert len(displayed) == 3, "the audit cell shows the audits, the quarantined runs and the run identities"
     assert set(displayed[-1]["species"]) == {"Tyrannosaurus rex", "Velociraptor mongoliensis"}
 
     # Section 7's example names a run as <algorithm>/<run_id>; its stage directory is found by reference.
@@ -333,6 +325,87 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
     namespace["show_full_config"]("tyrannosaurus_rex", "anatomical", partial, 1)
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
+
+
+def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_kind(tmp_path, stable_provenance):
+    pytest.importorskip("pandas")
+    logs = tmp_path / "logs"
+    model = ModelId("velociraptor_mongoliensis", "anatomical")
+    other = ModelId("tyrannosaurus_rex", "anatomical")
+    source = model.path(logs) / "ppo_screen" / "20261216_165502"
+    _complete_bundle(
+        source, algorithm="PPO", backend="stable-baselines3", dirname=lambda ref: stage_dirname(model, ref)
+    )
+    copies = {
+        other.path(logs) / "ppo_screen" / source.name: f"model {model} under {other}",
+        model.path(logs) / "sac_screen" / source.name: "algorithm 'PPO'",
+        model.path(logs) / "ppo" / source.name: "run_kind 'screen'",
+    }
+    for target in copies:
+        shutil.copytree(source, target)
+
+    scan = scan_logs(logs)
+    assert len(scan.rows) == 2
+    assert {(row["species"], row["run_kind"]) for row in scan.rows} == {(model.species, "screen")}
+    assert {Path(item["absolute_path"]) for item in scan.quarantined} == set(copies)
+    for target, reason in copies.items():
+        audit = scan.audits[str(target)]
+        assert audit["status"] == "canonical-conflict"
+        assert any(reason in error for error in audit["errors"])
+
+
+def test_malformed_records_are_quarantined_without_interrupting_the_scan(tmp_path, stable_provenance):
+    pytest.importorskip("pandas")
+    logs = tmp_path / "logs"
+    tree = ModelId("velociraptor_mongoliensis", "anatomical").path(logs) / "ppo"
+    broken, failed, valid = (tree / f"20261201_0{hour}0000" for hour in range(3))
+    _legacy_run(broken)
+    (broken / "stage1" / "stage_config.json").write_text('{"hyperparameters":{"policy_kwargs":null}}', encoding="utf-8")
+    _failed_bundle(failed)
+    (failed / "collected_results.csv").write_text("reward\n0\n", encoding="utf-8")
+    write_artifact_manifest(failed, status="failed")
+    _legacy_run(valid)
+
+    scan = scan_logs(logs)
+    assert [row["run_path"] for row in scan.rows] == [f"ppo/{valid.name}"]
+    assert [record["status"] for record in scan.quarantined] == ["legacy-conflict", "canonical-conflict"]
+    assert "policy_kwargs" in str(scan.audits[str(broken)]["errors"])
+    assert "stage" in str(scan.audits[str(failed)]["errors"])
+
+
+def test_scan_legacy_sources_keep_gate_precedence_and_sweep_trial_fields(tmp_path):
+    pytest.importorskip("pandas")
+    logs = tmp_path / "logs"
+    model_dir = ModelId("velociraptor_mongoliensis", "anatomical").path(logs)
+    legacy = model_dir / "ppo_20260101_000000"
+    _legacy_run(legacy)
+    (legacy / "stage1" / "stage_summary.txt").write_text(
+        "Avg fwd vel: 0.432 +/- 0.111 m/s\nDuration: 1h 2m 3s\nSuccess rate: 85%\n",
+        encoding="utf-8",
+    )
+    sweep = model_dir / "sweeps" / "stage1_sac_20260315_101500"
+    sweep.mkdir(parents=True)
+    (sweep / "post_sweep_analysis.csv").write_text(
+        "trial_id,stage,stage_passed,sac_gamma,best_mean_reward\nt1,recover,false,0.99,20.123\n",
+        encoding="utf-8",
+    )
+    first = scan_logs(logs)
+    training, trial = first.rows
+    assert training["stage_passed"] is True and training["best_mean_reward"] == 12.0
+    assert training["training_duration_seconds"] == 3723 and training["mean_success_rate"] == 0.85
+    assert training["mean_forward_vel"] == 0.432
+    assert trial["stage"] == "recover" and trial["stage_passed"] is False
+    assert trial["source"] == "sweep-analysis" and trial["run_path"] == f"sweeps/{sweep.name}"
+    assert trial["sac_gamma"] == 0.99 and trial["best_mean_reward"] == 20.123
+
+    # The CSV's gate overrides the NPZ history. Repeated scans cannot alter the earlier result.
+    (legacy / "collected_results.csv").write_text(
+        "stage,stage_passed,best_mean_reward,mean_forward_vel\n1,false,9.5,0.234\n",
+        encoding="utf-8",
+    )
+    updated = scan_logs(logs).rows[0]
+    assert updated["stage_passed"] is False and updated["best_mean_reward"] == 9.5
+    assert updated["mean_forward_vel"] == 0.234 and training["stage_passed"] is True
 
 
 #: A T. rex run trained before decision D-D82 renamed its stage ids: its folders, and why each does not resolve.
@@ -380,7 +453,7 @@ def test_a_pre_rename_run_is_discovered_and_its_retired_folders_are_named_once(
         exec(compile(sources[index], f"google_drive_summary code cell {index}", "exec"), namespace)
 
     out = capsys.readouterr().out
-    assert namespace["discover_runs"](run.parent.parent) == ([run], [])
+    assert discover_runs(run.parent.parent) == ([run], [])
     assert {record["run_path"]: record["status"] for record in namespace["BUNDLE_AUDITS"].values()} == {
         run_path: "legacy-unverified"
     }
@@ -635,7 +708,7 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     for index in indexes:
         exec(compile(sources[index], f"drive_summary_{index}", "exec"), namespace)
 
-    discovered_runs, discovered_sweeps = namespace["discover_runs"](model_dir)
+    discovered_runs, discovered_sweeps = discover_runs(model_dir)
     assert discovered_runs == [prov_only]
     assert len(discovered_sweeps) == 1
     assert len(namespace["BUNDLE_AUDITS"]) == 1
@@ -666,7 +739,7 @@ def test_discovery_and_normalization_cells_are_idempotent_and_skip_non_run_trees
     for run in named_runs:
         (run / "01_hold").mkdir(parents=True)
         (run / "01_hold" / "gate_verdict.json").touch()
-    assert namespace["discover_runs"](model_dir)[0] == [prov_only, *named_runs]
+    assert discover_runs(model_dir)[0] == [prov_only, *named_runs]
 
 
 def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):

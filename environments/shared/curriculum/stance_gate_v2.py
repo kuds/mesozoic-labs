@@ -181,6 +181,7 @@ from ..gait.stance_metrics import (
     StanceEpisodeMetrics,
     spawn_grace_steps,
 )
+from .gate_checks import threshold_failure
 from .recovery_gate import binomial_lcb
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
@@ -589,17 +590,6 @@ def statue_reference(episodes: Iterable[StanceEpisodeMetrics], *, horizon: int) 
     )
 
 
-def _criterion_failure(key: str, metric: str, direction: str, value: float, bar: float) -> str | None:
-    """The reason *value* fails the bar, or ``None`` when it holds (NaN never holds)."""
-    if not math.isfinite(value):
-        return f"{key}: {metric} is unmeasured ({value!r})"
-    if direction == "min" and value < bar:
-        return f"{key}: {metric} {value:.6g} < {bar:.6g}"
-    if direction == "max" and value > bar:
-        return f"{key}: {metric} {value:.6g} > {bar:.6g}"
-    return None
-
-
 def _statue_share_failure(episode: StanceEpisodeMetrics, bar: float, statue: StatueReference | None) -> str | None:
     """The ``min_foot_load_share_statue_ratio`` reason for *episode*, or ``None`` when it holds."""
     key = "min_foot_load_share_statue_ratio"
@@ -618,8 +608,8 @@ def _statue_share_failure(episode: StanceEpisodeMetrics, bar: float, statue: Sta
     # otherwise read as the finite 0.5 / share and pass.
     unmeasured = next((ratio for ratio in ratios if not math.isfinite(ratio)), None)
     if unmeasured is not None:
-        return _criterion_failure(key, "min foot share / statue share", "min", unmeasured, bar)
-    return _criterion_failure(key, "min foot share / statue share", "min", min(ratios), bar)
+        return threshold_failure(key, "min foot share / statue share", "min", unmeasured, bar)
+    return threshold_failure(key, "min foot share / statue share", "min", min(ratios), bar)
 
 
 def classify_stance_episode(
@@ -645,7 +635,7 @@ def classify_stance_episode(
         bar = getattr(thresholds, key)
         if bar is None:
             continue
-        failure = _criterion_failure(key, metric, direction, float(getattr(episode, metric)), float(bar))
+        failure = threshold_failure(key, metric, direction, float(getattr(episode, metric)), float(bar))
         if failure is not None:
             reasons.append(failure)
     share_bar = thresholds.min_foot_load_share_statue_ratio

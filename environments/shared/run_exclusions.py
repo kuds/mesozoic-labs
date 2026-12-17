@@ -428,10 +428,13 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
     """
     from .result_bundle import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME
     from .run_layout import RunLayout
+    from .run_tree import run_placement_error
 
     path = Path(run_dir)
     provenance = _read_object(path / DEFAULT_PROVENANCE_NAME)
     if provenance is not None:
+        if problem := run_placement_error(path, provenance=provenance):
+            return problem
         reasons = excluded_provenance_reasons(provenance)
         if reasons:
             return f"{DEFAULT_PROVENANCE_NAME}: {reasons[0]}"

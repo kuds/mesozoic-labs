@@ -2230,7 +2230,7 @@ def test_the_storage_cell_survives_a_model_index_it_cannot_reach(tmp_path, monke
 
 # ---------------------------------------------------------------------------------------------- the Drive summary
 def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
-    from environments.shared.stage_manifest import retired_stage_dir_message, stage_ref_from_dirname
+    from notebook_support.drive_summary import discover_runs
 
     model_dir = TYRANNOSAURUS_REX.path(tmp_path / "logs")
     run_dir = _run(tmp_path / "logs", TYRANNOSAURUS_REX)
@@ -2239,14 +2239,6 @@ def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
     run_report.write_model_reports(model_dir)
     # A report folder holding what makes a run directory a run, as a hand-copied one could.
     (model_dir / "reports" / "ppo" / run_dir.name / "collected_results.csv").write_text("stage\n1\n", encoding="utf-8")
-    namespace: dict[str, Any] = {"stage_ref_from_dirname": stage_ref_from_dirname, "re": __import__("re")}
-    # The summary's imports cell: _is_run_dir explains a folder named with a retired stage id (decision D-D82 (5)).
-    namespace["retired_stage_dir_message"] = retired_stage_dir_message
-    namespace["datetime"] = __import__("datetime").datetime
-    exec_top_level_def(code_cell(DRIVE_SUMMARY, "def parse_run_dir_name("), "parse_sweep_dir_name", namespace)
-    walker = code_cell(DRIVE_SUMMARY, "def discover_runs(")
-    for name in ("_is_run_dir", "_is_sweep_dir", "discover_runs"):
-        exec_top_level_def(walker, name, namespace)
     listed: list[Path] = []
     real_iterdir = Path.iterdir
 
@@ -2255,7 +2247,7 @@ def test_the_drive_walker_never_enters_the_reports_tree(tmp_path, monkeypatch):
         return real_iterdir(self)
 
     monkeypatch.setattr(Path, "iterdir", iterdir)
-    runs, sweeps = namespace["discover_runs"](model_dir)
+    runs, sweeps = discover_runs(model_dir)
     assert runs == [run_dir] and sweeps == []
     assert not [path for path in listed if (model_dir / "reports") in (path, *path.parents)]
 

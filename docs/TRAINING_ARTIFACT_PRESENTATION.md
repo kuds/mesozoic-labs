@@ -837,12 +837,20 @@ resume step drops those rows too, but a stage judged or backfilled from its
 newest checkpoint instead of resumed lacks them in its training history.
 Mid-run, the file on Drive lags the evaluations by up to one checkpoint
 interval (100,000 steps on the notebook's cadence).
-A same-stage resume keeps the previous session's rows at or
+A same-stage resume in the original directory keeps the previous session's rows at or
 before the resumed step. It does so where it seeds `gate_progress.npz`:
 when the resume can seed the evaluation history from the stage's
 `evaluations.npz`. When that file is missing, unreadable or holds another
 panel size, this file, `train_episodes.csv` and `policy_probe.npz` start
-again with the resumed session's rows. Floats are written in full
+again with the resumed session's rows. Each best-score tracker can carry a
+score forward only if its checkpoint pair is available in the same directory.
+
+A periodic PPO resume into a fresh directory continues the step counter
+and schedule with the loaded policy and normalization state. Evaluation
+history and best-score selection start in the new directory. To keep the
+old evaluation history, resume in the original stage directory.
+
+Floats are written in full
 (`repr`), `nan` where not measured, and a column whose values the
 evaluation could not align with its episodes reads empty.
 
@@ -1606,7 +1614,12 @@ the band settings and the edges counted, the alarms, the checkpoints kept,
 the plant check and what was absent). Choose an `--out` outside every run
 directory. The script also protects the parent of each input stage so
 copies without `provenance.json` stay intact. It reads the files and writes
-nothing else (`reporting/training_history.py`).
+nothing else.
+
+For Python callers, `reporting.training_history` remains the entry point.
+Its helpers in `reporting/_history/` read checkpoints, normalization
+statistics and ledgers, reduce them into series, and render the charts and
+HTML. Generating the JSON alone does not require the plotting libraries.
 
 | Page | What it draws, against the training step |
 |---|---|

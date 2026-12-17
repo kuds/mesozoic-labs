@@ -1201,6 +1201,14 @@ def test_published_verdicts_carry_gate_provenance(
     assert "| Yes |" not in rendered
 
 
+@pytest.mark.parametrize("kind", ["screen", "quick_test", "unknown"])
+def test_catalog_rejects_ineligible_run_kinds(tmp_path: Path, monkeypatch: Any, kind: str) -> None:
+    summary = _tyrannosaurus_rex_historical_summary()
+    summary["provenance"]["run_kind"] = kind
+    with pytest.raises(CatalogError, match="run_kind|cannot be promoted"):
+        _build_result_from(tmp_path, monkeypatch, summary)
+
+
 def test_catalog_rejects_a_gate_change_in_the_stage_row_alone(tmp_path: Path, monkeypatch: Any) -> None:
     summary = _tyrannosaurus_rex_historical_summary()
     summary["stages"]["1"]["gate_kind"] = "hold_quality_heading/v1"
