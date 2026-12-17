@@ -4,19 +4,18 @@ import sys
 
 import pytest
 
-from environments.shared import plant_contract, reporting, result_bundle
+from environments.shared import result_bundle
 from environments.shared.reporting import stage_layout
 from environments.shared.run_layout import RunLayout
 from notebook_support.sb3 import curriculum
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from .test_publish_cell import (
-    FIXTURE_PROTOCOL,
     VELOCIRAPTOR_MONGOLIENSIS,
     _initialize_run,
     _judged_run,
-    _plant,
     _run_dir,
+    _use_fixture_publication,
 )
 
 
@@ -57,8 +56,6 @@ def test_headless_publication(tmp_path, monkeypatch, capsys, headless, mode, pas
     if mode == "publish":
         _initialize_run(run, model)
         _judged_run(run, model, (1,))
-    initialize = result_bundle.initialize_result_bundle
-    save = reporting.save_result_bundle
     prepare = curriculum.Curriculum.prepare_trainer
 
     def train_stage(*, stage, **kwargs):
@@ -79,11 +76,7 @@ def test_headless_publication(tmp_path, monkeypatch, capsys, headless, mode, pas
         (stage_layout.replays_dir(stage_dir, create=True) / "selected.mp4").touch()
         return stage_results
 
-    monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
-    monkeypatch.setattr(
-        result_bundle, "initialize_result_bundle", lambda path, **kw: initialize(path, **{**kw, **FIXTURE_PROTOCOL})
-    )
-    monkeypatch.setattr(reporting, "save_result_bundle", lambda rows, **kw: save(rows, **{**kw, **FIXTURE_PROTOCOL}))
+    _use_fixture_publication(monkeypatch)
     monkeypatch.setattr(curriculum.Curriculum, "preflight", lambda driver: {})
     monkeypatch.setattr(curriculum.Curriculum, "baseline", lambda driver: {})
     monkeypatch.setattr(curriculum.Curriculum, "prepare_trainer", prepare_trainer)

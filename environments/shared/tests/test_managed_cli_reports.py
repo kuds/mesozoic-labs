@@ -5,17 +5,22 @@ from pathlib import Path
 
 import pytest
 
-from environments.shared import plant_contract, train
-from environments.shared.constants import PUBLICATION_SEED_START
-from environments.shared.reporting import stage_artifacts
+from environments.shared import train
 from environments.shared.result_bundle import validate_result_bundle
-from environments.shared.run_layout import FINAL_EVIDENCE_CSV, SELECTED_EVIDENCE_CSV, RunLayout, stage_file
+from environments.shared.run_layout import RunLayout
 from notebook_support.sb3 import cli
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from .result_bundle_helpers import VELOCIRAPTOR_MONGOLIENSIS as MODEL
-from .result_bundle_helpers import _rewrite_csv_column
-from .test_publish_cell import _files, _initialize_run, _judged_run, _namespace, _plant, _publish, _run_dir
+from .test_publish_cell import (
+    _files,
+    _initialize_run,
+    _judged_run,
+    _namespace,
+    _publish,
+    _run_dir,
+    _use_fixture_publication,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -42,9 +47,7 @@ def _run(monkeypatch: pytest.MonkeyPatch, mode: str, *options: str, species: str
 def test_publish_seals_an_interrupted_notebook_run_without_changing_stage_files(
     tmp_path, stable_provenance, monkeypatch
 ):
-    # Use the synthetic plant and three-episode panel from the notebook's judged-run fixture.
-    monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
-    monkeypatch.setattr(stage_artifacts, "EVALUATION_PANEL_EPISODES", 3)
+    _use_fixture_publication(monkeypatch)
     run = _run_dir(tmp_path, MODEL)
     session = TrainingSession(tmp_path, display_inline=False)
     session.runtime = Runtime()
@@ -52,10 +55,6 @@ def test_publish_seals_an_interrupted_notebook_run_without_changing_stage_files(
     assert session.open_run() == run
     _judged_run(run, MODEL, (1,))
     layout = RunLayout(run)
-    # Align the fixture's evaluation seed with the notebook's publication seed.
-    for name in (SELECTED_EVIDENCE_CSV, FINAL_EVIDENCE_CSV):
-        path = stage_file(layout.stages_dir / "01_hold", name)
-        _rewrite_csv_column(path, field="evaluation_seed", value=str(PUBLICATION_SEED_START))
     before = _files(layout.stages_dir)
     assert not layout.manifest_path.exists()
 
