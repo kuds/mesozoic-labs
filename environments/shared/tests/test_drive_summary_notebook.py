@@ -661,8 +661,8 @@ def test_the_export_cell_saves_the_table_with_the_offline_judgements(
     tyrannosaurus = pd.read_csv(ModelId("tyrannosaurus_rex", "anatomical").path(logs_dir) / "runs_summary.csv")
     assert list(tyrannosaurus["source"]) == [s for s in ("training", "training", "offline", "offline") if s in expected]
     if runs:
-        compso = ModelId("compsognathus_longipes", "anatomical").path(logs_dir)
-        second = pd.read_csv(compso / "runs_summary.csv")
+        second_model = ModelId("compsognathus_longipes", "anatomical").path(logs_dir)
+        second = pd.read_csv(second_model / "runs_summary.csv")
         assert list(second["run_dir"]) == ["ppo/20260315_101500"] and "judged_on" not in second
         assert "trial_id" not in table
     if ledger:

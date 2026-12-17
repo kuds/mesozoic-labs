@@ -97,7 +97,7 @@ class Curriculum:
                 "release this runtime: download that run, then disconnect by hand."
             )
 
-        # QUICK_TEST runs live in their own tree, <algo>_quick_test/, beside the real runs:
+        # RUN_KIND = "quick_test" puts pipeline checks in their own tree, <algo>_quick_test/:
         # the trunk selection scans <algo>/ only and seed-replicate discovery scans RUN_DIR's
         # own siblings, so a 50k-step quick test can never become a TRUNK_FROM = "auto"
         # parent or a replicate of a real run (quick tests may still count one another).

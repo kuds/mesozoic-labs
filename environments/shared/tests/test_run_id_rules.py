@@ -46,23 +46,6 @@ COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
 TYRANNOSAURUS_REX_RUN_ID = "stance6_r10LTSB_s60"
 #: A run on Drive named before the character rule, with spaces in its id.
 LEGACY_RUN_ID = "stance screen LTSB s52"
-#: The names run_tree.py had when it landed (29cd50405, 2026-11-24): the storage step imports only these.
-RUN_TREE_NAMES_OF_2026_11_24 = frozenset(
-    {
-        "CERTIFY",
-        "SCREEN",
-        "RUN_KINDS",
-        "QUICK_TEST",
-        "TREE_SUFFIXES",
-        "TREE_KNOBS",
-        "run_tree_name",
-        "run_tree_names",
-        "run_kind_of",
-        "refuse_run_id_of_another_tree",
-        "refuse_uncertified_trunk",
-        "trunk_id_hint",
-    }
-)
 BAR = "!" * 72
 RULE = "a new RUN_ID may use only letters (A-Z, a-z), digits (0-9), '_' and '-'"
 #: The trees of the sessions below (ALGORITHM = "ppo"), as the refusals name them.
@@ -98,14 +81,12 @@ def _storage_namespace(
         "repo_root": tmp_path,
         "IN_COLAB": False,
         "USE_GOOGLE_DRIVE": False,
-        "REPO_REF": "main",
         "SPECIES": model_id.species,
         "EMBODIMENT": model_id.embodiment,
         "MODEL_ID": model_id,
         "ALGORITHM": "ppo",
         "SEED": 42,
         "N_ENVS": 1,
-        "QUICK_TEST": False,
         "RUN_KIND": "certify",
         "TRUNK_FROM": "",
         "RUN_ID": "",
@@ -136,21 +117,9 @@ def test_storage_inputs_come_from_the_session_and_the_module(tmp_path, monkeypat
     loaded = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     namespace, _ = _storage_namespace(tmp_path, monkeypatch)
     free = loaded - _bound_names(tree) - set(dir(builtins))
-    assert {"REPO_REF", "RUN_KIND", "RUN_ID"} <= free
+    assert {"RUN_KIND", "RUN_ID"} <= free
     assert free - set(namespace) == {"action", "runtime", "log_directory"}
     assert "globals" not in loaded
-
-
-def test_open_run_imports_only_what_run_tree_had_on_2026_11_24():
-    """Keep the original run_tree import contract for earlier revisions."""
-    tree = ast.parse(step_source("open_run"))
-    imported = {
-        alias.name
-        for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "environments.shared.run_tree"
-        for alias in node.names
-    }
-    assert {"TREE_KNOBS", "run_kind_of", "run_tree_names"} <= imported <= RUN_TREE_NAMES_OF_2026_11_24
 
 
 # ---------------------------------------------------------------------------------------------- another model's id
