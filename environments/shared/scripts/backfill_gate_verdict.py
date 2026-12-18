@@ -62,7 +62,7 @@ def backfill_gate_verdict(
     """
     from environments.shared.curriculum.checkpoints import select_handoff_checkpoint
     from environments.shared.curriculum.command_tracking_evidence import COMMAND_TRACKING_REPORT_JSON
-    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, CommandTrackingResult
+    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from environments.shared.curriculum.gate_schema import (
         RENAMED_ARTIFACT_NAMES,
         gate_config_view,
@@ -71,21 +71,13 @@ def backfill_gate_verdict(
     )
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
     from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
-    from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND, StanceV2Result
+    from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
     from environments.shared.curriculum.stance_heading_gate import (
         STANCE_HEADING_GATE_KIND,
         STANCE_HEADING_REPORT_JSON,
-        StanceHeadingResult,
     )
     from environments.shared.reporting import build_stage_results_from_eval_data, evaluate_stage_gate
-    from environments.shared.reporting.command_tracking_report import command_tracking_stage_result
-    from environments.shared.reporting.gates import (
-        _admit_command_tracking_report,
-        _admit_stance_heading_report,
-        _admit_stance_v2_report,
-        _current_task_sha256,
-    )
-    from environments.shared.reporting.stage_artifacts import stance_heading_stage_result, stance_v2_stage_result
+    from environments.shared.reporting.gates import _current_task_sha256
     from environments.shared.result_bundle import (
         GATE_VERDICT_FILENAME,
         ResultBundleError,
@@ -94,6 +86,7 @@ def backfill_gate_verdict(
     )
     from environments.shared.result_bundle.evidence import backfill_evaluation_metrics, evaluation_task_sha256
     from environments.shared.result_metrics import FINAL_METRICS, SELECTED_METRICS
+    from environments.shared.result_scope import panel_label
     from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
     if gate not in GATE_SOURCES:
@@ -123,7 +116,6 @@ def backfill_gate_verdict(
     layout = StageLayout(stage_path)
     verdict_path = layout.file(GATE_VERDICT_FILENAME)
     config_path = layout.file(STAGE_CONFIG_FILENAME)
-    hold_path = layout.file("hold_gate_report.json")
     if verdict_path.is_file() and not force:
         raise BackfillError(f"{verdict_path} already exists; pass --force to re-derive it from the evidence")
 
@@ -185,80 +177,24 @@ def backfill_gate_verdict(
 
     if gate_kind == RECOVERY_GATE_KIND:
         raise BackfillError(
-            f"{entry.id!r} declares {gate_kind}: the policy panel's per-seed successes the frozen "
-            "gate_resolution.json is paired against were never persisted, so the verdict cannot be re-derived "
-            "from evidence; re-judge the node through the notebook chain, which rolls the panel"
+            f"{entry.id!r} declares {gate_kind}. Recovery requires a fresh policy panel to compare "
+            "with the saved evidence and frozen nulls. Re-judge the stage through the notebook."
         )
-    stance_report: dict[str, Any] | None = None
-    rederived_v2: StanceV2Result | None = None
-    rederived_certificate: StanceHeadingResult | None = None
-    command_report: dict[str, Any] | None = None
-    rederived_command: CommandTrackingResult | None = None
     if gate_kind == STANCE_GATE_KIND:
         raise BackfillError(
             f"{gate_kind} cannot bind the report to the selected checkpoint and sidecar. "
             "Re-evaluate the stage under the current gate."
         )
-    elif gate_kind == STANCE_GATE_V2_KIND:
-        stance_report = _load_json(hold_path, what="hold_gate_report.json")
-        if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{hold_path} must hold a JSON object")
-        stance_report = dict(stance_report)
-        # The judge's own admissibility check, run here so a report that does
-        # not describe this gate, measurement, handoff or task -- or that
-        # cannot be re-derived from its own rows -- is a REFUSAL naming why;
-        # the judge below would otherwise write it as a FAIL verdict, which
-        # reads as "judged and failed" to every later --trunk-from.  The
-        # re-derivation is kept: its numbers, not the report's result block,
-        # are what is copied.
-        refusals, rederived_v2 = _admit_stance_v2_report(
-            curriculum, stance_report, stage=entry.reference, stage_dir=stage_path
-        )
-        if refusals:
-            raise BackfillError(
-                f"{hold_path} cannot back a {gate_kind} verdict under the {gate} "
-                f"{entry.id!r} block: {'; '.join(refusals)}. Re-judge the node through the notebook JUDGE branch "
-                "/ generate_stage_artifacts, which rolls a fresh panel on the handoff pair under the current gate"
-            )
-    elif gate_kind == STANCE_HEADING_GATE_KIND:
-        certificate_path = layout.file(STANCE_HEADING_REPORT_JSON)
-        stance_report = _load_json(certificate_path, what=STANCE_HEADING_REPORT_JSON)
-        if not isinstance(stance_report, Mapping):
-            raise BackfillError(f"{certificate_path} must hold a JSON object")
-        stance_report = dict(stance_report)
-        # The judge's own admissibility check, as for v2: a certificate that
-        # does not describe this gate, protocol, grid, measurement, handoff or
-        # task -- or does not re-derive from its rows -- is a REFUSAL, never a
-        # FAIL verdict that reads as "judged and failed".  The re-derivation is
-        # kept: its numbers, not the report's result block, are what is copied.
-        refusals, rederived_certificate = _admit_stance_heading_report(
-            curriculum, stance_report, stage=entry.reference, stage_dir=stage_path
-        )
-        if refusals:
-            raise BackfillError(
-                f"{certificate_path} cannot back a {gate_kind} verdict under the {gate} {entry.id!r} block: "
-                f"{'; '.join(refusals)}. Re-judge the node through the notebook JUDGE branch / "
-                "generate_stage_artifacts, which rolls the six-heading certificate on the handoff pair"
-            )
-    elif gate_kind == COMMAND_TRACKING_GATE_KIND:
-        report_path = layout.file(COMMAND_TRACKING_REPORT_JSON)
-        loaded = _load_json(report_path, what=COMMAND_TRACKING_REPORT_JSON)
-        if not isinstance(loaded, Mapping):
-            raise BackfillError(f"{report_path} must hold a JSON object")
-        command_report = dict(loaded)
-        # The judge's own admission (D-D61): a report not bound to this gate,
-        # handoff choice, task and command, or not re-derivable from its
-        # records, is a REFUSAL naming why, never a FAIL verdict.  The
-        # re-derivation is kept: its numbers are what is copied.
-        refusals, rederived_command = _admit_command_tracking_report(
-            curriculum, command_report, stage=entry.reference, stage_dir=stage_path
-        )
-        if refusals:
-            raise BackfillError(
-                f"{report_path} cannot back a {gate_kind} verdict under the {gate} {entry.id!r} block: "
-                f"{'; '.join(refusals)}. Re-judge the node through the notebook JUDGE branch / "
-                "generate_stage_artifacts, which chooses the handoff by the gated statistic and rolls the panel on it"
-            )
+    report_name = {
+        STANCE_GATE_V2_KIND: "hold_gate_report.json",
+        STANCE_HEADING_GATE_KIND: STANCE_HEADING_REPORT_JSON,
+        COMMAND_TRACKING_GATE_KIND: COMMAND_TRACKING_REPORT_JSON,
+    }.get(gate_kind)
+    report = None
+    if report_name:
+        report = _load_json(layout.file(report_name), what=report_name)
+        if not isinstance(report, Mapping):
+            raise BackfillError(f"{layout.file(report_name)} must hold a JSON object")
 
     stage_config = {
         "name": record.get("name", ""),
@@ -283,7 +219,7 @@ def backfill_gate_verdict(
         )
     except (ResultBundleError, OSError, UnicodeError) as exc:
         raise BackfillError(str(exc)) from exc
-    if stance_report is None and command_report is None and "best_model_reward" not in panels:
+    if report is None and "best_model_reward" not in panels:
         raise BackfillError(f"{stage_path} is missing {SELECTED_EVIDENCE_CSV} for the selected handoff pair")
     stage_results = build_stage_results_from_eval_data(
         stage_path, entry.reference, stage_config, timesteps=int(timesteps or 0)
@@ -294,21 +230,23 @@ def backfill_gate_verdict(
         stage_results.pop(metric.source, None)
     stage_results.update(panels)
 
+    measurements: dict[str, Any] = {}
     passed, failures = evaluate_stage_gate(
         curriculum,
         stage_results,
         stage=entry.reference,
-        stance_report=stance_report,
         stage_dir=stage_path,
-        command_tracking_report=command_report,
+        stance_report=report if gate_kind != COMMAND_TRACKING_GATE_KIND else None,
+        command_tracking_report=report if gate_kind == COMMAND_TRACKING_GATE_KIND else None,
+        measurements=measurements,
     )
-    if gate_kind == STANCE_GATE_V2_KIND:
-        # The numbers the re-derived verdict was judged on (admitted above).
-        stage_results.update(stance_v2_stage_result(stance_report, rederived=rederived_v2))
-    elif gate_kind == STANCE_HEADING_GATE_KIND:
-        stage_results.update(stance_heading_stage_result(stance_report, rederived=rederived_certificate))
-    elif gate_kind == COMMAND_TRACKING_GATE_KIND:
-        stage_results.update(command_tracking_stage_result(command_report, rederived=rederived_command))
+    # A failed panel has measurements. Refused evidence must never write a FAIL verdict.
+    if report_name and not measurements:
+        raise BackfillError(
+            f"{layout.file(report_name)} cannot back a {gate_kind} verdict under the {gate} {entry.id!r} block: "
+            f"{'; '.join(failures)}. Re-judge the node through the notebook JUDGE branch / generate_stage_artifacts."
+        )
+    stage_results.update(measurements)
     stage_results["gate_kind"] = gate_kind
     stage_results["gate_schema_version"] = curriculum.get("gate_schema_version")
     stage_results["gate_passed"] = passed
@@ -336,7 +274,7 @@ def backfill_gate_verdict(
         "Backfilled %s: %s gate %s (%s), judged under the %s gate configuration",
         written,
         gate_kind,
-        "PASS" if passed else "FAIL",
+        panel_label(gate_kind, passed),
         "; ".join(failures) if failures else "no failures",
         gate,
     )

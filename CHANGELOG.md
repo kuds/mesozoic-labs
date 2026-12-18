@@ -20,16 +20,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Allosaurus course results give the eligible denominator. Swimmer reports
   distinguish time at a force limit from decisions affected by a limit.
 
-- Certification checks the checkpoint, normalization statistics, task and
-  seed plan for recorded evidence. Re-evaluate a verified pair if its
-  evidence is incomplete. Recovery requires a recorded perturbation
-  schedule and per-shove observations. A terminal fall takes precedence
-  over a simultaneous time limit in the training screen and the judge.
-- Swimmer comparisons check each policy and neutral trial against its
-  recorded trace and task. Saved reports require a species and behavior.
-  Training history now shows the last screen separately from the final
-  post-update checkpoint, even when they share a step number.
-
+- Certification checks the checkpoint pair, task and actual seed plan.
+  Recovery requires recorded perturbations and per-shove outcomes. A fall
+  on the last step counts as a termination.
+- Swimmer reports require species and behavior. Each policy and neutral
+  trial is checked against its recorded trace and task.
+- Training history separates the last screen from the final checkpoint.
+  New evaluations replace duplicate pelvis aggregates with [root gyro
+  measurements](docs/TRAINING_ARTIFACT_PRESENTATION.md#land-diagnostics-revision-2).
+- Use `judge_stage` for the verdict, reasons and admitted measurements.
+  The optional output argument to `evaluate_stage_gate` is now `measurements`.
+  `required_paired_nulls` takes the evaluation spec. `validate_current_recovery_judge`
+  returns the calibration and validated null outcomes.
 - Train managed runs in the current `stages/v1` layout. For older runs, open
   the saved reports or use the original revision for in-place training.
   The trainer requires stage manifest v2 with explicit dependencies.

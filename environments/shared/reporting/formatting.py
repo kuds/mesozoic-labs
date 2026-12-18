@@ -8,6 +8,7 @@ import math
 from collections.abc import Mapping
 from typing import Any, Literal
 
+from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS
 from ..curriculum.recovery_gate import RECOVERY_COUNTS, RECOVERY_GATE_KIND, RECOVERY_SUMMARY_KEYS
 from ..result_metrics import DECIMAL_PLACES, FINAL_METRICS, SELECTED_METRICS, TRAINING_METRICS
 
@@ -133,6 +134,19 @@ def format_duration_hms(seconds: float) -> str:
     m = int((seconds % 3600) // 60)
     s = int(seconds % 60)
     return f"{h}:{m:02d}:{s:02d}"
+
+
+def command_panel_metrics(
+    results: Mapping[str, Any], keys: tuple[str, ...] = COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS
+) -> dict[str, int | float | None]:
+    """Use whole counts and the same precision for bounds in JSON and both CSVs."""
+    return {
+        key: _optional_metric(
+            results.get(key),
+            digits=None if key.endswith(("_episodes", "_successes", "_falls")) else DECIMAL_PLACES["fraction"],
+        )
+        for key in keys
+    }
 
 
 def hold_panel_columns(

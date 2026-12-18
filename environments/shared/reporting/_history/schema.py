@@ -152,6 +152,26 @@ BAND_COUNTS: tuple[tuple[str, str, str, str], ...] = (
     ("foot_cop_outside_band", "foot_cop_fore_aft", "lower", "upper"),
     ("sole_cop_outside_pad_band", "sole_cop_fore_aft", "pad_lower", "pad_upper"),
 )
+#: Checkpoint counts in display order, shared by the JSON rows and HTML table.
+COUNT_HEADERS = {
+    "episodes": "episodes",
+    "full_horizon": "full horizon",
+    "screen_episodes": "screened",
+    "clean": "clean",
+    "falls": "falls",
+    "saturation_episodes": "measured for saturation",
+    "saturated": "sat. flags",
+    "max_sole_cop_fore_aft_over_bar_n": "pad bar n",
+    "max_sole_cop_fore_aft_over_bar": "over pad bar",
+    "foot_cop_outside_band_n": "band n",
+    "foot_cop_outside_band": "outside band",
+    "sole_cop_outside_pad_band_n": "pad band n",
+    "sole_cop_outside_pad_band": "outside pad band",
+    "max_sole_tilt_deg_over_bar_n": "tilt bar n",
+    "max_sole_tilt_deg_over_bar": "over tilt bar",
+    "max_sole_corner_lift_m_over_bar_n": "lift bar n",
+    "max_sole_corner_lift_m_over_bar": "over lift bar",
+}
 #: Actuators drawn on the std pages' first panel: each name stem containing one of these.
 KEY_ACTUATORS: tuple[str, ...] = ("hip_pitch", "hip_roll", "knee", "ankle", "tail_3")
 #: What the ledgers do not hold, said on every page set.

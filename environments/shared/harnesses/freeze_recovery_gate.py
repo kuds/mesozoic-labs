@@ -45,12 +45,15 @@ from typing import Any, Callable, Mapping, Sequence
 import numpy as np
 
 from environments.shared.config import JUDGED_STAGE_FILE, build_env, load_stage_config
-from environments.shared.constants import PUBLICATION_PANEL_EPISODES, PUBLICATION_SEED_START
+from environments.shared.constants import (
+    HANDOFF_SELECTION_SEED_START,
+    PUBLICATION_PANEL_EPISODES,
+    PUBLICATION_SEED_START,
+)
 from environments.shared.curriculum.gate_resolver import (
     GateResolutionError,
     build_gate_resolution,
     require_gate_resolution,
-    required_paired_nulls,
     validate_current_recovery_judge,
     write_gate_resolution,
 )
@@ -66,7 +69,8 @@ from environments.shared.recovery_evaluation import (
     write_recovery_evidence,
     zero_action_controller,
 )
-from environments.shared.run_layout import GATE_RESOLUTION_FILENAME, RunLayout, stage_file
+from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, GATE_RESOLUTION_FILENAME, RunLayout, stage_file
+from environments.shared.seed_plan import paired_panel_seeds, recovery_seed_collisions
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -430,20 +434,29 @@ def _quiet_brace_controller(
         env.close()
 
 
+def _check_run_seeds(
+    stage_dir: str | Path, start: int, count: int, selection_start: int = HANDOFF_SELECTION_SEED_START
+) -> None:
+    """Check managed runs before rolling nulls and when resuming a pre-existing freeze."""
+    from environments.shared.result_bundle import load_provenance
+
+    run = RunLayout.for_stage(Path(stage_dir).resolve()).run_dir
+    if (run / DEFAULT_PROVENANCE_NAME).exists():
+        collisions = recovery_seed_collisions(load_provenance(run), start, count, selection_start)
+        if collisions:
+            raise GateResolutionError("recovery panel is not held out: " + "; ".join(collisions))
+
+
 def _validated_recovery_resolution(
-    stage_dir: str | Path, model_id: ModelId, stage: int | str
+    stage_dir: str | Path, model_id: ModelId, stage: int | str, selection_start: int = HANDOFF_SELECTION_SEED_START
 ) -> tuple[dict[str, Any], RecoveryCalibration]:
     """Resolve the task, judge and pairing domain before training or evaluation."""
     fingerprint = stage_task_fingerprint(model_id, stage)
     resolution = require_gate_resolution(stage_dir, current_task_sha256=fingerprint["task_sha256"])
     spec = resolution["capability_spec"]
-    calibration = validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=model_id)
+    calibration, nulls = validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=model_id)
 
-    # The stage directory's RECORDED task fingerprint is what the gate in
-    # reporting/gates.py will judge against; when it exists and disagrees
-    # with the fingerprint derived from the committed config, rolling a
-    # panel would waste 40 episodes on a verdict the gate is going to
-    # refuse anyway — refuse now, with the same staleness framing.
+    # Refuse task drift before spending a panel on a verdict the gate will reject.
     recorded_fp = stage_file(stage_dir, "task_fingerprint.json")
     if recorded_fp.exists():
         try:
@@ -457,23 +470,15 @@ def _validated_recovery_resolution(
                 "the current config describes. Resolve the drift before rolling a panel."
             )
 
-    # Pair against the panel the nulls actually rolled: their seed set is
-    # the pairing domain, so the policy panel must match its size exactly.
-    # A rehearsal freeze (--episodes below the frozen minimum) is refused
-    # here, before any episode is rolled, rather than by the gate afterwards.
-    null_episode_counts = {int(entry["n_episodes"]) for entry in resolution["null_manifest"].values()}
-    if len(null_episode_counts) != 1:
-        raise GateResolutionError(
-            f"frozen nulls disagree on panel size ({sorted(null_episode_counts)}); the resolution "
-            "cannot define a single pairing domain — re-freeze it."
-        )
-    (panel_episodes,) = null_episode_counts
+    # The judge has checked that both nulls and all schedules cover this block.
+    panel_episodes = len(nulls["zero_action"])
     if panel_episodes < int(spec["min_eval_episodes"]):
         raise GateResolutionError(
             f"the frozen nulls hold {panel_episodes} episodes but the frozen spec demands at least "
             f"{spec['min_eval_episodes']}: this is a rehearsal freeze and can never certify. "
             "Re-freeze at the full panel size before rolling the policy."
         )
+    _check_run_seeds(stage_dir, resolution["decision_procedure"]["panel_seed_start"], panel_episodes, selection_start)
     return resolution, calibration
 
 
@@ -515,21 +520,13 @@ def roll_policy_panel(
     inference: str = "auto",
     algorithm: str = "ppo",
 ):
-    """Roll the trained policy over the panel the frozen gate judges against.
+    """Evaluate the policy on the frozen seeds, window and calibrated judge.
 
-    The counterpart of the freeze: reads the stage directory's
-    ``gate_resolution.json`` through :func:`require_gate_resolution` (so a
-    missing, tampered, or stale-task resolution refuses here, before any
-    episode is rolled), and rolls the policy with EXACTLY the frozen decision
-    procedure — the recorded panel seed, episode count, recovery window, and
-    the calibrated judge the null manifest was measured under.  The returned
-    evidence's ``successes_by_seed()`` is what
-    ``generate_stage_artifacts(recovery_successes_by_seed=...)`` needs to
-    make the frozen gate produce a verdict (gap review EE2).
+    Pass the returned evidence's ``successes_by_seed()`` to ``generate_stage_artifacts``.
     """
     resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage)
     procedure = resolution["decision_procedure"]
-    panel_episodes = int(next(iter(resolution["null_manifest"].values()))["n_episodes"])
+    panel_episodes = resolution["null_manifest"]["zero_action"]["n_episodes"]
 
     binding = RecoveryBinding.from_resolution(
         resolution, checkpoint_sha256=_file_sha256(policy_zip), normalization_sha256=_file_sha256(vecnorm_pkl)
@@ -608,28 +605,16 @@ def roll_recovery_selection(
     inference: str = "auto",
     algorithm: str = "ppo",
 ) -> RecoverySelection:
-    """Roll each candidate pair, and the required nulls, on the selection panel from *seed_start*.
+    """Rank candidates on a separate panel of the frozen size, rolling both nulls again.
 
-    The stage's frozen resolution is validated first, exactly as
-    :func:`roll_policy_panel` validates it (a missing, tampered, stale or
-    rehearsal resolution raises before anything is rolled), and the panel is
-    the certification panel's size, so a candidate is ranked on the evidence
-    the gate certifies with.  The nulls are the comparison family the
-    resolution requires: ``zero_action``, and on a calibrated model the
-    ``brace`` held at the action its freeze recorded
-    (``null_provenance.brace.held_action``), rolled on the selection seeds
-    because the frozen manifest pairs only the certification seeds.  Raises
-    :class:`GateResolutionError` when the selection seeds meet the
-    certification panel or a required brace has no recorded action; a
-    candidate whose own panel raises is recorded with its exception.  With
-    no *pairs*, the resolution is validated and the seeds planned, and
-    nothing is rolled (``nulls`` and ``policies`` empty).
+    Reuse the frozen brace action. With no pairs, validate the resolution and return
+    the seed plan without rolling. Candidate failures stay attached to that candidate.
     """
-    resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage)
+    resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage, seed_start)
     procedure = resolution["decision_procedure"]
-    episodes = int(next(iter(resolution["null_manifest"].values()))["n_episodes"])
-    certification = tuple(int(procedure["panel_seed_start"]) + index for index in range(episodes))
-    seeds = tuple(int(seed_start) + index for index in range(episodes))
+    episodes = resolution["null_manifest"]["zero_action"]["n_episodes"]
+    held_out, ranking = paired_panel_seeds(episodes, procedure["panel_seed_start"], seed_start)
+    certification, seeds = tuple(held_out), tuple(ranking)
     shared = sorted(set(seeds) & set(certification))
     if shared:
         raise GateResolutionError(
@@ -637,22 +622,20 @@ def roll_recovery_selection(
             f"from seed {procedure['panel_seed_start']} (first {shared[0]}); a handoff chosen on the certification "
             "draws would certify the best of several"
         )
-    required = required_paired_nulls(resolution)
-    nulls: dict[str, dict[int, bool]] = {}
-    policies: dict[str, dict[int, bool] | Exception] = {}
+    selection = RecoverySelection(
+        resolution=resolution,
+        resolution_sha256=resolution["resolution_sha256"],
+        seeds=seeds,
+        certification_seeds=certification,
+        required_nulls=tuple(calibration.profile["required_paired_nulls"]),
+        nulls={},
+        policies={},
+    )
     if not pairs:
-        return RecoverySelection(
-            resolution=dict(resolution),
-            resolution_sha256=str(resolution.get("resolution_sha256")),
-            seeds=seeds,
-            certification_seeds=certification,
-            required_nulls=tuple(required),
-            nulls=nulls,
-            policies=policies,
-        )
+        return selection
     env = build_env(model_id, stage)
     try:
-        for controller_id in required:
+        for controller_id in selection.required_nulls:
             if controller_id == "zero_action":
                 null_predict = zero_action_controller(env.action_space.shape[0])
             else:
@@ -663,7 +646,7 @@ def roll_recovery_selection(
                         "the selection panel; re-freeze the gate resolution"
                     )
                 null_predict = constant_action_controller(np.asarray(held, dtype=np.float64))
-            nulls[controller_id] = _roll_frozen_judge_panel(
+            selection.nulls[controller_id] = _roll_frozen_judge_panel(
                 env,
                 null_predict,
                 calibration=calibration,
@@ -673,7 +656,7 @@ def roll_recovery_selection(
             ).successes_by_seed()
         for name, policy_zip, vecnorm_pkl in pairs:
             try:
-                policies[name] = _roll_frozen_judge_panel(
+                selection.policies[name] = _roll_frozen_judge_panel(
                     env,
                     _policy_predict(
                         env,
@@ -691,18 +674,10 @@ def roll_recovery_selection(
                 ).successes_by_seed()
             except Exception as exc:
                 logger.warning("Recover selection panel of %s could not be rolled", name, exc_info=True)
-                policies[name] = exc
+                selection.policies[name] = exc
     finally:
         env.close()
-    return RecoverySelection(
-        resolution=dict(resolution),
-        resolution_sha256=str(resolution.get("resolution_sha256")),
-        seeds=seeds,
-        certification_seeds=certification,
-        required_nulls=tuple(required),
-        nulls=nulls,
-        policies=policies,
-    )
+    return selection
 
 
 def _refuse_a_judged_or_published_stage(stage_dir: Path) -> None:
@@ -738,7 +713,7 @@ def freeze_recovery_gate(
     *,
     model_id: ModelId,
     stage: "int | str" = "recover",
-    episodes: int = MIN_EVAL_EPISODES,
+    episodes: int | None = None,
     seed: int = PANEL_SEED_START,
     policy_zip: "str | Path | None" = None,
     vecnorm: "str | Path | None" = None,
@@ -746,24 +721,13 @@ def freeze_recovery_gate(
     algorithm: str = "ppo",
     replace: bool = False,
 ) -> FrozenGateResolution:
-    """Roll the nulls, freeze the resolution, and verify it can be re-loaded.
+    """Freeze the statue and quiet Hold brace panels and verify the saved resolution.
 
-    The statue (``zero_action``) null is always rolled. Certification also
-    requires the brace, the mean quiet Hold action held constant. A short
-    rehearsal may omit the brace. Its two inputs, the selected Hold policy
-    and matched normalization file, must always be supplied together.
-
-    An existing ``gate_resolution.json`` is never overwritten implicitly:
-    re-freezing is a decision, so it requires ``replace=True``.  Whatever
-    *replace*, a stage directory holding ``gate_verdict.json`` (a judged
-    node: its verdict was judged against the resolution there) or whose run,
-    its parent directory, holds a ``complete`` result bundle is refused
-    before anything is rolled or written.
+    Short rehearsals may omit the Hold policy and normalization pair. Existing
+    freezes require ``replace=True``. Judged stages and complete bundles are immutable.
     """
     if bool(policy_zip) != bool(vecnorm):
         raise ValueError("policy_zip and vecnorm must be supplied together (the brace null needs both)")
-    if isinstance(episodes, bool) or not isinstance(episodes, int) or episodes < 1:
-        raise ValueError("recovery episodes must be a positive integer")
     stage_dir = Path(stage_dir)
     _refuse_a_judged_or_published_stage(stage_dir)
     existing = stage_file(stage_dir, GATE_RESOLUTION_FILENAME)
@@ -773,6 +737,11 @@ def freeze_recovery_gate(
             "side effect. Re-run with replace=True (--replace) if re-freezing is what you mean."
         )
 
+    if episodes is None:
+        episodes = load_stage_config(model_id, stage)["curriculum_kwargs"]["min_eval_episodes"]
+    if type(episodes) is not int or episodes < 1:
+        raise ValueError("recovery episodes must be a positive integer")
+    _check_run_seeds(stage_dir, seed, episodes)
     task_fingerprint = stage_task_fingerprint(model_id, stage)
     env = build_env(model_id, stage)
     null_provenance: dict[str, Any] | None = None
@@ -920,7 +889,7 @@ def main(argv: "list[str] | None" = None) -> None:
     parser.add_argument("--stage-dir", required=True, help="directory to write gate_resolution.json into")
     add_model_arguments(parser)
     parser.add_argument("--stage", default="recover")
-    parser.add_argument("--episodes", type=int, default=MIN_EVAL_EPISODES, help="null panel size (frozen: 40)")
+    parser.add_argument("--episodes", type=int, help="Null panel size. Defaults to the stage minimum.")
     parser.add_argument("--seed", type=int, default=PANEL_SEED_START, help="first panel seed (frozen: 3042)")
     parser.add_argument("--policy-zip", help="SB3 checkpoint (.zip); with --vecnorm, adds the brace null")
     parser.add_argument("--vecnorm", help="matching VecNormalize stats (.pkl)")

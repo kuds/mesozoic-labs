@@ -152,10 +152,11 @@ def _plant(model_id: ModelId) -> Any:
 
 def _use_fixture_publication(monkeypatch: pytest.MonkeyPatch) -> None:
     """Bind a real session to the synthetic panel and its recorded trainer, even without SB3 installed."""
-    from environments.shared import plant_contract, reporting, result_bundle
+    from environments.shared import reporting, result_bundle
+    from notebook_support.sb3 import curriculum
 
     initialize = result_bundle.initialize_result_bundle
-    monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
+    monkeypatch.setattr(curriculum, "current_plant_identity", _plant)
     monkeypatch.setattr(
         result_bundle, "initialize_result_bundle", lambda path, **kw: initialize(path, **{**kw, **FIXTURE_PROTOCOL})
     )
@@ -1066,6 +1067,11 @@ class TestPublishing:
         out = capsys.readouterr().out
         assert f"partial (canonical-partial), target {namespace['TARGET_NODE'].id!r}" in out
         assert "  locomote: uncertified, gate FAIL" in out
+        summary = (run_dir / "training_summary.txt").read_text(encoding="utf-8")
+        assert summary in out
+        assert "Met the cruise criteria in 3 of 4 episodes." in summary
+        assert "Held still on command in 2 of 2 episodes." in summary
+        assert "success lower confidence bound 0.2486 < 0.3000" in summary
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_failed_stance_cut_off_before_its_bundle_is_published_as_failed(self, tmp_path, capsys, model_id):

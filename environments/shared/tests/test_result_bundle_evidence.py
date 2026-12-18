@@ -521,11 +521,13 @@ def _stance_panel_rows(
     return rows
 
 
-def _save_bundle(run_dir: Path, stage_results: Any, stage_configs: Any) -> Any:
+def _save_bundle(
+    run_dir: Path, stage_results: Any, stage_configs: Any, model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS
+) -> Any:
     return save_result_bundle(
         stage_results,
         stage_configs,
-        ModelId("velociraptor_mongoliensis", "anatomical"),
+        model_id,
         "PPO",
         42,
         run_dir,
@@ -534,7 +536,7 @@ def _save_bundle(run_dir: Path, stage_results: Any, stage_configs: Any) -> Any:
         parallel_envs=4,
         evaluation_episodes=3,
         evaluation_seeds=[101, 102, 103],
-        plant_identity=_plant_identity(),
+        plant_identity=_plant_identity(model_id),
     )
 
 
@@ -2179,7 +2181,9 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, sta
     assert _save_bundle(tmp_path / "written", stage_results, stage_configs)["summary"].is_file()
 
 
-def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = _ANCESTOR_TASK_SHA256) -> dict[str, Any]:
+def _make_recovery_gated(
+    run_dir: Path, stage: int = 1, *, task_sha256: str = _ANCESTOR_TASK_SHA256, episodes: int = 40
+) -> dict[str, Any]:
     from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND, RecoveryGateThresholds
 
@@ -2215,7 +2219,9 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = _A
             "embodiment": "anatomical",
         },
         thresholds=thresholds,
-        null_evidence={name: recovery_panel([False] * 40, controller_id=name) for name in ("zero_action", "brace")},
+        null_evidence={
+            name: recovery_panel([False] * episodes, controller_id=name) for name in ("zero_action", "brace")
+        },
         panel_seed_start=3042,
         evaluation_spec=synthetic_judge(task_sha256).evaluation_spec(),
     )
@@ -2239,6 +2245,42 @@ def _write_recovery_panel_csv(run_dir: Path, *, successes: list[bool], stage: in
     return write_recovery_evidence(stage_dir, recovery_panel(successes, binding=binding))["episodes"]
 
 
+def test_extended_recovery_panel_is_checked_before_training_and_at_audit(tmp_path, stable_provenance, monkeypatch):
+    from environments.shared.harnesses import freeze_recovery_gate as freeze
+
+    from .handoff_choice_helpers import handoff_pair, record_choice
+    from .recovery_panel_helpers import MODEL, synthetic_judge
+
+    judge = synthetic_judge(_ANCESTOR_TASK_SHA256)
+    monkeypatch.setattr("environments.shared.recovery_calibration.load_recovery_calibration", lambda model_id: judge)
+    monkeypatch.setattr(freeze, "stage_task_fingerprint", lambda *_: {"task_sha256": _ANCESTOR_TASK_SHA256})
+    run = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run, algorithm="PPO", model_id=MODEL)
+    curriculum = _make_recovery_gated(run, episodes=41)
+    _write_recovery_panel_csv(run, successes=[True] * 41)
+    paths = _save_bundle(run, results, configs, MODEL)
+    summary = json.loads(paths["summary"].read_text())
+    provenance = summary["provenance"]
+    provenance["seed_roles"]["training"] = provenance["training_seed"] = 3082
+    paths["provenance"].write_text(json.dumps(provenance))
+    with pytest.raises(freeze.GateResolutionError, match="training seed 3082"):
+        freeze.validate_recovery_resolution(run / "stage1", model_id=MODEL)
+    with pytest.raises(ResultBundleError, match="training seed 3082"):
+        validate_evaluation_evidence(run, summary, provenance)
+    provenance["seed_roles"]["training"] = provenance["training_seed"] = 3083
+    validate_evaluation_evidence(run, summary, provenance)
+    paths["provenance"].write_text(json.dumps(provenance))
+    stage = run / "stage1"
+    with pytest.raises(freeze.GateResolutionError, match="handoff_selection reuses the training seed 3083"):
+        freeze.roll_recovery_selection(stage, [], model_id=MODEL, seed_start=3083)
+    handoff_pair(stage)
+    record_choice(
+        stage, curriculum, model_id=MODEL, stage=1, task_sha256=_ANCESTOR_TASK_SHA256, episodes=41, seed_start=3083
+    )
+    with pytest.raises(ResultBundleError, match="handoff_selection reuses the training seed 3083"):
+        validate_evaluation_evidence(run, summary, provenance)
+
+
 def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     tmp_path: Path,
     stable_provenance: None,
@@ -2257,20 +2299,7 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     _make_recovery_gated(run_dir)
 
     def _save() -> Any:
-        return save_result_bundle(
-            stage_results,
-            stage_configs,
-            tyrannosaurus,
-            "PPO",
-            42,
-            run_dir,
-            backend="stable-baselines3",
-            backend_version="2.7.0",
-            parallel_envs=4,
-            evaluation_episodes=3,
-            evaluation_seeds=[101, 102, 103],
-            plant_identity=_plant_identity(tyrannosaurus),
-        )
+        return _save_bundle(run_dir, stage_results, stage_configs, tyrannosaurus)
 
     # Without recovery_episodes_policy.csv, publication must fail closed (never fall back to reward-and-length).
     with pytest.raises(ResultBundleError, match=r"recovery_episodes_policy\.csv is missing"):

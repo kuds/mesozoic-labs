@@ -16,6 +16,15 @@ from .model_id import ModelId
 from .result_schema import ResultSchemaError, ordered_stage_entries, validate_replication
 from .run_tree import CERTIFY, QUICK_TEST, RUN_TREES, SCREEN, run_kind_of
 
+PILOT_GATE_KIND = "none/v1"
+
+
+def panel_label(gate_kind: str | None, passed: bool | None) -> str:
+    """A pilot declines advancement without judging a panel."""
+    if gate_kind == PILOT_GATE_KIND:
+        return "Pilot"
+    return {True: "PASS", False: "FAIL", None: "unjudged"}[passed]
+
 
 def reported_run_kind(run: Path, provenance: Mapping[str, Any]) -> str | None:
     """A detached copy without recorded provenance has no known run kind."""
@@ -49,9 +58,8 @@ def certification_fields(
     """
     record = deliverable or {}
     gate = gate_kind or record.get("gate_kind")
-    pilot = gate == "none/v1" or (source == "offline" and "pilot" in str(gate).lower())
-    if gate == "none/v1":
-        # This pilot always refuses advancement and has no pass/fail criteria.
+    pilot = gate == PILOT_GATE_KIND or (source == "offline" and "pilot" in str(gate).lower())
+    if gate == PILOT_GATE_KIND:
         panel_passed = None
     required = required_seeds if required_seeds is not None else record.get("certification_seeds")
     if type(required) is not int or required < 1:
@@ -142,6 +150,6 @@ def verified_delivery_labels(run_dir: str | Path, report: Mapping[str, Any]) -> 
             if required is not None:
                 label += f" ({required} required)"
         elif scope["panel_passed"] is not None:
-            label += ", gate " + ("PASS" if scope["panel_passed"] else "FAIL")
+            label += ", gate " + panel_label(record.get("gate_kind"), scope["panel_passed"])
         labels[key] = label
     return labels

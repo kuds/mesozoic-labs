@@ -229,7 +229,7 @@ class TestRepair:
     def test_repair_refreshes_reports_without_republishing(
         self, tmp_path, monkeypatch, capsys, target, status, structured, display_inline
     ):
-        from environments.shared import plant_contract, result_bundle
+        from environments.shared import result_bundle
         from environments.shared.result_bundle import provenance
         from notebook_support.sb3 import curriculum
 
@@ -257,7 +257,7 @@ class TestRepair:
 
         monkeypatch.setattr(result_bundle, "initialize_result_bundle", initialize)
         monkeypatch.setattr(provenance, "_PROCESS_SESSION_TOKEN", "fresh-process")
-        monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
+        monkeypatch.setattr(curriculum, "current_plant_identity", _plant)
         shown = []
         monkeypatch.setattr(curriculum, "display_stage_videos", shown.append)
         session = TrainingSession(tmp_path, display_inline=display_inline)

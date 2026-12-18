@@ -763,7 +763,8 @@ def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
             "run_date": "2026-12-01",
             "stage": stage,
             "stage_name": name,
-            "stage_passed": True,
+            "stage_passed": stage == 1,
+            "gate_kind": "none/v1" if stage == "recover" else "hold_quality_heading/v1",
             "best_mean_reward": reward,
             "selected_model_mean_reward": 0.0 if stage == 1 else None,
             "selected_model_course_completions": 1 if stage == 1 else 0,
@@ -784,6 +785,7 @@ def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
     } <= columns
     assert "stagerecover (Recover)" not in columns and "s1_reward" not in columns
     row = displayed[0].iloc[0]
+    assert row["recover (Recover)"] == "Pilot"
     assert row["s1_selected_model_mean_reward"] == 0.0
     assert pd.isna(row["recover_selected_model_mean_reward"])
     assert row["s1_selected_model_course"] == "Course completion 1/2 eligible starts (50.0%)"
@@ -827,7 +829,9 @@ def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tm
         assert row["certified"] and not row["replicated"] and row["panel_passed"]
     displayed = []
     namespace = {"df": pd.DataFrame(scan.rows), "LOGS_DIR": tmp_path, "display": displayed.append}
-    for marker in ("import pandas as pd", "Training runs pivot", "styled ="):
+    namespace["df"]["ppo_gamma"] = [0.99, 0.99]
+    namespace["df"]["env_reward_scale"] = [1, 2]
+    for marker in ("import pandas as pd", "Training runs pivot", "styled =", "Settings vs Outcome"):
         exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
     pivot = displayed[0].iloc[0]
     assert pivot["s2_selected_model_mean_reward"] == 3.0
@@ -838,3 +842,15 @@ def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tm
     assert list(details["final_model_mean_reward"]) == [51.0, 52.0]
     assert list(details["selected_model_mean_reward"]) == [2.0, 3.0]
     assert "best_mean_reward" not in details
+    settings = displayed[2]
+    for key in (
+        "certification_status",
+        "panel_passed",
+        "replication_count",
+        "certification_seeds",
+        "selected_model_mean_reward",
+        "env_reward_scale",
+    ):
+        assert settings[key].equals(details[key])
+    for key in ("ppo_gamma", "selected_model_course_completions", "final_model_mean_reward"):
+        assert key in details and key not in settings

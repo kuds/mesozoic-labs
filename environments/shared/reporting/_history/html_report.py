@@ -20,6 +20,7 @@ from .schema import (
     ACTUATOR_FRACTION_COLUMN,
     BAND_PREFIX,
     BAR_KEYS,
+    COUNT_HEADERS,
     GAIT_LEDGER_PAGE,
     JSON_FILENAME,
     KEY_ACTUATORS,
@@ -95,25 +96,6 @@ _TABLE_VALUES: tuple[tuple[str, str, float], ...] = (
     ("actuator_force_frac_max", "mean max force fraction", 1.0),
     ("actuator_force_frac_max_worst", "max force fraction", 1.0),
 )
-_COUNT_HEADERS = {
-    "episodes": "episodes",
-    "full_horizon": "full horizon",
-    "screen_episodes": "screened",
-    "clean": "clean",
-    "falls": "falls",
-    "saturation_episodes": "measured for saturation",
-    "saturated": "sat. flags",
-    "max_sole_cop_fore_aft_over_bar_n": "pad bar n",
-    "max_sole_cop_fore_aft_over_bar": "over pad bar",
-    "foot_cop_outside_band_n": "band n",
-    "foot_cop_outside_band": "outside band",
-    "sole_cop_outside_pad_band_n": "pad band n",
-    "sole_cop_outside_pad_band": "outside pad band",
-    "max_sole_tilt_deg_over_bar_n": "tilt bar n",
-    "max_sole_tilt_deg_over_bar": "over tilt bar",
-    "max_sole_corner_lift_m_over_bar_n": "lift bar n",
-    "max_sole_corner_lift_m_over_bar": "over lift bar",
-}
 
 
 #: The checkpoint table's head posture and judge columns: ``(row key, header)``, shown where a row has them.
@@ -487,7 +469,7 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
         feet = run.get("feet") or []
         present = {key for row in table for key in row}
         cols: list[tuple[str, str, float]] = [
-            (key, header, 1.0) for key, header in _COUNT_HEADERS.items() if key in present
+            (key, header, 1.0) for key, header in COUNT_HEADERS.items() if key in present
         ]
         cols += [("flagged_actuators", "flagged by actuator", 1.0)] if "flagged_actuators" in present else []
         cols += [(key, header, scale) for key, header, scale in _TABLE_VALUES if key in present]

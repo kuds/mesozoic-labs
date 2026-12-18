@@ -641,11 +641,27 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
         assert "the manifest records a partial bundle" in page.lower()
         assert index["pilots"] == ["recover"]
         assert "Non-advancing pilots" in page and "recover" not in index["certified"]
+        assert "| recover | 02_recover | Pilot (summary) | none/v1 |" in page
+        assert "| recover | — | no | no | pilot |" in page
+        assert "| recover | Not applicable |" in page
     if state == "bundle_unreadable":
         assert all(entry["hash_source"] == "none" for entry in index["files"])
         [warning] = [warning for warning in index["warnings"] if "cannot read artifact manifest" in warning]
         assert warning.startswith("cannot read artifact manifest artifact_manifest.json: ")
         assert str(run_dir) not in warning, "the warning names the manifest run-relative"
+
+
+def test_pilot_refusal_is_not_a_failed_panel(tmp_path):
+    model = TYRANNOSAURUS_REX
+    run = _run(tmp_path, model)
+    _provenance(run, model)
+    _verdict(run / "02_recover", model, "recover", passed=False, curriculum={"gate_kind": "none/v1"})
+    index = run_index.build_run_index(run)
+    page = run_index.render_run_report(run, index=index)
+    assert "| recover | 02_recover | Pilot | none/v1 |" in page
+    assert "`recover` failed its gate" not in page
+    [row] = run_index.build_model_index(model.path(tmp_path))
+    assert row["pilots"] == ["recover"] and not row["passed"] and not row["certified"]
 
 
 def test_a_flat_run_and_a_named_run_are_dated_and_indexed(tmp_path):
@@ -2450,6 +2466,18 @@ def test_provenance_cannot_overrule_a_missing_stage_in_a_complete_bundle(tmp_pat
     index = run_index.build_run_index(run)
     assert index["certified"] == [] and index["replicated"] == []
     assert any("cannot support a certification claim" in warning for warning in index["warnings"])
+
+
+def test_structured_indexes_do_not_parse_display_text(tmp_path):
+    from .test_publish_cell import _initialize_run
+
+    model = TYRANNOSAURUS_REX
+    run = _run(tmp_path, model)
+    _initialize_run(run, model)
+    (run / "training_summary.txt").write_bytes(b"\xff")
+    assert not run_index.build_run_index(run)["summary"]["summary_notes"]
+    [row] = run_index.build_model_index(model.path(tmp_path))
+    assert not row["summary_notes"]
 
 
 def test_historical_summary_gaps_and_unchecked_pair_are_notes_only(tmp_path):

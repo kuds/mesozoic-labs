@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 
 from .constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_PANEL_EPISODES, PUBLICATION_SEED_START
+from .run_tree import CERTIFY
 
 
 def eval_env_seed(seed: int) -> int:
@@ -36,7 +37,7 @@ def seed_role_collisions(
     Every training rank starts its own stream. Ordinary evaluation starts
     only one, whereas each panel row resets on a specific seed. Reserve
     the registered hold/recover block in certification provenance even
-    before the stages are known. Command panels can extend beyond it.
+    before the stages are known. Actual panels can extend beyond it.
     """
     held_out: dict[int, str] = {}
     selection = {seed: role for role, seed in seed_roles.items() if "selection" in role}
@@ -63,6 +64,28 @@ def seed_role_collisions(
         if seed in selection:
             collisions.append(f"{role} reuses the {selection[seed]} seed {seed}")
     return collisions
+
+
+def paired_panel_seeds(
+    count: int, start: int = PUBLICATION_SEED_START, selection_start: int = HANDOFF_SELECTION_SEED_START
+) -> tuple[range, range]:
+    """Hold and recovery rank candidates on a separate panel of the same size."""
+    return range(start, start + count), range(selection_start, selection_start + count)
+
+
+def recovery_seed_collisions(
+    provenance: Mapping[str, Any], start: int, count: int, selection_start: int = HANDOFF_SELECTION_SEED_START
+) -> list[str]:
+    """A frozen recovery panel can exceed the minimum known at curriculum preflight."""
+    if provenance.get("run_kind", CERTIFY) != CERTIFY:
+        return []
+    certification, selection = paired_panel_seeds(count, start, selection_start)
+    return seed_role_collisions(
+        provenance["seed_roles"],
+        parallel_envs=provenance["parallel_envs"] or 1,
+        certification_seeds=certification,
+        selection_seeds=selection,
+    )
 
 
 def stage_seed_conflicts(run: Mapping[str, Any], provenance: Mapping[str, Any]) -> list[str]:
@@ -108,10 +131,15 @@ def validate_curriculum_seeds(seed: int, parallel_envs: int, stages: Iterable[Ma
             certification.update(plan_command_panel(thresholds, command).seeds)
             selection.update(plan_command_panel(thresholds, command, seed_start=HANDOFF_SELECTION_SEED_START).seeds)
         elif kind in STANCE_GATE_KINDS or kind in FROZEN_NULL_GATE_KINDS:
-            count = stance_certificate_episodes(curriculum) if kind in STANCE_GATE_KINDS else PUBLICATION_PANEL_EPISODES
-            certification.update(range(PUBLICATION_SEED_START, PUBLICATION_SEED_START + count))
+            count = (
+                stance_certificate_episodes(curriculum)
+                if kind in STANCE_GATE_KINDS
+                else int(curriculum.get("min_eval_episodes", PUBLICATION_PANEL_EPISODES))
+            )
+            held_out, ranking = paired_panel_seeds(count)
+            certification.update(held_out)
             if kind in HANDOFF_CHOICE_GATE_KINDS:
-                selection.update(range(HANDOFF_SELECTION_SEED_START, HANDOFF_SELECTION_SEED_START + count))
+                selection.update(ranking)
     collisions = seed_role_collisions(
         curriculum_seed_roles(seed),
         parallel_envs=parallel_envs,

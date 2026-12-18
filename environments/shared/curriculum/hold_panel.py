@@ -7,6 +7,7 @@ Statue rows and checkpoint selection runs never add observations.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any
 
@@ -74,4 +75,22 @@ def hold_panel_metrics(kind: str, thresholds: Mapping[str, Any], result: Mapping
         count: result.get("n_clean_seeds" if grouped else "n_clean"),
         fraction: result.get("clean_seed_fraction" if grouped else "clean_fraction"),
         bound: result.get("clean_seed_lcb" if grouped else "clean_lcb"),
+    }
+
+
+def hold_stage_result(kind: str, thresholds: Mapping[str, Any], result: Mapping[str, Any]) -> dict[str, Any]:
+    """Add the protocol-specific denominator and statue reference to the panel metrics."""
+    metrics = hold_panel_metrics(kind, thresholds, result)
+    if kind == STANCE_GATE_V2_KIND:
+        return {
+            **metrics,
+            "stance_n_episodes": result.get("n_episodes"),
+            "stance_statue_mean_reward": result.get("statue_mean_reward"),
+        }
+    rewards = [cell.get("statue_mean_reward") for cell in result.get("per_heading") or ()]
+    complete = all(type(r) in (int, float) and math.isfinite(r) for r in rewards)
+    return {
+        **metrics,
+        "stance_heading_n_seeds": result.get("n_seeds"),
+        "stance_heading_statue_mean_reward_min": min(rewards) if rewards and complete else None,
     }

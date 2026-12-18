@@ -1,16 +1,8 @@
-"""Post-training stage artifact generation.
+"""Post-training stage artifacts for the CLI, notebook and backfill tool.
 
-:func:`generate_stage_artifacts` is the SB3 training notebook's post-training
-step for every node it trains or judges (the chain loop and the manual node
-cell), so every such stage records the same artifacts: its certificate,
-verdict, summary, figures, replays and probes.  Two other callers use parts of
-this module: the gate backfill tool (``scripts/backfill_gate_verdict.py``)
-re-derives a verdict through :func:`build_stage_results_from_eval_data` and the
-hold stage-result helpers and writes ``gate_verdict.json`` alone, and the
-command-line curriculum (``train_base``) rolls a floor-truth hold certificate
-through ``_write_stance_gate_report`` and a locomote stage's ``command_tracking/v1``
-report and figures through ``_write_command_tracking_report`` and
-:func:`write_command_tracking_figures`."""
+Both trainers run the same panel writers and judge. The notebook also
+saves stage figures, replays, probes and summaries here.
+"""
 
 from __future__ import annotations
 
@@ -21,10 +13,10 @@ import math
 import shutil
 import tempfile
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Mapping
+from typing import Any, Callable, Mapping
 
 from ..curriculum.checkpoints import select_handoff_checkpoint
-from ..curriculum.hold_panel import HOLD_STAGE_RESULT_KEYS, hold_panel_metrics
+from ..curriculum.hold_panel import hold_stage_result
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
 from ..episode_outcome import course_summary
 from ..model_id import ModelId
@@ -52,10 +44,6 @@ from .media_runtime import (
     resolve_replay_settings,
     run_replay_worker,
 )
-
-if TYPE_CHECKING:
-    from ..curriculum.stance_gate_v2 import StanceV2Result
-    from ..curriculum.stance_heading_gate import StanceHeadingResult
 
 logger = logging.getLogger(__name__)
 
@@ -1715,155 +1703,56 @@ def _warn_if_judged_under_another_gate(stage: "int | str", stage_dir: Path, curr
     )
 
 
-def stance_v2_stage_result(
-    stance_report: "Mapping[str, Any] | None",
-    *,
-    rederived: "StanceV2Result | None" = None,
-) -> dict[str, Any]:
-    """The ``stage_result`` numbers a ``hold_quality/v2`` verdict was judged on, from its report.
-
-    ``stance_clean_count``, ``stance_n_episodes``, ``stance_clean_fraction``
-    (the fraction the bound bounds, which the catalog headlines beside it),
-    ``stance_clean_lcb`` and ``stance_statue_mean_reward`` (``None`` when no
-    statue panel was rolled), which ``gate_verdict._PERSISTED_STAGE_RESULT_KEYS``
-    persists.
-    Empty for no report or one not scored as v2.  With *rederived* (the
-    judge's re-derivation of an admitted report), the measurements come from
-    the re-derivation rather than the report's ``result`` block, so an edited
-    bound or reward in the report is never what a verdict records.  Shared by
-    the post-stage verdict here and the CLI curriculum's post-training v2 judge.
-    """
-    from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
-
-    if not isinstance(stance_report, Mapping) or stance_report.get("scored_gate_kind") != STANCE_GATE_V2_KIND:
-        return {}
-    result = rederived.as_dict() if rederived is not None else stance_report.get("result")
-    if not isinstance(result, Mapping):
-        return {}
-    return {
-        **hold_panel_metrics(STANCE_GATE_V2_KIND, stance_report.get("thresholds") or {}, result),
-        "stance_n_episodes": result.get("n_episodes"),
-        "stance_statue_mean_reward": result.get("statue_mean_reward"),
-    }
-
-
-def stance_heading_stage_result(
-    report: "Mapping[str, Any] | None", *, rederived: "StanceHeadingResult | None" = None
-) -> dict[str, Any]:
-    """The ``stage_result`` numbers a six-heading certificate (D-D32) was judged on, from its report.
-
-    ``stance_heading_n_seeds``, ``stance_heading_clean_seeds`` (seeds clean
-    at every heading), ``stance_heading_clean_seed_fraction``,
-    ``stance_heading_clean_seed_lcb`` (the grouped bound) and
-    ``stance_heading_statue_mean_reward_min`` (the lowest of the statue
-    references' full-horizon mean rewards across the headings, ``None``
-    when no statue panel was rolled), which
-    ``gate_verdict._PERSISTED_STAGE_RESULT_KEYS`` persists.  Empty for no
-    report or one not scored as the certificate.  With *rederived* (the
-    judge's re-derivation of an admitted certificate) the seed counts,
-    fraction and bound are its numbers, never the report's ``result``
-    block: the judge cross-checks only the verdict and the clean counts
-    there, so a bound edited in the report is not what a verdict records.
-    """
+def stance_heading_stage_result(report: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Project a saved certificate for display. The judge uses the re-derived result."""
     from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 
     if not isinstance(report, Mapping) or report.get("scored_gate_kind") != STANCE_HEADING_GATE_KIND:
         return {}
-    result = rederived.as_dict() if rederived is not None else report.get("result")
+    result = report.get("result")
     if not isinstance(result, Mapping):
         return {}
-    statue_rewards = [
-        ((heading.get("statue") or {}).get("reference") or {}).get("mean_reward")
-        for heading in report.get("headings") or ()
-        if isinstance(heading, Mapping)
-    ]
-    finite = [float(value) for value in statue_rewards if isinstance(value, (int, float)) and math.isfinite(value)]
-    return {
-        **hold_panel_metrics(STANCE_HEADING_GATE_KIND, report.get("thresholds") or {}, result),
-        "stance_heading_n_seeds": result.get("n_seeds"),
-        "stance_heading_statue_mean_reward_min": min(finite) if finite and len(finite) == len(statue_rewards) else None,
+    return hold_stage_result(STANCE_HEADING_GATE_KIND, report.get("thresholds") or {}, result)
+
+
+def judge_stage(
+    curriculum: Mapping[str, Any],
+    stage_results: Mapping[str, Any],
+    *,
+    stage: int | str,
+    stage_dir: str | Path | None,
+    stance_report: Mapping[str, Any] | None = None,
+    command_tracking_report: Mapping[str, Any] | None = None,
+    recovery_successes_by_seed: Mapping[int, bool] | None = None,
+) -> tuple[bool, list[str], dict[str, Any]]:
+    """Judge once for both trainers. Keep the stage artifacts even if judging fails."""
+    from .gates import evaluate_stage_gate
+
+    measurements: dict[str, Any] = {}
+    try:
+        passed, failures = evaluate_stage_gate(
+            curriculum,
+            stage_results,
+            stage=stage,
+            stage_dir=stage_dir,
+            stance_report=stance_report,
+            command_tracking_report=command_tracking_report,
+            recovery_successes_by_seed=recovery_successes_by_seed,
+            measurements=measurements,
+        )
+    except Exception as exc:
+        logger.warning("Stage %s curriculum gate could not be evaluated", stage, exc_info=True)
+        passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
+        measurements.clear()
+    judgement = {
+        "stage": stage,
+        "gate_kind": curriculum.get("gate_kind"),
+        "gate_schema_version": curriculum.get("gate_schema_version"),
+        "gate_passed": passed,
+        "gate_failures": failures,
+        **measurements,
     }
-
-
-def admitted_stance_heading_stage_result(
-    curriculum: Mapping[str, Any],
-    report: "Mapping[str, Any] | None",
-    *,
-    stage: "int | str",
-    stage_dir: "str | Path | None",
-) -> dict[str, Any]:
-    """:func:`stance_heading_stage_result` of a certificate the judge ADMITS, else ``{}``.
-
-    Admitted means ``reporting.gates.stance_heading_report_refusals`` finds
-    nothing, so a refused certificate's numbers never sit in a verdict's
-    ``stage_result`` beside the refusal; the numbers copied are the
-    re-derived ones.  Never raises.
-    """
-    try:
-        from .gates import _admit_stance_heading_report
-
-        refusals, rederived = _admit_stance_heading_report(curriculum, report, stage=stage, stage_dir=stage_dir)
-        if refusals or rederived is None:
-            return {}
-    except Exception:
-        logger.warning("Stage %s heading certificate could not be re-checked for its numbers", stage, exc_info=True)
-        return {}
-    return stance_heading_stage_result(report, rederived=rederived)
-
-
-def admitted_stance_v2_stage_result(
-    curriculum: Mapping[str, Any],
-    stance_report: "Mapping[str, Any] | None",
-    *,
-    stage: "int | str",
-    stage_dir: "str | Path | None",
-) -> dict[str, Any]:
-    """:func:`stance_v2_stage_result` of a report the judge ADMITS, else ``{}``.
-
-    Admitted means ``reporting.gates._admit_stance_v2_report`` finds nothing:
-    scored as v2, under this gate and measurement, for this stage's handoff
-    pair, and re-derived from its own rows.  The numbers copied are the
-    re-derived ones, so a refused report's or edited summary block's numbers
-    never sit in a verdict's ``stage_result``.  Never raises: a re-check that
-    fails copies nothing.
-    """
-    try:
-        from .gates import _admit_stance_v2_report
-
-        refusals, rederived = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
-        if refusals or rederived is None:
-            return {}
-    except Exception:
-        logger.warning("Stage %s hold report could not be re-checked for its numbers", stage, exc_info=True)
-        return {}
-    return stance_v2_stage_result(stance_report, rederived=rederived)
-
-
-def admitted_command_tracking_stage_result(
-    curriculum: Mapping[str, Any],
-    report: "Mapping[str, Any] | None",
-    *,
-    stage: "int | str",
-    stage_dir: "str | Path | None",
-) -> dict[str, Any]:
-    """``command_tracking_report.command_tracking_stage_result`` of a report the judge ADMITS, else ``{}``.
-
-    The numbers copied are the re-derived ones
-    (``reporting.gates._admit_command_tracking_report``), so a refused
-    report's numbers never sit in a verdict's ``stage_result`` beside the
-    refusal.  Never raises.
-    """
-    try:
-        from .command_tracking_report import command_tracking_stage_result
-        from .gates import _admit_command_tracking_report
-
-        refusals, rederived = _admit_command_tracking_report(curriculum, report, stage=stage, stage_dir=stage_dir)
-        if refusals or rederived is None:
-            return {}
-    except Exception:
-        logger.warning("Stage %s command-tracking report could not be re-checked for its numbers", stage, exc_info=True)
-        return {}
-    return command_tracking_stage_result(report, rederived=rederived)
+    return passed, failures, judgement
 
 
 def _apply_stage_gate(
@@ -1877,108 +1766,29 @@ def _apply_stage_gate(
     model_id: ModelId,
     command_tracking_report: "dict[str, Any] | None" = None,
 ) -> None:
-    """Record this stage's gate verdict onto *stage_results*, in place.
+    """Replace any prior gate result and save the verdict alongside the chosen checkpoint."""
+    from ..result_bundle.gate_verdict import GATE_MEASUREMENT_KEYS
+    from ..result_scope import PILOT_GATE_KIND, panel_label
 
-    Runs here, in the one entry point the notebook calls for every node it
-    trains or judges,
-    because the alternative is what actually happened:
-    each caller kept a private checklist, the notebook's drifted out of step
-    with ``gate_kind``, and run ``20260802_203215`` recorded
-    ``publication_gate_passed = True`` beside a ``GATE: FAIL`` hold report
-    and advanced to stage 2 on it.
-
-    Sets ``gate_passed``, ``publication_gate_passed`` and ``gate_failures``;
-    callers enforce them.  When *stage_dir* is given the same verdict is
-    also written as the stage's ``gate_verdict.json`` (decision D-A5),
-    hash-bound to the handoff pair, which is what lets another run reuse the
-    node.  Never raises: a stage that cannot be certified is recorded as
-    failing, which is the fail-closed reading, and an exception here — the
-    verdict file included — would instead cost the run the artifacts written
-    around it.
-    """
-    from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
-    from .gates import evaluate_stage_gate
-
-    # Drop any previous judgement before reading the chosen pair's evidence.
-    for key in RECOVERY_SUMMARY_KEYS:
-        stage_results.pop(key, None)
-    recovery_measurements: dict[str, Any] = {}
-    try:
-        passed, failures = evaluate_stage_gate(
-            stage_config.get("curriculum_kwargs", {}),
-            stage_results,
-            stage=stage,
-            stance_report=stance_report,
-            # recover_quality/v1 judges solely through the stage directory's
-            # frozen gate_resolution.json plus the pushed panel's per-seed
-            # successes; forwarding both is what makes the frozen gate
-            # REACHABLE from this shared entry point (gap review EE2 — before
-            # this, every recover verdict was the fail-closed no-stage_dir
-            # refusal, regardless of any frozen resolution on disk).
-            stage_dir=stage_dir,
-            recovery_measurements=recovery_measurements,
-            recovery_successes_by_seed=recovery_successes_by_seed,
-            # command_tracking/v1 (D-D61): its report and the stage directory
-            # that binds it to the chosen handoff pair.
-            command_tracking_report=command_tracking_report,
-        )
-        stage_results.update(recovery_measurements)
-    except Exception as exc:
-        # "Never raises" has to be enforced, not asserted. `evaluate_stage_gate`
-        # coerces config values (`float(min_avg_reward)`) and iterates a
-        # report's `failures`, so a malformed TOML value or a hand-edited
-        # report reaches here as TypeError/ValueError. Letting it propagate
-        # would cost a completed multi-hour run the artifacts written around
-        # this call; recording it as a failure keeps the fail-closed reading
-        # AND the artifacts.
-        logger.warning("Stage %s curriculum gate could not be evaluated", stage, exc_info=True)
-        passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
     curriculum = stage_config.get("curriculum_kwargs", {})
-    from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
-
-    # A re-judgement can reuse this dict. Refused panels carry no observations.
-    for key in HOLD_STAGE_RESULT_KEYS:
+    for key in GATE_MEASUREMENT_KEYS:
         stage_results.pop(key, None)
-    if curriculum.get("gate_kind") == STANCE_GATE_V2_KIND:
-        # The same for the floor-truth hold gate: the clean count, the
-        # panel size, the bound and the statue's reference reward travel with
-        # the verdict into gate_verdict.json's stage_result -- copied only
-        # from a report the judge admits (scored as v2, under this gate and
-        # measurement, for this handoff), so a refused report's numbers never
-        # sit beside the refusal as though they were the stage's.
-        stage_results.update(
-            admitted_stance_v2_stage_result(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
-        )
-    from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
-
-    if curriculum.get("gate_kind") == STANCE_HEADING_GATE_KIND:
-        # And for the six-heading certificate (D-D32): the grouped count and
-        # bound, from a certificate the judge admits only.
-        stage_results.update(
-            admitted_stance_heading_stage_result(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
-        )
-    from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
-
-    if curriculum.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
-        # And for command_tracking/v1 (D-D61): each family's counts and bounds,
-        # re-derived from a report the judge admits only.
-        stage_results.update(
-            admitted_command_tracking_stage_result(
-                curriculum, command_tracking_report, stage=stage, stage_dir=stage_dir
-            )
-        )
-    # The verdict travels with the gate it was earned under, so a summary
-    # re-served after the gate changes can say so instead of re-serving a
-    # bare boolean beneath the current gate's description (review SS5).
-    stage_results["gate_kind"] = curriculum.get("gate_kind")
-    stage_results["gate_schema_version"] = curriculum.get("gate_schema_version")
-    stage_results["gate_passed"] = passed
-    stage_results["publication_gate_passed"] = passed
-    stage_results["gate_failures"] = failures
-    if passed:
-        logger.info("Stage %s curriculum gate: PASS", stage)
+    passed, failures, judgement = judge_stage(
+        curriculum,
+        stage_results,
+        stage=stage,
+        stage_dir=stage_dir,
+        stance_report=stance_report,
+        command_tracking_report=command_tracking_report,
+        recovery_successes_by_seed=recovery_successes_by_seed,
+    )
+    stage_results.update(judgement, publication_gate_passed=passed)
+    kind = judgement["gate_kind"]
+    label = panel_label(kind, passed)
+    if passed or kind == PILOT_GATE_KIND:
+        logger.info("Stage %s curriculum gate: %s", stage, label)
     else:
-        logger.warning("Stage %s curriculum gate: FAIL — %s", stage, "; ".join(failures))
+        logger.warning("Stage %s curriculum gate: %s — %s", stage, label, "; ".join(failures))
     if stage_dir is not None:
         try:
             _warn_if_judged_under_another_gate(stage, Path(stage_dir), curriculum)
@@ -2550,7 +2360,6 @@ def _render_stage_figures(
                 model_id=model_id,
                 save_path=figures_out / "gate_progress.png",
                 show=False,
-                live_command=str(stage_config.get("env_kwargs", {}).get("command_mode", "none")) != "none",
             )
         except ImportError:
             failed.append("gate_progress")

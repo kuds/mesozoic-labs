@@ -33,6 +33,7 @@ from .schema import (
     BAND_COUNTS,
     BAND_PREFIX,
     BAR_KEYS,
+    COUNT_HEADERS,
     DIAGNOSTICS_FILENAME,
     DIAGNOSTICS_SHARES,
     EXPLORATION_REFERENCE_STD,
@@ -892,26 +893,7 @@ def _at(run: RunHistory, step: int) -> int | None:
     return int(hits[0]) if hits.size else None
 
 
-#: The checkpoint table's per-evaluation counts, in column order.
-TABLE_COUNTS: tuple[str, ...] = (
-    "episodes",
-    "full_horizon",
-    "screen_episodes",
-    "clean",
-    "falls",
-    "saturation_episodes",
-    "saturated",
-    "max_sole_cop_fore_aft_over_bar_n",
-    "max_sole_cop_fore_aft_over_bar",
-    "foot_cop_outside_band_n",
-    "foot_cop_outside_band",
-    "sole_cop_outside_pad_band_n",
-    "sole_cop_outside_pad_band",
-    "max_sole_tilt_deg_over_bar_n",
-    "max_sole_tilt_deg_over_bar",
-    "max_sole_corner_lift_m_over_bar_n",
-    "max_sole_corner_lift_m_over_bar",
-)
+TABLE_COUNTS = tuple(COUNT_HEADERS)
 
 
 def _screen_fields(run: RunHistory, index: int) -> dict[str, Any]:

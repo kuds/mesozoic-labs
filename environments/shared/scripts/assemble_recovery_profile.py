@@ -38,7 +38,7 @@ a quarter):
   ``perturbation_capture_velocity_multiple`` must already equal the selected
   multiple (edit ``recover.toml`` first when the selection moves);
 * ``capability_spec``: the recover stage's curriculum values of
-  :data:`CAPABILITY_SPEC_KEYS`, pre-registered targets rather than measurements;
+  :data:`environments.shared.recovery_calibration.CAPABILITY_KEYS`;
 * ``required_paired_nulls``: ``zero_action`` and ``brace``;
 * ``plant_identity`` and ``task_sha256``: the current plant's identity and the
   recover stage's task fingerprint over that ``[env]`` block; the measurement's
@@ -94,16 +94,6 @@ from environments.shared.paths import REPOSITORY_ROOT as _REPOSITORY_ROOT
 PROFILE_FILENAME = "recovery_calibration.json"
 #: The ``status`` every profile assembled from fixed-command nulls carries.
 STATUS = "physical pilot calibration; learned-policy qualification outstanding"
-#: The recover stage's curriculum keys a profile's ``capability_spec`` records, in its order.
-CAPABILITY_SPEC_KEYS = (
-    "gate_kind",
-    "min_recovery_success_lcb",
-    "recovery_t_recover_steps",
-    "recovery_dwell_steps",
-    "min_eval_episodes",
-    "min_paired_success_delta_lcb",
-)
-REQUIRED_PAIRED_NULLS = ("zero_action", "brace")
 #: ``provenance.method``; ``{episodes}`` is the selection panels' episode count.
 METHOD = (
     "Fixed-command PD quiet reference; max(engineering floor, 1.5 * quiet p99.9). "
@@ -197,8 +187,9 @@ def assemble_recovery_profile(
     Raises :class:`AssemblyError` when the measurement cannot be the model's profile on this tree.
     """
     from environments.shared.config import load_stage_config
+    from environments.shared.curriculum.gate_resolver import REQUIRED_PAIRED_NULLS
     from environments.shared.plant_contract import current_plant_identity
-    from environments.shared.recovery_calibration import PROFILE_SCHEMA
+    from environments.shared.recovery_calibration import CAPABILITY_KEYS, PROFILE_SCHEMA
     from environments.shared.recovery_hold import HOLD_REFERENCE_MODEL, hold_reference_profile
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -232,7 +223,7 @@ def assemble_recovery_profile(
             "(set it in recover.toml first)"
         )
     curriculum = config["curriculum_kwargs"]
-    missing = [key for key in CAPABILITY_SPEC_KEYS if key not in curriculum]
+    missing = [key for key in CAPABILITY_KEYS if key not in curriculum]
     if missing:
         raise AssemblyError(f"the recover stage's curriculum does not set {missing}")
     identity = current_plant_identity(model_id).to_dict()
@@ -255,7 +246,7 @@ def assemble_recovery_profile(
         "height_reference_m": quiet["height_reference_m"],
         "safe_set": quiet["safe_set"],
         "recovery_env_kwargs": env_kwargs,
-        "capability_spec": {key: curriculum[key] for key in CAPABILITY_SPEC_KEYS},
+        "capability_spec": {key: curriculum[key] for key in CAPABILITY_KEYS},
         "required_paired_nulls": list(REQUIRED_PAIRED_NULLS),
         "plant_identity": identity,
         "task_sha256": task["task_sha256"],

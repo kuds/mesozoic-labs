@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from .config import build_env, load_stage_config
-from .curriculum.gate_resolver import GateResolutionError, thresholds_from_resolution
+from .curriculum.gate_resolver import GateResolutionError, required_paired_nulls, thresholds_from_resolution
 from .curriculum.recovery_gate import RecoveryGateThresholds
 from .model_id import ModelId
 from .plant_contract import current_plant_identity
@@ -31,14 +31,21 @@ from .task_fingerprint import stage_task_fingerprint
 PROFILE_SCHEMA = "mesozoic.recovery-calibration/v2"
 CONFIGS_ROOT = Path(__file__).resolve().parents[2] / "configs"
 SAFE_SET_KEYS = {"height_error_max_m", "tilt_max_rad", "planar_speed_max_mps", "min_foot_force_n"}
-CAPABILITY_KEYS = {
+CAPABILITY_KEYS = (
     "gate_kind",
     "min_recovery_success_lcb",
     "recovery_t_recover_steps",
     "recovery_dwell_steps",
     "min_eval_episodes",
     "min_paired_success_delta_lcb",
-}
+)
+
+
+def recovery_spec_conflicts(curriculum: Mapping[str, Any], spec: Mapping[str, Any]) -> list[str]:
+    """Declared recovery criteria that differ from the frozen capability spec."""
+    from .curriculum.gate_schema import same_threshold
+
+    return [key for key in CAPABILITY_KEYS if key in curriculum and not same_threshold(curriculum[key], spec.get(key))]
 
 
 def _canonical(value: Any) -> str:
@@ -122,14 +129,7 @@ def load_recovery_calibration(
         raise GateResolutionError(f"{path} is not a recovery calibration of {model_id}")
     if not isinstance(profile.get("calibration_id"), str) or not profile["calibration_id"].strip():
         raise GateResolutionError(f"{path} must declare a calibration_id")
-    required_nulls = profile.get("required_paired_nulls")
-    if (
-        not isinstance(required_nulls, list)
-        or len(required_nulls) != 2
-        or any(not isinstance(name, str) for name in required_nulls)
-        or set(required_nulls) != {"zero_action", "brace"}
-    ):
-        raise GateResolutionError(f"{path} must require unique zero_action and brace paired nulls")
+    required_paired_nulls(profile, source=path)
     dt = _finite(profile.get("control_dt_s"), "control_dt_s", strict=True)
     height = _finite(profile.get("height_reference_m"), "height_reference_m", strict=True)
     safe = profile.get("safe_set")
@@ -140,7 +140,7 @@ def load_recovery_calibration(
     if safe["tilt_max_rad"] >= math.pi / 2 or safe["height_error_max_m"] >= height:
         raise GateResolutionError(f"{path} safe_set admits a fallen posture")
     spec = profile.get("capability_spec")
-    if not isinstance(spec, dict) or set(spec) != CAPABILITY_KEYS or spec["gate_kind"] != "recover_quality/v1":
+    if not isinstance(spec, dict) or set(spec) != set(CAPABILITY_KEYS) or spec["gate_kind"] != "recover_quality/v1":
         raise GateResolutionError(f"{path} has an incomplete recovery capability_spec")
     for key in ("min_recovery_success_lcb", "min_paired_success_delta_lcb"):
         if _finite(spec[key], key, strict=True) > 1:

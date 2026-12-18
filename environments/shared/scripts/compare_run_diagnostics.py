@@ -36,6 +36,7 @@ from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.run_layout import stage_file
 from environments.shared.training_diagnostics import (
+    DRIFT_ANCHOR,
     command_reference,
     recorded_timing,
     root_height_label,
@@ -104,9 +105,7 @@ class Run:
             self.height_label = root_height_label(ModelId.from_record(config))
         except ValueError:
             self.height_label = "Root height"
-        self.drift_anchor = {True: "command event start", False: "spawn", None: "unknown"}[
-            command_reference(config, self.diag)
-        ]
+        self.drift_anchor = DRIFT_ANCHOR[command_reference(config, self.diag)]
         self.n_act = _n_actuators(stage_dir, config)
         dimensions = _finite(self.diag.get("action_dim", []))
         if dimensions.size:

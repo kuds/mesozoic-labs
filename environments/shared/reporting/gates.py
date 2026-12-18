@@ -1,80 +1,9 @@
-"""Curriculum-gate evaluation.
+"""Judge completed stages against their declared curriculum gates.
 
-:func:`evaluate_stage_gate` decides whether a completed stage may advance
-and whether its artifacts may claim a pass. The trainer and the gate
-backfill tool use this decision. The Drive summary reads audited verdicts.
-
-Previously, every trainer carried its own copy of the rule.
-``notebooks/sb3_training.ipynb`` checked ``min_avg_reward`` /
-``min_avg_episode_length`` / ``min_avg_forward_vel`` / ``min_success_rate``
-inline and knew nothing about ``gate_kind``; when T-Rex stage 1 moved to
-``hold_quality/v1`` and retired ``min_avg_episode_length``, that checklist
-silently degraded to *reward alone* — the one criterion the zero-action statue
-clears by 68%, and the exact reading the hold gate exists to refute.  Run
-``20260802_203215`` advanced to stage 2 with ``publication_gate_passed = True``
-recorded beside a ``hold_gate_report.txt`` reading ``GATE: FAIL`` at 10.6x
-the duty ceiling.
-
-So this function is the only implementation, it dispatches on the declared
-``gate_kind``, and it is fail-closed at every branch: an undeclared kind, an
-unknown kind, a missing hold panel and an unreadable verdict all return
-*False* with a reason, because "we could not check" must never read as "it
-passed".
-
-``recover_quality/v1`` (stage 1b, plan P5) is dispatched here too, and it is
-the one kind whose verdict this module does not compute at all: it delegates
-to :func:`~environments.shared.curriculum.gate_resolver.evaluate_recovery_gate_from_resolution`,
-which reads the stage's frozen ``gate_resolution.json`` — capability spec,
-null manifest, and decision procedure, hashed together and pinned to a task
-fingerprint.  Every input that path needs but this one was not given (the
-stage directory, a recorded task fingerprint, the pushed panel's per-seed
-successes) is a *refusal* naming what is missing, never a fall-through to the
-reward gate: a pushed stage certified on return alone is precisely the
-advance-on-unmeasured-evidence failure the gate architecture exists to stop.
-
-``hold_quality/v2`` (the floor-truth hold gate, decision D-D23) is
-judged from the stage's v2 hold gate report, and unlike v1 the arm trusts
-none of it: :func:`stance_v2_report_refusals` refuses a report not scored by
-the v2 code (``scored_gate_kind``), scored under other thresholds or another
-measurement definition, for another checkpoint than the handoff pair
-``select_handoff_checkpoint`` picks now, or on another task than the one the
-stage's own records say it ran (``task_sha256``: the ``[env]`` block and
-plant), and the verdict is then RE-DERIVED from the report's per-episode
-rows through
-:func:`~environments.shared.curriculum.stance_gate_v2.evaluate_stance_v2_gate`
-and must agree with the recorded one -- a report that cannot be re-derived
-is refused, never judged a FAIL.
-``hold_quality_heading/v1`` (the six-heading certificate, decision D-D32)
-is judged from the stage's ``hold_heading_report.json`` the same way --
-:func:`stance_heading_report_refusals` binds it like a v2 report and to its
-protocol, grid, seed list, determinism, frozen normalization and gate
-digest, and the verdict is re-derived from every (seed, heading) row through
-:func:`~environments.shared.curriculum.stance_heading_gate.evaluate_stance_heading_gate`.
-A v2 report, the report-only heading probe or no certificate at all is a
-refusal: the arm never falls back to the yaw-zero panel.
-
-``command_tracking/v1`` (decision D-D61) is judged from the stage's
-``command_tracking_report.json`` the same way:
-:func:`command_tracking_report_refusals` binds it to its schema, protocol,
-gate digest, frozen normalization, the certification seed, the handoff pair
-AND the stage's handoff choice (``handoff_choice.json``: the pair
-chosen by the gated statistic on the selection panel), the task, horizon,
-control step and command config the stage recorded, and the verdict is
-re-derived from every episode record through
-:func:`~environments.shared.curriculum.command_tracking_gate.evaluate_command_tracking_gate`.
-
-The dispatch is closed at the end: a kind registered in ``GATE_KINDS`` with
-no arm here is refused by name, never routed to the reward conjunction.  It
-is closed at the start too: a curriculum block that declares a retired gate
-kind or key (``gate_schema.RETIRED_GATE_KINDS`` and
-``RETIRED_CURRICULUM_KEYS``: ``task_success/v1``, ``min_success_rate``,
-``min_success_lcb`` and ``task_success_panel_episodes``, removed with the
-hunt nodes by decision D-D59) is refused naming the decision, so a frozen
-record of a hunt stage is never judged on the thresholds it still has; one
-that declares a renamed kind or key (``gate_schema.RENAMED_GATE_KINDS`` and
-``RENAMED_CURRICULUM_KEYS``, decision D-D82) is refused naming the
-replacement, and a hold report scored under a renamed kind is refused
-naming the rename rather than as another gate's.
+Hold and command panels must match the task, handoff pair and gate before
+their episode rows can supply a verdict or measurements. Recovery also
+requires the frozen resolution and paired nulls. Missing evidence or an
+unrecognized gate prevents advancement.
 """
 
 from __future__ import annotations
@@ -86,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
 from ..curriculum.gate_schema import positive_gate_count
-from ..curriculum.hold_panel import HOLD_COUNTS, hold_panel_counts
+from ..curriculum.hold_panel import HOLD_COUNTS, hold_panel_counts, hold_stage_result
 from ..file_io import read_json_object
 from ..run_layout import StageLayout, stage_file
 
@@ -97,26 +26,7 @@ if TYPE_CHECKING:
 
 
 def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
-    """First finite float among *keys*, or ``None`` when none is present.
-
-    The trainers write ``""`` rather than ``None`` for a metric they could not
-    measure, so both sentinels have to fall through to the next candidate — as
-    does an absent key: ``build_stage_results_from_eval_data`` leaves the
-    velocity/success keys out entirely when the post-training panel did not
-    run, and every caller reports the resulting ``None`` as an unmeasured
-    criterion by name (review ER4).
-
-    Non-finite values fall through too, and that is load-bearing rather than
-    tidiness: ``nan < threshold`` is ``False``, so an unfiltered NaN reward
-    *clears* every floor below.  Measured on this implementation before the
-    guard existed — ``min_avg_reward = 100`` against a NaN best-model reward
-    returned ``(True, [])``.  Falling through reaches ``None``, which the
-    callers report as an unmeasurable criterion and fail.
-
-    The per-value rule itself is :func:`~environments.shared.curriculum.
-    gate_schema.finite_gate_metric`, the one rule every gate path shares, so
-    no two paths can drift on what counts as measured.
-    """
+    """Return the first finite measurement. Empty and non-finite readings cannot clear a threshold."""
     from environments.shared.curriculum.gate_schema import finite_gate_metric
 
     for key in keys:
@@ -316,52 +226,10 @@ def stance_v2_report_refusals(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> list[str]:
-    """Every reason *stance_report* cannot be the ``hold_quality/v2`` evidence for this stage and handoff.
+    """List reasons the Hold panel cannot be judged for this checkpoint and task.
 
-    Empty exactly when the judge would re-derive a verdict from it
-    (:func:`_stance_v2_stage_gate`, which reads the verdict off the same
-    :func:`_admit_stance_v2_report`).  Shared with the backfill tool, which
-    refuses a directory on these reasons rather than writing a FAIL -- so
-    every way a report can fail to be re-derived is HERE, and a FAIL is only
-    ever a panel that re-derives cleanly to a failing verdict.  Refused,
-    each by name:
-
-    * no report, or one whose ``schema`` is not the v3 report a v2 panel writes;
-    * ``scored_gate_kind`` other than ``hold_quality/v2`` -- the report
-      echoes the DECLARED kind in ``gate_kind``, so a v1-scored report
-      labelled v2 would otherwise pass on full horizon and the rail -- and a
-      declared kind or a probe marker that says it is not this verdict;
-    * ``thresholds`` that differ from the gate view of the block judged
-      under on any key (:func:`~environments.shared.curriculum.gate_schema.gate_config_differences`;
-      ``settle_steps`` included);
-    * a checkpoint scored with the plant contract waived
-      (``checkpoint_plant_validated`` not true);
-    * a ``measurement`` block that is not this checkout's
-      (:func:`_measurement_refusals`);
-    * a statue block that is not a separately rolled zero-action panel
-      (``reused_policy_panel`` not false, or another ``policy``): a
-      checkpoint's statue-relative ratios to its own panel are 1 by
-      construction;
-    * no stage directory, no handoff pair in it, or handoff digests that are
-      not the pair's -- including the statue's ``None`` digests: a report
-      that scored no checkpoint certifies none;
-    * a stage directory whose ``stage_config.json`` is absent or records no
-      ``[env]`` block or horizon, or no task fingerprint; a report whose
-      ``task_sha256`` is not the task the stage ran (another ``[env]``
-      block -- reward weights, reset noise, terrain, horizon -- or another
-      plant), whose horizon is not the stage's, or whose manifest's control
-      step or ``frame_skip`` is not the stage's;
-    * a non-boolean ``passed``;
-    * and, once all of that holds, a report whose verdict cannot be
-      re-derived from its own rows -- no rows, a row off the certification
-      panel (seed ``PUBLICATION_SEED_START + i``), a declared criterion
-      whose metric its rows were recorded without (a metric added after
-      the panel was rolled; re-rolling it measures the metric), a
-      statue-relative criterion declared with no statue rows, or a recorded
-      statue reference its rows do not reduce to -- or whose recorded
-      ``passed``, clean count or per-episode clean flags disagree with the
-      re-derivation.
-    """
+    A valid panel can still fail a threshold. Only binding errors and
+    discrepancies with the re-derived episode results are refusals."""
     refusals, _ = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
     return refusals
 
@@ -373,16 +241,7 @@ def _admit_stance_v2_report(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> "tuple[list[str], StanceV2Result | None]":
-    """``(refusals, result)``: the :func:`stance_v2_report_refusals` reasons, and the re-derived verdict.
-
-    ``result`` is the :class:`~environments.shared.curriculum.stance_gate_v2.StanceV2Result`
-    re-derived from the report's rows exactly when ``refusals`` is empty,
-    else ``None``.  The binding checks run first and the re-derivation only
-    on a report that passes them all: rows of a report for another
-    checkpoint, task or gate are not worth reading.  The binding checks the
-    six-heading certificate shares (:func:`_stance_report_identity_refusals`,
-    :func:`_stance_report_stage_refusals`) frame the v2 statue block's own.
-    """
+    """Verify the stage binding before recomputing Hold metrics from episode rows."""
     from environments.shared.curriculum.stance_gate_v2 import (
         STANCE_GATE_V2_KIND,
         STANCE_V2_REPORT_SCHEMA,
@@ -743,18 +602,13 @@ def _stance_v2_stage_gate(
     *,
     stage: int | str,
     stage_dir: "str | Path | None",
+    measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Judge ``hold_quality/v2`` by re-deriving the report's verdict, refusing every substitute.
-
-    :func:`_admit_stance_v2_report` -- the :func:`stance_v2_report_refusals`
-    binding checks, then the re-derivation from the report's own rows
-    (:func:`_rederive_stance_v2_verdict`) -- and the verdict is the
-    re-derived one.  A refused report fails with its refusals; an admitted
-    one passes or fails on the re-derived reasons.
-    """
     refusals, result = _admit_stance_v2_report(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
     if refusals or result is None:
         return False, refusals or [f"stage {stage} hold report could not be judged"]
+    if measurements is not None:
+        measurements.update(hold_stage_result(curriculum["gate_kind"], curriculum, result.as_dict()))
     if result.passed:
         return True, []
     return False, [f"stage {stage} {failure}" for failure in result.failures]
@@ -767,42 +621,10 @@ def stance_heading_report_refusals(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> list[str]:
-    """Every reason *report* cannot be the six-heading certificate for this stage and handoff (decision D-D32).
+    """Check the complete heading certificate, including all seed and heading pairs.
 
-    Empty exactly when the judge would re-derive a verdict from it
-    (:func:`_stance_heading_stage_gate`, through the same
-    :func:`_admit_stance_heading_report`).  Shared with the backfill tool and
-    ancestor reuse (rule 8), which refuse on these reasons -- so a FAIL is
-    only ever a certificate whose rows re-derive cleanly to a failing
-    verdict.  Refused, each by name:
-
-    * no certificate; a ``hold_quality/v2`` report (``mesozoic.hold-gate-report/v6``),
-      which certifies yaw zero only and cannot be promoted; a renamed id
-      (``gate_schema.RENAMED_REPORT_SCHEMAS``), named by its replacement; the report-only
-      heading probe (``mesozoic.hold-heading-probe/v2``); any other schema;
-    * everything a v2 report is refused for
-      (:func:`_stance_report_identity_refusals`,
-      :func:`_stance_report_stage_refusals`): the scored and declared kind,
-      a probe marker, other thresholds, a checkpoint scored with the plant
-      contract waived, another measurement definition, handoff digests that
-      are not the pair's, another task, horizon or control step, a
-      non-boolean ``passed``;
-    * a protocol other than ``whole_scene_yaw/v1``, a grid other than its
-      six headings in order (a missing heading, a synonym such as -180 beside
-      180, a reorder), seeds other than the certification panel
-      ``PUBLICATION_SEED_START + i`` (the 7042 fresh-audit block among them:
-      a recorded manual audit, never this gate's evidence);
-    * a policy not rolled deterministically, or observations normalised any
-      way but the checkpoint's frozen VecNormalize statistics;
-    * a ``gate_sha256`` that is not the digest of the gate judged under;
-    * per heading, a statue block that is not a separately rolled
-      zero-action panel, no statue rows where a statue-relative criterion is
-      declared, or a recorded statue reference its rows do not reduce to;
-    * and, once all of that holds, rows that are not exactly the seed list
-      at their heading, or a recorded ``passed``, clean-seed count,
-      per-heading clean count or per-cell ``clean`` flag the re-derivation
-      contradicts.
-    """
+    The same admission checks govern judgement, backfill and ancestor reuse.
+    A measured failure is admissible. A yaw-zero Hold panel or probe is not."""
     refusals, _ = _admit_stance_heading_report(curriculum, report, stage=stage, stage_dir=stage_dir)
     return refusals
 
@@ -1128,19 +950,13 @@ def _stance_heading_stage_gate(
     *,
     stage: int | str,
     stage_dir: "str | Path | None",
+    measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Judge ``hold_quality_heading/v1`` by re-deriving the certificate, refusing every substitute.
-
-    :func:`_admit_stance_heading_report` -- the binding checks, then the
-    re-derivation from every (seed, heading) row -- and the verdict is the
-    re-derived one.  A refused certificate fails with its refusals; an
-    admitted one passes or fails on the re-derived reasons.  There is no
-    fallback: a stage with no certificate, or one that cannot be admitted,
-    fails, whatever a yaw-zero panel beside it says.
-    """
     refusals, result = _admit_stance_heading_report(curriculum, report, stage=stage, stage_dir=stage_dir)
     if refusals or result is None:
         return False, refusals or [f"stage {stage} certificate could not be judged"]
+    if measurements is not None:
+        measurements.update(hold_stage_result(curriculum["gate_kind"], curriculum, result.as_dict()))
     if result.passed:
         return True, []
     return False, [f"stage {stage} {failure}" for failure in result.failures]
@@ -1153,41 +969,10 @@ def command_tracking_report_refusals(
     stage: int | str,
     stage_dir: "str | Path | None",
 ) -> list[str]:
-    """Every reason *report* cannot be the ``command_tracking/v1`` evidence for this stage and handoff (D-D61).
+    """Check the chosen handoff, recorded task, command plan and scored episodes.
 
-    Empty exactly when the judge would re-derive a verdict from it
-    (:func:`_command_tracking_stage_gate`, through the same
-    :func:`_admit_command_tracking_report`).  Shared with the backfill tool,
-    which refuses on these reasons -- so a FAIL is only ever a panel that
-    re-derives cleanly to a failing verdict.  Refused, each by name:
-
-    * no report, another ``schema``, a ``scored_gate_kind`` or declared
-      ``gate_kind`` other than ``command_tracking/v1``, another ``protocol``;
-    * ``thresholds`` that differ from the gate view of the block judged
-      under, or a ``gate_sha256`` that is not its digest;
-    * a checkpoint scored with the plant contract waived, a policy not
-      rolled deterministically, or observations normalised any way but the
-      checkpoint's frozen VecNormalize statistics;
-    * a panel that does not start at the certification seed
-      ``PUBLICATION_SEED_START``;
-    * no stage directory, no handoff pair in it, handoff digests that are not
-      the pair's, and no valid handoff choice (``handoff_choice.json``)
-      naming that pair under this gate and the stage's task, among exactly
-      the pairs the stage holds (none rewritten or added since the choice):
-      a ``command_tracking/v1`` handoff is chosen by the gated statistic,
-      and a pair chosen by reward is not this gate's handoff;
-    * a stage directory that records no task fingerprint, ``[env]`` block,
-      horizon or live command config; a report rolled on another task,
-      horizon, control step or command config than the stage ran;
-    * a reference panel that is not the stage's entry edge (the parent
-      checkpoint ``stage_config.json`` records it loaded);
-    * a non-boolean ``passed``;
-    * and, once all of that holds, records that cannot be read back
-      (``CommandTrackingEpisode.from_dict``), seeds or families that are not
-      the panel the stage's thresholds and command plan from the
-      certification seed, or a recorded ``passed``, success count or
-      per-episode success flag the re-derivation contradicts.
-    """
+    Return an empty list for a reproducible result, even if the measured
+    policy fails. A paired reference must match the parent checkpoint."""
     refusals, _ = _admit_command_tracking_report(curriculum, report, stage=stage, stage_dir=stage_dir)
     return refusals
 
@@ -1427,9 +1212,15 @@ def _command_report_stage_refusals(
         )
     else:
         name, stem, vecnorm = handoff
+        checkpoint = Path(stem + ".zip")
+        if recorded_handoff.get("checkpoint") != checkpoint.name:
+            refusals.append(
+                f"stage {stage} report names checkpoint {recorded_handoff.get('checkpoint')!r}, "
+                f"but the selected handoff is {checkpoint.name!r}"
+            )
         digests = {}
         for label, path, key in (
-            ("checkpoint", Path(stem + ".zip"), "checkpoint_sha256"),
+            ("checkpoint", checkpoint, "checkpoint_sha256"),
             ("VecNormalize sidecar", Path(vecnorm), "normalization_sha256"),
         ):
             digests[key] = sha256_file(path)
@@ -1608,8 +1399,14 @@ def _rederive_command_tracking_verdict(
         disagreements.append(f"passed {report['passed']} recorded, {result.passed} re-derived")
     if recorded_success != [not reasons for reasons in result.episode_reasons]:
         disagreements.append("the per-episode success flags differ from the re-derived classification")
+    if report.get("plan") != plan.as_dict():
+        disagreements.append("the recorded panel plan differs from the re-derived plan")
     recorded_result = report.get("result")
-    recorded_families = recorded_result.get("families") if isinstance(recorded_result, Mapping) else None
+    recorded_result = recorded_result if isinstance(recorded_result, Mapping) else {}
+    for label, block in (("report", report), ("result", recorded_result)):
+        if block.get("profile") != result.profile:
+            disagreements.append(f"{label} profile {block.get('profile')!r} recorded, {result.profile!r} re-derived")
+    recorded_families = recorded_result.get("families")
     recorded_counts = (
         {family.get("family"): family.get("n_success") for family in recorded_families if isinstance(family, Mapping)}
         if isinstance(recorded_families, list)
@@ -1634,17 +1431,15 @@ def _command_tracking_stage_gate(
     *,
     stage: int | str,
     stage_dir: "str | Path | None",
+    measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Judge ``command_tracking/v1`` by re-deriving the report's verdict, refusing every substitute (D-D61).
-
-    :func:`_admit_command_tracking_report` -- the binding checks, then the
-    re-derivation from the report's records -- and the verdict is the
-    re-derived one.  There is no fallback: a stage with no report, or one
-    that cannot be admitted, fails, whatever its reward says.
-    """
     refusals, result = _admit_command_tracking_report(curriculum, report, stage=stage, stage_dir=stage_dir)
     if refusals or result is None:
         return False, refusals or [f"stage {stage} command-tracking report could not be judged"]
+    if measurements is not None:
+        from .command_tracking_report import command_tracking_stage_result
+
+        measurements.update(command_tracking_stage_result(report, rederived=result))
     if result.passed:
         return True, []
     return False, [f"stage {stage} {failure}" for failure in result.failures]
@@ -1657,19 +1452,6 @@ def _command_tracking_stage_gate(
 #: it.  Re-deriving would answer a *different* question (the task as configured
 #: now, not the one this stage ran) and would need the plant model loaded.
 _TASK_FINGERPRINT_ARTIFACTS = ("task_fingerprint.json", STAGE_CONFIG_FILENAME)
-
-#: ``curriculum_kwargs`` keys the frozen capability spec records under the same
-#: name.  The frozen record is authoritative for the verdict; these are checked
-#: for *agreement* so a config edited without re-resolving cannot leave the
-#: stage gated on a criterion nobody measured — the same "declared but not
-#: enforced" hole the gate schema exists to close.
-_RECOVERY_SPEC_KEYS = (
-    "min_recovery_success_lcb",
-    "recovery_t_recover_steps",
-    "recovery_dwell_steps",
-    "min_paired_success_delta_lcb",
-    "min_eval_episodes",
-)
 
 
 def _current_task_sha256(stage_dir: Path) -> str | None:
@@ -1694,19 +1476,6 @@ def _current_task_sha256(stage_dir: Path) -> str | None:
     return None
 
 
-def _same_threshold(declared: Any, frozen: Any) -> bool:
-    """Whether a declared threshold and a frozen one state the same criterion.
-
-    The comparison lives in ``curriculum.gate_schema.same_threshold`` since
-    the gate-configuration digest (decision D-A22) needs it too; this is the
-    same function, reached lazily for the import-cycle reason
-    :func:`evaluate_stage_gate` documents.
-    """
-    from ..curriculum.gate_schema import same_threshold
-
-    return same_threshold(declared, frozen)
-
-
 def _recovery_spec_disagreements(
     curriculum: Mapping[str, Any],
     resolution: Mapping[str, Any],
@@ -1714,24 +1483,19 @@ def _recovery_spec_disagreements(
     stage: int | str,
 ) -> list[str]:
     """Every declared recover-gate threshold the frozen spec does not match."""
+    from ..recovery_calibration import recovery_spec_conflicts
+
     spec = resolution.get("capability_spec")
     if not isinstance(spec, Mapping):
         return [
             f"stage {stage}'s gate_resolution.json carries no capability_spec, so the "
             "criteria it would be judged against are unreadable; re-resolve the gate"
         ]
-    failures: list[str] = []
-    for key in _RECOVERY_SPEC_KEYS:
-        if key not in curriculum:
-            continue
-        if not _same_threshold(curriculum[key], spec.get(key)):
-            failures.append(
-                f"stage {stage} declares {key} = {curriculum[key]!r} but its frozen gate "
-                f"resolution was resolved at {spec.get(key)!r}. The verdict comes from the "
-                "frozen record, so a config edited without re-resolving would gate on a "
-                "criterion nobody measured. Re-resolve the gate, or restore the declaration."
-            )
-    return failures
+    return [
+        f"stage {stage} declares {key} = {curriculum[key]!r} but its frozen gate "
+        f"resolution was resolved at {spec.get(key)!r}. Re-resolve the gate or restore the declaration."
+        for key in recovery_spec_conflicts(curriculum, spec)
+    ]
 
 
 def _reward_rail(
@@ -1786,7 +1550,7 @@ def _recovery_stage_gate(
     stage: int | str,
     stage_dir: "str | Path | None",
     recovery_successes_by_seed: "Mapping[int, bool] | None",
-    recovery_measurements: dict[str, Any] | None = None,
+    measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
     """Judge ``recover_quality/v1`` through the stage's FROZEN resolution.
 
@@ -1909,8 +1673,8 @@ def _recovery_stage_gate(
         return False, [*failures, f"stage {stage} invalid recovery evidence: {exc}"]
     if measured != recovery_successes_by_seed:
         failures.append(f"stage {stage} live recovery outcomes disagree with the saved panel")
-    elif recovery_measurements is not None:
-        recovery_measurements.update(result.measurements(measured))
+    elif measurements is not None:
+        measurements.update(result.measurements(measured))
     return bool(result.passed and not failures), failures
 
 
@@ -1998,59 +1762,16 @@ def evaluate_stage_gate(
     stage_dir: "str | Path | None" = None,
     recovery_successes_by_seed: "Mapping[int, bool] | None" = None,
     command_tracking_report: Mapping[str, Any] | None = None,
-    recovery_measurements: dict[str, Any] | None = None,
+    measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
-    """Decide whether a completed stage passes its declared curriculum gate.
+    """Return the verdict and reasons for the declared gate.
 
-    Args:
-        curriculum: The stage's ``curriculum_kwargs`` block.
-        stage_results: The stage result dict, read for the selected
-            checkpoint's metrics (``best_model_*``, falling back to
-            ``best_eval_*`` and then the live-eval means).
-        stage: Stage identifier, used only in failure messages.
-        stance_report: The hold gate report dict produced for this stage
-            (``mesozoic.hold-gate-report/v7`` for ``hold_quality/v1``,
-            ``/v6`` for ``hold_quality/v2`` -- the report revisions, not the
-            kinds, numbered as ``stance_gate_v2.STANCE_V2_REPORT_SCHEMA``'s
-            comment explains -- the
-            ``mesozoic.hold-heading-report/v3`` certificate for
-            ``hold_quality_heading/v1``), required by every hold kind
-            and ignored by every other kind.
-        stage_dir: The stage's own directory, required by
-            ``recover_quality/v1`` (it holds the frozen
-            ``gate_resolution.json`` and the task fingerprint that resolution
-            is checked against) and by ``hold_quality/v2`` and
-            ``hold_quality_heading/v1`` (the handoff pair their report
-            must have scored), ignored by every other kind.  Omitting it
-            does not soften any of them — all three refuse.
-        recovery_successes_by_seed: The pushed panel's per-episode successes
-            keyed by panel seed (``RecoveryPanelEvidence.successes_by_seed()``),
-            required by ``recover_quality/v1`` and ignored by every other
-            kind.  The seeds must be the ones the frozen null manifest was
-            measured on; the resolver refuses any other pairing.
-        command_tracking_report: The ``mesozoic.command-tracking-report/v1``
-            report rolled on the stage's handoff pair
-            (``reporting.command_tracking_report``), required by
-            ``command_tracking/v1`` together with *stage_dir* (its handoff
-            pair, handoff choice and recorded task) and ignored by every
-            other kind.
-
-    Returns:
-        ``(passed, failures)``.  *failures* names every criterion that did not
-        hold, so the reason survives into ``gate_failures`` and the raised
-        message without re-running anything.
+    Supply the Hold or command report, or the recovery panel's per-seed
+    successes, with the directory containing the evidence they must match.
+    When requested, replace ``measurements`` with the admitted panel's
+    re-derived numbers. A measured failure has numbers. A refusal has none.
     """
-    # Imported here rather than at module scope to break the import cycle:
-    # `environments.shared.curriculum` re-exports the SB3 callbacks, several of
-    # which reach back into `reporting`, so a module-scope import here would
-    # close the loop at import time.
-    #
-    # It is NOT what keeps `reporting` importable without stable-baselines3 --
-    # importing the `gate_schema` SUBMODULE executes the `curriculum` package
-    # `__init__` regardless, so deferring changes only when that happens.
-    # SB3-optionality comes from `curriculum.sb3_compat`, which makes the
-    # callbacks raise at construction rather than at import; the whole test
-    # suite passes with stable-baselines3 absent because of that, not this.
+    # Delay curriculum imports to avoid a cycle through the SB3 callbacks.
     from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
     from environments.shared.curriculum.gate_schema import GATE_KINDS, retired_gate_declarations
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
@@ -2058,10 +1779,8 @@ def evaluate_stage_gate(
     from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
     from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 
-    # A retired kind or key (decision D-D59: task_success/v1, min_success_rate
-    # and the rest) is refused before any arm: the kind would otherwise read
-    # as merely unknown, and a reward_and_length/v1 block still setting
-    # min_success_rate would be judged on its reward floor alone.
+    if measurements is not None:
+        measurements.clear()
     retired = retired_gate_declarations(curriculum)
     if retired:
         return False, [f"stage {stage}: {message}" for message in retired]
@@ -2090,29 +1809,22 @@ def evaluate_stage_gate(
             stage=stage,
             stage_dir=stage_dir,
             recovery_successes_by_seed=recovery_successes_by_seed,
-            recovery_measurements=recovery_measurements,
+            measurements=measurements,
         )
     if gate_kind == STANCE_GATE_KIND:
         return _stance_stage_gate(gate_kind, stance_report, stage)
     if gate_kind == STANCE_GATE_V2_KIND:
-        # The floor-truth hold verdict comes ONLY from a v2-scored report
-        # bound to this stage's handoff pair, re-derived from its rows; never
-        # the v1 arm above (which reads `passed` and re-derives nothing) and
-        # never the reward conjunction below, which the statue clears.
-        return _stance_v2_stage_gate(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
+        return _stance_v2_stage_gate(
+            curriculum, stance_report, stage=stage, stage_dir=stage_dir, measurements=measurements
+        )
     if gate_kind == STANCE_HEADING_GATE_KIND:
-        # The six-heading certificate (D-D32) comes ONLY from a heading
-        # report bound to this stage's handoff pair, re-derived from every
-        # (seed, heading) row; never the v2 arm above (a yaw-zero panel is the
-        # evidence this kind exists to refuse) and never the reward return.
-        return _stance_heading_stage_gate(curriculum, stance_report, stage=stage, stage_dir=stage_dir)
+        return _stance_heading_stage_gate(
+            curriculum, stance_report, stage=stage, stage_dir=stage_dir, measurements=measurements
+        )
     if gate_kind == COMMAND_TRACKING_GATE_KIND:
-        # The command-tracking verdict (D-D61) comes ONLY from a report rolled
-        # on this stage's chosen handoff pair, bound to its handoff choice,
-        # task and command, and re-derived from every episode record; never
-        # the reward conjunction below, whose return mixes the tracking terms
-        # with every other term.
-        return _command_tracking_stage_gate(curriculum, command_tracking_report, stage=stage, stage_dir=stage_dir)
+        return _command_tracking_stage_gate(
+            curriculum, command_tracking_report, stage=stage, stage_dir=stage_dir, measurements=measurements
+        )
     if gate_kind == "reward_and_length/v1":
         return _reward_and_length_stage_gate(curriculum, stage_results)
     # A kind registered in GATE_KINDS with no arm above lands here, and must

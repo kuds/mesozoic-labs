@@ -1,26 +1,27 @@
-"""Human-readable stage and run summary text files.
-
-Both are published with :func:`~environments.shared.file_io.atomic_write_text`:
-a reclaim mid-write leaves the previous file (or none), never a truncated
-summary that a later bundle save would hash into its manifest.
-"""
+"""Human-readable stage details and run overviews, published atomically."""
 
 from __future__ import annotations
 
 import math
+import numbers
+import re
 from datetime import datetime
 from pathlib import Path
+from textwrap import wrap
 from typing import Any
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
 from ..curriculum.hold_panel import HOLD_STATISTICS
+from ..curriculum.recovery_gate import RECOVERY_COUNTS, RECOVERY_GATE_KIND
 from ..episode_outcome import course_summary
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
-from ..run_layout import stage_file
+from ..result_scope import panel_label
+from ..run_layout import StageLayout, stage_file
 from ..species_names import model_display_name
-from ..stage_manifest import stage_display_name
-from .formatting import format_duration, format_metric, hold_panel_line
+from ..stage_manifest import find_stage_dir, stage_display_name
+from .formatting import format_duration, format_metric, hold_panel_line, parse_optional_bool
+from .summaries import _stage_reference
 
 
 def _hold_lines(results: dict[str, Any]) -> list[str]:
@@ -38,12 +39,6 @@ def _hold_lines(results: dict[str, Any]) -> list[str]:
 
 
 def _forward_velocity(results: dict[str, Any]) -> str:
-    """``mean +/- std m/s``, or ``not measured`` when the panel did not run.
-
-    The velocity keys are absent (never zero) when no post-training panel
-    measured them, and a summary that printed ``0.00 m/s`` for that case was
-    indistinguishable from a policy that stood still (review ER4).
-    """
     mean_vel = results.get("mean_forward_vel")
     if mean_vel is None or mean_vel == "":
         return "not measured"
@@ -51,12 +46,7 @@ def _forward_velocity(results: dict[str, Any]) -> str:
 
 
 def _command_tracking_lines(results: dict[str, Any]) -> list[str]:
-    """A ``command_tracking/v1`` stage's family statistics (decision D-D61), or nothing for another kind.
-
-    The numbers are the ``command_*`` stage-result keys the judge re-derived
-    from an admitted report (``stage_artifacts._apply_stage_gate`` copies
-    nothing from a refused one); an unrecorded number prints as ``n/a``.
-    """
+    """Admitted command-family statistics for the selected checkpoint."""
     if results.get("gate_kind") != COMMAND_TRACKING_GATE_KIND or not results.get("command_profile"):
         return []
 
@@ -71,26 +61,21 @@ def _command_tracking_lines(results: dict[str, Any]) -> list[str]:
         return format(value, spec)
 
     profile = results["command_profile"]
-    lines = [f"  Profile:      {profile} ({shown('command_n_episodes', 'd')} panel episodes)"]
+    family = "cruise" if profile == WALK_PROFILE else "follow"
+    prefix = f"command_{family}_"
+    lines = [
+        f"  Profile:      {profile} ({shown('command_n_episodes', 'd')} panel episodes)",
+        f"  {family.title()}:       {shown(prefix + 'successes', 'd')}/{shown(prefix + 'episodes', 'd')} "
+        f"successful; success LCB95 {shown(prefix + 'success_lcb')}, survival LCB95 {shown(prefix + 'survival_lcb')}",
+    ]
     if profile == WALK_PROFILE:
-        lines.append(
-            f"  Cruise:       {shown('command_cruise_successes', 'd')}/{shown('command_cruise_episodes', 'd')} "
-            f"successful; success LCB95 {shown('command_cruise_success_lcb')}, survival LCB95 "
-            f"{shown('command_cruise_survival_lcb')}"
-        )
         lines.append(
             f"  Stand:        {shown('command_stand_successes', 'd')}/{shown('command_stand_episodes', 'd')} "
             f"holding the stop ({shown('command_stand_success_fraction', '.3f')}); falls "
             f"{shown('command_stand_falls', 'd')}"
         )
-    else:
-        lines.append(
-            f"  Follow:       {shown('command_follow_successes', 'd')}/{shown('command_follow_episodes', 'd')} "
-            f"successful; success LCB95 {shown('command_follow_success_lcb')}, survival LCB95 "
-            f"{shown('command_follow_survival_lcb')}"
-        )
-        if results.get("command_paired_delta_lcb") is not None:
-            lines.append(f"  Reference:    paired success difference LCB95 {shown('command_paired_delta_lcb')}")
+    elif results.get("command_paired_delta_lcb") is not None:
+        lines.append(f"  Reference:    paired success difference LCB95 {shown('command_paired_delta_lcb')}")
     if results.get("command_handoff_selected"):
         lines.append(f"  Handoff:      {results['command_handoff_selected']} (chosen by the gated statistic)")
     return lines
@@ -104,17 +89,7 @@ def write_stage_summary(
     *,
     evaluation_episodes: int | None = None,
 ) -> Path:
-    """Write a text summary for a single completed stage to its directory.
-
-    *evaluation_episodes* is the size of the panel the ``best_model_*``
-    results were rolled on (``stage_artifacts.EVALUATION_PANEL_EPISODES``
-    from :func:`~environments.shared.reporting.generate_stage_artifacts`);
-    without it the best-model section states no episode count.  The success
-    rate line appears only when the panel measured one (a model that declares
-    success keys).
-
-    Returns the path to the written summary file.
-    """
+    """Write stage details using the recorded selected panel size when available."""
     from ..config import get_library_version
 
     summary_path = stage_file(stage_dir, "stage_summary.txt")
@@ -148,20 +123,36 @@ def _episode_length(mean: Any, std: Any, dt: Any) -> str:
     return f"{format_metric('steps', mean, std)} steps ({duration})"
 
 
+def _selected_reward(result: dict[str, Any]) -> str:
+    return format_metric("reward", result.get("best_model_reward"), result.get("best_model_std_reward"))
+
+
+def _final_reward(result: dict[str, Any]) -> str:
+    return format_metric("reward", result.get("mean_reward"), result.get("std_reward"))
+
+
+def _final_length(result: dict[str, Any]) -> str:
+    return _episode_length(result.get("mean_episode_length"), result.get("std_episode_length"), result.get("sim_dt"))
+
+
+def _course_lines(result: dict[str, Any]) -> list[str]:
+    return [
+        f"{role} model · {course_summary(result, prefix)}"
+        for role, prefix in (("Final", ""), ("Selected", "best_model_"))
+        if result.get(prefix + "course_eligible_starts") not in (None, "")
+    ]
+
+
 def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int | None = None) -> list[str]:
-    """Both summary files present the same checkpoint roles, units and evidence."""
     sim_dt = results_dict.get("sim_dt")
-    mean_len = results_dict.get("mean_episode_length")
-    std_len = results_dict.get("std_episode_length")
     evaluation_episodes = results_dict.get("selected_panel_episodes", evaluation_episodes)
     lines = [
         "Episode means +/- population SD across episodes",
         "Forward velocity projects root XY velocity onto the command heading, or spawn heading without commands.",
-        f"Final eval:     {format_metric('reward', results_dict.get('mean_reward'), results_dict.get('std_reward'))}",
-        f"Final length:  {_episode_length(mean_len, std_len, sim_dt)}",
+        f"Final eval:     {_final_reward(results_dict)}",
+        f"Final length:  {_final_length(results_dict)}",
         f"Final fwd vel:    {_forward_velocity(results_dict)}",
     ]
-    import numbers
 
     def _present(value: Any) -> bool:
         return value is not None and value != ""
@@ -170,8 +161,6 @@ def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int 
         lines.append(f"Final evaluation sample size {results_dict['final_panel_episodes']} episodes")
     if _present(results_dict.get("mean_distance_traveled")):
         lines.append(f"Mean episode XY path length {format_metric('m', results_dict['mean_distance_traveled'])} m")
-    if _present(results_dict.get("course_eligible_starts")):
-        lines.append(f"Final model · {course_summary(results_dict)}")
     if screen := results_dict.get("last_training_screen"):
         lines.append(
             f"Last training screen at {screen['timesteps']:,} steps ({screen['episodes']} episodes)  "
@@ -199,9 +188,7 @@ def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int 
         lines.append(f"Peak training eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
         if _present(best_len):
             lines.append(f"Length at peak: {_episode_length(best_len, best_len_s, sim_dt)}")
-    bm_r = results_dict.get("best_model_reward", "")
-    if _present(bm_r):
-        bm_s = results_dict.get("best_model_std_reward", "")
+    if _present(results_dict.get("best_model_reward")):
         bm_len = results_dict.get("best_model_length", "")
         bm_len_s = results_dict.get("best_model_std_length", "")
         bm_vel = results_dict.get("best_model_fwd_vel", "")
@@ -211,17 +198,16 @@ def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int 
         panel = f" ({evaluation_episodes} episodes)" if evaluation_episodes is not None else ""
         lines.append(f"Selected Checkpoint Evaluation{panel}")
         lines.append("-" * 40)
-        lines.append(f"  Reward:       {format_metric('reward', bm_r, bm_s)}")
+        lines.append(f"  Reward:       {_selected_reward(results_dict)}")
         if _present(bm_len):
             lines.append(f"  Ep length:    {_episode_length(bm_len, bm_len_s, sim_dt)}")
         if _present(bm_vel):
             lines.append(f"  Fwd vel:      {format_metric('m/s', bm_vel, bm_vel_s)} m/s")
         if _present(results_dict.get("best_model_distance")):
             lines.append(f"  Mean episode XY path length {format_metric('m', results_dict['best_model_distance'])} m")
-        if _present(results_dict.get("best_model_course_eligible_starts")):
-            lines.append(f"  Selected model · {course_summary(results_dict, 'best_model_')}")
-        elif _present(bm_sr):
+        if _present(bm_sr) and not _present(results_dict.get("best_model_course_eligible_starts")):
             lines.append(f"  Legacy success rate {bm_sr:.0%} (eligibility unrecorded)")
+    lines.extend(_course_lines(results_dict))
     _model_path = results_dict.get("model_path", "")
     if _model_path:
         _model_path = str(_model_path)
@@ -235,39 +221,89 @@ def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int 
     return lines
 
 
+def _panel_label(result: dict[str, Any]) -> str:
+    passed = result.get("publication_gate_passed", result.get("gate_passed"))
+    return panel_label(result.get("gate_kind"), parse_optional_bool(passed))
+
+
 def _gate_lines(results_dict: dict[str, Any]) -> list[str]:
-    lines: list[str] = []
-    # The gate verdict, and every criterion that did not hold. Written here
-    # because this was the only stage artifact a human reads that did not
-    # record it: `collected_results.csv` carries the boolean but not the
-    # reasons, and the reasons otherwise existed only in the exception text
-    # of a Colab cell -- which is exactly what is lost when the runtime
-    # disconnects on gate failure. Run 20260802_203215 advanced on a verdict
-    # no artifact contradicted; a stage summary that states the failing
-    # criteria makes that contradiction visible without re-running anything.
-    gate_passed = results_dict.get("publication_gate_passed", results_dict.get("gate_passed"))
-    if gate_passed is not None:
-        lines.append("Curriculum Gate")
-        lines.append("-" * 40)
+    verdict = _panel_label(results_dict)
+    if verdict == "unjudged":
+        return []
+    lines = ["Curriculum Gate", "-" * 40]
+    lines.append("  Pilot (no pass criteria)" if verdict == "Pilot" else f"  Verdict:      {verdict}")
+    if results_dict.get("recovery_episodes"):
         lines.append(
-            "  Non-advancing pilot (no pass criteria)"
-            if results_dict.get("gate_kind") == "none/v1"
-            else f"  Verdict:      {'PASS' if gate_passed else 'FAIL'}"
+            f"  Recovered every push and survived  {results_dict['recovery_successes']}/{results_dict['recovery_episodes']} episodes"
+            f"  ·  LCB95 {format_metric('fraction', results_dict['recovery_success_lcb'])}"
         )
-        if results_dict.get("recovery_episodes"):
-            lines.append(
-                f"  Recovered every push and survived  {results_dict['recovery_successes']}/{results_dict['recovery_episodes']} episodes"
-                f"  ·  LCB95 {format_metric('fraction', results_dict['recovery_success_lcb'])}"
+        lines.append(
+            "  Lowest paired success difference LCB95 across required controls  "
+            + format_metric("fraction", results_dict.get("recovery_paired_delta_lcb"))
+        )
+    lines.extend(_hold_lines(results_dict))
+    lines.extend(_command_tracking_lines(results_dict))
+    for failure in results_dict.get("gate_failures") or []:
+        lines.append(f"  - {failure}")
+    lines.append("")
+    return lines
+
+
+def _panel_outcome(result: dict[str, Any]) -> list[str]:
+    """Describe the recorded counts without inferring a pass from them."""
+    kind = result.get("gate_kind")
+    if keys := HOLD_STATISTICS.get(str(kind)):
+        clean, total = result.get(keys[0]), result.get("stance_observed_seeds")
+        if clean not in (None, "") and total:
+            return [f"  Held a clean stance at every heading for {clean} of {total} reset seeds."]
+    outcomes = {
+        RECOVERY_GATE_KIND: [(*RECOVERY_COUNTS, "Recovered from every push and survived")],
+        COMMAND_TRACKING_GATE_KIND: [
+            ("command_cruise_episodes", "command_cruise_successes", "Met the cruise criteria"),
+            ("command_stand_episodes", "command_stand_successes", "Held still on command"),
+            ("command_follow_episodes", "command_follow_successes", "Followed changing commands"),
+        ],
+    }
+    return [
+        f"  {action} in {result[successes]} of {result[episodes]} episodes."
+        for episodes, successes, action in outcomes.get(str(kind), [])
+        if result.get(episodes) and result.get(successes) not in (None, "")
+    ]
+
+
+def _stage_overview(run: Path, result: dict[str, Any]) -> list[str]:
+    stage = _stage_reference(result["stage"])
+    layout = StageLayout(find_stage_dir(run, stage))
+    verdict = _panel_label(result)
+    name = stage_display_name(stage, result["name"])
+    heading = f"Stage {stage}" if isinstance(stage, int) or not layout.structured else "Stage"
+    if name != heading:
+        heading += f": {name}"
+    label = "Pilot (no pass criteria)" if verdict == "Pilot" else verdict
+    lines = ["", f"{heading}  —  {label}"]
+    if verdict in ("PASS", "FAIL"):
+        lines.extend(_panel_outcome(result))
+    if verdict == "FAIL":
+        for reason in result.get("gate_failures") or ["No failure reason recorded."]:
+            message = " ".join(reason.split()).removeprefix(f"stage {stage} ")
+            message = re.sub(
+                r"\b([a-z_]+)_lcb\b", lambda m: m[1].replace("_", " ") + " lower confidence bound", message
             )
-            lines.append(
-                "  Lowest paired success difference LCB95 across required controls  "
-                + format_metric("fraction", results_dict.get("recovery_paired_delta_lcb"))
-            )
-        lines.extend(_hold_lines(results_dict))
-        lines.extend(_command_tracking_lines(results_dict))
-        for failure in results_dict.get("gate_failures") or []:
-            lines.append(f"  - {failure}")
-        lines.append("")
+            lines.extend(wrap(message, width=76, initial_indent="  - ", subsequent_indent="    "))
+    lines.extend(
+        [
+            f"  Selected reward       {_selected_reward(result)}",
+            f"  Final reward          {_final_reward(result)}",
+            f"  Final episode length  {_final_length(result)}",
+            *(f"  {line}" for line in _course_lines(result)),
+            f"  Training              {result['timesteps']:,} steps in {format_duration(result['duration_seconds'])}",
+        ]
+    )
+    directory = layout.evaluation
+    for path in (directory / "stage_summary.txt", directory / "gate_verdict.json"):
+        if path.is_file():
+            lines.append(f"  Details               {path.relative_to(run).as_posix()}")
+            break
     return lines
 
 
@@ -280,46 +316,30 @@ def write_training_summary(
     n_envs: int,
     quick_test: bool = False,
 ) -> Path:
-    """Write a training summary text file to the run directory.
-
-    Returns the path to the written summary file.
-    """
-    summary_path = Path(run_dir) / "training_summary.txt"
+    """Show each panel decision first, with a path to its full evidence."""
+    run = Path(run_dir)
+    summary_path = run / "training_summary.txt"
     total_duration = sum(r["duration_seconds"] for r in stage_results_list)
-
     lines = [
         "Mesozoic Labs Training Summary",
-        "=" * 50,
-        "",
         f"Model:          {model_display_name(model_id)}",
-        f"Algorithm:      {algorithm}",
-        f"Date:           {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-        f"Seed:           {seed}",
-        f"Quick test:     {quick_test}",
-        f"Parallel envs:  {n_envs}",
-        f"Run directory:  {run_dir}",
-        "",
+        f"Settings:       {'Quick test · ' if quick_test else ''}{algorithm.upper()} · seed {seed} · "
+        f"{n_envs} {'environment' if n_envs == 1 else 'parallel environments'}",
     ]
-
-    for r in stage_results_list:
-        lines.extend(
-            [
-                f"Stage {r['stage']}: {stage_display_name(r['stage'], r['name'])}",
-                f"  Description:    {r['description']}",
-                f"  Timesteps:      {r['timesteps']:,}",
-                f"  Duration:       {format_duration(r['duration_seconds'])}",
-            ]
-        )
-        lines.extend(f"  {line}" if line else "" for line in _evaluation_lines(r) + _gate_lines(r))
-        lines.append("")
-
+    for result in stage_results_list:
+        lines.extend(_stage_overview(run, result))
     lines.extend(
         [
-            "-" * 50,
+            "",
             f"Total training time: {format_duration(total_duration)}",
+            "",
+            "Selected is the model chosen for evaluation. Final is the last one trained.",
+            "Rewards and lengths show episode averages +/- one standard deviation.",
+            "A panel pass alone does not certify a model.",
+            "",
+            f"Generated:      {datetime.now():%Y-%m-%d %H:%M:%S}",
+            f"Run directory:  {run}",
         ]
     )
-
-    summary_text = "\n".join(lines) + "\n"
-    atomic_write_text(summary_path, summary_text)
+    atomic_write_text(summary_path, "\n".join(lines) + "\n")
     return summary_path

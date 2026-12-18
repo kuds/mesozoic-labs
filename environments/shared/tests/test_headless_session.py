@@ -95,6 +95,7 @@ def test_headless_publication(tmp_path, monkeypatch, capsys, headless, mode, pas
     assert report["manifest_status"] == ("complete" if passed else "failed")
     if mode == "train" and passed:
         output = capsys.readouterr().out
+        assert (run / "training_summary.txt").read_text(encoding="utf-8") in output
         assert "7 episodes" in output and "Result bundle verified" in output
         assert str(run / "reports/01_hold/figures/training_curves.png") in output
         assert str(run / "reports/01_hold/replays/selected.mp4") in output

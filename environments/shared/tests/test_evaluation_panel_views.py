@@ -33,9 +33,13 @@ def test_unequal_episode_durations_use_equal_weights_in_every_view():
         "course_completions": 1,
         "mean_success_rate": 1,
     }
-    result = {**panel, **selected_panel_metrics(panel)}
+    selected = evaluation_panel([8, 10], [4, 6], [1, 3], [0, 1], [7, 9])
+    result = {**panel, **selected_panel_metrics(selected)}
     summary = stage_metric_values(result, target="summary")
     csv = stage_metric_values(result, target="csv")
+    assert summary["selected_model_reward"] == csv["selected_model_mean_reward"] == 9
+    assert summary["final_eval_reward"] == csv["last_mean_reward"] == 5
+    assert csv["mean_success_rate"] == 1 and csv["selected_model_success_rate"] == 0.5
     for metric in (*FINAL_METRICS, *SELECTED_METRICS):
         assert metric.summary is not None
         assert summary[metric.summary] == csv[metric.column] == result[metric.source]

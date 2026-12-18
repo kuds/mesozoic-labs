@@ -3164,9 +3164,9 @@ def _post_training_eval_panels(
         quality_metrics = eval_policy_quality(eval_model, eval_env, n_episodes=quality_episodes)
         panel.update(quality_metrics)
         logger.info(
-            "Quality eval complete: %d metrics collected (angular_vel=%.3f, heading_align=%.3f)",
+            "Quality eval complete: %d metrics collected (mean gyro norm=%.3f rad/s, heading_align=%.3f)",
             len(quality_metrics),
-            quality_metrics.get("eval_mean_pelvis_angular_velocity", float("nan")),
+            quality_metrics.get("eval_mean_root_gyro_norm_rad_s", float("nan")),
             quality_metrics.get("eval_mean_heading_alignment", float("nan")),
         )
     except Exception:
@@ -3226,53 +3226,13 @@ def _post_training_stance_verdict(
     stage_dir: Path,
     model_dir: Path,
 ) -> "tuple[bool, list[str], dict[str, Any]]":
-    """Judge a floor-truth hold node after its training: ``(passed, failures, stage_result)``.
+    """Roll and judge the selected checkpoint's Hold panel after training."""
+    from .reporting.stage_artifacts import _write_stance_gate_report, judge_stage
 
-    For ``hold_quality/v2`` and the six-heading certificate
-    (``hold_quality_heading/v1``, D-D32), which the in-training manager
-    refuses (their certificate is a panel, or six, the EvalCallback cannot
-    roll), so without this a CLI curriculum could never advance such a node
-    and would record the fixed "budget exhausted" FAIL whatever the policy
-    did.  Instead the report is rolled on the handoff pair
-    ``select_handoff_checkpoint`` picks -- the pair the verdict is
-    hash-bound to and the next node loads -- by the same
-    ``stage_artifacts._write_stance_gate_report`` the post-stage pipeline
-    calls (written beside the stage's other artifacts; the certificate for
-    the heading kind), and judged through ``reporting.gates.evaluate_stage_gate``,
-    which refuses a report that is not scored for this gate, measurement and
-    handoff and re-derives the verdict from its rows.  Never raises: a
-    report that could not be rolled or judged is a FAIL naming why, which is
-    the fail-closed reading.
-    """
-    from .reporting.gates import evaluate_stage_gate
-    from .reporting.stage_artifacts import (
-        _write_stance_gate_report,
-        admitted_stance_heading_stage_result,
-        admitted_stance_v2_stage_result,
-    )
-
-    curriculum = config.get("curriculum_kwargs", {})
-    kind = curriculum.get("gate_kind")
     report = _write_stance_gate_report(
         model_id=model_id, stage=stage, stage_config=config, stage_dir=stage_dir, model_dir=model_dir
     )
-    try:
-        passed, failures = evaluate_stage_gate(curriculum, {}, stage=stage, stance_report=report, stage_dir=stage_dir)
-    except Exception as exc:
-        logger.warning("Stage %s %s verdict could not be formed", stage, kind, exc_info=True)
-        passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
-    admitted = (
-        admitted_stance_heading_stage_result if kind == STANCE_HEADING_GATE_KIND else admitted_stance_v2_stage_result
-    )
-    stage_result: dict[str, Any] = {
-        "stage": stage,
-        "gate_kind": kind,
-        "gate_schema_version": curriculum.get("gate_schema_version"),
-        "gate_passed": passed,
-        "gate_failures": failures,
-        **admitted(curriculum, report, stage=stage, stage_dir=stage_dir),
-    }
-    return passed, failures, stage_result
+    return judge_stage(config.get("curriculum_kwargs", {}), {}, stage=stage, stage_dir=stage_dir, stance_report=report)
 
 
 #: The same for a ``command_tracking/v1`` node (decision D-D61): the
@@ -3295,56 +3255,16 @@ def _post_training_command_verdict(
     stage_dir: Path,
     model_dir: Path,
 ) -> "tuple[bool, list[str], dict[str, Any]]":
-    """Judge a ``command_tracking/v1`` node after its training: ``(passed, failures, stage_result)``.
+    """Judge the selected command panel before publishing its figures."""
+    from .reporting import stage_layout
+    from .reporting.stage_artifacts import _write_command_tracking_report, judge_stage, write_command_tracking_figures
 
-    The in-training manager refuses the kind (D-D61), so without this a CLI
-    curriculum could never advance such a node.  The command panel is rolled
-    on the handoff pair ``select_handoff_checkpoint`` picks -- the pair the
-    handoff choice made at the end of training chose by the gated statistic,
-    which the verdict is hash-bound to and the next node loads -- by the
-    same ``stage_artifacts._write_command_tracking_report`` the post-stage
-    pipeline calls, and judged through ``reporting.gates.evaluate_stage_gate``,
-    which refuses a report that is not bound to this gate, handoff choice,
-    task and command, and re-derives the verdict from its records.  Never
-    raises: a panel that could not be rolled or judged is a FAIL naming why.
-    After the verdict, ``stage_artifacts.write_command_tracking_figures``
-    draws the command-tracking trace and figures, the figures into a
-    ``stage_layout.staged_artifacts`` directory published into the stage's
-    ``figures/`` with ``atomic_copy``, as ``generate_stage_artifacts`` does
-    for the notebook.
-    """
-    from .reporting.gates import evaluate_stage_gate
-    from .reporting.stage_artifacts import _write_command_tracking_report, admitted_command_tracking_stage_result
-
-    curriculum = config.get("curriculum_kwargs", {})
     report = _write_command_tracking_report(
         model_id=model_id, stage=stage, stage_config=config, stage_dir=stage_dir, model_dir=model_dir
     )
-    try:
-        passed, failures = evaluate_stage_gate(
-            curriculum, {}, stage=stage, stage_dir=stage_dir, command_tracking_report=report
-        )
-    except Exception as exc:
-        logger.warning("Stage %s %s verdict could not be formed", stage, COMMAND_TRACKING_GATE_KIND, exc_info=True)
-        passed, failures = False, [f"stage {stage} gate evaluation raised {type(exc).__name__}: {exc}"]
-    stage_result: dict[str, Any] = {
-        "stage": stage,
-        "gate_kind": curriculum.get("gate_kind"),
-        "gate_schema_version": curriculum.get("gate_schema_version"),
-        "gate_passed": passed,
-        "gate_failures": failures,
-        **admitted_command_tracking_stage_result(curriculum, report, stage=stage, stage_dir=stage_dir),
-    }
-    # After the verdict, as generate_stage_artifacts draws them: the trace and the two command figures (never
-    # raises; nothing here is read by the verdict above).  The figures are drawn into a local staging directory
-    # and published into the stage's figures/ with atomic_copy on exit, as the notebook path publishes its own, so
-    # a runtime killed mid-savefig leaves no half-written png on the mount.  The publish runs in a finally, on an
-    # error or an interrupt too, so the writer removes a failed figure's partial file from staging before the error
-    # goes on.  The stale-figure sweep inside still removes an earlier judgement's published copies from the
-    # stage's figures/ before anything is drawn.
-    from .reporting import stage_layout
-    from .reporting.stage_artifacts import write_command_tracking_figures
-
+    passed, failures, stage_result = judge_stage(
+        config.get("curriculum_kwargs", {}), {}, stage=stage, stage_dir=stage_dir, command_tracking_report=report
+    )
     try:
         with stage_layout.staged_artifacts(stage_dir) as staging:
             write_command_tracking_figures(
@@ -4193,7 +4113,7 @@ def _record_stage_result(
     node's family counts and bounds, decision D-D61).
     """
     from .config import append_stage_result_csv
-    from .reporting.formatting import hold_panel_columns
+    from .reporting.csv_output import gate_columns
 
     algo_prefix = "sac" if str(algorithm).lower() == "sac" else "ppo"
     algo_key = f"{algo_prefix}_kwargs"
@@ -4233,28 +4153,13 @@ def _record_stage_result(
         "training_duration_seconds": (
             round(training_duration_seconds, 1) if training_duration_seconds is not None else ""
         ),
-        "reward_threshold": cur_kwargs.get("min_avg_reward", ""),
-        "ep_length_threshold": cur_kwargs.get("min_avg_episode_length", ""),
-        "forward_vel_threshold": cur_kwargs.get("min_avg_forward_vel", ""),
-        # hold_quality/v1. A hold-gated stage otherwise records only its
-        # reward rail, which reads as though reward were the gate.
-        "gate_kind": cur_kwargs.get("gate_kind", ""),
-        "full_horizon_fraction_threshold": cur_kwargs.get("min_full_horizon_fraction", ""),
-        "unsupported_duty_ceiling": cur_kwargs.get("max_unsupported_duty", ""),
-        "unsupported_duty_ucb_ceiling": cur_kwargs.get("max_unsupported_duty_ucb", ""),
+        **gate_columns(cur_kwargs, stance_result or {}),
         "stage_passed": (
             stage_passed
             if stage_passed is not None
             else bool(curriculum_cb is not None and curriculum_cb.ready_to_advance)
         ),
     }
-    result_row.update(hold_panel_columns(cur_kwargs.get("gate_kind"), stance_result or {}, cur_kwargs))
-    if cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
-        # command_tracking/v1 (D-D61): the profile, each family's counts and
-        # bounds -- reporting.csv_output's command columns, on such a row only.
-        from .reporting.csv_output import command_tracking_columns
-
-        result_row.update(command_tracking_columns(cur_kwargs, stance_result or {}))
     if plant_identity is not None:
         result_row.update({f"plant_{key}": value for key, value in plant_identity.to_dict().items()})
     append_stage_result_csv(base_dir / "curriculum_results.csv", result_row)

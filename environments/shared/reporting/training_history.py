@@ -1,110 +1,15 @@
-"""A stage's training history read back from its ledgers, drawn as pages of graphs (report only).
+"""Read one or more stages and render training history as charts, HTML and JSON.
 
-This module coordinates reading, summarizing and rendering a report.
-The readers, ledger reductions, page definitions, charts and HTML exporter
-live in ``reporting._history``. Their existing entry points remain available
-here to scripts, notebooks and training callbacks.
+The reducers and renderers live in ``reporting._history``. See
+``docs/TRAINING_ARTIFACT_PRESENTATION.md`` for the ledger columns.
+Evaluation telemetry uses full-horizon episodes. Outcome counts and
+robot health include early terminations. Missing series are listed in
+the JSON summary. Smoothing applies only to continuous evaluation data.
 
-The episode ledgers (``eval_episodes.csv`` and ``train_episodes.csv``) and
-``progress.json`` live in ``training/``, the stage and plant records in
-``config/``, and the saved policies in ``checkpoints/``. StageLayout also
-reads older flat stages. ``docs/TRAINING_ARTIFACT_PRESENTATION.md`` defines
-the columns. This module reduces them per evaluation and draws them against
-the training step, for one run or overlaid for several:
-
-- the outcome counts: episodes, falls, clean episodes (``screen_v2_clean``),
-  saturation-flagged episodes (``screen_v2_reasons`` naming
-  ``max_actuator_saturation_fraction``) and the mean return;
-- the saturation-flagged episodes by the actuator each names
-  (``saturated_actuator``) and its sign (``saturated_actuator_positive_share``),
-  and the saturation fraction itself (``saturated_actuator_fraction``);
-- the rails' own per-episode numbers (``max_sole_cop_fore_aft``,
-  ``max_foot_cop_fore_aft``, ``max_sole_tilt_deg``,
-  ``max_sole_corner_lift_m``) and, per rail the stage declares a bar for, the
-  count and fraction of full-horizon episodes over it
-  (``<rail>_over_bar``, ``<rail>_over_bar_fraction``);
-- each foot's floor load share and duty, and the absolute difference
-  between the left and right sides' total shares;
-- per foot, the signed whole-foot and pad (sole) centres of pressure
-  fore-aft, the digit share, the toe moment margin, the shear and the
-  friction-cone use, and the count of full-horizon episodes with either
-  foot's window-mean CoP outside the reward band's edges;
-- the whole-body balance (``com_fore_aft_mean_m``, ``root_pitch_mean_deg``,
-  the XcoM's toe and heel margin minima) and ``actuator_force_frac_max``;
-- each leg pair's achieved left-minus-right hip pitch, knee and ankle offsets
-  (``leg_q_<left>_minus_<right>_<joint>_deg``) and the hip roll's, each
-  episode's left leg's ``<left>_hip_roll_mean_deg`` minus its right's
-  (both + abduction, so a mirror-symmetric posture reads 0);
-- the head posture (``head_tip_height_mean_m``, ``head_tip_height_min_m``,
-  ``neck_pitch_mean_deg``, ``head_pitch_mean_deg``) and, per foot, the hip
-  roll (``<foot>_hip_roll_mean_deg``, ``<foot>_hip_roll_max_abs_deg``):
-  report-only columns no gate reads (``gait.posture_telemetry``);
-- the training falls per window of ``train_episodes.csv``;
-- the per-actuator policy standard deviation ``exp(log_std)`` at the
-  saved checkpoint zips;
-- per training rollout, from ``policy_probe.npz``'s ``rollout_*`` arrays,
-  each actuator's share of sampled actions clipped at a bound and of the
-  policy's mean actions beyond one: the training-side twin of the
-  deterministic evaluation's saturation;
-- the body columns (``gait.body_telemetry``, report only): each actuator's
-  window-mean command and the actuators at rail and parked
-  (``13_commands``), the tail's chord and hinges and the root body's elevation,
-  pitch and roll (``14_tail_body``), the mechanical work, peak power, torque
-  and command jitter per actuator group (``15_energy``), the drift, path,
-  yaw and slip (``16_drift_slip``), and the MjData-derived joint stops, base
-  wrenches, balance margins, angular momentum and head rate
-  (``19_body_dynamics``);
-- the leg actuators' exploration std (``policy_probe.npz`` per update, else
-  the checkpoint zips) beside K3's noise falls from the judge files named
-  (``17_exploration_k3``);
-- the observation normalization's drift per checkpoint, from the
-  saved VecNormalize pickles and the probe's per-update statistics
-  (``18_obs_normalization``);
-- the gait ledger (``20_gait_ledger`` and the JSON's ``gait_ledger`` block,
-  :func:`gait_ledger`): over the last :data:`GAIT_LEDGER_EVALUATIONS`
-  evaluations and per evaluation, ``window_yaw_change_signed_deg`` (+ left;
-  its same-sign share first, since its magnitude includes target steering),
-  ``window_displacement_lateral_m``, the left-minus-right offsets, the
-  right-over-left ``<foot>_leg_work_abs_j`` and ``<foot>_slip_m`` ratios,
-  ``root_roll_mean_deg``, ``saturated_actuator`` and
-  ``saturated_actuator_fraction``, each ``<joint>_stop_share`` and
-  ``head_angular_rate_rms_dps``, with report-only flags whose bars are
-  choices (on a locomote stage only).
-
-The graphs reduce per-episode values over the evaluation's full-horizon episodes,
-the set ``gate_progress.npz`` averages over. Outcome counts and the optional
-robot drive, joint, part, power and temperature histories (HTML and JSON) include early
-terminations. A missing file or column is an absent series, listed in the JSON
-summary (``mesozoic.training-history/v1``), never an error.
-
-An evaluation is *flagged* when at least :data:`SATURATION_FLAG_EPISODES` of
-its episodes list ``max_actuator_saturation_fraction`` among their failed
-screen bars, and :data:`SATURATION_ALARM_IN_A_ROW` flagged evaluations in a
-row are an *alarm* (the stance4 and stance5 scorers' report-only rule, set on
-evaluations of :data:`SATURATION_RULE_EPISODES` episodes).  Where the ledger
-records ``saturated_actuator``, each flagged episode names its actuator, and an
-alarm is labelled with the actuator its flagged episodes name most (counted
-over its signs, with the sign most of them carry).
-
-Counts are never smoothed, nor are the per-rollout shares.  A comparison
-draws the counts as one strip per run (a cell per evaluation, coloured by the
-count) and smooths only the continuous evaluation series, with each
-evaluation's value drawn faintly behind.
-
-Report only: it reads the stage directories and writes only the files its
-caller names (``scripts/plot_training_history.py`` refuses an output inside a
-run directory).  Nothing reads its output back.  From a checkpoint zip it reads
-only the ``log_std`` tensor of ``policy.pth`` (``torch.load(...,
-weights_only=True)``) and, for a named checkpoint, ``num_timesteps`` from the
-JSON ``data`` member (:func:`~environments.shared.task_fingerprint.read_checkpoint_attribute`).
-The only pickles it opens are the saved VecNormalize pickles,
-through :class:`_StubUnpickler`, which resolves numpy's array helpers to
-records of their arguments and the classes such a pickle names to inert
-stand-ins, and refuses every other global: no numpy, SB3 or gymnasium code
-runs while one loads, and the statistics it reads are decoded from their raw
-bytes as plain numbers (:func:`_decoded`).  Figures are drawn on matplotlib
-``Figure`` objects without pyplot, so no figure registry or interactive
-backend is touched.
+The report never judges a gate. The caller chooses the output directory.
+Checkpoint reads use ``weights_only=True`` for the policy's log standard
+deviation. Normalization statistics are decoded from raw bytes by
+:class:`_StubUnpickler` without constructing the saved environment.
 """
 
 from __future__ import annotations
@@ -172,16 +77,15 @@ from ._history.gait import gait_ledger_specs as gait_ledger_specs
 from ._history.html_report import _k3_table as _k3_table
 from ._history.html_report import render_html
 from ._history.ledgers import (
-    _full_horizon_rows,
     _lr_label,
     _lr_prefixes,
     _read_csv,
+    _reduce_evaluations,
     body_columns,
     expected_columns,
     foot_labels,
     hip_roll_labels,
     lr_columns,
-    reduce_evaluations,
     reduce_training,
     saturation_alarms,
     unmeasured_body_columns,
@@ -195,6 +99,7 @@ from ._history.ledgers import most_named as most_named
 from ._history.ledgers import named_actuator as named_actuator
 from ._history.ledgers import named_classes as named_classes
 from ._history.ledgers import reason_keys as reason_keys
+from ._history.ledgers import reduce_evaluations as reduce_evaluations
 from ._history.ledgers import reduced_columns as reduced_columns
 from ._history.ledgers import saturation_sign as saturation_sign
 from ._history.ledgers import tally as tally
@@ -419,10 +324,11 @@ def load_run_history(
         run.feet = foot_labels(header)
         run.hip_roll_feet = hip_roll_labels(header)
         run.lr = lr_columns(header)
-        run.evaluations = reduce_evaluations(header, rows, bars=run.bars, horizon=run.horizon_steps)
+        run.evaluations, run.fh_rows, run.fh_known = _reduce_evaluations(
+            header, rows, bars=run.bars, horizon=run.horizon_steps
+        )
         run.posture_unmeasured = unmeasured_posture_columns(header, rows)
         run.body_unmeasured = unmeasured_body_columns(header, rows)
-        _, _, run.fh_rows, _, run.fh_known = _full_horizon_rows(header, rows, horizon=run.horizon_steps)
         if not body_columns(header):
             run.absent.append(
                 f"{EVAL_EPISODES_FILENAME}: the body columns (commands, tail and body posture, energy, drift and slip, "

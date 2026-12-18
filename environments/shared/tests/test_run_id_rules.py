@@ -63,10 +63,11 @@ def _storage_namespace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS, **knobs: Any
 ) -> tuple[dict[str, Any], list[tuple[Path, dict[str, Any]]]]:
     """Storage settings for *model_id*, with its provenance write recorded instead of run."""
-    from environments.shared import plant_contract, result_bundle
+    from environments.shared import result_bundle
+    from notebook_support.sb3 import curriculum
 
     monkeypatch.setattr(
-        plant_contract, "current_plant_identity", lambda model: SimpleNamespace(to_dict=lambda: model.record())
+        curriculum, "current_plant_identity", lambda model: SimpleNamespace(to_dict=lambda: model.record())
     )
     calls: list[tuple[Path, dict[str, Any]]] = []
 
@@ -112,13 +113,13 @@ def _written(tmp_path: Path) -> list[str]:
 
 # ---------------------------------------------------------------------------------------------- the harness
 def test_storage_inputs_come_from_the_session_and_the_module(tmp_path, monkeypatch):
-    """All run inputs are explicit. The action and runtime come from the session, and the module provides the path helper."""
+    """The session supplies run inputs. The module provides the path and plant identity helpers."""
     tree = ast.parse(step_source("open_run"))
     loaded = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     namespace, _ = _storage_namespace(tmp_path, monkeypatch)
     free = loaded - _bound_names(tree) - set(dir(builtins))
     assert {"RUN_KIND", "RUN_ID"} <= free
-    assert free - set(namespace) == {"action", "runtime", "log_directory"}
+    assert free - set(namespace) == {"action", "runtime", "log_directory", "current_plant_identity"}
     assert "globals" not in loaded
 
 
