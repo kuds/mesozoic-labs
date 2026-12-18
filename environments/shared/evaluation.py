@@ -10,9 +10,11 @@ import logging
 import math
 import re
 import zlib
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .constants import DEFAULT_POST_EVAL_EPISODES
 from .episode_outcome import TaskOutcome, course_summary
 from .model_id import ModelId
 from .plant_contract import PlantIdentity
@@ -72,6 +74,17 @@ def stance_camera_views(model_id: ModelId) -> dict[str, dict[str, float]]:
 TYRANNOSAURUS_REX_STAGE1_CAMERA_VIEWS = stance_camera_views(ModelId("tyrannosaurus_rex", "anatomical"))
 
 
+def _policy_steps(model, env) -> Iterator[tuple[float, dict[str, Any]]]:
+    """Step one deterministic episode on a single-worker evaluation VecEnv."""
+    obs = env.reset()
+    while True:
+        action, _ = model.predict(obs, deterministic=True)
+        obs, rewards, dones, infos = env.step(action)
+        yield float(rewards[0]), infos[0]
+        if dones[0]:
+            return
+
+
 def eval_policy(
     model,
     eval_env,
@@ -103,71 +116,64 @@ def eval_policy(
     distances: list[float] = []
 
     for _ in range(n_episodes):
-        obs = eval_env.reset()
         ep_reward, ep_len = 0.0, 0
         ep_fwd: list[float] = []
         outcome = TaskOutcome()
-        done = False
-        while not done:
-            action, _ = model.predict(obs, deterministic=True)
-            obs, reward, dones, infos = eval_env.step(action)
-            ep_reward += float(reward[0])
+        for reward, info in _policy_steps(model, eval_env):
+            ep_reward += reward
             ep_len += 1
-            if "forward_vel" in infos[0]:
-                ep_fwd.append(float(infos[0]["forward_vel"]))
+            if "forward_vel" in info:
+                ep_fwd.append(float(info["forward_vel"]))
             if success_keys:
-                outcome.record(infos[0], success_keys)
-            done = bool(dones[0])
+                outcome.record(info, success_keys)
         rewards.append(ep_reward)
         lengths.append(float(ep_len))
         fwd_vels.append(mean_forward_velocity(ep_fwd, ep_len))
         if success_keys:
             successes.append(outcome.success())
         # A stale path from an earlier step is not a terminal distance.
-        distances.append(float(infos[0].get("distance_traveled", float("nan"))))
+        distances.append(float(info.get("distance_traveled", float("nan"))))
 
     return rewards, lengths, fwd_vels, successes, distances
+
+
+def _policy_reports(model, eval_env, success_keys: Sequence[str], n_episodes: int) -> Iterator[dict[str, Any]]:
+    """One complete report per deterministic episode for CLI evaluation and training diagnostics."""
+    from .metrics import LocomotionMetrics, env_dt
+
+    dt = env_dt(eval_env)
+    for _ in range(n_episodes):
+        metrics = LocomotionMetrics(dt=dt, success_keys=success_keys)
+        for reward, info in _policy_steps(model, eval_env):
+            metrics.record_step(info, reward)
+        yield metrics.compute()
 
 
 def eval_policy_quality(
     model,
     eval_env,
-    n_episodes: int = 50,
+    n_episodes: int = DEFAULT_POST_EVAL_EPISODES,
+    *,
+    success_keys: Sequence[str] = (),
 ) -> dict:
-    """Evaluate a trained policy collecting quality metrics for post-training selection.
-
-    Runs *n_episodes* deterministic rollouts using :class:`LocomotionMetrics`
-    and returns aggregated quality metrics including spinning detection
-    signals, reward component breakdowns, and heading stability.
-
-    This is designed to be called after training to populate the
-    ``metrics.json`` sidecar with columns that enable model selection
-    beyond raw reward.
-
-    Returns:
-        Dict of aggregated eval metrics (prefixed with ``eval_``).
-    """
-    from .metrics import LocomotionMetrics, env_dt
+    """Measure quality, motion and course outcomes on the same checkpoint and sample."""
+    from .metrics import LocomotionMetrics
+    from .result_metrics import COURSE_COUNTS
     from .stance_diagnostics import STANCE_DEFINITION_KEYS, STANCE_INFO_KEYS
 
-    episode_reports = []
-    dt = env_dt(eval_env)
+    reports = list(_policy_reports(model, eval_env, success_keys, n_episodes))
+    agg = LocomotionMetrics.aggregate_episodes(reports)
+    result: dict = {"post_eval_episodes": len(reports)}
 
-    for _ in range(n_episodes):
-        obs = eval_env.reset()
-        metrics = LocomotionMetrics(dt=dt)
-        done = False
-        while not done:
-            action, _ = model.predict(obs, deterministic=True)
-            obs, reward, dones, infos = eval_env.step(action)
-            metrics.record_step(infos[0], float(reward[0]))
-            done = bool(dones[0])
-        episode_reports.append(metrics.compute())
-
-    agg = LocomotionMetrics.aggregate_episodes(episode_reports)
-
-    # Extract the key quality metrics with eval_ prefix
-    result: dict = {}
+    # A missing endpoint or incomplete velocity must not silently reduce the denominator.
+    if reports and all(math.isfinite(row.get("distance_traveled", math.nan)) for row in reports):
+        result["mean_distance_traveled"] = agg["mean_distance_traveled"]
+    if reports and all("mean_forward_velocity" in row for row in reports):
+        result["mean_forward_vel"] = agg["mean_mean_forward_velocity"]
+        result["std_forward_vel"] = agg["std_mean_forward_velocity"]
+    for key in (*COURSE_COUNTS, "mean_success_rate"):
+        if key in agg:
+            result[key] = agg[key]
 
     # Core performance
     for key in (
@@ -207,10 +213,6 @@ def eval_policy_quality(
         if key in agg:
             clean_key = key.replace("mean_mean_", "mean_")
             result[f"eval_{clean_key}"] = round(agg[key], 4)
-
-    # Distance traveled
-    if "mean_distance_traveled" in agg:
-        result["eval_distance_traveled"] = round(agg["mean_distance_traveled"], 4)
 
     # Reporting-only stance diagnostics. ``mean_mean_*`` is the mean of each
     # episode's timestep mean; ``std_mean_*`` captures episode variation.
@@ -692,7 +694,6 @@ def evaluate(
     built (decision D-D82 (5)).
     """
     from .metrics import LocomotionMetrics
-    from .metrics import env_dt as _env_dt
     from .plant_contract import current_plant_identity, validate_environment_plant, validate_model_plant
     from .policy_loading import _ensure_sb3, _resolve_vecnorm_sidecar, load_vecnormalize
 
@@ -813,36 +814,18 @@ def evaluate(
     )
 
     episode_reports = []
-    eval_dt = _env_dt(vec_env)
-
     try:
-        for ep in range(n_episodes):
-            obs = vec_env.reset()
-            metrics = LocomotionMetrics(dt=eval_dt, success_keys=tuple(species_cfg.success_keys))
-            total_reward = 0.0
-            step = 0
-
-            while True:
-                action, _ = model.predict(obs, deterministic=True)
-                obs, rewards, dones, infos = vec_env.step(action)
-                step_reward = float(rewards[0])
-                total_reward += step_reward
-                step += 1
-                metrics.record_step(infos[0], step_reward)
-
-                if dones[0]:
-                    break
-
-            report = metrics.compute()
+        reports = _policy_reports(model, vec_env, species_cfg.success_keys, n_episodes)
+        for ep, report in enumerate(reports, start=1):
             episode_reports.append(report)
 
             velocity = report.get("mean_forward_velocity")
             tilt = report.get("mean_tilt_angle")
             logger.info(
                 "  Episode %d: reward=%.2f, length=%d steps, mean forward velocity=%s, mean tilt=%s, ended=%s",
-                ep + 1,
-                total_reward,
-                step,
+                ep,
+                report["total_reward"],
+                report["episode_length"],
                 f"{velocity:.3f} m/s" if velocity is not None else "unavailable",
                 f"{tilt:.2f} rad" if tilt is not None else "unavailable",
                 report.get("termination_reason", "unknown"),

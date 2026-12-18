@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .action_statistics import ActionStatistics, effective_frequency_hz, rms
 from .curriculum import sb3_compat
 from .curriculum.command_evaluation import (
     COMMAND_EVALUATION_FAMILIES,
@@ -240,52 +241,20 @@ def sagittal_leg_dc_pairs(env: Any, morphology: Any) -> tuple[SagittalLegPair, .
     return tuple(pairs)
 
 
-def leg_dc_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_dc: Any) -> dict[str, float]:
-    """Each pair's left-minus-right commanded joint offset, in degrees, about the leftward axis.
+def leg_dc_degrees(
+    env: Any, pairs: "tuple[SagittalLegPair, ...]", action_dc: Any, *, include_mean: bool = False
+) -> dict[str, float]:
+    """Left-minus-right and optional mean target offsets about the leftward axis.
 
-    *action_dc* is one evaluation's per-actuator action DC
-    (``action_dc_per_actuator``).  It is mapped through the env's own
-    ``_scale_action`` (as the hold report probes it), less the control of
-    action zero, the home control: that is the joint target offset the DC
-    commands, in radians on the servos :func:`sagittal_leg_dc_pairs` keeps.
-    Each side's offset is signed by its axis along the leftward axis, and the
-    right one is subtracted from the left one, so a mirror-symmetric offset
-    reads 0 on every model and the zero action reads exactly 0.  The DC is
-    mapped, not each step's action, so under a curved map (the anatomical
-    compsognathus legs' softcubic residual) this is the target of the mean
-    action rather than the mean target, which differ by the curvature times
-    the tremor's variance.  A DC that is empty, not finite or not one value
-    per actuator gives NaN for every key.  The function reads the map and
-    the model only.
-    """
-    out = {pair.key: float("nan") for pair in pairs}
-    if not pairs:
-        return out
-    unwrapped = getattr(env, "unwrapped", env)
-    dc = np.asarray(action_dc, dtype=np.float64).reshape(-1)
-    if dc.size != int(unwrapped.model.nu) or not np.isfinite(dc).all():
-        return out
-    target = np.asarray(unwrapped._scale_action(dc), dtype=np.float64).reshape(-1)
-    home = np.asarray(unwrapped._scale_action(np.zeros_like(dc)), dtype=np.float64).reshape(-1)
-    offset = target - home
-    for pair in pairs:
-        out[pair.key] = math.degrees(pair.left_sign * offset[pair.left] - pair.right_sign * offset[pair.right])
-    return out
-
-
-def leg_dc_mean_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_dc: Any) -> dict[str, float]:
-    """Each pair's mirror-even commanded joint offset, ``(left + right) / 2`` in degrees about the leftward axis.
-
-    :func:`leg_dc_degrees`'s counterpart, keyed
-    ``leg_dc_<left>_<right>_mean_<joint>_deg``
-    (:func:`~environments.shared.gait.balance_telemetry.mirror_even_key`):
-    the part of the DC a mirror-symmetric posture holds, which the
-    left-minus-right key reads as 0.  The same map, signs and NaN rule.
+    Scale the mean action once. For a nonlinear residual map its target can
+    differ from the mean of the applied controls in the Hold report.
     """
     from .gait.balance_telemetry import mirror_even_key
 
-    out = {mirror_even_key(pair): float("nan") for pair in pairs}
-    if not pairs:
+    out = {pair.key: math.nan for pair in pairs}
+    if include_mean:
+        out.update({mirror_even_key(pair): math.nan for pair in pairs})
+    if not pairs or env is None:
         return out
     unwrapped = getattr(env, "unwrapped", env)
     dc = np.asarray(action_dc, dtype=np.float64).reshape(-1)
@@ -295,9 +264,11 @@ def leg_dc_mean_degrees(env: Any, pairs: "tuple[SagittalLegPair, ...]", action_d
     home = np.asarray(unwrapped._scale_action(np.zeros_like(dc)), dtype=np.float64).reshape(-1)
     offset = target - home
     for pair in pairs:
-        out[mirror_even_key(pair)] = math.degrees(
-            (pair.left_sign * offset[pair.left] + pair.right_sign * offset[pair.right]) / 2.0
-        )
+        left = pair.left_sign * offset[pair.left]
+        right = pair.right_sign * offset[pair.right]
+        out[pair.key] = math.degrees(left - right)
+        if include_mean:
+            out[mirror_even_key(pair)] = math.degrees((left + right) / 2.0)
     return out
 
 
@@ -424,7 +395,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
       pad values, and each evaluation's per-actuator force fraction
       (:attr:`evaluations_actuator_force_frac`);
     * the **mirror-even leg DC** beside the left-minus-right one
-      (:func:`leg_dc_mean_degrees`), and the reward terms **split** into
+      (:func:`leg_dc_degrees`), and the reward terms **split** into
       the full-horizon and the fallen episodes'
       (:attr:`evaluations_reward_terms_split`).
 
@@ -661,22 +632,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self._episode_measured: dict[int, int] = {}
         self._current_eval_unsupported_duties: list[float] = []
         self._current_eval_bilateral_duties: list[float] = []
-        # Action accumulators, over the post-settle window so the reset
-        # transient does not inflate the AC term -- the same window the duty
-        # uses, and for the same reason.
-        self._action_sum: Any = None
-        self._action_sq_sum: Any = None
-        self._action_delta_sum = 0.0
-        self._action_jerk_sum = 0.0
-        self._action_count = 0
-        # Counted separately from the samples: a difference needs two and a
-        # second difference three, and episode boundaries reset the history.
-        # Dividing all three by the sample count biases their ratio, and that
-        # ratio is what becomes a frequency.
-        self._action_delta_count = 0
-        self._action_jerk_count = 0
-        self._prev_action: dict[int, Any] = {}
-        self._prev_prev_action: dict[int, Any] = {}
+        self._action_stats = ActionStatistics()
         # Reward terms accumulate over the WHOLE episode: they are episode
         # returns, and truncating them to the post-settle window would make
         # them incomparable with `stance_gate_report.py`'s breakdown.
@@ -694,15 +650,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self._current_eval_unsupported_duties = []
         self._current_eval_bilateral_duties = []
         self._current_eval_termination_causes = []
-        self._action_sum = None
-        self._action_sq_sum = None
-        self._action_delta_sum = 0.0
-        self._action_jerk_sum = 0.0
-        self._action_count = 0
-        self._action_delta_count = 0
-        self._action_jerk_count = 0
-        self._prev_action.clear()
-        self._prev_prev_action.clear()
+        self._action_stats = ActionStatistics()
         self._reward_term_sums.clear()
         self._reward_term_episodes = 0
         # The extensions' per-evaluation state (report_extensions): the ledger-only per-episode values
@@ -717,7 +665,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self._split_term_sums: dict[str, dict[str, float]] = {"full_horizon": {}, "fall": {}}
         self._split_term_episodes: dict[str, int] = {"full_horizon": 0, "fall": 0}
 
-    def _capture_action(self, locals_: dict[str, Any], env_index: int, after_settle: bool) -> None:
+    def _capture_action(self, locals_: dict[str, Any], env_index: int) -> None:
         """Accumulate deterministic-policy action statistics for one step.
 
         Wrapped defensively because ``actions`` is a local of SB3's
@@ -727,34 +675,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         try:
             actions = locals_.get("actions")
             if actions is None:
+                self._action_stats.reset_history(env_index)
                 return
             action = np.asarray(actions)
-            action = action[env_index] if action.ndim > 1 else action
-            action = np.asarray(action, dtype=np.float64).ravel()
-            if not action.size:
-                return
-            prev = self._prev_action.get(env_index)
-            prev_prev = self._prev_prev_action.get(env_index)
-            if after_settle:
-                if self._action_sum is None or self._action_sum.shape != action.shape:
-                    self._action_sum = np.zeros_like(action)
-                    self._action_sq_sum = np.zeros_like(action)
-                self._action_sum += action
-                self._action_sq_sum += action * action
-                self._action_count += 1
-                # Both differences are summed over actuators, matching the
-                # `Sum` in `reward_action_smoothness` / `reward_action_jerk`
-                # so the numbers invert straight back through those formulas.
-                if prev is not None and prev.shape == action.shape:
-                    self._action_delta_sum += float(np.sum((action - prev) ** 2))
-                    self._action_delta_count += 1
-                    if prev_prev is not None and prev_prev.shape == action.shape:
-                        self._action_jerk_sum += float(np.sum((action - 2.0 * prev + prev_prev) ** 2))
-                        self._action_jerk_count += 1
-            self._prev_prev_action[env_index] = prev
-            self._prev_action[env_index] = action
+            self._action_stats.record(action[env_index] if action.ndim > 1 else action, worker=env_index)
         except Exception:  # noqa: BLE001 - a diagnostic must not sink a run
-            return
+            self._action_stats.reset_history(env_index)
 
     # ------------------------------------------------------------------ pad telemetry
     def _warn_foot_telemetry(self, message: str, *, exc_info: bool = False) -> None:
@@ -1449,25 +1375,19 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         unmeasured or the map cannot be read.
         """
         pairs = tuple(self.__dict__.get("leg_dc_pairs", ()) or ())
-        values: dict[str, float] = {pair.key: float("nan") for pair in pairs}
         setup = self.__dict__.get("_foot_setup") or []
         series = self.__dict__.get("evaluations_action_dc") or []
-        extended = bool(self.report_extensions)
-        if extended:
-            from .gait.balance_telemetry import mirror_even_key
-
-            values.update({mirror_even_key(pair): float("nan") for pair in pairs})
-        if pairs and setup and series and series[-1]:
-            try:
-                values = leg_dc_degrees(setup[0][0], pairs, series[-1])
-                if extended:
-                    values.update(leg_dc_mean_degrees(setup[0][0], pairs, series[-1]))
-            except Exception:
-                if not self.__dict__.get("_warned_leg_dc", False):
-                    self._warned_leg_dc = True
-                    logger.warning(
-                        "Leg DC: the action DC could not be mapped to joint targets; it reads NaN.", exc_info=True
-                    )
+        try:
+            values = leg_dc_degrees(
+                setup[0][0] if setup else None, pairs, series[-1] if series else [], include_mean=self.report_extensions
+            )
+        except Exception:
+            if not self.__dict__.get("_warned_leg_dc", False):
+                self._warned_leg_dc = True
+                logger.warning(
+                    "Leg DC: the action DC could not be mapped to joint targets; it reads NaN.", exc_info=True
+                )
+            values = leg_dc_degrees(None, pairs, [], include_mean=self.report_extensions)
         self.__dict__.setdefault("evaluations_leg_dc", []).append(values)
 
     termination_cause = staticmethod(termination_cause)
@@ -1509,8 +1429,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._episode_tracking_hits[env_index] += float(info.get("tracking_in_tolerance", math.nan))
             if self.cruise_screen is not None and self._episode_command_families[env_index] == CRUISE_FAMILY:
                 self.cruise_screen.step(env_index, step_index + 1, info, bool(locals_["done"]))
-        self._capture_action(locals_, env_index, after_settle=step_index >= self.settle_steps)
         if step_index >= self.settle_steps:
+            self._capture_action(locals_, env_index)
             stance = derive_stance_info(info)
             if stance:
                 self._episode_measured[env_index] = self._episode_measured.get(env_index, 0) + 1
@@ -1544,8 +1464,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     self._episode_tracking_hits.pop(env_index) / (step_index + 1)
                 )
             self._reward_term_episodes += 1
-            self._prev_action.pop(env_index, None)
-            self._prev_prev_action.pop(env_index, None)
+            self._action_stats.reset_history(env_index)
 
         if self.report_extensions:
             self._capture_term_split(terms, env_index, cause)
@@ -1688,37 +1607,13 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         return int(ledger.seed_prior(Path(directory) / EVAL_EPISODES_FILENAME, max_timesteps=max_timesteps))
 
     def _publish_action_statistics(self) -> None:
-        """Reduce one evaluation's accumulators into the published series.
-
-        The DC/AC split is the whole point. ``mean(a)`` per actuator is the
-        static target the policy commands -- the distance from the home
-        control, which under ``home-keyframe-residual/v1`` is exactly
-        ``action = 0`` (the home keyframe's control targets, not necessarily
-        its joint pose: the trex ankles carry an authored preload).
-        ``sqrt(mean(a^2) - mean(a)^2)`` is what it does *around* that pose. The
-        two answer different questions and a pooled standard deviation over
-        actuators and time (which is what ``diagnostics.action_std`` computes)
-        cannot separate them.
-        """
-        count = self._action_count
-        if count and self._action_sum is not None:
-            mean = self._action_sum / count
-            var = np.maximum(self._action_sq_sum / count - mean * mean, 0.0)
-            self.evaluations_action_dc.append([float(v) for v in mean])
-            self.evaluations_action_ac_rms.append([float(v) for v in np.sqrt(var)])
-            # Per differencing opportunity, so they invert directly through
-            # the reward formulas without an edge-effect bias.
-            self.evaluations_action_delta.append(
-                self._action_delta_sum / self._action_delta_count if self._action_delta_count else float("nan")
-            )
-            self.evaluations_action_jerk.append(
-                self._action_jerk_sum / self._action_jerk_count if self._action_jerk_count else float("nan")
-            )
-        else:
-            self.evaluations_action_dc.append([])
-            self.evaluations_action_ac_rms.append([])
-            self.evaluations_action_delta.append(float("nan"))
-            self.evaluations_action_jerk.append(float("nan"))
+        """Publish the post-settle action sample and whole-episode reward terms."""
+        dc, ac = self._action_stats.actions.dc_ac()
+        delta, jerk = self._action_stats.differences()
+        self.evaluations_action_dc.append(dc.tolist())
+        self.evaluations_action_ac_rms.append(ac.tolist())
+        self.evaluations_action_delta.append(delta)
+        self.evaluations_action_jerk.append(jerk)
         episodes = self._reward_term_episodes
         self.evaluations_reward_terms.append(
             {key: value / episodes for key, value in self._reward_term_sums.items()} if episodes else {}
@@ -2328,7 +2223,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
           (:func:`leg_dc_degrees`), and, with the capture callback's
           ``report_extensions``, so is each mirror-even
           ``leg_dc_<left>_<right>_mean_<joint>_deg``
-          (:func:`leg_dc_mean_degrees`); the key set follows the pairs.
+          (:func:`leg_dc_degrees`); the key set follows the pairs.
         * Each balance and force key (``balance_keys``) is the full-horizon
           mean of its per-episode values, as the pad keys are, except the
           fall-only ones (``FALL_ONLY_KEYS``: ``xcom_toe_lead_s``), which
@@ -2703,22 +2598,12 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         out: dict[str, float] = {}
         dc = self._series("evaluations_action_dc", index)
         ac = self._series("evaluations_action_ac_rms", index)
-        out["action_dc_rms"] = float(np.sqrt(np.mean(np.square(dc)))) if dc else float("nan")
-        out["action_ac_rms"] = float(np.sqrt(np.mean(np.square(ac)))) if ac else float("nan")
+        out["action_dc_rms"] = rms(dc) if dc is not None else math.nan
+        out["action_ac_rms"] = rms(ac) if ac is not None else math.nan
         for key, name in (("action_delta", "evaluations_action_delta"), ("action_jerk", "evaluations_action_jerk")):
-            series = getattr(self.eval_callback, name, None)
-            value = series[index] if series and index < len(series) else float("nan")
-            out[key] = float(value)
-        # The frequency the two differences imply, for a narrowband action
-        # signal: jerk/delta = (2 sin(pi f dt))^2, blind to any DC offset. A
-        # value at the white-noise limit means the ratio is saturated and the
-        # signal is broadband, not that it sits at that frequency.
-        delta, jerk = out["action_delta"], out["action_jerk"]
-        if math.isfinite(delta) and math.isfinite(jerk) and delta > 0.0:
-            gain = math.sqrt(jerk / delta)
-            out["action_freq_hz"] = math.asin(min(1.0, gain / 2.0)) / (math.pi * self.control_dt)
-        else:
-            out["action_freq_hz"] = float("nan")
+            value = self._series(name, index)
+            out[key] = float(value) if value is not None else math.nan
+        out["action_freq_hz"] = effective_frequency_hz(out["action_delta"], out["action_jerk"], self.control_dt)
         return out
 
     def _command_family_scalars(self, index: int) -> dict[str, float]:

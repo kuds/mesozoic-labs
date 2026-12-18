@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from environments.shared.action_statistics import ActionStatistics
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import attach_plant_identity
 from environments.shared.reporting import stance_report
@@ -1333,14 +1334,9 @@ class TestPerActuatorActionReporting:
 
     @staticmethod
     def _stats(sequence):
-        from environments.shared.reporting.stance_report import (
-            _accumulate_action,
-            _new_action_stats,
-        )
-
-        stats = _new_action_stats()
+        stats = ActionStatistics()
         for action in sequence:
-            _accumulate_action(stats, np.asarray(action, dtype=np.float64))
+            stats.record(np.asarray(action, dtype=np.float64))
         return stats
 
     def test_dc_and_ac_are_reported_per_actuator(self):
@@ -1373,12 +1369,9 @@ class TestPerActuatorActionReporting:
         assert out["dc_rms"] == pytest.approx(0.5)
 
     def test_no_measured_steps_yields_an_empty_block(self):
-        from environments.shared.reporting.stance_report import (
-            _new_action_stats,
-            _reduce_action_stats,
-        )
+        from environments.shared.reporting.stance_report import _reduce_action_stats
 
-        assert _reduce_action_stats(_new_action_stats(), [], 0.01) == {}
+        assert _reduce_action_stats(ActionStatistics(), [], 0.01) == {}
 
     def test_unnamed_actuators_fall_back_to_an_index(self):
         from environments.shared.reporting.stance_report import _reduce_action_stats
@@ -1404,6 +1397,14 @@ class TestPerActuatorActionReporting:
         text = render_stance_gate_report(report)
         assert "22.6 Hz" in text
         assert text.index("tail_1") < text.index("r_knee")
+
+    @pytest.mark.parametrize("hz", [math.nan, None])
+    def test_unknown_frequency_renders_as_unavailable(self, hz):
+        report = _minimal_stance_report()
+        action = stance_report._reduce_action_stats(self._stats([[0.0], [1.0]]), ["joint"], 0.01)
+        assert math.isnan(action["jerk_per_step"]) and math.isnan(action["effective_freq_hz"])
+        report["action"] = dict(action, effective_freq_hz=hz)
+        assert "frequency unavailable" in stance_report.render_stance_gate_report(report)
 
     def test_a_report_without_the_block_still_renders(self):
         from environments.shared.reporting.stance_report import render_stance_gate_report
@@ -2519,19 +2520,14 @@ class TestControlTargetsInDegrees:
     def _stats(means, mapping, names=None):
         from environments.shared.reporting.stance_report import (
             _commanded_angle,
-            _new_action_stats,
             _reduce_action_stats,
         )
 
-        stats = _new_action_stats()
-        stats["sum"] = np.asarray(means, dtype=float)
-        stats["sq_sum"] = np.asarray(means, dtype=float) ** 2
-        stats["count"] = 1
+        stats = ActionStatistics()
+        controls = None
         if len(mapping) == len(means):
             controls = np.asarray([_commanded_angle(entry, float(action)) for entry, action in zip(mapping, means)])
-            stats["ctrl_sum"] = controls
-            stats["ctrl_sq_sum"] = controls**2
-            stats["ctrl_count"] = 1
+        stats.record(np.asarray(means), controls)
         return _reduce_action_stats(stats, names or [f"j{i}" for i in range(len(means))], 0.01, mapping)
 
     #: tail_1_pitch (+/-12deg, home-centred) and r_toe_d2 (-25..+50deg,
@@ -2576,19 +2572,15 @@ class TestControlTargetsInDegrees:
 
     def test_a_centred_mapping_reports_applied_control_rms(self):
         """The physical AC field comes from controls, even in the easy symmetric case."""
-        from environments.shared.reporting.stance_report import (
-            _accumulate_action,
-            _new_action_stats,
-            _reduce_action_stats,
-        )
+        from environments.shared.reporting.stance_report import _reduce_action_stats
 
-        stats = _new_action_stats()
+        stats = ActionStatistics()
         half_span = 0.5 * (self._TOE["ctrl_max"] - self._TOE["action_zero_ctrl"])
         for action, control in (
             (-0.5, self._TOE["action_zero_ctrl"] - half_span),
             (0.5, self._TOE["action_zero_ctrl"] + half_span),
         ):
-            _accumulate_action(stats, np.asarray([action]), np.asarray([control]))
+            stats.record(np.asarray([action]), np.asarray([control]))
         action = _reduce_action_stats(stats, ["r_toe_d2_joint"], 0.01, [self._TOE])
         assert action["per_actuator"][0]["ac_rms"] == pytest.approx(0.5)
         # 0.5 x half of 75deg = 18.75deg
@@ -2596,11 +2588,7 @@ class TestControlTargetsInDegrees:
 
     def test_asymmetric_mapping_uses_actual_control_moments(self):
         """E[f(a)] and rms(f(a)) cannot be recovered by scaling action moments."""
-        from environments.shared.reporting.stance_report import (
-            _accumulate_action,
-            _new_action_stats,
-            _reduce_action_stats,
-        )
+        from environments.shared.reporting.stance_report import _reduce_action_stats
 
         mapping = {
             "ctrl_min": -1.0,
@@ -2611,9 +2599,9 @@ class TestControlTargetsInDegrees:
             "home_ctrl": 0.0,
             "home_qpos": 0.0,
         }
-        stats = _new_action_stats()
+        stats = ActionStatistics()
         for action, control in ((-0.5, -0.5), (0.25, 0.75)):
-            _accumulate_action(stats, np.asarray([action]), np.asarray([control]))
+            stats.record(np.asarray([action]), np.asarray([control]))
 
         entry = _reduce_action_stats(stats, ["joint"], 0.01, [mapping])["per_actuator"][0]
         assert entry["dc"] == pytest.approx(-0.125)
@@ -2621,13 +2609,13 @@ class TestControlTargetsInDegrees:
         assert entry["dc_deg"] == pytest.approx(math.degrees(0.125))
         assert entry["ac_rms_deg"] == pytest.approx(math.degrees(0.625))
 
-    def test_missing_applied_controls_does_not_guess_physical_moments(self):
-        from environments.shared.reporting.stance_report import _new_action_stats, _reduce_action_stats
+    @pytest.mark.parametrize("ctrl", [None, np.array([math.nan])])
+    def test_missing_applied_controls_does_not_guess_physical_moments(self, ctrl):
+        from environments.shared.reporting.stance_report import _reduce_action_stats
 
-        stats = _new_action_stats()
-        stats["sum"] = np.asarray([0.25])
-        stats["sq_sum"] = np.asarray([0.25])
-        stats["count"] = 1
+        stats = ActionStatistics()
+        stats.record(np.asarray([0.25]), np.array([0.1]))
+        stats.record(np.asarray([0.25]), ctrl)
         entry = _reduce_action_stats(stats, ["joint"], 0.01, [self._TOE])["per_actuator"][0]
         assert "dc_deg" not in entry
         assert "ac_rms_deg" not in entry
@@ -2684,10 +2672,8 @@ class TestControlTargetsInDegrees:
 
     def test_tyrannosaurus_rex_cross_zero_controls_are_reduced_after_scaling(self):
         from environments.shared.reporting.stance_report import (
-            _accumulate_action,
             _actuator_joint_names,
             _actuator_pose_mapping,
-            _new_action_stats,
             _reduce_action_stats,
         )
         from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
@@ -2696,10 +2682,10 @@ class TestControlTargetsInDegrees:
         try:
             names = _actuator_joint_names(env)
             mapping = _actuator_pose_mapping(env)
-            stats = _new_action_stats()
+            stats = ActionStatistics()
             for value in (-0.5, 0.5):
                 action = np.full(env.action_space.shape, value, dtype=np.float64)
-                _accumulate_action(stats, action, env._scale_action(action))
+                stats.record(action, env._scale_action(action))
             by_joint = {
                 entry["joint"]: entry for entry in _reduce_action_stats(stats, names, 0.01, mapping)["per_actuator"]
             }
@@ -3521,6 +3507,42 @@ class TestTheHandoffSidecar:
         )
         assert (stale["first_scoring_timesteps"], stale["step_agrees"]) == (655_360, False)
         assert "error" not in stale
+
+    @pytest.mark.parametrize("name", ["best_model", "robust_best_model"])
+    def test_only_complete_screens_at_exact_steps_can_score(self, tmp_path, name):
+        from environments.shared.reporting.stage_artifacts import _handoff_in_training
+
+        model = _checkpoint_zip(tmp_path / "model.zip", num_timesteps=100)
+        _evaluations(tmp_path, [100.5, 100, 200, 300], [[99, 99], [2, 2], [3, np.nan], [2, 2]])
+        block = _handoff_in_training(tmp_path, name, model)
+        assert (block["mean_reward"], block["selection_score"], block["first_scoring_timesteps"]) == (2, 2, 100)
+        assert block["step_agrees"] is True
+
+    @pytest.mark.parametrize(
+        ("step", "steps"),
+        [(100, [100.5, 200]), (100.5, [100, 200]), (True, [1, 2]), (-1, [-1, 1]), (100, [100, 100]), (100, [100])],
+    )
+    def test_invalid_or_ambiguous_step_never_binds_a_checkpoint(self, tmp_path, step, steps):
+        from environments.shared.reporting.stage_artifacts import _handoff_in_training
+
+        model = _checkpoint_zip(tmp_path / "model.zip", num_timesteps=step)
+        _evaluations(tmp_path, steps, [[99, 99], [2, 2]])
+        block = _handoff_in_training(tmp_path, "best_model", model)
+        assert block["error"] and block["mean_reward"] is block["selection_score"] is block["step_agrees"] is None
+
+    def test_skipping_invalid_steps_keeps_the_live_command_labels_aligned(self, tmp_path):
+        from environments.shared.reporting.stage_artifacts import _handoff_in_training
+
+        model = _checkpoint_zip(tmp_path / "model.zip", num_timesteps=100)
+        np.savez(
+            tmp_path / "evaluations.npz",
+            timesteps=[100.5, 100, 200],
+            results=[[99, 99], [10, 2], [6, 6]],
+            command_families=[["stand", "cruise"], ["cruise", "stand"], ["cruise", "stand"]],
+        )
+        config = {"env_kwargs": {"command_mode": "live", "command_config": {"stop_probability": 0.25}}}
+        block = _handoff_in_training(tmp_path, "robust_best_model", model, config)
+        assert block["selection_score"] == 8 and block["step_agrees"] is True
 
     @pytest.mark.parametrize("case", ["truncated zip", "no data member", "no evaluations.npz", "step not evaluated"])
     def test_every_failure_reads_none_with_an_error_and_never_raises(self, tmp_path, case):

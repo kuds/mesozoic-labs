@@ -1651,17 +1651,15 @@ class TestTrainStageRecordKeeping:
         call = _call(train_stage, "train")
         assert ast.unparse(call.func) == "train_base.train"
         assert [ast.unparse(arg) for arg in call.args] == ["SPECIES_CFG", "STAGE_CONFIGS", "stage", "timesteps"]
-        assert {
-            keyword.arg: " ".join((ast.get_source_segment(src, keyword.value) or "").split())
-            for keyword in call.keywords
-        } == {
+        assert {keyword.arg: ast.unparse(keyword.value) for keyword in call.keywords} == {
             "n_envs": "N_ENVS",
             "seed": "SEED",
             "load_path": "load_path",
             "vecnorm_path": "vecnorm_path",
-            # 2026-11-28: a node shorter than the 100,000-step cadence (a QUICK_TEST node) evaluates once, at its end;
-            # a resume of the node's own checkpoint keeps the cadence (its first session evaluated already).
-            "eval_freq": 'eval_freq if (load_path and task_load_mode == "resume_same_stage") else evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq)',
+            "eval_freq": (
+                "evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq, "
+                "load_mode=task_load_mode if load_path else None)"
+            ),
             "save_freq": "save_freq",
             "verbose": "VERBOSE",
             "algorithm": "ALGORITHM.lower()",
@@ -4729,11 +4727,11 @@ class TestOneBehaviorASession:
         assert DEFAULT_EVAL_FREQ == 100_000
         train_stage = _top_level_def(_cell(INFRA_CELL_MARKER), "train_stage")
         defaults = dict(zip([arg.arg for arg in train_stage.args.kwonlyargs], train_stage.args.kw_defaults))
-        assert ast.literal_eval(defaults["eval_freq"]) == DEFAULT_EVAL_FREQ
+        assert ast.literal_eval(defaults["eval_freq"]) is None
         assert inspect.signature(train_base.train).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
         # The curriculum computes the default separately for each stage, just like train_stage.
         assert inspect.signature(train_base.train_curriculum).parameters["eval_freq"].default is None
-        assert inspect.signature(train_base.evaluation_interval).parameters["frequency"].default == DEFAULT_EVAL_FREQ
+        assert train_base.evaluation_interval({}, "ppo", 4, 200_000) == DEFAULT_EVAL_FREQ
         # The command line's --eval-freq defaults are pinned in test_cli.py
         # (test_a_positive_eval_freq_reaches_both_trainers).
 

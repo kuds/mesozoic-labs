@@ -681,7 +681,7 @@ class Curriculum:
             task_load_mode,
             parent_run_id=None,
             label=None,
-            eval_freq=100_000,  # constants.DEFAULT_EVAL_FREQ (2026-11-28; 50,000 before); stage_config.json records it
+            eval_freq=None,
             save_freq=CHECKPOINT_EVERY,
             evaluate=True,
         ):
@@ -759,12 +759,9 @@ class Curriculum:
                 seed=SEED,
                 load_path=load_path,
                 vecnorm_path=vecnorm_path,
-                # A node shorter than the cadence (a QUICK_TEST node's 50,000 steps) still evaluates once, at its end, so
-                # it has the robust-best and best pairs its handoff and gate read.
-                # A resume (a load of the node's own checkpoint) keeps the cadence: its first session evaluated already.
-                eval_freq=eval_freq
-                if (load_path and task_load_mode == "resume_same_stage")
-                else evaluation_interval(config, ALGORITHM, N_ENVS, timesteps, eval_freq),
+                eval_freq=evaluation_interval(
+                    config, ALGORITHM, N_ENVS, timesteps, eval_freq, load_mode=task_load_mode if load_path else None
+                ),
                 save_freq=save_freq,
                 verbose=VERBOSE,
                 algorithm=ALGORITHM.lower(),

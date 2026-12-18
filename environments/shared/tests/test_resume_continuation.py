@@ -200,6 +200,17 @@ class TestSeedResumeEvalState:
         seed_resume_eval_state(eval_cb, [], npz)
         assert len(eval_cb.evaluations_successes) == 1
 
+    def test_resume_never_republishes_a_fractional_step_as_an_integer(self, tmp_path, caplog):
+        record = tmp_path / "evaluations.npz"
+        _write_prior_npz(record, [[99], [2]], timesteps=[100.5, 200])
+        source = _FakeEvalCallback()
+        robust = RobustBestModelCallback(source, model_dir=tmp_path)
+        _write_best_pairs(tmp_path)
+        assert seed_resume_eval_state(source, [robust], record) == 0
+        assert "invalid evaluation steps" in caplog.text
+        assert source.evaluations_timesteps == []
+        assert source.best_mean_reward == robust.best_score == -np.inf
+
     def test_missing_or_corrupt_record_resumes_cleanly_empty(self, tmp_path):
         eval_cb = _FakeEvalCallback()
         assert seed_resume_eval_state(eval_cb, [], tmp_path / "evaluations.npz") == 0

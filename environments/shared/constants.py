@@ -58,3 +58,6 @@ HANDOFF_SELECTION_SEED_START: int = 2042
 # calibrated as a count, was not.  It enters no digest; stage_config.json
 # records it as run.eval_freq.
 DEFAULT_EVAL_FREQ: int = 100_000
+
+# One shared diagnostic sample for standalone train. Zero skips it.
+DEFAULT_POST_EVAL_EPISODES = 50

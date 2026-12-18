@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from environments.shared import eval_diagnostics as eval_diagnostics_module
+from environments.shared.action_statistics import ActionStatistics
 from environments.shared.curriculum import sb3_compat
 from environments.shared.eval_diagnostics import (
     StageAwareEvalCallback,
@@ -92,15 +93,7 @@ def _bare_stage_aware_callback(
     callback.evaluations_action_delta = []
     callback.evaluations_action_jerk = []
     callback.evaluations_reward_terms = []
-    callback._action_sum = None
-    callback._action_sq_sum = None
-    callback._action_delta_sum = 0.0
-    callback._action_jerk_sum = 0.0
-    callback._action_count = 0
-    callback._action_delta_count = 0
-    callback._action_jerk_count = 0
-    callback._prev_action = {}
-    callback._prev_prev_action = {}
+    callback._action_stats = ActionStatistics()
     callback._reward_term_sums = {}
     callback._reward_term_episodes = 0
     return callback
@@ -250,6 +243,7 @@ def _plateau_callback(
     )
     callback = object.__new__(StageGatePlateauCallback)
     callback.eval_callback = cast(StageAwareEvalCallback, eval_callback)
+    callback.control_dt = 0.01
     callback.horizon = 1000
     callback.stage = stage
     callback.curriculum_kwargs = dict(curriculum_kwargs)
@@ -1166,6 +1160,53 @@ class TestDeterministicActionStatistics:
         self._feed(callback, [[9.0]] * 4 + [[1.0]] * 4, done_at=7)
         callback._publish_action_statistics()
         assert callback.evaluations_action_dc[0] == pytest.approx([1.0])
+        assert callback.evaluations_action_delta == [0.0]
+        assert callback.evaluations_action_jerk == [0.0]
+
+    @pytest.mark.parametrize("values", [[0.0], [0.0, 1.0], [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    def test_live_screen_and_hold_agree_after_settling(self, values):
+        from environments.shared.reporting.stance_report import _reduce_action_stats
+
+        callback = _bare_stage_aware_callback(settle_steps=2)
+        self._feed(callback, [[1.0], [1.0], *[[a] for a in values]], done_at=len(values) + 1)
+        callback._publish_action_statistics()
+        progress = object.__new__(StageGatePlateauCallback)
+        progress.eval_callback = callback
+        progress.control_dt = 0.01
+        live = progress._action_statistics(0)
+
+        stats = ActionStatistics()
+        for value in values:
+            stats.record(np.array([value]))
+        hold = _reduce_action_stats(stats, ["joint"], progress.control_dt)
+        live_keys = ("action_dc_rms", "action_ac_rms", "action_delta", "action_jerk", "action_freq_hz")
+        hold_keys = ("dc_rms", "ac_rms", "delta_per_step", "jerk_per_step", "effective_freq_hz")
+        assert [live[k] for k in live_keys] == pytest.approx([hold[k] for k in hold_keys], nan_ok=True)
+        if len(values) < 3:
+            assert math.isnan(live["action_jerk"])
+            assert math.isnan(live["action_freq_hz"])
+
+    @pytest.mark.parametrize("gap", [None, [[math.nan]], [[math.inf]], [[0.0, 1.0]]])
+    def test_an_invalid_action_breaks_the_sequence(self, gap):
+        callback = _bare_stage_aware_callback()
+        self._feed(callback, [[1.0]])
+        callback._log_success_callback({"i": 0, "done": False, "info": {}, "actions": gap}, {})
+        self._feed(callback, [[0.0], [0.0], [0.0]], done_at=2)
+        callback._publish_action_statistics()
+        assert callback.evaluations_action_dc == [[0.25]]
+        assert callback.evaluations_action_delta == [0.0]
+        assert callback.evaluations_action_jerk == [0.0]
+
+    def test_interleaved_workers_keep_independent_action_histories(self):
+        callback = _bare_stage_aware_callback()
+        for step in range(3):
+            for worker in range(2):
+                callback._log_success_callback(
+                    {"i": worker, "actions": [[0.0], [1.0]], "done": step == 2, "info": {}}, {}
+                )
+        callback._publish_action_statistics()
+        assert callback.evaluations_action_delta == [0.0]
+        assert callback.evaluations_action_jerk == [0.0]
 
     def test_an_evaluation_with_no_actions_records_nan_not_zero(self):
         callback = _bare_stage_aware_callback()
@@ -1190,7 +1231,7 @@ class TestDeterministicActionStatistics:
         # boundary jump of 2.0 must not be charged. NaN rather than 0.0,
         # because nothing was measured -- 0.0 would read as "perfectly smooth".
         assert math.isnan(callback.evaluations_action_delta[0])
-        assert callback._action_delta_count == 0
+        assert math.isnan(callback.evaluations_action_jerk[0])
 
     def test_reward_terms_are_averaged_per_episode(self):
         callback = _bare_stage_aware_callback()
@@ -1227,7 +1268,7 @@ class TestGateProgressCarriesTheNewSeries:
         assert data["action_freq_hz"][0] == pytest.approx(22.6, abs=0.2)
         assert data["action_dc_per_actuator"].shape == (1, 2)
 
-    def test_a_constant_action_reports_zero_frequency_not_nan(self, tmp_path):
+    def test_a_constant_action_has_no_measurable_frequency(self, tmp_path):
         ev = _bare_stage_aware_callback()
         ev.evaluations_action_dc = [[0.5]]
         ev.evaluations_action_ac_rms = [[0.0]]
@@ -1653,16 +1694,14 @@ class TestSagittalLegDc:
             delta = target - home
             return np.where(delta < 0, delta / (home - low), delta / np.where(high > home, high - home, 1.0))
 
-        symmetric = leg_dc_degrees(env, pairs, action(theta, theta))
-        assert symmetric == pytest.approx(dict.fromkeys(symmetric, 0.0), abs=1e-9)
-        antisymmetric = leg_dc_degrees(env, pairs, action(theta, -theta))
-        assert antisymmetric == pytest.approx(dict.fromkeys(antisymmetric, math.degrees(2 * theta)))
-        # The mirror-even mean reads the other half: the symmetric offset whole, the antisymmetric one as 0.
-        mean = eval_diagnostics_module.leg_dc_mean_degrees(env, pairs, action(theta, theta))
-        assert set(mean) == {"leg_dc_l_r_mean_hip_pitch_deg", "leg_dc_l_r_mean_knee_deg"}
-        assert mean == pytest.approx(dict.fromkeys(mean, math.degrees(theta)))
-        opposite = eval_diagnostics_module.leg_dc_mean_degrees(env, pairs, action(theta, -theta))
-        assert opposite == pytest.approx(dict.fromkeys(opposite, 0.0), abs=1e-9)
+        symmetric = leg_dc_degrees(env, pairs, action(theta, theta), include_mean=True)
+        antisymmetric = leg_dc_degrees(env, pairs, action(theta, -theta), include_mean=True)
+        for pair in pairs:
+            assert symmetric[pair.key] == pytest.approx(0.0, abs=1e-9)
+            assert antisymmetric[pair.key] == pytest.approx(math.degrees(2 * theta))
+        for key in ("leg_dc_l_r_mean_hip_pitch_deg", "leg_dc_l_r_mean_knee_deg"):
+            assert symmetric[key] == pytest.approx(math.degrees(theta))
+            assert antisymmetric[key] == pytest.approx(0.0, abs=1e-9)
         # The bug this replaced: on the mirrored hips the raw action difference reads a symmetric offset as one.
         raw = action(theta, theta)
         assert abs(raw[0] - raw[1]) > 0.01
@@ -3200,7 +3239,8 @@ class TestTheBodyColumnsOnARealEvaluation:
         np.testing.assert_allclose(pooled, callback.evaluations_action_dc[-1], rtol=0, atol=1e-12)
         np.testing.assert_allclose(pooled, data["action_dc_per_actuator"][-1], rtol=0, atol=1e-12)
         deltas = np.array([float(row["action_delta_mean"]) for row in rows])
-        pooled_delta = float((windows * deltas).sum() / windows.sum())  # settle >= 1: one difference per window step
+        pairs = np.maximum(0, windows - 1)
+        pooled_delta = float(np.average(deltas, weights=pairs))
         assert pooled_delta == pytest.approx(callback.evaluations_action_delta[-1], rel=0, abs=1e-12)
         assert pooled_delta == pytest.approx(float(data["action_delta"][-1]), rel=0, abs=1e-12)
         assert pooled_delta > 0.0

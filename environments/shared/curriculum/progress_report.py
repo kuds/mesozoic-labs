@@ -48,6 +48,7 @@ from typing import Any
 import numpy as np
 
 from ..episode_outcome import is_fall_cause
+from ..evaluation_history import pooled_selection_score, scored_evaluations
 from ..model_id import ModelId
 from ..run_layout import RunLayout, stage_file
 from . import sb3_compat
@@ -250,27 +251,11 @@ def _first_evaluation_scoring(
     score: Any,
     families: "Sequence[Any] | None" = None,
 ) -> int | None:
-    """The step of the first evaluation whose ``score(rewards)`` equals *best* (the one its checkpoint was saved at).
-
-    With *families* (a live stage's, one entry per evaluation, decision
-    D-D62) each evaluation is scored ``score(rewards, families[index])``,
-    the family-aware robust score; an evaluation without an entry, or one
-    *score* cannot score, matches nothing.
-    """
+    """First complete evaluation matching the score the checkpoint tracker saved."""
     if not math.isfinite(best):
         return None
-    for index, (rewards, step) in enumerate(zip(results, timesteps)):
-        values = np.asarray(rewards, dtype=float)
-        if families is None:
-            value = score(values)
-        else:
-            try:
-                value = score(values, families[index])
-            except (IndexError, KeyError, TypeError, ValueError):
-                continue
-        if value == best:
-            return int(step)
-    return None
+    scores = scored_evaluations(results, timesteps, score, families)
+    return next((step for step, value in scores if value == best), None)
 
 
 class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
@@ -597,7 +582,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             "latest_periodic_timesteps": periodic[-1] if periodic else None,
             # Every periodic checkpoint kept: the newest few and, with the archive rule, one per interval.
             "periodic_timesteps": periodic,
-            "best_model_timesteps": _first_evaluation_scoring(results, timesteps, best, lambda r: float(np.mean(r))),
+            "best_model_timesteps": _first_evaluation_scoring(results, timesteps, best, pooled_selection_score),
             "best_mean_reward": _number(best),
         }
         robust = self.robust_callback
@@ -606,7 +591,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             score = float(getattr(robust, "best_score", -math.inf))
             if getattr(robust, "command_evaluation", None) is None:
                 out["robust_best_model_timesteps"] = _first_evaluation_scoring(
-                    results, timesteps, score, lambda r: float(r.mean() - risk * r.std())
+                    results, timesteps, score, lambda r: pooled_selection_score(r, risk)
                 )
             else:
                 # A live stage (decision D-D62): each evaluation scored by the tracker's own family-aware rule on the

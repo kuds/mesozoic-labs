@@ -527,6 +527,7 @@ class TestMainDispatch:
             (["--timesteps", "10", "--algorithm", "sac"], 10, 10),
             (["--load", "stage1_100_steps.zip", "--load-mode", "initialize_next_stage"], 5000, 5000),
             (["--load", "stage2_100_steps.zip"], 4900, 100_000),
+            (["--load", "stage2_100_steps.zip", "--eval-freq", "1234"], 4900, 1234),
             (["--load", "stage2_100_steps", "--timesteps", "25"], 25, 100_000),
             (["--load", "stage1_100_steps.zip"], 5000, 100_000),
             (["--algorithm", "sac", "--load", "stage2_100_steps.zip"], 5000, 100_000),

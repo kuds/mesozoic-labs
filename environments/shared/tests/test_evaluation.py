@@ -1067,12 +1067,7 @@ class TestEvaluateSeeding:
 
 
 class TestPostEvalEpisodes:
-    """train()'s post-training panels must be sizable and skippable (EE4).
-
-    The 50-episode quality panel plus the 30-episode velocity panel ran
-    after every run with no knob to skip them, costing smoke, debug and CI
-    invocations about half their wall time.
-    """
+    """Standalone training shares one diagnostic sample across all metrics."""
 
     @staticmethod
     def _report(tmp_path, monkeypatch, post_eval_episodes):
@@ -1084,7 +1079,7 @@ class TestPostEvalEpisodes:
             captured.update(kwargs)
             return {"quality_eval_checkpoint": "final_model", "mean_forward_vel": 1.5}
 
-        monkeypatch.setattr(train_base, "_post_training_eval_panels", _panels)
+        monkeypatch.setattr(train_base, "_post_training_eval_panel", _panels)
         (tmp_path / "models").mkdir()
         train_base._report_hpt_metrics(
             SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, success_keys=[]),
@@ -1109,135 +1104,84 @@ class TestPostEvalEpisodes:
         assert metrics["best_mean_reward"] == 12.5
         assert metrics["timesteps"] == 1000
 
-    def test_none_keeps_the_historical_50_and_30_episode_panels(self, tmp_path, monkeypatch):
-        captured, metrics = self._report(tmp_path, monkeypatch, None)
-        # command_mode: the stage's, for the handoff sidecar's identity rule (decision D-D60); no stage config here.
-        assert captured == {"quality_episodes": 50, "velocity_episodes": 30, "command_mode": "none"}
+    @pytest.mark.parametrize(("requested", "expected"), [(None, 50), (3, 3)])
+    def test_one_sample_size(self, tmp_path, monkeypatch, requested, expected):
+        captured, metrics = self._report(tmp_path, monkeypatch, requested)
+        assert captured == {"n_episodes": expected, "command_mode": "none"}
         assert "post_eval_skipped" not in metrics
         assert metrics["mean_forward_vel"] == 1.5
 
-    def test_a_positive_value_sizes_both_panels(self, tmp_path, monkeypatch):
-        captured, _ = self._report(tmp_path, monkeypatch, 3)
-        assert captured == {"quality_episodes": 3, "velocity_episodes": 3, "command_mode": "none"}
-
-    def test_the_counts_reach_the_rollout_loops(self, tmp_path, monkeypatch):
-        pytest.importorskip("stable_baselines3")  # _post_training_eval_panels loads the checkpoint via SB3
-        from environments.shared import evaluation, train_base
-
-        seen = {}
-        monkeypatch.setattr(
-            evaluation, "eval_policy_quality", lambda *a, n_episodes: seen.__setitem__("quality", n_episodes) or {}
-        )
-        monkeypatch.setattr(
-            evaluation,
-            "eval_policy",
-            lambda *a, n_episodes: seen.__setitem__("velocity", n_episodes) or ([], [], [], [], []),
-        )
-        (tmp_path / "models").mkdir()
-        panel = train_base._post_training_eval_panels(
-            SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, success_keys=[]),
-            MagicMock(),
-            MagicMock(),
-            tmp_path / "models",
-            "ppo",
-            None,
-            quality_episodes=4,
-            velocity_episodes=2,
-            command_mode="none",
-        )
-        assert seen == {"quality": 4, "velocity": 2}
-        assert panel["quality_eval_checkpoint"] == "final_model"
-
-    def test_the_panel_records_course_counts_and_writes_no_evidence(self, tmp_path, monkeypatch):
-        """The diagnostic panel keeps the handoff pair's counts without reseeding or resizing the panel."""
-        import inspect
-
+    @pytest.mark.parametrize("handoff", [True, False])
+    def test_motion_and_course_share_the_quality_episodes(self, tmp_path, monkeypatch, handoff):
         pytest.importorskip("stable_baselines3")
-        from environments.shared import curriculum as curriculum_package
-        from environments.shared import evaluation, train_base
+        from environments.shared import curriculum, train_base
 
         models = tmp_path / "models"
         models.mkdir()
-        (models / "robust_best_model.zip").write_bytes(b"weights")
-        (models / "robust_best_model_vecnorm.pkl").write_bytes(b"stats")
-        load_seeds = []
-
-        class _Alg:
-            @staticmethod
-            def load(path, env=None, **load_kwargs):
-                load_seeds.append(load_kwargs.get("seed", "absent"))
-                return object()
-
-        eval_env = MagicMock()
-        monkeypatch.setattr("environments.shared.policy_loading._ensure_sb3", lambda: {"PPO": _Alg, "SAC": _Alg})
-        monkeypatch.setattr(curriculum_package, "load_vecnorm_stats", lambda *a, **k: True)
-        monkeypatch.setattr(evaluation, "eval_policy_quality", lambda *a, n_episodes: {})
-        seen: dict = {}
-
-        def eval_policy(*a, n_episodes):
-            seen["n_episodes"] = n_episodes
-            return ([600.0] * 10, [1000] * 10, [1.0] * 10, [1.0] * 7 + [0.0] * 3, [5.0] * 10)
-
-        monkeypatch.setattr(evaluation, "eval_policy", eval_policy)
-        panel = train_base._post_training_eval_panels(
+        live, selected = MagicMock(), MagicMock()
+        for policy in (live, selected):
+            policy.predict.return_value = (np.zeros(1), None)
+        if handoff:
+            (models / "robust_best_model.zip").touch()
+            (models / "robust_best_model_vecnorm.pkl").touch()
+            load = MagicMock(return_value=selected)
+            monkeypatch.setattr(train_base, "load_sb3_model", load)
+            monkeypatch.setattr(curriculum, "load_vecnorm_stats", lambda *a, **k: True)
+        env = MagicMock()
+        env.dt = 0.02
+        env.step.side_effect = [
+            (
+                None,
+                [float(i)],
+                [True],
+                [
+                    {
+                        "forward_vel": i,
+                        "distance_traveled": i * env.dt,
+                        "course_complete": i == 1,
+                        "course_eligible": i != 3,
+                    }
+                ],
+            )
+            for i in (1, 2, 3)
+        ]
+        panel = train_base._post_training_eval_panel(
             SimpleNamespace(model_id=ALLOSAURUS_FRAGILIS, success_keys=["course_complete"]),
-            MagicMock(),
-            eval_env,
+            live,
+            env,
             models,
             "ppo",
             None,
-            quality_episodes=4,
-            velocity_episodes=10,
+            n_episodes=3,
             command_mode="none",
         )
-        assert seen["n_episodes"] == 10
-        assert panel["quality_eval_checkpoint"] == "robust_best_model"
-        # A train() archive records its training seed (D-D11); loading it with seed=None keeps SB3 from
-        # re-seeding eval_env on the handoff.
-        assert load_seeds == [None]
-        assert "best_mean_forward_vel" not in panel and "best_mean_success_rate" not in panel
-        assert panel["mean_forward_vel"] == 1.0
-        assert (panel["course_completions"], panel["course_eligible_starts"]) == (7, 10)
-        assert not {"success_count", "n_success_episodes"} & panel.keys()
-        assert panel["mean_success_rate"] == pytest.approx(0.7)
-        assert not {"selected_mean_reward", "selected_mean_episode_length"} & set(panel)
-        eval_env.seed.assert_not_called()
+        assert panel["quality_eval_checkpoint"] == ("robust_best_model" if handoff else "final_model")
+        if handoff:
+            assert load.call_args.kwargs["seed"] is None
+            live.predict.assert_not_called()
+        assert env.reset.call_count == env.step.call_count == panel["post_eval_episodes"] == 3
+        assert panel["eval_mean_total_reward"] == panel["mean_forward_vel"] == 2.0
+        assert panel["mean_distance_traveled"] == pytest.approx(0.04)
+        assert panel["std_forward_vel"] == pytest.approx(np.std([1.0, 2.0, 3.0]))
+        assert (panel["course_completions"], panel["course_eligible_starts"], panel["mean_success_rate"]) == (1, 2, 0.5)
+        assert (
+            not {"eval_distance_traveled", "success_count", "n_success_episodes", "selected_mean_reward"} & panel.keys()
+        )
+        env.seed.assert_not_called()
         assert not (tmp_path / "evaluation_selected.csv").exists()
-        assert list(inspect.signature(train_base.run_success_panel).parameters) == [
-            "eval_model",
-            "eval_env",
-            "species_cfg",
-            "n_episodes",
+
+    def test_missing_endpoint_omits_the_whole_distance_column(self):
+        env = MagicMock()
+        env.step.side_effect = [
+            (None, [1.0], [True], [{"forward_vel": 2.0, "distance_traveled": 1.0}]),
+            (None, [2.0], [True], [{"forward_vel": 0.0}]),
         ]
-
-    def test_a_panel_without_a_handoff_pair_records_the_count_of_the_final_model(self, tmp_path, monkeypatch):
-        pytest.importorskip("stable_baselines3")
-        from environments.shared import evaluation, train_base
-
-        (tmp_path / "models").mkdir()
-        eval_env = MagicMock()
-        monkeypatch.setattr(evaluation, "eval_policy_quality", lambda *a, n_episodes: {})
-        monkeypatch.setattr(
-            evaluation,
-            "eval_policy",
-            lambda *a, n_episodes: ([1.0] * 3, [10] * 3, [0.0] * 3, [1.0, 0.0, None], [0.0] * 3),
-        )
-        panel = train_base._post_training_eval_panels(
-            SimpleNamespace(model_id=ALLOSAURUS_FRAGILIS, success_keys=["course_complete"]),
-            MagicMock(),
-            eval_env,
-            tmp_path / "models",
-            "ppo",
-            None,
-            quality_episodes=4,
-            velocity_episodes=3,
-            command_mode="none",
-        )
-        assert panel["quality_eval_checkpoint"] == "final_model"
-        assert (panel["course_completions"], panel["course_eligible_starts"]) == (1, 2)
-        assert panel["mean_success_rate"] == 0.5
-        eval_env.seed.assert_not_called()
-        assert not (tmp_path / "evaluation_selected.csv").exists()
+        model = MagicMock()
+        model.predict.return_value = (np.zeros(1), None)
+        panel = eval_policy_quality(model, env, n_episodes=2)
+        assert "mean_distance_traveled" not in panel and "mean_success_rate" not in panel
+        assert panel["mean_forward_vel"] == 1.0
+        assert panel["eval_mean_total_reward"] == 1.5
 
     def test_an_orphaned_best_model_uses_the_live_final_pair(self, tmp_path, monkeypatch):
         pytest.importorskip("stable_baselines3")
@@ -1254,19 +1198,17 @@ class TestPostEvalEpisodes:
             train_env.obs_rms.mean[:] = 12.0
             quality = MagicMock(return_value={})
             monkeypatch.setattr(evaluation, "eval_policy_quality", quality)
-            monkeypatch.setattr(evaluation, "eval_policy", lambda *args, **kw: ([], [], [], [], []))
-            panel = train_base._post_training_eval_panels(
+            panel = train_base._post_training_eval_panel(
                 SimpleNamespace(success_keys=[]),
                 model,
                 eval_env,
                 tmp_path,
                 "ppo",
                 None,
-                quality_episodes=1,
-                velocity_episodes=1,
+                n_episodes=1,
                 command_mode="none",
             )
-            quality.assert_called_once_with(model, eval_env, n_episodes=1)
+            quality.assert_called_once_with(model, eval_env, n_episodes=1, success_keys=[])
             assert panel["quality_eval_checkpoint"] == "final_model"
             np.testing.assert_array_equal(eval_env.obs_rms.mean, train_env.obs_rms.mean)
             assert eval_env.training is False and eval_env.norm_reward is False
@@ -1285,23 +1227,20 @@ class TestPostEvalEpisodes:
             monkeypatch.setattr(train_base, "load_sb3_model", lambda *a, **kw: object())
             monkeypatch.setattr(curriculum, "load_vecnorm_stats", lambda *a, **kw: False)
         model = SimpleNamespace(get_vec_normalize_env=lambda: None)
-        quality, velocity = MagicMock(), MagicMock()
+        quality = MagicMock()
         monkeypatch.setattr(evaluation, "eval_policy_quality", quality)
-        monkeypatch.setattr(evaluation, "eval_policy", velocity)
-        panel = train_base._post_training_eval_panels(
+        panel = train_base._post_training_eval_panel(
             SimpleNamespace(success_keys=[]),
             model,
             MagicMock(),
             tmp_path,
             "ppo",
             None,
-            quality_episodes=1,
-            velocity_episodes=1,
+            n_episodes=1,
             command_mode="none",
         )
         assert panel == {"post_eval_skipped": True, "quality_eval_checkpoint": None}
         quality.assert_not_called()
-        velocity.assert_not_called()
 
     def test_train_threads_the_knob_through_to_the_report(self):
         """The parameter exists on train() and reaches _report_hpt_metrics."""

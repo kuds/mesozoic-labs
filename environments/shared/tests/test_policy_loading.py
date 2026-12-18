@@ -942,8 +942,8 @@ def _ensure_sb3_callers(monkeypatch, tmp_path) -> dict[str, Callable[[], object]
             use_tensorboard=False,
             verbose=0,
         ),
-        "_post_training_eval_panels": lambda: train_base._post_training_eval_panels(
-            species_cfg, None, None, tmp_path, "ppo", None, quality_episodes=1, velocity_episodes=1, command_mode="none"
+        "_post_training_eval_panel": lambda: train_base._post_training_eval_panel(
+            species_cfg, None, None, tmp_path, "ppo", None, n_episodes=1, command_mode="none"
         ),
         "train_curriculum": lambda: train_base.train_curriculum(species_cfg, {}),
         "record_stage_video": lambda: evaluation.record_stage_video(None, object, {}, 1, tmp_path),
@@ -968,7 +968,7 @@ def _ensure_sb3_callers(monkeypatch, tmp_path) -> dict[str, Callable[[], object]
         "make_env",
         "create_vec_env",
         "train",
-        "_post_training_eval_panels",
+        "_post_training_eval_panel",
         "train_curriculum",
         "record_stage_video",
         "evaluate",

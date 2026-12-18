@@ -72,6 +72,7 @@ def _stub_saved_report(monkeypatch, calls):
 
 def _resolved(driver, stages=("hold",)):
     """Small resolved plan used when the expensive curriculum operations are replaced."""
+    driver.manifest = load_stage_manifest(driver.model_id)
     driver.chain = tuple(
         SimpleNamespace(id=name, reference=i, warm_start_from=stages[i - 1] if i else None)
         for i, name in enumerate(stages)

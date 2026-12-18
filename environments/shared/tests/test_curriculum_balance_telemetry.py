@@ -552,8 +552,9 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
         means = np.where(windows[:, None] > 0, means, 0.0)
         pooled = (windows[:, None] * means).sum(axis=0) / windows.sum()
         np.testing.assert_allclose(pooled, gate["action_dc_per_actuator"][index], rtol=0, atol=1e-12)
-        deltas = np.array([float(row["action_delta_mean"]) if w else 0.0 for row, w in zip(episodes, windows)])
-        assert float((windows * deltas).sum() / windows.sum()) == pytest.approx(
+        pairs = np.maximum(0, windows - 1)
+        deltas = np.array([float(row["action_delta_mean"]) if count else 0.0 for row, count in zip(episodes, pairs)])
+        assert float(np.average(deltas, weights=pairs)) == pytest.approx(
             float(gate["action_delta"][index]), rel=0, abs=1e-12
         )
     for row in rows:

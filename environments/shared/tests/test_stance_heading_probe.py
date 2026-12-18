@@ -121,6 +121,7 @@ class TestTurn:
 class TestYawChange:
     def test_a_turn_past_180_degrees_is_accumulated_not_folded_back(self):
         """Three 100-degree steps are a 300-degree turn; read off the wrapped yaw they would be 60."""
+        from environments.shared.action_statistics import ActionStatistics
         from environments.shared.reporting.stance_report import _roll_episodes
 
         class _Spinning:
@@ -160,7 +161,7 @@ class TestYawChange:
             single_duties=[],
             terminations={},
             components={},
-            action_stats={},
+            action_stats=ActionStatistics(),
             yaw_changes=yaw_changes,
         )
         assert yaw_changes == [pytest.approx(300.0)]

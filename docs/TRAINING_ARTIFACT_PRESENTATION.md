@@ -270,6 +270,10 @@ for RMS change per actuator per control interval (`control_dt_s` seconds).
 The older `action_delta` rollout field uses each model's reward input and
 can differ by stage. The deterministic evaluation's `action_delta` in
 `gate_progress.npz` uses the clipped command over its post-settle window.
+Both actions in a first difference and all three in a second difference
+must fall inside that window in one episode. The effective frequency
+is unavailable with no triples or a constant action. Earlier logs could
+include a change from the settling period in the first scored step.
 
 ### Command columns
 
@@ -1073,7 +1077,7 @@ On the T. rex (names below are the T. rex's; 118 columns):
 | `root_pitch_min_deg`, `root_pitch_max_deg` | `balance_telemetry.heading_frames`' pitch (+ nose up), whose window mean is the balance group's `root_pitch_mean_deg` (a model without the balance group gets `root_pitch_mean_deg` here) |
 | `root_roll_mean_deg`, `_min_deg`, `_max_deg` | `asin(R[2, 1])`: + left side up |
 | `<group>_work_abs_j`, `_work_net_j`, `_power_peak_w`, `_torque_rms_nm`, `_torque_rms_frac`, `_command_delta_rms` for `legs`, `tail`, `neck_head` | (2) From each substep's `actuator_force` F and `actuator_velocity` v (the actuator's mechanical power F v for any transmission): the absolute work `sum |F v| dt` and the net work `sum F v dt` (+ the actuators deliver energy; positive and negative work are (abs ± net) / 2), the largest substep sum of `|F v|`, RMS delivered hinge torque `sqrt(mean((gear × F)^2))` in N·m (NaN if any drive in the group lacks an unambiguous direct hinge torque), RMS `F / limit` using the active side of each force-limited actuator, and the RMS step-to-step command change (of the policy's command, as `action_delta` reads it: under K3's joint-space noise about 3 times the change `ctrl` sees after the T. rex's low-pass [measured: 0.28 against 0.087 on `stance5_LTSB_s42` at 4,194,304]) `legs`: the actuators on the chains from the root to each foot's reference site; `tail`: joints `tail_*`; `neck_head`: `neck*`, `head*`, `jaw*`; an `other` group joins only on a model with an actuator outside them |
-| `action_delta_mean` | The episode's term of the evaluation's `action_delta`: the mean over window steps of `sum_i (a_t,i - a_t-1,i)^2`, the first against step `settle - 1`; window-step weighted it is `gate_progress.npz`'s `action_delta` (to 1e-12, tested) |
+| `action_delta_mean` | Mean of `sum_i (a_t,i - a_t-1,i)^2` over adjacent post-settle command pairs. Weight each episode by its pair count `max(0, length - settle_steps - 1)` to reproduce `gate_progress.npz`’s `action_delta`. |
 | `<foot>_leg_work_abs_j` | The absolute work of the actuators on that foot's chain (a mirror pair) |
 | `window_displacement_m`, `window_yaw_change_deg` | (3) Copied from the episode's `StanceEpisodeMetrics` (the screen's), bit for bit |
 | `window_displacement_fore_aft_m`, `window_displacement_lateral_m` | That displacement in the heading frame at the window's start: + forward, + left; their hypot is the displacement |
