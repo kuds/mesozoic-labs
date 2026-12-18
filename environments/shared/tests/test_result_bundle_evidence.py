@@ -25,11 +25,13 @@ from environments.shared.result_bundle import (
 )
 
 from .result_bundle_helpers import (
+    _ANCESTOR_TASK_SHA256,
     _complete_bundle,
     _complete_bundle_inputs,
     _plant_identity,
     _rewrite_csv_cell,
     _rewrite_csv_column,
+    _set_evaluation_task,
 )
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -45,6 +47,7 @@ def test_save_evaluation_episodes_preserves_per_episode_evidence(tmp_path: Path)
         successes=[False, True],
         evaluation_seed=123,
         checkpoint_label="selected",
+        task_sha256=_ANCESTOR_TASK_SHA256,
     )
 
     with path.open(newline="", encoding="utf-8") as source:
@@ -54,6 +57,7 @@ def test_save_evaluation_episodes_preserves_per_episode_evidence(tmp_path: Path)
             "episode": "1",
             "evaluation_seed": "123",
             "checkpoint": "selected",
+            "task_sha256": _ANCESTOR_TASK_SHA256,
             "reward": "10.5",
             "length": "100",
             "mean_forward_velocity": "0.1",
@@ -64,6 +68,7 @@ def test_save_evaluation_episodes_preserves_per_episode_evidence(tmp_path: Path)
             "episode": "2",
             "evaluation_seed": "123",
             "checkpoint": "selected",
+            "task_sha256": _ANCESTOR_TASK_SHA256,
             "reward": "20.5",
             "length": "200",
             "mean_forward_velocity": "0.2",
@@ -85,6 +90,7 @@ def test_save_evaluation_episodes_records_the_evaluated_checkpoint_hash(tmp_path
         successes=[True, False],
         evaluation_seed=1,
         checkpoint_label="selected",
+        task_sha256=_ANCESTOR_TASK_SHA256,
         checkpoint_path=checkpoint,
     )
 
@@ -102,6 +108,7 @@ def test_save_evaluation_episodes_records_the_evaluated_checkpoint_hash(tmp_path
             successes=[True],
             evaluation_seed=1,
             checkpoint_label="selected",
+            task_sha256=_ANCESTOR_TASK_SHA256,
             checkpoint_path=tmp_path / "missing.zip",
         )
 
@@ -131,6 +138,7 @@ def test_save_evaluation_episodes_writes_no_success_column_without_success_flags
         successes=[],
         evaluation_seed=123,
         checkpoint_label="selected",
+        task_sha256=_ANCESTOR_TASK_SHA256,
     )
 
     with path.open(newline="", encoding="utf-8") as source:
@@ -144,6 +152,7 @@ def test_save_evaluation_episodes_writes_no_success_column_without_success_flags
         "length",
         "mean_forward_velocity",
         "distance_traveled",
+        "task_sha256",
     ]
     assert [row["reward"] for row in rows] == ["10.5", "20.5"]
     with pytest.raises(ValueError, match="equal lengths"):
@@ -156,6 +165,7 @@ def test_save_evaluation_episodes_writes_no_success_column_without_success_flags
             successes=[True],
             evaluation_seed=123,
             checkpoint_label="selected",
+            task_sha256=_ANCESTOR_TASK_SHA256,
         )
 
 
@@ -244,6 +254,7 @@ def test_save_evaluation_episodes_rejects_incomplete_rows(tmp_path: Path) -> Non
             successes=[True, False],
             evaluation_seed=1,
             checkpoint_label="selected",
+            task_sha256=_ANCESTOR_TASK_SHA256,
         )
 
 
@@ -258,6 +269,7 @@ def test_save_evaluation_episodes_rejects_boolean_seed(tmp_path: Path) -> None:
             successes=[True],
             evaluation_seed=True,
             checkpoint_label="selected",
+            task_sha256=_ANCESTOR_TASK_SHA256,
         )
 
 
@@ -435,6 +447,13 @@ def _make_stance_gated(run_dir: Path, stage: int = 1) -> None:
 
 def _write_stance_panel(run_dir: Path, rows: list[dict[str, Any]], stage: int = 1) -> Path:
     path = run_dir / f"stage{stage}" / "hold_panel_selected.csv"
+    models = path.parent / "models"
+    stamps = {
+        "checkpoint_sha256": sha256_file(models / "best_model.pkl"),
+        "normalization_sha256": sha256_file(models / "best_model_vecnorm.pkl"),
+        "task_sha256": _ANCESTOR_TASK_SHA256,
+    }
+    rows = [{**stamps, **row} for row in rows]
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as destination:
         writer = csv.DictWriter(destination, fieldnames=list(STANCE_PANEL_FIELDNAMES))
@@ -460,6 +479,7 @@ def _stance_panel_rows(
                 "panel_seed": 3042 + index,
                 "length": _STANCE_HORIZON if is_full else 300,
                 "reward": reward if is_full else 600.0,
+                "terminated": not is_full,
                 "reached_horizon": is_full,
                 "unsupported_duty": duty,
                 "bilateral_support_duty": 1.0 - duty,
@@ -720,6 +740,61 @@ def test_a_reached_horizon_column_that_contradicts_its_length_is_rejected(
         _save_bundle(run_dir, stage_results, stage_configs)
 
 
+@pytest.mark.parametrize("claimed", [True, False])
+def test_terminal_step_falls_do_not_certify_a_hold(tmp_path: Path, stable_provenance: None, claimed: bool) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_gated(run_dir)
+    rows = _stance_panel_rows()
+    for row in rows:
+        row.update(terminated=True, reached_horizon=claimed)
+    _write_stance_panel(run_dir, rows)
+    error = "claims reached_horizon=True" if claimed else "publication gate fails hold_quality/v1"
+    with pytest.raises(ResultBundleError, match=error):
+        _save_bundle(run_dir, results, configs)
+
+
+def test_a_partial_termination_column_cannot_be_ignored(tmp_path: Path, stable_provenance: None) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_gated(run_dir)
+    path = _write_stance_panel(run_dir, _stance_panel_rows())
+    _rewrite_csv_cell(path, field="terminated", value="")
+    with pytest.raises(ResultBundleError, match="hold panel episode 1 is missing terminated"):
+        _save_bundle(run_dir, results, configs)
+    _rewrite_csv_column(path, field="terminated", value=None)
+    with pytest.raises(ResultBundleError, match="hold panel episode 1 is missing terminated"):
+        _save_bundle(run_dir, results, configs)
+
+
+@pytest.mark.parametrize("field", ["checkpoint_sha256", "normalization_sha256", "task_sha256"])
+@pytest.mark.parametrize("absent", [False, True])
+def test_v1_hold_panel_must_identify_selected_pair_and_task(
+    tmp_path: Path, stable_provenance: None, field: str, absent: bool
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_gated(run_dir)
+    path = _write_stance_panel(run_dir, _stance_panel_rows())
+    if absent:
+        _rewrite_csv_column(path, field=field, value=None)
+    else:
+        _rewrite_csv_cell(path, field=field, value="sha256:" + "0" * 64)
+    with pytest.raises(ResultBundleError, match="hold_quality/v1 panel evidence episode 1"):
+        _save_bundle(run_dir, results, configs)
+
+
+def test_v1_hold_panel_cannot_claim_an_overlong_episode(tmp_path: Path, stable_provenance: None) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    _make_stance_gated(run_dir)
+    rows = _stance_panel_rows()
+    rows[-1].update(length=_STANCE_HORIZON + 1, reached_horizon=False)
+    _write_stance_panel(run_dir, rows)
+    with pytest.raises(ResultBundleError, match="hold panel episode 40 has invalid length"):
+        _save_bundle(run_dir, results, configs)
+
+
 def test_the_recorded_verdict_is_re_derived_not_trusted(
     tmp_path: Path,
     stable_provenance: None,
@@ -791,7 +866,7 @@ def test_selected_evidence_checkpoint_hash_is_bound_at_audit(
 
 
 @pytest.mark.parametrize("label", ["selected", "final"])
-@pytest.mark.parametrize("field", ["checkpoint_sha256", "normalization_sha256"])
+@pytest.mark.parametrize("field", ["checkpoint_sha256", "normalization_sha256", "task_sha256"])
 def test_unbound_sb3_evidence_is_refused(tmp_path, stable_provenance, label, field):
     run_dir = tmp_path / "run"
     _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
@@ -804,6 +879,108 @@ def test_unbound_sb3_evidence_is_refused(tmp_path, stable_provenance, label, fie
     assert any(message in error for error in report["errors"])
     with pytest.raises(ResultBundleError, match=message):
         validate_result_bundle(run_dir)
+
+
+@pytest.mark.parametrize("structured", [False, True], ids=["standalone", "structured"])
+@pytest.mark.parametrize("field", ["checkpoint_sha256", "normalization_sha256"])
+def test_wrong_final_pair_is_refused_before_publication_and_after_resealing(
+    tmp_path: Path, stable_provenance: None, structured: bool, field: str
+) -> None:
+    from environments.shared.run_layout import StageLayout
+
+    run_dir = tmp_path / "run"
+    if structured:
+        results, configs, gate = _structured_hold_inputs(run_dir)
+        _record_judgement(run_dir, results[0], gate)
+    else:
+        results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    panel = StageLayout(Path(results[0]["model_path"]).parent.parent).evaluation / "evaluation_final.csv"
+    actual = panel.read_bytes()
+    # The selected pair exists and is correctly sealed. It cannot stand in for the terminal pair.
+    substituted = sha256_file(results[0]["model_path" if field == "checkpoint_sha256" else "vecnorm_path"])
+    error = (
+        "not the certified final checkpoint" if field == "checkpoint_sha256" else "not the certified final statistics"
+    )
+    _rewrite_csv_column(panel, field=field, value=substituted)
+    with pytest.raises(ResultBundleError, match=error):
+        _save_bundle(run_dir, results, configs)
+    assert not list(run_dir.rglob("artifact_manifest.json"))
+
+    panel.write_bytes(actual)
+    _save_bundle(run_dir, results, configs)
+    _rewrite_csv_column(panel, field=field, value=substituted)
+    write_artifact_manifest(run_dir, status="complete")
+    report = audit_result_bundle(run_dir, verify_hashes=True)
+    assert report["status"] == "canonical-conflict"
+    assert any(error in message for message in report["errors"])
+
+
+@pytest.mark.parametrize("filename", ["stage1_final.zip", "stage1_final_vecnorm.pkl"])
+def test_a_missing_terminal_artifact_cannot_be_published(
+    tmp_path: Path, stable_provenance: None, filename: str
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    (run_dir / "stage1" / "models" / filename).unlink()
+    with pytest.raises(ResultBundleError, match=filename):
+        _save_bundle(run_dir, results, configs)
+
+
+def test_final_evidence_is_checked_even_when_final_wins_the_handoff(tmp_path: Path, stable_provenance: None) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    stage = run_dir / "stage1"
+    for key, field, filename in (
+        ("model_path", "checkpoint_sha256", "stage1_final.zip"),
+        ("vecnorm_path", "normalization_sha256", "stage1_final_vecnorm.pkl"),
+    ):
+        path = stage / "models" / filename
+        results[0][key] = str(path)
+        _rewrite_csv_column(stage / "evaluation_selected.csv", field=field, value=sha256_file(path))
+    _rewrite_csv_column(stage / "evaluation_final.csv", field="checkpoint_sha256", value="sha256:" + "f" * 64)
+    with pytest.raises(ResultBundleError, match="not the certified final checkpoint"):
+        _save_bundle(run_dir, results, configs)
+
+
+@pytest.mark.parametrize("missing", ["record", "model_hash", "normalization_hash"])
+def test_missing_selected_identity_never_disables_binding(
+    tmp_path: Path, stable_provenance: None, missing: str
+) -> None:
+    run_dir = tmp_path / "run"
+    paths, _, _ = _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    selected = summary["provenance"]["selected_checkpoints"]
+    if missing == "record":
+        del selected["1"]
+    else:
+        del selected["1"][missing]
+    with pytest.raises(ResultBundleError, match="stage 1 provenance has no valid selected"):
+        validate_evaluation_evidence(run_dir, summary, summary["provenance"])
+
+
+@pytest.mark.parametrize("label", ["selected", "final"])
+def test_evaluation_requires_every_row_to_identify_the_stage_task(
+    tmp_path: Path, stable_provenance: None, label: str
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    panel = run_dir / "stage1" / f"evaluation_{label}.csv"
+    actual = panel.read_bytes()
+    wrong = "sha256:" + "e" * 64
+    _rewrite_csv_cell(panel, field="task_sha256", value=wrong)
+    with pytest.raises(ResultBundleError, match="mixes task hashes"):
+        _save_bundle(run_dir, results, configs)
+    _rewrite_csv_column(panel, field="task_sha256", value=wrong)
+    with pytest.raises(ResultBundleError, match="not the task the stage ran"):
+        _save_bundle(run_dir, results, configs)
+
+    panel.write_bytes(actual)
+    _save_bundle(run_dir, results, configs)
+    _rewrite_csv_column(panel, field="task_sha256", value=wrong)
+    write_artifact_manifest(run_dir, status="complete")
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "canonical-conflict"
+    assert any("not the task the stage ran" in error for error in report["errors"])
 
 
 def test_a_sidecar_rewritten_after_evaluation_cannot_be_published(
@@ -877,7 +1054,9 @@ def test_jax_evidence_has_no_sidecar_to_bind_and_no_warning(
         configs.append(config_path)
         provenance["selected_checkpoints"][str(stage)].update(normalization_hash=None, normalization_path=None)
         provenance["deliverables"][str(stage)]["normalization_hash"] = None
-        for sidecar in (run_dir / f"stage{stage}" / "models").glob("*_vecnorm.pkl"):
+        models = run_dir / f"stage{stage}" / "models"
+        (models / f"stage{stage}_final.zip").rename(models / f"stage{stage}_final.pkl")
+        for sidecar in models.glob("*_vecnorm.pkl"):
             sidecar.unlink()
         for label in ("selected", "final"):
             _rewrite_csv_column(
@@ -1461,12 +1640,11 @@ def _record_judgement(run_dir: Path, result: dict[str, Any], curriculum: dict[st
     )
 
 
-def test_structured_publication_requires_a_verdict_and_keeps_its_evidence_separate(
-    tmp_path: Path, stable_provenance: None
-) -> None:
+def _structured_hold_inputs(
+    run_dir: Path,
+) -> tuple[list[dict[str, Any]], dict[int | str, dict[str, Any]], dict[str, Any]]:
     from .stance_v2_helpers import TASK_SHA256
 
-    run_dir = tmp_path / "run"
     initialize_result_bundle(
         run_dir,
         model_id=VELOCIRAPTOR_MONGOLIENSIS,
@@ -1487,6 +1665,15 @@ def test_structured_publication_requires_a_verdict_and_keeps_its_evidence_separa
     gate = {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 1.0}
     config["curriculum_kwargs"] = gate
     config_path.write_text(json.dumps(config), encoding="utf-8")
+    return results, configs, gate
+
+
+def test_structured_publication_requires_a_verdict_and_keeps_its_evidence_separate(
+    tmp_path: Path, stable_provenance: None
+) -> None:
+    run_dir = tmp_path / "run"
+    results, configs, gate = _structured_hold_inputs(run_dir)
+    stage = run_dir / "stages" / "01_hold"
     with pytest.raises(ResultBundleError, match="a structured publication requires a recorded gate"):
         _save_bundle(run_dir, results, configs)
     assert not (run_dir / "publication" / "artifact_manifest.json").exists()
@@ -1752,6 +1939,7 @@ def _make_command_tracking_gated(run_dir: Path, stage: int = 1) -> dict[str, Any
         "command_config": env_kwargs_record({"command_config": WALK_CONFIG})["command_config"],
     }
     assert "command_config" not in config["env_kwargs"]
+    _set_evaluation_task(config_path.parent, TASK_SHA256)
     config["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": TASK_SHA256}
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return block
@@ -1943,14 +2131,11 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, sta
     assert _save_bundle(tmp_path / "written", stage_results, stage_configs)["summary"].is_file()
 
 
-def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "sha256:" + "b2" * 32) -> dict[str, Any]:
+def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = _ANCESTOR_TASK_SHA256) -> dict[str, Any]:
     from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND, RecoveryGateThresholds
-    from environments.shared.recovery_evaluation import (
-        CALIBRATED_POSTURE_ONLY,
-        EpisodeRecord,
-        RecoveryPanelEvidence,
-    )
+
+    from .recovery_panel_helpers import HORIZON, recovery_panel
 
     config_path = run_dir / f"stage{stage}" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -1964,6 +2149,7 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "s
         "min_eval_episodes": 40,
     }
     config["curriculum_kwargs"] = curriculum
+    config["env_kwargs"]["max_episode_steps"] = HORIZON
     config["task_fingerprint"] = {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": task_sha256}
     config_path.write_text(json.dumps(config, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
@@ -1974,20 +2160,6 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "s
         min_eval_episodes=40,
         min_paired_success_delta_lcb=0.20,
     )
-    null_episodes = tuple(
-        EpisodeRecord(
-            controller_id="zero_action",
-            episode=i + 1,
-            panel_seed=3042 + i,
-            length=360,
-            full_horizon=False,
-            n_pushes=4,
-            n_recovered=0,
-            success=False,
-            reward=500.0,
-        )
-        for i in range(40)
-    )
     resolution = build_gate_resolution(
         task_fingerprint={
             "task_sha256": task_sha256,
@@ -1995,14 +2167,7 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "s
             "embodiment": "anatomical",
         },
         thresholds=thresholds,
-        null_evidence={
-            "zero_action": RecoveryPanelEvidence(
-                controller_id="zero_action",
-                episodes=null_episodes,
-                shoves=(),
-                safe_set=dict(CALIBRATED_POSTURE_ONLY),
-            )
-        },
+        null_evidence={"zero_action": recovery_panel([False] * 40, controller_id="zero_action")},
         panel_seed_start=3042,
     )
     write_gate_resolution(run_dir / f"stage{stage}", resolution)
@@ -2010,36 +2175,19 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = "s
 
 
 def _write_recovery_panel_csv(run_dir: Path, *, successes: list[bool], stage: int = 1) -> Path:
-    path = run_dir / f"stage{stage}" / "recovery_episodes_policy.csv"
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(
-            handle,
-            fieldnames=[
-                "controller_id",
-                "episode",
-                "panel_seed",
-                "length",
-                "full_horizon",
-                "n_pushes",
-                "n_recovered",
-                "success",
-            ],
-        )
-        writer.writeheader()
-        for idx, ok in enumerate(successes):
-            writer.writerow(
-                {
-                    "controller_id": "policy",
-                    "episode": idx + 1,
-                    "panel_seed": 3042 + idx,
-                    "length": 1000 if ok else 300,
-                    "full_horizon": ok,
-                    "n_pushes": 4,
-                    "n_recovered": 4 if ok else 1,
-                    "success": ok,
-                }
-            )
-    return path
+    from environments.shared.recovery_evaluation import RecoveryBinding, write_recovery_evidence
+
+    from .recovery_panel_helpers import recovery_panel
+
+    stage_dir = run_dir / f"stage{stage}"
+    with (stage_dir / "evaluation_selected.csv").open(newline="", encoding="utf-8") as source:
+        selected = next(csv.DictReader(source))
+    binding = RecoveryBinding.from_resolution(
+        json.loads((stage_dir / "gate_resolution.json").read_text(encoding="utf-8")),
+        checkpoint_sha256=selected["checkpoint_sha256"],
+        normalization_sha256=selected["normalization_sha256"],
+    )
+    return write_recovery_evidence(stage_dir, recovery_panel(successes, binding=binding))["episodes"]
 
 
 def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
@@ -2072,6 +2220,18 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     with pytest.raises(ResultBundleError, match=r"recovery_episodes_policy\.csv is missing"):
         _save()
 
+    # A claimed panel with only seed and success columns carries no measurements.
+    panel_path = run_dir / "stage1" / "recovery_episodes_policy.csv"
+    panel_path.write_text("panel_seed,success\n" + "".join(f"{seed},True\n" for seed in range(3042, 3082)))
+    with pytest.raises(ResultBundleError, match="missing required columns"):
+        _save()
+
+    _write_recovery_panel_csv(run_dir, successes=[True] * 40)
+    _rewrite_csv_column(panel_path, field="n_pushes", value="0")
+    _rewrite_csv_column(panel_path, field="n_recovered", value="0")
+    with pytest.raises(ResultBundleError, match="n_pushes"):
+        _save()
+
     # With a failing recovery panel (only 2/40 recovered), publication must fail closed.
     _write_recovery_panel_csv(run_dir, successes=[True] * 2 + [False] * 38)
     with pytest.raises(ResultBundleError, match=r"publication gate fails recover_quality/v1"):
@@ -2084,6 +2244,36 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
     validate_evaluation_evidence(run_dir, summary, provenance)
 
+    # Recompute after each edit, even with the inventory re-sealed.
+    shoves = panel_path.with_name("recovery_shoves_policy.csv")
+    shoves.unlink()
+    with pytest.raises(ResultBundleError, match=r"recovery_shoves_policy\.csv is missing"):
+        validate_evaluation_evidence(run_dir, summary, provenance)
+    for table, field, value in (
+        (panel_path, "checkpoint_sha256", "sha256:" + "f" * 64),
+        (shoves, "normalization_sha256", "sha256:" + "f" * 64),
+        (panel_path, "resolution_sha256", "sha256:" + "f" * 64),
+        (shoves, "task_sha256", "sha256:" + "f" * 64),
+        (panel_path, "length", "1"),
+        (panel_path, "terminated", "True"),
+        (panel_path, "n_recovered", "0"),
+        (panel_path, "safe_mask", "0" * 1000),
+        (shoves, "panel_seed", "3043"),
+        (shoves, "push_index", "1"),
+        (shoves, "start_step", "110"),
+        (shoves, "direction_x", "-1.0"),
+        (shoves, "force_n", "0.0"),
+        (shoves, "recovery_step", "111"),
+    ):
+        _write_recovery_panel_csv(run_dir, successes=[True] * 25 + [False] * 15)
+        _rewrite_csv_cell(table, field=field, value=value)
+        with pytest.raises(ResultBundleError, match="recover_quality/v1"):
+            validate_evaluation_evidence(run_dir, summary, provenance)
+    write_artifact_manifest(run_dir, status="complete")
+    audit = audit_result_bundle(run_dir)
+    assert any("recovery_step" in error for error in audit["errors"]), audit["errors"]
+
+    _write_recovery_panel_csv(run_dir, successes=[True] * 25 + [False] * 15)
     del provenance["seed_roles"]["certification_panel"]
     with pytest.raises(ResultBundleError, match=r"certification_panel"):
         validate_evaluation_evidence(run_dir, summary, provenance)

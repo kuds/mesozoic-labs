@@ -9,7 +9,7 @@ import numpy as np
 from environments.shared.heading_observation import projected_gravity, world_to_heading
 from examples.nanaimoteuthis_haggarti.strokes import STROKE_PERIOD
 
-DECISION_S = 0.1
+from .swim_screen import DECISION_S as DECISION_S
 
 
 def stroke_phase(step: int) -> float:

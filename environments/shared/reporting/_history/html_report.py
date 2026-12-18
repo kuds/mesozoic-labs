@@ -114,9 +114,7 @@ _POSTURE_HEADERS: tuple[tuple[str, str], ...] = (
     ("neck_pitch_mean_deg", "neck pitch"),
     ("head_pitch_mean_deg", "head pitch"),
 )
-_JUDGE_HEADERS: tuple[tuple[str, str], ...] = (
-    ("judge_joint_falls", "judge joint"),
-    ("judge_own_falls", "judge own"),
+_BODY_HEADERS: tuple[tuple[str, str], ...] = (
     ("tail_tip_chord_mean_deg", "tail chord deg"),
     ("legs_work_abs_j", "legs work J"),
 )
@@ -448,20 +446,18 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
     )
     parts.append("<h2>At the marked, best and last checkpoints</h2>")
     parts.append(
-        "<p>Each row reads the evaluation at exactly that step (the final checkpoint, saved after the last "
-        "evaluation, reads the last one). The counts are episodes of that evaluation: <i>over pad bar</i>, "
+        "<p>Counts come from the training screen at the exact step shown. The final checkpoint is saved after "
+        "the policy update, so even a screen at the same step describes a different policy. "
+        "The independent judge results appear in their own table when supplied. "
+        "The columns <i>over pad bar</i>, "
         "<i>over tilt bar</i> and <i>over lift bar</i> count full-horizon episodes whose own rail value exceeds the "
         "stage's bar; <i>outside band</i> and <i>outside pad band</i> count full-horizon episodes with either foot's "
         "window-mean CoP outside the band's edges; <i>flagged by actuator</i> counts the saturation-flagged episodes by "
-        "the actuator each names and its sign (+ every saturated step at +1, - at -1, +/- both), so the final, best "
-        "and robust_best checkpoints are read from their own evaluation's rows. The rail and saturation-fraction "
+        "the actuator each names and its sign (+ every saturated step at +1, - at -1, +/- both). The rail and saturation-fraction "
         "columns are the mean and the worst full-horizon episode. "
         "CoP in half-lengths (+ toe), tilt in degrees, lift in mm, left minus right in degrees (hip roll: each leg "
         "+ abduction), the head tip in m (its window mean, and the lowest episode's window minimum), the neck and "
-        "head pitch in degrees (+ nose down), std in action units at the checkpoint saved at that step. <i>judge "
-        "joint</i> and <i>judge own</i> are the judge's joint-space and own-sigma noise falls (of 20) at a "
-        "checkpoint judged at exactly that step, from the judge files named for the run: a readout, never a "
-        "verdict.</p>"
+        "head pitch in degrees (+ nose down), std in action units for the matching checkpoint.</p>"
     )
     for run in runs:
         table = run.get("checkpoint_table") or []
@@ -490,14 +486,17 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                     cols.append((field, f"{_lr_label(prefix)}L-R {joint.replace('_', ' ')}", 1.0))
         cols += [("actuator_force_frac_max", "force frac", 1.0)]
         cols += [(key, header, 1.0) for key, header in _POSTURE_HEADERS if key in present]
-        cols += [(key, header, 1.0) for key, header in _JUDGE_HEADERS if key in present]
+        cols += [(key, header, 1.0) for key, header in _BODY_HEADERS if key in present]
         std_cols = sorted(
             {k for row in table for k in row if k.startswith("std_") and k != "std_checkpoint"}, key=_std_order
         )
         headers = ["at", "evaluation"] + [c[1] for c in cols] + [k[4:] + " std" for k in std_cols]
         body = []
         for row in table:
-            cells = [html.escape(row["at"]), _fmt(row["evaluation_timesteps"])]
+            cells = [
+                html.escape(row["at"]),
+                html.escape(row["note"]) if "note" in row else _fmt(row["evaluation_timesteps"]),
+            ]
             for key, _, scale in cols:
                 value = row.get(key)
                 if key == "flagged_actuators":

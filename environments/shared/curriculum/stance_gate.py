@@ -92,6 +92,9 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from ..constants import PUBLICATION_PANEL_EPISODES
+from ..episode_outcome import survival_mask
+
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.
 STANCE_GATE_KIND = "hold_quality/v1"
@@ -139,7 +142,7 @@ _Z95 = 1.6449
 #: 2.3.1 above).  Every hold-path reader of the key resolves an omitted value
 #: to this one number; the SB3 :class:`~environments.shared.curriculum.manager.StageThreshold`
 #: keeps its own, different default.
-DEFAULT_MIN_EVAL_EPISODES_STANCE: int = 40
+DEFAULT_MIN_EVAL_EPISODES_STANCE: int = PUBLICATION_PANEL_EPISODES
 
 
 @dataclass(frozen=True)
@@ -276,6 +279,7 @@ def stance_panel_from_episode_duties(
     episode_duties: Sequence[float | None],
     episode_rewards: Sequence[float],
     horizon: int,
+    episode_terminated: Sequence[bool] | None = None,
 ) -> StancePanel:
     """Build the panel from per-episode duties that a caller already reduced.
 
@@ -289,10 +293,11 @@ def stance_panel_from_episode_duties(
     window while streaming happens outside this module.
 
     ``episode_duties`` is positionally aligned with ``episode_lengths``; use
-    ``None`` for an episode whose duty could not be measured.
+    ``None`` for an episode whose duty could not be measured. Pass the aligned
+    ``episode_terminated`` flags to exclude failures on the final step.
 
     Raises:
-        ValueError: If the three sequences are not the same length.  They are
+        ValueError: If the sequences are not the same length.  They are
             matched **positionally**, so a mismatch does not merely lose data
             -- it pairs each duty with the wrong episode's length, and the
             gate then certifies a short sample while reporting the full panel
@@ -300,8 +305,8 @@ def stance_panel_from_episode_duties(
             quality from 5 episodes and passed.  Loud, because a silent
             truncation here reads as "40 episodes agreed".
     """
-    lengths = np.asarray(list(episode_lengths), dtype=float)
-    n = lengths.size
+    lengths = [float(length) for length in episode_lengths]
+    n = len(lengths)
     duty_list = list(episode_duties)
     reward_list = list(episode_rewards)
     if len(duty_list) != n or len(reward_list) != n:
@@ -312,7 +317,7 @@ def stance_panel_from_episode_duties(
         )
     episode_duties = duty_list
     episode_rewards = reward_list
-    reached = lengths >= horizon
+    reached = survival_mask(lengths, horizon, terminated=episode_terminated)
 
     duties = [
         float(duty)
@@ -322,7 +327,7 @@ def stance_panel_from_episode_duties(
 
     return StancePanel(
         n_episodes=int(n),
-        full_horizon_fraction=float(reached.mean()) if n else 0.0,
+        full_horizon_fraction=sum(reached) / n if n else 0.0,
         mean_reward=float(np.mean(episode_rewards)) if len(episode_rewards) else -math.inf,
         n_duty_episodes=len(duties),
         mean_unsupported_duty=float(np.mean(duties)) if duties else math.inf,

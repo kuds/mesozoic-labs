@@ -68,6 +68,7 @@ ROLLOUT_SOURCES = (
     "examples/shared/marine_plant.py",
     "examples/shared/still_seawater.xml",
     "examples/shared/swim_observation.py",
+    "examples/shared/swim_screen.py",
     "examples/shared/swimming.py",
     "examples/shared/train_marine.py",
     "examples/shared/zero_cache.py",

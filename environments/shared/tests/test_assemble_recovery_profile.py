@@ -76,17 +76,24 @@ EDITED_SINCE_MEASUREMENT = {
     # unchanged and both profiles re-assemble (--check).  Its refusal text ("has no recover stage") and the two
     # limitation notes it writes into a new measurement read hold and recover now; the committed measurements keep
     # their recorded text.  Comments and docstrings reworded.
-    "environments/shared/scripts/calibrate_recovery.py": "26b0ca8788ada9d844ee8347b0d11e200241d8ee926255b9547f95258afb5faf",
+    # Quiet calibration now rejects termination at the time limit. This changes screening, with no change to
+    # the plant, commands, sample window or threshold calculation. New captures also hash episode_outcome.py.
+    "environments/shared/scripts/calibrate_recovery.py": "190a907e15711a08132efe53e544b3a11367988db99dbbcec2d29b4202be6732",
     # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
     # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
-    "environments/shared/curriculum/recovery_gate.py": "87a7d6ec4db3dbd4d8ab7e44f15ae8103792a32eff61b1456db3ac063208c768",
+    # Require a delivered shove for a successful episode. All full-length episodes in both committed
+    # calibration artifacts have judged shoves, so none relied on zero exposure.
+    "environments/shared/curriculum/recovery_gate.py": "eaecf4570497a2e289a84751b1238388754c3929bdada641627e84784936cc49",
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
     # PR #776 routes the episode and shove CSVs through StageLayout.evaluation after the panel has been scored.
     # Only the destination changes for structured runs. The rollout, scoring, CSV fields and rows are unchanged.
     # PR #779 shares the same recovery_{panel}_{controller}.csv filename with the artifact inventory.
     # The helper runs after scoring. The destination, serialized rows and measured task are unchanged.
-    "environments/shared/recovery_evaluation.py": "a93a4a9acb79a20f05e9e1f1f74cad17dbd93beb9731f7dd708a627f2690e138",
+    # Record the schedule, terminal flags and per-step safe mask. A final-step fall now fails even when
+    # truncated. Neither physics nor the safe-set and dwell rules changed. The archived rows predate
+    # explicit terminal flags and remain calibration inputs only, insufficient for a new certificate.
+    "environments/shared/recovery_evaluation.py": "b9eb3f2ab0a19e40d172697500a4d92e1847891f6dd0ddcc58bfbcb8ac60c4c3",
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
     # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
     # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.

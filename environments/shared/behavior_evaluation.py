@@ -23,6 +23,7 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 
 from environments.shared.direction_commands import wrap_angle
+from environments.shared.episode_outcome import is_fall_cause, survived_horizon
 from environments.shared.file_io import atomic_write_json
 
 
@@ -267,7 +268,9 @@ def summarize_episode(
     terminated = _true(last.get("terminated", False))
     truncated = _true(last.get("truncated", last.get("TimeLimit.truncated", False)))
     reason = last.get("termination_reason") or None
-    full_horizon = len(rows) >= horizon_steps and not terminated if horizon_steps is not None else None
+    full_horizon = (
+        survived_horizon(len(rows), horizon_steps, terminated=terminated) if horizon_steps is not None else None
+    )
     heading_mean = _mean(heading_after_first)
     settled_heading_mean = _mean(heading_after_settle)
     return {
@@ -279,7 +282,7 @@ def summarize_episode(
         "terminated": terminated,
         "truncated": truncated,
         "early_termination": bool(terminated and duration < horizon - 1e-9),
-        "fall": bool(terminated and reason not in (None, "terrain_boundary")),
+        "fall": bool(terminated and is_fall_cause(reason)),
         "termination_reason": reason,
         "reward": sum(_number(row.get("reward")) or 0.0 for row in rows),
         "mean_actual_speed": _mean([_number(row.get("actual_speed")) for row in rows]),

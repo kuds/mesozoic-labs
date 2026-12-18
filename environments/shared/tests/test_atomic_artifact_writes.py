@@ -205,6 +205,7 @@ class TestPublishedAtomically:
                 successes=[True],
                 evaluation_seed=7,
                 checkpoint_label="selected",
+                task_sha256="sha256:" + "a" * 64,
             )
         assert target.read_text(encoding="utf-8") == "old"
         assert _left_behind(tmp_path, {"evaluation_selected.csv"}) == []

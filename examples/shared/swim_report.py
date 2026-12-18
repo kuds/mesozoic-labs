@@ -4,12 +4,14 @@ import csv
 import hashlib
 import json
 from collections import Counter
-from math import isclose, isfinite
+from math import cos, hypot, isclose, isfinite, radians, sin
 from pathlib import Path
 from statistics import fmean
 
 from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
+
+from .swim_screen import checkpoint_metrics, checkpoint_table, screen_identity, select_checkpoint
 
 _SPATIAL_TARGETS = ("target_elevation_deg", "target_horizontal_speed_m_s", "target_vertical_speed_m_s")
 #: Report-only saturation columns of ``episodes.csv``, by suffix: the policy command's share of completed decisions at
@@ -128,46 +130,163 @@ def _read(path: Path) -> dict:
     return record
 
 
+def _validate_trial(trace: dict, trial: dict, identity: dict) -> None:
+    """Replay the live task judge on independent measurements before accepting either verdict."""
+    from .swim_screen import DECISION_S, assess, finite, horizon_s, limits, validate_fault, validate_trial_inputs
+
+    behavior = identity["behavior"]
+    bounds = limits(identity["species"])
+    horizon = horizon_s(behavior)
+    max_steps = round(horizon / DECISION_S)
+    samples = trace["samples"]
+    n = len(samples) - 1
+    fault = trace["physics_failure"]
+    if (
+        type(fault) is not bool
+        or any(trace[k] != identity[k] for k in ("species", "behavior", "seed", "timestep_s"))
+        or trace["controller"] != identity["phase"]
+        or trace["decision_s"] != DECISION_S
+        or trace["horizon_s"] != horizon
+        or trace["max_steps"] != max_steps
+        or not 1 <= n + int(fault) <= max_steps
+        or trace["duration_s"] != n * DECISION_S
+    ):
+        raise ValueError("Inconsistent task, timestep or duration")
+    validate_trial_inputs(trace, trial, n)
+
+    follow = behavior == "follow_direction"
+    speed, heading, push = trace["target_speed_m_s"], trace["target_heading_deg"], trace["push_vertical_N"]
+    targets = ("target_speed_m_s", "target_heading_deg") + (_SPATIAL_TARGETS if follow else ())
+    if (
+        not all(finite(trace[k]) for k in (*targets, "push_vertical_N"))
+        or not 0 <= speed <= bounds.cruise
+        or abs(heading) > 15
+        or (not speed and (heading or follow))
+        or (behavior in ("recover", "hold") and speed)
+        or bool(push) != (behavior == "recover")
+        or any(
+            row.get("command_schema") != identity.get("command_schema") or any(row[k] != trace[k] for k in targets)
+            for row in (trial, trace, *samples)
+        )
+    ):
+        raise ValueError("Mismatched commands")
+    if follow:
+        angle = radians(trace["target_elevation_deg"])
+        horizontal, vertical = trace["target_horizontal_speed_m_s"], trace["target_vertical_speed_m_s"]
+        if (
+            abs(angle) > radians(15)
+            or not isclose(horizontal, speed * cos(angle))
+            or not isclose(vertical, speed * sin(angle))
+        ):
+            raise ValueError("Invalid 3D command")
+
+    measures: tuple[str, ...] = ("vertical_m", "tilt_deg", "drift_m")
+    if follow:
+        measures += ("vertical_error_m",)
+    peaks = {f"peak_{k}": 0.0 for k in measures}
+    first = miss = None
+    stop = False
+    for i, sample in enumerate(samples):
+        t = i * DECISION_S
+        if (
+            sample["time_s"] != t
+            or sample["seed"] != identity["seed"]
+            or sample["physics_failure"] is not False
+            or not all(finite(sample[k]) for k in (*measures, "heading_error_deg", "speed_m_s", "lateral_speed_m_s"))
+            or not 0 <= sample["tilt_deg"] <= 180
+            or sample["drift_m"] < 0
+            or stop
+        ):
+            raise ValueError(f"Invalid sample at decision {i}")
+        if (
+            i
+            and trace["record_forces"]
+            and (
+                not all(finite(sample[k]) for k in ("water_vertical_N", "water_forward_N", "positive_actuator_work_J"))
+                or sample["positive_actuator_work_J"] < 0
+            )
+        ):
+            raise ValueError(f"Invalid force or work measurements at decision {i}")
+        if follow:
+            vx, vz = sample["horizontal_speed_m_s"], sample["vertical_speed_m_s"]
+            if (
+                not all(finite(sample[k]) for k in ("x_m", "y_m", "target_x_m", "target_y_m"))
+                or sample["target_vertical_m"] != vertical * t
+                or sample["vertical_error_m"] != sample["vertical_m"] - vertical * t
+                or not isclose(sample["speed_m_s"], vx * cos(angle) + vz * sin(angle), abs_tol=1e-10)
+                or not isclose(
+                    sample["velocity_error_m_s"],
+                    hypot(vx - horizontal, sample["lateral_speed_m_s"], vz - vertical),
+                    abs_tol=1e-10,
+                )
+            ):
+                raise ValueError(f"Inconsistent 3D measurements at decision {i}")
+        for k in measures:
+            peaks[f"peak_{k}"] = max(peaks[f"peak_{k}"], abs(sample[k]))
+        result = assess(sample, behavior, bounds)
+        stop = result.terminated
+        if first is None and result.failure:
+            first, miss = result.failure, t
+        if (
+            sample["scored"] is not result.scored
+            or sample["within_limits"] is not result.within_limits
+            or sample["first_failure"] != first
+            or sample["first_failure_s"] != miss
+            or sample["is_success"] is not (first is None and i == max_steps)
+            or any(sample[k] != value for k, value in peaks.items())
+        ):
+            raise ValueError(f"Contradictory sample verdict or peaks at decision {i}")
+
+    if fault and first is None:
+        # No measurement survived the final attempt. The fault must lie on one of its integration steps.
+        first, miss = trace["first_failure"], trace["first_failure_s"]
+        validate_fault(first, miss, n, identity["timestep_s"])
+    final_fields: tuple[str, ...] = (
+        "seed",
+        "time_s",
+        "heading_error_deg",
+        "speed_m_s",
+        "lateral_speed_m_s",
+        "scored",
+        *measures,
+    )
+    if follow:
+        final_fields += ("horizontal_speed_m_s", "vertical_speed_m_s", "velocity_error_m_s")
+    terminated = fault or stop
+    passed = first is None and n == max_steps
+    if (
+        (stop and fault)
+        or (not terminated and n != max_steps)
+        or trace["passed"] is not passed
+        or any(
+            row["first_failure"] != first
+            or row["first_failure_s"] != miss
+            or row["physics_failure"] is not fault
+            or row["terminated"] is not terminated
+            or row["truncated"] is not (not terminated)
+            or row["is_success"] is not passed
+            or row["within_limits"] is not (samples[-1]["within_limits"] and not fault)
+            or any(row[k] != samples[-1][k] for k in final_fields)
+            or any(row[k] != v for k, v in peaks.items())
+            for row in (trace, trial)
+        )
+    ):
+        raise ValueError("Inconsistent final verdict or peaks")
+
+
 def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
     """Keep partial trials, excluding the action cut short by a physics fault from interval statistics."""
+    try:
+        _validate_trial(trace, trial, identity)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError(f"Invalid or mismatched swimmer trial in {path}: {exc}") from exc
     samples = trace["samples"]
     intervals = samples[1:]
     n = len(intervals)
     scored = [s for s in intervals if s["scored"]]
-    dt = trace["decision_s"]
     passed = trace["passed"]
     fault = trace["physics_failure"]
     miss = trace["first_failure_s"]
-    if (
-        any(trace[k] != identity[k] for k in ("species", "behavior", "seed", "timestep_s"))
-        or trace.get("command_schema") != identity.get("command_schema")
-        or trial.get("command_schema") != identity.get("command_schema")
-        or trace["controller"] != identity["phase"]
-        or any(trace[k] != trial[k] for k in ("is_success", "physics_failure", "first_failure", "first_failure_s"))
-        or passed != trace["is_success"]
-        or (
-            passed
-            and (
-                fault
-                or not scored
-                or miss is not None
-                or n != trace["max_steps"]
-                or not trial["truncated"]
-                or trial["terminated"]
-            )
-        )
-        or not isclose(n * dt, trace["duration_s"], abs_tol=1e-8)
-        or (
-            not passed
-            and (miss is None or not trace["first_failure"] or not 0 <= miss <= len(trace["actions"]) * dt + 1e-8)
-        )
-        or len(trace["actions"]) != trial["decisions"]
-        or len(trace["actions"]) != n + int(fault)
-        or not samples
-        or any(not isclose(s["time_s"], i * dt, abs_tol=1e-8) for i, s in enumerate(samples))
-    ):
-        raise ValueError(f"Invalid or mismatched swimmer trial: {path}")
-
     last = samples[-1]
     target = trace["target_speed_m_s"]
     row = dict(
@@ -194,17 +313,6 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
     )
     if "command_schema" in identity:
         # The two axes are independent commands. A correct horizontal turn can still miss a dive.
-        for key in ("target_speed_m_s", "target_heading_deg", *_SPATIAL_TARGETS):
-            value = trace.get(key)
-            if (
-                not isinstance(value, (int, float))
-                or not isfinite(value)
-                or trial.get(key) != value
-                or any(sample.get(key) != value for sample in samples)
-            ):
-                raise ValueError(f"Mismatched commands for {key} in {path}")
-        if any(sample.get("command_schema") != identity["command_schema"] for sample in samples):
-            raise ValueError(f"Mismatched command schema in {path}")
         row.update(
             **{key: trace[key] for key in _SPATIAL_TARGETS},
             horizontal_speed_m_s=last["horizontal_speed_m_s"],
@@ -230,31 +338,14 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
     return row
 
 
-def _checkpoint(screen: dict, pairs: list[dict], directory: Path) -> dict:
-    policy = [p for p in pairs if p["phase"] == "policy"]
-    times = [p["earlier_time_s"] for p in policy]
-    checkpoint = Path(screen["checkpoint"])
-    local = directory / checkpoint.name
-    digest = screen["checkpoint_sha256"]
+def _checkpoint(screen: dict, directory: Path) -> dict:
+    row = checkpoint_metrics(screen)
+    local = directory / Path(row["checkpoint"]).name
     if local.is_file():
-        if hashlib.sha256(local.read_bytes()).hexdigest() != digest:
+        if hashlib.sha256(local.read_bytes()).hexdigest() != row["checkpoint_sha256"]:
             raise ValueError(f"Checkpoint changed since evaluation: {local}")
-        checkpoint = local
-    return dict(
-        checkpoint=str(checkpoint),
-        checkpoint_sha256=digest,
-        total_decisions=screen["total_decisions"],
-        trials=len(policy),
-        passed_4ms=sum(p["passed_4ms"] for p in policy),
-        passed_1ms=sum(p["passed_1ms"] for p in policy),
-        passed_both=sum(p["passed_both"] for p in policy),
-        neutral_passed_both=sum(p["passed_both"] for p in pairs if p["phase"] == "zero"),
-        physics_failures=sum(p["physics_failure_4ms"] + p["physics_failure_1ms"] for p in pairs),
-        paired_disagreements=sum(p["disagreement"] for p in policy),
-        worst_time_s=min(times),
-        mean_time_s=fmean(times),
-        selected=False,
-    )
+        row["checkpoint"] = str(local)
+    return row
 
 
 def _overview(output: Path, title: str, history: list[dict]) -> None:
@@ -365,17 +456,9 @@ def _markdown(title: str, history: list[dict], selected: dict | None, latest: li
         "",
         "Experimental screens only. A paired pass requires the same start to pass at both 4 ms and 1 ms.",
         "",
-        "| Decisions | Policy 4 ms | Policy 1 ms | Policy both | Neutral both | Worst time | Physics faults |",
-        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ]
-    for c in history:
-        n = c["trials"]
-        lines.append(
-            f"| {c['total_decisions']:,} | {c['passed_4ms']}/{n} | {c['passed_1ms']}/{n} | {c['passed_both']}/{n} | {c['neutral_passed_both']}/{n} | {c['worst_time_s']:.1f} s | {c['physics_failures']} |"
-        )
-    lines += [
+        *checkpoint_table(history),
         "",
-        "Ranking uses paired policy passes, then worst and mean time before the earlier miss. Any physics fault excludes the checkpoint.",
+        "Ranking uses paired policy passes, then worst and mean time before the earlier miss. Any policy or neutral physics fault excludes the checkpoint.",
         f"Leading candidate for further testing at **{selected['total_decisions']:,} decisions**."
         if selected
         else "No eligible checkpoint.",
@@ -405,7 +488,7 @@ def _markdown(title: str, history: list[dict], selected: dict | None, latest: li
             "The last column shows the mean magnitude of the 3D velocity error over scored decisions.",
             "",
             "| Start | Step | Elevation | Target vertical speed | Vertical speed | Height error | Mean velocity error |",
-            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ]
         for e in latest[:28]:
             error = e["mean_velocity_error_m_s"]
@@ -461,33 +544,38 @@ def build_report(root: Path) -> dict:
     paths = list(root.glob("checkpoints/*/screen.json"))
     if (root / "screen.json").is_file():
         paths.append(root / "screen.json")
-    screens = sorted([(_read(p), p.parent) for p in paths], key=lambda t: t[0]["total_decisions"])
+    screens = []
+    for path in paths:
+        screen = _read(path)
+        identity = screen_identity(screen)
+        try:
+            seeds = sorted(screen["seeds"])
+            for phase in ("policy", "zero"):
+                starts = screen[phase]["pairs"]
+                if sorted(p["seed"] for p in starts) != seeds or any(
+                    not isinstance(pair.get(ms), dict) for pair in starts for ms in ("4ms", "1ms")
+                ):
+                    raise ValueError(f"Expected a policy and a neutral pair for each start in {path}")
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ValueError(f"Incomplete swimmer screen in {path}") from exc
+        screens.append((screen, path.parent, identity))
+    screens.sort(key=lambda t: t[0]["total_decisions"])
     if not screens:
         raise ValueError("No completed swimmer screens")
-    latest, latest_dir = screens[-1]
+    latest, latest_dir, task = screens[-1]
     seeds = sorted(latest["seeds"])
-    if not seeds or len(set(seeds)) != len(seeds) or len({s["total_decisions"] for s, _ in screens}) != len(screens):
+    if not seeds or len(set(seeds)) != len(seeds) or len({s["total_decisions"] for s, _, _ in screens}) != len(screens):
         raise ValueError("Expected distinct starts and checkpoint steps")
-    task = {key: latest[key] for key in ("species", "behavior")}
     title = f"{task['species'].replace('_', ' ').capitalize()}   ·   {task['behavior'].replace('_', ' ').capitalize()}"
     if "command_schema" in latest:
-        from .swimming import FOLLOW_COMMAND_SCHEMA
-
-        if task["behavior"] != "follow_direction" or latest["command_schema"] != FOLLOW_COMMAND_SCHEMA:
-            raise ValueError("Unsupported swimmer command schema")
-        task["command_schema"] = latest["command_schema"]
         title += " (3D)"
-    elif task["behavior"] == "follow_direction":
-        title += " (legacy horizontal)"
     history, episodes, pairs, rows = [], [], [], []
     commands: dict[int, tuple] = {}
-    for screen, directory in screens:
+    for screen, directory, cohort in screens:
         if screen.get("command_schema") != latest.get("command_schema"):
             raise ValueError("Compare identical swimmer command schemas only")
-        if any(screen[k] != v for k, v in task.items()) or sorted(screen["seeds"]) != seeds:
-            raise ValueError("Compare identical swimmer tasks and starts only")
-        if any(sorted(p["seed"] for p in screen[phase]["pairs"]) != seeds for phase in ("policy", "zero")):
-            raise ValueError("Expected a policy and a neutral pair for each start")
+        if cohort != task or sorted(screen["seeds"]) != seeds:
+            raise ValueError("Compare identical swimmer tasks, evaluated plants and starts only")
         current = []
         for seed in seeds:
             runs = []
@@ -497,6 +585,8 @@ def build_report(root: Path) -> dict:
                 trials = []
                 for ms in (4, 1):
                     path = directory / "evaluation" / f"{phase}-{seed}-{ms}ms.json"
+                    if not path.is_file():
+                        raise ValueError(f"Missing swimmer trial evidence in {path}")
                     trace = _read(path)
                     identity = dict(**meta, timestep_s=ms / 1000)
                     e = _episode(trace, recorded[f"{ms}ms"], identity, path.relative_to(root))
@@ -519,11 +609,8 @@ def build_report(root: Path) -> dict:
             if directory == latest_dir:
                 _motion(directory / "evaluation" / f"policy-{seed}.png", title, runs)
         pairs.extend(current)
-        history.append(_checkpoint(screen, current, root if directory == root else directory.parent))
-    eligible = [c for c in history if not c["physics_failures"]]
-    selected = max(eligible, key=lambda c: (c["passed_both"], c["worst_time_s"], c["mean_time_s"]), default=None)
-    if selected:
-        selected["selected"] = True
+        history.append(_checkpoint(screen, root if directory == root else directory.parent))
+    selected = select_checkpoint(history)
     last = [e for e in episodes if e["phase"] == "policy" and e["total_decisions"] == latest["total_decisions"]]
     summary = dict(
         **task,

@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -111,6 +112,13 @@ def build_gate_resolution(
             "pairing": "identical seeds imply identical push schedules (schedule PRF)",
         },
     }
+    # The full judgeable schedule comes from reset, before the null can fall.
+    # A policy cannot omit a late failed shove by editing both outcome CSVs.
+    for evidence in null_evidence.values():
+        if evidence.schedules:
+            schedules = {str(seed): [asdict(push) for push in pushes] for seed, pushes in evidence.schedules.items()}
+            if payload.setdefault("push_schedules_by_seed", schedules) != schedules:
+                raise GateResolutionError("frozen recovery nulls disagree on push schedules")
     if "species" in task_fingerprint or "embodiment" in task_fingerprint:
         # The resolution names its model whole, as the fingerprint does (decision D-D33).
         try:
@@ -155,6 +163,8 @@ def require_gate_resolution(stage_dir: "str | Path", *, current_task_sha256: str
             "block, they are never skipped)"
         )
     resolution: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(resolution, dict):
+        raise GateResolutionError(f"{path} must contain a frozen resolution object")
     if resolution.get("schema") != GATE_RESOLUTION_SCHEMA:
         raise GateResolutionError(
             f"{path} declares schema {resolution.get('schema')!r}; expected {GATE_RESOLUTION_SCHEMA!r}"
@@ -321,6 +331,7 @@ def evaluate_recovery_gate_from_resolution(
     policy_successes_by_seed: Mapping[int, bool],
     null_controller_id: str = "zero_action",
     expected_model_id: ModelId | None = None,
+    expected_resolution_sha256: str | None = None,
 ):
     """The full W5 path: load the frozen resolution, pair, judge.
 
@@ -330,6 +341,8 @@ def evaluate_recovery_gate_from_resolution(
     staleness have already blocked upstream.
     """
     resolution = require_gate_resolution(stage_dir, current_task_sha256=current_task_sha256)
+    if expected_resolution_sha256 is not None and resolution["resolution_sha256"] != expected_resolution_sha256:
+        raise GateResolutionError("the frozen resolution changed while checking the recovery evidence")
     validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=expected_model_id)
     thresholds = thresholds_from_resolution(resolution)
     required = required_paired_nulls(resolution, legacy_null=null_controller_id)

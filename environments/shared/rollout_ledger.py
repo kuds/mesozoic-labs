@@ -62,6 +62,7 @@ import numpy as np
 from .curriculum import sb3_compat
 from .curriculum.sb3_compat import BaseCallback
 from .episode_ledger import EpisodeLedger
+from .episode_outcome import is_fall_cause, termination_cause
 from .model_id import ModelId
 from .run_layout import TRAIN_EPISODES_FILENAME
 
@@ -405,11 +406,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
         if isinstance(episode, Mapping):
             length = int(episode.get("l", length))
             reward = float(episode.get("r", NAN))
-        if info.get("TimeLimit.truncated"):
-            cause = "truncated"
-        else:
-            reason = info.get("termination_reason")
-            cause = str(reason) if reason else "terminated"
+        cause = termination_cause(info)
         row: dict[str, Any] = {
             "timesteps": int(self.num_timesteps),
             "env": index,
@@ -474,7 +471,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             self._ledger.extend(rows)
             self._rollout_rows.extend(rows)
             self._episodes_total += len(rows)
-            self._falls_total += sum(1 for row in rows if row["cause"] != "truncated")
+            self._falls_total += sum(1 for row in rows if is_fall_cause(row["cause"]))
         if self.n_calls % self.flush_every_calls == 0:
             self._ledger.write()
         return True
@@ -482,7 +479,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
     def _on_rollout_end(self) -> None:
         rows, self._rollout_rows = self._rollout_rows, []
         try:
-            falls = [row for row in rows if row["cause"] != "truncated"]
+            falls = [row for row in rows if is_fall_cause(row["cause"])]
             scalars = {
                 "episodes": len(rows),
                 "falls": len(falls),
@@ -518,8 +515,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
     def summary(self, timesteps: int | None = None) -> dict[str, Any]:
         """``progress.json``'s ``training_rollouts``: the episodes that ended in the last :attr:`window_timesteps`.
 
-        ``episodes``, ``falls`` (episodes that did not reach the time limit:
-        on a task stage its success terminations too) and ``fall_fraction``; the mean ``com_fore_aft_mean_m`` over them,
+        ``episodes``, ``falls`` (excluding timeouts, goal completions and terrain exits) and ``fall_fraction``; the mean ``com_fore_aft_mean_m`` over them,
         ``com_fore_aft_last_falls_m`` and ``force_limited_fraction_falls``
         over the falls; per foot with touch shares, the mean of each share
         (``touch_shares``); then this session's ``episodes_total`` and
@@ -535,7 +531,7 @@ class TrainingEpisodeLedgerCallback(BaseCallback):  # type: ignore[misc]
             first -= 1
         rows = range(first, len(steps))
         causes = ledger.column("cause")
-        falls = [row for row in rows if str(causes[row]) != "truncated"]
+        falls = [row for row in rows if is_fall_cause(str(causes[row]))]
 
         def mean_of(column: str, which: Sequence[int]) -> float:
             if column not in ledger.columns:

@@ -1,0 +1,264 @@
+"""Identity and paired checkpoint selection shared by all open-water screens."""
+
+import re
+from math import isclose, isfinite
+from statistics import fmean
+from typing import NamedTuple
+
+from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
+
+# The vertical command now occupies a formerly unused observation slot.
+FOLLOW_COMMAND_SCHEMA = "marine.follow_direction/v2"
+
+
+DECISION_S = 0.1
+DEPTH_M = 0.5
+TILT_DEG = 15.0
+DRIFT_M = 5.0
+
+
+def hold_violations(vertical_m, tilt_deg, drift_m, *, depth=DEPTH_M, drift=DRIFT_M) -> dict[str, bool]:
+    """The first crossing in this order determines the reason for a failed Hold."""
+    return {"depth": bool(abs(vertical_m) > depth), "tilt": bool(tilt_deg > TILT_DEG), "drift": bool(drift_m > drift)}
+
+
+def hard_stop(vertical_m, tilt_deg, *, depth=DEPTH_M) -> bool:
+    return bool(abs(vertical_m) > 4 * depth or tilt_deg > 60)
+
+
+class Limits(NamedTuple):
+    depth: float
+    drift: float
+    cruise: float
+
+
+def limits(species: str) -> Limits:
+    return Limits(DEPTH_M, DRIFT_M, 0.27) if species == FIN else Limits(0.05, 0.2, 0.04)
+
+
+class Assessment(NamedTuple):
+    scored: bool
+    within_limits: bool
+    terminated: bool
+    failure: str | None
+
+
+def assess(sample: dict, behavior: str, bounds: Limits) -> Assessment:
+    """Grade one reset or completed decision, in the same order in training and saved screens."""
+    target = sample["target_speed_m_s"]
+    t = sample["time_s"]
+    z = sample["vertical_error_m"] if behavior == "follow_direction" else sample["vertical_m"]
+    tilt = sample["tilt_deg"]
+    violations = hold_violations(z, tilt, sample["drift_m"], depth=bounds.depth, drift=bounds.drift)
+    if target:
+        del violations["drift"]
+        violations.update(
+            heading=abs(sample["heading_error_deg"]) > 3,
+            speed=abs(sample["speed_m_s"] - target) > 0.2 * target,
+            lateral=abs(sample["lateral_speed_m_s"]) > 0.2 * target,
+        )
+        if behavior == "follow_direction":
+            # A 20% tolerance would let level swimming pass a shallow climb.
+            violations["vertical_speed"] = (
+                abs(sample["vertical_speed_m_s"] - sample["target_vertical_speed_m_s"]) > 0.05 * target
+            )
+    scored = t >= 10 if target else not (behavior == "recover" and 2 < t < 10)
+    stop = hard_stop(z, tilt, depth=bounds.depth)
+    # Protect trim while accelerating. Only recovery permits a temporary excursion.
+    failure = next(
+        (
+            name
+            for name, missed in violations.items()
+            if missed and (scored or stop or target and name in ("depth", "tilt"))
+        ),
+        None,
+    )
+    return Assessment(scored, not any(violations.values()), stop, failure)
+
+
+def horizon_s(behavior: str) -> float:
+    return 120.0 if behavior == "hold" else 40.0
+
+
+def finite(value) -> bool:
+    return type(value) in (int, float) and isfinite(value)
+
+
+def validate_trial_inputs(trace: dict, trial: dict, completed: int) -> None:
+    """One action per attempted decision, including an interrupted one. Only complete intervals are measured."""
+    attempts = completed + int(trial["physics_failure"])
+    actions = trace.get("actions")
+    if (
+        type(trial.get("decisions")) is not int
+        or trial["decisions"] != attempts
+        or not isinstance(actions, list)
+        or len(actions) != attempts
+        or any(
+            not isinstance(a, list)
+            or len(a) != 4
+            or not all(finite(x) and abs(x) <= 1 for x in a)
+            or (trace.get("controller") == "zero" and any(a))
+            for a in actions
+        )
+    ):
+        raise ValueError("Invalid swimmer actions or decision count")
+    totals = trial.get("reward_totals")
+    if (
+        not isinstance(totals, dict)
+        or not totals
+        or not all(map(finite, totals.values()))
+        or trace.get("reward_totals") != totals
+        or not finite(trial.get("return"))
+        or trace.get("episode_return") != trial["return"]
+        or not isclose(sum(totals.values()), trial["return"], rel_tol=0, abs_tol=1e-8)
+    ):
+        raise ValueError("Inconsistent swimmer reward totals or episode return")
+
+
+def _digest(record: dict | None, name: str) -> str:
+    value = record.get(name) if isinstance(record, dict) else None
+    if not isinstance(value, str) or not re.fullmatch("[0-9a-f]{64}", value):
+        raise ValueError(f"Missing or invalid swimmer {name}")
+    return value
+
+
+def action_names(species: str) -> tuple[str, ...]:
+    if species == FIN:
+        from examples.nanaimoteuthis_haggarti import ACTION_NAMES
+    else:
+        from examples.keuppia_levante.swim import ACTION_NAMES
+    return ACTION_NAMES
+
+
+def screen_identity(screen: dict) -> dict:
+    """Compare the animal actually evaluated, independently of the source checkpoint's plant."""
+    species, behavior = screen.get("species"), screen.get("behavior")
+    if species not in SPECIES or behavior not in BEHAVIORS:
+        raise ValueError("Expected explicit swimmer species and behavior")
+    if (
+        type(screen.get("total_decisions")) is not int
+        or screen["total_decisions"] < 0
+        or not isinstance(screen.get("checkpoint"), str)
+        or not screen["checkpoint"].strip()
+    ):
+        raise ValueError("Expected a swimmer checkpoint and nonnegative decision count")
+    if screen.get("action_names") != list(action_names(species)) or type(screen.get("record_forces")) is not bool:
+        raise ValueError("Invalid swimmer action names or force measurement setting")
+    identity = dict(species=species, behavior=behavior, plant_sha256=_digest(screen.get("plant"), "sha256"))
+    if behavior == "follow_direction":
+        identity["command_schema"] = FOLLOW_COMMAND_SCHEMA
+    if screen.get("command_schema") != identity.get("command_schema"):
+        raise ValueError("Unsupported swimmer command schema")
+    return identity
+
+
+def paired_counts(pairs: list[dict]) -> dict:
+    """Count paired passes from each trial, never from the controller's two marginal totals."""
+    counts = dict(trials=len(pairs), passed_4ms=0, passed_1ms=0, passed_both=0)
+    for pair in pairs:
+        a, b = pair["4ms"]["is_success"], pair["1ms"]["is_success"]
+        if type(a) is not bool or type(b) is not bool or pair.get("passed_both", a and b) is not (a and b):
+            raise ValueError("Inconsistent paired swimmer result")
+        counts["passed_4ms"] += int(a)
+        counts["passed_1ms"] += int(b)
+        counts["passed_both"] += int(a and b)
+    return counts
+
+
+def checkpoint_metrics(screen: dict) -> dict:
+    """Reduce trial outcomes after checking them against their saved samples."""
+    identity = screen_identity(screen)
+    starts = screen.get("seeds")
+    if (
+        not isinstance(starts, list)
+        or not starts
+        or any(type(seed) is not int or seed < 0 for seed in starts)
+        or len(set(starts)) != len(starts)
+    ):
+        raise ValueError("Expected distinct swimmer evaluation starts")
+    seeds = sorted(starts)
+    row = dict(
+        total_decisions=screen["total_decisions"],
+        checkpoint=screen["checkpoint"],
+        checkpoint_sha256=_digest(screen, "checkpoint_sha256"),
+        checkpoint_plant_sha256=_digest(screen, "checkpoint_plant_sha256"),
+        plant_sha256=identity["plant_sha256"],
+        trials=len(seeds),
+        seeds=" ".join(map(str, seeds)),
+        selected=False,
+    )
+    for phase, label in (("policy", "policy"), ("zero", "neutral")):
+        group = screen[phase]
+        pairs = group["pairs"]
+        if sorted(p["seed"] for p in pairs) != seeds:
+            raise ValueError("Policy and neutral must share distinct starts")
+        if any(p.get("kind", phase) != phase for p in pairs):
+            raise ValueError("Mismatched swimmer controller")
+        counts = paired_counts(pairs)
+        faults = sum(pair[key]["physics_failure"] for pair in pairs for key in ("4ms", "1ms"))
+        if any(group.get(key, value) != value for key, value in counts.items()):
+            raise ValueError("Inconsistent swimmer screen totals")
+        row[f"{label}_physics_failures"] = faults
+        if phase == "policy":
+            row.update(counts)
+            row["paired_disagreements"] = counts["passed_4ms"] + counts["passed_1ms"] - 2 * counts["passed_both"]
+        else:
+            row["neutral_passed_both"] = counts["passed_both"]
+    horizon = horizon_s(identity["behavior"])
+    times = [
+        min(horizon if trial["is_success"] else trial["first_failure_s"] for trial in (pair["4ms"], pair["1ms"]))
+        for pair in screen["policy"]["pairs"]
+    ]
+    row.update(
+        physics_failures=row["policy_physics_failures"] + row["neutral_physics_failures"],
+        worst_time_s=min(times),
+        mean_time_s=fmean(times),
+    )
+    return row
+
+
+def select_checkpoint(history: list[dict], *, time_label: str = "time") -> dict | None:
+    """Only fault-free comparisons qualify. Prefer later first misses, then the earlier checkpoint."""
+    if not history:
+        return None
+    if len({r["seeds"] for r in history}) != 1 or len({r["total_decisions"] for r in history}) != len(history):
+        raise ValueError("Compare distinct checkpoints on identical evaluation starts")
+    if len({r["plant_sha256"] for r in history}) != 1:
+        raise ValueError("Compare checkpoints on the same evaluated plant")
+    winner = max(
+        (r for r in history if not r["physics_failures"]),
+        key=lambda r: (r["passed_both"], r[f"worst_{time_label}_s"], r[f"mean_{time_label}_s"], -r["total_decisions"]),
+        default=None,
+    )
+    for row in history:
+        row["selected"] = row is winner
+    return winner
+
+
+def validate_fault(reason: str, time_s: float, completed: int, timestep_s: float) -> None:
+    """The fault must lie on an integration step of the interrupted decision."""
+    if (
+        reason
+        not in ("physics_warning", "physics_time", "nonfinite_state", "nonfinite_actuation", "nonfinite_observation")
+        or not finite(time_s)
+        or not completed * DECISION_S < time_s <= (completed + 1) * DECISION_S + 1e-8
+        or not isclose(time_s, round(time_s / timestep_s) * timestep_s, rel_tol=0, abs_tol=1e-8)
+    ):
+        raise ValueError("Invalid swimmer physics fault")
+
+
+def checkpoint_table(history: list[dict], *, time_label: str = "time") -> list[str]:
+    """Render the same paired pass and fault populations for both swimmers."""
+    lines = [
+        "| Decisions | Policy 4 ms | Policy 1 ms | Policy both | Neutral both | Worst time | Mean time | Policy faults | Neutral faults |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ]
+    for row in history:
+        n = row["trials"]
+        worst, mean = row[f"worst_{time_label}_s"], row[f"mean_{time_label}_s"]
+        lines.append(
+            f"| {row['total_decisions']:,} | {row['passed_4ms']}/{n} | {row['passed_1ms']}/{n} | "
+            f"{row['passed_both']}/{n} | {row['neutral_passed_both']}/{n} | {worst:.1f} s | {mean:.1f} s | "
+            f"{row['policy_physics_failures']} | {row['neutral_physics_failures']} |"
+        )
+    return lines

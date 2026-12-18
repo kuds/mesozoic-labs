@@ -61,6 +61,7 @@ import numpy as np
 
 from ..command_frame import COMMAND_STREAM_DOMAIN
 from ..direction_commands import DirectionCommandConfig, DirectionCommandController, wrap_angle
+from ..episode_outcome import survived_horizon
 from .command_tracking_gate import (
     CRUISE_FAMILY,
     SETTLE_BASE_S,
@@ -278,7 +279,7 @@ class CruiseScreen:
             self._fractions.append(hits / samples if samples else math.nan)
             # SB3 sets TimeLimit.truncated only for a time limit without
             # termination. A fall on the last step still fails survival.
-            self._survivors += int(step >= self.horizon and bool(info.get("TimeLimit.truncated")))
+            self._survivors += int(survived_horizon(step, self.horizon, terminated=not info.get("TimeLimit.truncated")))
         else:
             self._episodes[env_index] = (start, hits, samples)
 

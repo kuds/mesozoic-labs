@@ -54,6 +54,8 @@ from .plant_contract import (
 )
 from .policy_loading import load_sb3_model
 from .run_layout import RunLayout, StageLayout, stage_file
+from .seed_plan import eval_env_seed as eval_env_seed
+from .seed_plan import validate_curriculum_seeds
 from .species_names import model_display_name
 from .stage_manifest import StageEntry, StageManifest, refuse_retired_stage_id, stage_display_name, stage_label
 from .symmetry import SymmetryConfig, pop_symmetry_config
@@ -1869,20 +1871,6 @@ def _save_final_and_sync_tb(
 # ── Single-stage training ────────────────────────────────────────────────
 
 
-def eval_env_seed(seed: int) -> int:
-    """The seed of a stage's evaluation environment: the run's ``seed`` plus 1000.
-
-    The evaluation environment (the one ``EvalCallback`` selects checkpoints
-    on and the CLI curriculum's gate judges on) is built with this seed, and
-    the training environments with ``seed`` itself (``make_env`` adds each
-    env's rank).  Both entry points, :func:`train` and :func:`train_curriculum`,
-    build it in :func:`_train_stage_body`.  The SB3 notebook records the same
-    value as its checkpoint-selection seed (``CHECKPOINT_SELECTION_SEED =
-    SEED + 1000``), and a pin keeps the two equal.
-    """
-    return seed + 1000
-
-
 @dataclasses.dataclass
 class _TrainedStage:
     """What :func:`_train_stage_body` hands back, with both environments still open."""
@@ -3624,6 +3612,7 @@ def train_curriculum(
     # a footprint.  ``chain`` is the walk: the target's ancestors root-first
     # then the target.
     target_entry, chain = _resolve_curriculum_target(manifest, target)
+    validate_curriculum_seeds(seed, n_envs, (stage_configs[node.reference] for node in chain))
     if target_entry not in advancing:
         gate = stage_configs[target_entry.reference]["curriculum_kwargs"]
         if gate.get("gate_kind") != COMMAND_TRACKING_GATE_KIND or gate.get("profile") != FOLLOW_PROFILE:

@@ -36,6 +36,7 @@ from environments.shared.terrain_sampling import (
     TerrainSamplerConfig,
     TerrainTemplate,
     select_terrain_family,
+    terrain_families,
 )
 
 #: The task fingerprint's ``stage`` for every recipe env.  Versioned like
@@ -298,11 +299,11 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
     @property
     def terrain_families(self) -> tuple[str, ...]:
         """The families this task's episodes visit: the sampler's, else its one surface (the plane without terrain)."""
-        if self.terrain_sampler is not None:
-            return self.terrain_sampler.families
-        if self.terrain_config is None:
-            return ("flat",)
-        return ("terrain_contact" if self.terrain_config.mode == "flat" else self.terrain_config.template,)
+        return terrain_families(
+            self.terrain_sampler,
+            mode=getattr(self.terrain_config, "mode", None),
+            template=getattr(self.terrain_config, "template", None),
+        )
 
     def _family_terrain(self, family: str) -> TerrainConfig | None:
         """A family's surface on the terrain's map: the original plane (None), zero heights, or a gentle template."""

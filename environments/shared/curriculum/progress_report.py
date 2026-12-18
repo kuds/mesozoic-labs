@@ -38,6 +38,7 @@ from __future__ import annotations
 import logging
 import math
 import time
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from functools import cached_property
@@ -46,6 +47,7 @@ from typing import Any
 
 import numpy as np
 
+from ..episode_outcome import is_fall_cause
 from ..model_id import ModelId
 from ..run_layout import RunLayout, stage_file
 from . import sb3_compat
@@ -505,16 +507,11 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         except Exception:  # noqa: BLE001 - a report must not sink a run
             return {}
 
-    def _horizon(self) -> int | None:
-        horizon = getattr(self.plateau_callback, "horizon", None)
-        return int(horizon) if isinstance(horizon, (int, np.integer)) and horizon > 0 else None
-
-    def _evaluation_at(self, index: int) -> dict[str, Any]:
+    def _evaluation_at(self, index: int, row: Mapping[str, float]) -> dict[str, Any]:
         """One evaluation's summary from the evaluation history: rewards, lengths and falls."""
         source = self.eval_callback
         rewards = np.asarray(source.evaluations_results[index], dtype=float).reshape(-1)
         lengths = np.asarray(source.evaluations_length[index], dtype=float).reshape(-1)
-        horizon = self._horizon()
         out: dict[str, Any] = {
             "timesteps": int(source.evaluations_timesteps[index]),
             "episodes": int(rewards.size),
@@ -522,8 +519,15 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
             "std_reward": _number(rewards.std()) if rewards.size else None,
             "mean_episode_length": _number(lengths.mean()) if lengths.size else None,
         }
-        if horizon is not None and lengths.size:
-            out["falls"] = int(np.count_nonzero(lengths < horizon))
+        # Length alone cannot distinguish a goal completion from a fall or
+        # identify a failure on the last step. Omit counts without causes.
+        history = getattr(source, "evaluations_termination_causes", None) or []
+        causes = dict(Counter(history[index])) if index < len(history) else {}
+        if not causes and row.get("timesteps") == out["timesteps"]:
+            causes = termination_counts(row)
+        if causes and sum(causes.values()) == rewards.size:
+            out["termination_causes"] = causes
+            out["falls"] = sum(n for cause, n in causes.items() if is_fall_cause(cause))
         return out
 
     def _latest_evaluation(self, row: Mapping[str, float]) -> dict[str, Any] | None:
@@ -531,7 +535,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         if not getattr(source, "evaluations_results", None):
             return None
         index = len(source.evaluations_results) - 1
-        latest = self._evaluation_at(index)
+        latest = self._evaluation_at(index, row)
         if row and int(row.get("timesteps", -1)) == latest["timesteps"]:
             latest["full_horizon_fraction"] = _number(row.get("full_horizon_fraction"))
             # Current values and firing alerts stay visible even after older
@@ -543,9 +547,6 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
                         for key, value in row.items()
                         if key.startswith(f"{family}_")
                     }
-            causes = termination_counts(row)
-            if causes:
-                latest["termination_causes"] = causes
         screens = getattr(source, "evaluations_screen_v2", None) or []
         entry = screens[index] if index < len(screens) else None
         if isinstance(entry, Mapping):
@@ -573,7 +574,7 @@ class TrainingProgressCallback(BaseCallback):  # type: ignore[misc]
         series = {key: accessor(key) for key in keys} if callable(accessor) else {}
         history = []
         for index in range(max(0, len(results) - HISTORY_EVALUATIONS), len(results)):
-            entry = self._evaluation_at(index)
+            entry = self._evaluation_at(index, latest_row)
             for key, (steps, values) in series.items():
                 for step, value in zip(steps, values):
                     if int(step) == entry["timesteps"]:

@@ -10,6 +10,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
+from ...episode_outcome import is_fall_cause
 from .schema import (
     _BODY_COLUMN,
     _FOOT_COLUMN,
@@ -283,8 +284,8 @@ def _full_horizon_rows(
 ) -> tuple[list[int], list[list[Mapping[str, str]]], list[list[Mapping[str, str]]], list[float], bool]:
     """Per evaluation step: its rows, its full-horizon rows and its fall count; and whether falls are known.
 
-    An episode's full horizon comes from ``full_horizon``, else from ``cause``
-    (``truncated``); with neither, every row is kept as the reduced set and the
+    A terminal cause overrides a length-only ``full_horizon`` flag from an
+    older ledger. With no explicit flag, use ``cause`` (``truncated``); with neither, every row is kept as the reduced set and the
     fall count is NaN.
     """
     present = set(header)
@@ -296,13 +297,14 @@ def _full_horizon_rows(
     steps = sorted(by_step)
 
     def full_horizon(row: Mapping[str, str]) -> bool | None:
+        cause = (row.get("cause") or "").strip() if "cause" in present else ""
+        if cause and cause != "truncated":
+            return False
         if "full_horizon" in present:
             value = _number(row.get("full_horizon"))
             if math.isfinite(value):
                 return value == 1.0
-        if "cause" in present and (row.get("cause") or "").strip():
-            return (row.get("cause") or "").strip() == "truncated"
-        return None
+        return True if cause else None
 
     groups, fh_rows, falls = [], [], []
     for step in steps:
@@ -310,7 +312,11 @@ def _full_horizon_rows(
         flags = [full_horizon(row) for row in group]
         known = [flag for flag in flags if flag is not None]
         groups.append(group)
-        falls.append(float(sum(1 for flag in known if not flag)) if known else math.nan)
+        n_falls = 0
+        for row, flag in zip(group, flags):
+            cause = (row.get("cause") or "").strip() if "cause" in present else ""
+            n_falls += int(is_fall_cause(cause) if cause else flag is False)
+        falls.append(float(n_falls) if known else math.nan)
         fh_rows.append([row for row, flag in zip(group, flags) if flag] if known else list(group))
     return steps, groups, fh_rows, falls, "full_horizon" in present or "cause" in present
 
@@ -338,7 +344,7 @@ def reduce_evaluations(
     """Per evaluation (one ``timesteps`` value) of ``eval_episodes.csv``'s rows.
 
     Returns ``timesteps`` (int), the counts ``episodes``, ``full_horizon``,
-    ``falls`` (episodes shorter than the horizon), ``clean``
+    ``falls`` (by cause where recorded), ``clean``
     (``screen_v2_clean`` 1 over the episodes the screen judged), ``saturated``
     (judged episodes listing :data:`SATURATION_REASON`) and ``mean_return`` as
     arrays, NaN where the evaluation could not supply them; with the ledger's
@@ -478,9 +484,8 @@ def reduce_training(
 
     Window *k* holds the episodes that ended at a step in ``(k * window, (k + 1) * window]``;
     ``window_end`` is its upper edge, except the last window's, which is its
-    last episode's step (the run stopped inside it).  A fall is an episode that
-    did not reach the time limit (``cause`` not ``truncated``), as the ledger's
-    own summaries count it.
+    last episode's step (the run stopped inside it). As in the ledger's own
+    summaries, timeouts, successes and terrain exits do not count as falls.
     """
     if "timesteps" not in header or "cause" not in header:
         return None
@@ -494,7 +499,7 @@ def reduce_training(
         index = max(0, int(math.ceil(step / window)) - 1)
         entry = counts.setdefault(index, [0, 0])
         entry[0] += 1
-        entry[1] += int(cause != "truncated")
+        entry[1] += int(is_fall_cause(cause))
         last = max(last, int(step))
     if not counts:
         return None

@@ -562,6 +562,36 @@ class TestStanceGateIsACeilingNotAFloor:
         assert not metric.is_failing()
 
 
+def test_survival_and_fall_counts_agree_across_evaluation_outputs():
+    from environments.shared.reporting.training_history import reduce_evaluations, reduce_training
+
+    source = _bare_stage_aware_callback()
+    source.horizon = 1000
+    source.evaluations_results = [[1.0] * 4]
+    source.evaluations_timesteps = [100]
+    source.evaluations_length = [[1000, 1000, 500, 500]]
+    source.evaluations_termination_causes = [["truncated", "nosedive", "course_complete", "terrain_boundary"]]
+    source.evaluations_unsupported_duties = [[0.1, 0.5, 0.6, 0.8]]
+    plateau, _ = _plateau_callback({"min_full_horizon_fraction": 0.95}, stage=1)
+    plateau.eval_callback = source
+    panel = plateau._stance_panel(0)
+    assert panel.full_horizon_fraction == 0.25
+    assert panel.mean_unsupported_duty == 0.1
+    assert plateau._full_horizon_mean("evaluations_unsupported_duties", 0) == 0.1
+    metric = next(m for m in plateau._metrics_for_evaluation(0, panel) if m.key == "full_horizon_fraction")
+    assert metric.value == 0.25
+
+    rows = source._ledger_rows()
+    assert [row["full_horizon"] for row in rows] == [1, 0, 0, 0]
+    rows[1]["full_horizon"] = 1  # Historical length-only flag on a final-step fall.
+    csv_rows = [{key: str(value) for key, value in row.items()} for row in rows]
+    header = list(csv_rows[0])
+    history = reduce_evaluations(header, csv_rows)
+    assert history["full_horizon"].tolist() == [1]
+    assert history["falls"].tolist() == [1]
+    assert reduce_training(header, csv_rows)["falls"].tolist() == [1]
+
+
 class TestStanceShareCapture:
     """Bilateral duty is captured to CALIBRATE a future threshold.
 
@@ -3018,9 +3048,13 @@ class TestTheRewardTermSplit:
         callback._reset_forward_velocity_capture()
         for length, alive in episodes:
             for step in range(length):
-                callback._log_success_callback(
-                    {"i": 0, "done": step == length - 1, "info": {"reward_alive": alive, "reward_total": 2 * alive}}, {}
-                )
+                done = step == length - 1
+                info = {
+                    "reward_alive": alive,
+                    "reward_total": 2 * alive,
+                    "TimeLimit.truncated": done and length == callback.horizon,
+                }
+                callback._log_success_callback({"i": 0, "done": done, "info": info}, {})
         callback._publish_action_statistics()
         callback._publish_reward_terms_split()
         return callback

@@ -159,7 +159,7 @@ class TestRegistration:
         assert all(isinstance(value, (int, float)) and not isinstance(value, bool) for value in view.values())
 
     def test_the_gate_module_is_pure(self):
-        """stdlib, gate_checks, recovery_gate and the pure gait row type only: reporting and result_bundle both import it."""
+        """Only pure dependencies, since reporting and result_bundle both import the gate."""
         tree = ast.parse(Path(stance_gate_v2.__file__).read_text(encoding="utf-8"))
         imported = set()
         for node in ast.walk(tree):
@@ -177,6 +177,7 @@ class TestRegistration:
             "pathlib",
             "typing",
             "..gait.stance_metrics",
+            "..episode_outcome",
             ".gate_checks",
             ".recovery_gate",
         }
@@ -313,6 +314,11 @@ class TestClassification:
             replace(clean, max_sole_corner_lift_m=math.nan), thresholds(), horizon=HORIZON
         )
         assert reasons == ("max_sole_corner_lift_m: max_sole_corner_lift_m is unmeasured (nan)",)
+
+    def test_an_episode_rolled_past_the_stated_horizon_is_not_clean(self, clean):
+        overlong = replace(clean, length=HORIZON + 1)
+        reasons = classify_stance_episode(overlong, thresholds(), horizon=HORIZON)
+        assert reasons == (f"horizon: length {HORIZON + 1} > {HORIZON}",)
 
     def test_an_episode_that_ended_early_is_not_clean(self, clean):
         reasons = classify_stance_episode(replace(clean, length=312), thresholds(), horizon=HORIZON)
@@ -572,14 +578,14 @@ class TestPanel:
         )
         without_pair = evaluate_stance_v2_gate(panel, thresholds(max_hop_or_fall_episodes=0), horizon=HORIZON)
         assert without_pair.failures == (
-            f"hop_or_fall_episodes 1 > 0 (episodes ending early or failing {step_level}; panel rail)",
+            f"hop_or_fall_episodes 1 > 0 (episodes not surviving the horizon or failing {step_level}; panel rail)",
         )
         declared = thresholds(
             max_hop_or_fall_episodes=0, max_window_airborne_substeps=40, max_window_peak_floor_force_bw=2.0
         )
         with_pair = evaluate_stance_v2_gate(panel, declared, horizon=HORIZON)
         assert with_pair.failures == (
-            f"hop_or_fall_episodes 1 > 0 (episodes ending early or failing {step_level}, max_window_airborne_substeps, "
+            f"hop_or_fall_episodes 1 > 0 (episodes not surviving the horizon or failing {step_level}, max_window_airborne_substeps, "
             "max_window_peak_floor_force_bw; panel rail)",
         )
 

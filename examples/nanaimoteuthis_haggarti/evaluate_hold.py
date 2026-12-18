@@ -5,6 +5,8 @@ from pathlib import Path
 
 import numpy as np
 
+from examples.shared.swim_screen import paired_counts
+
 from .hold import FinHoldEnv
 from .motion import save_trace
 from .motion_plot import plot_motion
@@ -69,13 +71,7 @@ def summarize_pairs(pairs: list[dict]) -> dict:
     report: dict = {"screen_only": True}
     for kind in ("policy", "zero"):
         rows = sorted((pair for pair in pairs if pair["kind"] == kind), key=lambda pair: pair["seed"])
-        report[kind] = {
-            "trials": len(rows),
-            "passed_4ms": sum(row["4ms"]["is_success"] for row in rows),
-            "passed_1ms": sum(row["1ms"]["is_success"] for row in rows),
-            "passed_both": sum(row["passed_both"] for row in rows),
-            "pairs": rows,
-        }
+        report[kind] = dict(**paired_counts(rows), pairs=rows)
     seeds = [row["seed"] for row in report["policy"]["pairs"]]
     if not seeds or len(set(seeds)) != len(seeds) or seeds != [row["seed"] for row in report["zero"]["pairs"]]:
         raise ValueError("Both controllers need the same distinct starts")

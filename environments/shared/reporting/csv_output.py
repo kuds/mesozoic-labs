@@ -17,6 +17,7 @@ from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
+from ..record_fields import is_sha256_digest
 from ..run_layout import RunLayout, evaluation_filename, stage_file
 from .formatting import _optional_metric, parse_optional_bool, stage_metric_values
 
@@ -402,11 +403,13 @@ def save_evaluation_episodes(
     successes: Sequence[Any],
     evaluation_seed: int,
     checkpoint_label: str,
+    task_sha256: str,
     checkpoint_path: str | Path | None = None,
     normalization_path: str | Path | None = None,
 ) -> Path:
     """Persist per-episode evaluation evidence instead of only aggregates.
 
+    *task_sha256* identifies the task used to create the rollout environment.
     *checkpoint_path* is the checkpoint the episodes were rolled out from;
     its digest is recorded in every row as ``checkpoint_sha256`` so the
     audit can bind the evidence to the checkpoint the bundle certifies.
@@ -424,7 +427,9 @@ def save_evaluation_episodes(
     """
     if not isinstance(evaluation_seed, int) or isinstance(evaluation_seed, bool) or evaluation_seed < 0:
         raise ValueError("evaluation_seed must be a non-negative integer")
-    evidence_hashes: dict[str, str] = {}
+    if not is_sha256_digest(task_sha256):
+        raise ValueError("task_sha256 must be a valid task fingerprint digest")
+    evidence_hashes = {"task_sha256": task_sha256}
     for column, artifact_path, description in (
         ("checkpoint_sha256", checkpoint_path, "evaluated checkpoint"),
         ("normalization_sha256", normalization_path, "evaluated VecNormalize statistics"),

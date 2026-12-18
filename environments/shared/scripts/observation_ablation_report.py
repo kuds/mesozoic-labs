@@ -67,6 +67,7 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
 
 from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.episode_outcome import survived_horizon
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
@@ -112,6 +113,7 @@ def rollout(env, model, normalizer, condition, episodes: int, seed: int) -> dict
     rewards: list[float] = []
     lengths: list[int] = []
     terminations: dict[str, int] = {}
+    survived: list[bool] = []
 
     for index in range(episodes):
         obs, _ = env.reset(seed=seed + index)
@@ -144,11 +146,12 @@ def rollout(env, model, normalizer, condition, episodes: int, seed: int) -> dict
             total += float(reward)
             steps += 1
             if terminated or truncated:
-                reason = info.get("termination_reason", "truncated")
+                reason = info.get("termination_reason") or ("terminated" if terminated else "truncated")
                 terminations[reason] = terminations.get(reason, 0) + 1
                 break
         rewards.append(total)
         lengths.append(steps)
+        survived.append(survived_horizon(steps, horizon, terminated=terminated))
 
     rewards_arr = np.asarray(rewards)
     lengths_arr = np.asarray(lengths)
@@ -157,7 +160,7 @@ def rollout(env, model, normalizer, condition, episodes: int, seed: int) -> dict
         "reward_mean": float(rewards_arr.mean()),
         "reward_std": float(rewards_arr.std()),
         "length_mean": float(lengths_arr.mean()),
-        "full_horizon_share": float((lengths_arr >= horizon).mean()),
+        "full_horizon_share": float(np.mean(survived)),
         "terminations": terminations,
     }
 

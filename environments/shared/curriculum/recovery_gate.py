@@ -158,11 +158,9 @@ def per_push_recovery(
 def episode_recovery_success(full_horizon: bool, per_push_recovered: Sequence[bool]) -> bool:
     """The episode-level event the gate counts: survive AND recover every push.
 
-    An episode with no in-horizon pushes counts only through full_horizon —
-    the schedule guarantees pushes for any full-length episode, so a
-    push-free episode is a short one and has already failed.
+    Without a judged disturbance the episode shows no recovery.
     """
-    return bool(full_horizon) and all(bool(r) for r in per_push_recovered)
+    return bool(full_horizon) and len(per_push_recovered) > 0 and all(per_push_recovered)
 
 
 @dataclass(frozen=True)

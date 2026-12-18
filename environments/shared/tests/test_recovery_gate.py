@@ -88,6 +88,7 @@ class TestPerPushRecovery:
         assert not recovered
 
     def test_episode_success_is_the_full_conjunction(self):
+        assert not episode_recovery_success(True, [])
         assert episode_recovery_success(True, [True, True, True])
         assert not episode_recovery_success(True, [True, False, True])
         assert not episode_recovery_success(False, [True, True, True])

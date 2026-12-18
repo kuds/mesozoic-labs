@@ -84,7 +84,8 @@ from typing import Any, Mapping, cast
 from . import record_fields
 from .model_id import ModelId
 from .result_metrics import FINAL_METRICS, SELECTED_METRICS
-from .run_tree import RUN_KINDS
+from .run_tree import CERTIFY, RUN_KINDS
+from .seed_plan import seed_role_collisions as seed_role_collisions
 
 RESULT_SCHEMA_VERSION = 5
 #: Versions this reader accepts (module docstring): the version writers emit,
@@ -236,29 +237,6 @@ def _record_model_id(record: Mapping[str, Any], *, field: str) -> ModelId:
         return ModelId.from_record(record)
     except ValueError as exc:
         raise ResultSchemaError(f"{field} does not name a model: {exc}") from exc
-
-
-def seed_role_collisions(seed_roles: Mapping[str, Any]) -> list[str]:
-    """Describe seed-role assignments that would bias the published numbers.
-
-    The publication evaluation must run on a seed that neither training nor
-    any checkpoint-*selection* role saw: evaluating on the training seed
-    replays the reset sequence the policy fitted, and reusing a selection
-    seed publishes the maximum of noisy draws — the winner's curse the
-    ``seed_roles`` record exists to rule out.  Returns one message per
-    collision, naming the colliding roles; empty when the roles are distinct
-    or no publication role is assigned.
-    """
-    publication_seed = seed_roles.get("publication_evaluation")
-    if publication_seed is None:
-        return []
-    collisions: list[str] = []
-    if seed_roles.get("training") == publication_seed:
-        collisions.append(f"publication_evaluation reuses the training seed {publication_seed}")
-    for role in sorted(seed_roles):
-        if "selection" in role and seed_roles[role] == publication_seed:
-            collisions.append(f"publication_evaluation reuses the {role} seed {publication_seed}")
-    return collisions
 
 
 def _algorithm_slug(algorithm: str) -> str:
@@ -852,11 +830,16 @@ def validate_provenance(
             raise ResultSchemaError(
                 f"provenance.evaluation_seeds in {result_path} must exactly match seeds assigned to evaluation roles"
             )
-        collisions = seed_role_collisions(seed_roles)
+        parallel_envs = _require_positive_int(
+            provenance["parallel_envs"],
+            field=f"provenance.parallel_envs in {result_path}",
+        )
+        collisions = seed_role_collisions(
+            seed_roles, parallel_envs=parallel_envs, certifying=provenance.get("run_kind", CERTIFY) == CERTIFY
+        )
         if collisions:
             raise ResultSchemaError(
-                f"provenance.seed_roles in {result_path} must keep the publication seed distinct: "
-                + "; ".join(collisions)
+                f"provenance.seed_roles in {result_path} must keep held-out seeds distinct: " + "; ".join(collisions)
             )
         evaluation_protocols = _require_mapping(
             provenance["evaluation_protocols"],
@@ -896,10 +879,6 @@ def validate_provenance(
         provenance_backend_version = _require_nonempty_string(
             provenance["backend_version"],
             field=f"provenance.backend_version in {result_path}",
-        )
-        parallel_envs = _require_positive_int(
-            provenance["parallel_envs"],
-            field=f"provenance.parallel_envs in {result_path}",
         )
         hardware = _require_nonempty_string(
             provenance["hardware"],

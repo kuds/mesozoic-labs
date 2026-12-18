@@ -366,6 +366,21 @@ class TestGroupedStatistic:
         assert not result.passed
         assert result.failures == ("heading +90: full_horizon_fraction 0.9250 < 0.9500",)
 
+    def test_terminal_failure_on_the_last_step_fails_the_entire_grid(self, clean):
+        rows = grid(replace(clean, terminated=True))
+        result = judge(rows, thresholds(max_hop_or_fall_episodes=1))
+        assert not result.passed
+        assert result.n_clean_seeds == result.pooled_clean == 0
+        assert len(result.per_heading) == len(HEADING_GRID_DEG)
+        for _, heading in result.per_heading:
+            assert heading.n_full_horizon == 0
+            assert heading.hop_or_fall_episodes == len(SEEDS)
+            assert dict(heading.criterion_failures)["horizon"] == len(SEEDS)
+            assert heading.episode_reasons[0] == (f"horizon: terminated at step {HORIZON}",)
+        for reference in statue_references(rows, horizon=HORIZON).values():
+            assert reference.n_full_horizon == 0
+            assert reference.foot_load_share == ()
+
     def test_the_hop_or_fall_rail_is_per_heading(self, clean):
         hops = {(0, -45.0): {"all_feet_support": 0.5}, (1, -45.0): {"all_feet_support": 0.5}}
         result = judge(grid(clean, hops), thresholds(max_hop_or_fall_episodes=1))

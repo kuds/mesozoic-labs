@@ -45,15 +45,17 @@ from environments.shared.curriculum.recovery_gate import (
     paired_difference_lcb,
 )
 from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND, StancePanel
+from environments.shared.file_io import sha256_file
 from environments.shared.model_id import ModelId
 from environments.shared.recovery_evaluation import (
-    CALIBRATED_POSTURE_ONLY,
-    EpisodeRecord,
+    RecoveryBinding,
     RecoveryPanelEvidence,
+    write_recovery_evidence,
 )
 from environments.shared.reporting import evaluate_stage_gate
 
 from .handoff_choice_helpers import handoff_pair, record_choice
+from .recovery_panel_helpers import HORIZON, recovery_panel
 from .sb3_sources import steps
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -113,34 +115,8 @@ RECOVERY_CURRICULUM: dict[str, Any] = {
 }
 
 
-def _episodes(successes: Sequence[bool], controller_id: str) -> tuple[EpisodeRecord, ...]:
-    """Panel rows on the registered seeds; only seed and success are load-bearing."""
-    return tuple(
-        EpisodeRecord(
-            controller_id=controller_id,
-            episode=index + 1,
-            panel_seed=PANEL_SEED_START + index,
-            length=1000 if success else 360,
-            full_horizon=bool(success),
-            n_pushes=4,
-            n_recovered=4 if success else 1,
-            success=bool(success),
-            reward=2799.0 if success else 975.0,
-        )
-        for index, success in enumerate(successes)
-    )
-
-
 def _null_evidence(successes: Sequence[bool] = STATUE_PANEL) -> RecoveryPanelEvidence:
-    return RecoveryPanelEvidence(
-        controller_id="zero_action",
-        episodes=_episodes(successes, "zero_action"),
-        shoves=(),
-        # The P3-calibrated posture-only judge, imported rather than restated
-        # so this fixture cannot drift from the canonical definition (§4.1;
-        # no per-step support term, §4.2).
-        safe_set=dict(CALIBRATED_POSTURE_ONLY),
-    )
+    return recovery_panel(successes, controller_id="zero_action")
 
 
 def _freeze_resolution(
@@ -181,6 +157,7 @@ def _stage_dir(
     stage_task_sha256: str = TASK_SHA256,
     resolution_task_sha256: str = TASK_SHA256,
     chosen: bool = True,
+    successes: Sequence[bool] = POLICY_PANEL,
     choice_curriculum: "dict[str, Any] | None" = None,
 ) -> Path:
     """A recover stage directory as the trainer leaves it.
@@ -192,6 +169,9 @@ def _stage_dir(
     """
     stage_dir = tmp_path / "02_recover"
     stage_dir.mkdir(parents=True, exist_ok=True)
+    (stage_dir / "stage_config.json").write_text(
+        json.dumps({"stage": "recover", "env_kwargs": {"max_episode_steps": HORIZON}}), encoding="utf-8"
+    )
     if fingerprint:
         # What config.save_stage_config writes beside the stage config.
         (stage_dir / "task_fingerprint.json").write_text(
@@ -201,7 +181,11 @@ def _stage_dir(
     if resolution:
         frozen = _freeze_resolution(stage_dir, task_sha256=resolution_task_sha256)
         if chosen:
-            handoff_pair(stage_dir)
+            checkpoint, stats = handoff_pair(stage_dir)
+            binding = RecoveryBinding.from_resolution(
+                frozen, checkpoint_sha256=sha256_file(checkpoint), normalization_sha256=sha256_file(stats)
+            )
+            write_recovery_evidence(stage_dir, recovery_panel(successes, binding=binding))
             record_choice(
                 stage_dir,
                 RECOVERY_CURRICULUM if choice_curriculum is None else choice_curriculum,
@@ -264,8 +248,13 @@ class TestRollPolicyPanel:
         )
 
         fz, stage_dir, rolled, FakeEnv = self._wire(monkeypatch, tmp_path)
-        evidence = fz.roll_policy_panel(stage_dir, "policy.zip", "vecnorm.pkl", model_id=TYRANNOSAURUS_REX)
-
+        checkpoint, stats = handoff_pair(stage_dir)
+        evidence = fz.roll_policy_panel(stage_dir, checkpoint, stats, model_id=TYRANNOSAURUS_REX)
+        assert evidence.binding == RecoveryBinding.from_resolution(
+            json.loads((stage_dir / "gate_resolution.json").read_text()),
+            checkpoint_sha256=sha256_file(checkpoint),
+            normalization_sha256=sha256_file(stats),
+        )
         assert evidence.controller_id == "policy"
         # The pairing domain is the frozen nulls' panel, not a caller choice.
         assert rolled["episodes"] == len(STATUE_PANEL)
@@ -288,6 +277,17 @@ class TestRollPolicyPanel:
         _reseal(stage_dir, resolution)
 
         with pytest.raises(GateResolutionError, match="different safe set"):
+            fz.roll_policy_panel(stage_dir, "policy.zip", "vecnorm.pkl", model_id=TYRANNOSAURUS_REX)
+        assert not rolled
+
+    def test_missing_frozen_schedules_block_before_rolling(self, monkeypatch, tmp_path):
+        from environments.shared.curriculum.gate_resolver import GateResolutionError
+
+        fz, stage_dir, rolled, _ = self._wire(monkeypatch, tmp_path)
+        resolution = json.loads((stage_dir / "gate_resolution.json").read_text())
+        del resolution["push_schedules_by_seed"]
+        _reseal(stage_dir, resolution)
+        with pytest.raises(GateResolutionError, match="missing frozen push schedules"):
             fz.roll_policy_panel(stage_dir, "policy.zip", "vecnorm.pkl", model_id=TYRANNOSAURUS_REX)
         assert not rolled
 
@@ -401,8 +401,8 @@ class TestSharedEntryPointReachesTheFrozenGate:
         assert results["gate_failures"] == []
 
     def test_a_failing_panel_records_the_criterion(self, tmp_path):
-        stage_dir = _stage_dir(tmp_path)
-        results = self._apply(stage_dir, _successes_by_seed([False] * len(POLICY_PANEL)))
+        stage_dir = _stage_dir(tmp_path, successes=STATUE_PANEL)
+        results = self._apply(stage_dir, _successes_by_seed(STATUE_PANEL))
         assert results["gate_passed"] is False
         assert any("lcb" in failure.lower() for failure in results["gate_failures"])
 
@@ -436,11 +436,48 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         assert passed is True
         assert failures == []
 
+    @pytest.mark.parametrize("change", ["missing_seed", "missing_shove", "swapped_seed"])
+    def test_rehashed_schedule_cannot_drop_a_seed_or_shove(self, tmp_path, change):
+        from environments.shared.recovery_evidence import read_policy_recovery_panel
+
+        stage = _stage_dir(tmp_path)
+        path = stage / "gate_resolution.json"
+        resolution = json.loads(path.read_text())
+        schedules = resolution["push_schedules_by_seed"]
+        if change == "missing_seed":
+            del schedules["3042"]
+        elif change == "missing_shove":
+            schedules["3042"].pop()
+        else:
+            schedules["3042"] = schedules["3043"]
+        _reseal(stage, resolution)
+        resolution = json.loads(path.read_text())
+        checkpoint, stats = handoff_pair(stage)
+        pair = {"checkpoint_sha256": sha256_file(checkpoint), "normalization_sha256": sha256_file(stats)}
+        binding = RecoveryBinding.from_resolution(resolution, **pair)
+        write_recovery_evidence(stage, recovery_panel(POLICY_PANEL, binding=binding))
+        with pytest.raises(ValueError, match="schedule"):
+            read_policy_recovery_panel(
+                stage,
+                resolution=resolution,
+                **pair,
+                horizon=HORIZON,
+                panel_seed_start=PANEL_SEED_START,
+            )
+
+    def test_live_gate_requires_supporting_shoves_and_matching_outcomes(self, tmp_path):
+        stage = _stage_dir(tmp_path)
+        passed, failures = _judge(stage, _successes_by_seed([True] * len(POLICY_PANEL)))
+        assert not passed and any("disagree with the saved panel" in failure for failure in failures)
+        (stage / "recovery_shoves_policy.csv").unlink()
+        passed, failures = _judge(stage, _successes_by_seed())
+        assert not passed and any("recovery_shoves_policy.csv is missing" in failure for failure in failures)
+
     def test_a_panel_below_the_frozen_lcb_refuses_naming_the_criterion(self, tmp_path):
         # 9/40 — the LCB is 0.123, under the frozen 0.30, and the paired LCB
         # (0.112) is under 0.20 as well: both criteria must name themselves.
         weak = (True,) * 9 + (False,) * 31
-        passed, failures = _judge(_stage_dir(tmp_path), _successes_by_seed(weak))
+        passed, failures = _judge(_stage_dir(tmp_path, successes=weak), _successes_by_seed(weak))
         assert passed is False
         assert any("recovery_success_lcb" in failure for failure in failures)
         assert any("paired_success_delta_lcb" in failure for failure in failures)
@@ -479,7 +516,14 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         """``save_stage_config`` writes it twice; either one answers."""
         stage_dir = _stage_dir(tmp_path, fingerprint=False)
         (stage_dir / "stage_config.json").write_text(
-            json.dumps({"stage": "recover", "task_fingerprint": {"task_sha256": TASK_SHA256}}) + "\n",
+            json.dumps(
+                {
+                    "stage": "recover",
+                    "env_kwargs": {"max_episode_steps": HORIZON},
+                    "task_fingerprint": {"task_sha256": TASK_SHA256},
+                }
+            )
+            + "\n",
             encoding="utf-8",
         )
         passed, failures = _judge(stage_dir, _successes_by_seed())

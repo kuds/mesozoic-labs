@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 
 import numpy as np
 
+from environments.shared.episode_outcome import evaluation_terminations
 from environments.shared.metrics import LocomotionMetrics, env_dt
 from environments.shared.stance_diagnostics import derive_stance_info
 
@@ -159,8 +160,14 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
             )
             return None
 
+        causes = getattr(self.eval_callback, "evaluations_termination_causes", None) or []
+        terminated = evaluation_terminations(causes[n_evals - 1]) if n_evals <= len(causes) else None
+        if terminated is not None and len(terminated) != len(lengths):
+            logger.warning("Misaligned hold termination causes and lengths. Refusing to advance.")
+            return None
         return stance_panel_from_episode_duties(
             episode_lengths=lengths,
+            episode_terminated=terminated,
             episode_duties=duties,
             episode_rewards=rewards,
             horizon=self._eval_horizon(),
@@ -357,6 +364,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         # closed forever here — correct, but a silent dead end.
         settle_steps = self.curriculum_manager.current_threshold.settle_steps
         episode_duties: list[float] = []
+        episode_terminated: list[bool] = []
 
         try:
             eval_dt = env_dt(self.eval_env)
@@ -387,6 +395,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
                     done = bool(dones[0])
                 rewards.append(episode_reward)
                 lengths.append(float(episode_length))
+                episode_terminated.append(not infos[0].get("TimeLimit.truncated"))
                 if ep_forward_vels:
                     forward_vels.append(float(np.mean(ep_forward_vels)))
                 episode_duties.append(unsupported_steps / measured_steps if measured_steps else float("nan"))
@@ -405,6 +414,7 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
             stance_panel = stance_panel_from_episode_duties(
                 episode_lengths=lengths,
                 episode_duties=episode_duties,
+                episode_terminated=episode_terminated,
                 episode_rewards=rewards,
                 horizon=self._eval_horizon(),
             )

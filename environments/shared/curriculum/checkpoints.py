@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 import numpy as np
 
 from ..file_io import sha256_file
+from ..run_layout import FINAL_PAIR_SUFFIX
 from . import sb3_compat
 from .command_evaluation import (
     CommandEvaluationPlan,
@@ -229,8 +230,6 @@ def select_handoff_checkpoint(model_dir: Path) -> tuple[str, str, str] | None:
 #: The pairs a stage hands on when no choice is recorded, in preference order: the risk-adjusted
 #: ``robust_best_model``, then SB3's mean-reward ``best_model`` (:func:`select_handoff_checkpoint`).
 REWARD_HANDOFF_NAMES: tuple[str, ...] = ("robust_best_model", "best_model")
-#: The suffix of a stage's final pair (``models/<stage_label>_final``), the third pair a choice ranks.
-FINAL_PAIR_SUFFIX = "_final"
 
 #: The record of a handoff chosen by the gated statistic, in the stage's ``models/`` (decision D-D61).
 HANDOFF_CHOICE_FILENAME = "handoff_choice.json"

@@ -91,6 +91,7 @@ from .result_bundle_helpers import (
     _complete_bundle_inputs,
     _initialize_flat_bundle,
     _legacy_stage_dirname,
+    _set_evaluation_task,
     _write_ancestor_record,
 )
 from .test_command_tracking_wiring import MEASUREMENT, PLAN, WALK_CONFIG, WALK_CURRICULUM, _panel
@@ -283,6 +284,7 @@ def _judge_walk(
         task_fingerprint={"schema": "mesozoic.task-fingerprint/v2", "task_sha256": WALK_TASK_SHA256},
     )
     record_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    _set_evaluation_task(stage_dir, WALK_TASK_SHA256)
     config["curriculum_kwargs"] = dict(WALK_CURRICULUM)
     models = StageLayout(stage_dir).checkpoints
     _choose_walk_handoff(models)

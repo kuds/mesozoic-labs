@@ -175,7 +175,7 @@ class TrainingSession:
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
         from environments.shared.model_id import ModelId
-        from environments.shared.run_tree import RUN_KINDS
+        from environments.shared.run_tree import CERTIFY, RUN_KINDS
         from environments.shared.species_names import model_display_name, require_model_id
 
         self._clear_run()
@@ -245,17 +245,25 @@ class TrainingSession:
             if self.action != "view":
                 from environments.shared.species_registry import get_species_config
 
+                chain = manifest.chain_for(target.id)
                 if self.action in ("resume", "manual"):
                     stage = target.id if config.stage_override is None else config.stage_override
                     try:
                         entry = manifest.resolve(stage)
                     except StageManifestError as exc:
                         raise ValueError(f"Invalid STAGE_OVERRIDE={stage!r}. {exc}") from exc
-                    if self.action == "resume":
-                        if entry not in manifest.chain_for(target.id):
-                            raise ValueError(f"STAGE_OVERRIDE={stage!r} is outside the chain for {config.behavior!r}.")
+                    if self.action == "manual":
+                        chain = (entry,)
+                    elif entry not in chain:
+                        raise ValueError(f"STAGE_OVERRIDE={stage!r} is outside the chain for {config.behavior!r}.")
                     config = replace(config, stage_override=stage)
                 _check_curriculum_settings(config)
+                if config.run_kind == CERTIFY:
+                    from environments.shared.config import load_all_stages
+                    from environments.shared.seed_plan import validate_curriculum_seeds
+
+                    stages = load_all_stages(self.model_id)
+                    validate_curriculum_seeds(config.seed, config.n_envs, (stages[node.reference] for node in chain))
                 self.species_config = get_species_config(self.model_id)
             self.display_name = model_display_name(self.model_id)
 

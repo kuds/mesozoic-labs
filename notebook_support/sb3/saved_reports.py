@@ -33,18 +33,24 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
     if not metadata:
         raise ValueError("The report needs screen.json or reports/summary.json metadata.")
     metrics = {}
+    protocol = None
     for path in metadata:
         screen = read_json_object(path)
         if not screen:
             raise ValueError(f"Invalid report metadata in {path.name}.")
-        # Only the original fin Hold screen predates both identity fields.
-        if "species" not in screen and "behavior" not in screen and screen.get("screen_only") is True:
-            screen.update(species="nanaimoteuthis_haggarti", behavior="hold")
         screen.setdefault("embodiment", "anatomical")
-        if not model_id.matches(screen) or screen.get("behavior") != behavior:
+        if screen.get("behavior") != behavior or not model_id.matches(screen):
             raise ValueError(
-                f"This report is for {screen['species']} / {screen.get('behavior')}. Check your selection."
+                f"This report is for {screen.get('species')} / {screen.get('behavior')}. Check your selection."
             )
+
+        plant = screen.get("plant", {})
+        if not isinstance(plant, dict):
+            raise ValueError(f"Invalid swimmer plant in {path.name}.")
+        identity = (plant.get("sha256", screen.get("plant_sha256")), screen.get("command_schema"))
+        if protocol is not None and protocol != identity:
+            raise ValueError("The screen and report disagree on the evaluated plant or command schema.")
+        protocol = identity
 
         # The report can select an earlier checkpoint over the final screen.
         # Keep its checkpoint and measurements together, even for copied reports.
@@ -52,8 +58,8 @@ def _check_screen(root: Path, model_id: ModelId, behavior: str) -> dict:
             policy = screen.get("policy", {})
             if isinstance(policy, dict):
                 metrics = {**policy, "checkpoint": screen.get("checkpoint")}
-        elif isinstance(screen.get("selected"), dict):
-            metrics = screen["selected"]
+        elif "selected" in screen:
+            metrics = screen["selected"] if isinstance(screen["selected"], dict) else {}
     return metrics
 
 

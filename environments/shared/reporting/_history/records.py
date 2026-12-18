@@ -717,11 +717,6 @@ def read_judge_k3(directory: Path, *, seed: int | None = None, final_step: int |
     return out
 
 
-def k3_point(run: "RunHistory", step: int) -> dict[str, Any] | None:
-    """The judge's K3 point at exactly *step*, or ``None``."""
-    return next((p for p in (run.k3 or {}).get("checkpoints", []) if p.get("timesteps") == step), None)
-
-
 # ---------------------------------------------------------------------------------------------- marks
 
 
@@ -778,17 +773,54 @@ TABLE_COUNTS: tuple[str, ...] = (
 )
 
 
-def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any]]:
-    """The values at the marked steps, ``robust_best``, ``best`` and the last evaluation, one row each.
+def _screen_fields(run: RunHistory, index: int) -> dict[str, Any]:
+    """Read all counts and telemetry from one in-training evaluation."""
+    row: dict[str, Any] = {"evaluation_timesteps": int(run.steps[index])}
+    for count in TABLE_COUNTS:
+        series = run.series(count)
+        if series is not None:
+            row[count] = series[index]
+    named = run.evaluations.get("flagged_actuators")
+    if named is not None:
+        row["flagged_actuators"] = named[index]
+    for column in [
+        f"{foot}_{suffix}"
+        for foot in run.feet
+        for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft", *FLOOR_SUFFIXES)
+    ]:
+        values = run.column(column)
+        if values is not None:
+            row[column] = values[index]
+    for column in (
+        "max_sole_cop_fore_aft",
+        "max_sole_tilt_deg",
+        "max_sole_corner_lift_m",
+        ACTUATOR_FRACTION_COLUMN,
+    ):
+        for stat, suffix in (("mean", ""), ("max", "_worst")):
+            values = run.column(column, stat)
+            if values is not None:
+                row[f"{column}{suffix}"] = values[index]
+    for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
+        values = run.column(column)
+        if values is not None:
+            row[column] = values[index]
+    lowest = run.column("head_tip_height_min_m", "min")
+    if lowest is not None:
+        row["head_tip_height_min_m_worst"] = lowest[index]
+    for key, column in run.lr.items():
+        values = run.column(column)
+        if values is not None:
+            row[f"l_minus_r_{key}_deg" if key in LR_PAGE_JOINTS else f"{key}_deg"] = values[index]
+    for column in ("tail_tip_chord_mean_deg", "legs_work_abs_j"):
+        values = run.column(column)
+        if values is not None:
+            row[column] = values[index]
+    return row
 
-    A row reads the evaluation at exactly that step; a mark with no evaluation
-    there (the final checkpoint, after the last evaluation) reads the last
-    evaluation at or before it and says so.  The std columns read the
-    checkpoint saved at that step when one was read.  ``flagged_actuators`` is
-    the evaluation's flagged episodes by the actuator they name (where the
-    ledger records it), so the finished models (``final``, ``best``,
-    ``robust_best``) are read from their own evaluation's rows.
-    """
+
+def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any]]:
+    """Keep in-training screens distinct from the post-update final and independent judge panels."""
     if not run.steps.size:
         return []
     final = run.final_step
@@ -805,63 +837,15 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
     points = run.policy_std.get("checkpoints", [])
     rows = []
     for name, step, prefer in wanted:
-        index = _at(run, step)
-        note = ""
-        if index is None:
-            earlier = np.flatnonzero(run.steps <= step)
-            if not earlier.size:
-                continue
-            index = int(earlier[-1])
-            note = f"evaluation at {int(run.steps[index]):,} (none at this step)"
-        row: dict[str, Any] = {"at": name, "timesteps": step, "evaluation_timesteps": int(run.steps[index])}
-        if note:
-            row["note"] = note
-        for count in TABLE_COUNTS:
-            series = run.series(count)
-            if series is not None:
-                row[count] = series[index]
-        named = run.evaluations.get("flagged_actuators")
-        if named is not None:
-            row["flagged_actuators"] = named[index]
-        for column in [
-            f"{foot}_{suffix}"
-            for foot in run.feet
-            for suffix in ("foot_cop_fore_aft", "sole_cop_fore_aft", *FLOOR_SUFFIXES)
-        ]:
-            values = run.column(column)
-            if values is not None:
-                row[column] = values[index]
-        for column in (
-            "max_sole_cop_fore_aft",
-            "max_sole_tilt_deg",
-            "max_sole_corner_lift_m",
-            ACTUATOR_FRACTION_COLUMN,
-        ):
-            for stat, suffix in (("mean", ""), ("max", "_worst")):
-                values = run.column(column, stat)
-                if values is not None:
-                    row[f"{column}{suffix}"] = values[index]
-        for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
-            values = run.column(column)
-            if values is not None:
-                row[column] = values[index]
-        lowest = run.column("head_tip_height_min_m", "min")
-        if lowest is not None:
-            row["head_tip_height_min_m_worst"] = lowest[index]
-        for key, column in run.lr.items():
-            values = run.column(column)
-            if values is not None:
-                row[f"l_minus_r_{key}_deg" if key in LR_PAGE_JOINTS else f"{key}_deg"] = values[index]
-        judged = k3_point(run, step)
-        if judged is not None:
-            row["judge_joint_falls"] = judged["joint_falls"]
-            row["judge_own_falls"] = judged["own_falls"]
-        for column in ("tail_tip_chord_mean_deg", "legs_work_abs_j"):
-            values = run.column(column)
-            if values is not None:
-                row[column] = values[index]
-        at_step = [point for point in points if point["timesteps"] == step]
-        entry = next((point for point in at_step if point["kind"] == prefer), at_step[0] if at_step else None)
+        row: dict[str, Any] = {"at": name, "timesteps": step, "evaluation_timesteps": None}
+        if prefer == "final":
+            # PPO saves final after its update, even if a callback screened the same step.
+            row["note"] = "Post-update checkpoint. The last training screen is shown separately."
+        elif (index := _at(run, step)) is not None:
+            row.update(_screen_fields(run, index))
+        else:
+            row["note"] = "No training screen at this step."
+        entry = next((p for p in points if p["timesteps"] == step and p["kind"] == prefer), None)
         if entry is not None and run.actuators:
             row["std_checkpoint"] = entry["name"]
             for i, name_ in enumerate(run.actuators):

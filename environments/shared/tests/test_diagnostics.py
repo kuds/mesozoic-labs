@@ -676,6 +676,13 @@ class TestRolloutCounts:
         assert all(falls[step] == 0 for step in set(falls) - set(data["term_timesteps"].tolist()))
         assert np.all(data["rollout_episodes"] >= data["rollout_falls"])
 
+    def test_success_and_boundary_exit_keep_their_causes_but_are_not_falls(self, callback):
+        causes = {"course_complete": 1, "terrain_boundary": 1, "fallen": 1}
+        self._rollout(callback, 100, [[True, True, True]], causes)
+        assert callback._history_rollout_falls == [1]
+        assert callback._history_rollout_episodes == [3]
+        callback.logger.record.assert_any_call("terminations/course_complete", pytest.approx(1 / 3))
+
     def test_tensorboard_gets_them_without_the_console(self, callback):
         self._rollout(callback, 100, [[True, True]], {"fallen": 1})
         records = {call.args[0]: call for call in callback.logger.record.call_args_list}

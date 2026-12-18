@@ -153,6 +153,7 @@ class TestYawChange:
             seed=0,
             settle_steps=10,
             lengths=[],
+            terminated_flags=[],
             rewards=[],
             duties=[],
             bilateral_duties=[],

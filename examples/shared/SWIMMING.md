@@ -206,8 +206,19 @@ of the 3D velocity error during scoring. A blank error means the trial ended
 before scoring began. During training, `learning.csv` records those velocity
 errors and the count of completed, scored decisions per rollout. `progress.json`
 shows the latest update. `reports/latest_samples.csv` includes each target and
-measurement at every completed decision. The report can still display a
-historical horizontal-only screen separately from a 3D run.
+measurement at every completed decision. Rebuilding a direction report requires
+the 3D command schema and all command components.
+
+Report generation checks the saved decision clock, scoring schedule, limits,
+peaks and first miss against each trial's samples. Only checkpoints evaluated
+on the same species, task, plant, commands and starts can be compared.
+`reports/checkpoints.csv` records both the evaluated plant (`plant_sha256`)
+and the checkpoint's source plant (`checkpoint_plant_sha256`). A physics fault
+in either controller excludes the checkpoint. Policy and neutral fault counts
+are separate, and their sum appears as `physics_failures`. Ranking favors more
+paired policy passes, then longer worst and mean times to the first miss.
+Each start uses the earlier miss across the two timesteps. A pass contributes
+the full horizon. Exact ties favor the earlier checkpoint.
 
 With `--record-forces`, water forces average the fluid and acceleration reaction
 on the whole swimmer over each completed decision. Forward is along the requested

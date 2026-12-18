@@ -90,6 +90,20 @@ def test_complete_manifest_cannot_omit_required_csv(
         validate_result_bundle(run_dir)
 
 
+@pytest.mark.parametrize("filename", ["stage1_final.zip", "stage1_final_vecnorm.pkl"])
+def test_even_a_permissive_manifest_audit_requires_the_final_pair(tmp_path, stable_provenance, filename):
+    run = tmp_path / "run"
+    paths, _, _ = _complete_bundle(run, algorithm="PPO", backend="stable-baselines3")
+    manifest = json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))
+    relative = f"stage1/models/{filename}"
+    manifest["files"] = [entry for entry in manifest["files"] if entry["path"] != relative]
+    report = audit_result_bundle(run, reject_unlisted=False, prospective_manifest=manifest)
+    assert report["status"] == "canonical-conflict"
+    assert any(
+        "manifest is missing required bundle artifacts" in error and relative in error for error in report["errors"]
+    )
+
+
 def test_canonical_bundle_rejects_unlisted_artifact(
     tmp_path: Path,
     stable_provenance: None,

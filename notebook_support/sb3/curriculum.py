@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any
 
 from environments.shared.config import load_all_stages, read_stage_duration
-from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.evaluation import evaluate
 from environments.shared.notebook_runtime import display_stage_videos, halt
 from environments.shared.reporting import evaluate_stage_checkpoints, generate_stage_artifacts
@@ -259,15 +258,16 @@ class Curriculum:
 
         # Capture immutable code, runtime, seed, and plant provenance before training.
         # Re-running this cell is safe when the identifying settings are unchanged.
-        from environments.shared.constants import PUBLICATION_SEED_START
         from environments.shared.plant_contract import current_plant_identity
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
+        from environments.shared.seed_plan import curriculum_seed_roles
 
         # These two seeds cover ordinary evaluations. The hold selection and
         # certification grids use their own fixed seeds shown in the plan.
-        CHECKPOINT_SELECTION_SEED = SEED + 1000
-        EVALUATION_SEED = SEED + 3000
+        seed_roles = curriculum_seed_roles(SEED)
+        CHECKPOINT_SELECTION_SEED = seed_roles["checkpoint_selection_evaluation"]
+        EVALUATION_SEED = seed_roles["publication_evaluation"]
         HARDWARE_LABEL = "Google Colab" if IN_COLAB else "local"
         PLANT_IDENTITY = current_plant_identity(MODEL_ID)
         PROVENANCE_PATH = initialize_result_bundle(
@@ -277,15 +277,7 @@ class Curriculum:
             backend="stable-baselines3",
             seed=SEED,
             evaluation_seeds=[CHECKPOINT_SELECTION_SEED, EVALUATION_SEED],
-            seed_roles={
-                "training": SEED,
-                "checkpoint_selection_evaluation": CHECKPOINT_SELECTION_SEED,
-                "publication_evaluation": EVALUATION_SEED,
-                # The certification panel the hold report and the
-                # recover resolver both roll from; the audit binds their evidence to it
-                # (BEHAVIOR_RECIPES_PLAN §4.5, decision D-B17).
-                "certification_panel": PUBLICATION_SEED_START,
-            },
+            seed_roles=seed_roles,
             evaluation_episodes=EVALUATION_PANEL_EPISODES,
             parallel_envs=N_ENVS,
             hardware=HARDWARE_LABEL,
@@ -867,6 +859,7 @@ class Curriculum:
             (write_run_report_quietly).
             """
             from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
+            from environments.shared.seed_plan import curriculum_seed_roles
 
             paths = _lib_save_result_bundle(
                 stage_results_list,
@@ -881,12 +874,7 @@ class Curriculum:
                 parallel_envs=N_ENVS,
                 evaluation_episodes=EVALUATION_PANEL_EPISODES,
                 evaluation_seeds=[CHECKPOINT_SELECTION_SEED, EVALUATION_SEED],
-                seed_roles={
-                    "training": SEED,
-                    "checkpoint_selection_evaluation": CHECKPOINT_SELECTION_SEED,
-                    "publication_evaluation": EVALUATION_SEED,
-                    "certification_panel": PUBLICATION_SEED_START,
-                },
+                seed_roles=curriculum_seed_roles(SEED),
                 plant_identity=PLANT_IDENTITY.to_dict(),
                 run_id=_ACTIVE_RUN_ID,
                 repository_root=repo_root,

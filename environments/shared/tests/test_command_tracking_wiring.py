@@ -1021,6 +1021,22 @@ class TestEvidence:
         (stage_dir / COMMAND_TRACKING_REPORT_JSON).unlink()
         self._validate(stage_dir)
 
+    def test_publication_checks_selection_and_training_against_the_sparse_walk_panel(self, stage_dir):
+        from environments.shared.seed_plan import curriculum_seed_roles
+
+        curriculum = {**WALK_CURRICULUM, "min_stand_episodes": 5}
+        plan = plan_command_panel(thresholds_from_curriculum(curriculum), WALK_CONFIG)
+        seed = plan.seeds[-1]
+        assert seed > 3081
+        write_command_tracking_report(stage_dir, _report(stage_dir, _panel(plan), plan=plan, curriculum=curriculum))
+        for training in (seed, seed - 1000):
+            with pytest.raises(ResultBundleError, match=f"command panel is not held out: .*seed {seed}"):
+                self._validate(
+                    stage_dir,
+                    curriculum=curriculum,
+                    provenance={"seed_roles": curriculum_seed_roles(training), "parallel_envs": 1},
+                )
+
     def test_old_stands_replay_under_their_recorded_gate_and_new_bars_recheck_the_same_rows(self, tmp_path):
         strict = {
             **WALK_CURRICULUM,
@@ -1067,7 +1083,7 @@ class TestEvidence:
             ({"certified_hash": "sha256:" + "01" * 32}, "not the certified selected checkpoint"),
             ({"certified_normalization": "sha256:" + "02" * 32}, "VecNormalize statistics"),
             ({"task_sha256": "sha256:" + "03" * 32}, "under task"),
-            ({"task_sha256": None}, "under task"),
+            ({"task_sha256": None}, "records no task fingerprint"),
             ({"curriculum": {**WALK_CURRICULUM, "min_stand_hold_fraction": 0.7}}, "scored under gate"),
             ({"panel_seed_start": 4042}, "certification_panel seed"),
             ({"parent_checkpoint_sha256": "sha256:" + "04" * 32}, "reference rows"),

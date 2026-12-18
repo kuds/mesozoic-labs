@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Certification checks the checkpoint, normalization statistics, task and
+  seed plan for recorded evidence. Re-evaluate a verified pair if its
+  evidence is incomplete. Recovery requires a recorded perturbation
+  schedule and per-shove observations. A terminal fall takes precedence
+  over a simultaneous time limit in the training screen and the judge.
+- Swimmer comparisons check each policy and neutral trial against its
+  recorded trace and task. Saved reports require a species and behavior.
+  Training history now shows the last screen separately from the final
+  post-update checkpoint, even when they share a step number.
+
 - Train managed runs in the current `stages/v1` layout. For older runs, open
   the saved reports or use the original revision for in-place training.
   The trainer requires stage manifest v2 with explicit dependencies.

@@ -109,15 +109,14 @@ PAGES: tuple[PageSpec, ...] = (
             Quantity("clean", "Clean episodes per evaluation (screen_v2_clean = 1)", "episodes", "count", ramp="blue"),
             Quantity(
                 "falls",
-                "Falls per evaluation (episodes shorter than the horizon; each fall count is written beside it)",
+                "Falls per evaluation, by termination cause where recorded",
                 "episodes",
                 "count",
                 annotate=True,
             ),
             Quantity(
                 "fall_fraction",
-                f"Training falls: fraction of the training episodes ending in each {TRAINING_WINDOW_TIMESTEPS:,}-step "
-                "window that did not reach the time limit",
+                f"Fraction of training episodes ending in a fall per {TRAINING_WINDOW_TIMESTEPS:,}-step window",
                 "fraction",
                 "training",
             ),

@@ -22,7 +22,7 @@ lower confidence bound on the probability that an episode is clean.
 
 The statistic
 -------------
-An episode is **clean** when it reaches the horizon AND every declared
+An episode is **clean** when it survives the horizon AND every declared
 per-episode criterion holds on a FINITE metric.  NaN means unmeasured (a
 window with no steps, a sole metric on a foot with no sole, saturation with
 no recorded action), and an unmeasured criterion fails its episode: the
@@ -46,7 +46,7 @@ The hop-or-fall rail
 --------------------
 The bound admits a panel with a few unclean episodes whatever they failed:
 at 37/40 it cannot tell three pad near-misses from three whole-episode hops
-or falls.  ``max_hop_or_fall_episodes`` caps the episodes that end before
+or falls.  ``max_hop_or_fall_episodes`` caps the episodes that fail to survive
 the horizon or fail one of :data:`HOP_OR_FALL_KEYS` -- the criteria a hop, a
 chatter limit cycle or a fall fails (support, touchdowns, drift, command
 saturation, and the window hop pair below where declared) -- and leaves the
@@ -174,6 +174,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
+from ..episode_outcome import survived_horizon
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
     STANCE_METRIC_FOOT_FIELDS,
@@ -253,7 +254,7 @@ WINDOW_HOP_KEY_FLOORS: tuple[tuple[str, float, str], ...] = (
     ),
 )
 
-#: The criteria whose failure, with an early end (:data:`HORIZON_REASON`),
+#: The criteria whose failure, with a failed survival check (:data:`HORIZON_REASON`),
 #: marks an episode as a hop or a fall for the ``max_hop_or_fall_episodes``
 #: panel rail: every leg down, debounced touchdowns, root drift and command
 #: saturation over the window, and the window hop pair where a gate declares
@@ -324,7 +325,7 @@ EPISODE_CRITERION_KEYS: tuple[str, ...] = (
     "min_foot_load_share_statue_ratio",
 )
 
-#: The reason key of an episode that did not reach the horizon.
+#: The reason key of an episode that did not survive the horizon.
 HORIZON_REASON = "horizon"
 
 #: The schema of the hold gate report a v2 panel is scored into
@@ -569,13 +570,13 @@ def _mean(values: Sequence[float]) -> float:
 def statue_reference(episodes: Iterable[StanceEpisodeMetrics], *, horizon: int) -> StatueReference:
     """Reduce a zero-action panel's metrics to the reference the statue-relative criteria divide by.
 
-    Full-horizon episodes only (``length >= horizon``).  A foot whose share
+    Only episodes surviving through the final step.  A foot whose share
     is unmeasured on any of them, or a panel whose episodes disagree on the
     number of feet, gives NaN shares: the ratio is then unmeasured, never
     computed against a partial statue.
     """
     rows = list(episodes)
-    full = [row for row in rows if row.length >= horizon]
+    full = [row for row in rows if survived_horizon(row.length, horizon, terminated=row.terminated)]
     feet = {len(row.foot_load_share) for row in full}
     if len(feet) == 1:
         n_feet = feet.pop()
@@ -623,14 +624,19 @@ def classify_stance_episode(
     """Every reason *episode* is not clean, in :data:`EPISODE_CRITERION_KEYS` order; empty when it is clean.
 
     Each reason starts ``"<key>: "`` (``"horizon: "`` for an episode that
-    ended early), so a reader -- and :func:`evaluate_stance_v2_gate`'s
+    did not survive), so a reader -- and :func:`evaluate_stance_v2_gate`'s
     per-criterion counts -- can tell which bar failed.  Only declared
     criteria are applied.  ``apply_statue_criteria=False`` (the in-training
     screen) skips the statue-relative ratio instead of failing it.
     """
     reasons: list[str] = []
-    if episode.length < horizon:
-        reasons.append(f"{HORIZON_REASON}: length {episode.length} < {horizon}")
+    if not survived_horizon(episode.length, horizon, terminated=episode.terminated):
+        if episode.length != horizon:
+            comparison = "<" if episode.length < horizon else ">"
+            detail = f"length {episode.length} {comparison} {horizon}"
+        else:
+            detail = f"terminated at step {episode.length}"
+        reasons.append(f"{HORIZON_REASON}: {detail}")
     for key, metric, direction in EPISODE_CRITERIA:
         bar = getattr(thresholds, key)
         if bar is None:
@@ -669,7 +675,7 @@ def reason_key(reason: str) -> str:
 
 
 def is_hop_or_fall(reasons: Iterable[str]) -> bool:
-    """Whether an episode's reasons mark a hop or a fall: an early end or a :data:`HOP_OR_FALL_KEYS` failure."""
+    """Whether an episode's reasons mark a hop or a fall: failed survival or a :data:`HOP_OR_FALL_KEYS` failure."""
     return any(reason_key(reason) in {HORIZON_REASON, *HOP_OR_FALL_KEYS} for reason in reasons)
 
 
@@ -739,7 +745,7 @@ def evaluate_stance_v2_gate(
     """Judge one panel's per-episode metrics against the gate, naming every failure.
 
     ``horizon`` is the stage's ``max_episode_steps``: an episode is clean
-    only if it reached it.  ``statue`` is the reference the statue-relative
+    only if it survived it.  ``statue`` is the reference the statue-relative
     criteria divide by; ``None`` with such a criterion declared fails it,
     by name.  ``control_dt`` (the stage's ``timestep * frame_skip``), when
     known, lets the gate refuse a settle window inside the spawn grace
@@ -792,7 +798,7 @@ def evaluate_stance_v2_gate(
             f"clean_stance_lcb {clean_lcb:.4f} < {thresholds.min_clean_hold_lcb:.4f} ({k}/{n} episodes clean)"
         )
 
-    n_full = sum(1 for row in rows if row.length >= horizon)
+    n_full = sum(survived_horizon(row.length, horizon, terminated=row.terminated) for row in rows)
     full_fraction = n_full / n if n else math.nan
     if thresholds.min_full_horizon_fraction is not None and not (
         math.isfinite(full_fraction) and full_fraction >= thresholds.min_full_horizon_fraction
@@ -806,7 +812,7 @@ def evaluate_stance_v2_gate(
             # Only the hop keys the gate declares: an undeclared one fails no episode.
             declared_hop_keys = [key for key in HOP_OR_FALL_KEYS if getattr(thresholds, key) is not None]
             failures.append(
-                f"hop_or_fall_episodes {hop_or_fall} > {thresholds.max_hop_or_fall_episodes} (episodes ending early "
+                f"hop_or_fall_episodes {hop_or_fall} > {thresholds.max_hop_or_fall_episodes} (episodes not surviving the horizon "
                 f"or failing {', '.join(declared_hop_keys)}; panel rail)"
             )
 

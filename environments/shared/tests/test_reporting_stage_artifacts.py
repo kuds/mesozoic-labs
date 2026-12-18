@@ -54,6 +54,7 @@ class TestBuildStageResultsFromEvalData:
             successes=[],
             evaluation_seed=42,
             checkpoint_label="selected",
+            task_sha256=task,
         )
         assert path == stage / "evaluation" / "evaluation_selected.csv"
         assert path.is_file()
@@ -730,6 +731,7 @@ class TestRetiredTaskSuccessGate:
             successes=[True] * 29 + [False],
             evaluation_seed=3042,
             checkpoint_label="selected",
+            task_sha256="sha256:" + "a" * 64,
             checkpoint_path=models / "robust_best_model.zip",
             normalization_path=models / "robust_best_model_vecnorm.pkl",
         )
@@ -1194,6 +1196,10 @@ def test_evaluate_stage_checkpoints_loads_the_statistics_under_the_stage_command
     from environments.shared import curriculum, evaluation, train_base
     from environments.shared.reporting import stage_artifacts
 
+    if mode == "heading_and_speed":
+        from .test_command_tracking_wiring import WALK_CONFIG
+
+        env_kwargs = {**env_kwargs, "command_config": WALK_CONFIG}
     stage_dir = tmp_path / "stage2"
     (stage_dir / "models").mkdir(parents=True)
     final_path = stage_dir / "models" / "stage2_final"
@@ -1347,15 +1353,19 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         "min_avg_reward": 1.233 + int(handoff),
     }
     assert evaluate_stage_gate(curriculum_gate, results, stage=1) == (True, [])
-    with (stage_dir / "evaluation_final.csv").open(newline="", encoding="utf-8") as source:
-        fieldnames = csv.DictReader(source).fieldnames or []
+    from environments.shared.task_fingerprint import stage_task_fingerprint
+
+    task = stage_task_fingerprint(VELOCIRAPTOR_MONGOLIENSIS, 1, env_kwargs={})["task_sha256"]
+    for label in ("final", "selected"):
+        with (stage_dir / f"evaluation_{label}.csv").open(newline="", encoding="utf-8") as source:
+            reader = csv.DictReader(source)
+            assert {row["task_sha256"] for row in reader} == {task}
+            assert ("task_success" in (reader.fieldnames or [])) == (expected is not None)
     if expected is None:
         assert "mean_success_rate" not in results and results["best_model_success_rate"] == ""
-        assert "task_success" not in fieldnames
     else:
         assert results["mean_success_rate"] == pytest.approx(expected)
         assert results["best_model_success_rate"] == pytest.approx(expected)
-        assert "task_success" in fieldnames
 
 
 def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypatch):
