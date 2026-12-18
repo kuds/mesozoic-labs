@@ -813,8 +813,12 @@ The tilt and projected velocity panels use the training workers' rollouts.
 `training/evaluations.npz` records the horizon in `max_episode_steps`, the
 control interval in `control_dt_s` and a `termination_causes` array aligned
 with `results` and `ep_lengths`. A same-stage resume preserves these causes.
-Earlier evaluations with missing causes retain blank rows and no survival
-estimate. These in-training measurements are separate from certification.
+A blank cause or a placeholder such as `unknown`, `none` or `nan` leaves
+survival and the fall count unavailable for that evaluation. An episode
+length outside the scheduled range also leaves a gap. Training windows
+retain their episode counts when a cause is missing and withhold the fall
+rate. See [the measurement checks](RESULT_BUNDLES.md#checking-measurement-consistency)
+for the matching CSV, plot and summary tests.
 
 ### The gate progress figure
 

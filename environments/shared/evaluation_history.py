@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
-from .episode_outcome import evaluation_terminations, survival_mask
+from .episode_outcome import evaluation_terminations, recorded_cause, survival_mask, valid_episode_length
 from .result_metrics import episode_mean_std
+
+
+def valid_screen_step(step: float) -> bool:
+    """Do not assign an invalid step to another screen by truncating it."""
+    return math.isfinite(step) and step >= 0 and step == int(step)
+
+
+def recorded_panel_stats(row: np.ndarray) -> tuple[float, float]:
+    """A missing episode leaves both moments unavailable for this measurement."""
+    if not row.size or not np.isfinite(row).all():
+        return math.nan, math.nan
+    return episode_mean_std(row.tolist())
 
 
 def recorded_mean_std(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -22,9 +35,78 @@ def recorded_mean_std(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     means = np.full(len(samples), np.nan)
     spreads = np.full(len(samples), np.nan)
     for i, row in enumerate(samples):
-        if row.size and np.isfinite(row).all():
-            means[i], spreads[i] = episode_mean_std(row.tolist())
+        means[i], spreads[i] = recorded_panel_stats(row)
     return means, spreads
+
+
+class TrainingScreen(NamedTuple):
+    """One in-training evaluation, with lengths only when aligned to its rewards."""
+
+    mean_reward: float
+    std_reward: float
+    mean_episode_length: float | None
+    std_episode_length: float | None
+    timesteps: int
+    episodes: int
+
+
+class TrainingHistory(NamedTuple):
+    """The recorded curve and the two screens used in training summaries."""
+
+    timesteps: np.ndarray
+    mean_rewards: np.ndarray
+    mean_lengths: np.ndarray
+    std_rewards: np.ndarray
+    std_lengths: np.ndarray
+    episodes: int
+    peak: TrainingScreen | None
+    last: TrainingScreen | None
+
+
+def recorded_training_screens(evals: Mapping[str, Any], *, horizon: int | None = None) -> TrainingHistory | None:
+    """Read the curve, first peak and last scheduled screen from evaluations.npz.
+
+    A partial reward row or an invalid step leaves a gap. It cannot be the
+    peak, and an earlier complete row cannot fill a gap at the last step.
+    """
+    rewards = np.asarray(evals.get("results"))
+    steps = np.asarray(evals.get("timesteps"))
+    if rewards.ndim != 2 or not rewards.size or rewards.dtype.kind not in "iuf":
+        return None
+    if steps.shape != (len(rewards),) or steps.dtype.kind not in "iuf":
+        return None
+    means, spreads = recorded_mean_std(rewards)
+    valid_steps = np.asarray([valid_screen_step(step) for step in steps], dtype=bool)
+    means[~valid_steps] = spreads[~valid_steps] = np.nan
+    lengths = np.asarray(evals.get("ep_lengths"))
+    if lengths.shape == rewards.shape and lengths.dtype.kind in "iuf":
+        length_means, length_stds = recorded_mean_std(lengths)
+        for i, row in enumerate(lengths):
+            if not valid_steps[i] or not all(valid_episode_length(x, horizon) for x in row):
+                length_means[i] = length_stds[i] = np.nan
+    else:
+        length_means = length_stds = np.full(len(rewards), np.nan)
+
+    def screen(index: int) -> TrainingScreen:
+        return TrainingScreen(
+            mean_reward=float(means[index]),
+            std_reward=float(spreads[index]),
+            mean_episode_length=float(length_means[index]) if np.isfinite(length_means[index]) else None,
+            std_episode_length=float(length_stds[index]) if np.isfinite(length_stds[index]) else None,
+            timesteps=int(steps[index]),
+            episodes=rewards.shape[1],
+        )
+
+    return TrainingHistory(
+        timesteps=np.where(valid_steps, steps, np.nan),
+        mean_rewards=means,
+        mean_lengths=length_means,
+        std_rewards=spreads,
+        std_lengths=length_stds,
+        episodes=rewards.shape[1],
+        peak=screen(int(np.nanargmax(means))) if np.isfinite(means).any() else None,
+        last=screen(-1) if np.isfinite(means[-1]) else None,
+    )
 
 
 def recorded_causes(evals: Mapping[str, Any]) -> list[list[str]] | None:
@@ -35,8 +117,8 @@ def recorded_causes(evals: Mapping[str, Any]) -> list[list[str]] | None:
         return None
     if causes.ndim != 2 or causes.dtype.kind != "U" or causes.shape != np.shape(evals["results"]):
         return None
-    unknown = {"", "none", "nan", "unknown"}
-    return [row if all(cause.strip().lower() not in unknown for cause in row) else [] for row in causes.tolist()]
+    normalized = ([recorded_cause(cause) for cause in row] for row in causes.tolist())
+    return [row if all(row) else [] for row in normalized]
 
 
 def _recorded_outcomes(
@@ -57,7 +139,7 @@ def _recorded_outcomes(
     masks: list[list[bool] | None] = []
     for index, row in enumerate(lengths):
         terminated = evaluation_terminations(causes[index]) if causes is not None else None
-        valid = row.size and np.all((row >= 1) & (row <= horizon) & (row == np.floor(row)))
+        valid = row.size and all(valid_episode_length(x, horizon) for x in row)
         if not valid or (require_causes and terminated is None):
             masks.append(None)
             continue

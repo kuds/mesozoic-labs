@@ -27,7 +27,11 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.config import read_recorded_stage_config
-from environments.shared.evaluation_history import recorded_horizon_reached, recorded_mean_std, recorded_survival
+from environments.shared.evaluation_history import (
+    recorded_horizon_reached,
+    recorded_survival,
+    recorded_training_screens,
+)
 from environments.shared.file_io import read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.run_layout import stage_file
@@ -126,7 +130,8 @@ class Run:
         self.terminations = termination_mix(self.diag, last_fraction=_WINDOW)
         self.reached: list[bool] | None = None
         self.survived: list[bool] | None = None
-        if self.evals and "results" in self.evals and self.evals["results"].ndim == 2 and self.evals["results"].size:
+        self.history = recorded_training_screens(self.evals, horizon=self.horizon) if self.evals else None
+        if self.evals and self.history and np.isfinite(self.history.timesteps[-1]):
             self.reached = recorded_horizon_reached(self.evals, self.horizon)[-1]
             self.survived = recorded_survival(self.evals, self.horizon)[-1]
 
@@ -159,15 +164,9 @@ class Run:
 
     def eval_curve(self):
         """Return (timesteps, per-eval mean reward, per-eval mean length)."""
-        if self.evals is None:
+        if self.history is None:
             return None
-        steps = np.asarray(self.evals.get("timesteps"), dtype=float)
-        rewards = np.asarray(self.evals.get("results"), dtype=float)
-        lengths = np.asarray(self.evals.get("ep_lengths"), dtype=float)
-        if not rewards.size or rewards.ndim != 2 or steps.shape != (len(rewards),):
-            return None
-        means = recorded_mean_std(lengths)[0] if lengths.shape == rewards.shape else np.full(steps.shape, np.nan)
-        return steps, recorded_mean_std(rewards)[0], means
+        return self.history.timesteps, self.history.mean_rewards, self.history.mean_lengths
 
     def full_horizon_share(self) -> float | None:
         """Share reaching the scheduled length in the last screen, including terminal events."""
@@ -218,19 +217,21 @@ def _report_eval(runs):
             reason = "no evaluations.npz" if run.evals is None else "no aligned evaluation results"
             print(f"{run.label}: {reason}")
             continue
-        ts, rewards, lengths = curve
+        ts, rewards, _ = curve
         print(f"{run.label}:")
+        step_label = f"{ts[-1]:,.0f}" if np.isfinite(ts[-1]) else "n/a"
         print(
-            f"    evaluations           {len(ts)} through step {ts[-1]:,.0f}, {len(run.evals['results'][-1])} episodes per screen"
+            f"    evaluations           {len(ts)} through step {step_label}, {run.history.episodes} episodes per screen"
         )
-        if np.isfinite(rewards).any():
-            best = int(np.argmax(np.where(np.isfinite(rewards), rewards, -np.inf)))
-            print(f"    best mean reward      {rewards[best]:.1f} at {ts[best]:,.0f} steps")
-        latest = f"{rewards[-1]:.1f}" if np.isfinite(rewards[-1]) else "n/a"
+        peak, last = run.history.peak, run.history.last
+        if peak is not None:
+            print(f"    best mean reward      {peak.mean_reward:.1f} at {peak.timesteps:,} steps")
+        latest = f"{last.mean_reward:.1f}" if last is not None else "n/a"
         print(f"    last mean reward      {latest}")
-        length = f"{lengths[-1]:.1f} steps" if np.isfinite(lengths[-1]) else "n/a"
-        if run.control_dt_s and np.isfinite(lengths[-1]):
-            length += f" ({lengths[-1] * run.control_dt_s:g} s)"
+        mean_length = last.mean_episode_length if last is not None else None
+        length = f"{mean_length:.1f} steps" if mean_length is not None else "n/a"
+        if run.control_dt_s and mean_length is not None:
+            length += f" ({mean_length * run.control_dt_s:g} s)"
         print(f"    last mean ep length   {length}")
         if run.horizon is None:
             print("    last horizon reach    n/a (missing, invalid or conflicting max_episode_steps)")
