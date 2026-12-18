@@ -89,7 +89,7 @@ def test_the_notebook_has_no_k3_panel_setting():
 
 def test_the_training_history_does_not_read_a_pre_retirement_panel_file(tmp_path):
     """A stage directory that still holds ``k3_panel.json`` reads as one without it: no ``k3_panel`` block, no
-    absent or error line, no panel column in the checkpoint table and nothing on page 17 but the judge's."""
+    absent or error line, no panel column in the checkpoint table and only the exploration chart on page 17."""
     pytest.importorskip("matplotlib")
     from environments.shared.reporting import training_history as th
 
@@ -105,7 +105,6 @@ def test_the_training_history_does_not_read_a_pre_retirement_panel_file(tmp_path
     rows = record["checkpoint_table"]
     assert rows and not any(key.startswith("panel_") for row in rows for key in row)  # panel_joint/own_falls
     assert record["exploration"].get("leg_std_at_k3", []) == []
-    falls = th._exploration_figure(th._make_context([run], marks=[], smooth=5), title="t", dpi=30, width=12.0).axes[1]
-    assert not [line for line in falls.get_lines() if not line.get_label().startswith("_")]  # the marks' only
-    assert [text.get_text() for text in falls.texts] == ["no K3 source: no judge files named (--judged)"]
+    figure = th._exploration_figure(th._make_context([run], marks=[], smooth=5), title="t", dpi=30, width=12.0)
+    assert len(figure.axes) == 1
     assert not [name for name in vars(th) if name.startswith("K3_PANEL") or name == "read_k3_panel"]

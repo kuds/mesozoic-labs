@@ -269,7 +269,7 @@ def _std_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any
 
 def _draw_exploration_std(axis: Any, context: _Context) -> str | None:
     """The leg actuators' std on a log axis (one run: a colour per joint, right solid, left dashed, a tied pair once;
-    a comparison: each run's mean leg std), with the stance3 reference; returns why nothing was drawn, or ``None``."""
+    a comparison: each run's mean leg std). Returns why nothing was drawn, or ``None``."""
     drawn = False
     if not context.comparison:
         found = exploration_std(context.runs[0])
@@ -311,30 +311,15 @@ def _draw_exploration_std(axis: Any, context: _Context) -> str | None:
             drawn = True
     if not drawn:
         return "; ".join(sorted({f"{run.label}: {exploration_why(run)}" for run in context.runs}))
-    axis.axhline(EXPLORATION_REFERENCE_STD, color=_INK_2, linestyle="--", linewidth=1.1, zorder=1)
-    from matplotlib.transforms import blended_transform_factory
-
-    axis.text(
-        0.006,
-        EXPLORATION_REFERENCE_STD,
-        f"stance3 line-2 floor {EXPLORATION_REFERENCE_STD:g} (not applied)",
-        transform=blended_transform_factory(axis.transAxes, axis.transData),
-        ha="left",
-        va="bottom",
-        fontsize=8.5,
-        color=_INK_2,
-        bbox={"facecolor": _SURFACE, "alpha": 0.8, "edgecolor": "none", "pad": 0.6},
-    )
     axis.set_yscale("log")
     _log_ticks_auto(axis)
     return None
 
 
-def _draw_k3_falls(axis: Any, context: _Context) -> str | None:
+def _draw_k3_falls(axis: Any, context: _Context) -> None:
     """Joint-space (diamonds) and own-sigma (crosses) falls per judged checkpoint, from the judge files named:
-    filled markers with a dark edge; K3's bars (in the legend) where a point is 20 episodes, the K3 checkpoints
-    annotated ``joint/own`` (stacked at one step).  Returns why nothing was drawn, or ``None``."""
-    top, drawn, bars = 0.0, False, False
+    only verified panels are drawn. K3 checkpoints are annotated ``joint/own`` (stacked at one step)."""
+    top = 0.0
     for index, run in enumerate(context.runs):
         colours = (
             (_SERIES[0], _SERIES[1]) if not context.comparison else (context.colours[index], context.colours[index])
@@ -361,8 +346,6 @@ def _draw_k3_falls(axis: Any, context: _Context) -> str | None:
                     label=f"{who}{name}",
                 )
                 top = max(top, float(y.max()))
-            drawn = True
-            bars = bars or any(p.get("joint_episodes") == K3_EPISODES for p in judged)
         if not context.comparison:
             # Two judged points at one step are stacked above the higher of their marks.
             labelled = [
@@ -393,33 +376,19 @@ def _draw_k3_falls(axis: Any, context: _Context) -> str | None:
                 )
                 level[step] = level.get(step, 0) + 1
             top = max([top, *(value + 0.6 * (level[step] - 1) for step, value in anchor.items())])
-    if not drawn:
-        if any(run.k3 is not None for run in context.runs):
-            return "K3 data unavailable or unverified. See the judge table for sample sizes and reasons."
-        return "no K3 source: no judge files named (--judged)"
-    if bars:
-        # In the legend, not written on the axis, where the markers at 2 falls would cover it.
+    for name, limit, style in (("joint-space", K3_JOINT_MAX_FALLS, "--"), ("own-sigma", K3_OWN_MAX_FALLS, ":")):
         axis.axhline(
-            float(K3_JOINT_MAX_FALLS),
+            limit,
             color=_INK_2,
-            linestyle="--",
+            linestyle=style,
             linewidth=1.1,
             zorder=1,
-            label=f"K3 bar: joint-space <= {K3_JOINT_MAX_FALLS} of {K3_EPISODES}",
-        )
-        axis.axhline(
-            float(K3_OWN_MAX_FALLS),
-            color=_INK_2,
-            linestyle=":",
-            linewidth=1.1,
-            zorder=1,
-            label=f"K3 bar: own-sigma <= {K3_OWN_MAX_FALLS} of {K3_EPISODES}",
+            label=f"K3 bar: {name} <= {limit} of {K3_EPISODES}",
         )
     axis.set_ylim(-0.6, max(float(K3_JOINT_MAX_FALLS) + 2.0, top + 2.0))
-    return None
 
 
-def _two_panel_figure(
+def _diagnostic_figure(
     context: _Context, *, title: str, subtitle: str, panels: Sequence[_Panel], dpi: int, width: float
 ) -> tuple[Any, list[Any]]:
     handles, labels = _run_handles(context) if context.comparison else _single_handles(context)
@@ -435,42 +404,57 @@ def _two_panel_figure(
 
 
 def _exploration_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any:
-    """Page ``17_exploration_k3``: the leg actuators' exploration std over training above K3's noise falls."""
+    """Keep page 17's filename. Only verified historical panels warrant an extra axis."""
     series = len(context.runs) if context.comparison else list(context.runs[0].actuator_groups.values()).count("legs")
     judged = sum(bool(_k3_points(run)) for run in context.runs)
     panels = [
         _Panel(
             None,
             None,
-            "Leg actuators' exploration std, exp(log_std)"
-            + (": each run's mean over the leg actuators" if context.comparison else "")
-            + " (log); dashed: the stance3 line-2 reference, not applied",
+            "Mean across leg actuators for each run"
+            if context.comparison
+            else "One line per leg actuator or tied pair",
             "std (action units, log)",
             max(3.0, 0.19 * series + 0.4),
-        ),
-        _Panel(
-            None,
-            None,
-            "Verified judge panels only. Counts show joint-space / own-sigma falls, never a verdict.",
-            f"falls of {K3_EPISODES}" if judged else "falls",
-            max(2.2, 0.19 * (2 * judged + 2) + 0.4),
-        ),
+        )
     ]
-    figure, axes = _two_panel_figure(
+    if judged:
+        panels.append(
+            _Panel(
+                None,
+                None,
+                "Verified K3 noise tests"
+                + ("" if context.comparison else " (labels give joint-space / own-sigma falls)"),
+                f"falls of {K3_EPISODES}",
+                max(2.2, 0.19 * (2 * judged + 2) + 0.4),
+            )
+        )
+    figure, axes = _diagnostic_figure(
         context,
         title=title,
-        subtitle="Exploration std beside K3: the policy's own noise and its robustness to K3's two noise tests",
+        subtitle="Leg actuator exploration noise, exp(log_std)",
         panels=panels,
         dpi=dpi,
         width=width,
     )
-    for index, (axis, draw) in enumerate(zip(axes, (_draw_exploration_std, _draw_k3_falls))):
-        why = draw(axis, context)
-        if why:
-            _absent(axis, why)
-        _draw_marks(axis, context, top=index == 0)
-        if context.comparison or index == 1 or why is None:
-            _legend(axis)
+    if why := _draw_exploration_std(axes[0], context):
+        _absent(axes[0], why)
+    else:
+        if judged == len(context.runs):
+            axes[0].axhline(
+                EXPLORATION_REFERENCE_STD,
+                color=_INK_2,
+                linestyle="--",
+                linewidth=1.1,
+                zorder=1,
+                label=f"T. rex stance3 {EXPLORATION_REFERENCE_STD:g} (historical)",
+            )
+        _legend(axes[0])
+    _draw_marks(axes[0], context, top=True)
+    if judged:
+        _draw_k3_falls(axes[1], context)
+        _draw_marks(axes[1], context, top=False)
+        _legend(axes[1])
     axes[-1].set_xlabel("training steps (millions)", fontsize=_TICK_PT + 0.5, color=_INK_2)
     handles, labels, ncol = figure._history_legend
     _figure_legend(figure, handles, labels, ncol)
@@ -557,7 +541,7 @@ def _normalization_figure(context: _Context, *, title: str, dpi: int, width: flo
             2.2,
         ),
     ]
-    figure, axes = _two_panel_figure(
+    figure, axes = _diagnostic_figure(
         context,
         title=title,
         subtitle="Observation normalization drift per checkpoint, from the saved VecNormalize pickles (float64)",

@@ -179,10 +179,7 @@ from ._history.schema import (
     GAIT_YAW_COLUMN,
     HTML_FILENAME,
     JSON_FILENAME,
-    K3_CRITERIA_FILE,
-    K3_CRITERION,
     K3_EPISODES,
-    K3_JUDGE_SCHEMAS,
     K3_SPAWNS,
     LR_JOINTS,
     NOT_RECORDED,
@@ -217,7 +214,10 @@ from ._history.schema import GAIT_NONE_SATURATED as GAIT_NONE_SATURATED
 from ._history.schema import GAIT_RATIO_FIELDS as GAIT_RATIO_FIELDS
 from ._history.schema import GAIT_SIGNED_COLUMNS as GAIT_SIGNED_COLUMNS
 from ._history.schema import HIP_ROLL_SUFFIXES as HIP_ROLL_SUFFIXES
+from ._history.schema import K3_CRITERIA_FILE as K3_CRITERIA_FILE
+from ._history.schema import K3_CRITERION as K3_CRITERION
 from ._history.schema import K3_JOINT_MAX_FALLS as K3_JOINT_MAX_FALLS
+from ._history.schema import K3_JUDGE_SCHEMAS as K3_JUDGE_SCHEMAS
 from ._history.schema import K3_OWN_MAX_FALLS as K3_OWN_MAX_FALLS
 from ._history.schema import K3_SLOT_STEPS as K3_SLOT_STEPS
 from ._history.schema import KEY_ACTUATORS as KEY_ACTUATORS
@@ -472,9 +472,22 @@ def load_run_history(
         if run.checkpoint_steps.get(kind) is None and isinstance(step, int) and not isinstance(step, bool):
             run.checkpoint_steps[kind] = step
     if judged is not None:
-        run.k3 = read_judge_k3(Path(judged), seed=run.seed, final_step=run.final_step)
-        if run.k3.get("why"):
-            run.errors.append(f"judge K3: {run.k3['why']}")
+        from ..stage_manifest import RETIRED_STAGE_IDS
+
+        # Archived noise panels were measured only on the anatomical T. rex hold task.
+        stage_id = record.get("stage", run.stage_name)
+        if isinstance(stage_id, str) and stage_id in RETIRED_STAGE_IDS:
+            stage_id = RETIRED_STAGE_IDS[stage_id][0]
+        if (
+            species not in (None, "tyrannosaurus_rex")
+            or embodiment not in (None, "anatomical")
+            or stage_id not in (None, 1, "1", "hold")
+        ):
+            run.errors.append("Ignored --judged files for a different model or task.")
+        else:
+            run.k3 = read_judge_k3(Path(judged), seed=run.seed, final_step=run.final_step)
+            if run.k3.get("why"):
+                run.errors.append(f"judge K3: {run.k3['why']}")
     try:
         run.obs_norm = obs_normalization(
             layout.checkpoints, final_step=run.final_step, probe=run.probe, model_id=run.model_id
@@ -581,7 +594,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
 def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | str"], smooth: int) -> dict[str, Any]:
     """The JSON summary (``mesozoic.training-history/v1``) of *runs*."""
     resolved = resolve_marks(marks, runs)
-    return {
+    document: dict[str, Any] = {
         "schema": SCHEMA,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "title": title,
@@ -630,14 +643,6 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "<foot>_hip_roll_mean_deg: the window mean of the leg's hip roll from home, + abduction on either side, and "
             "<foot>_hip_roll_max_abs_deg its window maximum of |angle from home|; left-minus-right hip roll: per "
             "episode, the left leg's mean minus the right's. Reduced like every other column; no gate reads them",
-            "judge_k3": f"from the judge files named per run (--judged): per judged checkpoint, the joint-space noise "
-            f"falls (noise_matched_control_joint) and the own-sigma falls (noise_matched_own), with each denominator. "
-            f"Only verified points are drawn against the stance5 replication judge's K3 ({K3_CRITERIA_FILE}: "
-            f"{K3_CRITERION}; the same K3 as stance3's, stance4's and stance5's). Files of those judges only "
-            f"({', '.join(K3_JUDGE_SCHEMAS)}); within_bar at K3's checkpoints only, withheld (null) where a panel is "
-            f"not {K3_EPISODES} episodes on spawns {K3_SPAWNS[0]}-{K3_SPAWNS[1]}, has inconsistent counts, "
-            "or lacks a matching training seed and checkpoint step. A readout of the judge's records, "
-            "never a verdict: the scorer decides whether a run holds",
             "body": "the body columns of eval_episodes.csv (gait.body_telemetry): each actuator's window-mean command, "
             "the at-rail and parked actuators (rail_named, parked_named: per evaluation, the full-horizon episodes by "
             "actuator and sign; rail_episodes, parked_episodes: those with any), the tail's hinges and chord, the root's "
@@ -647,10 +652,8 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "The remaining measurements include joint stops, centre of mass and capture point margins, "
             "centroidal angular momentum, the tail-base and neck-base wrench and the head's rate; reduced like every "
             "other column. Report only; no gate reads them",
-            "exploration": f"the leg actuators' exp(log_std) from {POLICY_PROBE_FILENAME} (every PPO update), else "
-            "from the checkpoint zips; leg_std_at_k3: each leg actuator's std at each judged K3 point (judge_k3), "
-            "the judge's noise_matched_own sigma_vector where recorded, else the last update at or before it; the "
-            f"reference {EXPLORATION_REFERENCE_STD:g} is the stance3 design's line-2 floor, not applied",
+            "exploration": f"Leg actuator noise uses exp(log_std) from {POLICY_PROBE_FILENAME} at each PPO update "
+            "when available, otherwise from saved checkpoints.",
             "obs_normalization": "per periodic and final VecNormalize pickle (read through a stub unpickler: numpy's "
             "array helpers and inert stand-ins only), per observation dimension: shift = (mean_k - mean_ref) / "
             "sqrt(var_ref + eps) and scale = 0.5 ln((var_k + eps) / (var_ref + eps)) against the checkpoint before "
@@ -680,6 +683,14 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
         "not_recorded": list(NOT_RECORDED),
         "runs": [run_record(run, resolved) for run in runs],
     }
+    if any(_k3_points(run) for run in runs):
+        document["rules"]["judge_k3"] = (
+            f"Plots use verified --judged panels of {K3_EPISODES} episodes on spawns {K3_SPAWNS[0]}–{K3_SPAWNS[1]} "
+            "with matching training seed and checkpoint step. The table records withheld results. "
+            "leg_std_at_k3 uses the judge's sigma vector or the last available value at or before that step. "
+            f"The historical stance3 reference {EXPLORATION_REFERENCE_STD:g} appears only for fully judged runs."
+        )
+    return document
 
 
 def _gait_ledger_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any:
@@ -768,15 +779,12 @@ def render_pages(
     ]
     posture_note = f" ({'; '.join(posture_parts)})" if posture_parts else ""
     judged = [run for run in runs if _k3_points(run)]
-    k3_note = (
-        ""
-        if not judged
-        else " The last panel is a readout of the stance5 replication judge's K3 criterion from the judge files named "
-        f"for {'this run' if len(runs) == 1 else ', '.join(run.label for run in judged)} ({_judges_text(judged)}; "
-        f"{K3_CRITERIA_FILE}: {K3_CRITERION}, the same K3 as stance3's to stance5's): the judge's own perturbation "
-        "panels on spawns 3042-3061 at each judged checkpoint, not these deterministic evaluations, and never a "
-        "verdict (the scorer decides whether a run holds)."
-    )
+    k3_note = ""
+    if judged:
+        k3_note = (
+            " The last panel is a readout of the stance5 replication judge's K3 criterion, never a verdict. "
+            f"Verified panels for {', '.join(run.label for run in judged)} use {_judges_text(judged)}."
+        )
     unbodied = [run.label for run in runs if not body_columns(list(run.evaluations.get("columns", {})))]
     body_parts = []
     if any(run.actuator_groups for run in runs):
@@ -851,22 +859,20 @@ def render_pages(
         for name, page_title, figure_of, caption in (
             (
                 EXPLORATION_PAGE,
-                "Exploration std of the leg actuators beside K3",
+                "Leg actuator exploration noise",
                 _exploration_figure,
-                "Above: each leg actuator's exploration noise exp(log_std), from policy_probe.npz at every PPO update "
-                "where the run kept it (float32), else from the saved checkpoint zips (at most "
-                f"{POLICY_STD_MAX_PERIODIC} periodic and the named ones); a left-right pair in one colour (right "
-                "solid, left dashed), drawn once when the two are bitwise equal throughout (the mirror-symmetric "
-                f"PPO ties them); dashed: {EXPLORATION_REFERENCE_STD:g}, the stance3 design's line-2 floor on hip "
-                "pitch, knee and ankle, a reference only (no stage applies it). Below: K3's two noise tests at each "
-                "checkpoint judged in the judge files named (--judged): joint-space falls (diamonds) and own-sigma "
-                "falls (crosses) on verified 20-episode panels only. The legend gives the two thresholds. "
-                "Counts at 6,291,456 and the final are written as joint/own. A readout of the "
-                "stance5 replication judge's K3 criterion, never a verdict: the offline judge's K3 is the K3 of "
-                "record. The JSON's exploration.leg_std_at_k3 gives each leg actuator's std at every judged K3 point: "
-                "the point's own sigma (the judge's noise_matched_own sigma_vector) where it is recorded, else the "
-                "last update at or before it (at a final point, the update before the last train()), its std_source "
-                "saying which.",
+                "The standard deviation in action units comes from policy_probe.npz at each PPO update "
+                "or from saved checkpoints. "
+                + (
+                    "Each line shows one run's mean across leg actuators."
+                    if comparison
+                    else "Right and left use solid and dashed lines. Identical pairs share a line."
+                )
+                + (
+                    " Below, diamonds show joint-space falls and crosses show own-sigma falls on verified K3 panels."
+                    if judged
+                    else ""
+                ),
             ),
             (
                 NORMALIZATION_PAGE,

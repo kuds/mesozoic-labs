@@ -251,7 +251,7 @@ def _quantity_title(quantity: Quantity, runs: Sequence[RunHistory]) -> str:
 
 def _judges_text(runs: Sequence[RunHistory]) -> str:
     """Whose judge files the K3 readout read (``files of the stance5 judge``), or ``no judge files``."""
-    read = {schema for run in runs for schema in (run.k3 or {}).get("schemas", [])}
+    read = {point["schema"] for run in runs for point in _k3_points(run)}
     names = [name for schema, name in K3_JUDGE_SCHEMAS.items() if schema in read]
     if not names:
         return "no judge files"

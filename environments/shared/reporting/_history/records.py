@@ -432,8 +432,7 @@ class RunHistory:
 
     @property
     def last_step(self) -> int:
-        """The latest step this run's files show: an evaluation, a training episode, a checkpoint, progress.json or a
-        judged checkpoint."""
+        """Cover the full recorded timeline, including policy probes and verified judge checkpoints."""
         candidates = [int(self.steps[-1])] if self.steps.size else []
         if self.training is not None:
             candidates.append(int(self.training["window_end"][-1]))
@@ -441,8 +440,9 @@ class RunHistory:
         candidates += [c["timesteps"] for c in self.saved_checkpoints if isinstance(c.get("timesteps"), int)]
         if self.progress_timesteps is not None:
             candidates.append(self.progress_timesteps)
-        if self.rollout_shares is not None and self.rollout_shares["timesteps"].size:
-            candidates.append(int(self.rollout_shares["timesteps"].max()))
+        for series in (self.rollout_shares, self.probe):
+            if series and "timesteps" in series and series["timesteps"].size:
+                candidates.append(int(series["timesteps"].max()))
         candidates += [p["timesteps"] for p in _k3_points(self)]
         return max(candidates) if candidates else 0
 
@@ -1070,8 +1070,9 @@ def exploration_summary(run: RunHistory) -> dict[str, Any]:
     if found is None:
         return {"recorded": False, "why": exploration_why(run)}
     steps, std = found["timesteps"], found["std"]
+    points = _k3_points(run)
     at_k3 = []
-    for point in _k3_points(run):
+    for point in points:
         own = point.get("own_sigma")
         entry: dict[str, Any] = {
             "source": "judge",
@@ -1098,6 +1099,5 @@ def exploration_summary(run: RunHistory) -> dict[str, Any]:
         "group_source": run.body_source,
         "pairs_tied": found["tied"],
         "points": int(steps.size),
-        "reference": EXPLORATION_REFERENCE_STD,
-        "leg_std_at_k3": at_k3,
+        **({"reference": EXPLORATION_REFERENCE_STD, "leg_std_at_k3": at_k3} if points else {}),
     }
