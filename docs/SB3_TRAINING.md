@@ -263,6 +263,13 @@ For registered models, `RUN_KIND` selects the run directory. The default
 `quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
 tests out of automatic checkpoint and replicate selection for certification.
 
+Before opening a certification run, the CLI and notebook check every
+training rank (`SEED + rank`) and the checkpoint ranking seed
+(`SEED + 1000`) against the held-out panels. Hold and recovery reserve
+3042–3081. Command tracking may use later seeds to cover both moving and
+standing episodes. For example, `SEED = 2042` would rank checkpoints on
+3042. Use the default `42` or choose a different non-overlapping seed.
+
 To use a saved recipe, show the code for **Choose a species, embodiment
 and behavior** in section 2 and replace `ADVANCED = {}` with one of the examples below.
 Use lowercase [setting names](../notebook_support/sb3/session.py). An override

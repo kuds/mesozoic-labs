@@ -80,6 +80,7 @@ import numpy as np
 
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.stance_heading_gate import FROZEN_VECNORMALIZE_MODE
+from ..episode_outcome import survived_horizon
 from ..file_io import atomic_write_csv, atomic_write_json
 from ..gait.balance_telemetry import actuator_force_fraction, actuator_force_limits
 from ..gait.constants import SATURATION_ABS
@@ -400,7 +401,7 @@ def summarize_episode(
         "seed": trace.seed,
         "length": trace.length,
         "return": trace.episode_return,
-        "reached_horizon": trace.length >= horizon,
+        "reached_horizon": survived_horizon(trace.length, horizon, terminated=trace.terminated),
         "terminated": trace.terminated,
         "truncated": trace.truncated,
         "termination_reason": trace.termination_reason,

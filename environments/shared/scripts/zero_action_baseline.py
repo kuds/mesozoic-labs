@@ -43,6 +43,7 @@ from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.curriculum.gate_schema import STANCE_GATE_KINDS
 from environments.shared.curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
+from environments.shared.episode_outcome import survived_horizon
 from environments.shared.file_io import atomic_write_json, atomic_write_text, read_json_object
 from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
@@ -109,6 +110,8 @@ def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
     rewards: list[float] = []
     lengths: list[int] = []
     terminations: dict[str, int] = {}
+    survived: list[bool] = []
+    horizon = env.max_episode_steps
 
     for index in range(episodes):
         env.reset(seed=seed + index)
@@ -118,16 +121,16 @@ def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
             total += float(reward)
             steps += 1
             if terminated or truncated:
-                reason = info.get("termination_reason", "truncated")
+                reason = info.get("termination_reason") or ("terminated" if terminated else "truncated")
                 terminations[reason] = terminations.get(reason, 0) + 1
                 break
         rewards.append(total)
         lengths.append(steps)
+        survived.append(survived_horizon(steps, horizon, terminated=terminated))
 
     rewards_arr = np.asarray(rewards)
     lengths_arr = np.asarray(lengths)
-    horizon = env.max_episode_steps
-    standing = lengths_arr >= horizon
+    standing = np.asarray(survived, dtype=bool)
     return {
         "reward_mean": float(rewards_arr.mean()),
         "reward_std": float(rewards_arr.std()),

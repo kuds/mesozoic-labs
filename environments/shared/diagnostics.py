@@ -10,6 +10,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from environments.shared.episode_outcome import is_fall_cause
 from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.stance_diagnostics import (
     STANCE_INFO_KEYS,
@@ -137,9 +138,7 @@ class DiagnosticsCallback(_BaseCallback):
 
     The counts behind the fractions are saved too, report-only:
     ``rollout_episodes`` (episodes that ended in the rollout) and
-    ``rollout_falls`` (those that terminated, the sum of the per-reason
-    counts, including success terminations such as ``course_complete`` in
-    historical Allosaurus runs), aligned with ``timesteps``, and ``rollout_term_count_<reason>``,
+    ``rollout_falls`` (excluding successes and terrain exits), aligned with ``timesteps``, and ``rollout_term_count_<reason>``,
     aligned with ``term_timesteps`` like the ``term_<reason>`` fractions and
     back-filled with 0 the same way.  A fraction alone cannot say whether a
     rollout ended two episodes or forty.  The counts are deliberately not
@@ -364,6 +363,7 @@ class DiagnosticsCallback(_BaseCallback):
         # mixture an optional term can be present for only a few env steps.
         # A previously active term also contributes zero on an all-cruise
         # rollout. A component never seen in this stage stays unmeasured.
+        falls = sum(count for cause, count in self._rollout_terminations.items() if is_fall_cause(cause))
         means = {}
         for key, values in self._step_infos.items():
             history = self._history_rewards.get(key)
@@ -405,7 +405,7 @@ class DiagnosticsCallback(_BaseCallback):
             if self.record_rollout_counts:
                 # Aligned with _history_timesteps, appended in this same branch.
                 self._history_rollout_episodes.append(self._rollout_episodes)
-                self._history_rollout_falls.append(int(sum(self._rollout_terminations.values())))
+                self._history_rollout_falls.append(int(falls))
 
         self._step_infos = {k: [] for k in self.REWARD_KEYS + self.INFO_KEYS}
         self._rollout_samples = 0
@@ -413,9 +413,7 @@ class DiagnosticsCallback(_BaseCallback):
         if self.record_rollout_counts and getattr(self, "logger", None) is not None:
             # TensorBoard only: SB3's logger prints every recorded key at each dump.
             self.logger.record("terminations/rollout_episodes", self._rollout_episodes, exclude=("stdout", "log"))
-            self.logger.record(
-                "terminations/rollout_falls", int(sum(self._rollout_terminations.values())), exclude=("stdout", "log")
-            )
+            self.logger.record("terminations/rollout_falls", int(falls), exclude=("stdout", "log"))
         self._rollout_episodes = 0
 
         total_terminations = sum(self._rollout_terminations.values())

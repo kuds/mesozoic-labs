@@ -49,10 +49,25 @@ def test_hold_reports_recovery_without_erasing_failure():
     row = summarize_motion(trace)
     assert row["complete"] and not row["passed"] and not row["physics_failure"]
     assert row["first_failure_s"] == 0.2 and row["first_failure"] == "depth"
-    assert row["first_tilt_violation_s"] == 0.3 and row["first_drift_violation_s"] is None
+    assert row["first_tilt_violation_s"] == pytest.approx(0.3) and row["first_drift_violation_s"] is None
     assert row["failures"] == "depth,tilt" and row["peak_vertical_m"] == 0.55
     assert row["in_bounds_fraction"] == pytest.approx(1198 / 1200) and row["recovery_s"] == 0.2
     assert "water_vertical_N" not in row
+
+
+def test_hold_checks_the_first_crossing_and_simultaneous_failure_order():
+    trace = _trace("hold", 4)
+    trace["samples"][2].update(tilt_deg=16, vertical_m=0.6)
+    trace["samples"][3].update(tilt_deg=17)
+    trace["passed"] = False
+    trace["failures"] = [{"time_s": 0.2, "reason": "depth"}, {"time_s": 0.2, "reason": "tilt"}]
+    assert summarize_motion(trace)["first_failure"] == "depth"
+    trace["failures"].reverse()
+    with pytest.raises(ValueError, match="sampled limit crossings"):
+        summarize_motion(trace)
+    trace["failures"][0]["time_s"] = 0.3
+    with pytest.raises(ValueError, match="sampled limit crossings"):
+        summarize_motion(trace)
 
 
 @pytest.mark.parametrize("completed", [0, 1])

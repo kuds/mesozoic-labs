@@ -28,12 +28,14 @@ from ..run_layout import (
     EPISODE_LEDGERS,
     FIGURES_DIRNAME,
     FINAL_EVIDENCE_CSV,
+    FINAL_PAIR_SUFFIX,
     GATE_RESOLUTION_FILENAME,
     HOLD_PANEL_CSV,
     MEDIA_STATUS_FILENAME,
     PUBLICATION_DIRNAME,
     README_FILENAME,
     RECOVERY_PANEL_CSV,
+    RECOVERY_SHOVES_CSV,
     REPLAYS_DIRNAME,
     REPORTS_DIRNAME,
     SELECTED_EVIDENCE_CSV,
@@ -52,6 +54,7 @@ from ..stage_manifest import (
     StageManifestError,
     is_positioned_stage,
     load_stage_manifest,
+    stage_label,
     stage_ref_from_dirname,
 )
 from .constants import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, TRUNK_RECORD_NAME
@@ -63,7 +66,7 @@ _GATE_EVIDENCE = {
     STANCE_GATE_V2_KIND: (HOLD_PANEL_CSV,),
     STANCE_HEADING_GATE_KIND: (STANCE_HEADING_PANEL_CSV,),
     COMMAND_TRACKING_GATE_KIND: (COMMAND_TRACKING_PANEL_CSV,),
-    RECOVERY_GATE_KIND: (GATE_RESOLUTION_FILENAME, RECOVERY_PANEL_CSV),
+    RECOVERY_GATE_KIND: (GATE_RESOLUTION_FILENAME, RECOVERY_PANEL_CSV, RECOVERY_SHOVES_CSV),
 }
 _MEDIA_ROLES = {"figure", "training_history", "replay", "media_status"}
 
@@ -362,6 +365,14 @@ def _checkpoint_pairs(directory: str, files: Set[str]) -> list[dict[str, Any]]:
             }
         )
     return pairs
+
+
+def final_evaluation_pair(layout: StageLayout, stage: int | str, *, jax: bool = False) -> tuple[Path, Path | None]:
+    """The terminal pair keeps its canonical name even when it also won the handoff."""
+    stem = layout.checkpoints / f"{stage_label(stage)}{FINAL_PAIR_SUFFIX}"
+    if jax:  # Retired JAX bundles contain a single policy pickle.
+        return Path(f"{stem}.pkl"), None
+    return Path(f"{stem}.zip"), Path(f"{stem}_vecnorm.pkl")
 
 
 def certification_files(stage: StageLayout) -> list[Path]:

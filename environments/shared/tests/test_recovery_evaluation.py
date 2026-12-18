@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import csv
 import json
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -30,11 +31,13 @@ from environments.shared.curriculum.recovery_gate import RecoveryGateThresholds,
 from environments.shared.recovery_evaluation import (
     BRACE_SETTLE_SEEDS,
     BRACE_SETTLE_STEPS,
+    RecoveryBinding,
     brace_controller,
     roll_recovery_panel,
     write_recovery_evidence,
     zero_action_controller,
 )
+from environments.shared.recovery_evidence import read_policy_recovery_panel
 
 _SHORT_PUSH = {
     "perturbation_capture_velocity_multiple": 1.5,
@@ -78,6 +81,27 @@ class TestPanelHarness:
                 assert shove.end_step == shove.start_step + env._push_duration_steps
                 assert shove.force_n == pytest.approx(env._push_force_n)
                 assert shove.recovery_step == -1 or shove.recovery_step >= shove.end_step
+
+    def test_a_fall_at_the_horizon_fails_even_after_recovery(self, monkeypatch):
+        with _pushed_env() as env:
+            monkeypatch.setattr(
+                env,
+                "_is_terminated",
+                lambda: (
+                    (True, {"termination_reason": "fall"}) if env._step_count == env.max_episode_steps else (False, {})
+                ),
+            )
+            monkeypatch.setattr("environments.shared.recovery_evaluation._safe_step", lambda *args: True)
+            episode = _roll(env, "policy", episodes=1).episodes[0]
+            assert episode.n_recovered == episode.n_pushes > 0
+            assert episode.terminated and episode.truncated and episode.termination_reason == "fall"
+            assert not episode.full_horizon and not episode.success
+
+    def test_short_horizon_with_no_judged_push_never_succeeds(self):
+        with _pushed_env() as env:
+            env.max_episode_steps = 20
+            episode = _roll(env, "policy", episodes=1).episodes[0]
+            assert episode.full_horizon and not episode.n_pushes and not episode.success
 
     def test_same_seed_means_identical_evidence(self):
         a = _roll(_pushed_env(), "policy")
@@ -219,6 +243,19 @@ class TestGateResolver:
         # The frozen headline is the exact bound, never the raw fraction.
         assert entry["success_ucb95"] == pytest.approx(binomial_ucb(entry["n_successes"], 2), abs=1e-9)
         assert thresholds_from_resolution(loaded).t_recover_steps == 20
+
+    def test_frozen_schedule_replays_real_deliveries_and_dwell(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("environments.shared.config.build_env", lambda *_: _pushed_env())
+        with _pushed_env() as env:
+            resolution = _resolution(tmp_path, _roll(env, "zero_action"))
+            rolled = _roll(env, "policy")
+        pair = {"checkpoint_sha256": "sha256:" + "a" * 64, "normalization_sha256": "sha256:" + "b" * 64}
+        binding = RecoveryBinding.from_resolution(resolution, **pair)
+        write_recovery_evidence(tmp_path, replace(rolled, binding=binding))
+        assert (
+            read_policy_recovery_panel(tmp_path, resolution=resolution, **pair, horizon=120, panel_seed_start=3042)
+            == rolled.successes_by_seed()
+        )
 
     def test_missing_resolution_blocks(self, tmp_path):
         with pytest.raises(GateResolutionError, match="have not been measured"):

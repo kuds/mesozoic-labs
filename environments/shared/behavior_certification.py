@@ -13,10 +13,12 @@ import tomllib
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from environments.shared.behavior_evaluation import terrain_family_from_reset
 from environments.shared.curriculum.recovery_gate import binomial_lcb
 from environments.shared.direction_commands import wrap_angle
 from environments.shared.model_id import ModelId
 from environments.shared.result_bundle import sha256_file
+from environments.shared.terrain_sampling import TerrainSamplerConfig, terrain_families
 
 RULES_PATH = Path(__file__).resolve().parents[2] / "configs" / "behavior_certification.toml"
 
@@ -150,22 +152,67 @@ def episode_measurements(episode: Mapping[str, Any], course_distance: float) -> 
     }
 
 
+def _panel_failures(report: Mapping[str, Any], families: list[str], rules: Mapping[str, Any]) -> list[str]:
+    """Bind each reset to the fixed seed and family that the recipe assigns it."""
+    failures = []
+    start = rules["certification_seed_start"]
+    order = families * rules["episodes_per_family"]
+    seeds = list(range(start, start + len(order)))
+    protocol = report.get("protocol")
+    coverage = report.get("terrain_coverage")
+    if not isinstance(protocol, Mapping) or not isinstance(coverage, Mapping):
+        return ["Certification requires the panel protocol and terrain coverage"]
+    run_seed = protocol.get("environment_run_seed")
+    if type(run_seed) is not int or run_seed != rules["certification_run_seed"]:
+        failures.append("Certification requires the fixed environment run seed")
+    training = report.get("training_lineage")
+    if isinstance(training, Mapping) and (training.get("seed") == run_seed or training.get("seed") in seeds):
+        failures.append("Certification must not reuse the recorded training seed")
+    episodes = report.get("episodes", [])
+    for recorded in (protocol.get("episode_seeds"), [episode.get("episode_seed") for episode in episodes]):
+        if recorded != seeds or any(type(seed) is not int for seed in recorded):
+            failures.append("Certification requires the fixed episode seed block in order")
+            break
+    if (
+        coverage.get("enabled_families") != families
+        or coverage.get("evaluated_families") != families
+        or coverage.get("missing_families") != []
+        or coverage.get("complete") is not True
+        or protocol.get("terrain_family_order") != families
+        or protocol.get("terrain_selection") != "balanced_round_robin"
+        or [episode.get("terrain_family") for episode in episodes] != order
+    ):
+        failures.append("Certification must cover every enabled terrain family in the recipe's round-robin order")
+    for episode in episodes:
+        terrain = episode.get("terrain")
+        if not isinstance(terrain, Mapping) or terrain_family_from_reset({"terrain": terrain}) != episode.get(
+            "terrain_family"
+        ):
+            failures.append("Terrain family differs from the reset surface")
+            break
+    return failures
+
+
 def judge_behavior_panel(
     report: Mapping[str, Any], identity: Mapping[str, Any], rules: Mapping[str, Any] | None = None
 ) -> dict[str, Any]:
     """Fail closed on coverage, short horizons, weak survival or command performance."""
-    rules = dict(rules or load_certification_rules())
-    failures: list[str] = []
-    coverage = report.get("terrain_coverage", {})
-    families = coverage.get("enabled_families", [])
-    if not families or coverage.get("complete") is not True:
-        failures.append("Every enabled terrain family must be evaluated")
+    registered = load_certification_rules()
+    rules = dict(rules or registered)
+    env = identity["env"]
+    sampler = env.get("terrain_sampler")
+    surface = env.get("terrain")
+    families = list(
+        terrain_families(
+            TerrainSamplerConfig(**sampler) if sampler is not None else None,
+            mode=surface.get("mode") if surface is not None else None,
+            template=surface.get("template") if surface is not None else None,
+        )
+    )
+    failures = _panel_failures(report, families, registered)
+    if rules != registered:
+        failures.append("Custom rules are diagnostic only")
     episodes = report.get("episodes", [])
-    seen_seeds = [episode.get("episode_seed") for episode in episodes]
-    if len(seen_seeds) != len(set(seen_seeds)) or any(
-        not isinstance(seed, int) or isinstance(seed, bool) for seed in seen_seeds
-    ):
-        failures.append("Certification episodes require distinct integer seeds")
     require_stop = identity["command"]["config"]["stop_probability"] > 0
     require_turn = identity["command"]["config"]["turn_increment_max"] > 0
     per_family: dict[str, Any] = {}

@@ -27,7 +27,8 @@ from ..run_layout import (
     REPORT_LAYOUT_KEY,
     RunLayout,
 )
-from ..run_tree import RUN_TREES, run_placement_error, tree_kind
+from ..run_tree import CERTIFY, RUN_TREES, run_placement_error, tree_kind
+from ..seed_plan import seed_role_collisions
 from . import constants, hashing
 from .constants import (
     _DEPENDENCY_PACKAGES,
@@ -315,11 +316,13 @@ def initialize_result_bundle(
     evaluation_role_seeds = {role_seed for role, role_seed in normalized_seed_roles.items() if "evaluation" in role}
     if set(evaluation_seed_list) != evaluation_role_seeds:
         raise ResultBundleError("evaluation_seeds must exactly match the seeds assigned to evaluation roles")
-    from ..result_schema import seed_role_collisions
-
-    collisions = seed_role_collisions(normalized_seed_roles)
+    run_path = Path(run_dir)
+    run_kind = tree_kind(run_path) if run_path.parent.name in RUN_TREES else CERTIFY
+    collisions = seed_role_collisions(
+        normalized_seed_roles, parallel_envs=parallel_envs or 1, certifying=run_kind == CERTIFY
+    )
     if collisions:
-        raise ResultBundleError("seed_roles must keep the publication seed distinct: " + "; ".join(collisions))
+        raise ResultBundleError("seed_roles must keep held-out seeds distinct: " + "; ".join(collisions))
     evaluation_protocols = {
         role: {
             "seed": role_seed,
@@ -331,7 +334,6 @@ def initialize_result_bundle(
     }
     normalized_plant_identity = _normalize_plant_identity(plant_identity, model_id=model_id)
 
-    run_path = Path(run_dir)
     provenance_path = run_path / DEFAULT_PROVENANCE_NAME
     if record_session:
         run_path.mkdir(parents=True, exist_ok=True)
@@ -452,7 +454,7 @@ def initialize_result_bundle(
         **current_repository_state,
     }
     if run_path.parent.name in RUN_TREES:
-        provenance["run_kind"] = tree_kind(run_path)
+        provenance["run_kind"] = run_kind
         if problem := run_placement_error(run_path, provenance=provenance):
             raise ResultBundleError(problem)
     # The publisher can capture provenance for the first time in an existing

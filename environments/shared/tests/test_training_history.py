@@ -432,16 +432,18 @@ class TestNamedActuators:
             "tail_3_pitch_act +/-": 1,
         }
 
-    def test_the_finished_models_read_their_own_evaluation(self, tmp_path):
+    @pytest.mark.parametrize("final_step", [4 * STEP, 9000])
+    def test_final_never_borrows_the_last_screen(self, tmp_path, final_step):
         run = th.load_run_history(self._ledger(tmp_path), read_std=False)
-        run.checkpoint_steps.update(robust_best=2 * STEP, best=3 * STEP, final=9000)
+        run.checkpoint_steps.update(robust_best=2 * STEP, best=3 * STEP, final=final_step)
         rows = {row["at"]: row for row in th.checkpoint_rows(run, th.resolve_marks(["final"], [run]))}
         assert rows["robust_best"]["flagged_actuators"] == {"tail_3_pitch_act +": 6}
         assert rows["best"]["flagged_actuators"]["r_ankle_act -"] == 2
-        assert (
-            rows["J 9,000 (final)"]["flagged_actuators"] == {}
-            and rows["J 9,000 (final)"]["evaluation_timesteps"] == 4 * STEP
-        )
+        final = rows[f"J {final_step:,} (final)"]
+        assert final["evaluation_timesteps"] is None
+        assert {"clean", "saturated", "flagged_actuators"}.isdisjoint(final)
+        assert rows["last evaluation"]["evaluation_timesteps"] == 4 * STEP
+        assert rows["last evaluation"]["flagged_actuators"] == {}
         assert rows["robust_best"]["saturated_actuator_fraction_worst"] == pytest.approx(0.31)
 
     def test_the_json_html_and_saturation_page_carry_it(self, tmp_path):
@@ -1749,7 +1751,7 @@ def test_colours_follow_the_seed_and_line_styles_the_group(tmp_path):
     assert len(set(th._make_context(runs, marks=[], smooth=5).colours)) == 2
 
 
-def test_the_final_mark_row_reads_the_last_evaluation_and_the_final_std(tmp_path):
+def test_the_final_mark_row_only_reads_the_final_std(tmp_path):
     run = th.load_run_history(_stage(tmp_path), read_std=False)
     run.checkpoint_steps["final"] = 9000
     run.actuators = ["r_hip_pitch_act", "l_hip_pitch_act", "tail_3_pitch_act"]
@@ -1759,11 +1761,21 @@ def test_the_final_mark_row_reads_the_last_evaluation_and_the_final_std(tmp_path
     ]
     rows = th.checkpoint_rows(run, th.resolve_marks([4 * STEP, "final"], [run]))
     final = next(row for row in rows if row["at"] == "J 9,000 (final)")
-    assert final["evaluation_timesteps"] == 4 * STEP and final["note"] == "evaluation at 8,192 (none at this step)"
+    assert final["evaluation_timesteps"] is None and "Post-update" in final["note"]
     assert final["std_checkpoint"] == "stage1_final.zip" and final["std_tail_3_pitch"] == pytest.approx(0.1)
     at_last = next(row for row in rows if row["at"] == "J 8,192")
     assert at_last["std_checkpoint"] == "stage1_8192_steps.zip" and "note" not in at_last
     assert [row["at"] for row in rows][-1] == "last evaluation"
+
+    # The final archive is the only one saved at this step. Never use it to
+    # infer the std of the earlier policy that ran the training screen.
+    run.policy_std["checkpoints"] = [dict(run.policy_std["checkpoints"][-1], timesteps=4 * STEP)]
+    run.checkpoint_steps.update(final=4 * STEP, best=4 * STEP)
+    rows_by_name = {r["at"]: r for r in th.checkpoint_rows(run, [7000, 4 * STEP])}
+    assert rows_by_name["J 7,000"]["evaluation_timesteps"] is None
+    assert "std_checkpoint" not in rows_by_name["best"]
+    assert "std_checkpoint" not in rows_by_name["last evaluation"]
+    assert rows_by_name["J 8,192 (final)"]["std_checkpoint"] == "stage1_final.zip"
 
 
 # ---------------------------------------------------------------------------------------------- pages 13-19

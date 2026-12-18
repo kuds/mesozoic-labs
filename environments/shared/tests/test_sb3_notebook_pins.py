@@ -2821,35 +2821,32 @@ class TestSeedReplication:
     PROVENANCE_CELL_MARKER = "PROVENANCE_PATH = initialize_result_bundle("
 
     def test_seed_roles_declare_the_certification_panel(self):
-        """Both seed_roles dicts carry certification_panel sourced from PUBLICATION_SEED_START (D-B17)."""
-        for marker, func_name in (
-            (self.PROVENANCE_CELL_MARKER, "initialize_result_bundle"),
-            (INFRA_CELL_MARKER, "_lib_save_result_bundle"),
-        ):
-            src = _cell(marker)
-            call = _call(ast.parse(src), func_name)
-            roles = next(keyword.value for keyword in call.keywords if keyword.arg == "seed_roles")
-            assert isinstance(roles, ast.Dict), f"{func_name}(seed_roles=...) must be a literal dict"
-            by_key = {
-                key.value: ast.get_source_segment(src, value)
-                for key, value in zip(roles.keys, roles.values)
-                if isinstance(key, ast.Constant)
-            }
-            assert by_key.get("certification_panel") == "PUBLICATION_SEED_START", by_key
-            assert {"training", "checkpoint_selection_evaluation", "publication_evaluation"} <= set(by_key)
-        assert "from environments.shared.constants import PUBLICATION_SEED_START" in _cell(self.PROVENANCE_CELL_MARKER)
+        """Opening and publishing a run use the same role assignment."""
+        storage = _cell(self.PROVENANCE_CELL_MARKER)
+        assert ast.unparse(_top_level_assigns(storage)["seed_roles"]) == "curriculum_seed_roles(SEED)"
+        opening = _call(ast.parse(storage), "initialize_result_bundle")
+        assert _keyword_source(storage, opening, "seed_roles") == "seed_roles"
+        saving = _cell(INFRA_CELL_MARKER)
+        publication = _call(ast.parse(saving), "_lib_save_result_bundle")
+        assert _keyword_source(saving, publication, "seed_roles") == "curriculum_seed_roles(SEED)"
 
     def test_the_checkpoint_selection_seed_role_is_the_seed_train_evaluates_on(self):
-        """``train_stage`` trains through ``train_base.train`` (consolidation PR-14c), whose eval env is seeded
-        ``eval_env_seed(seed)`` in the stage body train() trains through (cleanup CU-10b); the storage cell
-        records the same value, ``SEED + 1000``, as the checkpoint-selection seed role."""
+        """Storage, training and publication agree for arbitrary run seeds."""
+        from environments.shared.constants import PUBLICATION_SEED_START
+        from environments.shared.seed_plan import curriculum_seed_roles
         from environments.shared.train_base import eval_env_seed
 
         selection = _top_level_assigns(_cell(STORAGE_CELL_MARKER))["CHECKPOINT_SELECTION_SEED"]
-        assert ast.unparse(selection) == "SEED + 1000"
         notebook_value = compile(ast.Expression(selection), "CHECKPOINT_SELECTION_SEED", "eval")
         for seed in (0, 7, 42, 1_000_003):
-            assert eval(notebook_value, {"SEED": seed}) == eval_env_seed(seed), seed
+            roles = curriculum_seed_roles(seed)
+            assert roles == {
+                "training": seed,
+                "checkpoint_selection_evaluation": eval_env_seed(seed),
+                "publication_evaluation": seed + 3000,
+                "certification_panel": PUBLICATION_SEED_START,
+            }
+            assert eval(notebook_value, {"seed_roles": roles}) == eval_env_seed(seed)
         train_src = TRAIN_BASE_PATH.read_text(encoding="utf-8")
         body = _call(_top_level_def(train_src, "train"), "_train_stage_body")
         assert _keyword_source(train_src, body, "seed") == "seed"

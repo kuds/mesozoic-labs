@@ -273,6 +273,7 @@ from typing import Any, TypeAlias, cast
 
 import numpy as np
 
+from environments.shared.episode_outcome import survived_horizon
 from environments.shared.model_id import ModelId
 from environments.shared.run_layout import StageLayout
 from environments.shared.species_names import add_model_arguments, parsed_model_id
@@ -838,7 +839,7 @@ def roll_episode(context: ScanContext, *, seed: int, stream: int, deterministic:
             break
         if truncated:
             break
-    stood = length >= context.horizon and not terminated
+    stood = survived_horizon(length, context.horizon, terminated=terminated)
     lift_offs = (
         count_lift_offs(np.asarray(down), debounce_steps=context.debounce_steps, grace_steps=context.grace_steps)
         if down

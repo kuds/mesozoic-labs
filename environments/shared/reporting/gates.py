@@ -906,7 +906,7 @@ def _admit_stance_heading_report(
     refusals.extend(stage_refusals)
     # The handoff the certificate scored is the one the gated statistic chose (decision D-D80); reported beside the
     # certificate's own refusals, so a stage lacking a choice still learns what else the certificate lacks.
-    choice_refusals = _chosen_handoff_refusals(
+    _, choice_refusals = _chosen_handoff(
         kind=kind, stage=stage, stage_dir=stage_dir, gate=current_gate, certification_plan={"seeds": seeds}
     )
     if refusals or horizon is None or control_dt is None:
@@ -919,7 +919,7 @@ def _admit_stance_heading_report(
     return derived_refusals, result
 
 
-def _chosen_handoff_refusals(
+def _chosen_handoff(
     *,
     kind: str,
     stage: int | str,
@@ -928,8 +928,8 @@ def _chosen_handoff_refusals(
     certification_plan: Any,
     resolution_sha256: str | None = None,
     refuse_missing_pair: bool = False,
-) -> list[str]:
-    """Why the handoff of a hold-certificate or recover stage is not its recorded, current choice (D-D80).
+) -> tuple[tuple[str, str] | None, list[str]]:
+    """Return the handoff digests and any reasons the pair is not the current choice (D-D80).
 
     The handoff is ``select_handoff_checkpoint``'s pair, which follows a
     valid choice; :func:`_handoff_choice_refusals` checks the choice against
@@ -942,25 +942,26 @@ def _chosen_handoff_refusals(
     from environments.shared.result_bundle import sha256_file
 
     if stage_dir is None:
-        return []
+        return None, []
     root = Path(stage_dir)
     layout = StageLayout(root)
     handoff = select_handoff_checkpoint(layout.checkpoints)
     if handoff is None:
         if refuse_missing_pair:
-            return [
+            return None, [
                 f"{layout.checkpoints} has no complete handoff pair, so there is no chosen checkpoint the panel could "
                 "have rolled"
             ]
-        return []
+        return None, []
     name, stem, vecnorm = handoff
-    return _handoff_choice_refusals(
+    digests = (sha256_file(Path(stem + ".zip")), sha256_file(Path(vecnorm)))
+    return digests, _handoff_choice_refusals(
         layout.checkpoints,
         kind=kind,
         stage=stage,
         gate=gate,
         handoff_name=name,
-        handoff_digests=(sha256_file(Path(stem + ".zip")), sha256_file(Path(vecnorm))),
+        handoff_digests=digests,
         certification_plan=certification_plan,
         task=_current_task_sha256(root),
         resolution_sha256=resolution_sha256,
@@ -1779,9 +1780,9 @@ def _recovery_stage_gate(
     paired differences from the frozen null manifest (same seeds, same push
     schedules), and absence, tampering, and staleness have already blocked
     inside :func:`~environments.shared.curriculum.gate_resolver.require_gate_resolution`.
-    This function's whole job is to hand that path its three inputs — the
-    stage directory, the current task fingerprint, the pushed panel's per-seed
-    successes — or to say precisely which one it does not have.
+    Live outcomes must also agree with the saved policy panel. The chosen
+    checkpoint, normalization, task and judgment are checked against the
+    same evidence that publication and audit use.
 
     ``GateResolutionError`` becomes a refusal with its message attached; it is
     never allowed to read as a pass, and it is never swallowed silently.
@@ -1805,9 +1806,8 @@ def _recovery_stage_gate(
             f"stage {stage} declares recover_quality/v1 but no pushed-panel evidence was "
             "supplied (recovery_successes_by_seed). The gate's estimand is per-seed episode "
             "success on the registered panel seeds, paired against the frozen null manifest; "
-            "roll it with recovery_evaluation.roll_recovery_panel and pass "
-            "RecoveryPanelEvidence.successes_by_seed(). No evidence is a blocked gate, never "
-            "a pass."
+            "roll it with freeze_recovery_gate.roll_policy_panel, write both CSVs with "
+            "write_recovery_evidence and pass RecoveryPanelEvidence.successes_by_seed()."
         ]
     if not recovery_successes_by_seed:
         return False, [
@@ -1837,6 +1837,7 @@ def _recovery_stage_gate(
             resolved_dir,
             current_task_sha256=current_task_sha256,
             policy_successes_by_seed=recovery_successes_by_seed,
+            expected_resolution_sha256=resolution["resolution_sha256"],
         )
     except GateResolutionError as exc:
         return False, [f"stage {stage} recover gate could not be resolved: {exc}"]
@@ -1857,7 +1858,7 @@ def _recovery_stage_gate(
     from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
 
-    choice_refusals = _chosen_handoff_refusals(
+    digests, choice_refusals = _chosen_handoff(
         kind=RECOVERY_GATE_KIND,
         stage=stage,
         stage_dir=resolved_dir,
@@ -1867,7 +1868,32 @@ def _recovery_stage_gate(
         refuse_missing_pair=True,
     )
     failures = [*result.failures, *rail_failures, *choice_refusals]
-    return bool(result.passed and not rail_failures and not choice_refusals), failures
+    if digests is None or choice_refusals:
+        return False, failures
+
+    # The caller's live outcomes must be exactly reproducible from the chosen
+    # pair's episode and shove records, just as they must be at publication.
+    from ..constants import PUBLICATION_SEED_START
+    from ..recovery_evidence import read_policy_recovery_panel
+
+    env, missing = _recorded_stage_env(resolved_dir)
+    horizon = positive_gate_count(env.get("max_episode_steps")) if env else None
+    if horizon is None:
+        return False, [*failures, missing or f"stage {stage} records no positive integer max_episode_steps"]
+    try:
+        measured = read_policy_recovery_panel(
+            resolved_dir,
+            resolution=resolution,
+            checkpoint_sha256=digests[0],
+            normalization_sha256=digests[1],
+            horizon=horizon,
+            panel_seed_start=PUBLICATION_SEED_START,
+        )
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return False, [*failures, f"stage {stage} invalid recovery evidence: {exc}"]
+    if measured != recovery_successes_by_seed:
+        failures.append(f"stage {stage} live recovery outcomes disagree with the saved panel")
+    return bool(result.passed and not failures), failures
 
 
 def _reward_and_length_stage_gate(

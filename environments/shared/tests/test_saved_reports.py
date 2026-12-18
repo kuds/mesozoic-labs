@@ -60,13 +60,32 @@ def test_screen_only_shows_saved_figures_and_one_example(screen, shown):
     assert before == {path: path.read_bytes() for path in screen.rglob("*") if path.is_file()}
 
 
-def test_original_untagged_screen_is_only_fin_hold(screen, shown):
-    (screen / "screen.json").write_text('{"screen_only": true}')
-    display_report(screen, FIN, "hold")
-    assert len(shown) == 1
-    for model, behavior in [(SWIMMER, "hold"), (FIN, "locomote"), (ModelId(FIN.species, "robot"), "hold")]:
+@pytest.mark.parametrize("behavior", [None, "mixed", "heading_pilot"])
+def test_ambiguous_or_pilot_metadata_cannot_open_as_hold(screen, shown, behavior):
+    record = {"screen_only": True}
+    if behavior:
+        record.update(species=FIN.species, behavior=behavior)
+    path = screen / "screen.json"
+    path.write_text(json.dumps(record))
+    for artifact in (path, screen / "reports/summary.json"):
+        path.replace(artifact)
         with pytest.raises(ValueError, match="report is for"):
-            validate_report(screen, model, behavior)
+            display_report(screen, FIN, "hold")
+    assert not shown
+
+
+def test_summary_without_an_eligible_checkpoint_does_not_select_the_final_screen(screen, shown):
+    identity = dict(species=FIN.species, behavior="hold")
+    raw = dict(**identity, checkpoint="policy.zip", policy={"passed_both": 1}, plant={"sha256": "a" * 64})
+    summary = dict(**identity, selected=None, plant_sha256="a" * 64)
+    (screen / "screen.json").write_text(json.dumps(raw))
+    path = screen / "reports/summary.json"
+    path.write_text(json.dumps(summary))
+    result = display_summary(screen, FIN, "hold")
+    assert result["checkpoint"] is None and not result["metrics"]
+    path.write_text(json.dumps(dict(summary, plant_sha256="b" * 64)))
+    with pytest.raises(ValueError, match="evaluated plant"):
+        validate_report(screen, FIN, "hold")
 
 
 def test_screen_rechecks_identity_and_handles_a_copied_report(screen, shown):

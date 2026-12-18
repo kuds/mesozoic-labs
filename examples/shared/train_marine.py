@@ -20,7 +20,6 @@ from environments.shared import swimmer_config
 from environments.shared.episode_ledger import EpisodeLedger
 from environments.shared.file_io import atomic_write_json, read_json_object
 from environments.shared.sb3_runtime import configure_tensorboard
-from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair, summarize_pairs
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
 from examples.nanaimoteuthis_haggarti.motion import save_trace
@@ -28,7 +27,8 @@ from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 
 from .marine_plant import check_plant, current_plant, plant_fingerprint
-from .swimming import BEHAVIORS, FIN, FOLLOW_COMMAND_SCHEMA, SPECIES, SwimmingEnv
+from .swim_screen import FOLLOW_COMMAND_SCHEMA, action_names
+from .swimming import BEHAVIORS, FIN, SPECIES, SwimmingEnv
 from .zero_cache import ZeroCache
 
 HEADING_PILOT_TIMESTEPS = 4096
@@ -62,11 +62,7 @@ class Task:
 
     @property
     def actions(self):
-        if self.species == FIN:
-            return FIN_ACTION_NAMES
-        from examples.keuppia_levante.swim import ACTION_NAMES
-
-        return ACTION_NAMES
+        return action_names(self.species)
 
     @property
     def net_weight_fraction(self) -> float:

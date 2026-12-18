@@ -11,16 +11,13 @@ import numpy as np
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
-from examples.nanaimoteuthis_haggarti import ACTION_NAMES as FIN_ACTION_NAMES
-from examples.nanaimoteuthis_haggarti.hold import DEPTH_M, DRIFT_M, TILT_DEG, _start, fin_targets
+from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
-
-# The second command slot is now vertical speed for follow_direction. An older
-# horizontal policy has the same input width but was never trained on this task.
-FOLLOW_COMMAND_SCHEMA = "marine.follow_direction/v2"
+from .swim_screen import FOLLOW_COMMAND_SCHEMA as FOLLOW_COMMAND_SCHEMA
+from .swim_screen import TILT_DEG, action_names, assess, horizon_s, limits
 
 
 def _fin_action(model, data, action, step):
@@ -66,20 +63,19 @@ class SwimmingEnv(gym.Env):
         self.species, self.behavior = species, behavior
         self.follow = behavior == "follow_direction"
         self.on_episode, self.record_forces = on_episode, record_forces
-        self.horizon_s = 120.0 if behavior == "hold" else 40.0
+        self.horizon_s = horizon_s(behavior)
+        self.bounds = limits(species)
+        self.depth, self.drift, self.cruise = self.bounds
         self.max_steps = round(self.horizon_s / DECISION_S)
+        self.action_names = action_names(species)
         if species == FIN:
             self.model = load_swimmer()
-            self.action_names = FIN_ACTION_NAMES
             self._apply, self._start = _fin_action, _start
-            self.depth, self.drift, self.cruise = DEPTH_M, DRIFT_M, 0.27
         else:
             from examples.keuppia_levante import swim
 
             self.model = swim.load_swimmer()
-            self.action_names = swim.ACTION_NAMES
             self._apply, self._start = swim.apply_action, _jet_start
-            self.depth, self.drift, self.cruise = 0.05, 0.2, 0.04
 
         self.model.opt.timestep = timestep_s
         self.solver = AddedMass(self.model, record_forces=record_forces)
@@ -186,28 +182,6 @@ class SwimmingEnv(gym.Env):
         self.peak_vertical_error = max(self.peak_vertical_error, abs(vertical_error))
         self.peak_tilt = max(self.peak_tilt, tilt)
         self.peak_drift = max(self.peak_drift, drift)
-        violations = {"depth": abs(vertical_error) > self.depth, "tilt": tilt > TILT_DEG}
-        if self.speed:
-            violations.update(
-                heading=abs(error) > 3,
-                speed=abs(speed - self.speed) > 0.2 * self.speed,
-                lateral=abs(lateral) > 0.2 * self.speed,
-            )
-            if self.follow:
-                # Even the shallowest sampled climb needs sin(5°) ≈ 8.7% of target speed.
-                # A 20% tolerance here would give a level swimmer a pass.
-                violations["vertical_speed"] = abs(vertical - self.vertical) > 0.05 * self.speed
-        else:
-            violations["drift"] = drift > self.drift
-        # Protect trim even while accelerating. Only recovery allows a temporary excursion.
-        scored = t >= 10 if self.speed else not (self.push and 2 < t < 10)
-        fall = abs(vertical_error) > 4 * self.depth or tilt > 60
-        for reason, missed in violations.items():
-            if missed and self.first_failure is None and (scored or fall or self.speed and reason in ("depth", "tilt")):
-                self.first_failure, self.first_failure_s = reason, t
-        # A shortened diagnostic trial cannot count as a successful full screen.
-        if self.first_failure is None and self.steps == self.max_steps and t < self.horizon_s:
-            self.first_failure, self.first_failure_s = "incomplete", t
         info = dict(
             seed=self.seed_used,
             time_s=t,
@@ -222,12 +196,7 @@ class SwimmingEnv(gym.Env):
             peak_vertical_m=self.peak_vertical,
             peak_tilt_deg=self.peak_tilt,
             peak_drift_m=self.peak_drift,
-            scored=scored,
-            within_limits=not any(violations.values()),
-            first_failure=self.first_failure,
-            first_failure_s=self.first_failure_s,
             physics_failure=False,
-            is_success=self.steps == self.max_steps and self.first_failure is None,
         )
         command = state.normalized
         if self.follow:
@@ -250,6 +219,20 @@ class SwimmingEnv(gym.Env):
                 vertical_error_m=vertical_error,
                 peak_vertical_error_m=self.peak_vertical_error,
             )
+        result = assess(info, self.behavior, self.bounds)
+        self.hard_stop = result.terminated
+        if self.first_failure is None and result.failure:
+            self.first_failure, self.first_failure_s = result.failure, t
+        # A shortened diagnostic trial cannot count as a successful full screen.
+        if self.first_failure is None and self.steps == self.max_steps and t < self.horizon_s:
+            self.first_failure, self.first_failure_s = "incomplete", t
+        info.update(
+            scored=result.scored,
+            within_limits=result.within_limits,
+            first_failure=self.first_failure,
+            first_failure_s=self.first_failure_s,
+            is_success=self.steps == self.max_steps and self.first_failure is None,
+        )
         obs = swim_observation(self.data, self.origin, self.steps, command=command, vertical_error=vertical_error)
         return obs, info
 
@@ -320,6 +303,9 @@ class SwimmingEnv(gym.Env):
         if not fault:
             obs, info = self._measure()
             if not np.isfinite(obs).all():
+                # The rejected sample must leave no sticky verdict in the saved episode.
+                self.first_failure = self.last_info["first_failure"]
+                self.first_failure_s = self.last_info["first_failure_s"]
                 fault = "nonfinite_observation"
         if fault:
             if self.first_failure is None:
@@ -338,7 +324,7 @@ class SwimmingEnv(gym.Env):
             self.last_obs, self.last_info = obs, info
             if self.on_episode is not None:
                 self.samples.append({**info, **forces})
-            terminated = abs(info.get("vertical_error_m", info["vertical_m"])) > 4 * self.depth or info["tilt_deg"] > 60
+            terminated = self.hard_stop
             terms = self._reward(info, terminated)
         info["reward_terms"] = terms
         truncated = not terminated and self.steps == self.max_steps

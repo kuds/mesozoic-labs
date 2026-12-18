@@ -33,13 +33,15 @@ hand-run off-distribution panel both import.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+import math
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
 from .curriculum.recovery_gate import episode_recovery_success, per_push_recovery
+from .episode_outcome import survived_horizon
 from .file_io import atomic_write_csv
 from .run_layout import StageLayout, recovery_filename
 
@@ -102,6 +104,33 @@ CALIBRATED_HEIGHT_REFERENCE_M = 0.9267
 
 
 @dataclass(frozen=True)
+class ScheduledPush:
+    """A judgeable disturbance, frozen even if the null falls before delivery."""
+
+    start_step: int
+    end_step: int
+    direction_x: float
+    direction_y: float
+    force_n: float
+
+
+@dataclass(frozen=True)
+class RecoveryBinding:
+    """Identity of the exact policy pair, task and frozen judge used for a certification panel."""
+
+    checkpoint_sha256: str
+    normalization_sha256: str
+    task_sha256: str
+    resolution_sha256: str
+
+    @classmethod
+    def from_resolution(
+        cls, resolution: Mapping[str, Any], *, checkpoint_sha256: str, normalization_sha256: str
+    ) -> RecoveryBinding:
+        return cls(checkpoint_sha256, normalization_sha256, resolution["task_sha256"], resolution["resolution_sha256"])
+
+
+@dataclass(frozen=True)
 class ShoveRecord:
     """One scheduled push and its outcome."""
 
@@ -131,6 +160,10 @@ class EpisodeRecord:
     n_recovered: int
     success: bool
     reward: float
+    terminated: bool = False
+    truncated: bool = False
+    termination_reason: str = ""
+    safe_mask: str = ""
 
 
 @dataclass(frozen=True)
@@ -139,6 +172,8 @@ class RecoveryPanelEvidence:
     episodes: tuple[EpisodeRecord, ...]
     shoves: tuple[ShoveRecord, ...]
     safe_set: dict[str, float]
+    schedules: dict[int, tuple[ScheduledPush, ...]] = field(default_factory=dict)
+    binding: RecoveryBinding | None = None
 
     def successes_by_seed(self) -> dict[int, bool]:
         return {record.panel_seed: record.success for record in self.episodes}
@@ -227,6 +262,91 @@ def _safe_step(env: Any, safe_set: dict[str, float], height_target: float) -> bo
     return height_ok and tilt_ok and speed_ok and support_ok
 
 
+def judgeable_pushes(env: Any, *, dwell_steps: int) -> tuple[ScheduledPush, ...]:
+    """Capture every scheduled push with room for a dwell, independently of survival."""
+    starts = np.asarray(env._push_schedule_starts, dtype=int)
+    directions = np.asarray(env._push_schedule_directions, dtype=float)
+    duration = int(env._push_duration_steps)
+    force_n = float(env._push_force_n)
+    return tuple(
+        ScheduledPush(int(start), int(start) + duration, float(direction[0]), float(direction[1]), force_n)
+        for start, direction in zip(starts, directions, strict=True)
+        if int(start) + duration + dwell_steps <= env.max_episode_steps
+    )
+
+
+def judge_recovery_episode(
+    *,
+    controller_id: str,
+    episode: int,
+    panel_seed: int,
+    schedule: Sequence[ScheduledPush],
+    safe_mask: Sequence[bool],
+    reward: float,
+    terminated: bool,
+    truncated: bool,
+    termination_reason: str,
+    horizon: int,
+    t_recover_steps: int,
+    dwell_steps: int,
+) -> tuple[EpisodeRecord, list[ShoveRecord]]:
+    """Score both live and saved observations against the same timed pushes and dwell rule."""
+    length = len(safe_mask)
+    if not 0 < length <= horizon or not (terminated or truncated) or not math.isfinite(reward):
+        raise ValueError(f"invalid recovery episode length, terminal flags or reward for seed {panel_seed}")
+    full_horizon = survived_horizon(length, horizon, terminated=terminated)
+    shoves: list[ShoveRecord] = []
+    last_end = 0
+    for index, push in enumerate(schedule):
+        if not (
+            type(push.start_step) is int
+            and type(push.end_step) is int
+            and last_end <= push.start_step < push.end_step <= horizon - dwell_steps
+            and math.isfinite(push.force_n)
+            and push.force_n > 0
+            and math.isclose(math.hypot(push.direction_x, push.direction_y), 1.0, abs_tol=1e-6)
+        ):
+            raise ValueError(f"invalid recovery push schedule for seed {panel_seed}, push {index}")
+        last_end = push.end_step
+        # A push is delivered if its window opened before the episode ended.
+        if push.start_step >= length:
+            continue
+        recovered, recovery_step = per_push_recovery(
+            safe_mask, push_end_step=push.end_step, t_recover_steps=t_recover_steps, dwell_steps=dwell_steps
+        )
+        shoves.append(
+            ShoveRecord(
+                controller_id,
+                episode,
+                panel_seed,
+                index,
+                push.start_step,
+                push.end_step,
+                push.direction_x,
+                push.direction_y,
+                push.force_n,
+                recovered,
+                recovery_step,
+            )
+        )
+    recovered_flags = [shove.recovered for shove in shoves]
+    return EpisodeRecord(
+        controller_id=controller_id,
+        episode=episode,
+        panel_seed=panel_seed,
+        length=length,
+        full_horizon=full_horizon,
+        n_pushes=len(shoves),
+        n_recovered=sum(recovered_flags),
+        success=episode_recovery_success(full_horizon, recovered_flags),
+        reward=reward,
+        terminated=terminated,
+        truncated=truncated,
+        termination_reason=termination_reason,
+        safe_mask="".join("1" if step else "0" for step in safe_mask),
+    ), shoves
+
+
 def roll_recovery_panel(
     env: Any,
     predict: Callable[[Any], np.ndarray],
@@ -262,85 +382,46 @@ def roll_recovery_panel(
     active_safe_set = dict(DEFAULT_SAFE_SET if safe_set is None else safe_set)
     episode_records: list[EpisodeRecord] = []
     shove_records: list[ShoveRecord] = []
+    schedules: dict[int, tuple[ScheduledPush, ...]] = {}
     horizon = int(env.max_episode_steps)
 
     for index in range(episodes):
         panel_seed = seed + index
         obs, _ = env.reset(seed=panel_seed)
         height_target = float(env.data.qpos[2] if height_reference is None else height_reference)
-        starts = np.asarray(env._push_schedule_starts, dtype=int)
-        directions = np.asarray(env._push_schedule_directions, dtype=float)
-        duration = int(env._push_duration_steps)
-        force_n = float(env._push_force_n)
+        schedules[panel_seed] = judgeable_pushes(env, dwell_steps=dwell_steps)
 
         safe_mask: list[bool] = []
         total_reward = 0.0
-        steps = 0
-        truncated = False
         while True:
             action = np.asarray(predict(obs), dtype=np.float64).ravel()
             obs, reward, terminated, truncated, _info = env.step(action)
             total_reward += float(reward)
             safe_mask.append(_safe_step(env, active_safe_set, height_target))
-            steps += 1
             if terminated or truncated:
                 break
-        full_horizon = bool(truncated and steps >= horizon)
-
-        # A push is JUDGED only when (a) it was actually delivered — its
-        # window opened before the episode ended — and (b) a full recovery
-        # window (push + dwell) fits inside the horizon.  A horizon-adjacent
-        # push that cannot be recovered by construction is excluded, not
-        # counted as a failure (it would cap achievable success below any
-        # threshold for every controller); an undelivered push is a phantom
-        # and pollutes per-shove analysis if recorded.
-        judged = [
-            k for k, start in enumerate(starts) if int(start) < steps and int(start) + duration + dwell_steps <= horizon
-        ]
-        recovered_flags: list[bool] = []
-        for k in judged:
-            start = int(starts[k])
-            end = start + duration
-            recovered, recovery_step = per_push_recovery(
-                safe_mask,
-                push_end_step=end,
-                t_recover_steps=t_recover_steps,
-                dwell_steps=dwell_steps,
-            )
-            recovered_flags.append(recovered)
-            shove_records.append(
-                ShoveRecord(
-                    controller_id=controller_id,
-                    episode=index + 1,
-                    panel_seed=panel_seed,
-                    push_index=k,
-                    start_step=start,
-                    end_step=end,
-                    direction_x=float(directions[k][0]),
-                    direction_y=float(directions[k][1]),
-                    force_n=force_n,
-                    recovered=recovered,
-                    recovery_step=recovery_step,
-                )
-            )
-        episode_records.append(
-            EpisodeRecord(
-                controller_id=controller_id,
-                episode=index + 1,
-                panel_seed=panel_seed,
-                length=steps,
-                full_horizon=full_horizon,
-                n_pushes=len(judged),
-                n_recovered=sum(recovered_flags),
-                success=episode_recovery_success(full_horizon, recovered_flags),
-                reward=total_reward,
-            )
+        episode, shoves = judge_recovery_episode(
+            controller_id=controller_id,
+            episode=index + 1,
+            panel_seed=panel_seed,
+            schedule=schedules[panel_seed],
+            safe_mask=safe_mask,
+            reward=total_reward,
+            terminated=bool(terminated),
+            truncated=bool(truncated),
+            termination_reason=str(_info.get("termination_reason") or ""),
+            horizon=horizon,
+            t_recover_steps=t_recover_steps,
+            dwell_steps=dwell_steps,
         )
+        episode_records.append(episode)
+        shove_records.extend(shoves)
     return RecoveryPanelEvidence(
         controller_id=controller_id,
         episodes=tuple(episode_records),
         shoves=tuple(shove_records),
         safe_set=active_safe_set,
+        schedules=schedules,
     )
 
 
@@ -348,13 +429,14 @@ def write_recovery_evidence(stage_dir: "str | Path", evidence: RecoveryPanelEvid
     """Write the per-episode and per-shove CSVs for one controller."""
     evaluation = StageLayout(Path(stage_dir)).evaluation
     evaluation.mkdir(parents=True, exist_ok=True)
+    binding = asdict(evidence.binding) if evidence.binding else {}
     paths: dict[str, Path] = {}
     for name, rows, fields in (
         ("episodes", evidence.episodes, EpisodeRecord),
         ("shoves", evidence.shoves, ShoveRecord),
     ):
         path = evaluation / recovery_filename(name, evidence.controller_id)
-        # Atomic, the pattern PR-13's terrain evidence writer is to follow
-        # (CU-3; the bytes are unchanged).
-        paths[name] = atomic_write_csv(path, list(fields.__dataclass_fields__), [asdict(row) for row in rows])
+        paths[name] = atomic_write_csv(
+            path, [*fields.__dataclass_fields__, *binding], [{**asdict(row), **binding} for row in rows]
+        )
     return paths

@@ -9,7 +9,7 @@ selects each episode's family with :func:`select_terrain_family`.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
 import numpy as np
 
@@ -49,6 +49,21 @@ class TerrainSamplerConfig:
     @property
     def block_size(self) -> int:
         return int(sum(getattr(self, family) for family in TERRAIN_FAMILIES))
+
+
+def terrain_families(
+    sampler: TerrainSamplerConfig | None, *, mode: str | None, template: str | None
+) -> tuple[str, ...]:
+    """The recipe's reset order, shared by the runtime and its saved-panel judge."""
+    if sampler is not None:
+        return sampler.families
+    if mode is None:
+        return ("flat",)
+    if mode == "flat":
+        return ("terrain_contact",)
+    if mode != "gentle" or template is None or template not in get_args(TerrainTemplate):
+        raise ValueError("invalid terrain mode or template")
+    return (template,)
 
 
 @dataclass(frozen=True)

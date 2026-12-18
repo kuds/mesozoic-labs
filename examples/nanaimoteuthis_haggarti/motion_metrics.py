@@ -5,24 +5,28 @@ from math import isclose
 import numpy as np
 
 from environments.shared.gait.reductions import saturated_shares
+from examples.shared.swim_screen import DECISION_S, finite, hold_violations, horizon_s, validate_fault
 
-from .hold import DEPTH_M, DRIFT_M, TILT_DEG
 from .strokes import STROKE_PERIOD
 from .training import FinHeadingEnv
 
-_HORIZON_S = {"hold": 120, "cruise": 40, "heading": 12}
+_HORIZON_S = {"hold": horizon_s("hold"), "cruise": 40, "heading": 12}
 
 
 def _identity(trace: dict) -> dict:
     if trace.get("schema") != "swimmer-motion/v1" or trace.get("task") not in _HORIZON_S:
         raise ValueError("Expected a swimmer Hold, cruise or heading trace")
     dt = trace["decision_s"]
-    expected = 0.2 if trace["task"] == "heading" else 0.1
+    expected = 0.2 if trace["task"] == "heading" else DECISION_S
     samples = trace["samples"]
     if (
         dt != expected
+        or trace["timestep_s"] not in (0.004, 0.001)
         or not samples
-        or any(not isclose(s["time_s"], i * dt, abs_tol=1e-8) for i, s in enumerate(samples))
+        or any(
+            not finite(s["time_s"]) or not isclose(s["time_s"], i * dt, rel_tol=0, abs_tol=1e-8)
+            for i, s in enumerate(samples)
+        )
     ):
         raise ValueError("Expected consecutive swimmer samples starting at reset")
     return {
@@ -158,6 +162,41 @@ def _tracking(trace: dict, row: dict) -> None:
             row["heading_settling_s"] = _settling(inside, dt, n)
 
 
+def _hold(samples: list[dict], failures: list[dict], row: dict) -> None:
+    """Check first crossings, including reset, even when a later sample recovers."""
+    inside = []
+    crossings: dict[str, float] = {}
+    for sample in samples:
+        z, tilt, drift = sample["vertical_m"], sample["tilt_deg"], sample["drift_m"]
+        if not (finite(z) and finite(tilt) and 0 <= tilt <= 180 and finite(drift) and drift >= 0):
+            raise ValueError("Invalid Hold position, tilt or drift")
+        violations = hold_violations(z, tilt, drift)
+        inside.append(not any(violations.values()))
+        for reason, missed in violations.items():
+            if missed:
+                crossings.setdefault(reason, sample["time_s"])
+    recorded = failures
+    if row["physics_failure"]:
+        fault = failures[-1]
+        validate_fault(fault["reason"], fault["time_s"], row["decisions"], row["timestep_s"])
+        recorded = failures[:-1]
+    if len(recorded) != len(crossings) or any(
+        event["reason"] != reason
+        or not finite(event["time_s"])
+        or not isclose(event["time_s"], t, rel_tol=0, abs_tol=1e-8)
+        for event, (reason, t) in zip(recorded, crossings.items())
+    ):
+        raise ValueError("Recorded Hold failures disagree with the sampled limit crossings")
+    for reason in ("depth", "tilt", "drift"):
+        row[f"first_{reason}_violation_s"] = crossings.get(reason)
+    row["in_bounds_fraction"] = sum(inside[1:]) / row["decisions"] if row["decisions"] else None
+    row["recovery_s"] = None
+    if False in inside:
+        miss = inside.index(False)
+        if any(inside[miss:]):
+            row["recovery_s"] = (inside.index(True, miss) - miss) * row["decision_s"]
+
+
 def summarize_motion(trace: dict) -> dict:
     """Describe the valid prefix. Re-entry after a Hold excursion never changes the recorded verdict."""
     row = _identity(trace)
@@ -177,17 +216,10 @@ def summarize_motion(trace: dict) -> dict:
         failures=",".join(reasons),
     )
     if row["task"] == "hold":
-        for reason in ("depth", "tilt", "drift"):
-            row[f"first_{reason}_violation_s"] = next((f["time_s"] for f in failures if f["reason"] == reason), None)
-        inside = [
-            abs(s["vertical_m"]) <= DEPTH_M and s["tilt_deg"] <= TILT_DEG and s["drift_m"] <= DRIFT_M for s in samples
-        ]
-        row["in_bounds_fraction"] = sum(inside[1:]) / row["decisions"] if row["decisions"] else None
-        row["recovery_s"] = None
-        if False in inside:
-            miss = inside.index(False)
-            if any(inside[miss:]):
-                row["recovery_s"] = (inside.index(True, miss) - miss) * row["decision_s"]
+        _hold(samples, failures, row)
+        row["passed"] = complete and not failures
+        if complete and trace.get("passed") is not row["passed"]:
+            raise ValueError("Recorded Hold verdict disagrees with the sampled limit crossings")
     else:
         _tracking(trace, row)
     return row

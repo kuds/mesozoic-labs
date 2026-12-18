@@ -57,6 +57,17 @@ def test_no_standing_episodes_produce_strict_json_record():
     assert json.loads(json.dumps(record, allow_nan=False))["reward_mean_standing"] is None
 
 
+def test_terminal_failure_at_the_limit_does_not_set_the_standing_baseline():
+    class LastStepFall(_StubEnv):
+        def step(self, action):
+            return None, 1.0, True, True, {}
+
+    result = score(LastStepFall([1], horizon=1), episodes=1, seed=0)
+    assert result["n_standing"] == 0
+    assert result["reward_mean_standing"] is None
+    assert result["terminations"] == {"terminated": 1}
+
+
 def test_standing_episodes_produce_numeric_margin():
     result = score(_StubEnv([100, 1000, 1000]), episodes=3, seed=0)
 

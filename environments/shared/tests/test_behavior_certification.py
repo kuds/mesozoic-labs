@@ -25,7 +25,11 @@ def _identity():
         "species": "tyrannosaurus_rex",
         "embodiment": "anatomical",
         "command": {"config": {"stop_probability": 0.15, "turn_increment_max": 0.5}},
-        "env": {"course_distance": 10.0, "terrain": {"apron_radius": 3.0, "blend_width": 1.5}},
+        "env": {
+            "course_distance": 10.0,
+            "terrain": {"apron_radius": 3.0, "blend_width": 1.5},
+            "terrain_sampler": {"flat": 1, "bumps": 1, "mixed": 0, "sloped": 0, "depressions": 0},
+        },
     }
 
 
@@ -37,10 +41,14 @@ def _report(families=("flat", "bumps"), per_family=20):
             {"eligible": True, "heading_active": True, "desired_heading": 0.3, "settled": True},
             {"eligible": True, "heading_active": False, "desired_heading": 0.3, "settled": True},
         ]
+        family = families[i % len(families)]
         episodes.append(
             {
                 "episode_seed": 820001 + i,
-                "terrain_family": families[i % len(families)],
+                "terrain_family": family,
+                "terrain": {"family": "flat_plane"}
+                if family == "flat"
+                else {"config": {"mode": "gentle", "template": family}},
                 "horizon_s": 25.0,
                 "full_horizon": True,
                 "fall": False,
@@ -53,14 +61,50 @@ def _report(families=("flat", "bumps"), per_family=20):
         "protocol": {
             "episode_seeds": [e["episode_seed"] for e in episodes],
             "environment_run_seed": 810001,
+            "terrain_selection": "balanced_round_robin",
+            "terrain_family_order": list(families),
             "horizon_steps": 2500,
             "dt": 0.01,
         },
-        "terrain_coverage": {"enabled_families": list(families), "complete": True},
+        "terrain_coverage": {
+            "enabled_families": list(families),
+            "evaluated_families": list(families),
+            "missing_families": [],
+            "complete": True,
+        },
         "episodes": episodes,
         "model_sha256": "sha256:" + "a" * 64,
         "normalization_sha256": "sha256:" + "b" * 64,
     }
+
+
+@pytest.mark.parametrize(
+    "problem", ["run", "training", "seeds", "protocol", "order", "surface", "omitted", "extra", "rules"]
+)
+def test_only_the_registered_seed_and_terrain_plan_can_certify(problem):
+    report = _report()
+    rules = load_certification_rules()
+    if problem == "run":
+        report["protocol"]["environment_run_seed"] = 42
+    elif problem == "training":
+        report["training_lineage"] = {"seed": 820007}
+    elif problem == "seeds":
+        for index, episode in enumerate(report["episodes"]):
+            episode["episode_seed"] = 42 + index
+        report["protocol"]["episode_seeds"] = list(range(42, 82))
+    elif problem == "protocol":
+        report["protocol"]["episode_seeds"][0] += 1
+    elif problem == "order":
+        report = _report(families=("bumps", "flat"))
+    elif problem == "surface":
+        report["episodes"][1]["terrain"] = {"family": "flat_plane"}
+    elif problem == "omitted":
+        report = _report(families=("flat",))
+    elif problem == "extra":
+        report = _report(per_family=21)
+    elif problem == "rules":
+        rules["certification_run_seed"] = report["protocol"]["environment_run_seed"] = 42
+    assert not judge_behavior_panel(report, _identity(), rules)["passed"]
 
 
 def test_gate_requires_all_families_and_measured_commands():

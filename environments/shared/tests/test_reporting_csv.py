@@ -200,6 +200,7 @@ class TestSaveEvaluationEpisodesBindings:
             successes=[True, False],
             evaluation_seed=7,
             checkpoint_label="selected",
+            task_sha256=bindings.pop("task_sha256", "sha256:" + "a" * 64),
             **bindings,
         )
 
@@ -208,6 +209,12 @@ class TestSaveEvaluationEpisodesBindings:
         with open(path, newline="", encoding="utf-8") as source:
             reader = csv.DictReader(source)
             return list(reader.fieldnames or []), list(reader)
+
+    @pytest.mark.parametrize("task", [None, "", "not-a-digest"])
+    def test_refuses_an_invalid_task_before_writing(self, tmp_path, task):
+        with pytest.raises(ValueError, match="task_sha256"):
+            self._save(tmp_path, task_sha256=task)
+        assert not (tmp_path / "evaluation_selected.csv").exists()
 
     def test_records_both_digests_when_both_artifacts_are_given(self, tmp_path):
         checkpoint = tmp_path / "best_model.zip"

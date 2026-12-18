@@ -402,6 +402,18 @@ class TestTheRecord:
         assert record["posture"] == posture_block(ROW, CURRICULUM)
         assert record["zero_action_reward"] is None  # the run captured no baseline
 
+    def test_counts_falls_by_cause_including_terminal_step_failures(self, tmp_path):
+        callback = _callback(tmp_path)
+        source = callback.eval_callback
+        source.evaluations_length[-1] = [1000, 1000, 300, 300]
+        source.evaluations_termination_causes = [[], [], ["truncated", "fallen", "course_complete", "terrain_boundary"]]
+        callback.plateau_callback.rows.clear()
+        report = callback.record("training")
+        assert report["evaluation"]["falls"] == 1
+        assert report["evaluation"]["termination_causes"] == dict.fromkeys(source.evaluations_termination_causes[-1], 1)
+        assert report["history"][-1]["falls"] == 1
+        assert "falls" not in report["history"][0]
+
     def test_the_clock_projects_the_finish_from_the_observed_rate(self, tmp_path, monkeypatch):
         callback = _callback(tmp_path)
         monkeypatch.setattr(progress_report.time, "monotonic", lambda: 1000.0)

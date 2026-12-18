@@ -149,6 +149,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import _OPTIMIZER_MEMBERS, ACTION_DELTA_ATOL, VERIFICATION_ROLLOUT_SEED
 from environments.shared.run_layout import (
     DEFAULT_PROVENANCE_NAME,
+    FINAL_PAIR_SUFFIX,
     GATE_RESOLUTION_FILENAME,
     STAGE_CONFIG_FILENAME,
     STAGES_DIRNAME,
@@ -1036,7 +1037,6 @@ def widen_checkpoint(
         refuse_occupied_stage_dir,
         save_stage_config,
     )
-    from environments.shared.curriculum.checkpoints import FINAL_PAIR_SUFFIX
     from environments.shared.file_io import atomic_write_text
     from environments.shared.plant_contract import (
         MODEL_IDENTITY_ATTRIBUTE,

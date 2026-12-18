@@ -2093,9 +2093,15 @@ def evaluate_stage_checkpoints(
     from ..curriculum import load_vecnorm_stats
     from ..evaluation import eval_policy
     from ..plant_contract import validate_model_plant
+    from ..task_fingerprint import stage_task_fingerprint
     from ..train_base import create_vec_env
 
     algorithm = algorithm.lower()
+    # Stamp the actual rollout configuration. Copying a saved digest would conceal
+    # an evaluation run with different environment overrides or a different plant.
+    task_sha256 = stage_task_fingerprint(
+        species_cfg.model_id, stage, stage_config=stage_config, plant_identity=plant_identity
+    )["task_sha256"]
 
     def _eval_forward_vel(model, vecnorm_path, n_episodes):
         """Roll ``model`` on a fresh evaluation env under ``vecnorm_path``'s statistics."""
@@ -2148,6 +2154,7 @@ def evaluate_stage_checkpoints(
         successes=episode_successes,
         evaluation_seed=evaluation_seed,
         checkpoint_label="final",
+        task_sha256=task_sha256,
         checkpoint_path=f"{final_path}.zip",
         normalization_path=final_vecnorm_path,
     )
@@ -2255,6 +2262,7 @@ def evaluate_stage_checkpoints(
             successes=bm_successes,
             evaluation_seed=evaluation_seed,
             checkpoint_label="selected",
+            task_sha256=task_sha256,
             checkpoint_path=best_model_zip,
             normalization_path=vecnorm_save_path,
         )
@@ -2272,6 +2280,7 @@ def evaluate_stage_checkpoints(
             successes=episode_successes,
             evaluation_seed=evaluation_seed,
             checkpoint_label="selected",
+            task_sha256=task_sha256,
             checkpoint_path=f"{final_path}.zip",
             normalization_path=final_vecnorm_path,
         )

@@ -92,7 +92,7 @@ def backfill_gate_verdict(
         read_bundle_status,
         write_gate_verdict,
     )
-    from environments.shared.result_bundle.evidence import backfill_evaluation_metrics
+    from environments.shared.result_bundle.evidence import backfill_evaluation_metrics, evaluation_task_sha256
     from environments.shared.result_metrics import FINAL_METRICS, SELECTED_METRICS
     from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 
@@ -269,8 +269,15 @@ def backfill_gate_verdict(
     run_block = record.get("run") if isinstance(record.get("run"), Mapping) else {}
     timesteps = run_block.get("timesteps", 0) if isinstance(run_block, Mapping) else 0
     try:
+        task_digest = evaluation_task_sha256(record, stage=entry.reference)
+        if _current_task_sha256(stage_path) != task_digest:
+            raise BackfillError(f"{stage_path} task fingerprint disagrees with {STAGE_CONFIG_FILENAME}")
         panels = backfill_evaluation_metrics(
-            layout, stage=entry.reference, checkpoint=model_zip, normalization=normalization_path
+            layout,
+            stage=entry.reference,
+            checkpoint=model_zip,
+            normalization=normalization_path,
+            task_sha256=task_digest,
         )
     except (ResultBundleError, OSError, UnicodeError) as exc:
         raise BackfillError(str(exc)) from exc
@@ -284,9 +291,6 @@ def backfill_gate_verdict(
     for metric in (*SELECTED_METRICS, *FINAL_METRICS):
         stage_results.pop(metric.source, None)
     stage_results.update(panels)
-    task_digest = _current_task_sha256(stage_path)
-    if task_digest is None:
-        raise BackfillError(f"{stage_path} has no recorded task fingerprint")
 
     passed, failures = evaluate_stage_gate(
         curriculum,

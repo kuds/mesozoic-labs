@@ -24,7 +24,7 @@ from .constants import (
 )
 from .errors import ResultBundleError
 from .gate_verdict import GATE_VERDICT_FILENAME
-from .inventory import certification_files
+from .inventory import certification_files, final_evaluation_pair
 
 # Imported by name, not through the module: `manifest` is also used as a local
 # variable here, so `manifest.x()` would shadow it. Patch these at this module.
@@ -192,6 +192,7 @@ def audit_result_bundle(
         # An ambiguous seal or redirected stage cannot be trusted, even during a lightweight scan.
         return {
             "status": "canonical-conflict",
+            "evaluation_evidence": "not_assessed",
             "canonical": True,
             "summary_path": None,
             "manifest_status": None,
@@ -227,6 +228,9 @@ def _audit_result_bundle(
     canonical = provenance_path.exists() or manifest_path.exists() or prospective_manifest is not None
     warnings: list[str] = []
     errors: list[str] = []
+    # A canonical summary claims a published result. A missing or invalid seal
+    # can prevent the panel check itself, leaving that claim unsupported.
+    evaluation_evidence = "insufficient_evidence" if canonical and summary_path.exists() else "not_assessed"
     lineage: dict[str, dict[str, Any]] = {}
     # Each hashed stage config's recorded recipe digest (D-A21), keyed by
     # stage key, for the cross-check against provenance.deliverables.
@@ -462,8 +466,11 @@ def _audit_result_bundle(
                         and (note := retired_stage_dir_note(run_path, stage)) is not None
                     ):
                         errors.append(f"stage {stage}: {note}")
+                    final_pair = final_evaluation_pair(stage_layout, stage, jax=provenance.get("backend") == "jax-mjx")
                     required_paths.update(
-                        path.relative_to(run_path).as_posix() for path in certification_files(stage_layout)
+                        path.relative_to(run_path).as_posix()
+                        for path in (*certification_files(stage_layout), *final_pair)
+                        if path is not None
                     )
                 # Every ancestor the provenance claims must be on disk as a
                 # record: ancestor.json, the verdict it copied, the config.
@@ -498,6 +505,8 @@ def _audit_result_bundle(
                 evidence.validate_evaluation_evidence(run_path, summary, provenance, warnings=warnings)
             except (OSError, ResultBundleError) as exc:
                 errors.append(str(exc))
+            else:
+                evaluation_evidence = "consistent"
             if not plant_path.is_file():
                 errors.append(f"{manifest_status} bundle is missing plant_identity.json")
 
@@ -730,6 +739,7 @@ def _audit_result_bundle(
     deliverables = summary_provenance.get("deliverables")
     return {
         "status": status,
+        "evaluation_evidence": evaluation_evidence,
         "canonical": canonical,
         "summary_path": str(summary_path) if summary_path.exists() else None,
         "manifest_status": manifest_status,

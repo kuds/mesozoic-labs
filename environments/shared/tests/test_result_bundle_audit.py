@@ -88,6 +88,7 @@ def test_a_stance_only_certified_run_is_partial_and_publishes_its_stance(
     assert json.loads(paths["artifact_manifest"].read_text(encoding="utf-8"))["status"] == "partial"
     report = audit_result_bundle(run_dir)
     assert report["status"] == "canonical-partial"
+    assert report["evaluation_evidence"] == "consistent"
     assert report["errors"] == []
     assert report["primary_deliverable"] == "1"
     with pytest.raises(ResultBundleError, match="result bundle is canonical-partial"):
@@ -126,7 +127,9 @@ def test_a_failed_trunk_publishes_nothing(
         "1": False,
         "2": False,
     }
-    assert audit_result_bundle(run_dir)["status"] == "failed"
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "failed"
+    assert report["evaluation_evidence"] == "not_assessed"
     assert validate_result_bundle(run_dir, require_complete=False)["status"] == "failed"
     with pytest.raises(ResultBundleError):
         validate_result_bundle(run_dir, require_complete=False, require_publishable=True)
@@ -1672,3 +1675,13 @@ def test_a_stage_folder_named_with_a_retired_id_is_explained(tmp_path: Path, sta
     errors = audit_result_bundle(run_dir)["errors"]
     assert "complete bundle is missing summary.json" in errors
     assert not [error for error in errors if "predates the rename" in error]
+
+
+def test_insufficient_evidence_is_distinct_from_a_policy_failure(tmp_path: Path, stable_provenance: None) -> None:
+    run_dir = tmp_path / "incomplete-evidence"
+    _complete_bundle(run_dir, algorithm="PPO", backend="stable-baselines3")
+    (run_dir / "stage1" / "evaluation_selected.csv").unlink()
+    report = audit_result_bundle(run_dir)
+    assert report["status"] == "canonical-conflict"
+    assert report["evaluation_evidence"] == "insufficient_evidence"
+    assert any("evaluation_selected.csv" in error for error in report["errors"])

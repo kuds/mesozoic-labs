@@ -117,6 +117,7 @@ from ..curriculum.stance_heading_gate import (
     validate_heading_grid,
 )
 from ..diagnostics import with_terminal_reward
+from ..episode_outcome import survival_mask, survived_horizon
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from ..gait.constants import SATURATION_ABS
 from ..gait.stance_metrics import (
@@ -277,6 +278,7 @@ def run_panel(
             raise
 
     lengths: list[float] = []
+    terminated_flags: list[bool] = []
     rewards: list[float] = []
     duties: list[float] = []
     bilateral_duties: list[float] = []
@@ -318,6 +320,7 @@ def run_panel(
             seed=seed,
             settle_steps=settle_steps,
             lengths=lengths,
+            terminated_flags=terminated_flags,
             rewards=rewards,
             duties=duties,
             bilateral_duties=bilateral_duties,
@@ -341,10 +344,13 @@ def run_panel(
 
     panel = stance_panel_from_episode_duties(
         episode_lengths=lengths,
+        episode_terminated=terminated_flags,
         episode_duties=duties,
         episode_rewards=rewards,
         horizon=horizon,
     )
+
+    survived = survival_mask(lengths, horizon, terminated=terminated_flags)
 
     def _full_horizon_mean(values: list[float]) -> float:
         """Mean over the same episodes the gate measures duty on.
@@ -358,7 +364,7 @@ def run_panel(
         the flailing episodes were folded into bilateral and single but
         excluded from unsupported.
         """
-        kept = [value for value, length in zip(values, lengths) if length >= horizon and not np.isnan(value)]
+        kept = [value for value, full in zip(values, survived) if full and not np.isnan(value)]
         return float(np.mean(kept)) if kept else float("nan")
 
     result: dict[str, Any] = {
@@ -380,7 +386,8 @@ def run_panel(
                 "seed": seed + index,
                 "length": length,
                 "reward": reward,
-                "reached_horizon": length >= horizon,
+                "terminated": terminated_flags[index],
+                "reached_horizon": survived[index],
                 "unsupported_duty": duty,
                 "bilateral_support_duty": bilateral,
                 "single_support_duty": single,
@@ -726,6 +733,7 @@ def _roll_episodes(
     seed: int,
     settle_steps: int,
     lengths: list[float],
+    terminated_flags: list[bool],
     rewards: list[float],
     duties: list[float],
     bilateral_duties: list[float],
@@ -827,6 +835,7 @@ def _roll_episodes(
         if yaw_changes is not None:
             yaw_changes.append(float(np.degrees(abs(yaw_turned))))
         lengths.append(float(steps))
+        terminated_flags.append(bool(terminated))
         rewards.append(total)
         # All three shares stay positionally aligned with `lengths`, so the
         # full-horizon filter below applies to them identically.
@@ -1180,6 +1189,17 @@ def constant_hold_actions(report: dict[str, Any]) -> tuple[float, ...]:
     return tuple(float(entry["dc"]) for entry in sorted(per_actuator, key=lambda e: e["index"]))
 
 
+def _panel_handoff(model_path: str | None, vecnorm_path: str | None, *, zero_action: bool) -> dict[str, str | None]:
+    """Bind a hold panel to the policy and normalization statistics it evaluated."""
+    from ..file_io import sha256_file
+
+    return {
+        "checkpoint": None if zero_action or model_path is None else Path(model_path).name,
+        "checkpoint_sha256": None if zero_action or model_path is None else sha256_file(model_path),
+        "normalization_sha256": None if zero_action or vecnorm_path is None else sha256_file(vecnorm_path),
+    }
+
+
 def build_stance_gate_report(
     model_id: ModelId,
     stage: "int | str",
@@ -1313,6 +1333,16 @@ def build_stance_gate_report(
             plant_identity=plant_identity,
         )
 
+    # A probe or a zero-action control is never a selected policy panel.
+    identity: dict[str, Any] = {}
+    if not probing and not zero_action and curriculum.get("gate_kind") == STANCE_GATE_KIND:
+        from ..task_fingerprint import stage_task_fingerprint
+
+        identity["handoff"] = _panel_handoff(model_path, vecnorm_path, zero_action=zero_action)
+        identity["task_sha256"] = stage_task_fingerprint(
+            model_id, stage, env_kwargs=env_kwargs, plant_identity=plant_identity
+        )["task_sha256"]
+
     result = run_panel(
         model_id,
         predict=predict,
@@ -1332,6 +1362,7 @@ def build_stance_gate_report(
     return {
         "schema": REPORT_SCHEMA,
         **model_id.record(),
+        **identity,
         "stage": stage,
         "gate_kind": curriculum.get("gate_kind"),
         # Which criteria THIS code scored, whatever the stage declares: the
@@ -1446,7 +1477,7 @@ def _stance_v2_episode_rows(
         row: dict[str, Any] = {
             "episode": index,
             "seed": seed + index,
-            "reached_horizon": episode.length >= horizon,
+            "reached_horizon": survived_horizon(episode.length, horizon, terminated=episode.terminated),
             "unsupported_duty": touch.get("unsupported_duty"),
             "bilateral_support_duty": touch.get("bilateral_support_duty"),
             "single_support_duty": touch.get("single_support_duty"),
@@ -1504,7 +1535,6 @@ def _stance_v2_report(
     reasons.
     """
     from ..gait.constants import measurement_sha256
-    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     # Derived before anything is rolled, exactly as training derives it: a
@@ -1587,11 +1617,7 @@ def _stance_v2_report(
         # The pair that was scored, by content: the judge binds these to the
         # handoff select_handoff_checkpoint picks, and the panel CSV stamps
         # them on every row for publication to bind to the certified pair.
-        "handoff": {
-            "checkpoint": None if zero_action or model_path is None else Path(model_path).name,
-            "checkpoint_sha256": None if zero_action or model_path is None else sha256_file(model_path),
-            "normalization_sha256": None if zero_action or vecnorm_path is None else sha256_file(vecnorm_path),
-        },
+        "handoff": _panel_handoff(model_path, vecnorm_path, zero_action=zero_action),
         "task_sha256": task_sha256,
         "statue": statue_block,
         "result": verdict.as_dict(),
@@ -1907,7 +1933,7 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
     ]
     failing = result.get("criterion_failures") or {}
     lines.append(
-        f"  {HORIZON_REASON:36s} reach {report['horizon']} steps         fails {failing.get(HORIZON_REASON, 0):3d}/{n}"
+        f"  {HORIZON_REASON:36s} survive {report['horizon']} steps         fails {failing.get(HORIZON_REASON, 0):3d}/{n}"
     )
     for key, metric, direction in EPISODE_CRITERIA:
         if key not in thresholds:
@@ -2146,7 +2172,6 @@ def roll_stance_heading_grid(
     from ..curriculum.stance_gate_v2 import StanceV2Result
     from ..gait.constants import measurement_sha256
     from ..plant_contract import current_plant_identity
-    from ..result_bundle import sha256_file
     from ..task_fingerprint import stage_task_fingerprint
 
     curriculum = stage_config["curriculum_kwargs"]
@@ -2373,11 +2398,7 @@ def roll_stance_heading_grid(
         "gate_sha256": gate_config_sha256(view),
         "measurement": measurement,
         "measurement_sha256": measurement_sha256(measurement),
-        "handoff": {
-            "checkpoint": None if zero_action or model_path is None else Path(model_path).name,
-            "checkpoint_sha256": None if zero_action or model_path is None else sha256_file(model_path),
-            "normalization_sha256": None if zero_action or vecnorm_path is None else sha256_file(vecnorm_path),
-        },
+        "handoff": _panel_handoff(model_path, vecnorm_path, zero_action=zero_action),
         "task_sha256": task_sha256,
         # Recorded for the reader; bound through task_sha256, which fingerprints the plant.
         "plant_identity": plant_identity.to_dict(),
@@ -4199,11 +4220,25 @@ STANCE_PANEL_FIELDNAMES = (
     "panel_seed",
     "length",
     "reward",
+    "checkpoint_sha256",
+    "normalization_sha256",
+    "task_sha256",
+    "terminated",
     "reached_horizon",
     "unsupported_duty",
     "bilateral_support_duty",
     "single_support_duty",
 )
+
+
+def _panel_identity_cells(report: Mapping[str, Any]) -> dict[str, str]:
+    """Identity columns shared by all hold panel CSVs."""
+    handoff = report.get("handoff") or {}
+    return {
+        "checkpoint_sha256": handoff.get("checkpoint_sha256") or "",
+        "normalization_sha256": handoff.get("normalization_sha256") or "",
+        "task_sha256": report.get("task_sha256") or "",
+    }
 
 
 def write_stance_panel_evidence(stage_dir: "str | Path", report: dict[str, Any]) -> "Path | None":
@@ -4226,6 +4261,7 @@ def _write_stance_panel_evidence(directory: Path, report: dict[str, Any]) -> Pat
     if report.get("scored_gate_kind") == STANCE_GATE_V2_KIND:
         return _write_stance_v2_panel_evidence(directory, report)
     rows = []
+    stamps = _panel_identity_cells(report)
     for episode in episodes:
         duty = episode.get("unsupported_duty")
         rows.append(
@@ -4234,6 +4270,8 @@ def _write_stance_panel_evidence(directory: Path, report: dict[str, Any]) -> Pat
                 "panel_seed": episode["seed"],
                 "length": int(episode["length"]),
                 "reward": float(episode["reward"]),
+                **stamps,
+                "terminated": episode.get("terminated", ""),
                 "reached_horizon": bool(episode["reached_horizon"]),
                 "unsupported_duty": "" if duty is None else float(duty),
                 "bilateral_support_duty": _optional_float_cell(episode.get("bilateral_support_duty")),
@@ -4275,13 +4313,10 @@ def _write_stance_v2_panel_evidence(directory: Path, report: dict[str, Any]) -> 
     """
     from ..gait.constants import measurement_definition_sha256
 
-    handoff = report.get("handoff") or {}
     measurement = report.get("measurement") or {}
     statue = (report.get("statue") or {}).get("reference")
     stamps = {
-        "checkpoint_sha256": handoff.get("checkpoint_sha256") or "",
-        "normalization_sha256": handoff.get("normalization_sha256") or "",
-        "task_sha256": report.get("task_sha256") or "",
+        **_panel_identity_cells(report),
         "measurement_version": (measurement.get("constants") or {}).get("measurement_version") or "",
         "measurement_sha256": report.get("measurement_sha256") or "",
         "measurement_definition_sha256": measurement_definition_sha256(measurement) if measurement else "",
@@ -4350,13 +4385,10 @@ def _write_stance_heading_panel_evidence(directory: Path, report: Mapping[str, A
     """
     from ..gait.constants import measurement_definition_sha256
 
-    handoff = report.get("handoff") or {}
     measurement = report.get("measurement") or {}
     seeds = list(report.get("seeds") or ())
     stamps = {
-        "checkpoint_sha256": handoff.get("checkpoint_sha256") or "",
-        "normalization_sha256": handoff.get("normalization_sha256") or "",
-        "task_sha256": report.get("task_sha256") or "",
+        **_panel_identity_cells(report),
         "measurement_version": (measurement.get("constants") or {}).get("measurement_version") or "",
         "measurement_sha256": report.get("measurement_sha256") or "",
         "measurement_definition_sha256": measurement_definition_sha256(dict(measurement)) if measurement else "",

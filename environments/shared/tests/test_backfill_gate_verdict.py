@@ -123,6 +123,7 @@ def _stage_dir(
         save_evaluation_episodes(
             stage_dir,
             checkpoint_label="selected",
+            task_sha256=TASK,
             evaluation_seed=101,
             checkpoint_path=checkpoint,
             normalization_path=normalization,
@@ -282,6 +283,7 @@ class TestBackfill:
         save_evaluation_episodes(
             stage,
             checkpoint_label="final",
+            task_sha256=TASK,
             evaluation_seed=101,
             checkpoint_path=checkpoint,
             normalization_path=normalization,
@@ -295,7 +297,7 @@ class TestBackfill:
         before = path.read_bytes()
         assert "mean_success_rate" not in json.loads(before)["stage_result"]
         (models / file).write_bytes(b"changed")
-        with pytest.raises(BackfillError, match="not bound to the final"):
+        with pytest.raises(BackfillError, match="not the certified final"):
             backfill_gate_verdict(stage, force=True)
         assert path.read_bytes() == before
 
@@ -450,6 +452,7 @@ class TestBackfill:
             successes=[True] * 20 + [False] * 10,
             evaluation_seed=3042,
             checkpoint_label="selected",
+            task_sha256=TASK,
             checkpoint_path=models / "best_model.zip",
             normalization_path=models / "best_model_vecnorm.pkl",
         )
@@ -492,7 +495,7 @@ class TestBackfill:
         [
             ("embodiment", "does not name its model"),
             ("stage", "no usable stage"),
-            ("task_fingerprint", "no recorded task"),
+            ("task_fingerprint", "records no task fingerprint"),
         ],
     )
     def test_missing_identity_cannot_be_supplied_at_judgement(self, tmp_path, field, message):
@@ -508,8 +511,10 @@ class TestBackfill:
     @pytest.mark.parametrize(
         ("field", "value", "message"),
         [
-            ("normalization_sha256", "", "not bound to the selected VecNormalize"),
-            ("normalization_sha256", "sha256:" + "d" * 64, "not bound to the selected VecNormalize"),
+            ("task_sha256", "", "records no task_sha256"),
+            ("task_sha256", "sha256:" + "d" * 64, "not the task the stage ran"),
+            ("normalization_sha256", "", "records no normalization_sha256"),
+            ("normalization_sha256", "sha256:" + "d" * 64, "not the certified selected statistics"),
             ("checkpoint", "final", "wrong checkpoint label"),
             ("evaluation_seed", "987", "not recorded in provenance"),
             ("reward", "nan", "non-finite"),
@@ -558,7 +563,7 @@ class TestBackfill:
     def test_evidence_bound_to_another_checkpoint_is_refused(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
         (stage_dir / "models" / "best_model.zip").write_bytes(b"rewritten after the evidence")
-        with pytest.raises(BackfillError, match="not bound to the selected handoff checkpoint"):
+        with pytest.raises(BackfillError, match="not the certified selected checkpoint"):
             backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 

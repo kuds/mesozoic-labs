@@ -432,7 +432,7 @@ class TestStanceSharesSumToOne:
     HORIZON = 1000
     SETTLE = 200
 
-    def _run(self, monkeypatch, n_short: int) -> dict:
+    def _run(self, monkeypatch, n_short: int, *, fall_at_horizon: bool = False) -> dict:
         import types
 
         import numpy as np
@@ -463,8 +463,9 @@ class TestStanceSharesSumToOne:
                     "l_foot_contact": 0.0 if (unsupported or not bilateral) else 50.0,
                     "reward_alive": 1.0,
                 }
-                done = self.step_count >= (400 if self.short else horizon)
-                return np.zeros(4), 3.0, done and self.short, done and not self.short, info
+                at_limit = self.step_count >= horizon
+                failed = self.short and self.step_count >= (horizon if fall_at_horizon else 400)
+                return np.zeros(4), 3.0, failed, at_limit, info
 
             def close(self):
                 pass
@@ -489,6 +490,15 @@ class TestStanceSharesSumToOne:
         assert panel.n_duty_episodes == 35, "duty is measured on full-horizon episodes only"
         total = panel.mean_unsupported_duty + result["bilateral_duty"] + result["single_duty"]
         assert total == pytest.approx(1.0)
+
+    def test_terminal_failures_at_the_limit_contribute_to_no_duty(self, monkeypatch):
+        result = self._run(monkeypatch, n_short=5, fall_at_horizon=True)
+        panel = result["panel"]
+        assert panel.full_horizon_fraction == 35 / 40
+        assert panel.n_duty_episodes == 35
+        assert panel.mean_unsupported_duty == 0.0
+        assert result["bilateral_duty"] == 1.0
+        assert all(row["terminated"] and not row["reached_horizon"] for row in result["episodes"][:5])
 
     def test_the_shares_sum_to_one_on_a_clean_panel(self, monkeypatch):
         result = self._run(monkeypatch, n_short=0)
@@ -574,6 +584,7 @@ class TestPanelHygiene:
             "seed",
             "length",
             "reward",
+            "terminated",
             "reached_horizon",
             "unsupported_duty",
             "bilateral_support_duty",
@@ -817,6 +828,34 @@ class TestCheckpointPlantProvenance:
             TYRANNOSAURUS_REX, 1, stage_config=self._stage_config(), episodes=1, **kwargs
         )
 
+    @pytest.mark.parametrize("normalized", [False, True])
+    def test_v1_panel_stamps_the_evaluated_policy_and_task(self, tmp_path, monkeypatch, normalized):
+        import numpy as np
+
+        from environments.shared.file_io import sha256_file
+        from environments.shared.task_fingerprint import stage_task_fingerprint
+
+        checkpoint = tmp_path / "best_model.zip"
+        checkpoint.write_bytes(b"checkpoint")
+        sidecar = tmp_path / "vecnormalize.pkl"
+        sidecar.write_bytes(b"normalization")
+        monkeypatch.setattr(stance_report, "_load_policy", lambda *args, **kwargs: (lambda obs: np.zeros(6), "test"))
+        report = self._report(
+            monkeypatch, model_path=str(checkpoint), vecnorm_path=str(sidecar) if normalized else None
+        )
+        path = stance_report.write_stance_panel_evidence(tmp_path, report)
+        with path.open(newline="", encoding="utf-8") as source:
+            (row,) = csv.DictReader(source)
+        assert row["checkpoint_sha256"] == sha256_file(checkpoint)
+        assert row["normalization_sha256"] == (sha256_file(sidecar) if normalized else "")
+        assert (
+            row["task_sha256"]
+            == stage_task_fingerprint(TYRANNOSAURUS_REX, 1, env_kwargs=self._stage_config()["env_kwargs"])[
+                "task_sha256"
+            ]
+        )
+        assert row["terminated"] == "False" and row["reached_horizon"] == "True"
+
     def test_zero_action_records_none_because_there_is_no_checkpoint(self, monkeypatch):
         report = self._report(monkeypatch, zero_action=True)
         # Re-pinned from /v2 (decision D-D33); /v3 already named the kind-v2 report, so the bump was /v4; /v7 since
@@ -882,6 +921,7 @@ class TestStancePanelEvidenceFile:
             "length": length,
             "reward": reward,
             "reached_horizon": length >= 1000,
+            "terminated": length < 1000,
             "unsupported_duty": duty,
             "bilateral_support_duty": None if duty is None else 1.0 - duty,
             "single_support_duty": None if duty is None else 0.0,
@@ -922,7 +962,13 @@ class TestStancePanelEvidenceFile:
         from environments.shared.result_bundle.evidence import _validate_stance_panel_evidence
 
         episodes = [self._episode(index, length=1000, reward=2400.0, duty=0.0) for index in range(40)]
-        written = write_stance_gate_report(tmp_path, self._report(episodes))
+        report = self._report(episodes)
+        checkpoint = "sha256:" + "a" * 64
+        normalization = "sha256:" + "b" * 64
+        task = "sha256:" + "c" * 64
+        report["handoff"] = {"checkpoint_sha256": checkpoint, "normalization_sha256": normalization}
+        report["task_sha256"] = task
+        written = write_stance_gate_report(tmp_path, report)
         curriculum = {
             "gate_kind": "hold_quality/v1",
             "min_full_horizon_fraction": 0.95,
@@ -937,6 +983,9 @@ class TestStancePanelEvidenceFile:
             curriculum,
             env_kwargs={"max_episode_steps": 1000},
             stage=1,
+            certified_hash=checkpoint,
+            certified_normalization=normalization,
+            task_sha256=task,
             # The rows are seeded 3042 + index (D-B17's certification_panel binding).
             panel_seed_start=3042,
         )

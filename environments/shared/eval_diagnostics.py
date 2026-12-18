@@ -39,6 +39,7 @@ from .curriculum.sb3_compat import BaseCallback as _BaseCallback
 from .curriculum.sb3_compat import EvalCallback as _EvalCallback
 from .curriculum.stance_gate import required_duty_episodes
 from .diagnostics import with_terminal_reward
+from .episode_outcome import evaluation_terminations, is_fall_cause, survival_mask, survived_horizon, termination_cause
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
 from .robot_eval import RobotEvaluation
@@ -1464,18 +1465,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     )
         self.__dict__.setdefault("evaluations_leg_dc", []).append(values)
 
-    @staticmethod
-    def termination_cause(info: Mapping[str, Any]) -> str:
-        """The cause of the episode whose last ``info`` this is: its ``termination_reason``, or how it ended.
-
-        A VecEnv marks a time-limit end ``TimeLimit.truncated``; a terminated
-        episode carries the env's ``termination_reason`` (``"terminated"``
-        when the env gave none), the hold report's reading.
-        """
-        if info.get("TimeLimit.truncated"):
-            return "truncated"
-        reason = info.get("termination_reason")
-        return str(reason) if reason else "terminated"
+    termination_cause = staticmethod(termination_cause)
 
     def _log_success_callback(self, locals_: dict[str, Any], globals_: dict[str, Any]) -> None:
         """Capture evaluation velocity and duty; never delegate SB3's success collection."""
@@ -1527,6 +1517,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     stance["bilateral_support_duty"]
                 )
 
+        cause = None
         if locals_["done"]:
             count = self._episode_forward_counts.pop(env_index, 0)
             total = self._episode_forward_sums.pop(env_index, 0.0)
@@ -1541,7 +1532,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             # panel builder drops those rather than scoring them as zero.
             self._current_eval_unsupported_duties.append(unsupported / measured if measured else float("nan"))
             self._current_eval_bilateral_duties.append(bilateral / measured if measured else float("nan"))
-            self.__dict__.setdefault("_current_eval_termination_causes", []).append(self.termination_cause(info))
+            cause = self.termination_cause(info)
+            self.__dict__.setdefault("_current_eval_termination_causes", []).append(cause)
             if self.command_evaluation is not None:
                 self._current_eval_command_families.append(self._episode_command_families.pop(env_index))
                 self._current_eval_tracking_fractions.append(
@@ -1552,19 +1544,18 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._prev_prev_action.pop(env_index, None)
 
         if self.report_extensions:
-            self._capture_term_split(terms, env_index, bool(locals_["done"]))
+            self._capture_term_split(terms, env_index, cause)
             # SB3 dumps the evaluation logger before its _on_step returns. Record
             # the panel here so even the final evaluation gets the right step.
             if self.robot_health is not None and locals_["done"] and self._reward_term_episodes == self.n_eval_episodes:
                 self.robot_health.publish(self.num_timesteps, self.n_eval_episodes, self.logger)
 
-    def _capture_term_split(self, terms: Mapping[str, float], env_index: int, done: bool) -> None:
+    def _capture_term_split(self, terms: Mapping[str, float], env_index: int, cause: str | None) -> None:
         """Sum each episode's reward terms apart, and at its end add them to the full-horizon or the fallen sums.
 
         Beside ``_reward_term_sums``, which stays as it was: *terms* are the
-        finite ``reward_*`` values the step added to it, so the two kinds'
-        sums add up to the evaluation's.  An episode is full-horizon when its
-        step count reaches :attr:`horizon`.
+        finite ``reward_*`` values the step added to it. A successful goal or
+        boundary exit contributes to the overall mean only.
         """
         try:
             sums = self.__dict__.setdefault("_episode_term_sums", {}).setdefault(env_index, {})
@@ -1572,9 +1563,13 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             steps[env_index] = steps.get(env_index, 0) + 1
             for key, number in terms.items():
                 sums[key] = sums.get(key, 0.0) + number
-            if done:
+            if cause is not None:
                 self.__dict__.setdefault("_current_eval_episode_envs", []).append(env_index)
-                kind = "full_horizon" if steps.pop(env_index, 0) >= self.horizon else "fall"
+                survived = survived_horizon(steps.pop(env_index), self.horizon, terminated=cause != "truncated")
+                if not survived and not is_fall_cause(cause):
+                    self._episode_term_sums.pop(env_index, None)
+                    return
+                kind = "full_horizon" if survived else "fall"
                 split = self.__dict__.setdefault("_split_term_sums", {"full_horizon": {}, "fall": {}})
                 counts = self.__dict__.setdefault("_split_term_episodes", {"full_horizon": 0, "fall": 0})
                 for key, value in self._episode_term_sums.pop(env_index, {}).items():
@@ -1935,7 +1930,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         def aligned(values: Any, blank: Any = "") -> list[Any]:
             return list(values) if values is not None and len(values) == count else [blank] * count
 
-        causes = aligned((self.__dict__.get("evaluations_termination_causes") or [[]])[-1])
+        observed = (self.__dict__.get("evaluations_termination_causes") or [[]])[-1]
+        causes = aligned(observed)
+        full = survival_mask(episode_lengths, self.horizon, terminated=evaluation_terminations(observed))
         envs = aligned(self.__dict__.get("_current_eval_episode_envs"))
         pads = (self.__dict__.get("evaluations_foot_pad") or [{}])[-1] or {}
         store = self.__dict__.get("_current_eval_ledger_only") or {}
@@ -1946,7 +1943,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             "env": envs,
             "return": rewards,
             "length": [int(value) if float(value).is_integer() else value for value in episode_lengths],
-            "full_horizon": [int(value >= self.horizon) for value in episode_lengths],
+            "full_horizon": [int(value) for value in full],
             "cause": causes,
         }
         for key in (
@@ -2186,6 +2183,16 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         history = getattr(self.eval_callback, attribute, None) or []
         return history[index] if index < len(history) else None
 
+    def _survival(self, index: int) -> list[bool] | None:
+        """Survival flags aligned with an evaluation's per-episode measurements."""
+        lengths = self._series("evaluations_length", index)
+        if lengths is None:
+            return None
+        terminated = evaluation_terminations(self._series("evaluations_termination_causes", index))
+        if terminated is not None and len(terminated) != len(lengths):
+            return None
+        return survival_mask(lengths, self.horizon, terminated=terminated)
+
     def _stance_panel(self, index: int) -> Any | None:
         """This evaluation's hold panel, or ``None`` if it cannot be built.
 
@@ -2212,6 +2219,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         try:
             return stance_panel_from_episode_duties(
                 episode_lengths=[float(v) for v in lengths],
+                episode_terminated=evaluation_terminations(self._series("evaluations_termination_causes", index)),
                 episode_duties=[float(v) for v in duties],
                 episode_rewards=[float(v) for v in rewards],
                 horizon=self.horizon,
@@ -2226,17 +2234,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         over a different set than the gated one is what makes the three
         shares stop summing to 1 and the pair stop being readable together.
         """
-        return self._full_horizon_mean_of(self._series(attribute, index), self._series("evaluations_length", index))
+        return self._selected_mean(self._series(attribute, index), self._survival(index))
 
-    def _full_horizon_mean_of(self, series: Any, lengths: Any) -> float | None:
-        """:meth:`_full_horizon_mean` of a per-episode *series* aligned with the episode *lengths*."""
-        if series is None or lengths is None or len(series) != len(lengths):
+    @staticmethod
+    def _selected_mean(series: Any, mask: list[bool] | None) -> float | None:
+        """Mean of the finite measurements on the selected episodes."""
+        if series is None or mask is None or len(series) != len(mask):
             return None
-        kept = [
-            float(value)
-            for value, length in zip(series, lengths)
-            if float(length) >= self.horizon and math.isfinite(float(value))
-        ]
+        kept = [float(value) for value, keep in zip(series, mask) if keep and math.isfinite(float(value))]
         return float(np.mean(kept)) if kept else None
 
     def _foot_telemetry_scalars(self, index: int) -> dict[str, float]:
@@ -2289,7 +2294,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
           mean of its per-episode values, as the pad keys are, except the
           fall-only ones (``FALL_ONLY_KEYS``: ``xcom_toe_lead_s``), which
           are defined on a fall only: for each, ``fall_<key>`` is the mean
-          of its finite values over the episodes shorter than the horizon.
+          of its finite values over falls, including final-step failures.
         """
         from .gait.balance_telemetry import FALL_ONLY_KEYS, mirror_even_key
         from .gait.pad_telemetry import FOOT_GATE_COP_FIELD, GATE_COP_FIELD, RAIL_EPISODE_FIELDS
@@ -2298,12 +2303,20 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         nan = float("nan")
         out: dict[str, float] = {}
         pads = self._eval_series("evaluations_foot_pad", index) or {}
-        lengths = self._series("evaluations_length", index)
+        survived = self._survival(index)
+        causes = self._series("evaluations_termination_causes", index)
+        falls = None
+        if survived is not None:
+            falls = (
+                [is_fall_cause(cause) for cause in causes]
+                if causes is not None and len(causes)
+                else [not full for full in survived]
+            )
         pad_keys = tuple(getattr(source, "foot_pad_keys", ()) or ()) + tuple(
             getattr(source, "foot_rail_keys", ()) or ()
         )
         for key in pad_keys:
-            value = self._full_horizon_mean_of(pads.get(key), lengths)
+            value = self._selected_mean(pads.get(key), survived)
             out[key] = nan if value is None else value
         # Each rail's own per-episode number: the pad CoP's, the whole foot's, and the two roll rails'.
         for field, metric in (
@@ -2315,14 +2328,14 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             if not gate_keys:
                 continue
             per_episode = _episode_max_over_feet([pads.get(key) for key in gate_keys])
-            mean = self._full_horizon_mean_of(per_episode, lengths)
+            mean = self._selected_mean(per_episode, survived)
             out[f"{metric}_mean"] = nan if mean is None else mean
             bar = _declared_bar(getattr(self, "curriculum_kwargs", None), metric)
             if bar is not None:
                 above = (
                     None if per_episode is None else [float(v > bar) if math.isfinite(v) else nan for v in per_episode]
                 )
-                fraction = self._full_horizon_mean_of(above, lengths)
+                fraction = self._selected_mean(above, survived)
                 out[f"{metric}_over_bar_fraction"] = nan if fraction is None else fraction
         leg_dc = self._eval_series("evaluations_leg_dc", index) or {}
         extended = self._extensions()
@@ -2333,9 +2346,10 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         if extended:
             for key in tuple(getattr(source, "balance_keys", ()) or ()):
                 if key in FALL_ONLY_KEYS:
-                    out[f"fall_{key}"] = self._fall_mean_of(pads.get(key), lengths)
+                    value = self._selected_mean(pads.get(key), falls)
+                    out[f"fall_{key}"] = nan if value is None else value
                 else:
-                    value = self._full_horizon_mean_of(pads.get(key), lengths)
+                    value = self._selected_mean(pads.get(key), survived)
                     out[key] = nan if value is None else value
         return out
 
@@ -2344,17 +2358,6 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         return bool(
             getattr(getattr(self, "eval_callback", None), "report_extensions", StageAwareEvalCallback.report_extensions)
         )
-
-    def _fall_mean_of(self, series: Any, lengths: Any) -> float:
-        """The mean of the finite values of *series* over the episodes shorter than the horizon; NaN when none."""
-        if series is None or lengths is None or len(series) != len(lengths):
-            return float("nan")
-        kept = [
-            float(value)
-            for value, length in zip(series, lengths)
-            if float(length) < self.horizon and math.isfinite(float(value))
-        ]
-        return float(np.mean(kept)) if kept else float("nan")
 
     def _extension_keys(self) -> frozenset[str]:
         """The keys :meth:`_foot_telemetry_scalars` adds with the extensions: logged without the console."""
@@ -2443,16 +2446,15 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             values["mean_unsupported_duty"] = None
             counts["mean_unsupported_duty"] = 0
 
-        # Derived, not sampled: the fraction of episodes reaching the horizon.
-        # It comes from the same per-episode lengths the length gate uses, so
-        # no extra capture is needed.
         episode_lengths = samples["mean_episode_length"]
-        if episode_lengths is not None and len(episode_lengths):
-            finite = [float(v) for v in episode_lengths if math.isfinite(float(v))]
-            horizon_fraction = sum(1.0 for v in finite if v >= self.horizon) / len(finite) if finite else None
-            horizon_count = len(finite)
-        else:
-            horizon_fraction, horizon_count = None, 0
+        survived = self._survival(index)
+        finite = (
+            [full for length, full in zip(episode_lengths, survived) if math.isfinite(float(length))]
+            if episode_lengths is not None and survived is not None
+            else []
+        )
+        horizon_count = len(finite)
+        horizon_fraction = sum(finite) / horizon_count if horizon_count else None
 
         configured = (
             _GateMetric(
@@ -2701,7 +2703,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         previous = self.gate_progress_row()
         for metric, values in (
             ("mean_reward", returns),
-            ("full_horizon_fraction", np.asarray(lengths) >= self.horizon),
+            ("full_horizon_fraction", self._survival(index)),
             ("tracking_fraction", tracking),
         ):
             stats = family_statistics(values, labels) if values is not None and len(values) == len(labels) else {}

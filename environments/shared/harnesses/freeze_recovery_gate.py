@@ -53,14 +53,14 @@ import json
 import logging
 import pickle
 import zipfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 
 from environments.shared.config import JUDGED_STAGE_FILE, build_env, load_stage_config
-from environments.shared.constants import PUBLICATION_SEED_START
+from environments.shared.constants import PUBLICATION_PANEL_EPISODES, PUBLICATION_SEED_START
 from environments.shared.curriculum.gate_resolver import (
     LEGACY_RECOVERY_JUDGE_MODEL_ID,
     GateResolutionError,
@@ -76,6 +76,7 @@ from environments.shared.recovery_calibration import RecoveryCalibration, load_r
 from environments.shared.recovery_evaluation import (
     CALIBRATED_HEIGHT_REFERENCE_M,
     CALIBRATED_POSTURE_ONLY,
+    RecoveryBinding,
     RecoveryPanelEvidence,
     _safe_step,
     brace_controller,
@@ -127,7 +128,7 @@ DWELL_STEPS = 50
 #: block every measured panel in §4.3 and §9 used.  ``min_eval_episodes``
 #: is frozen at the panel size, so a short panel fails the gate instead of
 #: quietly widening its own confidence interval.
-MIN_EVAL_EPISODES = 40
+MIN_EVAL_EPISODES = PUBLICATION_PANEL_EPISODES
 #: The publication-protocol first seed (constants.PUBLICATION_SEED_START,
 #: 3042), which the panel family starts from.
 PANEL_SEED_START = PUBLICATION_SEED_START
@@ -388,7 +389,9 @@ def _roll_null(
 
 def _require_judged_pushes(evidence: RecoveryPanelEvidence) -> None:
     """A full-horizon episode with no judged disturbance proves nothing."""
-    if any(episode.full_horizon and episode.n_pushes == 0 for episode in evidence.episodes):
+    if any(not schedule for schedule in evidence.schedules.values()) or any(
+        episode.full_horizon and episode.n_pushes == 0 for episode in evidence.episodes
+    ):
         raise GateResolutionError(
             "recovery panel contains a full-horizon episode without a judged push; "
             "the horizon must include a delivered push and its recovery dwell"
@@ -539,6 +542,8 @@ def _validated_recovery_resolution(
                 f"required paired null {controller_id!r} is missing; re-freeze with the hold brace"
             )
 
+    if not resolution.get("push_schedules_by_seed"):
+        raise GateResolutionError("missing frozen push schedules; re-freeze the recovery gate before training")
     return resolution, calibration
 
 
@@ -596,9 +601,12 @@ def roll_policy_panel(
     procedure = resolution["decision_procedure"]
     panel_episodes = int(next(iter(resolution["null_manifest"].values()))["n_episodes"])
 
+    binding = RecoveryBinding.from_resolution(
+        resolution, checkpoint_sha256=_file_sha256(policy_zip), normalization_sha256=_file_sha256(vecnorm_pkl)
+    )
     env = build_env(model_id, stage)
     try:
-        return _roll_frozen_judge_panel(
+        evidence = _roll_frozen_judge_panel(
             env,
             _policy_predict(
                 env,
@@ -616,6 +624,7 @@ def roll_policy_panel(
             episodes=panel_episodes,
             seed=int(procedure["panel_seed_start"]),
         )
+        return replace(evidence, binding=binding)
     finally:
         env.close()
 

@@ -10,10 +10,7 @@ import numpy as np
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, physics_fault
 from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 from examples.shared.swim_observation import DECISION_S, observation_space, stroke_phase, swim_observation
-
-DEPTH_M = 0.5
-TILT_DEG = 15.0
-DRIFT_M = 5.0
+from examples.shared.swim_screen import DEPTH_M, DRIFT_M, TILT_DEG, hard_stop, hold_violations, horizon_s
 
 
 def fin_targets(action, step: int) -> np.ndarray:
@@ -53,7 +50,7 @@ class FinHoldEnv(gym.Env):
 
     metadata = {"render_modes": []}
     decision_dt = DECISION_S
-    max_steps = 1200
+    max_steps = round(horizon_s("hold") / decision_dt)
 
     def __init__(
         self,
@@ -124,11 +121,12 @@ class FinHoldEnv(gym.Env):
         self.peak_tilt = max(self.peak_tilt, tilt)
         self.peak_drift = max(self.peak_drift, drift)
         t = self.steps * DECISION_S
-        if abs(dz) > DEPTH_M:
+        violations = hold_violations(dz, tilt, drift)
+        if violations["depth"]:
             self._fail("depth", t, vertical_m=float(dz))
-        if tilt > TILT_DEG:
+        if violations["tilt"]:
             self._fail("tilt", t, tilt_deg=tilt)
-        if drift > DRIFT_M:
+        if violations["drift"]:
             self._fail("drift", t, drift_m=drift)
         return {
             "seed": self.seed_used,
@@ -138,7 +136,7 @@ class FinHoldEnv(gym.Env):
             "peak_vertical_m": self.peak_vertical,
             "peak_tilt_deg": self.peak_tilt,
             "peak_drift_m": self.peak_drift,
-            "within_limits": bool(abs(dz) <= DEPTH_M and tilt <= TILT_DEG and drift <= DRIFT_M),
+            "within_limits": not any(violations.values()),
             "first_failure": self.first_failure,
             "first_failure_s": self.first_failure_s,
             "physics_failure": False,
@@ -175,6 +173,9 @@ class FinHoldEnv(gym.Env):
             if not np.isfinite(obs).all():
                 fault = "nonfinite_observation"
         if fault:
+            # A fault in forward() or observation invalidates the closing pose too.
+            if self.motion is not None and len(self.motion.samples) == self.steps + 1:
+                self.motion.samples.pop()
             self._fail(fault, time_s)
             info = dict(
                 self.last_info,
@@ -191,7 +192,7 @@ class FinHoldEnv(gym.Env):
             info = self._measure()
             self.last_info = info
             z, tilt, drift = abs(info["vertical_m"]), info["tilt_deg"], info["drift_m"]
-            terminated = z > 2 or tilt > 60
+            terminated = hard_stop(z, tilt)
             # Each term falls to half its maximum at half of the corresponding hold limit.
             terms = dict(
                 depth=0.45 / (1 + (2 * z / DEPTH_M) ** 2),

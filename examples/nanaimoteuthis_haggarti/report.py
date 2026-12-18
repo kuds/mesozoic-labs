@@ -5,15 +5,26 @@ import csv
 import hashlib
 import json
 from collections import Counter, defaultdict
+from collections.abc import Callable
+from math import hypot, isclose
 from pathlib import Path
-from statistics import fmean
 
 from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
+from environments.shared.swimmer_config import FIN
+from examples.shared.swim_screen import (
+    checkpoint_metrics,
+    checkpoint_table,
+    finite,
+    hard_stop,
+    hold_violations,
+    screen_identity,
+    select_checkpoint,
+    validate_trial_inputs,
+)
 
+from . import ACTION_NAMES
 from .hold import FinHoldEnv
 from .motion_metrics import stroke_rows, summarize_motion
-
-HORIZON = FinHoldEnv.max_steps * FinHoldEnv.decision_dt
 
 
 def _read(path: Path) -> dict:
@@ -30,87 +41,45 @@ def _csv(path: Path, rows: list[dict]) -> None:
 
 
 def _screens(root: Path) -> list[Path]:
-    screens = sorted(root.glob("checkpoints/hold-*/screen.json"))
+    screens = sorted(root.glob("checkpoints/*/screen.json"))
     if (root / "screen.json").is_file():
         screens.append(root / "screen.json")
     return screens
 
 
-def _screen(path: Path) -> dict:
-    screen = _read(path)
-    if "total_decisions" not in screen:
-        # Early runs stored the step only in the final training record.
-        screen["total_decisions"] = _read(path.with_name("training.json"))["total_decisions"]
-    return screen
-
-
-def _measure(screen: dict) -> dict:
-    """A miss sticks. For each start, use the earlier miss across the two integrations."""
-    pairs = screen["policy"]["pairs"]
-    seeds = sorted(pair["seed"] for pair in pairs)
-    baseline = sorted(pair["seed"] for pair in screen["zero"]["pairs"])
-    if not seeds or len(set(seeds)) != len(seeds) or seeds != baseline:
-        raise ValueError("Policy and neutral fins must share distinct starts")
-    held = []
-    faults = disagreements = both = 0
-    for pair in pairs:
-        runs = [pair["4ms"], pair["1ms"]]
-        times = []
-        for trial in runs:
-            fault = trial["physics_failure"]
-            faults += int(fault)
-            miss = trial["first_failure_s"]
-            if trial["is_success"]:
-                if fault or miss is not None or trial["decisions"] != FinHoldEnv.max_steps:
-                    raise ValueError("Inconsistent successful Hold")
-                times.append(HORIZON)
-            elif miss is None or not 0 <= miss <= HORIZON:
-                raise ValueError("Failed Hold needs a valid first violation time")
-            else:
-                times.append(miss)
-        held.append(min(times))
-        disagreements += int(runs[0]["is_success"] != runs[1]["is_success"])
-        both += int(all(run["is_success"] for run in runs))
-    return {
-        "total_decisions": screen["total_decisions"],
-        "checkpoint": screen["checkpoint"],
-        "checkpoint_sha256": screen.get("checkpoint_sha256"),
-        "trials": len(seeds),
-        "seeds": " ".join(map(str, seeds)),
-        "passed_4ms": sum(p["4ms"]["is_success"] for p in pairs),
-        "passed_1ms": sum(p["1ms"]["is_success"] for p in pairs),
-        "passed_both": both,
-        "paired_disagreements": disagreements,
-        "physics_failures": faults,
-        "mean_hold_s": fmean(held),
-        "worst_hold_s": min(held),
-        "selected": False,
-    }
-
-
-def write_comparison(roots: list[Path], output: Path) -> list[dict]:
-    """Fast interim comparison. Rank only checkpoints tested on identical starts, without faults."""
+def write_comparison(
+    roots: list[Path], output: Path, *, record: Callable[[dict, dict, dict], None] | None = None
+) -> list[dict]:
+    """Check both controllers against their samples before ranking or publishing any rows."""
     rows = []
     for root in roots:
         for path in _screens(root):
-            row = _measure(_screen(path))
+            screen = _read(path)
+            identity = screen_identity(screen)
+            if (
+                identity["species"] != FIN
+                or identity["behavior"] != "hold"
+                or screen.get("action_names") != list(ACTION_NAMES)
+            ):
+                raise ValueError(f"Expected a Nanaimoteuthis Hold screen: {path}")
+            try:
+                for trace, meta, metrics in _evaluations(root, path, screen):
+                    if record:
+                        record(trace, meta, metrics)
+                row = checkpoint_metrics(screen)
+            except (KeyError, IndexError, TypeError, FileNotFoundError) as error:
+                raise ValueError(f"Incomplete Hold screen or evaluation evidence: {path} ({error})") from error
+            row["mean_hold_s"] = row.pop("mean_time_s")
+            row["worst_hold_s"] = row.pop("worst_time_s")
             # Prefer the local copy in an extracted run folder over stale training-machine paths.
             local = root / "hold.zip" if path.parent == root else path.parent.with_suffix(".zip")
             if local.is_file():
-                digest = hashlib.sha256(local.read_bytes()).hexdigest()
-                if row["checkpoint_sha256"] and row["checkpoint_sha256"] != digest:
+                if row["checkpoint_sha256"] != hashlib.sha256(local.read_bytes()).hexdigest():
                     raise ValueError(f"Checkpoint changed since evaluation: {local}")
-                row.update(checkpoint=str(local), checkpoint_sha256=digest)
+                row["checkpoint"] = str(local)
             rows.append(row)
     rows.sort(key=lambda r: r["total_decisions"])
-    if not rows:
-        return []
-    if len({r["seeds"] for r in rows}) != 1 or len({r["total_decisions"] for r in rows}) != len(rows):
-        raise ValueError("Compare distinct checkpoints on identical evaluation starts")
-    eligible = [r for r in rows if not r["physics_failures"]]
-    if eligible:
-        winner = max(eligible, key=lambda r: (r["passed_both"], r["worst_hold_s"], r["mean_hold_s"]))
-        winner["selected"] = True
+    select_checkpoint(rows, time_label="hold")
     _csv(output / "checkpoints.csv", rows)
     return rows
 
@@ -154,39 +123,82 @@ def _training(root: Path) -> list[dict]:
     return old
 
 
-def _evaluations(root: Path, screens: list[Path]):
+def _validate_hold_trial(trace: dict, trial: dict, metrics: dict) -> None:
+    """A screen must end at the horizon, on a severe departure or during a physics fault."""
+    samples = trace["samples"]
+    last = samples[-1]
+    fault = metrics["physics_failure"]
+    validate_trial_inputs(trace, trial, metrics["decisions"])
+    stop = hard_stop(last["vertical_m"], last["tilt_deg"])
+    terminated = stop or fault
+    if (
+        trace.get("partial")
+        or not 1 <= trial["decisions"] <= FinHoldEnv.max_steps
+        or any(hard_stop(s["vertical_m"], s["tilt_deg"]) for s in samples[1:-1])
+        or (stop and fault)
+        or not (terminated or metrics["complete"])
+        or any(
+            record["terminated"] is not terminated or record["truncated"] is not (not terminated)
+            for record in (trace, trial)
+        )
+    ):
+        raise ValueError("Inconsistent Hold horizon or termination")
+    violations = hold_violations(last["vertical_m"], last["tilt_deg"], last["drift_m"])
+    if (
+        samples[0]["vertical_m"] != 0
+        or samples[0]["drift_m"] != 0
+        or any(not isclose(hypot(s["forward_m"], s["lateral_m"]), s["drift_m"], abs_tol=1e-8) for s in samples)
+        or any(
+            not finite(trial[key]) or not isclose(trial[key], expected[key], abs_tol=1e-8)
+            for expected, keys in (
+                (last, ("vertical_m", "tilt_deg", "drift_m")),
+                (metrics, ("peak_vertical_m", "peak_tilt_deg", "peak_drift_m")),
+            )
+            for key in keys
+        )
+        or trial["within_limits"] is not (not fault and not any(violations.values()))
+    ):
+        raise ValueError("Hold screen limits or offsets disagree with sampled motion")
+
+
+def _evaluations(root: Path, path: Path, screen: dict):
     """Read evaluation traces by their recorded identities. Never discover new trials from stray files."""
-    for path in screens:
-        screen = _screen(path)
-        for phase in ("policy", "zero"):
-            for pair in screen[phase]["pairs"]:
-                for ms in (4, 1):
-                    trial = pair[f"{ms}ms"]
-                    trace_path = path.parent / "evaluation" / f"{phase}-{pair['seed']}-{ms}ms.json"
-                    trace = _read(trace_path)
-                    metrics = summarize_motion(trace)
-                    if (
-                        trace["seed"] != pair["seed"]
-                        or trace["controller"] != phase
-                        or trace["task"] != "hold"
-                        or trace["timestep_s"] != ms / 1000
-                        or metrics["passed"] != trial["is_success"]
-                        or metrics["physics_failure"] != trial["physics_failure"]
-                        or metrics["first_failure"] != trial["first_failure"]
-                        or metrics["first_failure_s"] != trial["first_failure_s"]
-                        or len(trace["actions"]) != trial["decisions"]
-                    ):
-                        raise ValueError(f"Trace does not match its screen: {trace_path}")
-                    meta = {
-                        "phase": phase,
-                        "total_decisions": screen["total_decisions"],
-                        "trace": str(trace_path.relative_to(root)),
-                    }
-                    rewards = {
-                        "return": trial["return"],
-                        **{f"reward_{k}": v for k, v in trial.get("reward_totals", {}).items()},
-                    }
-                    yield trace, meta, {**metrics, **rewards}
+    for phase in ("policy", "zero"):
+        for pair in screen[phase]["pairs"]:
+            for ms in (4, 1):
+                trial = pair[f"{ms}ms"]
+                trace_path = path.parent / "evaluation" / f"{phase}-{pair['seed']}-{ms}ms.json"
+                trace = _read(trace_path)
+                metrics = summarize_motion(trace)
+                if (
+                    trace["seed"] != pair["seed"]
+                    or trial["seed"] != pair["seed"]
+                    or trace["controller"] != phase
+                    or trace["task"] != "hold"
+                    or trace["timestep_s"] != ms / 1000
+                    or trace["target_speed_m_s"] != 0
+                    or trace.get("target_heading_deg") is not None
+                    or trace["joints"] != screen["action_names"]
+                    or screen["record_forces"] is not ("forces" in trace)
+                    or trace["passed"] is not metrics["passed"]
+                    or metrics["passed"] is not trial["is_success"]
+                    or metrics["physics_failure"] is not trial["physics_failure"]
+                    or metrics["first_failure"] != trial["first_failure"]
+                    or metrics["first_failure_s"] != trial["first_failure_s"]
+                ):
+                    raise ValueError(f"Trace does not match its screen: {trace_path}")
+                _validate_hold_trial(trace, trial, metrics)
+                meta = {
+                    "run": str(root),
+                    "phase": phase,
+                    "total_decisions": screen["total_decisions"],
+                    "trace": str(trace_path.relative_to(root)),
+                }
+                rewards = {
+                    "return": trial["return"],
+                    **{f"reward_{k}": v for k, v in trial["reward_totals"].items()},
+                }
+                yield trace, meta, {**metrics, **rewards}
 
 
 def _standalone(root: Path):
@@ -208,6 +220,7 @@ def _standalone(root: Path):
             {
                 "phase": phase,
                 "source_timestep_s": trace.get("source_timestep_s"),
+                "run": str(root.parent if root.is_file() else root),
                 "trace": path.name if root.is_file() else str(path.relative_to(root)),
             },
             summarize_motion(trace),
@@ -286,7 +299,12 @@ def _summary(episodes: list[dict], checkpoints: list[dict], paired: list[dict]) 
                 first_failures=dict(Counter(r["first_failure"] for r in rows if r["first_failure"])),
             )
         )
+    tasks = {row["task"] for row in episodes}
+    behavior = "mixed" if len(tasks) > 1 else next(iter(tasks), "unknown")
     return dict(
+        species=FIN,
+        behavior="heading_pilot" if behavior == "heading" else behavior,
+        plant_sha256=checkpoints[0]["plant_sha256"] if checkpoints else None,
         screen_only=True,
         selected=selected,
         episodes=len(episodes),
@@ -304,14 +322,10 @@ def _markdown(summary: dict, checkpoints: list[dict], episodes: list[dict]) -> s
             "",
             "A pass requires 120 seconds within the depth, tilt and drift limits. Times use the earlier violation on each start across 4 ms and 1 ms.",
             "",
-            "| Decisions | 4 ms | 1 ms | Both | Mean time | Worst time | Physics faults |",
-            "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            "A physics fault in either the policy or neutral trials excludes the checkpoint from selection.",
+            "",
+            *checkpoint_table(checkpoints, time_label="hold"),
         ]
-        for row in checkpoints:
-            n = row["trials"]
-            lines.append(
-                f"| {row['total_decisions']:,} | {row['passed_4ms']}/{n} | {row['passed_1ms']}/{n} | {row['passed_both']}/{n} | {row['mean_hold_s']:.1f} s | {row['worst_hold_s']:.1f} s | {row['physics_failures']} |"
-            )
         best = summary["selected"]
         lines += [
             "",
@@ -374,33 +388,38 @@ def _learning(root: Path) -> list[dict]:
 
 
 def plot_progress(root: Path, latest: Path, output: Path) -> None:
-    """Refresh live charts from the latest trial and compact prior scores without replaying the run."""
+    """Refresh live charts from the latest trials after validating the complete ranking."""
     from .report_plot import plot_report
 
-    checkpoints = write_comparison([root], output)
     episodes = _training(root)
-    episodes.extend({**meta, **metrics} for _, meta, metrics in _evaluations(root, [latest / "screen.json"]))
+
+    def record_latest(trace, meta, metrics):
+        if (root / meta["trace"]).parent.parent == latest:
+            episodes.append({**meta, **metrics})
+
+    checkpoints = write_comparison([root], output, record=record_latest)
     plot_report(output, episodes, checkpoints, _learning(root))
 
 
 def build_report(roots: list[Path], output: Path, *, plot: bool = True) -> dict:
     """Aggregate comparable sessions or recorded motion. Never unpickle or evaluate a model here."""
-    checkpoints = write_comparison(roots, output)
     episodes: list[dict] = []
     strokes: list[dict] = []
     learning: list[dict] = []
+
+    def record(trace, meta, metrics):
+        episodes.append({**meta, **metrics})
+        strokes.extend({**meta, **r} for r in stroke_rows(trace))
+
+    checkpoints = write_comparison(roots, output, record=record)
     for root in roots:
         screens = _screens(root)
         if screens or (root / "learning.csv").exists() or (root / "training.csv").exists():
             episodes.extend(dict(run=str(root), **r) for r in _training(root))
             learning.extend(_learning(root))
-            traces = _evaluations(root, screens)
         else:
-            traces = _standalone(root)
-        for trace, meta, metrics in traces:
-            common = {"run": str(root.parent if root.is_file() else root), **meta}
-            episodes.append({**common, **metrics})
-            strokes.extend({**common, **r} for r in stroke_rows(trace))
+            for trace, meta, metrics in _standalone(root):
+                record(trace, meta, metrics)
     if not episodes and not learning:
         raise ValueError("No swimmer traces found")
     paired = _paired(episodes)

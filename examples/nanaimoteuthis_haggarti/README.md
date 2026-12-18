@@ -321,15 +321,16 @@ preserves the trainer's random generators.
 | `zero_cache/` | Neutral-fin pairs that later screens, and runs continuing a checkpoint, copy instead of simulating again. Safe to delete. |
 | `training.csv` | Inspect each completed exploratory episode, including successful episodes without a raw trace. Pair its episode number with the corresponding Monitor row for return and length. |
 | `reports/report.png`, `reports/learning.png` | Compare checkpoints, fin loading and PPO updates. Refreshed at intermediate and final screens. The learning plot requires PPO update records. |
-| `reports/checkpoints.csv` | Compare policy pass counts and time to first violation on matched starts. Refreshed after every screen. |
+| `reports/checkpoints.csv` | Compare policy and neutral pass counts, physics faults and policy time to first violation on matched starts. Refreshed after every screen. |
 | `reports/summary.md`, `reports/summary.json` | Read the final results by task, phase and timestep, including first failures and the leading checkpoint for further testing. |
 | `reports/episodes.csv` | Compare recorded episodes, failure and re-entry times, signed offsets, peak excursions, fin tracking and any force data. Evaluation reward columns sum each contribution across decisions. |
 | `reports/strokes.csv` | Inspect each two-second stroke in evaluation or standalone traces. Displacements are signed changes during the stroke. A final fragment has `complete_stroke=False`. |
 | `reports/pairs.csv` | Compare unique 4 ms and 1 ms pairs side by side. The pilot pairs by recorded start, goal and disturbance. Incomplete or ambiguous pairings remain in the episode table. |
 
 **Selection.** Each start contributes one pass only if the policy holds for 120 seconds
-at both timesteps. Among checkpoints without policy physics faults, rank by paired
-passes, then worst hold time, then mean hold time. For each start use the earlier
+at both timesteps. Any physics fault in a policy or neutral trial excludes that
+checkpoint. The tables show these fault counts separately. Rank eligible checkpoints by
+paired passes, then worst hold time, then mean hold time. For each start use the earlier
 first violation across timesteps, or 120 seconds if both pass. Exact ties favor the
 earlier checkpoint. A leading checkpoint can have zero passes. Selection is for
 continued testing only. Use separate unseen starts for any later certification.
@@ -350,7 +351,11 @@ large torques. Compare signed drift and depth in the strokes preceding the miss.
 
 These commands read JSON and CSV data without loading a policy. Use a fresh report
 directory. Add `--no-plot` to omit training charts. Combine Hold sessions only on
-distinct decision counts with identical evaluation seeds. A training directory
+distinct decision counts with identical evaluation seeds and the same evaluated plant.
+Each comparison checks both controllers' raw traces against the screen, including
+decision times, first limit crossings and the full 120 s required for a pass.
+`checkpoints.csv` identifies both the plant used in evaluation and the plant recorded
+in the source checkpoint. A training directory
 with only `learning.csv` can already produce the update chart. Older runs may have
 only the failed training traces and no PPO history. The report leaves unmeasured
 quantities blank.

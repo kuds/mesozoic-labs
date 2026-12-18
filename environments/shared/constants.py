@@ -32,6 +32,7 @@ TAIL_ANGULAR_VEL_MAX: float = 10.0  # rad/s — normalisation ceiling
 # First seed of the publication_evaluation seed role; the registered panel
 # family is 3042-3081 — see provenance.evaluation_protocols.
 PUBLICATION_SEED_START: int = 3042
+PUBLICATION_PANEL_EPISODES: int = 40
 # First seed of a handoff choice's SELECTION panels (decisions D-D61, D-D80):
 # the block the locomote stage, the hold certificate and the recover gate each roll
 # their candidate checkpoints on to choose the handoff (it is also the

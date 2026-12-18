@@ -249,7 +249,6 @@ from ._history.records import (
 from ._history.records import apply_reference_band as apply_reference_band
 from ._history.records import exploration_std as exploration_std
 from ._history.records import exploration_why as exploration_why
-from ._history.records import k3_point as k3_point
 from ._history.records import leg_actuator_indices as leg_actuator_indices
 from ._history.records import reference_band as reference_band
 from ._history.records import rollout_series as _rollout_series
@@ -670,7 +669,7 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
         "report_only": "reads the stage directories only; nothing reads this file back",
         "marks": {"requested": [str(mark) for mark in marks], "resolved": resolved},
         "rules": {
-            "counts": "episodes, full_horizon, falls (shorter than the horizon), clean and saturated over all the "
+            "counts": "episodes, full_horizon, falls (by termination cause where available), clean and saturated over all the "
             "evaluation's episodes; clean and saturated over the episodes the screen judged",
             "columns": "each per-episode column's mean, std (ddof 0), min, max and n over the evaluation's "
             "full-horizon episodes",
@@ -693,7 +692,7 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "Each alarm lists the counts over its flagged evaluations and names the actuator most of them name, counted "
             "over its signs (a named actuator before (unmeasured) and (not recorded), then the first by name, on a "
             "tie), with the sign most of its episodes carry (+/- on a tie)",
-            "training_falls": f"train_episodes.csv episodes whose cause is not truncated, per window of "
+            "training_falls": f"train_episodes.csv falls, excluding timeouts, successes and terrain exits, per window of "
             f"{TRAINING_WINDOW_TIMESTEPS:,} steps (k w, (k + 1) w]; the last window ends at its last episode",
             "rollout_shares": f"from {POLICY_PROBE_FILENAME}, per training rollout (the buffer the next PPO update "
             "trains on, read before it) and per actuator: action_clip_high_share and action_clip_low_share, the "

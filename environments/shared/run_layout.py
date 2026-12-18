@@ -26,6 +26,7 @@ ARTIFACT_LAYOUT = "stages/v1"
 STAGES_DIRNAME = "stages"
 PUBLICATION_DIRNAME = "publication"
 CHECKPOINTS_DIRNAME = "checkpoints"
+FINAL_PAIR_SUFFIX = "_final"
 TRAINING_DIRNAME = "training"
 EVALUATION_DIRNAME = "evaluation"
 CONFIG_DIRNAME = "config"
@@ -66,6 +67,7 @@ def recovery_filename(panel: str, controller: str) -> str:
 SELECTED_EVIDENCE_CSV = evaluation_filename("selected")
 FINAL_EVIDENCE_CSV = evaluation_filename("final")
 RECOVERY_PANEL_CSV = recovery_filename("episodes", "policy")
+RECOVERY_SHOVES_CSV = recovery_filename("shoves", "policy")
 
 
 #: Ignore the same OS metadata when initializing a run and verifying its manifest.

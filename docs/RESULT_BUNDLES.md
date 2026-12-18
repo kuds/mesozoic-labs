@@ -10,11 +10,15 @@ evidence needed to make that hand-off reproducible.
   retain their configs, checkpoints, raw evaluation episodes, and provenance
   even though they may not be publishable.
 - **Promotion validation** (`validate_result_bundle(..., require_publishable=True)`)
-  requires at least one *certified deliverable*, a selected checkpoint (and
-  SB3 VecNormalize sidecar) for every recorded stage, every resolved stage
-  config with plant identity, recorded selected- and terminal-policy
-  evaluation episodes for every recorded stage, a canonical `summary.json`,
-  matching CSV metrics, and valid artifact hashes.
+  requires at least one *certified deliverable*, each stage's resolved config
+  and plant identity, both the selected and terminal checkpoints with their
+  SB3 VecNormalize sidecars, a canonical `summary.json`, matching CSV metrics,
+  and valid artifact hashes. Every row in `evaluation_selected.csv` and
+  `evaluation_final.csv` must identify the task in `stage_config.json` by
+  `task_sha256`, use the publication evaluation seed, and match the hashes of
+  that panel's checkpoint and statistics. Both panels are checked even when
+  the final pair won the handoff. Re-evaluate older panels that lack these
+  digests before publication.
 
 Publication is **per deliverable** (result schema v4, and v5 since decision
 D-D33 added the `embodiment` field;
@@ -162,19 +166,19 @@ the recorded task and will never overwrite a complete bundle, even with
 `--force`. Use `--gate current` to check the evidence against today's gate.
 
 - Reward gates require the recorded evaluation seed, episode count and
-  `evaluation_selected.csv` bound to the selected checkpoint and normalization.
-  When present, `evaluation_final.csv` must match the final checkpoint pair.
+  `evaluation_selected.csv` bound to the stage task and selected checkpoint pair.
+  When present, `evaluation_final.csv` must match that task and the final pair.
   Backfill never supplies missing evaluation metrics from training history.
 - Hold v2, six-heading and command-tracking reports must match the handoff
   pair, task and applicable measurement protocol. The judge reconstructs
   the verdict from the panel rows.
-- Hold v1 reports lack a binding to the handoff pair. Recovery needs a new
-  policy panel. Use the notebook to re-evaluate these stages under a current gate.
+- Backfill skips Hold v1 and Recovery. Use the notebook to re-evaluate these
+  stages. Older Hold v1 panels lack the termination flags and policy digests
+  required for publication.
 
-For SB3 publication and audit, selected and final evaluation CSVs must
-identify both the policy and the normalization data by SHA-256. The optional
-per-episode event column is `task_success`. Runs using the former `success`
-column or missing these hashes require their original revision for analysis.
+The optional per-episode event column is `task_success`. Runs using the former
+`success` column or missing task, model or normalization hashes require their
+original revision for analysis.
 
 The verdict also records the gate it
 was judged under —
@@ -358,6 +362,21 @@ preserve the training settings. Older stages that predate gate snapshots
 use the recorded training settings. An incomplete or contradictory snapshot
 fails validation.
 
+### How to interpret evaluation evidence
+
+The audit returns `evaluation_evidence` separately from the bundle status.
+A value of `consistent` means the published evaluation rows passed the
+evidence checks. The bundle must also pass the remaining audit checks.
+A value of `insufficient_evidence` means a canonical summary claims a
+result the audit could not substantiate. Read `errors` for the missing
+or contradictory records. A value of `not_assessed` means no such claim
+was checked, for example after a failed training run.
+
+Training history keeps the last training screen separate from the final
+policy. A callback can screen a policy on the very step when PPO performs
+its last update. Use `evaluation_final.csv` for the resulting checkpoint.
+The independent judge table describes only the panels named there.
+
 ## Provenance captured at run time
 
 `provenance.json` is initialized before training and records:
@@ -373,17 +392,16 @@ fails validation.
   (`constants.PUBLICATION_SEED_START`, 3042) that `hold_panel_selected.csv`
   rows and a recover stage's frozen `gate_resolution.json` are bound to at
   publication — row `i` must carry `panel_seed == role + i`, and the
-  resolution's `decision_procedure.panel_seed_start` must equal the role; a
-  recorded `hold_quality/v1` or `hold_quality/v2` PASS in a bundle whose
-  provenance lacks the role is refused (a v2 pass is also re-derived from the
-  panel's floor-truth rows, which must record the certified checkpoint's
-  digest, the certified sidecar's when there is one, the task the stage's
-  `stage_config.json` records, and this checkout's measurement version and
-  definition, and must hold the column of every metric a declared criterion
-  reads: a panel rolled before a later metric existed is refused by name
-  under a gate that declares its key, and re-rolled), and so is a role
-  naming any block other than the registered one (the rows are checked
-  against the role, so the role itself is pinned).  A stage that records a
+  resolution's `decision_procedure.panel_seed_start` must equal the role.
+  Publication rejects a recorded `hold_quality/v1` or `hold_quality/v2`
+  PASS if that role is missing or refers to a different block. Both gates
+  require each row to identify the selected checkpoint, normalization
+  statistics when used, and the task fingerprint in `stage_config.json`.
+  A row survives only if its length equals the stage horizon and
+  `terminated` is false. Even a fall on the last step fails this check.
+  The v2 panel must also identify this checkout's measurement version and
+  definition and carry every metric its gate uses. Re-run panels that
+  predate a required metric. A stage that records a
   gate kind decision D-D82 renamed (`stance_quality/v1`, `stance_quality/v2`,
   `stance_quality_heading/v1`, `recovery_quality/v1`) is refused naming the new
   kind, not re-derived.  A recorded

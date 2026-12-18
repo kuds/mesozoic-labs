@@ -1149,7 +1149,7 @@ class TestFollowProfile:
         """The same rows through summarize_episode: the certificate's verdict and numbers are the profile's."""
         records, summaries = [], []
         for index in range(20):
-            seed = 3042 + index
+            seed = 820001 + index
             stop_episode = index % 3 == 0 if scenario != "few_stops" else index % 7 == 0
             events = _events(
                 (0.0, 0.1 * (index % 2), 0.8),
@@ -1181,8 +1181,24 @@ class TestFollowProfile:
             summary = summarize_episode(
                 rows, DT, planned_events=events, horizon_steps=200, initial_heading=0.0, yaw_rate_max=0.3
             )
-            summaries.append({**summary, "episode_seed": seed, "terrain_family": "flat"})
-        report = {"terrain_coverage": {"enabled_families": ["flat"], "complete": True}, "episodes": summaries}
+            summaries.append(
+                {**summary, "episode_seed": seed, "terrain_family": "flat", "terrain": {"family": "flat_plane"}}
+            )
+        report = {
+            "terrain_coverage": {
+                "enabled_families": ["flat"],
+                "evaluated_families": ["flat"],
+                "missing_families": [],
+                "complete": True,
+            },
+            "protocol": {
+                "episode_seeds": [row["episode_seed"] for row in summaries],
+                "environment_run_seed": 810001,
+                "terrain_family_order": ["flat"],
+                "terrain_selection": "balanced_round_robin",
+            },
+            "episodes": summaries,
+        }
         identity = {
             "command": {"config": {"stop_probability": 0.15, "turn_increment_max": math.pi / 6}},
             "env": {"course_distance": COURSE_DISTANCE_M},

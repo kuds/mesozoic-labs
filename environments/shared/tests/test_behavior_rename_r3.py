@@ -881,10 +881,9 @@ class TestRenamedArtifactNames:
 
         validate = getattr(evidence, function)
         kwargs: dict[str, Any] = {"env_kwargs": {}, "stage": 1, "panel_seed_start": 3042}
+        kwargs.update(certified_hash=None, certified_normalization=None, task_sha256=None)
         if function != "_validate_stance_panel_evidence":
-            kwargs.update(
-                certified_hash=None, certified_normalization=None, model_id=TYRANNOSAURUS_REX, task_sha256=None
-            )
+            kwargs.update(model_id=TYRANNOSAURUS_REX)
         with pytest.raises(ResultBundleError) as bare:
             validate(tmp_path / new, {}, **kwargs)
         assert "is missing" in str(bare.value) and "is there" not in str(bare.value)

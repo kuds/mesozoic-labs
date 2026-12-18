@@ -34,6 +34,7 @@ import numpy as np
 
 from environments.shared.config import load_stage_config
 from environments.shared.curriculum.recovery_gate import binomial_lcb, binomial_ucb
+from environments.shared.episode_outcome import survived_horizon
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.perturbation import derive_push_parameters
@@ -80,6 +81,7 @@ def _source_paths(model_id: ModelId) -> list[str]:
         *env_modules,
         "environments/shared/base_env.py",
         "environments/shared/perturbation.py",
+        "environments/shared/episode_outcome.py",
         "environments/shared/recovery_evaluation.py",
         "environments/shared/curriculum/recovery_gate.py",
         str(model_entry(model_id)["model_path"]),
@@ -189,10 +191,10 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
                 trace.append(_metrics(env))
                 if terminated or truncated:
                     break
+            if not survived_horizon(len(trace), env.max_episode_steps, terminated=terminated):
+                raise RuntimeError(f"{model_id}: quiet zero-command null did not survive every calibration episode")
             traces.append(np.asarray(trace))
             lengths.append(len(trace))
-        if min(lengths) != env.max_episode_steps:
-            raise RuntimeError(f"{model_id}: quiet zero-command null did not survive every calibration episode")
         samples = np.concatenate([trace[SETTLE_STEPS:] for trace in traces])
         reference = float(np.median(samples[:, 0]))
         p999 = {
@@ -260,7 +262,9 @@ def _quiet_brace(model_id: ModelId, calibration: dict[str, Any], episodes: int) 
                 {
                     "seed": seed,
                     "length": len(trace),
-                    "full_horizon": bool(truncated and len(trace) == env.max_episode_steps),
+                    "terminated": bool(terminated),
+                    "truncated": bool(truncated),
+                    "full_horizon": survived_horizon(len(trace), env.max_episode_steps, terminated=terminated),
                     "postsettle_safe_fraction": float(np.mean(mask[SETTLE_STEPS:]))
                     if len(mask) > SETTLE_STEPS
                     else 0.0,

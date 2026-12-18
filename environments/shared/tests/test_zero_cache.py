@@ -149,16 +149,16 @@ def test_a_checkout_changed_under_a_running_process_is_simulated_and_never_store
     task = Task(FIN)
     cache = ZeroCache(tmp_path / "cache")
     sources = _import_from_copy(monkeypatch, tmp_path / "sources", rollout_sources(FIN))
-    hold = sources / "examples/nanaimoteuthis_haggarti/hold.py"
-    imported = hold.read_bytes()
-    hold.write_bytes(imported.replace(b"DEPTH_M = 0.5", b"DEPTH_M = 0.001"))
-    assert hold.read_bytes() != imported
+    judge = sources / "examples/shared/swim_screen.py"
+    imported = judge.read_bytes()
+    judge.write_bytes(imported.replace(b"DEPTH_M = 0.5", b"DEPTH_M = 0.001"))
+    assert judge.read_bytes() != imported
     with pytest.warns(UserWarning, match="checkout changed after this process imported"):
         edited = cache.pair(9001, tmp_path / "edited", task=task, record_forces=False)
     assert not cache.directory.exists()
 
     # An edit during the rollout, such as to the model file it compiles, is caught before the store.
-    hold.write_bytes(imported)
+    judge.write_bytes(imported)
     original = evaluate_hold.evaluate_pair
 
     def edit_during(*args, **kwargs):
