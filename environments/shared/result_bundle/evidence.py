@@ -667,6 +667,10 @@ def _require_panel_binding(
 ) -> None:
     """Bind general evaluations and gate-specific panels to the same policy, statistics and task."""
     model_hash, normalization_hash = expected_pair
+    if not is_sha256_digest(expected_task):
+        raise ResultBundleError(
+            f"{prefix} cannot be verified because the stage records no task fingerprint with a valid task_sha256"
+        )
     if not task_sha256:
         raise ResultBundleError(f"{prefix} records no task_sha256")
     if not is_sha256_digest(task_sha256) or task_sha256 != expected_task:
