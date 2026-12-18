@@ -256,6 +256,17 @@ class TestReductions:
         assert windows["falls"].tolist() == [1, 0, 1]
         assert windows["fall_fraction"][0] == 0.5 and math.isnan(windows["fall_fraction"][1])
 
+    def test_unknown_causes_preserve_counts_but_withhold_fall_rates(self):
+        rows = [
+            {"timesteps": "1", "cause": "truncated"},
+            {"timesteps": "5", "cause": " Unknown "},
+            {"timesteps": "12", "cause": "fallen"},
+        ]
+        windows = th.reduce_training(list(rows[0]), rows, window=10)
+        assert windows["episodes"].tolist() == [2, 1]
+        assert np.isnan(windows["falls"][0]) and np.isnan(windows["fall_fraction"][0])
+        assert windows["falls"][1] == windows["fall_fraction"][1] == 1
+
     def test_the_last_training_window_does_not_stretch_the_run(self, tmp_path):
         run = th.load_run_history(_stage(tmp_path), read_std=False)
         # train_episodes.csv ends at step 9,000, inside the first 262,144-step window.

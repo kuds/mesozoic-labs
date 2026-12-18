@@ -1,5 +1,6 @@
 """Episode outcomes shared by rollouts, certification and reporting."""
 
+import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
@@ -69,6 +70,17 @@ def survival_mask(lengths: Sequence[float], horizon: int, *, terminated: Sequenc
     if len(lengths) != len(terminated):
         raise ValueError("episode lengths and termination flags must be positionally aligned")
     return [survived_horizon(length, horizon, terminated=terminal) for length, terminal in zip(lengths, terminated)]
+
+
+def valid_episode_length(length: float, horizon: int | None) -> bool:
+    """An observed episode contains a whole number of steps within its schedule."""
+    return math.isfinite(length) and length >= 1 and length == int(length) and (horizon is None or length <= horizon)
+
+
+def recorded_cause(value: str | None) -> str:
+    """Normalize end causes from CSV and NumPy archives, leaving placeholders unmeasured."""
+    cause = (value or "").strip()
+    return "" if cause.lower() in {"none", "nan", "unknown"} else cause
 
 
 def evaluation_terminations(causes: Sequence[str] | None) -> list[bool] | None:

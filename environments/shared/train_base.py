@@ -2881,6 +2881,48 @@ def train(
 # ── Post-training metrics (metrics.json) ─────────────────────────────────
 
 
+def _training_screen_metrics(stage_dir: Path, callback_peak: float, *, for_csv: bool) -> dict[str, float]:
+    """Project the training screens into the two CLI exports.
+
+    Keep the last callback screen separate from the last_mean_* fields
+    reserved for a final-model evaluation.
+    """
+    import numpy as np
+
+    from .evaluation_history import recorded_training_screens
+    from .result_metrics import DECIMAL_PLACES
+    from .training_diagnostics import recorded_timing
+
+    archive = stage_file(stage_dir, "evaluations.npz")
+    history = None
+    if archive.exists():
+        with np.load(archive) as evals:
+            horizon, _ = recorded_timing(stage_dir, evals=evals)
+            history = recorded_training_screens(evals, horizon=horizon)
+            if history is None and ("results" not in evals or evals["results"].size):
+                return {}  # A callback cannot fill a gap in the recorded evidence.
+
+    def exported(value: float, unit: str) -> float:
+        return round(value, DECIMAL_PLACES[unit]) if for_csv else value
+
+    metrics = {}
+    if history is None:
+        # A stage without an archive or with no screens may still have a callback peak.
+        if math.isfinite(callback_peak):
+            metrics["best_mean_reward"] = exported(float(callback_peak), "reward")
+        return metrics
+    peak, last = history.peak, history.last
+    if peak is not None:
+        metrics["best_mean_reward"] = exported(peak.mean_reward, "reward")
+        if peak.mean_episode_length is not None:
+            metrics["best_mean_episode_length"] = exported(peak.mean_episode_length, "steps")
+    if last is not None:
+        metrics["last_screen_mean_reward"] = exported(last.mean_reward, "reward")
+        if last.mean_episode_length is not None:
+            metrics["last_screen_mean_episode_length"] = exported(last.mean_episode_length, "steps")
+    return metrics
+
+
 def _report_hpt_metrics(
     species_cfg: species_config.SpeciesConfig,
     model,
@@ -2924,8 +2966,6 @@ def _report_hpt_metrics(
     """
     _validate_post_eval_episodes(post_eval_episodes)
 
-    import numpy as _np
-
     from .config import get_library_version
 
     # Accumulate all metrics for the JSON sidecar.  Run identity + effective
@@ -2934,7 +2974,7 @@ def _report_hpt_metrics(
         **species_cfg.model_id.record(),
         "algorithm": algorithm,
         "library_version": get_library_version(),
-        "best_mean_reward": float(eval_callback.best_mean_reward),
+        **_training_screen_metrics(log_path, eval_callback.best_mean_reward, for_csv=False),
         "training_duration_seconds": round(training_duration_seconds, 1),
         # Actual steps trained (callers pass model.num_timesteps), so
         # metrics.json records what an early-stopped run actually trained.
@@ -2944,32 +2984,6 @@ def _report_hpt_metrics(
         aux_metrics["plant_identity"] = plant_identity.to_dict()
     if seed is not None:
         aux_metrics["seed"] = seed
-
-    eval_npz_path = stage_file(log_path, "evaluations.npz")
-    if eval_npz_path.exists():
-        with _np.load(str(eval_npz_path)) as eval_data:
-            eval_rewards = eval_data["results"]
-            eval_lengths = eval_data["ep_lengths"]
-        if eval_rewards.shape[0] > 0:
-            mean_rewards_per_eval = eval_rewards.mean(axis=1)
-
-            best_eval_idx = int(mean_rewards_per_eval.argmax())
-            best_mean_ep_length = float(eval_lengths[best_eval_idx].mean())
-            aux_metrics["best_mean_episode_length"] = best_mean_ep_length
-            logger.info(
-                "Recorded metric: best_mean_episode_length=%.1f",
-                best_mean_ep_length,
-            )
-
-            last_mean_reward = float(mean_rewards_per_eval[-1])
-            last_mean_ep_length = float(eval_lengths[-1].mean())
-            aux_metrics["last_mean_reward"] = last_mean_reward
-            aux_metrics["last_mean_episode_length"] = last_mean_ep_length
-            logger.info(
-                "Recorded metric: last_mean_reward=%.4f, last_mean_episode_length=%.1f",
-                last_mean_reward,
-                last_mean_ep_length,
-            )
 
     # ── Post-training evaluation panels (all stages) ───────────────────
     # Run evaluation rollouts with LocomotionMetrics to collect spinning
@@ -4178,8 +4192,6 @@ def _record_stage_result(
     and bound; the certificate's grouped ones; a ``command_tracking/v1``
     node's family counts and bounds, decision D-D61).
     """
-    import numpy as _np
-
     from .config import append_stage_result_csv
     from .reporting.formatting import hold_panel_columns
 
@@ -4187,24 +4199,6 @@ def _record_stage_result(
     algo_key = f"{algo_prefix}_kwargs"
     algo_kwargs = config[algo_key]
     env_kwargs = config["env_kwargs"]
-
-    best_mean_reward: float | str = eval_callback.best_mean_reward
-    best_mean_episode_length: float | str = ""
-    last_mean_reward: float | str = ""
-    last_mean_episode_length: float | str = ""
-    eval_npz = stage_file(stage_dir, "evaluations.npz")
-    if eval_npz.exists():
-        with _np.load(str(eval_npz)) as eval_data:
-            eval_rewards = eval_data["results"]
-            eval_lengths = eval_data["ep_lengths"]
-        if eval_rewards.shape[0] > 0:
-            mean_rewards_per_eval = eval_rewards.mean(axis=1)
-            best_idx = int(mean_rewards_per_eval.argmax())
-            best_mean_reward = round(float(mean_rewards_per_eval[best_idx]), 2)
-            best_mean_episode_length = round(float(eval_lengths[best_idx].mean()), 1)
-            # Last eval as "final" metrics
-            last_mean_reward = round(float(mean_rewards_per_eval[-1]), 2)
-            last_mean_episode_length = round(float(eval_lengths[-1].mean()), 1)
 
     net_arch_val = algo_kwargs.get("policy_kwargs", {}).get("net_arch", "")
     if isinstance(net_arch_val, (list, tuple)):
@@ -4232,11 +4226,10 @@ def _record_stage_result(
         "env_energy_penalty_weight": env_kwargs.get("energy_penalty_weight", ""),
         "env_forward_vel_weight": env_kwargs.get("forward_vel_weight", ""),
         "env_posture_weight": env_kwargs.get("posture_weight", ""),
-        # Canonical metric columns
-        "best_mean_reward": best_mean_reward,
-        "best_mean_episode_length": best_mean_episode_length,
-        "last_mean_reward": last_mean_reward,
-        "last_mean_episode_length": last_mean_episode_length,
+        # Keep the screen columns even for interrupted or incomplete histories.
+        "last_screen_mean_reward": None,
+        "last_screen_mean_episode_length": None,
+        **_training_screen_metrics(stage_dir, eval_callback.best_mean_reward, for_csv=True),
         "training_duration_seconds": (
             round(training_duration_seconds, 1) if training_duration_seconds is not None else ""
         ),

@@ -120,7 +120,7 @@ def plot_training_curves(
     import numpy as np
 
     from .config import read_recorded_stage_config
-    from .evaluation_history import recorded_mean_std, recorded_survival
+    from .evaluation_history import recorded_survival, recorded_training_screens
     from .training_diagnostics import recorded_timing
 
     fig, panels = plt.subplot_mosaic(
@@ -158,30 +158,30 @@ def plot_training_curves(
                 missing.append(f"{label} · unavailable (no evaluations recorded)")
                 continue
             with np.load(eval_log) as data:
-                timesteps = np.asarray(data.get("timesteps"))
-                results = np.asarray(data.get("results"))
-                if results.ndim != 2 or not results.size or timesteps.shape != (len(results),):
+                horizon, dt = recorded_timing(stage_dir, evals=data)
+                screens = recorded_training_screens(data, horizon=horizon)
+                if screens is None:
                     missing.append(f"{label} · unavailable (missing or misaligned evaluation data)")
                     continue
-                ep_lengths = np.asarray(data.get("ep_lengths"))
-                horizon, dt = recorded_timing(stage_dir, evals=data)
                 masks = recorded_survival(data, horizon)
 
             record = read_recorded_stage_config(stage_dir) or {}
             cur = _mapping(record.get("curriculum", config.get("curriculum_kwargs", {})))
-            for key, samples, threshold in (
-                ("reward", results, "min_avg_reward"),
-                ("length", ep_lengths, "min_avg_episode_length"),
+            timesteps = screens.timesteps
+            for key, mean, std, threshold in (
+                ("reward", screens.mean_rewards, screens.std_rewards, "min_avg_reward"),
+                ("length", screens.mean_lengths, screens.std_lengths, "min_avg_episode_length"),
             ):
-                if samples.shape != results.shape or samples.dtype.kind not in "iuf":
+                if not np.isfinite(mean).any():
                     continue
-                mean, std = recorded_mean_std(samples)
                 panels[key].plot(timesteps, mean, ".-", color=color, label=label)
                 panels[key].fill_between(timesteps, mean - std, mean + std, alpha=0.2, color=color)
                 if (limit := cur.get(threshold)) is not None:
                     panels[key].axhline(limit, color=color, linestyle="--", alpha=0.5)
 
-            fractions = [sum(mask) / len(mask) if mask else np.nan for mask in masks]
+            fractions = [
+                sum(mask) / len(mask) if mask and np.isfinite(step) else np.nan for mask, step in zip(masks, timesteps)
+            ]
             measured = int(np.isfinite(fractions).sum())
             if measured:
                 duration = f"{horizon} steps" + (f" ({horizon * dt:g} s)" if horizon and dt else "")
@@ -190,7 +190,7 @@ def plot_training_curves(
                     fractions,
                     ".-",
                     color=color,
-                    label=f"{label} · {duration} · {results.shape[1]} episodes per evaluation",
+                    label=f"{label} · {duration} · {screens.episodes} episodes per evaluation",
                 )
             if measured < len(masks):
                 reason = "missing or conflicting horizon" if horizon is None else "incomplete lengths or end causes"

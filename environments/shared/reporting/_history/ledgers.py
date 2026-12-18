@@ -10,7 +10,7 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
-from ...episode_outcome import is_fall_cause, survived_horizon
+from ...episode_outcome import is_fall_cause, recorded_cause, survived_horizon, valid_episode_length
 from ...result_metrics import episode_mean_std
 from .schema import (
     _BODY_COLUMN,
@@ -288,7 +288,8 @@ def _full_horizon_rows(
 
     A terminal cause overrides a length-only ``full_horizon`` flag from an
     older ledger. Cross-check the length when both it and the horizon are recorded.
-    Rows without either a flag or a cause cannot supply survival-conditioned values.
+    When a cause column exists, an unknown cause cannot be resolved from a
+    length-only flag. Older ledgers with just a flag retain that observation.
     """
     present = set(header)
     by_step: dict[int, list[Mapping[str, str]]] = {}
@@ -299,9 +300,13 @@ def _full_horizon_rows(
     steps = sorted(by_step)
 
     def full_horizon(row: Mapping[str, str]) -> bool | None:
-        cause = (row.get("cause") or "").strip() if "cause" in present else ""
+        cause = recorded_cause(row.get("cause")) if "cause" in present else ""
+        if "cause" in present and not cause:
+            return None
         length = _number(row.get("length"))
-        if horizon is not None and math.isfinite(length) and cause:
+        if "length" in present and not valid_episode_length(length, horizon):
+            return None
+        if horizon is not None and "length" in present and cause:
             return survived_horizon(length, horizon, terminated=cause != "truncated")
         if cause and cause != "truncated":
             return False
@@ -319,7 +324,7 @@ def _full_horizon_rows(
         groups.append(group)
         n_falls = 0
         for row, flag in zip(group, flags):
-            cause = (row.get("cause") or "").strip() if "cause" in present else ""
+            cause = recorded_cause(row.get("cause")) if "cause" in present else ""
             n_falls += int(is_fall_cause(cause) if cause else flag is False)
         falls.append(float(n_falls) if len(known) == len(group) else math.nan)
         fh_rows.append([row for row, flag in zip(group, flags) if flag])
@@ -511,20 +516,21 @@ def reduce_training(
     ``window_end`` is its upper edge, except the last window's, which is its
     last episode's step (the run stopped inside it). As in the ledger's own
     summaries, timeouts, successes and terrain exits do not count as falls.
+    A missing cause leaves the episode count intact and the fall rate unknown.
     """
     if "timesteps" not in header or "cause" not in header:
         return None
-    counts: dict[int, list[int]] = {}
+    counts: dict[int, list[float]] = {}
     last = 0
     for row in rows:
         step = _number(row.get("timesteps"))
-        cause = (row.get("cause") or "").strip()
-        if not math.isfinite(step) or not cause:
+        cause = recorded_cause(row.get("cause"))
+        if not math.isfinite(step):
             continue
         index = max(0, int(math.ceil(step / window)) - 1)
         entry = counts.setdefault(index, [0, 0])
         entry[0] += 1
-        entry[1] += int(is_fall_cause(cause))
+        entry[1] += int(is_fall_cause(cause)) if cause else math.nan
         last = max(last, int(step))
     if not counts:
         return None

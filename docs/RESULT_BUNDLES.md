@@ -385,6 +385,51 @@ and the separate diagnostics in `metrics.json` labelled by source. Missing
 publication panels stay unavailable. An episode with incomplete velocity
 samples or a missing terminal path cannot supply a finite publication row.
 
+The standalone training CLI also writes screen diagnostics to `metrics.json`
+and `curriculum_results.csv`. Its `last_screen_mean_reward` and
+`last_screen_mean_episode_length` describe the last scheduled training
+evaluation. Older standalone files used `last_mean_*` for these fields.
+In a published results CSV, `last_mean_*` always describes the final
+checkpoint. Do not merge an old standalone column into that series.
+
+The training CLI, notebook, comparison command and training curves all use
+`evaluation_history.recorded_training_screens`. The first complete reward
+panel attaining the maximum supplies the peak and its step. Missing returns
+leave a gap, and an incomplete last panel cannot be replaced with an earlier
+one. A missing or impossible length leaves the reward measurable.
+
+### Checking measurement consistency
+
+Run the same deterministic cases as the shared Python CI suite from the
+repository root with the test dependencies installed.
+
+```sh
+python -m pytest -v environments/shared/tests/test_measurement_matrix.py \
+  environments/shared/tests/test_measurement_edges.py \
+  environments/shared/tests/test_evaluation_panel_views.py
+```
+
+The [matrix](../environments/shared/tests/test_measurement_matrix.py) reads
+the stage manifests and the swimmer task list. Each of the 38 cases names its
+model, embodiment and task. The inventory check flags missing or repeated
+cases. Add a raw observation with a known answer when adding a task, then
+check the actual decision and the values a reader sees.
+
+| Cases | Evidence and comparison |
+| --- | --- |
+| 9 land Hold | Scripted floor forces, model clocks and a final-step fall. The six headings pass separately but the same 40 seeds yield only 36 clean at every heading. Compare the grouped bound with the panel CSV, JSON and both text renderers. |
+| 9 Locomote and 9 Follow Direction | Integrated MuJoCo poses and scripted world velocities. Check yaw, tracking windows, a new command after a stop, gate thresholds and the lines drawn from the CSV trace. One passing episode is insufficient for a panel. |
+| 3 land Recover | Seeded shove schedules and scripted responses. Replay the safety mask, count recoveries, compare both paired controls and check the selection decision against the reported bounds. The Tyrannosaurus rex fixture uses provisional limits and cannot establish calibration. |
+| 8 swimmer screens | Scripted poses and loads at 4 ms and 1 ms. Check paired outcomes, time windows, counts per decision and per physics step, export rows and plotted data. The fixture replaces the fluid solver. |
+
+These cases exercise the reporting pipeline with controlled answers.
+They do not validate a policy, a hardware design or the fidelity of the
+physics. To revisit an old result, render to a separate output directory
+from retained episode records. Leave unsupported fields unavailable and
+keep the original report and verdict intact. A new certification requires
+the appropriate checkpoint pair and a complete panel under its stated
+protocol.
+
 ### How many Hold trials were measured?
 
 For the floor-contact Hold gates, the summary and both results CSVs separate

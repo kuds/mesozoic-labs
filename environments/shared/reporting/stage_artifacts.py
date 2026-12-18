@@ -113,53 +113,23 @@ def build_stage_results_from_eval_data(
     """
     import numpy as _np
 
+    from ..evaluation_history import recorded_training_screens
+    from ..training_diagnostics import recorded_timing
+
     layout = StageLayout(Path(stage_dir))
     model_dir = layout.checkpoints
 
     # ── Parse evaluations.npz ───────────────────────────────────────────
     eval_npz = layout.file("evaluations.npz")
-    last_screen: dict[str, Any] | None = None
-    best_eval_reward: float | str = ""
-    best_eval_std: float | str = ""
-    best_eval_length: float | str = ""
-    best_eval_std_length: float | str = ""
-    best_eval_timestep: int | str = ""
-
+    history = None
     if eval_npz.exists():
         with _np.load(str(eval_npz)) as eval_data:
-            eval_rewards = _np.asarray(eval_data["results"])
-            eval_lengths = _np.asarray(eval_data.get("ep_lengths"))
-            eval_timesteps = _np.asarray(eval_data["timesteps"])
+            horizon, interval = recorded_timing(stage_dir, evals=eval_data)
+            history = recorded_training_screens(eval_data, horizon=horizon)
             if sim_dt is None:
-                from ..training_diagnostics import recorded_timing
-
-                _, sim_dt = recorded_timing(stage_dir, evals=eval_data)
-
-        if eval_rewards.ndim == 2 and eval_rewards.size and eval_timesteps.shape == (len(eval_rewards),):
-            from ..evaluation_history import recorded_mean_std
-
-            means, spreads = recorded_mean_std(eval_rewards)
-            if eval_lengths.shape == eval_rewards.shape:
-                lengths, length_stds = recorded_mean_std(eval_lengths)
-            else:
-                lengths = length_stds = _np.full(len(means), _np.nan)
-            if _np.isfinite(means).any():
-                best_idx = int(_np.nanargmax(means))
-                best_eval_reward = float(means[best_idx])
-                best_eval_std = float(spreads[best_idx])
-                best_eval_timestep = int(eval_timesteps[best_idx])
-                if _np.isfinite(lengths[best_idx]):
-                    best_eval_length = float(lengths[best_idx])
-                    best_eval_std_length = float(length_stds[best_idx])
-            if _np.isfinite(means[-1]):
-                last_screen = {
-                    "mean_reward": float(means[-1]),
-                    "std_reward": float(spreads[-1]),
-                    "mean_episode_length": float(lengths[-1]) if _np.isfinite(lengths[-1]) else None,
-                    "std_episode_length": float(length_stds[-1]) if _np.isfinite(length_stds[-1]) else None,
-                    "timesteps": int(eval_timesteps[-1]),
-                    "episodes": len(eval_rewards[-1]),
-                }
+                sim_dt = interval
+    peak = history.peak if history else None
+    last = history.last if history else None
 
     # ── Duration and provenance from sidecars ───────────────────────────
     metrics: dict[str, Any] = {}
@@ -214,15 +184,15 @@ def build_stage_results_from_eval_data(
         "description": stage_config["description"],
         "timesteps": timesteps,
         "duration_seconds": duration_seconds,
-        "last_training_screen": last_screen,
+        "last_training_screen": last._asdict() if last else None,
         "diagnostic_panel": {"checkpoint": metrics.get("quality_eval_checkpoint"), **measured_panel}
         if measured_panel
         else None,
-        "best_eval_reward": best_eval_reward,
-        "best_eval_std": best_eval_std,
-        "best_eval_length": best_eval_length,
-        "best_eval_std_length": best_eval_std_length,
-        "best_eval_timestep": best_eval_timestep,
+        "best_eval_reward": peak.mean_reward if peak else "",
+        "best_eval_std": peak.std_reward if peak else "",
+        "best_eval_length": peak.mean_episode_length if peak and peak.mean_episode_length is not None else "",
+        "best_eval_std_length": peak.std_episode_length if peak and peak.std_episode_length is not None else "",
+        "best_eval_timestep": peak.timesteps if peak else "",
         "sim_dt": sim_dt,
         "model_path": str(best_model_path),
         "vecnorm_path": vecnorm_path,
