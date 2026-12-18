@@ -267,9 +267,7 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
         info["height_error"] = float(height_error)
         info["reward_height"] = float(reward_height)
 
-        pelvis_angular_vel, pelvis_yaw_vel = self._compute_pelvis_diagnostics()
-        info["pelvis_angular_vel"] = pelvis_angular_vel
-        info["pelvis_yaw_vel"] = pelvis_yaw_vel
+        info.update(self._root_gyro_info())
         reward_spin, spin_instability = self._compute_angular_velocity_penalty(self.spin_penalty_weight)
         info["spin_instability"] = spin_instability
         info["reward_spin"] = reward_spin

@@ -58,7 +58,6 @@ same plan twice gives the same records.
 
 from __future__ import annotations
 
-import copy
 import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -66,6 +65,7 @@ from typing import Any
 
 import numpy as np
 
+from .behavior_evaluation import plan_command_episode
 from .command_frame import COMMAND_MODE_NONE
 from .constants import PUBLICATION_SEED_START
 from .curriculum.command_evaluation import episode_command_family
@@ -329,13 +329,7 @@ def roll_command_panel(
             obs, _ = env.reset(seed=int(seed))
             if callable(reset_predict):
                 reset_predict()
-            controller = raw.direction_controller
-            # The heading the controller was reset at (no physics step since): the first event's
-            # initial heading error is measured from it.
-            initial_heading = float(raw._heading())
-            planner = copy.deepcopy(controller)
-            planner.update(horizon * dt, initial_heading)
-            planned = [event for event in planner.events if event["start_time_s"] < horizon * dt - 1e-9]
+            initial_heading, planned = plan_command_episode(raw, horizon * dt)
             drawn = STAND_FAMILY if float(planned[0]["desired_speed"]) == 0.0 else CRUISE_FAMILY
             if drawn != family:
                 raise CommandPanelError(

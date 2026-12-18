@@ -1261,8 +1261,13 @@ def test_evaluate_stage_checkpoints_loads_the_statistics_under_the_stage_command
 @pytest.mark.parametrize("handoff", [False, True], ids=["final-fallback", "separate-checkpoint"])
 @pytest.mark.parametrize(
     ("success_keys", "successes", "expected"),
-    [([], [], None), (["course_complete"], [1.0] * 7 + [0.0] * 23, 7 / 30)],
-    ids=["no-success-keys", "course-complete"],
+    [
+        ([], [], None),
+        (["course_complete"], [1.0] * 7 + [0.0] * 23, 7 / 30),
+        (["course_complete"], [None, 1.0, 0.0] * 10, 0.5),
+        (["course_complete"], [None] * 30, None),
+    ],
+    ids=["no-success-keys", "course-complete", "mixed", "ineligible"],
 )
 def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with_success_keys(
     tmp_path, monkeypatch, handoff, success_keys, successes, expected
@@ -1359,8 +1364,20 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
     for label in ("final", "selected"):
         with (stage_dir / f"evaluation_{label}.csv").open(newline="", encoding="utf-8") as source:
             reader = csv.DictReader(source)
-            assert {row["task_sha256"] for row in reader} == {task}
-            assert ("task_success" in (reader.fieldnames or [])) == (expected is not None)
+            rows = list(reader)
+            assert {row["task_sha256"] for row in rows} == {task}
+            assert ("task_success" in (reader.fieldnames or [])) == bool(success_keys)
+            if success_keys:
+                assert [row["course_eligible"] for row in rows] == [str(x is not None) for x in successes]
+                assert [row["task_success"] for row in rows] == ["" if x is None else str(bool(x)) for x in successes]
+    if success_keys:
+        from environments.shared.reporting.formatting import stage_metric_values
+
+        for target in ("summary", "csv"):
+            exported = stage_metric_values(results, target=target)
+            for role in ("", "selected_model_"):
+                assert exported[f"{role}course_eligible_starts"] == 30 - successes.count(None)
+                assert exported[f"{role}course_completions"] == successes.count(1)
     if expected is None:
         assert "mean_success_rate" not in results and results["best_model_success_rate"] == ""
     else:

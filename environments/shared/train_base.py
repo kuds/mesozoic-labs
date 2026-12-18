@@ -3054,13 +3054,19 @@ def run_success_panel(
     event of the model's ``SUCCESS_KEYS``; a model that declares none records
     no success flag, so neither entry is written.
     """
+    from .episode_outcome import course_panel
     from .evaluation import eval_policy
 
     episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
     successes = episodes[3]
     if not successes:
         return episodes, {}
-    return episodes, {"success_count": sum(1 for flag in successes if flag), "n_success_episodes": len(successes)}
+    panel = course_panel(successes)
+    return episodes, {
+        **panel,
+        "success_count": panel["course_completions"],
+        "n_success_episodes": panel["course_eligible_starts"],
+    }
 
 
 def _post_training_eval_panels(
@@ -3178,16 +3184,11 @@ def _post_training_eval_panels(
     if distances:
         mean_dist = float(_np.mean(distances))
         panel["mean_distance_traveled"] = mean_dist
-        logger.info("Recorded metric: mean_distance_traveled=%.4f", mean_dist)
+        logger.info("Mean episode XY path length %.4f m", mean_dist)
     if success_flags:
-        mean_success = float(_np.mean(success_flags))
-        panel["mean_success_rate"] = mean_success
-        logger.info(
-            "Recorded metric: mean_success_rate=%.4f (%d/%d)",
-            mean_success,
-            sum(1 for flag in success_flags if flag),
-            len(success_flags),
-        )
+        from .episode_outcome import course_summary
+
+        logger.info("%s", course_summary(success_panel_metrics))
     # The count and the panel size (D-B12).
     panel.update(success_panel_metrics)
     return panel

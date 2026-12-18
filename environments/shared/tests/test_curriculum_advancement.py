@@ -65,9 +65,9 @@ class TestCallbackMethodsMocked:
         cb.curriculum_manager.current_stage = 1
 
         mock_agg = {
-            "mean_forward_velocity": 1.5,
-            "mean_total_distance": 10.0,
-            "mean_pelvis_height": 0.3,
+            "mean_mean_forward_velocity": 1.5,
+            "mean_signed_forward_progress_m": -10.0,
+            "mean_mean_pelvis_height": 0.3,
             "termination_counts": {"timeout": 3, "fall": 1},
         }
 
@@ -81,7 +81,10 @@ class TestCallbackMethodsMocked:
 
         MockMetrics.aggregate_episodes.assert_called_once_with(reports)
         messages = [record.getMessage() for record in caplog.records]
-        assert "Stage 1 locomotion: forward_velocity=1.500, total_distance=10.000, pelvis_height=0.300" in messages
+        assert (
+            "Stage 1 locomotion: forward_velocity_mps=1.500, signed_forward_progress_m=-10.000, root_height_m=0.300"
+            in messages
+        )
         assert "Stage 1 terminations (1 eps): fall=1, timeout=3" in messages
 
     def test_no_success_sample_is_collected(self):

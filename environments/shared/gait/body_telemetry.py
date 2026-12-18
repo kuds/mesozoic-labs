@@ -40,7 +40,7 @@ substeps of those steps), into ledger-only columns, in this order
     nose up: :func:`.balance_telemetry.heading_frames`' pitch, whose mean is
     the balance group's ``root_pitch_mean_deg``; a model without the
     balance group gets the mean here); ``root_roll_mean_deg`` / ``_min_deg``
-    / ``_max_deg`` (``asin(R[2, 1])``, + left side up).
+    / ``_max_deg`` (left-axis elevation ``asin(R[2, 1])``, + left side up).
 2.  **Energy and smoothness**, per actuator group (:data:`ENERGY_GROUPS`:
     ``legs``, the actuators on the chains from the root to each foot's
     reference site; ``tail``; ``neck_head``; ``other`` only on a model with
@@ -49,8 +49,9 @@ substeps of those steps), into ledger-only columns, in this order
     mechanical power of any transmission): ``<g>_work_abs_j`` (``sum |p|
     dt``), ``<g>_work_net_j`` (``sum p dt``, + the actuators deliver
     energy), ``<g>_power_peak_w`` (the largest substep sum of ``|p|``),
-    ``<g>_torque_rms_nm`` (``sqrt(mean F^2)``), ``<g>_torque_rms_frac`` (the
-    same of ``F / limit`` with the side-aware force limit, the force-limited
+    ``<g>_torque_rms_nm`` (RMS delivered hinge torque, ``gear * F``, NaN for
+    a group with an unsupported transmission), ``<g>_torque_rms_frac`` (RMS
+    of ``F / limit`` with the side-aware force limit, the force-limited
     actuators only) and ``<g>_command_delta_rms`` (the RMS step-to-step
     command change); ``action_delta_mean``, the episode's term of the
     evaluation's ``action_delta``; ``<foot>_leg_work_abs_j`` per foot.
@@ -117,7 +118,14 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from .balance_telemetry import actuator_force_fraction, actuator_force_limits, episode_force_limits, heading_frames
+from .actuation import JointDrives
+from .balance_telemetry import (
+    actuator_force_fraction,
+    actuator_force_limits,
+    episode_force_limits,
+    episode_mass_kg,
+    heading_frames,
+)
 from .constants import SATURATION_ABS
 from .posture_telemetry import AXIS_MIN_ALIGNMENT, HEAD_TIP_SITES, PostureJoint
 from .reductions import (
@@ -130,6 +138,7 @@ from .reductions import (
     finite_values,
     saturated_steps,
 )
+from .stance_track import left_axis_elevation
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -269,6 +278,8 @@ class BodyLayout:
     head_body: tuple[str, int] = ("", -1)
     #: Why a column reads NaN on every episode of this model: ``{column: reason}``.
     reasons: dict[str, str] = field(default_factory=dict)
+    #: Without the drive geometry there is no conversion from actuator force to delivered torque.
+    drives: JointDrives | None = field(default=None, repr=False)
 
     @classmethod
     def from_env(cls, env: Any, morphology: "Morphology", *, root_pitch_mean: bool = False) -> "BodyLayout":
@@ -316,11 +327,8 @@ class BodyLayout:
         for index in range(model.nu):
             name = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_ACTUATOR, index)
             names.append(str(name) if name else f"actuator[{index}]")
-        joint_transmissions = (int(mujoco.mjtTrn.mjTRN_JOINT), int(mujoco.mjtTrn.mjTRN_JOINTINPARENT))
-        actuator_joint = [
-            int(model.actuator_trnid[index, 0]) if int(model.actuator_trntype[index]) in joint_transmissions else -1
-            for index in range(model.nu)
-        ]
+        drives = JointDrives.from_model(model)
+        actuator_joint = drives.joints
         chains: list[set[int]] = []
         for foot in morphology.feet:
             body, chain = int(model.site_bodyid[foot.primary_site]), set()
@@ -358,7 +366,10 @@ class BodyLayout:
             if not indices:
                 reason = f"the model has no {group} actuator"
                 reasons.update({f"{group}_{name}": reason for name in ENERGY_FIELDS})
-            elif not np.isfinite(force_limits[list(indices)]).all(axis=1).any():
+                continue
+            if not np.isfinite(drives.hinge_gears[list(indices)]).all():
+                reasons[f"{group}_torque_rms_nm"] = f"not every {group} drive has a measurable direct hinge torque"
+            if not np.isfinite(force_limits[list(indices)]).all(axis=1).any():
                 reasons[f"{group}_torque_rms_frac"] = f"no {group} actuator has a force limit"
 
         # The tail hinges, each signed by where it swings the tail tip at home.
@@ -468,6 +479,7 @@ class BodyLayout:
             labels=tuple(foot.label for foot in morphology.feet),
             actuator_names=tuple(names),
             force_limits=force_limits,
+            drives=drives,
             groups=tuple(groups),
             foot_actuators=foot_actuators,
             tail_hinges=tuple(tail_hinges),
@@ -638,7 +650,7 @@ def _posture(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
         out[ROOT_PITCH_MEAN] = finite_mean(pitch[window])
     out["root_pitch_min_deg"] = finite_min(pitch[window])
     out["root_pitch_max_deg"] = finite_max(pitch[window])
-    roll = np.degrees(np.arcsin(np.clip(root_rotations(trace.root_quat)[:, 2, 1], -1.0, 1.0)))
+    roll = np.degrees(left_axis_elevation(trace.root_quat))
     out["root_roll_mean_deg"] = finite_mean(roll[window])
     out["root_roll_min_deg"] = finite_min(roll[window])
     out["root_roll_max_deg"] = finite_max(roll[window])
@@ -677,6 +689,7 @@ def _energy(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, sett
         return
     dt_sub = float(trace.dt) / int(trace.frame_skip)
     power = force * velocity  # (W, S, nu)
+    torque = layout.drives.torque_nm(force) if layout.drives is not None else None
     limits = episode_force_limits(trace, layout.force_limits)
     fraction = actuator_force_fraction(force.reshape(-1, nu), limits)
     limited = np.isfinite(limits).all(axis=1)
@@ -688,7 +701,8 @@ def _energy(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, sett
         out[f"{group}_work_abs_j"] = float(np.abs(part).sum() * dt_sub)
         out[f"{group}_work_net_j"] = float(part.sum() * dt_sub)
         out[f"{group}_power_peak_w"] = float(np.abs(part).sum(axis=-1).max())
-        out[f"{group}_torque_rms_nm"] = float(np.sqrt(np.mean(force[..., chosen] ** 2)))
+        if torque is not None:
+            out[f"{group}_torque_rms_nm"] = float(np.sqrt(np.mean(torque[..., chosen] ** 2)))
         bounded = [index for index in chosen if limited[index]]
         if bounded:
             out[f"{group}_torque_rms_frac"] = finite_rms(fraction[:, bounded])
@@ -791,7 +805,7 @@ def _margins(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
     heel = np.einsum("tj,tsj->ts", forward, lines[:, :, 0]).mean(axis=1)
     toe = np.einsum("tj,tsj->ts", forward, lines[:, :, 1]).mean(axis=1)
     height = com[:, 2]
-    velocity = momentum[:, 3:5] / layout.mass_kg
+    velocity = momentum[:, 3:5] / episode_mass_kg(trace, layout.mass_kg)
     with np.errstate(invalid="ignore", divide="ignore"):
         omega0 = np.where(height > 0.0, np.sqrt(layout.gravity / np.where(height > 0.0, height, 1.0)), np.nan)
     capture = com[:, :2] + velocity / omega0[:, None]

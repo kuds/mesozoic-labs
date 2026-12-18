@@ -52,6 +52,9 @@ class _RenderEnv(gym.Env):
         self._step = 0
         self._seed = 0
 
+    def _heading(self):
+        return 0.0
+
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self._seed = self._seed + 1000 if seed is None else seed

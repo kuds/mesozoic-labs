@@ -169,14 +169,14 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
             {
                 "mean_abs_action": "Mean |amplitude|",
                 "action_bound_fraction": "Amplitude at ±1",
-                "any_limit_fraction": "Any torque limit",
+                "any_limit_fraction": "Any servo at cap (substeps)",
             },
         )
         _bars(
             grid[1, 1],
-            "Physics steps at the torque limit",
+            "Pooled physics substeps at the torque limit",
             groups,
-            {f"{joint}_limit_fraction": joint.replace("_", " ").capitalize() for joint in ACTION_NAMES},
+            {f"{joint}_force_cap_share": joint.replace("_", " ").capitalize() for joint in ACTION_NAMES},
         )
     _save(fig, output / "report.png")
 

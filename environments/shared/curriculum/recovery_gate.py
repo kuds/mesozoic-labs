@@ -21,12 +21,8 @@ on the mean per-seed success difference.  Pairing is the point — the
 schedule PRF guarantees the nulls saw identical pushes, so the difference
 isolates control.
 
-The thresholds were provisional until the P3/P5 calibration runs measured
-the finalized pushed task; since 2026-08-28 the trex recover config
-(configs/tyrannosaurus_rex/anatomical/recover.toml) declares ``recover_quality/v1`` at measured
-values, and the resolver's (W5) frozen null panels supply the paired
-criterion this gate consumes.  Everything fails closed: NaN or
-missing inputs are gate failures, never passes.
+Every certified recovery task requires its own current calibration.
+The frozen resolution records its measured nulls and the statistic used.
 """
 
 from __future__ import annotations
@@ -35,9 +31,8 @@ import math
 from dataclasses import dataclass
 from typing import Sequence
 
-from .stance_gate import one_sided_t95
-
 RECOVERY_GATE_KIND = "recover_quality/v1"
+PAIRED_BOUND_METHOD = "paired-binary/clopper-pearson-bonferroni/v1"
 
 
 def _log_binom_pmf(k: int, n: int, p: float) -> float:
@@ -107,19 +102,21 @@ def binomial_ucb(failures_complement_successes: int, trials: int, *, alpha: floa
 
 
 def paired_difference_lcb(differences: Sequence[float]) -> float:
-    """One-sided 95% lower bound on the mean of paired differences.
+    """Conservative one-sided 95% bound for paired binary outcomes.
 
-    The paired policy-minus-null success differences share seeds and push
-    schedules, so this bounds the CONTROL contribution.  Uses the same
-    tabulated one-sided t95 quantile as the hold gate; NaN (fail-closed)
-    when fewer than two pairs exist or any difference is non-finite.
+    Each independent seed gives a win (+1), loss (-1) or tie (0). The
+    expected gain is P(win) minus P(loss). The win and loss counts each
+    have a binomial marginal over *all* pairs. Clopper-Pearson bounds at
+    alpha 0.025 each cover both probabilities with probability at least
+    0.95 by the union bound, regardless of their dependence within a pair.
+    Even a unanimous panel retains sampling uncertainty.
     """
     n = len(differences)
-    if n < 2 or any(not math.isfinite(d) for d in differences):
+    if n < 2 or any(isinstance(d, bool) or d not in (-1, 0, 1) for d in differences):
         return math.nan
-    mean = sum(differences) / n
-    variance = sum((d - mean) ** 2 for d in differences) / (n - 1)
-    return mean - one_sided_t95(n - 1) * math.sqrt(variance / n)
+    wins = sum(1 for d in differences if d == 1)
+    losses = sum(1 for d in differences if d == -1)
+    return binomial_lcb(wins, n, alpha=0.025) - binomial_ucb(losses, n, alpha=0.025)
 
 
 def per_push_recovery(
@@ -221,6 +218,11 @@ def evaluate_recovery_gate(panel: RecoveryPanel, thresholds: RecoveryGateThresho
             # fail closed, never skip.  Missing baselines block advancement
             # (split plan §5); the resolver supplies them.
             failures.append("paired null panel missing while min_paired_success_delta_lcb is declared")
+        elif len(panel.paired_null_differences) != n or any(
+            (won and delta == -1) or (not won and delta == 1)
+            for won, delta in zip(panel.episode_successes, panel.paired_null_differences)
+        ):
+            failures.append("paired differences must match every policy outcome in seed order")
         else:
             paired_delta_lcb = paired_difference_lcb(panel.paired_null_differences)
             if not math.isfinite(paired_delta_lcb) or paired_delta_lcb < thresholds.min_paired_success_delta_lcb:

@@ -404,6 +404,7 @@ def save_evaluation_episodes(
     evaluation_seed: int,
     checkpoint_label: str,
     task_sha256: str,
+    course_panel: bool = False,
     checkpoint_path: str | Path | None = None,
     normalization_path: str | Path | None = None,
 ) -> Path:
@@ -419,11 +420,15 @@ def save_evaluation_episodes(
     bundle save would otherwise be hashed into provenance unbound.
     Omit the column when no sidecar was supplied.
 
+    *distances* are non-negative episode XY path lengths in metres.
+    Forward velocities can be signed.
+
     *successes* are the per-episode flags of the model's success event, one
     per episode, or EMPTY for a model that declares no success keys
     (``evaluation.eval_policy`` records none for it): the evidence then has
     no ``task_success`` column, rather than one that reads False in every
-    row by construction.
+    row by construction. A course panel records the eligibility of each
+    start explicitly. A None flag is an ineligible row with blank task_success.
     """
     if not isinstance(evaluation_seed, int) or isinstance(evaluation_seed, bool) or evaluation_seed < 0:
         raise ValueError("evaluation_seed must be a non-negative integer")
@@ -447,6 +452,8 @@ def save_evaluation_episodes(
     ):
         raise ValueError("checkpoint_label must use lowercase letters, digits, '_' or '-'")
     records_success = len(successes) > 0
+    if course_panel and not records_success:
+        raise ValueError("course panels require a flag or None for each episode")
     counts = {
         len(rewards),
         len(lengths),
@@ -474,7 +481,7 @@ def save_evaluation_episodes(
         start=1,
     ):
         parsed_success = parse_optional_bool(success) if records_success else None
-        if records_success and parsed_success is None:
+        if records_success and parsed_success is None and not (course_panel and success is None):
             raise ValueError(f"evaluation success at episode {index} is not boolean")
         numeric_values = {
             "reward": float(reward),
@@ -484,6 +491,8 @@ def save_evaluation_episodes(
         nonfinite = [name for name, value in numeric_values.items() if not math.isfinite(value)]
         if nonfinite:
             raise ValueError(f"evaluation episode {index} contains non-finite values for: {', '.join(nonfinite)}")
+        if numeric_values["distance"] < 0:
+            raise ValueError(f"evaluation episode {index} must have a non-negative XY path length (distance_traveled)")
         parsed_length = int(length)
         if isinstance(length, bool) or parsed_length <= 0 or float(length) != parsed_length:
             raise ValueError(f"evaluation length at episode {index} must be a positive integer")
@@ -497,6 +506,8 @@ def save_evaluation_episodes(
             "distance_traveled": numeric_values["distance"],
         }
         if records_success:
+            if course_panel:
+                row["course_eligible"] = success is not None
             # "task_success", not "success": this is the model's TASK event
             # (its SUCCESS_KEYS, the Allosaurus' course_complete), never the
             # gate verdict. Under the bare name it was repeatedly misread as
@@ -512,6 +523,7 @@ def save_evaluation_episodes(
         "length",
         "mean_forward_velocity",
         "distance_traveled",
+        *(("course_eligible",) if course_panel else ()),
         *(("task_success",) if records_success else ()),
     ]
     for column, digest in evidence_hashes.items():

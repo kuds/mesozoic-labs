@@ -1,5 +1,6 @@
 """The documented PPO entry point for the marine tasks, end to end on its smallest run."""
 
+import csv
 import json
 
 import pytest
@@ -89,6 +90,12 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
     assert (tmp_path / "reports" / "summary.md").is_file()
     assert json.loads((tmp_path / "reports/summary.json").read_text())["selected"] is None
     assert all(f"{name}_std" in (tmp_path / "learning.csv").read_text() for name in task.actions)
+    with (tmp_path / "training.csv").open() as f:
+        first = next(csv.DictReader(f))
+    assert first["decisions"] == "1"  # the interrupted second decision has no closing sample
+    assert all(f"{name}_saturated_count" in first for name in task.actions)
+    if species == "keuppia_levante":
+        assert first["jet_clipped_share"] in {"0.0", "1.0"}
     if behavior == "follow_direction":
         # This archive has the same widths as the old planar task. Only the
         # versioned model may continue training or be judged as a 3D swimmer.
@@ -184,7 +191,6 @@ def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monk
 
 
 def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeypatch, capsys):
-    import csv
 
     import stable_baselines3 as sb3
 

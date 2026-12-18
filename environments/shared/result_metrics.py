@@ -24,7 +24,9 @@ class Metric(NamedTuple):
         return DECIMAL_PLACES[self.unit]
 
 
-DECIMAL_PLACES = {"reward": 2, "steps": 1, "timestep": None, "s": 1, "m/s": 3, "m": 3, "fraction": 4}
+DECIMAL_PLACES = {"reward": 2, "steps": 1, "timestep": None, "s": 1, "m/s": 3, "m": 3, "fraction": 4, "count": None}
+
+COURSE_COUNTS = ("course_eligible_starts", "course_completions")
 
 TRAINING_METRICS = (
     Metric("best_eval_reward", "best_eval_reward", "best_mean_reward", "reward"),
@@ -45,6 +47,7 @@ FINAL_METRICS = (
     Metric("std_forward_vel", "avg_forward_vel_std", "std_forward_vel", "m/s", "forward_vel_std"),
     Metric("mean_distance_traveled", "mean_distance_traveled", "mean_distance_traveled", "m", "distance"),
     Metric("mean_success_rate", "mean_success_rate", "mean_success_rate", "fraction", "success_rate"),
+    *(Metric(key, key, key, "count", key) for key in COURSE_COUNTS),
 )
 
 SELECTED_METRICS = (
@@ -80,6 +83,10 @@ SELECTED_METRICS = (
         "fraction",
         "success_rate",
     ),
+    *(
+        Metric(f"best_model_{key}", f"selected_model_{key}", f"selected_model_{key}", "count", key)
+        for key in COURSE_COUNTS
+    ),
 )
 
 SUMMARY_TO_CSV = {
@@ -91,4 +98,8 @@ SUMMARY_TO_CSV = {
 
 def summary_metric_columns(stage_summary: Mapping[str, Any]) -> dict[str, Any]:
     """Project published values into analysis columns without rounding them again."""
-    return {column: stage_summary.get(key) for key, column in SUMMARY_TO_CSV.items()}
+    return {
+        column: stage_summary.get(key)
+        for key, column in SUMMARY_TO_CSV.items()
+        if key in stage_summary or not key.endswith(COURSE_COUNTS)
+    }

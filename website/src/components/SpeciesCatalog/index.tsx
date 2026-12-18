@@ -23,6 +23,14 @@ function formatPercent(value: number | null): string {
   return value === null ? '—' : `${(value * 100).toFixed(1)}%`;
 }
 
+function formatCourse(stage: ResultStage): string {
+  const starts = stage.courseEligibleStarts;
+  const rate = formatPercent(stage.successRate);
+  if (starts === null) return stage.successRate === null ? '—' : `legacy ${rate} (eligibility unrecorded)`;
+  if (starts === 0) return '— (0 eligible starts)';
+  return `${stage.courseCompletions}/${starts} (${rate})`;
+}
+
 function resultLabel(result: PublishedResult): string {
   return `${result.algorithm} · ${backendLabel(result.backend)} · ${result.date}`;
 }
@@ -392,7 +400,7 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
                 <th scope="col">Trained steps</th>
                 <th scope="col">Best eval reward</th>
                 <th scope="col">Avg. forward velocity</th>
-                <th scope="col">Task success ({backendLabel(result.backend)})</th>
+                <th scope="col">Final course completions / eligible starts</th>
                 <th scope="col">Passed</th>
               </tr>
             </thead>
@@ -403,7 +411,7 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
                   <td>{formatMillions(stage.timesteps)}</td>
                   <td>{formatNumber(stage.bestEvalReward)}</td>
                   <td>{stage.averageForwardVelocity === null ? '—' : `${stage.averageForwardVelocity.toFixed(2)} m/s`}</td>
-                  <td>{formatPercent(stage.successRate)}</td>
+                  <td>{formatCourse(stage)}</td>
                   <td>{formatVerdict(stage)}</td>
                 </tr>
               ))}

@@ -10,10 +10,10 @@ The first/last-20% window methodology matches
 ``docs/investigations/TREX_STAGE1_LEG_JITTER.md`` so numbers stay comparable
 with that investigation's table.
 
-``action_delta`` is reported as RMS action change per joint per step
-(``sqrt(action_delta / n_actuators)``) because the raw sum scales with the
-actuator count and is not comparable across species. For reference on that
-scale: <0.1 is smooth, 0.3-0.5 is severe jitter, ~1.0 is full-scale thrash.
+RMS action changes pool adjacent control-step pairs over actuators within
+episodes. The shared comparison is the clipped command. Pre-clip PPO samples
+and commands after the plant filter are separate. A historical reward-side
+``action_delta`` alone cannot identify any of these signals.
 
 Usage::
 
@@ -47,11 +47,17 @@ _ALGO_SIGNALS = (
 )
 
 _ENV_SIGNALS = (
-    ("action_delta", "RMS action change / joint / step", True),
+    ("policy_action_delta", "PPO pre-clip change RMS", True),
+    ("clipped_action_delta", "clipped command change RMS", True),
+    ("filtered_action_delta", "filtered command change RMS", True),
+    ("clipped_action_abs_mean", "mean |clipped command|", False),
+    ("filtered_action_abs_mean", "mean |filtered command|", False),
     ("abs_speed", "body speed (m/s)", False),
-    ("drift_distance", "drift from spawn (m)", False),
+    ("drift_distance", "drift, event origin or spawn (m)", False),
+    ("distance_traveled", "mean XY path to date (m)", False),
+    ("xy_displacement_m", "mean XY offset from spawn (m)", False),
     ("tilt_angle", "tilt (rad)", False),
-    ("pelvis_height", "pelvis height (m)", False),
+    ("pelvis_height", "root clearance (m)", False),
 )
 
 _WINDOW = 0.20
@@ -79,8 +85,8 @@ def _n_actuators(stage_dir: Path) -> int | None:
             continue
         plant = blob.get("plant_identity", blob)
         dim = plant.get("action_dim") or plant.get("nu")
-        if dim:
-            return int(dim)
+        if isinstance(dim, int) and not isinstance(dim, bool) and dim > 0:
+            return dim
     return None
 
 
@@ -96,6 +102,22 @@ class Run:
         with np.load(str(diag_path)) as diag_npz:
             self.diag = {k: np.array(diag_npz[k]) for k in diag_npz.files}
         self.n_act = _n_actuators(stage_dir)
+        dimensions = _finite(self.diag.get("action_dim", []))
+        if dimensions.size:
+            observed = dimensions[0]
+            if (
+                observed > 0
+                and observed.is_integer()
+                and np.all(dimensions == observed)
+                and self.n_act in (None, observed)
+            ):
+                self.n_act = int(observed)
+            else:
+                self.n_act = None
+        periods = _finite(self.diag.get("control_dt_s", []))
+        self.control_dt_s = (
+            float(periods[0]) if periods.size and periods[0] > 0 and np.allclose(periods, periods[0]) else None
+        )
         eval_path = stage_file(stage_dir, "evaluations.npz")
         if eval_path.exists():
             with np.load(str(eval_path)) as eval_npz:
@@ -107,11 +129,32 @@ class Run:
         """Window means for *key*, RMS-per-joint normalized when asked."""
         if key not in self.diag:
             return None, None
-        first, last = _window_means(self.diag[key])
-        if normalize and first is not None and self.n_act:
-            first = float(np.sqrt(first / self.n_act))
-            last = float(np.sqrt(last / self.n_act))
-        return first, last
+        if not normalize:
+            return _window_means(self.diag[key])
+        # The first sample of each episode contributes no pair. Pool by
+        # observed pair counts before taking the root, never across resets.
+        values = self.diag[key]
+        counts = self.diag.get(f"{key}_count")
+        steps = self.diag.get("timesteps")
+        if (
+            not self.n_act
+            or counts is None
+            or steps is None
+            or not steps.size
+            or values.shape != counts.shape
+            or values.shape != steps.shape
+        ):
+            return None, None
+
+        def rms(window):
+            measured = window & np.isfinite(values) & np.isfinite(counts) & (counts > 0)
+            if not measured.any() or (values[measured] < 0).any():
+                return None
+            return float(np.sqrt(np.average(values[measured], weights=counts[measured]) / self.n_act))
+
+        start = steps[0] + _WINDOW * (steps[-1] - steps[0])
+        end = steps[-1] - _WINDOW * (steps[-1] - steps[0])
+        return rms(steps <= start), rms(steps >= end)
 
     def termination_shares(self) -> dict:
         """Mean fraction per termination reason over the last 20% of training."""
@@ -168,8 +211,8 @@ def _report_signals(runs, signals, heading):
         for run in runs:
             first, last = run.signal(key, normalize)
             lasts.append(last)
-            cells.append("n/a" if first is None else f"{first:.3f} → {last:.3f}")
-        if all(c == "n/a" for c in cells):
+            cells.append(" → ".join("n/a" if x is None else f"{x:.3f}" for x in (first, last)))
+        if not normalize and all(c == "n/a → n/a" for c in cells):
             continue
         row = f"{label:34s}" + "".join(f"{c:>28s}" for c in cells)
         if len(runs) == 2:
@@ -221,8 +264,11 @@ def compare(runs):
     print("Run diagnostics comparison")
     print("=" * 96)
     for run in runs:
-        print(f"{run.label:10s} {run.stage_dir}  (action_dim={run.n_act or 'unknown'})")
+        dt = f"{run.control_dt_s * 1000:g} ms" if run.control_dt_s else "unknown"
+        print(f"{run.label:10s} {run.stage_dir}  (action_dim={run.n_act or 'unknown'}, control interval={dt})")
     _report_signals(runs, _ALGO_SIGNALS, "Policy / optimizer diagnostics (first 20% → last 20%)")
+    print("\nAction RMS in normalized command units per actuator per control step.")
+    print("The clipped command is common to all models. Filtered commands are measured before actuator delay.")
     _report_signals(runs, _ENV_SIGNALS, "Rollout behaviour (first 20% → last 20%)")
     _report_terminations(runs)
     _report_eval(runs)

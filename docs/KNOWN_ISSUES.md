@@ -57,6 +57,9 @@ robustness, **LOW** = cosmetic / QoL.
   decision D-D62 (16); updated 2026-11-26, decisions D-D64 to D-D66).**
   Every committed locomote stage follows a live command and is judged by the gate's
   walk profile at `PROVISIONAL_WALK_THRESHOLDS` and the model's gait clause.
+  Current panels use `command_panel/v3`, with heading from the integrated
+  root at each control boundary. The earlier v2 measurements below used
+  cached kinematics. Rerun the panel before making a new comparison.
   On the real plants the zero-action statue fails every locomote gate on the cruise
   family's success bound (0 of 20).
   - *Resolved by D-D64:* the per-step tracking reading, D-D62 (16) (a),
@@ -1979,29 +1982,12 @@ robustness, **LOW** = cosmetic / QoL.
   open); allowing no two-footed touchdown in a push window, seed 44 scores
   5/40.
 
-- **MEDIUM** — **the T. rex recover stage is frozen and judged on its physics-r7
-  judge, with no warning and no mark in the verdict (read from the code
-  2026-11-26).** `_model_calibration` returns no calibration for
-  `LEGACY_RECOVERY_JUDGE_MODEL_ID`, the anatomical T. rex
-  (`harnesses/freeze_recovery_gate.py:397-399`;
-  `curriculum/gate_resolver.py:54`), so its null panels and its policy panel
-  use `recovery_evaluation.py`'s `CALIBRATED_POSTURE_ONLY` safe set and
-  `CALIBRATED_HEIGHT_REFERENCE_M` 0.9267 m (:79-100), measured on the r7
-  certified stance. The comment above them says they are stale since physics
-  r8 and are to be re-measured on the first certified r10 hold before the
-  gate is re-frozen (D-D24); the plant is r12 now
-  (`configs/plant_versions.toml` note 24), and the comment still names r10.
-  The SB3 notebook freezes the T. rex recover stage on it whenever the node trains
-  (cell 20, `sb3_training.ipynb:1619`; the manual cell, :2034); the freeze
-  summary's warnings (`freeze_recovery_gate.py:839-862`) say nothing of the
-  judge, the quiet safe-set check that qualifies the parent on the other two
-  models is skipped for it (:742-743), and neither `gate_resolution.json` nor
-  `gate_verdict.json` marks the verdict as judged by an unmeasured judge. Fix:
-  refuse to freeze the T. rex recover stage until the judge is re-measured on a
-  certified hold of the current plant (or warn at freeze and record the
-  legacy judge in the resolution and the verdict), and update the comment.
-  (2026-11 notebook review:
-  tyrannosaurus-trex-recovery-legacy-judge-auto-frozen-stale)
+- **MEDIUM** — **T. rex recovery awaits a current certified Hold reference.**
+  The r7 posture measurements are restricted to historical diagnostics. Both
+  freeze and certification require a measured profile on the current model.
+  Follow the [Hold measurement protocol](../environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md)
+  when the current certified pair is available. The existing recovery
+  qualification targets remain unchanged.
 
 - **LOW** — **a Compsognathus hold is checked against its recovery judge
   only when the recover node starts (read from the code 2026-11-26).** The
@@ -2014,8 +2000,8 @@ robustness, **LOW** = cosmetic / QoL.
   that the recover-gate freeze then refuses ("recalibrate the judge from qualified
   hold evidence before recover training"), as the review's manual run of
   the robot's recovery was refused at 68% (2026-11-22). Recalibration is
-  `scripts/calibrate_recovery.py`, from the command line only. T. rex's legacy
-  judge skips the check (the T. rex recover entry in this section). Fix: at
+  `scripts/calibrate_recovery.py`, from the command line only. T. rex requires
+  the same check once a current measured profile is available. Fix: at
   the end of a hold whose manifest has a recover child, measure the quiet
   occupancy under that child's judge, record it in the hold's report, and
   warn below 95%. (2026-11 notebook review:
@@ -2727,24 +2713,6 @@ robustness, **LOW** = cosmetic / QoL.
   no-chain-level-human-report, summary-omits-verdicts,
   gate-reasons-not-propagated, and the CSV half of
   collected-results-dead-and-kind-dependent-columns)
-- **LOW** — **the Allosaurus hold records a 0% success rate for an event it
-  cannot raise (read from the code 2026-11-26).** `evaluate_stage_checkpoints`
-  records `mean_success_rate` and `best_model_success_rate` for every node of
-  a model that declares success keys
-  (`reporting/stage_artifacts.py:1950-1954`, :2077 and :2102), by model, not
-  by node. Six models declare none since the hunt's removal; the Allosaurus
-  declares `course_complete`
-  (`environments/allosaurus_fragilis/base_env.py:29`), and its hold can
-  never complete the course: under `command_mode "none"` a course exists only
-  while `forward_vel_weight` is positive (:191-201, :204-213), and its
-  `hold.toml` sets 0.0 (:6). So its hold prints "Eval: success_rate=0%"
-  and "Success rate: 0%" in `stage_summary.txt`
-  (`reporting/text_summaries.py:154-155`), and its CSV row and summary record
-  0.0, on a node no success event applies to. On its locomote stage the rate is course
-  completion, which the `command_tracking/v1` gate does not read. Fix: record
-  a success rate only for a node whose task can raise the event (a stage with
-  a course), and label it the task event, never the gate. (2026-11 notebook
-  review: success-rate-on-non-task-nodes)
 - **LOW** — **a passing recover verdict records none of the statistics it was
   judged on (read from the code 2026-11-26).** `RecoveryGateResult` carries
   the success bound and the paired policy-minus-statue bound
@@ -3029,7 +2997,12 @@ robustness, **LOW** = cosmetic / QoL.
   only while each earlier episode of an evaluation lasts as many steps as
   before. The spawns, plant draws and delay repeat whatever the lengths.
   All four D-D74 holds now use fixed evaluation seeds too.
-- **LOW** — **the offline per-actuator scripts take a legacy stage number that
+- **LOW** — **Partly resolved.** The action-bound, joint-excursion and
+  observation-ablation scripts now accept manifest stage names and verify
+  plant identity. They still use the checkout's stage settings and do not
+  check the recorded training task. Original finding follows.
+
+  **The offline per-actuator scripts take a legacy stage number that
   is not the directory's prefix and cannot name the recover stage, never check what
   they load, and no command line re-rolls a recover panel (read from the code
   2026-11-26).** `scripts/action_bound_report.py` (:96),
@@ -3062,7 +3035,13 @@ robustness, **LOW** = cosmetic / QoL.
   per-seed outcomes and both bounds. (2026-11 notebook review:
   fu-offline-analysis-tools-species-coverage-report-scripts-legacy-stage-int-unchecked,
   fu-offline-analysis-tools-species-coverage-recovery-deliverable-no-offline-analysis)
-- **LOW** — **the offline actuator scripts assume position servos named `r_`
+- **LOW** — **Resolved.** The joint-excursion report distinguishes servo
+  targets in degrees from normalized motor drives and delivered hinge
+  torque in N·m. The ablation report uses the observation layout of all
+  nine models. See [Joint excursions and observation ablation](TRAINING_ARTIFACT_PRESENTATION.md#joint-excursions-and-observation-ablation).
+  Original finding follows.
+
+  **The offline actuator scripts assume position servos named `r_`
   and `l_` in a self-contained MJCF, so they misreport, misdrive or fail on
   the Allosaurus and the Compsognathus robot (reproduced 2026-11-26).**
   - `environments/shared/scripts/joint_excursion_report.py:102-117` converts
@@ -3729,17 +3708,6 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   (stage videos and reference walks) under one heading, and say on a page with
   none that none is published. (2026-11 notebook review:
   presentation-inconsistent-across-models)
-- **LOW** — **the T. rex recover config states its recovery window at 50 Hz
-  (read from the code 2026-11-26).** In
-  `configs/tyrannosaurus_rex/anatomical/recover.toml`,
-  `recovery_t_recover_steps = 100` is "2.0 s at the 50 Hz control rate" (:200)
-  and `recovery_dwell_steps = 50` is "1.0 s" (:204). The T. rex steps at 100
-  Hz (`timestep="0.002"` in its MJCF, `frame_skip` 5 at
-  `environments/tyrannosaurus_rex/base_env.py:242`, which no stage overrides),
-  so the window is 1.0 s and the dwell 0.5 s. Nothing reads the comment (the
-  judge's own stale comment in `recovery_evaluation.py` is in the T. rex
-  recover entry under Training / RL). Fix: correct it. (2026-11 notebook
-  review: tyrannosaurus-trex-recovery-timing-and-stale-comments)
 - **LOW** — **the brachiosaurus locomote stage's fall-floor comment gives a stance
   height the plant no longer settles at (measured 2026-11-26).** It explains
   `healthy_z_range = [0.85, 3.5]`

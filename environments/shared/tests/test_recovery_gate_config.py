@@ -82,9 +82,8 @@ def _paired_differences_against_the_statue(policy_successes: int) -> tuple[float
     """Per-seed policy-minus-statue differences for a 0/40 statue panel.
 
     The statue failed every seed in §9.1, so each seed's difference is just
-    the policy's own outcome there — which is why the paired margins in §9
-    are the policy's success fractions and their LCBs are tighter than the
-    binomial ones.
+    the policy's own outcome. The paired bound still allows for a loss
+    on a future draw.
     """
     return tuple([1.0] * policy_successes + [0.0] * (PANEL_EPISODES - policy_successes))
 
@@ -206,17 +205,14 @@ class TestFrozenThresholds:
     def test_a_short_panel_is_refused_on_the_episode_count(self, curriculum: dict[str, Any]) -> None:
         """40 episodes is the panel every §3/§4.3/§9 figure was measured on.
 
-        Freezing ``min_eval_episodes`` AT the panel size is the only thing
-        that notices a certified claim made on a different panel: at 30
-        episodes the same 50% success rate still clears 0.30 on its own bound
-        (LCB 0.339) and the paired margin still clears 0.20, so both
-        statistical criteria would pass a panel nothing in §9 was measured on.
+        Even a panel that clears both statistical requirements must
+        meet the minimum sample count.
         """
         assert curriculum["min_eval_episodes"] == PANEL_EPISODES
-        assert binomial_lcb(15, 30) > curriculum["min_recovery_success_lcb"]
+        assert binomial_lcb(16, 30) > curriculum["min_recovery_success_lcb"]
         short = RecoveryPanel(
-            episode_successes=tuple([True] * 15 + [False] * 15),
-            paired_null_differences=tuple([1.0] * 15 + [0.0] * 15),
+            episode_successes=tuple([True] * 16 + [False] * 14),
+            paired_null_differences=tuple([1.0] * 16 + [0.0] * 14),
         )
         result = evaluate_recovery_gate(short, _thresholds_from(curriculum))
         assert result.passed is False
@@ -268,12 +264,12 @@ class TestConfigAloneCannotAdvance:
     def test_the_measured_checkpoints_pass_once_the_pairing_exists(self, curriculum: dict[str, Any]) -> None:
         """Attainable, not aspirational: both §9.1 panels clear both criteria.
 
-        Paired against the frozen 0/40 statue this reproduces §9.1's margins
-        exactly — +0.365 (3M) and +0.340 (5M) — which is the evidence
-        ``min_paired_success_delta_lcb = 0.20`` was frozen on.
+        The historical 0/40 statue comparison still clears the original
+        threshold after applying the conservative paired binary bound.
+        This numerical example makes no claim about the current plant.
         """
         thresholds = _thresholds_from(curriculum)
-        for successes, expected_paired in ((POLICY_3M_SUCCESSES, 0.3651), (POLICY_5M_SUCCESSES, 0.3403)):
+        for successes, expected_paired in ((POLICY_3M_SUCCESSES, 0.24992051), (POLICY_5M_SUCCESSES, 0.22702240)):
             panel = RecoveryPanel(
                 episode_successes=tuple([True] * successes + [False] * (PANEL_EPISODES - successes)),
                 paired_null_differences=_paired_differences_against_the_statue(successes),

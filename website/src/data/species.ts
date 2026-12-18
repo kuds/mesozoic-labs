@@ -241,6 +241,8 @@ export interface ResultStage {
   averageForwardVelocity: number | null;
   averageEpisodeLength: number | null;
   successRate: number | null;
+  courseEligibleStarts: number | null;
+  courseCompletions: number | null;
   trainingTime: string | null;
   passed: boolean | null;
   /** Gate kind the summary recorded the verdict under; null when unrecorded. */
@@ -480,6 +482,8 @@ interface RawResultStage {
   avg_forward_vel: number | null;
   avg_episode_length: number | null;
   mean_success_rate: number | null;
+  course_eligible_starts?: number | null;
+  course_completions?: number | null;
   training_time: string | null;
   stage_passed: boolean | null;
   gate_kind: string | null;
@@ -760,6 +764,8 @@ function adaptResult(result: RawResult): PublishedResult {
       averageForwardVelocity: stage.avg_forward_vel,
       averageEpisodeLength: stage.avg_episode_length,
       successRate: stage.mean_success_rate,
+      courseEligibleStarts: stage.course_eligible_starts ?? null,
+      courseCompletions: stage.course_completions ?? null,
       trainingTime: stage.training_time,
       passed: stage.stage_passed,
       gateKind: stage.gate_kind,

@@ -44,7 +44,7 @@ from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
 from .model_id import ModelId
 from .robot_eval import RobotEvaluation
 from .run_layout import EVAL_EPISODES_FILENAME
-from .stance_diagnostics import derive_stance_info
+from .stance_diagnostics import derive_stance_info, support_definition
 
 logger = logging.getLogger(__name__)
 
@@ -1905,6 +1905,12 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 else [""] * episodes
             )
 
+    def _support_definition(self) -> dict[str, float]:
+        """Report the capture's own timebase, only where the evaluation supplied one."""
+        if not self.__dict__.get("control_dt"):
+            return {}
+        return support_definition(self.settle_steps, self.control_dt, floor=bool(self.balance_keys))
+
     def _ledger_rows(self) -> list[dict[str, Any]]:
         """This evaluation's ledger rows: outcomes, the screen, saturation, spawn, foot, balance, force, posture, body.
 
@@ -1972,6 +1978,16 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             keys = [f"{label}_{field}" for label in labels if f"{label}_{field}" in pads]
             if keys:
                 columns[column] = aligned(_episode_max_over_feet([pads[key] for key in keys]))
+        if definition := self._support_definition():
+            for key, value in definition.items():
+                columns[key] = [value] * count
+            for field, history in (
+                ("standard_touch_unsupported_duty", "evaluations_unsupported_duties"),
+                ("standard_touch_bilateral_support_duty", "evaluations_bilateral_duties"),
+            ):
+                series = self.__dict__.get(history)
+                if series and len(series) == len(results):
+                    columns[field] = aligned(series[-1])
         for key in tuple(self.balance_keys or ()):
             columns[key] = aligned(pads.get(key))
         for key in tuple(self.posture_columns or ()) + tuple(self.body_columns or ()):
@@ -2609,8 +2625,19 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         for key, value in command.items():
             if math.isfinite(value):
                 self.logger.record(f"diagnostics/eval_{key}", value, exclude=("stdout", "log"))
+        source = self.eval_callback
+        support = source._support_definition() if isinstance(source, StageAwareEvalCallback) else {}
+        if support:
+            support["standard_touch_unsupported_duty"] = (
+                panel.mean_unsupported_duty if panel.n_duty_episodes else math.nan
+            )
+            support["standard_touch_bilateral_support_duty"] = math.nan if bilateral is None else bilateral
+            for key, value in support.items():
+                if math.isfinite(value):
+                    self.logger.record(f"diagnostics/eval_{key}", value, exclude=("stdout", "log"))
         self._record_gate_progress(
             index,
+            **support,
             **command,
             full_horizon_fraction=panel.full_horizon_fraction,
             duty_episodes=panel.n_duty_episodes,

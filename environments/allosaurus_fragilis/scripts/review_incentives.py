@@ -67,7 +67,7 @@ def _trial(env, seed, steps, speed, offset, mode, cache):
                     info["reward_tracking"],
                     info["tracking_in_tolerance"],
                     info["forward_vel"],
-                    info["bilateral_support_duty"],
+                    info["touch_reward_bilateral_support_duty"],
                 )
             )
             if terminated or truncated:

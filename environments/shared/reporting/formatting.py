@@ -87,7 +87,11 @@ def stage_metric_values(
         if key is None:
             continue
         # Historical summaries can omit selected metrics. CSV always has the columns.
-        if target == "summary" and metric in SELECTED_METRICS and metric.source not in result:
+        if (
+            target == "summary"
+            and (metric in SELECTED_METRICS or metric.unit == "count")
+            and metric.source not in result
+        ):
             continue
         value = result.get(metric.source, defaults.get(metric.source))
         output[key] = _optional_metric(value, digits=metric.digits)

@@ -180,6 +180,27 @@ The optional per-episode event column is `task_success`. Runs using the former
 `success` column or missing task, model or normalization hashes require their
 original revision for analysis.
 
+Both Allosaurus checkpoint panels record `course_eligible` at every start.
+A moving reset command starts a course. A stop remains ineligible even if a
+later command asks the animal to move. Without live commands, the course
+exists only when the forward velocity reward weight is positive. Hold has
+no eligible starts. An ineligible row has a blank `task_success` cell.
+An eligible row records true only for a supported crossing with no later
+fall. This event has no role in the Hold or command tracking verdict.
+The audit and backfill check the recorded starts against the saved task
+and seed. Re-evaluate Allosaurus panels without eligibility before publishing.
+
+For the final checkpoint, `course_completions` divided by
+`course_eligible_starts` gives `mean_success_rate`. The selected checkpoint
+uses `selected_model_course_completions`, `selected_model_course_eligible_starts`
+and `selected_model_success_rate`. Zero eligible starts means a null JSON
+rate and a blank CSV rate. Other models omit the course counts.
+
+`distance_traveled` in each episode row is the final XY path length in
+metres, summed between control boundaries. The two panel means in JSON
+are `mean_distance_traveled` and `selected_model_distance`. A path includes
+backtracking and lateral movement.
+
 The verdict also records the gate it
 was judged under —
 `gate` (kind, schema version and the thresholds the kind consumes) and
@@ -376,6 +397,25 @@ Training history keeps the last training screen separate from the final
 policy. A callback can screen a policy on the very step when PPO performs
 its last update. Use `evaluation_final.csv` for the resulting checkpoint.
 The independent judge table describes only the panels named there.
+
+### Paired binary outcomes
+
+Recovery and optional Follow reference comparisons use
+`paired-binary/clopper-pearson-bonferroni/v1`. Each independent seed
+contributes one policy win, tie or loss. The gain in success probability
+equals the chance of a win minus the chance of a loss. Both counts use
+all paired seeds, including ties. The reported one-sided 95% lower bound
+subtracts the exact 97.5% upper bound for losses from the exact 97.5%
+lower bound for wins. By the union bound, the two limits jointly cover
+with probability at least 95% under independent, identically distributed
+seed draws. Dependence between controllers within a seed is allowed.
+
+Forty wins in forty pairs give a gain of 1.0 with a lower bound of
+0.8238. Twenty ties in twenty pairs give a gain of 0.0 with a lower
+bound of −0.1684. A short all-tie panel can therefore be inconclusive.
+The recovery judge checks every required baseline and reports the
+weakest paired lower bound. Re-freeze older recovery panels before
+using the new procedure. Historical results retain their original method.
 
 ## Provenance captured at run time
 

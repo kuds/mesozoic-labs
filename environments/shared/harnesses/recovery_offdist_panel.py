@@ -1,4 +1,4 @@
-"""Hand-run harness: recovery certification panels on and off distribution.
+"""Hand-run historical T. rex recovery diagnostics on and off distribution.
 
 Runs the §6.1 off-distribution generalization test and the §6.2 checkpoint
 comparison from docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md:
@@ -10,14 +10,12 @@ calibrated posture-only set.
 Like the viewers and smoke checks in harnesses/, this is hand-run
 instrumentation, not part of the gated pipeline: it re-rolls panels on
 demand, while the frozen gate_resolution.json — written once by
-``freeze_recovery_gate.py`` — is what any gate actually consumes.  The
-calibrated safe set and the fixed height reference are IMPORTED from
-``recovery_evaluation`` rather than restated here, so a hand roll and the
-frozen record can never disagree about what "calibrated" means.
+``freeze_recovery_gate.py`` — is what any gate actually consumes.  The calibrated option reproduces the retired physics-r7 judge for comparison.
+Its output cannot certify the current plant.
 
 Examples (repo root, the anatomical T-Rex):
 
-    # Reproduce the frozen statue null at the training schedule
+    # Measure the statue under the provisional diagnostic judge
     python -m environments.shared.harnesses.recovery_offdist_panel \
         --controller statue --schedule on --safe-set provisional
 
@@ -161,6 +159,9 @@ def roll_panel(
             "seed": record.panel_seed,
             "length": record.length,
             "full_horizon": record.full_horizon,
+            "terminated": record.terminated,
+            "truncated": record.truncated,
+            "termination_reason": record.termination_reason,
             "n_pushes": record.n_pushes,
             "n_recovered": record.n_recovered,
             "success": record.success,
@@ -176,6 +177,8 @@ def roll_panel(
     lengths = np.array([e["length"] for e in episodes])
     return {
         "controller": controller_id,
+        "certification_eligible": False,
+        "judge": "historical T. rex physics r7" if height_reference is not None else "provisional",
         "push_force_n": float(env._push_force_n),
         "interval_s": float(env.perturbation_interval),
         "jitter_s": float(env.perturbation_jitter),
@@ -199,7 +202,12 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--controller", choices=["statue", "brace", "policy"], required=True)
     parser.add_argument("--schedule", choices=sorted(SCHEDULES), default="on")
-    parser.add_argument("--safe-set", choices=["provisional", "calibrated"], default="provisional")
+    parser.add_argument(
+        "--safe-set",
+        choices=["provisional", "calibrated"],
+        default="provisional",
+        help="calibrated reproduces the historical physics-r7 judge, for diagnostics only",
+    )
     parser.add_argument("--policy-zip", help="SB3 checkpoint (.zip); required for policy and brace")
     parser.add_argument("--vecnorm", help="matching VecNormalize stats (.pkl)")
     parser.add_argument(

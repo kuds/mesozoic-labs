@@ -1,6 +1,6 @@
 """Load measured recover-gate judges without borrowing another model's calibration.
 
-Profiles describe a fixed-command reference and a pre-registered qualification
+Profiles describe a measured posture reference and a pre-registered qualification
 target. Loading or freezing one does not establish that a learned policy meets
 that target. The complete profile is hashed so changes to the height reference,
 control clock, measurements or provenance invalidate an existing frozen judge.
@@ -8,9 +8,11 @@ control clock, measurements or provenance invalidate an existing frozen judge.
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 import json
 import math
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -89,11 +91,12 @@ def load_recovery_calibration(
 ) -> RecoveryCalibration:
     """Require a current profile of the model, matching the actual measured task.
 
-    There is deliberately no T-Rex fallback here. The legacy producer retains its
-    historical T-Rex judge explicitly; every newly calibrated model requires a file,
+    Every model requires a measured profile at
     ``configs/<species>/<embodiment>/recovery_calibration.json``, whose ``species``
     and ``embodiment`` both name the model (decision D-D33).
     """
+    from .recovery_hold import HOLD_REFERENCE_MODEL, hold_reference_profile
+
     path = model_id.path(CONFIGS_ROOT) / "recovery_calibration.json"
     try:
         profile = json.loads(path.read_text(encoding="utf-8"))
@@ -101,7 +104,12 @@ def load_recovery_calibration(
             raise ValueError("expected a JSON object")
         _canonical(profile)
     except (OSError, ValueError) as exc:
-        raise GateResolutionError(f"cannot load recovery calibration {path}: {exc}") from exc
+        hint = (
+            " Collect a certified Hold reference with scripts.calibrate_recovery --hold-stage-dir before freezing."
+            if model_id == HOLD_REFERENCE_MODEL
+            else ""
+        )
+        raise GateResolutionError(f"cannot load recovery calibration {path}: {exc}.{hint}") from exc
     if profile.get("schema") != PROFILE_SCHEMA:
         raise GateResolutionError(
             f"{path} has the wrong recovery calibration schema {profile.get('schema')!r}; expected {PROFILE_SCHEMA!r}"
@@ -154,6 +162,24 @@ def load_recovery_calibration(
     fingerprint = stage_task_fingerprint(model_id, stage, env_kwargs=measured_env, plant_identity=plant_identity)
     if profile.get("task_sha256") != fingerprint["task_sha256"]:
         raise GateResolutionError(f"{path} measured task fingerprint changed; recalibrate the recover implementation")
+    if model_id == HOLD_REFERENCE_MODEL:
+        # Physics-r7 posture constants must not be re-stamped as a current calibration.
+        # Recompute every limit from the archived quiet samples and current identities.
+        try:
+            artifact = profile["provenance"]["measurement_artifact"]
+            relative = Path(artifact)
+            if relative.parent != Path("environments", model_id.species, "data") or not relative.name.endswith(
+                ".json.gz"
+            ):
+                raise ValueError("expected the model's archived Hold measurement")
+            payload = gzip.decompress((CONFIGS_ROOT.parent / relative).read_bytes())
+            derived = hold_reference_profile(
+                payload, measurement_artifact=artifact, calibration_id=profile["calibration_id"]
+            )
+            if _canonical(profile) != _canonical(derived):
+                raise ValueError("profile differs from the measured Hold reference")
+        except (OSError, EOFError, TypeError, KeyError, ValueError, zlib.error) as exc:
+            raise GateResolutionError(f"{path} requires verified certified Hold evidence: {exc}") from exc
     owns_env = env is None
     if owns_env:
         env = build_env(model_id, stage)

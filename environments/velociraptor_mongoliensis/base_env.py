@@ -818,9 +818,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             info["reward_neck_home_pose"] = reward_neck_home_pose
 
         # 8c. Pelvis angular velocity (for spinning detection in eval metrics)
-        pelvis_angular_vel, pelvis_yaw_vel = self._compute_pelvis_diagnostics()
-        info["pelvis_angular_vel"] = pelvis_angular_vel
-        info["pelvis_yaw_vel"] = pelvis_yaw_vel
+        info.update(self._root_gyro_info())
 
         # 8d. Spin penalty
         reward_spin, spin_instability = self._compute_angular_velocity_penalty(self.spin_penalty_weight)

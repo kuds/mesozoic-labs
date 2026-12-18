@@ -16,7 +16,7 @@ observation width (checked, with the command last); the frame helpers
 (``interface_implementations.heading_free_observation``), so editing one moves
 the digest; the schemas are SB3-only, and a jax-mjx declaration is refused; and
 the synthetic probe's non-unit quaternion is normalized, so the probe still
-exercises a real tilt.  The observation-ablation script's T-Rex slices are
+exercises a real tilt.  The observation-ablation report's slices are
 checked against the same segments.  A world-frame or target schema, a plant
 with a mocap body, and floor-contact foot channels that are not disjoint groups
 of the animal's geoms, are refused.
@@ -48,7 +48,7 @@ from environments.shared.plant_contract import (
     policy_layer,
 )
 from environments.shared.plant_contract.digests import _semantic_digest
-from environments.shared.scripts import observation_ablation_report
+from environments.shared.reporting.observation_ablation import observation_slices
 from environments.triceratops_horridus.anatomical.env import TriceratopsHorridusAnatomicalEnv
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
@@ -423,17 +423,14 @@ def test_heading_free_probe_normalizes_the_synthetic_quaternion(animal, monkeypa
     assert np.max(np.abs(gravity - [0.0, 0.0, -1.0])) > 0.5
 
 
-def test_observation_ablation_slices_match_segments():
-    with TyrannosaurusRexAnatomicalEnv(reset_noise_scale=0.0) as env:
-        layout = _offsets(_payload(TYRANNOSAURUS_REX, env))
-    table = observation_ablation_report.SLICES[TYRANNOSAURUS_REX]
-    expected = {
-        "root_linvel": "pelvis_heading_linear_velocity",
-        "command": COMMAND_SEGMENT_NAME,
-    }
-    assert set(table) == set(expected)
-    for key, segment in expected.items():
-        start, stop, quaternion_index = table[key]
-        assert slice(start, stop) == layout[segment], key
-        # No world-frame slice and no quaternion on this layout: the "body" intervention has nothing to rotate.
-        assert quaternion_index is None, key
+@pytest.mark.parametrize(
+    "model_id,env_class", [*HEADING_FREE, (COMPSOGNATHUS_LONGIPES_ROBOT, CompsognathusLongipesRobotEnv)]
+)
+def test_observation_ablation_slices_match_segments(model_id, env_class):
+    with env_class(reset_noise_scale=0.0) as env:
+        layout = _offsets(_payload(model_id, env))
+        root = HEADING_FREE_ROOT_LABELS[_schema(model_id)]
+        assert observation_slices(env) == {
+            "root_linvel": layout[f"{root}_heading_linear_velocity"],
+            "command": layout[COMMAND_SEGMENT_NAME],
+        }

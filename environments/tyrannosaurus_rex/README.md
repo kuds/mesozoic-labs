@@ -20,6 +20,9 @@ mechanics.
 Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
 them.
 
+Recovery certification requires [a measured reference from a certified Hold policy](RECOVERY_CALIBRATION.md).
+The posture limits from physics r7 are retired.
+
 ## Anatomical review
 
 - **Proportions.** The femur and tibia, measured between joint centers, follow the ratio of the adult specimens

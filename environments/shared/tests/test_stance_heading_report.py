@@ -23,6 +23,7 @@ the whole-scene turn, the floor-truth recorder and the verdict are real:
 from __future__ import annotations
 
 import copy
+import csv
 import json
 import math
 from pathlib import Path
@@ -330,6 +331,15 @@ def test_the_written_report_round_trips_every_metric_exactly(statue_as_policy, t
     assert evaluate_stage_gate(
         _stage_config()["curriculum_kwargs"], {}, stage=1, stance_report=from_json, stage_dir=stage_dir
     ) == (True, [])
+    assert "per-foot minimum > 0.1 N over 0.02 s" in text and "at least 50%" in text
+    assert "after 50 steps" in stance_report.render_hold_summary(from_json)
+    with written["stance_heading_panel_csv"].open(newline="") as handle:
+        for record in csv.DictReader(handle):
+            assert float(record["standard_touch_threshold_n"]) == float(record["floor_contact_threshold_n"]) == 0.1
+            assert float(record["floor_down_substep_fraction"]) == 0.5
+            assert float(record["touch_min_window_s"]) == pytest.approx(0.02)
+            assert int(record["support_window_start_step"]) == 50
+            assert record["standard_touch_unsupported_duty"] == record["unsupported_duty"]
     evidence = read_stance_heading_panel(written["stance_heading_panel_csv"])
     by_cell = {(row.seed, row.yaw_deg): row.metrics for row in evidence.policy}
     for heading in report["headings"]:

@@ -225,7 +225,7 @@ from ..behavior_evaluation import summarize_episode
 from ..direction_commands import DirectionCommandConfig, wrap_angle
 from ..gait.locomotion_metrics import GAIT_MEASUREMENT, LOCOMOTION_METRIC_FIELDS
 from .gate_checks import threshold_failure
-from .recovery_gate import binomial_lcb, paired_difference_lcb
+from .recovery_gate import PAIRED_BOUND_METHOD, binomial_lcb, paired_difference_lcb
 
 #: The gate kind this module evaluates.  Imported by ``gate_schema`` so the
 #: registry and the implementation cannot drift apart.
@@ -251,8 +251,10 @@ FAMILIES: tuple[str, ...] = (CRUISE_FAMILY, STAND_FAMILY)
 #: allowance to a moving event's settle (the part of the window still
 #: unfilled when the event starts) and records the report-only longest stop
 #: (``CommandTrackingEpisode.longest_stop_s``); every v1 timing constant is
-#: unchanged.  A record or report measured under v1 is refused.
-COMMAND_PANEL_PROTOCOL = "command_panel/v2"
+#: unchanged.  v3 measures world heading from the integrated free root at
+#: each control boundary and yaw rate from the wrapped change over that step.
+#: Earlier panels used cached kinematics and require a fresh rollout.
+COMMAND_PANEL_PROTOCOL = "command_panel/v3"
 
 #: ``summarize_episode``'s settling base: an event's settling allowance is
 #: this plus ``|initial heading error| / yaw_rate_max`` (seconds), and a
@@ -1731,6 +1733,7 @@ class CommandTrackingResult:
         if self.n_pairs is not None:
             payload["paired_delta_lcb"] = None if self.paired_delta_lcb is None else _json_number(self.paired_delta_lcb)
             payload["n_pairs"] = self.n_pairs
+            payload["paired_bound"] = PAIRED_BOUND_METHOD
         return payload
 
 

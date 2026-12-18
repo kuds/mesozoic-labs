@@ -112,13 +112,14 @@ _REQUIRED_STAGE_METRICS = ("best_eval_reward", "final_eval_reward", "avg_forward
 _CANONICAL_PANEL_METRICS = tuple(
     metric.summary
     for metric in (*SELECTED_METRICS, *FINAL_METRICS)
-    if metric.summary is not None and metric.summary not in _REQUIRED_STAGE_METRICS
+    if metric.summary is not None and metric.summary not in _REQUIRED_STAGE_METRICS and metric.unit != "count"
 )
 #: The stage-row success rates a canonical summary must carry but may leave
 #: null: a model that declares no success keys (the hunt's were removed by
 #: decision D-D59) records no success flag, so its rate is null rather than a
 #: zero.  Publication cross-checks the null against the evaluation evidence,
-#: which then has no ``task_success`` column.
+#: which then has no ``task_success`` column. An Allosaurus panel with
+#: zero eligible starts instead has a column of empty cells.
 NULLABLE_SUCCESS_RATE_METRICS = frozenset({"mean_success_rate", "selected_model_success_rate"})
 #: Exactly the fields of one ``provenance.deliverables`` record (schema v4).
 #: ``replication`` is ``{count, runs: [{run_id, training_seed}]}``: this run
@@ -1415,6 +1416,27 @@ def validate_result_summary(
         )
         if selected_success_rate is not None and not 0.0 <= selected_success_rate <= 1.0:
             raise ResultSchemaError(f"selected_model_success_rate for {prefix} must be between 0 and 1")
+        # Pre-eligibility panels have neither count. Never infer their
+        # denominator from the number of evaluations or from a rounded rate.
+        for role, rate in (("", success_rate), ("selected_model_", selected_success_rate)):
+            starts_key = f"{role}course_eligible_starts"
+            completed_key = f"{role}course_completions"
+            if starts_key not in raw_stage and completed_key not in raw_stage:
+                if canonical_provenance and model_id.species == "allosaurus_fragilis":
+                    raise ResultSchemaError(f"{starts_key} and {completed_key} are required for canonical {prefix}")
+                continue
+            if model_id.species != "allosaurus_fragilis":
+                raise ResultSchemaError(f"{prefix} has no Allosaurus course")
+            starts, completed = raw_stage.get(starts_key), raw_stage.get(completed_key)
+            if type(starts) is not int or type(completed) is not int or not 0 <= completed <= starts:
+                raise ResultSchemaError(f"invalid {role}course counts for {prefix}")
+            provenance_record = summary.get("provenance")
+            if isinstance(provenance_record, Mapping):
+                episodes = provenance_record.get("evaluation_episodes")
+                if isinstance(episodes, int) and starts > episodes:
+                    raise ResultSchemaError(f"{starts_key} exceeds the evaluation panel for {prefix}")
+            if rate != (round(completed / starts, 4) if starts else None):
+                raise ResultSchemaError(f"{role}course rate disagrees with eligible starts for {prefix}")
         _optional_nonempty_string(raw_stage.get("training_time"), field=f"training_time for {prefix}")
         if not isinstance(raw_stage.get("stage_passed"), bool):
             raise ResultSchemaError(f"stage_passed for {prefix} must be a boolean")

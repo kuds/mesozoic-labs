@@ -1,5 +1,6 @@
 """Free swimming with a bounded mantle jet and the original pull-only arm tendons."""
 
+from functools import cache
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -76,22 +77,28 @@ def load_swimmer() -> mujoco.MjModel:
     )
 
 
-#: The six torque motors in model order: the three pull-only arm tendons, then the three jet components.
+#: Pull-only arm tendons and jet components, all commanded in newtons.
 MOTOR_NAMES = ("pull_A", "pull_B", "pull_C", *ACTION_NAMES[:3])
 
 
-def normalized_motor_commands(actions) -> np.ndarray:
-    """(T, 6) each motor's command as a fraction of its limit (``TENDON_N`` / ``JET_N``), from (T, 4) actions.
+@cache
+def _command_model() -> mujoco.MjModel:
+    """Private read-only model for applying recorded actions, without integrating the plant."""
+    model = load_swimmer()
+    if tuple(model.actuator(i).name for i in range(model.nu)) != MOTOR_NAMES:
+        raise ValueError("Unexpected Keuppia actuator order")
+    return model
 
-    Report only: the same map as :func:`apply_action` (which stays the plant's hashed control code), written
-    for a recorded trace so its normalized-torque saturation can be read without the simulation.  A tendon
-    reads 0 to 1 (pull only); a jet component -1 to 1, the three sharing one budget.
-    """
-    a = np.asarray(actions, dtype=float).reshape(-1, 4)
-    bend = a[:, 3]
-    tendons = np.stack([np.maximum(bend, 0), np.maximum(-bend, 0), np.maximum(-bend, 0)], axis=1)
-    jets = a[:, :3] / np.maximum(1.0, np.linalg.norm(a[:, :3], axis=1))[:, None]
-    return np.concatenate([tendons, jets], axis=1)
+
+def force_commands(actions: np.ndarray) -> np.ndarray:
+    """Recover the six commanded forces (N) with the plant's own fingerprinted control map."""
+    model = _command_model()
+    data = mujoco.MjData(model)
+    result = np.empty((len(actions), model.nu))
+    for step, action in enumerate(actions):
+        apply_action(model, data, action, step)
+        result[step] = data.ctrl
+    return result
 
 
 def apply_action(model: mujoco.MjModel, data: mujoco.MjData, action, step: int) -> None:

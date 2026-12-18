@@ -149,3 +149,26 @@ def test_hold_checkpoint_serialization_failure_preserves_previous_archive(tmp_pa
     with pytest.raises(OSError, match="interrupted"):
         save_checkpoint(Interrupted(), path)
     assert path.read_bytes() == b"previous"
+
+
+def test_keuppia_rollout_and_episode_use_the_same_applied_force_commands(tmp_path):
+    from examples.keuppia_levante.swim import ACTION_NAMES
+    from examples.shared.swim_saturation import episode_saturation
+
+    env = _FourFins()
+    callback = SwimProgress(tmp_path, checkpoint_every=0, action_names=ACTION_NAMES)
+    _ppo(env).learn(8, callback=callback)
+    with (tmp_path / "learning.csv").open() as f:
+        (row,) = csv.DictReader(f)
+    reference = episode_saturation(dict(species="keuppia_levante", action_names=ACTION_NAMES), env.actions, [])
+    assert int(row["rollout_decisions"]) == len(env.actions) == 8
+    assert int(row["physics_failures"]) > 0
+    for key in (
+        "jet_forward_saturated_share",
+        "pull_A_force_command_saturated_share",
+        "jet_resultant_peak_N",
+        "jet_budget_mean_fraction",
+        "jet_budget_saturated_count",
+        "jet_clipped_share",
+    ):
+        assert float(row[key]) == pytest.approx(reference[key])

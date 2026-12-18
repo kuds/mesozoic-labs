@@ -94,13 +94,30 @@ BASE_GATE_PROGRESS_KEYS = frozenset(
     term_height term_idle term_lateral term_leg_home_pose term_neck_posture term_nosedive term_posture
     term_smoothness term_speed term_spin term_stance_width term_tail term_tail_home_pose term_total
     timesteps unsupported_duty unsupported_duty_ucb
+    land_diagnostics_revision standard_touch_threshold_n touch_min_window_s support_window_start_step
+    standard_touch_unsupported_duty standard_touch_bilateral_support_duty
     """.split()
 )
 BASE_DIAGNOSTICS_KEYS = frozenset(
     """
+    root_gyro_z_rad_s root_abs_gyro_z_rad_s root_gyro_norm_rad_s land_diagnostics_revision
+    touch_min_window_s touch_min_substeps standard_touch_threshold_n touch_reward_threshold_n
+    touch_reward_max_foot_n touch_reward_sum_feet_n touch_reward_unsupported_duty
+    touch_reward_bilateral_support_duty touch_reward_single_support_duty
+    touch_reward_r_foot_contact_duty touch_reward_l_foot_contact_duty
+    standard_touch_r_foot_contact_duty standard_touch_l_foot_contact_duty
+    standard_touch_r_foot_load_share standard_touch_l_foot_load_share
+    standard_touch_unsupported_duty standard_touch_bilateral_support_duty standard_touch_single_support_duty
+    standard_touch_foot_load_imbalance standard_touch_foot_load_asymmetry standard_touch_foot_load_balance
+    standard_touch_all_feet_support_duty standard_touch_fr_foot_contact_duty standard_touch_fl_foot_contact_duty
+    standard_touch_rr_foot_contact_duty standard_touch_rl_foot_contact_duty standard_touch_fr_foot_load_share
+    standard_touch_fl_foot_load_share standard_touch_rr_foot_load_share standard_touch_rl_foot_load_share
     alternation_ratio all_feet_support_duty fr_foot_contact_duty fl_foot_contact_duty
     rr_foot_contact_duty rl_foot_contact_duty fr_foot_load_share fl_foot_load_share rr_foot_load_share rl_foot_load_share
     abs_speed action_abs_mean action_delta action_jerk action_saturation action_std
+    action_dim control_dt_s xy_displacement_m clipped_action_abs_mean filtered_action_abs_mean
+    policy_action_delta clipped_action_delta filtered_action_delta
+    policy_action_delta_count clipped_action_delta_count filtered_action_delta_count
     backward_vel bilateral_support_duty distance_traveled drift_distance
     foot_load_asymmetry foot_load_balance foot_load_imbalance forward_vel forward_z
     head_pelvis_rel_z head_tip_z heading_alignment heading_alignment_std height_error
@@ -123,6 +140,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
 #: counts aside (derived from the base's ``term_`` keys and the stage's declared criteria below).
 ADDED_GATE_PROGRESS_KEYS = frozenset(
     """
+    floor_contact_threshold_n floor_down_substep_fraction
     floor_load_imbalance r_floor_load_share l_floor_load_share r_floor_duty l_floor_duty
     actuator_force_frac_max actuator_force_frac_per_actuator actuator_force_limited_fraction com_fore_aft_mean_m
     fall_xcom_toe_lead_s hof_cop_term_mean_mps2 hof_counter_rotation_mean_mps2 hof_counter_rotation_rms_mps2

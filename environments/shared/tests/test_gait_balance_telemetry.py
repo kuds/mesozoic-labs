@@ -55,6 +55,7 @@ BALANCE_FIELDS = (
     "spawn_com_pos",
     "actuator_force",
     "actuator_force_limits",
+    "mass_kg",
     "ankle_torque",
     "floor_force",
     "floor_cop",
@@ -181,6 +182,8 @@ def test_episode_limits_survive_an_automatic_reset_before_reduction(envs, balanc
         env.reset(seed=3042)
         for next_seed in (3043, 3044):
             limits = model.actuator_forcerange.copy()
+            live_mass = float(model.body_subtreemass[morphology.root_body])
+            assert live_mass != layout.mass_kg
             _, reward, _, _, _ = env.step(action)
             recorder.end_step(action, reward)
             _, reward, _, truncated, _ = env.step(action)
@@ -190,6 +193,17 @@ def test_episode_limits_survive_an_automatic_reset_before_reduction(envs, balanc
             recorder.end_step(action, reward)
             trace = recorder.end_episode(truncated=True)
             np.testing.assert_array_equal(trace.actuator_force_limits, limits)
+            assert trace.mass_kg == live_mass != model.body_subtreemass[morphology.root_body]
+            assert trace.body_weight_n == morphology.body_weight_n
+            if balance:
+                forward, _ = heading_frames(trace.root_quat)
+                forces = trace.floor_force.sum(axis=1)
+                expected = np.sum(forward * forces[:, :2], axis=1) / live_mass
+                actual, cop, residual = hof_split(trace, layout)
+                np.testing.assert_allclose(actual, expected)
+                lever = np.sum(forward * (trace.com_pos - trace.floor_cop)[:, :2], axis=1)
+                np.testing.assert_allclose(cop, forces[:, 2] * lever / (live_mass * trace.com_pos[:, 2]))
+                np.testing.assert_allclose(cop + residual, expected)
             # Every driven leg joint is at the cap. Neither layout's original limits are relevant.
             force = limits[:, 1]
             loaded = replace(trace, actuator_force_substep=np.broadcast_to(force, trace.actuator_force_substep.shape))
@@ -357,10 +371,25 @@ def test_a_scripted_nosedive_shows_the_xcom_past_the_toe_line_well_before_the_fa
     assert balance["xcom_past_toe_fraction"] > 0.0 and balance["xcom_toe_margin_min_m"] < 0.0
     assert balance["time_to_toe_min_s"] < 1.0
     assert max(forces[f"{label}_cone_use_max"] for label in layout.labels) > 0.15  # the probe: 0.236
-    # The same episode cut by the time limit is not a fall: no lead time.
-    assert math.isnan(
-        episode_balance_telemetry(replace(trace, truncated=True), layout, settle_steps=SETTLE)["xcom_toe_lead_s"]
+    # A fall at the time limit still counts. Truncation alone has no warning.
+    simultaneous = replace(trace, truncated=True)
+    assert (
+        episode_balance_telemetry(simultaneous, layout, settle_steps=SETTLE)["xcom_toe_lead_s"]
+        == balance["xcom_toe_lead_s"]
     )
+    for other in (replace(simultaneous, terminated=False), replace(trace, termination_reason="course_complete")):
+        assert math.isnan(episode_balance_telemetry(other, layout, settle_steps=SETTLE)["xcom_toe_lead_s"])
+
+
+@pytest.mark.parametrize("samples_before_end", [0, 1])
+def test_toe_lead_counts_only_intervals_between_crossing_and_last_sample(statue_episode, samples_before_end):
+    trace, layout = statue_episode
+    lines = trace.support_line_pos.copy()
+    lines[:, :, 1, 0] = 10.0
+    lines[-1 - samples_before_end :, :, 1, 0] = -10.0
+    crossed = replace(trace, support_line_pos=lines, terminated=True)
+    balance = episode_balance_telemetry(crossed, layout, settle_steps=SETTLE)
+    assert balance["xcom_toe_lead_s"] == samples_before_end * trace.dt
 
 
 def test_hofs_split_adds_up_to_the_forward_acceleration(nosedive_episode):

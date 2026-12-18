@@ -12,23 +12,9 @@ schedule from the reset seed, so rolling the policy and every null over
 the same seeds guarantees identical pushes without any coordination here.
 A determinism test pins that property end to end.
 
-The safe set is measured from PHYSICAL state (pelvis height vs the plant's
-settled height, tilt, planar speed, bilateral foot load), not from reward
-terms — the same measurement-over-proxy principle as the hold gate.  Two
-sets live here: :data:`DEFAULT_SAFE_SET`, the provisional guesses the first
-panels used, and :data:`CALIBRATED_POSTURE_ONLY` with
-:data:`CALIBRATED_HEIGHT_REFERENCE_M`, the P3 calibration measured from
-quiet certified hold (first-runs record §4.1/§4.3) and frozen by P5 as
-the judge every §9 panel and the gate resolution use.  This module is the
-CANONICAL definition of both — the harnesses and the freeze producer
-import it rather than restating the numbers — and whichever set a panel
-was judged under is recorded in its evidence, so no row can outlive the
-definition that produced it.  The null controllers live here for the same
-reason: the statue (:func:`zero_action_controller`), a held command
-(:func:`constant_action_controller`, which also holds the calibrated
-species' quiet-stance brace the freeze producer derives) and the historical
-T-Rex brace (:func:`brace_controller`), which the freeze producer and the
-hand-run off-distribution panel both import.
+The live judge always comes from the measured profile for the current
+plant and task. The provisional and physics-r7 values below reproduce
+historical diagnostics in the off-distribution harness only.
 """
 
 from __future__ import annotations
@@ -55,15 +41,15 @@ DEFAULT_SAFE_SET = {
     "min_foot_force_n": 0.1,
 }
 
-#: The P3-calibrated **posture-only** safe set — the judge P5 freezes.
+#: The historical T. rex P3 posture-only safe set used on physics r7.
 #:
 #: Derivation record, first-runs record §4.1: each threshold is quiet
 #: certified hold's p99.9 × 1.5, measured over 16,000 post-settle steps
 #: of the CERTIFIED HOLD policy and never from the recover policy (the
 #: exam is not fitted to the student).  §4.3 records the panels this set
-#: produces and §9 the off-distribution panels rolled under it; the gate
-#: resolution written by ``harnesses/freeze_recovery_gate.py`` carries it
-#: verbatim.  Certified hold is far tighter than the provisional guesses
+#: produced and §9 the off-distribution panels rolled under it. The
+#: historical diagnostic harness retains the definition for comparison.
+#: Certified hold was far tighter than the provisional guesses
 #: above: its measured p99.9 height error (0.0112 m) is 9× inside the
 #: provisional 0.10 m bound and its tilt (0.055 rad) 6× inside 0.35 rad,
 #: while speed was essentially right already.
@@ -94,12 +80,8 @@ CALIBRATED_POSTURE_ONLY = {
 #: transient plus reset noise, which is comparable to the calibrated
 #: 0.0168 m tolerance itself.
 #:
-#: Both T. rex constants are stale since physics r8 (decision D-D24,
-#: 2026-10-06; the plant is r9 since D-D29 and r10 since D-D44): they were
-#: measured on the r7 certified hold, which r8 retires.  They stay as
-#: written until the first r10 hold certifies under ``hold_quality/v2``;
-#: re-measure them on it with the §4 protocol, then re-freeze the gate resolution
-#: (``harnesses/freeze_recovery_gate.py``).
+#: Both historical values were retired on physics r8. Neither may be
+#: used by a freeze producer or to certify a current policy.
 CALIBRATED_HEIGHT_REFERENCE_M = 0.9267
 
 
@@ -239,27 +221,50 @@ def brace_controller(env: Any, predict: Callable[[Any], np.ndarray]) -> Callable
     return constant_action_controller(np.mean(np.stack(actions), axis=0).tolist())
 
 
-def _safe_step(env: Any, safe_set: dict[str, float], height_target: float) -> bool:
-    """The per-step safe predicate, from physical state.
-
-    Height is judged against the reference ``roll_recovery_panel`` resolved
-    after reset and passes in as ``height_target``: the panel-start root
-    height under the provisional set, or — since the P3 calibration,
-    first-runs record §4.1 — the plant's measured settled pelvis height
-    (:data:`CALIBRATED_HEIGHT_REFERENCE_M`, passed as ``height_reference``),
-    which is the reference every §9 panel and the frozen gate resolution
-    use.  The support clause is evaluated unconditionally but is vacuous
-    under the calibrated set by construction (``min_foot_force_n = 0.0``,
-    §4.2).  The thresholds travel with the evidence, so no row outlives its
-    definition.
-    """
-    data = env.data
-    height_ok = abs(float(data.qpos[2]) - height_target) <= safe_set["height_error_max_m"]
-    tilt_ok = float(env._quat_to_tilt(data.qpos[3:7])) <= safe_set["tilt_max_rad"]
-    speed_ok = float(np.linalg.norm(data.qvel[0:2])) <= safe_set["planar_speed_max_mps"]
+def posture_sample(env: Any) -> list[float]:
+    """Pelvis height, tilt, planar speed and minimum bilateral foot force, all in SI units."""
     forces = env._foot_contact_forces()
-    support_ok = len(forces) >= 2 and all(f >= safe_set["min_foot_force_n"] for f in forces)
-    return height_ok and tilt_ok and speed_ok and support_ok
+    return [
+        float(env.data.qpos[2]),
+        float(env._quat_to_tilt(env.data.qpos[3:7])),
+        float(np.linalg.norm(env.data.qvel[0:2])),
+        float(min(forces)) if len(forces) >= 2 and all(math.isfinite(f) for f in forces) else float("nan"),
+    ]
+
+
+def quiet_posture_thresholds(
+    samples: np.ndarray, *, floors: Mapping[str, float] | None = None
+) -> tuple[float, dict[str, float], dict[str, float]]:
+    """Derive the height reference and p99.9-based limits from post-settle physical samples."""
+    if samples.ndim != 2 or samples.shape[1] != 4 or len(samples) == 0 or not np.isfinite(samples).all():
+        raise ValueError("quiet calibration requires finite height, tilt, speed and support samples")
+    reference = float(np.median(samples[:, 0]))
+    p999 = {
+        "height_error_max_m": float(np.quantile(np.abs(samples[:, 0] - reference), 0.999)),
+        "tilt_max_rad": float(np.quantile(samples[:, 1], 0.999)),
+        "planar_speed_max_mps": float(np.quantile(samples[:, 2], 0.999)),
+    }
+    # The fixed-command protocol applies engineering floors and rounds up to six decimal places.
+    safe = {key: 1.5 * value for key, value in p999.items()}
+    if floors is not None:
+        safe = {key: math.ceil(max(floors[key], value) * 1e6) / 1e6 for key, value in safe.items()}
+    safe["min_foot_force_n"] = 0.0
+    return reference, p999, safe
+
+
+def safe_posture(sample: Any, safe_set: Mapping[str, float], height_target: float) -> bool:
+    """One posture predicate for both live trajectories and recorded calibration traces."""
+    height, tilt, speed, min_force = sample
+    return bool(
+        abs(height - height_target) <= safe_set["height_error_max_m"]
+        and tilt <= safe_set["tilt_max_rad"]
+        and speed <= safe_set["planar_speed_max_mps"]
+        and min_force >= safe_set["min_foot_force_n"]
+    )
+
+
+def _safe_step(env: Any, safe_set: dict[str, float], height_target: float) -> bool:
+    return safe_posture(posture_sample(env), safe_set, height_target)
 
 
 def judgeable_pushes(env: Any, *, dwell_steps: int) -> tuple[ScheduledPush, ...]:
@@ -364,18 +369,9 @@ def roll_recovery_panel(
     The environment must have perturbation enabled — a push-free env would
     produce a panel that vacuously recovers nothing, so it is refused.
 
-    ``height_reference`` selects which reference the height criterion of
-    :func:`_safe_step` scores against, and it is the whole difference
-    between the provisional and the calibrated judge:
-
-    * ``None`` (default) scores against the per-episode reset height — the
-      provisional behaviour, unchanged, so every pre-P5 caller and panel
-      reproduces exactly.
-    * a float scores against that fixed reference for every episode.  The P3
-      calibration measured it (:data:`CALIBRATED_HEIGHT_REFERENCE_M`,
-      first-runs record §4.1) and P5 froze it: pass it together with
-      :data:`CALIBRATED_POSTURE_ONLY`, never one without the other, since
-      a 0.0168 m tolerance is meaningless against a drifting reference.
+    With no fixed reference the provisional diagnostic panel uses each
+    episode's reset height. For certification, pass the fixed settled
+    height and safe set from the same validated model calibration.
     """
     if getattr(env, "_push_schedule_starts", None) is None and env.perturbation_capture_velocity_multiple <= 0.0:
         raise ValueError("roll_recovery_panel requires a perturbation-enabled environment")

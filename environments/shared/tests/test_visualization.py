@@ -616,7 +616,39 @@ class TestPlotStanceDiagnostics:
 
         assert fig is not None
         assert save_path.exists()
-        assert len(fig.axes) == 6
+        panels = _panels(fig)
+        assert "Drift (m)" in panels
+        assert "Legacy angular velocity · source varies" in panels
+        assert "legacy threshold unknown" in panels["Touch support by side"].lines[0].get_label()
+
+    def test_standard_and_reward_duties_have_separate_thresholds_and_gyro_has_units(self, tmp_path):
+        from environments.shared.visualization import plot_stance_diagnostics
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[10, 20],
+            unsupported_duty=[1, 1],
+            standard_touch_unsupported_duty=[0, 0],
+            standard_touch_threshold_n=[0.1, 0.1],
+            touch_reward_unsupported_duty=[1, 1],
+            touch_reward_max_foot_n=[475.295, 475.295],
+            touch_reward_threshold_n=[581.615, 581.615],
+            touch_min_window_s=[0.01, 0.01],
+            root_gyro_z_rad_s=[-2, 2],
+            root_abs_gyro_z_rad_s=[2, 2],
+            pelvis_yaw_vel=[-2, 2],
+        )
+        fig = plot_stance_diagnostics(
+            [(1, tmp_path)], {}, ModelId("allosaurus_fragilis", "anatomical"), "ppo", show=False
+        )
+        panels = _panels(fig)
+        (standard,) = panels["Touch support by side"].lines
+        (reward,) = panels["Reward touch duty"].lines
+        assert "10 ms min, per foot > 0.1 N" in standard.get_label()
+        assert "max > 581." in reward.get_label()
+        assert list(standard.get_ydata()) == [0, 0] and list(reward.get_ydata()) == [1, 1]
+        signed, absolute = panels["Root gyro · local frame (rad/s)"].lines
+        assert list(signed.get_ydata()) == [-2, 2] and list(absolute.get_ydata()) == [2, 2]
 
     def test_returns_none_without_stance_fields(self, tmp_path):
         matplotlib.use("Agg")

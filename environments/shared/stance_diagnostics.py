@@ -19,10 +19,18 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
+from environments.shared.floor_contact.reduction import CONTACT_THRESHOLD_N
 from environments.shared.heading_observation import body_to_world, world_to_heading
 from environments.shared.model_id import ModelId
 
 logger = logging.getLogger(__name__)
+
+#: Revision 2 separates reward and standard touch, uses signed local gyro Z,
+#: nose-up replay pitch, local terrain clearance and sample-to-sample toe lead.
+#: Unstamped archives predate these definitions. The certified floor gate
+#: has its own independent measurement version.
+LAND_DIAGNOSTICS_REVISION = 2
+STANDARD_TOUCH_THRESHOLD_N = CONTACT_THRESHOLD_N
 
 # Quadrupeds use the historical r/l channels for the forefeet. Qualify
 # every derived per-foot field with its full limb label.
@@ -33,28 +41,47 @@ _QUADRUPED_CONTACTS = {
     "rl": "rl_foot_contact",
 }
 
-# Raw environment measurements and reporting-only values derived from them.
-# Reward-shaped qualities deliberately live outside this module.
-STANCE_INFO_KEYS: tuple[str, ...] = (
+# With these names an archived step can be compared with a new panel
+# without assuming the historical model-specific threshold.
+TOUCH_DUTY_KEYS = ("unsupported_duty", "bilateral_support_duty", "single_support_duty")
+_TOUCH_KEYS = (
     "r_foot_contact_duty",
     "l_foot_contact_duty",
-    "bilateral_support_duty",
-    "single_support_duty",
-    "unsupported_duty",
+    *TOUCH_DUTY_KEYS,
     "r_foot_load_share",
     "l_foot_load_share",
     "foot_load_imbalance",
     "foot_load_asymmetry",
     "foot_load_balance",
+    "all_feet_support_duty",
+    *(f"{limb}_foot_contact_duty" for limb in _QUADRUPED_CONTACTS),
+    *(f"{limb}_foot_load_share" for limb in _QUADRUPED_CONTACTS),
+)
+GYRO_KEYS = ("root_gyro_z_rad_s", "root_abs_gyro_z_rad_s", "root_gyro_norm_rad_s")
+# Constants belong to the measurement definition. Averaging them over
+# unlike episodes could invent a threshold that no episode used.
+STANCE_DEFINITION_KEYS = (
+    "land_diagnostics_revision",
+    "standard_touch_threshold_n",
+    "touch_reward_threshold_n",
+    "touch_min_window_s",
+    "touch_min_substeps",
+)
+STANCE_INFO_KEYS: tuple[str, ...] = (
+    *STANCE_DEFINITION_KEYS,
+    *_TOUCH_KEYS,  # Historical step columns, including any reward-supplied load imbalance.
+    *(f"standard_touch_{key}" for key in _TOUCH_KEYS),
+    # "reward_" is reserved for contributions to the return.
+    "touch_reward_max_foot_n",
+    "touch_reward_sum_feet_n",
+    *(f"touch_reward_{key}" for key in (*TOUCH_DUTY_KEYS, "r_foot_contact_duty", "l_foot_contact_duty")),
+    *GYRO_KEYS,
     "leg_home_pose_error",
     "head_tip_z",
     "head_pelvis_rel_z",
     "neck_posture_error",
     "height_error",
     "alternation_ratio",
-    "all_feet_support_duty",
-    *(f"{limb}_foot_contact_duty" for limb in _QUADRUPED_CONTACTS),
-    *(f"{limb}_foot_load_share" for limb in _QUADRUPED_CONTACTS),
 )
 
 # Keys only a biped's reward info carries, which distinguish its foot
@@ -101,13 +128,15 @@ def has_stance_diagnostics(info: Mapping[str, Any]) -> bool:
     return any(key in info for key in STANCE_MARKER_KEYS)
 
 
-def derive_stance_info(info: Mapping[str, Any], contact_threshold: float = 0.1) -> dict[str, float]:
+def derive_stance_info(
+    info: Mapping[str, Any], contact_threshold: float = STANDARD_TOUCH_THRESHOLD_N
+) -> dict[str, float]:
     """Derive instantaneous support and load metrics from foot forces.
 
     The returned ``*_duty`` fields are binary per timestep. Averaging them in
     the training callback or episode metrics produces conventional duty
-    fractions. Existing environment-provided values remain authoritative when
-    callers merge the result with ``setdefault``.
+    fractions. The default is the shared panel threshold. A caller that
+    supplies another threshold must qualify those measurements separately.
 
     Bilateral and single support count loaded sides. On four legs, either
     foot can support its side. Threshold each foot separately, and use the
@@ -127,10 +156,12 @@ def derive_stance_info(info: Mapping[str, Any], contact_threshold: float = 0.1) 
         right_supported = max(forces["fr"], forces["rr"]) > contact_threshold
         left_supported = max(forces["fl"], forces["rl"]) > contact_threshold
     else:
-        if "r_foot_contact" not in info or "l_foot_contact" not in info:
+        right = _scalar(info.get("r_foot_contact"))
+        left = _scalar(info.get("l_foot_contact"))
+        if right is None or left is None:
             return {}
-        right_force = max(float(info["r_foot_contact"]), 0.0)
-        left_force = max(float(info["l_foot_contact"]), 0.0)
+        right_force = max(right, 0.0)
+        left_force = max(left, 0.0)
         right_supported = right_force > contact_threshold
         left_supported = left_force > contact_threshold
     total_force = right_force + left_force
@@ -176,14 +207,72 @@ def _scalar(value: Any) -> float | None:
     return result if math.isfinite(result) else None
 
 
-def _quat_to_euler(quat: Any) -> tuple[float, float, float]:
-    """Convert a MuJoCo ``(w, x, y, z)`` quaternion to XYZ Euler angles."""
-    w, x, y, z = (float(value) for value in quat)
-    roll = math.atan2(2.0 * (w * x + y * z), 1.0 - 2.0 * (x * x + y * y))
-    pitch_term = max(-1.0, min(1.0, 2.0 * (w * y - z * x)))
-    pitch = math.asin(pitch_term)
-    yaw = math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
-    return roll, pitch, yaw
+def floor_support_definition() -> dict[str, float]:
+    """Whole-leg floor reaction, independently thresholded on every physics substep."""
+    from .gait.constants import DOWN_SUBSTEP_FRACTION
+
+    return {"floor_contact_threshold_n": CONTACT_THRESHOLD_N, "floor_down_substep_fraction": DOWN_SUBSTEP_FRACTION}
+
+
+def support_definition(settle_steps: int, control_dt: float, *, floor: bool) -> dict[str, float]:
+    """Support duty window [settle_steps, episode length), using zero-based control-step indices."""
+    return {
+        "land_diagnostics_revision": LAND_DIAGNOSTICS_REVISION,
+        "standard_touch_threshold_n": STANDARD_TOUCH_THRESHOLD_N,
+        "touch_min_window_s": control_dt,
+        "support_window_start_step": settle_steps,
+        **(floor_support_definition() if floor else {}),
+    }
+
+
+def touch_rule_label(
+    threshold_n: float, window_s: float, *, reward: bool, summed: bool = False, maximum: bool = False
+) -> str:
+    """Label the measured force rule consistently across plots and evaluation logs."""
+    rule = "per foot"
+    if reward:
+        rule = "sum" if summed else "max" if maximum else "aggregation unknown"
+    return f"{1000 * window_s:g} ms min, {rule} > {threshold_n:.6g} N"
+
+
+def standard_touch_info(info: Mapping[str, Any]) -> dict[str, float]:
+    """Standardized per-foot substep minima for rollouts, replay and panels.
+
+    Only the raw readings enter the standard channels. An environment's
+    own load balance or support threshold cannot override these values.
+    Keep the original unqualified names as aliases for existing callers.
+    """
+    touch = derive_stance_info(info)
+    if not touch:
+        return {}
+    return {
+        **{key: value for key, value in touch.items() if key not in info},
+        **{f"standard_touch_{key}": value for key, value in touch.items()},
+        "standard_touch_threshold_n": STANDARD_TOUCH_THRESHOLD_N,
+    }
+
+
+def _record_pose(row: dict[str, float], body: str, quaternion: np.ndarray) -> None:
+    """Use the stance track's nose-up pitch and name the two roll measures explicitly."""
+    from .gait.stance_track import left_axis_elevation, yaw_pitch_roll
+
+    yaw, pitch, roll = yaw_pitch_roll(quaternion)[0]
+    for name, value in (
+        ("euler_roll", roll),
+        ("left_axis_elevation", left_axis_elevation(quaternion)[0]),
+        ("pitch", pitch),
+        ("yaw", yaw),
+    ):
+        row[f"{body}_{name}_rad"] = float(value)
+        row[f"{body}_{name}_deg"] = math.degrees(value)
+
+
+def _record_clearance(row: dict[str, float], env: Any, point: str, xyz: np.ndarray) -> None:
+    """Preserve world coordinates and use the same local ground reference as the environment."""
+    row[f"{point}_world_z_m"] = float(xyz[2])
+    clearance = getattr(env, "_clearance", None)
+    if callable(clearance):
+        row[f"{point}_clearance"] = float(clearance(xyz))
 
 
 def _named_id(model: Any, object_type: Any, name: str) -> int:
@@ -281,8 +370,7 @@ def _capture_biped_snapshot(
             value = _scalar(info[key])
             if value is not None:
                 row[key] = value
-    for key, value in derive_stance_info(info).items():
-        row.setdefault(key, value)
+    row.update(standard_touch_info(info))
 
     side_errors: dict[str, list[float]] = {"r": [], "l": []}
     joint_errors: dict[str, list[float]] = {label: [] for label, _ in _LEG_JOINTS}
@@ -317,11 +405,10 @@ def _capture_biped_snapshot(
         pelvis_position = position
         row["pelvis_x"], row["pelvis_y"], row["pelvis_z"] = (float(value) for value in position)
         pelvis_z = row["pelvis_z"]
-        row.setdefault("pelvis_height", pelvis_z)
-        roll, pitch, yaw = _quat_to_euler(quaternion)
-        for name, value in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
-            row[f"pelvis_{name}_rad"] = value
-            row[f"pelvis_{name}_deg"] = math.degrees(value)
+        _record_clearance(row, env, "pelvis", position)
+        if "pelvis_clearance" in row:
+            row.setdefault("pelvis_height", row["pelvis_clearance"])
+        _record_pose(row, "pelvis", quaternion)
 
     foot_positions: dict[str, np.ndarray] = {}
     for side in ("r", "l"):
@@ -356,7 +443,7 @@ def _capture_biped_snapshot(
     head_tip = _site_position(env, "head_tip")
     if head_tip is not None:
         row["head_tip_x"], row["head_tip_y"], row["head_tip_z"] = (float(value) for value in head_tip)
-        row["head_tip_clearance"] = row["head_tip_z"]
+        _record_clearance(row, env, "head_tip", head_tip)
         if pelvis_z is not None:
             row["head_pelvis_rel_z"] = row["head_tip_z"] - pelvis_z
 
@@ -364,12 +451,10 @@ def _capture_biped_snapshot(
     if skull_pose is not None:
         skull_position, skull_quaternion = skull_pose
         row["skull_x"], row["skull_y"], row["skull_z"] = (float(value) for value in skull_position)
-        row["skull_clearance"] = row["skull_z"]
+        _record_clearance(row, env, "skull", skull_position)
         if pelvis_z is not None:
             row["skull_pelvis_rel_z"] = row["skull_z"] - pelvis_z
-        _, skull_pitch, _ = _quat_to_euler(skull_quaternion)
-        row["skull_pitch_rad"] = skull_pitch
-        row["skull_pitch_deg"] = math.degrees(skull_pitch)
+        _record_pose(row, "skull", skull_quaternion)
 
     tail_tip = _site_position(env, "tail_tip")
     if tail_tip is not None:
@@ -400,8 +485,7 @@ def capture_stance_snapshot(
         if scalar is not None:
             row[key] = scalar
     if _has_rear_contact_channels(info):
-        for key, value in derive_stance_info(info).items():
-            row.setdefault(key, value)
+        row.update(standard_touch_info(info))
     elif has_stance_diagnostics(info):
         row.update(_capture_biped_snapshot(env, info, step, _biped_side_names(model_id)))
 
@@ -409,10 +493,8 @@ def capture_stance_snapshot(
     if isinstance(root_id, (int, np.integer)) and root_id >= 0:
         position = env.data.xpos[root_id]
         row.update({f"root_{axis}": float(value) for axis, value in zip("xyz", position)})
-        roll, pitch, yaw = _quat_to_euler(env.data.xquat[root_id])
-        for name, value in (("roll", roll), ("pitch", pitch), ("yaw", yaw)):
-            row[f"root_{name}_rad"] = value
-            row[f"root_{name}_deg"] = math.degrees(value)
+        _record_clearance(row, env, "root", position)
+        _record_pose(row, "root", env.data.xquat[root_id])
     return row
 
 

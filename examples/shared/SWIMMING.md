@@ -227,29 +227,50 @@ weight and any recovery push are separate. Positive actuator work sums positive 
 times timestep per actuator. This measures mechanical work on the animal and
 excludes jet pumping losses and the energy carried off by the water.
 
-**Actuator saturation (report only).** Every screen also records, per episode
-in `reports/episodes.csv`, each action's share of completed decisions at
-`|a| >= 0.99` (`<action>_saturated_share`, the land gates' `SATURATION_ABS`,
-through the shared `gait.reductions` check), and names the most saturated one
-(`saturated_action`, `saturated_action_fraction`). The Keuppia has torque
-motors with no force limit, so its six motors also get normalized-torque
-saturation: the share of decisions whose command reaches 0.999 of the motor's
-limit (`<motor>_torque_saturated_share`, `saturated_motor`), read from the
-actions through `keuppia_levante.swim.normalized_motor_commands`, the same
-map as `apply_action`. With `--record-forces` each force-limited actuator
-(the Nanaimoteuthis fin servos) also gets the share of substeps at its
-forcerange cap (`<actuator>_force_cap_share`, `saturated_force`).
-`learning.csv` adds each action's share per training rollout
-(`<action>_saturated_share`, `action_saturated_share_max`). `summary.json`
-ranks the latest policy episodes' shares under `saturation`, and the
-notebook prints the top three after the screen. No reward, task or plant
-fingerprint reads them.
+### Actuator saturation
 
-For the plant itself, `python -m examples.shared.swim_plant_report` drives each
-swimmer in still water for 5 s under a scripted command (the Nanaimoteuthis
-fin amplitudes held at 0.8; the Keuppia's forward jet at 0.8 with the arm bend
-swinging at 1 Hz) and prints each actuator's share at its cap: the fin servos
-per physics substep at 0.999 of their forcerange, the Keuppia's motors per
-decision at 0.999 of their limit. It is the swimmers' counterpart of the land
-models' `actuator_saturation_report.py`. The Nanaimoteuthis Hold's
-`<joint>_limit_fraction` and `any_limit_fraction` use the same 0.999 band.
+Saturation is diagnostic and never changes a reward or a screen verdict.
+The CLI, notebook and reports use the same [measurements](swim_saturation.py).
+For each share in `reports/episodes.csv`, replace `_share` with `_count` to
+find the numerator. Reset poses and interrupted decisions do not contribute.
+
+| Episode field | What counts | Denominator |
+| --- | --- | --- |
+| `<action>_saturated_share` | Absolute policy command of at least 0.99 | Completed decisions |
+| `<joint>_force_cap_share` | Fin servo torque at or above 99.9% of the limit in magnitude | Physics substeps in completed decisions |
+| `<joint>_force_cap_decision_share` | At least one substep at the servo cap | Completed decisions |
+| `<motor>_force_command_saturated_share` | Absolute force command at or above 99.9% of that component's limit | Completed decisions |
+| `jet_budget_saturated_share` | Resultant thrust at or above 99.9% of the shared 0.015 N budget | Completed decisions |
+| `jet_clipped_share` | Requested thrust exceeded the budget and had to be rescaled | Completed decisions |
+
+For *Nanaimoteuthis*, Hold records the servo measurements automatically. Use
+`--record-forces` on the other tasks. At 4 ms (250 Hz), a servo that reaches
+the cap on five substeps of one decision and none of the next contributes
+5/50 substeps at cap and 1/2 decisions with a cap. At 1 ms (1,000 Hz), each
+decision spans 100 substeps. Use `physics_substeps` and `decisions` for these
+two denominators.
+
+For *Keuppia*, the three tendon commands have individual 0.16 N limits.
+All three jet components share one thrust budget. A request of
+`[0.8, 0.8, 0, 0]` exhausts that budget without saturating either component.
+The episode table includes mean and peak resultant thrust in newtons and as
+fractions of the budget. `latest_samples.csv` records each force command in
+newtons, resultant thrust, budget fraction and clipping flags for each
+completed decision. Reports reconstruct commanded forces by applying
+the plant's control map to the recorded actions without stepping the model.
+If the saved control fingerprint is missing or differs, the report flags
+these force metrics as unavailable.
+
+`summary.json` ranks the latest policy's measured shares under `saturation`.
+Means give each measured episode equal weight. `by_timestep` pools the counts
+within each integration rate. The notebook and Markdown show the top three
+nonzero shares per group and the combined jet budget. The episode ledger in
+`training.csv` also measures completed decisions. `learning.csv` uses
+all attempted decisions in each PPO rollout for the command measurements,
+including any attempt interrupted by a physics fault.
+
+Run `python -m examples.shared.swim_plant_report` to probe both plants in
+still water for 5 s. This holds all four fin amplitudes at 0.8 or the forward
+jet at 0.8 with arm bend oscillating at 1 Hz. The probe measures the actual
+float32 commands and reports interrupted attempts separately from elapsed
+time in completed decisions.

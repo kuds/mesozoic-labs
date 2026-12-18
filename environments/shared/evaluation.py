@@ -13,6 +13,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from .episode_outcome import TaskOutcome, course_summary
 from .model_id import ModelId
 from .plant_contract import PlantIdentity
 from .policy_loading import load_sb3_model
@@ -86,7 +87,8 @@ def eval_policy(
     * **lengths** -- step count per episode
     * **fwd_vels** -- mean forward velocity per episode
     * **successes** -- 1.0 if any *success_keys* triggered and the final
-      step did not mark the episode unsuccessful, otherwise 0.0. An
+      step did not mark the episode unsuccessful, otherwise 0.0 for
+      eligible starts. None in the same row for an ineligible start. An
       empty list when *success_keys* is empty (a model with no success event,
       whose species declares ``SUCCESS_KEYS = ()``), so the panel records no
       success rate rather than a zero no episode could have beaten
@@ -97,14 +99,14 @@ def eval_policy(
     rewards: list[float] = []
     lengths: list[float] = []
     fwd_vels: list[float] = []
-    successes: list[float] = []
+    successes: list[float | None] = []
     distances: list[float] = []
 
     for _ in range(n_episodes):
         obs = eval_env.reset()
         ep_reward, ep_len = 0.0, 0
         ep_fwd: list[float] = []
-        ep_success = 0.0
+        outcome = TaskOutcome()
         ep_distance = 0.0
         done = False
         while not done:
@@ -116,16 +118,14 @@ def eval_policy(
                 ep_fwd.append(float(infos[0]["forward_vel"]))
             if "distance_traveled" in infos[0]:
                 ep_distance = float(infos[0]["distance_traveled"])
-            if any(infos[0].get(k) for k in success_keys):
-                ep_success = 1.0
+            if success_keys:
+                outcome.record(infos[0], success_keys)
             done = bool(dones[0])
         rewards.append(ep_reward)
         lengths.append(float(ep_len))
         fwd_vels.append(float(_np.mean(ep_fwd)) if ep_fwd else 0.0)
         if success_keys:
-            # A live course crossing does not end the episode. The final
-            # step can still report a fall after the crossing.
-            successes.append(ep_success if infos[0].get("is_success", True) else 0.0)
+            successes.append(outcome.success())
         distances.append(ep_distance)
 
     return rewards, lengths, fwd_vels, successes, distances
@@ -150,7 +150,7 @@ def eval_policy_quality(
         Dict of aggregated eval metrics (prefixed with ``eval_``).
     """
     from .metrics import LocomotionMetrics, env_dt
-    from .stance_diagnostics import STANCE_INFO_KEYS
+    from .stance_diagnostics import STANCE_DEFINITION_KEYS, STANCE_INFO_KEYS
 
     episode_reports = []
     dt = env_dt(eval_env)
@@ -175,6 +175,14 @@ def eval_policy_quality(
     for key in (
         "mean_episode_length",
         "mean_total_reward",
+        "mean_elapsed_s",
+        "mean_signed_forward_progress_m",
+        "mean_xy_displacement_m",
+        "mean_std_forward_velocity",
+        "mean_max_forward_velocity",
+        "max_forward_velocity",
+        "mean_max_tilt_angle",
+        "max_tilt_angle",
     ):
         if key in agg:
             result[f"eval_{key}"] = round(agg[key], 4)
@@ -185,10 +193,16 @@ def eval_policy_quality(
         "mean_max_pelvis_angular_velocity",
         "mean_mean_pelvis_yaw_velocity",
         "mean_max_pelvis_yaw_velocity",
+        "max_pelvis_angular_velocity",
+        "max_pelvis_yaw_velocity",
+        "mean_max_root_abs_gyro_z_rad_s",
+        "max_root_abs_gyro_z_rad_s",
+        "mean_max_root_gyro_norm_rad_s",
+        "max_root_gyro_norm_rad_s",
     ):
         if key in agg:
             # Simplify key: mean_mean_pelvis_angular_velocity → eval_mean_pelvis_angular_velocity
-            clean_key = key.replace("mean_mean_", "mean_").replace("mean_max_", "max_")
+            clean_key = key.replace("mean_mean_", "mean_")
             result[f"eval_{clean_key}"] = round(agg[key], 4)
 
     # Heading stability
@@ -216,6 +230,9 @@ def eval_policy_quality(
 
     # Reporting-only stance diagnostics. ``mean_mean_*`` is the mean of each
     # episode's timestep mean; ``std_mean_*`` captures episode variation.
+    for field in STANCE_DEFINITION_KEYS:
+        if field in agg:
+            result[f"eval_{field}"] = agg[field]
     for metric in STANCE_INFO_KEYS:
         mean_key = f"mean_mean_{metric}"
         std_key = f"std_mean_{metric}"
@@ -520,6 +537,7 @@ def _merge_pad_columns(
 
     from .gait.events import down_mask
     from .gait.pad_telemetry import pad_step_columns
+    from .stance_diagnostics import floor_support_definition
 
     recorder, layout = pad_capture
     try:
@@ -532,7 +550,9 @@ def _merge_pad_columns(
             columns[f"{label}_floor_down"] = down[:, index]
         if rows and trace.length != len(rows):
             raise ValueError(f"{trace.length} recorded steps for {len(rows)} stance rows")
+        definition = floor_support_definition()
         for step, row in enumerate(rows):
+            row.update(definition)
             for name, values in columns.items():
                 value = float(values[step])
                 if math.isfinite(value):
@@ -856,6 +876,8 @@ def _log_eval_results(
     n_episodes: int,
 ):
     """Log formatted evaluation results."""
+    from .stance_diagnostics import touch_rule_label
+
     logger.info("=" * 60)
     logger.info("Evaluation Results (%d episodes)", n_episodes)
     logger.info("=" * 60)
@@ -878,19 +900,22 @@ def _log_eval_results(
         agg.get("mean_mean_forward_velocity", 0),
         agg.get("std_mean_forward_velocity", 0),
     )
-    logger.info("  Max fwd vel:  %.3f m/s", agg.get("mean_max_forward_velocity", 0))
-    logger.info("  Consistency:  %.3f", agg.get("mean_velocity_consistency", 0))
-    logger.info(
-        "  Distance:     %.3f +/- %.3f m",
-        agg.get("mean_total_distance", 0),
-        agg.get("std_total_distance", 0),
-    )
-    if "mean_distance_traveled" in agg:
+    if "max_forward_velocity" in agg:
         logger.info(
-            "  Path length:  %.3f +/- %.3f m",
-            agg.get("mean_distance_traveled", 0),
-            agg.get("std_distance_traveled", 0),
+            "  Peak forward velocity %.3f m/s (mean episode peak %.3f m/s)",
+            agg["max_forward_velocity"],
+            agg["mean_max_forward_velocity"],
         )
+    if "mean_std_forward_velocity" in agg:
+        logger.info("  Mean within-episode forward velocity SD %.3f m/s", agg["mean_std_forward_velocity"])
+    for key, label, unit in (
+        ("elapsed_s", "Simulated episode duration", "s"),
+        ("signed_forward_progress_m", "Signed forward progress (active reference)", "m"),
+        ("distance_traveled", "Episode XY path length", "m"),
+        ("xy_displacement_m", "Net XY displacement from spawn", "m"),
+    ):
+        if f"mean_{key}" in agg:
+            logger.info("  %s %.3f +/- %.3f %s", label, agg[f"mean_{key}"], agg[f"std_{key}"], unit)
 
     logger.info("--- Balance ---")
     logger.info(
@@ -904,14 +929,34 @@ def _log_eval_results(
         agg.get("mean_mean_tilt_angle", 0),
         agg.get("std_mean_tilt_angle", 0),
     )
-    logger.info("  Max tilt:      %.3f rad", agg.get("mean_max_tilt_angle", 0))
+    if "max_tilt_angle" in agg:
+        logger.info(
+            "  Peak tilt %.3f rad (mean episode peak %.3f rad)", agg["max_tilt_angle"], agg["mean_max_tilt_angle"]
+        )
 
+    if all(key in agg for key in ("mean_mean_root_gyro_z_rad_s", "mean_mean_root_abs_gyro_z_rad_s")):
+        logger.info(
+            "  Local gyro Z mean %+.3f rad/s, mean absolute %.3f rad/s",
+            agg["mean_mean_root_gyro_z_rad_s"],
+            agg["mean_mean_root_abs_gyro_z_rad_s"],
+        )
+    for channel, label in (("standard_touch", "Standard touch"), ("touch_reward", "Reward touch")):
+        threshold = f"{channel}_threshold_n"
+        duty = f"mean_mean_{channel}_unsupported_duty"
+        if all(key in agg for key in ("touch_min_window_s", threshold, duty)):
+            rule = touch_rule_label(
+                agg[threshold],
+                agg["touch_min_window_s"],
+                reward=channel == "touch_reward",
+                summed="mean_mean_touch_reward_sum_feet_n" in agg,
+                maximum="mean_mean_touch_reward_max_foot_n" in agg,
+            )
+            logger.info("  %s unsupported %.2f%% (episode mean, %s)", label, 100 * agg[duty], rule)
     if "mean_mean_heading_alignment" in agg:
         logger.info("  Heading align:  %.3f", agg.get("mean_mean_heading_alignment", 0))
-    # Only a model that declares success keys records a success rate (its
-    # SUCCESS_KEYS; LocomotionMetrics measures them), so a model without one
-    # prints no line rather than a 0.0%.
-    if "mean_success_rate" in agg:
+    if "course_eligible_starts" in agg:
+        logger.info("  %s", course_summary(agg))
+    elif "mean_success_rate" in agg:
         logger.info(
             "  Success rate:   %.1f%%",
             100.0 * agg.get("mean_success_rate", 0),

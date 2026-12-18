@@ -223,6 +223,36 @@ class TestEvalPolicyQuality:
         assert result["eval_mean_foot_load_imbalance"] == 0.20
         assert result["eval_mean_rr_foot_load_share"] == 0.50
 
+    def test_signed_and_absolute_gyro_summaries_distinguish_peak_and_mean_episode_peak(self):
+        model, env = MagicMock(), MagicMock()
+        model.predict.return_value = (None, None)
+        env.step.side_effect = [
+            (
+                None,
+                [0.0],
+                [True],
+                [
+                    {
+                        "root_gyro_z_rad_s": z,
+                        "root_abs_gyro_z_rad_s": abs(z),
+                        "root_gyro_norm_rad_s": abs(z),
+                        "standard_touch_threshold_n": 0.1,
+                        "touch_min_window_s": 0.02,
+                        "land_diagnostics_revision": 2,
+                    }
+                ],
+            )
+            for z in (-1.0, 9.0)
+        ]
+        result = eval_policy_quality(model, env, n_episodes=2)
+        assert result["eval_max_root_abs_gyro_z_rad_s"] == 9
+        assert result["eval_mean_max_root_abs_gyro_z_rad_s"] == 5
+        assert result["eval_mean_root_gyro_z_rad_s"] == 4
+        assert result["eval_mean_root_abs_gyro_z_rad_s"] == 5
+        assert result["eval_touch_min_window_s"] == 0.02
+        assert result["eval_standard_touch_threshold_n"] == 0.1
+        assert result["eval_land_diagnostics_revision"] == 2
+
 
 class TestReplaySeed:
     """The replay-env seed must work for integer AND semantic stage refs."""
@@ -476,9 +506,10 @@ class TestStanceCsvPadColumns:
         )
         rows = [{}, {}]
         _merge_pad_columns((recorder, PadLayout(feet=())), rows, terminated=False, truncated=True)
+        definition = {"floor_contact_threshold_n": 0.1, "floor_down_substep_fraction": 0.5}
         assert rows == [
-            {"l_floor_force_n": 0.0, "l_floor_down": 0.0},
-            {"r_floor_force_n": 4.0, "r_floor_down": 1.0},
+            {**definition, "l_floor_force_n": 0.0, "l_floor_down": 0.0},
+            {**definition, "r_floor_force_n": 4.0, "r_floor_down": 1.0},
         ]
         recorder.detach.assert_called_once()
 
@@ -520,6 +551,8 @@ class TestStanceCsvPadColumns:
         assert {name for row in rows for name in row if pad_column.match(name)} == {
             "r_foot_load_share",
             "l_foot_load_share",
+            "standard_touch_r_foot_load_share",
+            "standard_touch_l_foot_load_share",
         }
 
 

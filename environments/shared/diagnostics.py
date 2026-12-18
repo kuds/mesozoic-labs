@@ -14,8 +14,8 @@ from environments.shared.episode_outcome import is_fall_cause
 from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.stance_diagnostics import (
     STANCE_INFO_KEYS,
-    derive_stance_info,
     has_stance_diagnostics,
+    standard_touch_info,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 #: name begins ``rollout_``, ``term_`` or ``algo_``, prefixes other readers take as their own.
 SATURATED_HIGH_KEY = "action_saturated_high_share"
 SATURATED_LOW_KEY = "action_saturated_low_share"
+
+# Mean of the squared changes summed over actuators, with an adjacent-pair
+# count per rollout. The unqualified action_delta is species reward telemetry.
+ACTION_CHANGES = ("policy_action_delta", "clipped_action_delta", "filtered_action_delta")
 
 try:
     import numpy as _np
@@ -80,8 +84,7 @@ def with_stance_diagnostics(info: dict[str, Any]) -> dict[str, Any]:
     """
     values = dict(info)
     if has_stance_diagnostics(info):
-        for key, value in derive_stance_info(info).items():
-            values.setdefault(key, value)
+        values.update(standard_touch_info(info))
     return values
 
 
@@ -228,6 +231,12 @@ class DiagnosticsCallback(_BaseCallback):
         "tilt_angle",
         "tail_instability",
         "action_delta",
+        *ACTION_CHANGES,
+        *(f"{key}_count" for key in ACTION_CHANGES),
+        "action_dim",
+        "control_dt_s",
+        "clipped_action_abs_mean",
+        "filtered_action_abs_mean",
         # The SECOND difference, alongside the first. The environment has
         # always emitted it (it is what `reward_action_jerk` charges) and this
         # list has always dropped it, so the signal was computed every step and
@@ -249,6 +258,7 @@ class DiagnosticsCallback(_BaseCallback):
         "drift_distance",
         "spin_instability",
         "distance_traveled",
+        "xy_displacement_m",
         "abs_speed",
         "torso_height",  # Brachiosaurus, Dibothrosuchus
         # Fraction of actuators parked past the saturation threshold — the
@@ -289,6 +299,7 @@ class DiagnosticsCallback(_BaseCallback):
         self._step_actions: list = []
         # The same actions as (samples, actuators) rows (views of the arrays above), for the per-actuator shares.
         self._step_action_rows: list = []
+        self._previous_policy_actions: Any = None
         self._rollout_terminations: Counter = Counter()
         self._history_timesteps: list[int] = []
         self._history = {k: [] for k in self.INFO_KEYS}
@@ -355,7 +366,25 @@ class DiagnosticsCallback(_BaseCallback):
             taken = _np.asarray(actions, dtype=float)
             self._step_actions.append(taken.reshape(-1))
             if taken.ndim >= 1 and taken.shape[-1] > 0:
-                self._step_action_rows.append(taken.reshape(-1, taken.shape[-1]))
+                rows = taken.reshape(-1, taken.shape[-1])
+                self._step_action_rows.append(rows)
+                # PPO's Gaussian sample is available alongside clipped_actions.
+                # SAC supplies only the bounded command. Never infer a latent
+                # action for it or count a VecEnv reset as a change.
+                prev = self._previous_policy_actions
+                policy = getattr(self.model, "policy", None)
+                if "clipped_actions" in self.locals and not getattr(policy, "squash_output", False):
+                    if prev is not None and prev.shape == rows.shape:
+                        for index, info in enumerate(self.locals.get("infos", [])):
+                            if "clipped_action_delta" in info and index < len(rows):
+                                self._step_infos["policy_action_delta"].append(
+                                    float(_np.sum((rows[index] - prev[index]) ** 2))
+                                )
+                    self._previous_policy_actions = rows.copy()
+                else:
+                    self._previous_policy_actions = None
+        else:
+            self._previous_policy_actions = None
         return True
 
     def _on_rollout_end(self) -> None:
@@ -364,6 +393,9 @@ class DiagnosticsCallback(_BaseCallback):
         # A previously active term also contributes zero on an all-cruise
         # rollout. A component never seen in this stage stays unmeasured.
         falls = sum(count for cause, count in self._rollout_terminations.items() if is_fall_cause(cause))
+        if self._step_infos["action_dim"]:
+            for key in ACTION_CHANGES:
+                self._step_infos[f"{key}_count"].append(len(self._step_infos[key]))
         means = {}
         for key, values in self._step_infos.items():
             history = self._history_rewards.get(key)

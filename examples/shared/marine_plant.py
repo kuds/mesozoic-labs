@@ -95,6 +95,11 @@ def _code(species: str) -> dict:
     }
 
 
+def control_digest(species: str) -> str:
+    """Check a saved control mapping before reconstructing commanded forces without replaying dynamics."""
+    return _semantic_digest(PLANT_SCHEMA, _code(species)["code.controls"]).removeprefix("sha256:")[:16]
+
+
 def _git_commit() -> str | None:
     try:
         result = subprocess.run(

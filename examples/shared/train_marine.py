@@ -153,6 +153,7 @@ def train(
     from stable_baselines3.common.monitor import Monitor
 
     from .swim_learning import SwimProgress, save_checkpoint
+    from .swim_saturation import episode_saturation
 
     torch.set_num_threads(1)
     ledger = EpisodeLedger(output / "training.csv", fixed_columns=("total_decisions", "episode", "seed", "passed"))
@@ -165,15 +166,17 @@ def train(
         if not trace["passed"]:
             trace.update(training_seed=seed, episode=episode, total_decisions=completed)
             save_trace(trace, output / relative)
-        metrics = (
-            summarize_motion(trace)
-            if task.fin_hold
-            else {
+        if task.fin_hold:
+            metrics = summarize_motion(trace)
+        else:
+            intervals = trace["samples"][1:]
+            metrics = {
                 key: value
                 for key, value in trace.items()
                 if isinstance(value, (int, float, str, bool)) or value is None
             }
-        )
+            metrics["decisions"] = len(intervals)
+            metrics.update(episode_saturation(trace, trace["actions"][: len(intervals)], intervals))
         ledger.extend(
             [
                 {

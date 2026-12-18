@@ -19,14 +19,14 @@ def test_report_preserves_matched_counts_and_pools_valid_intervals(tmp_path, mon
     earlier, latest = _checkpoint(512), _checkpoint(1024)
     latest["selected"] = True
     trial = dict(
-        task="hold", phase="policy", total_decisions=1024, timestep_s=0.004, decisions=3, left_flap_limit_fraction=0.0
+        task="hold", phase="policy", total_decisions=1024, timestep_s=0.004, decisions=3, left_flap_force_cap_share=0.0
     )
     episodes = [
         trial,
-        dict(trial, decisions=1, left_flap_limit_fraction=1.0),
-        dict(trial, decisions=0, left_flap_limit_fraction=None),
-        dict(trial, phase="zero", left_flap_limit_fraction=1.0),
-        dict(trial, total_decisions=512, left_flap_limit_fraction=1.0),
+        dict(trial, decisions=1, left_flap_force_cap_share=1.0),
+        dict(trial, decisions=0, left_flap_force_cap_share=None),
+        dict(trial, phase="zero", left_flap_force_cap_share=1.0),
+        dict(trial, total_decisions=512, left_flap_force_cap_share=1.0),
     ]
     learning = [
         dict(total_decisions="1024", explained_variance=""),

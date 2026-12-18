@@ -23,6 +23,7 @@ from environments.shared.result_bundle import (
     write_artifact_manifest,
     write_gate_verdict,
 )
+from environments.shared.result_bundle.evidence import _evaluation_evidence_aggregates
 
 from .result_bundle_helpers import (
     _ANCESTOR_TASK_SHA256,
@@ -76,6 +77,37 @@ def test_save_evaluation_episodes_preserves_per_episode_evidence(tmp_path: Path)
             "task_success": "True",
         },
     ]
+
+
+def test_evaluation_evidence_allows_signed_velocity_but_rejects_negative_path_lengths(tmp_path: Path) -> None:
+    def save(distance: float) -> Path:
+        return save_evaluation_episodes(
+            tmp_path,
+            rewards=[-1.0, 0.0],
+            lengths=[100, 100],
+            forward_velocities=[-0.5, 0.0],
+            distances=[distance, 0.0],
+            successes=[],
+            evaluation_seed=123,
+            checkpoint_label="selected",
+            task_sha256=_ANCESTOR_TASK_SHA256,
+        )
+
+    with pytest.raises(ValueError, match="non-negative XY path length"):
+        save(-0.5)
+
+    path = save(0.5)
+
+    def read() -> dict[str, Any]:
+        return _evaluation_evidence_aggregates(
+            path, checkpoint_label="selected", expected_episodes=2, evaluation_seeds=[123], stage=1
+        )
+
+    metrics = read()
+    assert metrics["forward_vel"] == -0.25 and metrics["distance"] == 0.25
+    _rewrite_csv_cell(path, field="distance_traveled", value="-0.5")
+    with pytest.raises(ResultBundleError, match="non-negative XY path length"):
+        read()
 
 
 def test_save_evaluation_episodes_records_the_evaluated_checkpoint_hash(tmp_path: Path) -> None:
@@ -2135,7 +2167,7 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = _A
     from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
     from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND, RecoveryGateThresholds
 
-    from .recovery_panel_helpers import HORIZON, recovery_panel
+    from .recovery_panel_helpers import HORIZON, recovery_panel, synthetic_judge
 
     config_path = run_dir / f"stage{stage}" / "stage_config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
@@ -2167,8 +2199,9 @@ def _make_recovery_gated(run_dir: Path, stage: int = 1, *, task_sha256: str = _A
             "embodiment": "anatomical",
         },
         thresholds=thresholds,
-        null_evidence={"zero_action": recovery_panel([False] * 40, controller_id="zero_action")},
+        null_evidence={name: recovery_panel([False] * 40, controller_id=name) for name in ("zero_action", "brace")},
         panel_seed_start=3042,
+        evaluation_spec=synthetic_judge(task_sha256).evaluation_spec(),
     )
     write_gate_resolution(run_dir / f"stage{stage}", resolution)
     return curriculum
@@ -2193,8 +2226,15 @@ def _write_recovery_panel_csv(run_dir: Path, *, successes: list[bool], stage: in
 def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     tmp_path: Path,
     stable_provenance: None,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Regression (B2): recover_quality/v1 must validate gate_resolution.json + recovery_episodes_policy.csv."""
+    from .recovery_panel_helpers import synthetic_judge
+
+    monkeypatch.setattr(
+        "environments.shared.recovery_calibration.load_recovery_calibration",
+        lambda model_id: synthetic_judge(_ANCESTOR_TASK_SHA256),
+    )
     tyrannosaurus = ModelId("tyrannosaurus_rex", "anatomical")
     run_dir = tmp_path / "run"
     stage_results, stage_configs = _complete_bundle_inputs(run_dir, algorithm="PPO", model_id=tyrannosaurus)

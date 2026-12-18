@@ -5,8 +5,9 @@ from __future__ import annotations
 import csv
 import math
 from dataclasses import asdict
+from functools import lru_cache
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 from .curriculum.gate_resolver import thresholds_from_resolution
 from .model_id import ModelId
@@ -53,11 +54,31 @@ def _reconcile(row: Mapping[str, str], expected: EpisodeRecord | ShoveRecord) ->
             )
 
 
-def _verified_schedules(
-    resolution: Mapping[str, Any], seeds: range, *, horizon: int, dwell_steps: int
+@lru_cache(maxsize=8)
+def _task_schedules(
+    model: ModelId, task_sha256: str, seeds: range, dwell_steps: int, build_env: Callable[..., Any]
+) -> tuple[int, tuple[tuple[ScheduledPush, ...], ...]]:
+    """Cache only immutable reset results, never schedules or outcomes supplied by a resolution.
+
+    The live judge and CSV reader both check every push. They can reuse the reset
+    stream while the current task (including plant and schedule PRF) is unchanged.
+    """
+    with build_env(model, "recover") as env:
+        if env.perturbation_capture_velocity_multiple <= 0:
+            raise ValueError("recovery panel requires a pushed recover task")
+        panels = []
+        for seed in seeds:
+            env.reset(seed=seed)
+            panels.append(judgeable_pushes(env, dwell_steps=dwell_steps))
+        return env.max_episode_steps, tuple(panels)
+
+
+def verified_schedules(
+    resolution: Mapping[str, Any], seeds: range, *, dwell_steps: int, horizon: int | None = None
 ) -> dict[int, tuple[ScheduledPush, ...]]:
-    """Reset the actual task on each registered seed so a re-hashed subset cannot certify."""
+    """Require every null and any policy rows to cover the complete schedule of the current task."""
     from .config import build_env
+    from .task_fingerprint import stage_task_fingerprint
 
     schedules = resolution.get("push_schedules_by_seed")
     if not isinstance(schedules, Mapping) or not schedules:
@@ -71,29 +92,31 @@ def _verified_schedules(
     ):
         raise ValueError("recovery episodes and schedules do not match the frozen null panel seeds")
 
+    model = ModelId.from_record(resolution)
+    task = stage_task_fingerprint(model, "recover")
+    task_horizon, expected_panels = _task_schedules(model, task["task_sha256"], seeds, dwell_steps, build_env)
+    if horizon is not None and horizon != task_horizon:
+        raise ValueError("recovery panel horizon disagrees with the recover task")
     verified = {}
-    with build_env(ModelId.from_record(resolution), "recover") as env:
-        if horizon != env.max_episode_steps or env.perturbation_capture_velocity_multiple <= 0:
-            raise ValueError("recovery panel horizon or perturbation disagrees with the recover task")
-        for seed in seeds:
-            env.reset(seed=seed)
-            expected = judgeable_pushes(env, dwell_steps=dwell_steps)
-            frozen = tuple(ScheduledPush(**push) for push in schedules[str(seed)])
-            # Directions are float32 trigonometric outputs. Allow for rounding across CPUs.
-            if (
-                not expected
-                or len(frozen) != len(expected)
-                or any(
-                    a.start_step != b.start_step
-                    or a.end_step != b.end_step
-                    or not math.isclose(a.direction_x, b.direction_x, abs_tol=2e-7)
-                    or not math.isclose(a.direction_y, b.direction_y, abs_tol=2e-7)
-                    or not math.isclose(a.force_n, b.force_n, rel_tol=1e-12)
-                    for a, b in zip(frozen, expected, strict=True)
-                )
-            ):
-                raise ValueError(f"frozen push schedule differs from the recover task for seed {seed}")
-            verified[seed] = frozen
+    for seed, expected in zip(seeds, expected_panels, strict=True):
+        frozen = tuple(ScheduledPush(**push) for push in schedules[str(seed)])
+        # Directions are float32 trigonometric outputs. Allow for rounding across CPUs.
+        if (
+            not expected
+            or len(frozen) != len(expected)
+            or any(
+                type(a.start_step) is not int
+                or type(a.end_step) is not int
+                or a.start_step != b.start_step
+                or a.end_step != b.end_step
+                or not math.isclose(a.direction_x, b.direction_x, abs_tol=2e-7)
+                or not math.isclose(a.direction_y, b.direction_y, abs_tol=2e-7)
+                or not math.isclose(a.force_n, b.force_n, rel_tol=1e-12)
+                for a, b in zip(frozen, expected, strict=True)
+            )
+        ):
+            raise ValueError(f"frozen push schedule differs from the recover task for seed {seed}")
+        verified[seed] = frozen
     return verified
 
 
@@ -120,7 +143,7 @@ def read_policy_recovery_panel(
     if resolution["decision_procedure"]["panel_seed_start"] != panel_seed_start:
         raise ValueError("the frozen recovery panel does not start on the certification_panel seed")
     seeds = range(panel_seed_start, panel_seed_start + len(episodes))
-    schedules = _verified_schedules(resolution, seeds, horizon=horizon, dwell_steps=thresholds.dwell_steps)
+    schedules = verified_schedules(resolution, seeds, horizon=horizon, dwell_steps=thresholds.dwell_steps)
 
     outcomes: dict[int, bool] = {}
     next_shove = 0

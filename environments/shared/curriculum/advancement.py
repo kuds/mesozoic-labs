@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, Callable, Optional, cast
 
 import numpy as np
 
-from environments.shared.episode_outcome import evaluation_terminations
+from environments.shared.episode_outcome import course_summary, evaluation_terminations
 from environments.shared.metrics import LocomotionMetrics, env_dt
 from environments.shared.stance_diagnostics import derive_stance_info
 
@@ -287,18 +287,19 @@ class CurriculumCallback(BaseCallback):  # type: ignore[misc]
         agg = LocomotionMetrics.aggregate_episodes(episode_reports)
         stage = self.curriculum_manager.current_stage
 
-        metric_keys = [
-            "mean_forward_velocity",
-            "mean_total_distance",
-            "mean_pelvis_height",
-            "mean_mean_tilt_angle",
-            "mean_velocity_consistency",
-        ]
-        metric_parts = []
-        for k in metric_keys:
-            if k in agg:
-                short_name = k.replace("mean_", "")
-                metric_parts.append(f"{short_name}={agg[k]:.3f}")
+        labels = {
+            "mean_mean_forward_velocity": "forward_velocity_mps",
+            "mean_std_forward_velocity": "within_episode_velocity_sd_mps",
+            "mean_signed_forward_progress_m": "signed_forward_progress_m",
+            "mean_distance_traveled": "xy_path_length_m",
+            "mean_xy_displacement_m": "xy_displacement_m",
+            "mean_elapsed_s": "elapsed_s",
+            "mean_mean_pelvis_height": "root_height_m",
+            "mean_mean_tilt_angle": "tilt_rad",
+        }
+        metric_parts = [f"{label}={agg[k]:.3f}" for k, label in labels.items() if k in agg]
+        if "course_eligible_starts" in agg:
+            metric_parts.append(course_summary(agg))
         if metric_parts:
             logger.info(
                 "Stage %d locomotion: %s",

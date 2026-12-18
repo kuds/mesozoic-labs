@@ -736,31 +736,71 @@ def plot_stance_diagnostics(
     import matplotlib.pyplot as plt
     import numpy as np
 
+    from .stance_diagnostics import GYRO_KEYS, TOUCH_DUTY_KEYS, touch_rule_label
+
     feet = ("r", "l", "fr", "fl", "rr", "rl")
-    candidates = (
-        (
-            "Touch support by side",
-            ("bilateral_support_duty", "single_support_duty", "unsupported_duty", "all_feet_support_duty"),
-        ),
+    touch_panels = (
+        ("Touch support by side", (*TOUCH_DUTY_KEYS, "all_feet_support_duty")),
         ("Touch duty per foot", tuple(f"{foot}_foot_contact_duty" for foot in feet)),
         ("Touch load share per foot", tuple(f"{foot}_foot_load_share" for foot in feet)),
         ("Left/right load", ("foot_load_balance", "foot_load_imbalance")),
+    )
+    candidates = (
+        *((title, (*keys, *(f"standard_touch_{key}" for key in keys))) for title, keys in touch_panels),
+        ("Reward touch duty", tuple(f"touch_reward_{key}" for key in TOUCH_DUTY_KEYS)),
         ("Touchdown alternation", ("alternation_ratio",)),
         ("Leg home pose", ("leg_home_pose_error",)),
         ("Head / neck posture", ("head_tip_z", "head_pelvis_rel_z", "neck_posture_error")),
         ("Root pose", ("pelvis_height", "tilt_angle", "height_error")),
-        ("Drift / yaw", ("drift_distance", "pelvis_yaw_vel", "pelvis_angular_vel")),
+        ("Drift (m)", ("drift_distance",)),
+        ("Root gyro · local frame (rad/s)", GYRO_KEYS),
+        ("Legacy angular velocity · source varies", ("pelvis_yaw_vel", "pelvis_angular_vel")),
     )
+    legacy_touch = {key for _, keys in touch_panels for key in keys}
+    gyro_labels = dict(zip(GYRO_KEYS, ("signed Z", "absolute Z", "norm"), strict=True))
+
+    def recorded(diag: Any, key: str) -> bool:
+        if key in legacy_touch and _has_finite(diag, f"standard_touch_{key}"):
+            return False
+        if key in ("pelvis_yaw_vel", "pelvis_angular_vel") and _has_finite(diag, "root_gyro_z_rad_s"):
+            return False
+        return _has_finite(diag, key)
+
+    def series_label(diag: Any, key: str) -> str:
+        if key in legacy_touch:
+            return key.replace("_", " ") + " (legacy threshold unknown)"
+        if not key.startswith(("standard_touch_", "touch_reward_")):
+            return gyro_labels.get(key, key.replace("_", " "))
+        reward = key.startswith("touch_reward_")
+        prefix = "touch_reward_" if reward else "standard_touch_"
+        field = key.removeprefix(prefix).replace("_", " ")
+        threshold = f"{prefix}threshold_n"
+        if not (_has_finite(diag, threshold) and _has_finite(diag, "touch_min_window_s")):
+            return f"{field} (threshold or window unknown)"
+        force, window = diag[threshold], diag["touch_min_window_s"]
+        # A resumed run could contain several regimes. Do not invent an
+        # intermediate threshold by averaging them for the legend.
+        if any(not np.isclose(np.nanmin(x), np.nanmax(x)) for x in (force, window)):
+            return f"{field} (threshold or window varies)"
+        rule = touch_rule_label(
+            float(np.nanmin(force)),
+            float(np.nanmin(window)),
+            reward=reward,
+            summed=_has_finite(diag, "touch_reward_sum_feet_n"),
+            maximum=_has_finite(diag, "touch_reward_max_foot_n"),
+        )
+        return f"{field} ({rule})"
+
     available: set[str] = set()
     for _, stage_dir in stage_dirs:
         diag_path = stage_file(stage_dir, "diagnostics.npz")
         if diag_path.exists():
             with np.load(diag_path) as diag:
                 if "timesteps" in diag and diag["timesteps"].size:
-                    available.update(key for _, keys in candidates for key in keys if _has_finite(diag, key))
+                    available.update(key for _, keys in candidates for key in keys if recorded(diag, key))
     # Older files with only generic pose, drift or a front pair have no reliable stance series.
     if not any(
-        key.endswith(("_support_duty", "_foot_contact_duty", "_foot_load_share")) or key == "unsupported_duty"
+        key.endswith(("_support_duty", "_foot_contact_duty", "_foot_load_share")) or key.endswith("unsupported_duty")
         for key in available
     ):
         return None
@@ -790,15 +830,15 @@ def plot_stance_diagnostics(
                 stage_name = stage_display_name(stage_num, stage_configs.get(stage_num, {}).get("name"))
                 for axis, (title, keys) in zip(axes.flat[: len(panels)], panels, strict=True):
                     for key in keys:
-                        if not _has_finite(diag, key):
+                        if not recorded(diag, key):
                             continue
                         axis.plot(
                             timesteps,
                             _smooth(diag[key]),
-                            label=f"S{stage_num} {key.replace('_', ' ')}",
+                            label=f"S{stage_num} {series_label(diag, key)}",
                         )
                     axis.set_title(title)
-                    axis.set_xlabel("Timesteps")
+                    axis.set_xlabel("Training timesteps · rollout means")
                     axis.grid(True, alpha=0.3)
                     _safe_legend(axis, fontsize=7)
                 stage_labels.append(f"S{stage_num}: {stage_name}")

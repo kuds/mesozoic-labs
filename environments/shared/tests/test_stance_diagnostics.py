@@ -344,3 +344,118 @@ def test_policy_raw_mean_is_none_without_a_diagonal_gaussian():
 
     assert policy_raw_mean(MagicMock(), np.zeros(3)) is None
     assert policy_raw_mean(object(), np.zeros(3)) is None
+
+
+def _hold_env(model_id):
+    from environments.shared.config import load_stage_config
+    from environments.shared.species_registry import get_species_config
+
+    return get_species_config(model_id).env_class(**load_stage_config(model_id, "hold")["env_kwargs"])
+
+
+@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+def test_tilted_root_gyro_is_signed_and_spin_is_absolute_on_every_model(model_id):
+    import mujoco
+
+    from environments.shared.gait.balance_telemetry import heading_frames
+    from environments.shared.metrics import LocomotionMetrics
+
+    with _hold_env(model_id) as env:
+        metrics = LocomotionMetrics(dt=env.dt)
+        readings = []
+        for spin in (-2.0, 2.0):
+            env.reset(seed=3042)
+            # Keep tilting the model from driving its feet through the plane.
+            env.data.qpos[2] += 2.0
+            env.data.qpos[3:7] = [math.cos(0.1), 0.0, -math.sin(0.1), 0.0]
+            env.data.qvel[5] = spin
+            mujoco.mj_forward(env.model, env.data)
+            _, reward, _, _, info = env.step(np.zeros(env.model.nu))
+            metrics.record_step(info, reward)
+            gyro = env.data.sensordata[env._sensor_gyro_start : env._sensor_gyro_start + 3]
+            assert gyro[2] * spin > 0
+            readings.append(float(gyro[2]))
+            row = capture_stance_snapshot(env, info, 1, model_id=model_id)
+            assert row["pelvis_yaw_vel"] == row["root_gyro_z_rad_s"] == gyro[2]
+            assert row["root_abs_gyro_z_rad_s"] == abs(gyro[2])
+            assert row["root_gyro_norm_rad_s"] == pytest.approx(np.linalg.norm(gyro))
+            _, pitch = heading_frames(env.data.xquat[env._root_body_id])
+            assert row["root_pitch_deg"] == pytest.approx(pitch[0])
+            assert row["land_diagnostics_revision"] == 2
+            assert row["touch_min_window_s"] == env.dt and row["touch_min_substeps"] == env.frame_skip
+            assert row["standard_touch_threshold_n"] == 0.1
+        result = metrics.compute()
+        assert result["mean_root_gyro_z_rad_s"] == pytest.approx(np.mean(readings))
+        assert result["mean_root_abs_gyro_z_rad_s"] == pytest.approx(np.mean(np.abs(readings)))
+        assert result["max_root_abs_gyro_z_rad_s"] == max(np.abs(readings))
+
+
+@pytest.mark.parametrize("ground", [-0.2, 0.2])
+def test_replay_nose_up_pitch_euler_roll_and_point_specific_clearance(monkeypatch, ground):
+    import mujoco
+
+    from environments.shared.gait.balance_telemetry import heading_frames
+
+    with _hold_env(ModelId("tyrannosaurus_rex", "anatomical")) as env:
+        env.reset(seed=3042)
+        # Pitch about -Y followed by intrinsic roll about X.
+        p, r = math.radians(25) / 2, math.radians(30) / 2
+        env.data.qpos[3:7] = [
+            math.cos(p) * math.cos(r),
+            math.cos(p) * math.sin(r),
+            -math.sin(p) * math.cos(r),
+            math.sin(p) * math.sin(r),
+        ]
+        mujoco.mj_forward(env.model, env.data)
+        monkeypatch.setattr(env, "_ground_height_at", lambda xy: ground + 0.01 * xy[0])
+        _, info = env._get_reward_info(np.zeros(env.model.nu))
+        row = capture_stance_snapshot(env, info, 1)
+        _, pitch = heading_frames(env.data.xquat[env._root_body_id])
+        assert row["root_pitch_deg"] == row["pelvis_pitch_deg"] == pytest.approx(25.0)
+        assert row["root_pitch_deg"] == pytest.approx(pitch[0])
+        assert row["root_euler_roll_deg"] == pytest.approx(30.0)
+        assert row["root_left_axis_elevation_rad"] == pytest.approx(math.asin(math.cos(2 * p) * math.sin(2 * r)))
+        assert row["head_tip_clearance"] == info["head_tip_z"]
+        for name in ("root", "pelvis", "skull", "head_tip"):
+            assert row[f"{name}_world_z_m"] == row[f"{name}_z"]
+            assert row[f"{name}_clearance"] == pytest.approx(row[f"{name}_z"] - ground - 0.01 * row[f"{name}_x"])
+
+
+@pytest.mark.parametrize("embodiment", ["anatomical", "robot"])
+def test_compsognathus_uses_summed_touch_minima_for_reward(monkeypatch, embodiment):
+
+    with _hold_env(ModelId("compsognathus_longipes", embodiment)) as env:
+        env.reset(seed=3042)
+        threshold = env._contact_threshold
+        for fraction, unsupported in ((0.5, 1), (0.55, 0)):
+            loads = (threshold * fraction,) * 2
+            monkeypatch.setattr(env, "_aggregated_foot_contact_forces", lambda: loads)
+            _, info = env._get_reward_info(np.zeros(env.model.nu))
+            assert info["touch_reward_sum_feet_n"] == sum(loads)
+            assert info["touch_reward_threshold_n"] == threshold
+            assert info["touch_reward_unsupported_duty"] == unsupported
+            assert bool(info["reward_alive"]) == (unsupported == 0)
+
+
+def test_allosaurus_partial_load_reaches_every_reader_with_both_definitions(monkeypatch):
+    from environments.shared.diagnostics import with_stance_diagnostics
+    from environments.shared.metrics import LocomotionMetrics
+
+    with _hold_env(ModelId("allosaurus_fragilis", "anatomical")) as env:
+        env.reset(seed=3042)
+        monkeypatch.setattr(env, "_aggregated_foot_contact_forces", lambda: (0.0, 475.295))
+        _, reward, _, _, info = env.step(np.zeros(env.model.nu))
+        metrics = LocomotionMetrics(dt=env.dt)
+        metrics.record_step(info, reward)
+        generic = metrics.compute()
+        panel = derive_stance_info(info)
+        assert panel["unsupported_duty"] == 0
+        for row in (with_stance_diagnostics(info), capture_stance_snapshot(env, info, 1)):
+            assert row["touch_reward_threshold_n"] == env._contact_threshold
+            assert row["touch_reward_unsupported_duty"] == 1
+            assert row["standard_touch_threshold_n"] == 0.1
+            assert row["standard_touch_unsupported_duty"] == 0
+            for name in ("single_support_duty", "bilateral_support_duty", "unsupported_duty", "l_foot_contact_duty"):
+                assert row[name] == row[f"standard_touch_{name}"] == panel[name]
+                assert generic[f"mean_standard_touch_{name}"] == panel[name]
+                assert generic[f"mean_touch_reward_{name}"] == row[f"touch_reward_{name}"]

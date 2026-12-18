@@ -45,9 +45,9 @@ def test_reward_and_legacy_touch_diagnostic_use_distinct_contact_thresholds(monk
             _, info = env._get_reward_info(np.zeros(env.model.nu))
             assert info["reward_alive"] == expected
             assert bool(info["reward_posture"]) == bool(expected)
-            assert info["unsupported_duty"] == 1 - expected
+            assert info["touch_reward_unsupported_duty"] == 1 - expected
             # v1 independently re-derives duty at the shared 0.1 N threshold.
-            assert derive_stance_info(info)["unsupported_duty"] == 0
+            assert derive_stance_info(info)["unsupported_duty"] == info["unsupported_duty"] == 0
 
 
 def test_unilateral_support_can_sustain_both_positive_terms():

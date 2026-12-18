@@ -107,7 +107,7 @@ def test_signed_stroke_deltas_limits_and_work_include_last_fragment_exactly_once
     )
     row = summarize_motion(trace)
     assert not row["complete"] and not row["passed"]
-    assert row["right_flap_limit_fraction"] == pytest.approx(0.6 / 21)
+    assert row["right_flap_force_cap_share"] == pytest.approx(0.6 / 21)
     assert row["net_vertical_N"] == 1.0 and row["water_forward_N"] == -3.0
     assert row["positive_actuator_power_W"] == pytest.approx(15.0)
     first, last = stroke_rows(trace)
@@ -116,7 +116,7 @@ def test_signed_stroke_deltas_limits_and_work_include_last_fragment_exactly_once
     assert first["forward_m"] == -2.0 and last["lateral_m"] == pytest.approx(0.01)
     assert first["positive_actuator_work_J"] + last["positive_actuator_work_J"] == row["positive_actuator_work_J"]
     assert first["actuator_work_J"] == -10 and last["actuator_work_J"] == -0.5
-    assert first["right_flap_limit_fraction"] == 0 and last["right_flap_limit_fraction"] == 0.6
+    assert first["right_flap_force_cap_share"] == 0 and last["right_flap_force_cap_share"] == 0.6
     assert last["action_bound_fraction"] == 0.25 and last["right_flap_mean_abs_action"] == 1
     assert last["right_flap_target_mae_rad"] == pytest.approx(0.2)
     assert last["right_flap_peak_abs_torque_Nm"] == 1800

@@ -29,7 +29,7 @@ episode, over the gate's window ``[settle_steps, T)``:
   window fraction past the toe line (``xcom_past_toe_fraction``), the
   shortest time for the CoM to reach the toe line at its current speed
   (``time_to_toe_min_s``) and, on an episode that terminated, how long
-  before its end the XcoM first passed the toe line (``xcom_toe_lead_s``,
+  before its last recorded pose the XcoM first passed the toe line (``xcom_toe_lead_s``,
   :data:`FALL_ONLY_KEYS`); on hinged digits (the T. rex), the XcoM's margin
   to the digit tips (``xcom_tip_margin_min_m``);
 
@@ -56,10 +56,11 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from ..episode_outcome import is_fall_cause
 from .constants import CONTACT_THRESHOLD_N
 from .events import down_mask
 from .reductions import NAN, check_settle, finite_max, finite_mean, finite_min, finite_rms, pair_distances
-from .stance_track import LEFT_LABELS
+from .stance_track import LEFT_LABELS, nose_elevation
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -149,6 +150,13 @@ def episode_force_limits(trace: "EpisodeTrace", fallback: np.ndarray) -> np.ndar
     """The episode's signed limits, using the layout only for traces without a recorded snapshot."""
     limits = getattr(trace, "actuator_force_limits", None)
     return fallback if limits is None else np.asarray(limits, dtype=np.float64)
+
+
+def episode_mass_kg(trace: "EpisodeTrace", fallback: float) -> float:
+    """Live root-subtree mass for SI calculations. Only older traces use the layout's mass."""
+    captured = getattr(trace, "mass_kg", None)
+    mass = fallback if captured is None else float(captured)
+    return mass if math.isfinite(mass) and mass > 0.0 else NAN
 
 
 def actuator_force_fraction(force: np.ndarray, limits: np.ndarray) -> np.ndarray:
@@ -342,7 +350,6 @@ def heading_frames(root_quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     w, x, y, z = quat[:, 0], quat[:, 1], quat[:, 2], quat[:, 3]
     r00 = 1.0 - 2.0 * (y * y + z * z)
     r10 = 2.0 * (x * y + w * z)
-    r20 = 2.0 * (x * z - w * y)
     r01 = 2.0 * (x * y - w * z)
     r11 = 1.0 - 2.0 * (x * x + z * z)
     forward = np.stack([r00, r10], axis=1)
@@ -350,7 +357,7 @@ def heading_frames(root_quat: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     if short.any():
         forward[short] = np.stack([r11[short], -r01[short]], axis=1)
     forward /= np.linalg.norm(forward, axis=1, keepdims=True)
-    pitch = np.degrees(np.arcsin(np.clip(r20, -1.0, 1.0)))
+    pitch = np.degrees(nose_elevation(quat))
     return forward, pitch
 
 
@@ -408,7 +415,7 @@ def _hof_split(trace: "EpisodeTrace", layout: BalanceLayout, kin: _Kinematics) -
     # (T,3): the floor is the only horizontal external force on a stage without pushes; a recover stage's push
     # (xfrc_applied on the root) is not in it, so there the split is the floor's share only (the docs say so).
     total = np.asarray(trace.floor_force, dtype=np.float64).sum(axis=1)
-    mass = layout.mass_kg
+    mass = episode_mass_kg(trace, layout.mass_kg)
     acceleration = _along(kin.forward, total) / mass
     with np.errstate(invalid="ignore", divide="ignore"):
         lever = _along(kin.forward, kin.com - np.asarray(trace.floor_cop, dtype=np.float64))
@@ -494,10 +501,13 @@ def episode_balance_telemetry(trace: "EpisodeTrace", layout: BalanceLayout, *, s
         with np.errstate(invalid="ignore", divide="ignore"):
             time_to_toe = np.where(moving, distance / np.where(moving, speed, 1.0), np.inf)
         out["time_to_toe_min_s"] = finite_min(time_to_toe[window])
-        if trace.terminated and not trace.truncated:
+        if trace.terminated and is_fall_cause(trace.termination_reason or "terminated"):
             past = np.flatnonzero(toe_margin[window] < 0.0)
             if past.size:
-                out["xcom_toe_lead_s"] = (steps - (settle + int(past[0]))) * float(trace.dt)
+                # Both geometry samples precede integration by one physics
+                # substep. A crossing on the last sample has zero lead.
+                crossing = settle + int(past[0])
+                out["xcom_toe_lead_s"] = (steps - 1 - crossing) * float(trace.dt)
     if layout.hinged_digits and trace.digit_tip_pos is not None and trace.digit_tip_foot is not None:
         tips = _along(forward, np.asarray(trace.digit_tip_pos, dtype=np.float64))  # (T,D)
         owners = np.asarray(trace.digit_tip_foot, dtype=np.int64)

@@ -151,7 +151,7 @@ def test_the_reference_walk_clears_every_bar_on_its_first_cruise_seeds():
     for its size (the families' lower confidence bounds at three episodes)."""
     rollout, result, thresholds = _roll(_matched(_walk()), cruise=3, stand=1, controller=_reference)
     measurement = rollout.measurement.as_dict()
-    assert measurement["protocol"] == "command_panel/v2" and measurement["tracking_window_s"] == 0.70
+    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 0.70
     command = _matched(_walk())["env_kwargs"]["command_config"]
     cruise = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "cruise"]
     assert [e.seed for _, e in cruise] == [3042, 3043, 3044]

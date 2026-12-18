@@ -111,6 +111,15 @@ alive_bonus = 1.0                      # hold.toml:12
   which training checks against the env it builds. A `"none"` stage's
   fingerprint has no `command` section, so adding the table to a stage is a
   new task.
+- **Heading.** The `mesozoic.direction-commands/v2` manifest identifies
+  the heading measurement used by live training and evaluation. At each
+  control boundary, the integrated root quaternion gives world yaw in radians.
+  The step records its end heading and the wrapped change from its start
+  divided by the control interval in seconds. This yaw rate (rad/s) and the
+  end velocity are scored against the command that produced the action.
+  The next command uses that same end heading. A first turn starts at the
+  measured reset heading, including when a recipe offsets the target.
+  This changes the task fingerprint of live stages and opt-in recipes.
 - **Reward.** While the command is live, the environment adds
   `tracking_weight` times a Gaussian of the body-frame velocity error and the
   yaw-rate error (`reward_tracking`, included in `reward_total`), with the
@@ -132,8 +141,8 @@ alive_bonus = 1.0                      # hold.toml:12
   per-step values) and is emptied only at reset, never at a command change.
   The heading error, a zero command (the stop test and the stand episodes'
   reward) and the info's `actual_*` speeds stay per step. Every locomote stage sets it
-  to its stride at half its cruise speed, 0.70-1.50 s (each locomote TOML gives
-  the source). The observation does not hold the window, so the term reads
+  to a model-specific stride estimate, 0.70–2.40 s. The observation does
+  not hold the window, so the term reads
   up to one stride of the policy's own history; the decision gives the
   measurements that make this acceptable. It is part of the task only when it
   is not 0, and a behavior recipe refuses one.
@@ -418,9 +427,10 @@ handoff choice in `models/` and the certificate files at the stage root.
   `command_tracking_panel_selected.csv`. The certification panel has one record
   per episode with its classification. The verdict is derived again from
   those records, and publication derives it again from the CSV. Each record
-  carries the measurement it was reduced under, protocol `command_panel/v2`
-  with the tracking window since decision D-D64, and a report, record or CSV
-  of the earlier `command_panel/v1` is refused.
+  carries its measurement and tracking window under `command_panel/v3`.
+  Earlier panels sampled cached body transforms that can lag the integrated
+  pose by one physics substep. A fresh rollout is required for a current
+  verdict. Keep the original protocol on historical records.
 
 For runs with `"report_layout": "run/v1"` in `provenance.json`, open
 `<run>/reports/summary.md` and look for the figures below in

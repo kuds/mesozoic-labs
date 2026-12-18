@@ -5,8 +5,9 @@ from __future__ import annotations
 from functools import cache
 from typing import Sequence
 
-from environments.shared.config import build_env
+from environments.shared.config import build_env, load_stage_config
 from environments.shared.model_id import ModelId
+from environments.shared.recovery_calibration import CAPABILITY_KEYS, RecoveryCalibration
 from environments.shared.recovery_evaluation import (
     CALIBRATED_POSTURE_ONLY,
     RecoveryBinding,
@@ -17,16 +18,38 @@ from environments.shared.recovery_evaluation import (
 )
 
 HORIZON = 1000
+MODEL = ModelId("tyrannosaurus_rex", "anatomical")
+TASK_SHA256 = "sha256:" + "a1" * 32
+
+
+def synthetic_judge(task_sha256: str = TASK_SHA256) -> RecoveryCalibration:
+    """An isolated wiring fixture with historical measurements. Never registered for a real run."""
+    from environments.shared.recovery_evaluation import CALIBRATED_HEIGHT_REFERENCE_M
+
+    config = load_stage_config(MODEL, "recover")["curriculum_kwargs"]
+    return RecoveryCalibration(
+        {
+            **MODEL.record(),
+            "calibration_id": "synthetic-wiring-fixture",
+            "task_sha256": task_sha256,
+            "control_dt_s": 0.01,
+            "safe_set": dict(CALIBRATED_POSTURE_ONLY),
+            "height_reference_m": CALIBRATED_HEIGHT_REFERENCE_M,
+            "required_paired_nulls": ["zero_action", "brace"],
+            "capability_spec": {key: config[key] for key in CAPABILITY_KEYS},
+        }
+    )
 
 
 @cache
-def _registered_pushes() -> dict[int, tuple[ScheduledPush, ...]]:
+def registered_pushes(model: ModelId, dwell_steps: int) -> dict[int, tuple[ScheduledPush, ...]]:
+    """Use the real reset schedule even with synthetic outcomes and policy weights."""
     schedules = {}
-    with build_env(ModelId("tyrannosaurus_rex", "anatomical"), "recover") as env:
+    with build_env(model, "recover") as env:
         assert env.max_episode_steps == HORIZON
         for seed in range(3042, 3082):
             env.reset(seed=seed)
-            schedules[seed] = judgeable_pushes(env, dwell_steps=50)
+            schedules[seed] = judgeable_pushes(env, dwell_steps=dwell_steps)
     return schedules
 
 
@@ -38,7 +61,7 @@ def recovery_panel(
     schedules = {}
     for episode, success in enumerate(successes, 1):
         seed = 3042 + episode - 1
-        schedule = _registered_pushes()[seed]
+        schedule = registered_pushes(MODEL, 50)[seed]
         schedules[seed] = schedule
         # A failing episode falls on its second delivery. The first still counts as recovered.
         record, delivered = judge_recovery_episode(

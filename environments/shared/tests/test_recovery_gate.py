@@ -50,13 +50,37 @@ class TestExactBinomialBounds:
 
 
 class TestPairedDifference:
-    def test_positive_uniform_difference_bounds_above_zero(self):
-        assert paired_difference_lcb([1.0] * 10) == pytest.approx(1.0)
-        assert paired_difference_lcb([0.6, 0.7, 0.5, 0.8, 0.6, 0.7]) > 0.0
+    def test_unanimous_panels_retain_uncertainty(self):
+        # One-sided exact endpoints for 40 wins and zero losses, and for all ties.
+        win_floor = 0.025 ** (1 / 40)
+        assert paired_difference_lcb([1.0] * 40) == pytest.approx(2 * win_floor - 1)
+        assert paired_difference_lcb([0.0] * 40) == pytest.approx(win_floor - 1)
+        assert paired_difference_lcb([-1.0] * 40) == -1
+        assert paired_difference_lcb([1.0] * 40) < 0.95
 
-    def test_fails_closed_on_insufficient_or_nonfinite_pairs(self):
-        assert math.isnan(paired_difference_lcb([1.0]))
-        assert math.isnan(paired_difference_lcb([0.5, math.nan, 0.5]))
+    def test_enumerated_multinomial_noncoverage(self):
+        # Sum the probability of every possible bad bound, without Monte Carlo error.
+        n = 12
+        outcomes = []
+        for wins in range(n + 1):
+            for losses in range(n + 1 - wins):
+                ties = n - wins - losses
+                bound = paired_difference_lcb([1.0] * wins + [-1.0] * losses + [0.0] * ties)
+                count = math.comb(n, wins) * math.comb(n - wins, losses)
+                outcomes.append((wins, losses, ties, bound, count))
+        for w in range(21):
+            for loss in range(21 - w):
+                p_win, p_loss, p_tie = w / 20, loss / 20, (20 - w - loss) / 20
+                missed = sum(
+                    count * p_win**wins * p_loss**losses * p_tie**ties
+                    for wins, losses, ties, bound, count in outcomes
+                    if bound > p_win - p_loss + 1e-12
+                )
+                assert missed <= 0.05
+
+    @pytest.mark.parametrize("invalid", [[], [1.0], [0.0, math.nan], [1.0, 0.5], [0.0, -2.0], [False, True]])
+    def test_fails_closed_on_invalid_or_insufficient_pairs(self, invalid):
+        assert math.isnan(paired_difference_lcb(invalid))
 
 
 class TestPerPushRecovery:
@@ -141,10 +165,12 @@ class TestEvaluateRecoveryGate:
             dwell_steps=50,
             min_paired_success_delta_lcb=0.2,
         )
-        good = RecoveryPanel(tuple([True] * 40), paired_null_differences=tuple([0.8] * 40))
+        good = RecoveryPanel(tuple([True] * 40), paired_null_differences=tuple([1.0] * 32 + [0.0] * 8))
         assert evaluate_recovery_gate(good, thresholds).passed
         flat = RecoveryPanel(tuple([True] * 40), paired_null_differences=tuple([0.0] * 40))
         assert not evaluate_recovery_gate(flat, thresholds).passed
+        for invalid in ((1.0,) * 39, (1.0,) * 39 + (-1.0,)):
+            assert not evaluate_recovery_gate(RecoveryPanel((True,) * 40, invalid), thresholds).passed
 
 
 class TestGateSchemaRegistration:

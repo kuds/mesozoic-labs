@@ -339,10 +339,19 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             "tilt_angle": tilt,
             "r_foot_contact": right,
             "l_foot_contact": left,
+            **self._root_gyro_info(),
             "drift_distance": drift,
+            # Fixed by the reset request, even when the active event changes.
+            "course_eligible": self._course_direction_2d() is not None,
             "course_complete": 0.0,
         }
-        info.update(derive_stance_info(info, contact_threshold=self._contact_threshold))
+        # The alive/posture condition uses the larger foot minimum.
+        # The unqualified diagnostic duties use the common touch rule.
+        reward_touch = derive_stance_info(info, contact_threshold=self._contact_threshold)
+        info["touch_reward_threshold_n"] = self._contact_threshold
+        info["touch_reward_max_foot_n"] = max(right, left)
+        info.update({f"touch_reward_{key}": value for key, value in reward_touch.items() if key.endswith("_duty")})
+        info.update(derive_stance_info(info))
         return float(reward), info
 
     def _hold_quality_terms(

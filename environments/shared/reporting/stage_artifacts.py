@@ -25,8 +25,10 @@ from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from ..curriculum.checkpoints import select_handoff_checkpoint
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
+from ..episode_outcome import course_panel, course_summary
 from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
+from ..result_metrics import COURSE_COUNTS
 from ..run_layout import (
     EPISODE_LEDGERS,
     GATE_RESOLUTION_FILENAME,
@@ -170,6 +172,9 @@ def build_stage_results_from_eval_data(
         for key in ("mean_forward_vel", "std_forward_vel", "mean_distance_traveled", "mean_success_rate")
         if (value := finite_gate_metric(metrics.get(key))) is not None
     }
+    for key in COURSE_COUNTS:
+        if type(metrics.get(key)) is int:
+            measured_panel[key] = metrics[key]
     plant_identity = metrics.get("plant_identity")
     if not isinstance(plant_identity, Mapping):
         saved_config_path = layout.file(STAGE_CONFIG_FILENAME)
@@ -2038,7 +2043,8 @@ def _panel_metrics(rewards, lengths, velocities, successes, distances) -> dict[s
         "mean_distance_traveled": float(np.mean(distances)),
     }
     if len(successes):
-        metrics["mean_success_rate"] = float(np.mean(successes))
+        # The only current land task event is the Allosaurus course.
+        metrics.update(course_panel(successes))
     return metrics
 
 
@@ -2050,9 +2056,9 @@ def _print_panel(label: str, metrics: Mapping[str, float], sim_dt: float) -> Non
     print(f"{label}: mean_reward={reward}")
     print(f"{label}: mean_length={length} steps ({metrics['mean_episode_length'] * sim_dt:.2f}s sim time)")
     print(f"{label}: mean_forward_vel={velocity} m/s")
-    print(f"{label}: mean_distance_traveled={format_metric('m', metrics['mean_distance_traveled'])} m")
-    if "mean_success_rate" in metrics:
-        print(f"{label}: success_rate={metrics['mean_success_rate']:.0%}")
+    print(f"{label}: mean episode XY path length={format_metric('m', metrics['mean_distance_traveled'])} m")
+    if "course_eligible_starts" in metrics:
+        print(f"{label}: {course_summary(metrics)}")
 
 
 def evaluate_stage_checkpoints(
@@ -2152,6 +2158,7 @@ def evaluate_stage_checkpoints(
         forward_velocities=episode_fwd_vels,
         distances=episode_distances,
         successes=episode_successes,
+        course_panel=bool(species_cfg.success_keys),
         evaluation_seed=evaluation_seed,
         checkpoint_label="final",
         task_sha256=task_sha256,
@@ -2187,7 +2194,8 @@ def evaluate_stage_checkpoints(
         print(f"Best model eval:  mean_reward={reward} (at {best_eval_timestep:,} steps)")
 
     # A panel with no success flags must not inherit a stale rate from metrics.json.
-    stage_results.pop("mean_success_rate", None)
+    for key in ("mean_success_rate", *COURSE_COUNTS):
+        stage_results.pop(key, None)
     stage_results.update(final_metrics)
     stage_results["sim_dt"] = sim_dt
 
@@ -2260,6 +2268,7 @@ def evaluate_stage_checkpoints(
             forward_velocities=bm_fwd_vels,
             distances=bm_distances,
             successes=bm_successes,
+            course_panel=bool(species_cfg.success_keys),
             evaluation_seed=evaluation_seed,
             checkpoint_label="selected",
             task_sha256=task_sha256,
@@ -2278,6 +2287,7 @@ def evaluate_stage_checkpoints(
             forward_velocities=episode_fwd_vels,
             distances=episode_distances,
             successes=episode_successes,
+            course_panel=bool(species_cfg.success_keys),
             evaluation_seed=evaluation_seed,
             checkpoint_label="selected",
             task_sha256=task_sha256,
@@ -2311,6 +2321,7 @@ def evaluate_stage_checkpoints(
             "best_model_std_fwd_vel": selected_metrics["std_forward_vel"],
             "best_model_distance": selected_metrics["mean_distance_traveled"],
             "best_model_success_rate": selected_metrics.get("mean_success_rate", ""),
+            **{f"best_model_{key}": selected_metrics[key] for key in COURSE_COUNTS if key in selected_metrics},
         }
     )
 

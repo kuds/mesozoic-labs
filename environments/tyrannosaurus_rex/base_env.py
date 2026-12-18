@@ -1569,9 +1569,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         reward_heading, reward_lateral = self._heading_terms(info, pelvis_quat, forward_ref_2d, vel_2d)
 
         # Pelvis angular velocity (for spinning detection in shared diagnostics)
-        pelvis_angular_vel, pelvis_yaw_vel = self._compute_pelvis_diagnostics()
-        info["pelvis_angular_vel"] = pelvis_angular_vel
-        info["pelvis_yaw_vel"] = pelvis_yaw_vel
+        info.update(self._root_gyro_info())
 
         # 13. Spin penalty
         reward_spin, spin_instability = self._compute_angular_velocity_penalty(self.spin_penalty_weight)

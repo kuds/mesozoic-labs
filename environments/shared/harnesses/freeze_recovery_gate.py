@@ -4,7 +4,7 @@ STAGE1_SPLIT_PLAN §5 requires one atomic artifact — capability spec, null
 manifest, decision procedure — frozen before a gate that compares against
 measured nulls may advance anything.  ``curriculum/gate_resolver.py``
 defines and ENFORCES that artifact; this module is the thing that MAKES
-it: it rolls the null panels under the P3-calibrated judge at the stage's
+it: it rolls the null panels under the registered judge at the stage's
 real task fingerprint, writes ``gate_resolution.json``, and then reads it
 back through ``require_gate_resolution`` so a record that cannot be
 re-loaded at the current task is never left on disk claiming to be frozen.
@@ -17,32 +17,17 @@ when ``--replace`` or ``replace=True`` says so.  Nothing is frozen, with
 there) or whose run holds a ``complete`` result bundle (immutable: a new
 or rewritten file stops its manifest verifying).
 
-**Where the numbers come from.**  Everything numeric here carries its
-derivation record: the judge is the P3 calibration (first-runs record
-§4.1/§4.3, defined once in ``recovery_evaluation``), the panel geometry
-and the two gate thresholds are the P5 decisions taken on the §9 measured
-results.  Nothing is re-derived at run time.
+Every model requires its own current measured profile. The frozen judge
+includes the profile digest, control clock, height reference, safe set and
+the two nulls a policy must beat. A short rehearsal with only the statue
+cannot qualify. The historical T. rex judge remains diagnostic only.
 
-Every other model loads a measured, model-specific recovery calibration
-profile. Its frozen resolution also hashes ``evaluation_spec``: profile identity,
-height reference, control timestep and safe set. A changed or missing judge
-refuses evaluation. A v2 resolution of the anatomical T-Rex
-(``gate_resolver.LEGACY_RECOVERY_JUDGE_MODEL_ID``) may still use the
-historical judge; v1 resolutions, every one written before decision D-D33,
-are refused. Its constants below are never a fallback for other models.
+Example from the repository root::
 
-Examples (repo root; ``--species`` and ``--embodiment`` are required):
-
-    # The frozen record: statue null only — the default paired null
     python -m environments.shared.harnesses.freeze_recovery_gate \
-        --species tyrannosaurus_rex --embodiment anatomical \
-        --stage-dir results/tyrannosaurus_rex/anatomical/recover
-
-    # Both nulls: the brace is the policy's post-settle mean, held
-    python -m environments.shared.harnesses.freeze_recovery_gate \
-        --species tyrannosaurus_rex --embodiment anatomical \
-        --stage-dir results/tyrannosaurus_rex/anatomical/recover \
-        --policy-zip <robust_best_model.zip> --vecnorm <..._vecnorm.pkl>
+        --species compsognathus_longipes --embodiment anatomical \
+        --stage-dir results/compsognathus_longipes/anatomical/recover \
+        --policy-zip <hold_checkpoint.zip> --vecnorm <hold_vecnorm.pkl>
 """
 
 from __future__ import annotations
@@ -62,24 +47,20 @@ import numpy as np
 from environments.shared.config import JUDGED_STAGE_FILE, build_env, load_stage_config
 from environments.shared.constants import PUBLICATION_PANEL_EPISODES, PUBLICATION_SEED_START
 from environments.shared.curriculum.gate_resolver import (
-    LEGACY_RECOVERY_JUDGE_MODEL_ID,
     GateResolutionError,
     build_gate_resolution,
     require_gate_resolution,
     required_paired_nulls,
+    validate_current_recovery_judge,
     write_gate_resolution,
 )
-from environments.shared.curriculum.recovery_gate import RecoveryGateThresholds
 from environments.shared.file_io import sha256_file as _file_sha256
 from environments.shared.model_id import ModelId
 from environments.shared.recovery_calibration import RecoveryCalibration, load_recovery_calibration
 from environments.shared.recovery_evaluation import (
-    CALIBRATED_HEIGHT_REFERENCE_M,
-    CALIBRATED_POSTURE_ONLY,
     RecoveryBinding,
     RecoveryPanelEvidence,
     _safe_step,
-    brace_controller,
     constant_action_controller,
     roll_recovery_panel,
     write_recovery_evidence,
@@ -92,26 +73,12 @@ from environments.shared.task_fingerprint import stage_task_fingerprint
 logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
-# The frozen capability spec.  These are the P5 values; the calibrated safe
-# set and height reference they are paired with live in recovery_evaluation.
+# Historical T. rex P5 targets, used in diagnostic panels and regression
+# tests. The producer gets the active targets and judge from the validated
+# model profile. The r7 results in the first-runs record §9 describe a
+# previous plant and paired t statistic.
 # ---------------------------------------------------------------------------
-
-#: P5 DECISION (project owner), measured basis first-runs record §9.1/§9.5.
-#: The attainable episode-success LCB95 at the training schedule is **0.361**
-#: for the 3M checkpoint (20/40) and **0.338** for the 5M (19/40), against a
-#: statue null whose one-sided UCB95 is 0.072.  0.30 certifies what the stage
-#: can actually do today and stays clear of the null ceiling; the plan's
-#: aspirational 0.725 needs a materially stronger policy, and the capability
-#: ceiling between 165.5 N and 210 N (§9.2) is the recorded envelope this
-#: threshold is honest about rather than hiding.
 MIN_RECOVERY_SUCCESS_LCB = 0.30
-
-#: P5 DECISION (project owner), measured basis first-runs record §9.1.  The
-#: paired policy-minus-statue per-seed success LCB95 at the training
-#: schedule is **+0.365** (3M) and **+0.340** (5M).  0.20 sits below both
-#: and far above zero, so the authoritative criterion (split plan §6: when
-#: a paired test exists it outranks any reward threshold) is a real
-#: superiority claim, not a not-worse-than-nothing one.
 MIN_PAIRED_SUCCESS_DELTA_LCB = 0.20
 
 #: First-runs record §4.1: measured re-entry times have p90 = 84 steps, so
@@ -361,27 +328,27 @@ def _validate_checkpoint_source(policy_zip: str | Path, model_id: ModelId, stage
 # ---------------------------------------------------------------------------
 
 
-def _roll_null(
+def _roll_frozen_judge_panel(
     env: Any,
     predict: Callable[[Any], np.ndarray],
     *,
     controller_id: str,
     episodes: int,
     seed: int,
-    calibration: RecoveryCalibration | None = None,
+    calibration: RecoveryCalibration,
 ) -> RecoveryPanelEvidence:
-    """Roll one null panel under the calibrated judge — the only judge here."""
-    thresholds = calibration.thresholds if calibration else None
+    """The same calibrated clock, posture bounds and height for nulls, candidates and the certified pair."""
+    thresholds = calibration.thresholds
     evidence = roll_recovery_panel(
         env,
         predict,
         controller_id=controller_id,
         episodes=episodes,
         seed=seed,
-        t_recover_steps=thresholds.t_recover_steps if thresholds else T_RECOVER_STEPS,
-        dwell_steps=thresholds.dwell_steps if thresholds else DWELL_STEPS,
-        safe_set=calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY),
-        height_reference=calibration.height_reference_m if calibration else CALIBRATED_HEIGHT_REFERENCE_M,
+        t_recover_steps=thresholds.t_recover_steps,
+        dwell_steps=thresholds.dwell_steps,
+        safe_set=calibration.safe_set,
+        height_reference=calibration.height_reference_m,
     )
     _require_judged_pushes(evidence)
     return evidence
@@ -396,12 +363,6 @@ def _require_judged_pushes(evidence: RecoveryPanelEvidence) -> None:
             "recovery panel contains a full-horizon episode without a judged push; "
             "the horizon must include a delivered push and its recovery dwell"
         )
-
-
-def _model_calibration(model_id: ModelId, stage: int | str, *, env: Any = None) -> RecoveryCalibration | None:
-    if model_id == LEGACY_RECOVERY_JUDGE_MODEL_ID:
-        return None  # The historical judge remains explicit and T-Rex-only.
-    return load_recovery_calibration(model_id, stage, env=env)
 
 
 def _quiet_brace_controller(
@@ -471,21 +432,12 @@ def _quiet_brace_controller(
 
 def _validated_recovery_resolution(
     stage_dir: str | Path, model_id: ModelId, stage: int | str
-) -> tuple[dict[str, Any], RecoveryCalibration | None]:
+) -> tuple[dict[str, Any], RecoveryCalibration]:
     """Resolve the task, judge and pairing domain before training or evaluation."""
     fingerprint = stage_task_fingerprint(model_id, stage)
     resolution = require_gate_resolution(stage_dir, current_task_sha256=fingerprint["task_sha256"])
     spec = resolution["capability_spec"]
-    calibration = _model_calibration(model_id, stage)
-    active_safe_set = calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY)
-    if calibration is not None:
-        if resolution.get("evaluation_spec") != calibration.evaluation_spec():
-            raise GateResolutionError(
-                "frozen recovery evaluation_spec is missing or differs from the current calibration; "
-                "re-freeze under the current height reference, control clock and judge"
-            )
-        if spec != calibration.profile["capability_spec"]:
-            raise GateResolutionError("frozen recovery capability_spec differs from the current calibration")
+    calibration = validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=model_id)
 
     # The stage directory's RECORDED task fingerprint is what the gate in
     # reporting/gates.py will judge against; when it exists and disagrees
@@ -505,20 +457,6 @@ def _validated_recovery_resolution(
                 "the current config describes. Resolve the drift before rolling a panel."
             )
 
-    # Enforce — not merely assert — that the judge about to roll IS the
-    # judge the frozen nulls were measured under: the safe set lives in
-    # recovery_evaluation.py, OUTSIDE task identity, so a future
-    # recalibration would not trip the resolver's task-staleness check, and
-    # pairing a new-judge policy panel against old-judge nulls would certify
-    # on incommensurable evidence. Mirrors the freeze-time check.
-    for controller_id, entry in sorted(resolution["null_manifest"].items()):
-        if entry.get("safe_set") != active_safe_set:
-            raise GateResolutionError(
-                f"frozen null {controller_id!r} was measured under a different safe set than the "
-                "current calibrated judge; the panel cannot be paired against it. Re-freeze the "
-                "gate resolution under the current judge (a new calibration invalidates old nulls)."
-            )
-
     # Pair against the panel the nulls actually rolled: their seed set is
     # the pairing domain, so the policy panel must match its size exactly.
     # A rehearsal freeze (--episodes below the frozen minimum) is refused
@@ -536,14 +474,6 @@ def _validated_recovery_resolution(
             f"{spec['min_eval_episodes']}: this is a rehearsal freeze and can never certify. "
             "Re-freeze at the full panel size before rolling the policy."
         )
-    for controller_id in required_paired_nulls(resolution):
-        if controller_id not in resolution["null_manifest"]:
-            raise GateResolutionError(
-                f"required paired null {controller_id!r} is missing; re-freeze with the hold brace"
-            )
-
-    if not resolution.get("push_schedules_by_seed"):
-        raise GateResolutionError("missing frozen push schedules; re-freeze the recovery gate before training")
     return resolution, calibration
 
 
@@ -559,8 +489,8 @@ def validate_recovery_resolution(
     """Refuse stale or rehearsal resolutions before spending a training budget."""
     if bool(policy_zip) != bool(vecnorm):
         raise ValueError("policy_zip and vecnorm must be supplied together")
-    resolution, calibration = _validated_recovery_resolution(stage_dir, model_id, stage)
-    if calibration and policy_zip is not None and vecnorm is not None:
+    resolution, _ = _validated_recovery_resolution(stage_dir, model_id, stage)
+    if policy_zip is not None and vecnorm is not None:
         provenance = resolution.get("null_provenance", {}).get("brace", {})
         expected = {
             "checkpoint_sha256": _file_sha256(policy_zip),
@@ -614,11 +544,9 @@ def roll_policy_panel(
                 vecnorm_pkl,
                 model_id=model_id,
                 stage=stage,
-                calibration=calibration,
                 inference=inference,
                 algorithm=algorithm,
             ),
-            resolution=resolution,
             calibration=calibration,
             controller_id="policy",
             episodes=panel_episodes,
@@ -636,7 +564,6 @@ def _policy_predict(
     *,
     model_id: ModelId,
     stage: "int | str",
-    calibration: RecoveryCalibration | None,
     inference: str,
     algorithm: str,
 ) -> Callable[[Any], np.ndarray]:
@@ -647,36 +574,9 @@ def _policy_predict(
         action_space=env.action_space,
         inference=inference,
         algorithm=algorithm,
-        expected_model_id=model_id if calibration else None,
-        expected_stage=stage if calibration else None,
+        expected_model_id=model_id,
+        expected_stage=stage,
     )
-
-
-def _roll_frozen_judge_panel(
-    env: Any,
-    predict: Callable[[Any], np.ndarray],
-    *,
-    resolution: Mapping[str, Any],
-    calibration: RecoveryCalibration | None,
-    controller_id: str,
-    episodes: int,
-    seed: int,
-) -> RecoveryPanelEvidence:
-    """One pushed panel under the frozen judge: the spec's recovery window, the calibrated safe set and height."""
-    spec = resolution["capability_spec"]
-    evidence = roll_recovery_panel(
-        env,
-        predict,
-        controller_id=controller_id,
-        episodes=episodes,
-        seed=seed,
-        t_recover_steps=int(spec["recovery_t_recover_steps"]),
-        dwell_steps=int(spec["recovery_dwell_steps"]),
-        safe_set=calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY),
-        height_reference=calibration.height_reference_m if calibration else CALIBRATED_HEIGHT_REFERENCE_M,
-    )
-    _require_judged_pushes(evidence)
-    return evidence
 
 
 @dataclass(frozen=True)
@@ -766,7 +666,6 @@ def roll_recovery_selection(
             nulls[controller_id] = _roll_frozen_judge_panel(
                 env,
                 null_predict,
-                resolution=resolution,
                 calibration=calibration,
                 controller_id=f"selection_{controller_id}",
                 episodes=episodes,
@@ -782,11 +681,9 @@ def roll_recovery_selection(
                         vecnorm_pkl,
                         model_id=model_id,
                         stage=stage,
-                        calibration=calibration,
                         inference=inference,
                         algorithm=algorithm,
                     ),
-                    resolution=resolution,
                     calibration=calibration,
                     controller_id=f"selection_{name}",
                     episodes=episodes,
@@ -851,14 +748,10 @@ def freeze_recovery_gate(
 ) -> FrozenGateResolution:
     """Roll the nulls, freeze the resolution, and verify it can be re-loaded.
 
-    The statue (``zero_action``) null is always rolled: it is the null the
-    resolver's paired criterion defaults to.  The brace null — the policy's
-    post-settle mean action held constant, first-runs record §3.1, which
-    dies *faster* than the statue (§9.4) — needs a checkpoint, so it is
-    rolled only when both ``policy_zip`` and ``vecnorm`` are supplied.  One
-    without the other is a mistake rather than a half-configuration — a
-    policy read with the wrong observation statistics is a different
-    controller — so it is refused.
+    The statue (``zero_action``) null is always rolled. Certification also
+    requires the brace, the mean quiet Hold action held constant. A short
+    rehearsal may omit the brace. Its two inputs, the selected Hold policy
+    and matched normalization file, must always be supplied together.
 
     An existing ``gate_resolution.json`` is never overwritten implicitly:
     re-freezing is a decision, so it requires ``replace=True``.  Whatever
@@ -884,18 +777,13 @@ def freeze_recovery_gate(
     env = build_env(model_id, stage)
     null_provenance: dict[str, Any] | None = None
     try:
-        calibration = _model_calibration(model_id, stage, env=env)
-        if (
-            calibration
-            and episodes >= calibration.thresholds.min_eval_episodes
-            and "brace" in calibration.profile["required_paired_nulls"]
-            and policy_zip is None
-        ):
+        calibration = load_recovery_calibration(model_id, stage, env=env)
+        if episodes >= calibration.thresholds.min_eval_episodes and policy_zip is None:
             raise GateResolutionError(
                 "a full recover freeze requires the hold checkpoint and VecNormalize for the brace null"
             )
         null_evidence: dict[str, RecoveryPanelEvidence] = {
-            "zero_action": _roll_null(
+            "zero_action": _roll_frozen_judge_panel(
                 env,
                 zero_action_controller(env.action_space.shape[0]),
                 controller_id="zero_action",
@@ -911,21 +799,17 @@ def freeze_recovery_gate(
                 action_space=env.action_space,
                 inference=inference,
                 algorithm=algorithm,
-                expected_model_id=model_id if calibration else None,
-                expected_stage="hold" if calibration else None,
+                expected_model_id=model_id,
+                expected_stage="hold",
             )
-            if calibration:
-                brace_predict, brace_metadata = _quiet_brace_controller(model_id, predict, calibration=calibration)
-                brace_metadata.update(
-                    algorithm=algorithm.lower(),
-                    checkpoint_sha256=_file_sha256(policy_zip),
-                    vecnormalize_sha256=_file_sha256(vecnorm),
-                )
-                null_provenance = {"brace": brace_metadata}
-            else:
-                # The historical T-Rex brace: the checkpoint's post-settle mean action, held.
-                brace_predict = brace_controller(env, predict)
-            null_evidence["brace"] = _roll_null(
+            brace_predict, brace_metadata = _quiet_brace_controller(model_id, predict, calibration=calibration)
+            brace_metadata.update(
+                algorithm=algorithm.lower(),
+                checkpoint_sha256=_file_sha256(policy_zip),
+                vecnormalize_sha256=_file_sha256(vecnorm),
+            )
+            null_provenance = {"brace": brace_metadata}
+            null_evidence["brace"] = _roll_frozen_judge_panel(
                 env,
                 brace_predict,
                 controller_id="brace",
@@ -936,23 +820,13 @@ def freeze_recovery_gate(
     finally:
         env.close()
 
-    thresholds = (
-        calibration.thresholds
-        if calibration
-        else RecoveryGateThresholds(
-            min_recovery_success_lcb=MIN_RECOVERY_SUCCESS_LCB,
-            t_recover_steps=T_RECOVER_STEPS,
-            dwell_steps=DWELL_STEPS,
-            min_eval_episodes=MIN_EVAL_EPISODES,
-            min_paired_success_delta_lcb=MIN_PAIRED_SUCCESS_DELTA_LCB,
-        )
-    )
+    thresholds = calibration.thresholds
     resolution = build_gate_resolution(
         task_fingerprint=task_fingerprint,
         thresholds=thresholds,
         null_evidence=null_evidence,
         panel_seed_start=seed,
-        evaluation_spec=calibration.evaluation_spec() if calibration else None,
+        evaluation_spec=calibration.evaluation_spec(),
         null_provenance=null_provenance,
     )
     path = write_gate_resolution(stage_dir, resolution)
@@ -963,7 +837,7 @@ def freeze_recovery_gate(
     loaded = require_gate_resolution(stage_dir, current_task_sha256=task_fingerprint["task_sha256"])
     if loaded != resolution:
         raise RuntimeError(f"{path} did not read back as written; the frozen resolution is not trustworthy")
-    active_safe_set = calibration.safe_set if calibration else dict(CALIBRATED_POSTURE_ONLY)
+    active_safe_set = calibration.safe_set
     for controller_id, entry in loaded["null_manifest"].items():
         if entry["safe_set"] != active_safe_set:
             raise RuntimeError(
@@ -985,9 +859,9 @@ def summarize(result: FrozenGateResolution) -> str:
     resolution = result.resolution
     spec = resolution["capability_spec"]
     manifest = resolution["null_manifest"]
-    judge = resolution.get("evaluation_spec", {})
-    safe_set = judge.get("safe_set", dict(CALIBRATED_POSTURE_ONLY))
-    height_reference = judge.get("height_reference_m", CALIBRATED_HEIGHT_REFERENCE_M)
+    judge = resolution["evaluation_spec"]
+    safe_set = judge["safe_set"]
+    height_reference = judge["height_reference_m"]
     lines = [
         f"wrote {result.path}",
         f"  resolution_sha256   {resolution['resolution_sha256']}",
@@ -1002,7 +876,7 @@ def summarize(result: FrozenGateResolution) -> str:
         f"  panel_seed_start      {resolution['decision_procedure']['panel_seed_start']}",
         f"  safe set              {safe_set}",
         f"  height reference      {height_reference} m (fixed)",
-        f"  calibration           {judge.get('calibration_id', 'historical T-Rex P5')}",
+        f"  calibration           {judge['calibration_id']}",
         "  null manifest:",
     ]
     for controller_id, entry in sorted(manifest.items()):
@@ -1013,18 +887,10 @@ def summarize(result: FrozenGateResolution) -> str:
 
     warnings: list[str] = []
     if "brace" not in manifest:
-        if "brace" in judge.get("required_paired_nulls", []):
-            warnings.append(
-                "STATUE NULL ONLY: the required learned-hold brace was not frozen. This rehearsal cannot qualify "
-                "the recover stage; re-freeze with the hold checkpoint and matched VecNormalize before training."
-            )
-        else:
-            warnings.append(
-                "STATUE NULL ONLY: no --policy-zip/--vecnorm was given, so the brace null (§3.1/§9.4) is "
-                "NOT in this record. The paired criterion defaults to null_controller_id='zero_action', "
-                "which IS frozen here, so the gate can run — but nothing can ever be paired against the "
-                "brace until the resolution is re-frozen with a checkpoint."
-            )
+        warnings.append(
+            "STATUE NULL ONLY: the required learned-hold brace was not frozen. This rehearsal cannot qualify "
+            "the recover stage. Re-freeze with the hold checkpoint and matched VecNormalize before training."
+        )
     short = {c: e["n_episodes"] for c, e in manifest.items() if e["n_episodes"] < spec["min_eval_episodes"]}
     if short:
         warnings.append(

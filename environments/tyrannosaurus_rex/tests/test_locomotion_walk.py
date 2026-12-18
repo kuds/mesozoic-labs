@@ -169,7 +169,7 @@ def test_the_reference_walk_clears_the_tracking_bars_and_fails_only_heading_sett
     quality 0.81-0.87 after 2 s (per step 0.12-0.14); the scripted start alone fails heading_settle."""
     rollout, result, thresholds = reference_panel
     measurement = rollout.measurement.as_dict()
-    assert measurement["protocol"] == "command_panel/v2" and measurement["tracking_window_s"] == 1.12
+    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 1.12
     command = _matched(_walk())["env_kwargs"]["command_config"]
     cruise = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "cruise"]
     assert [e.seed for _, e in cruise] == [3042, 3043, 3044]

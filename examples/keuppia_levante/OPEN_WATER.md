@@ -45,6 +45,9 @@ frame. Its position and velocity then follow from the equations of motion.
 For the first three inputs **u**, the resultant jet force is
 `0.015 N × u / max(1, ‖u‖)`. The three components share a 15 mN budget. A full bend command
 applies 0.16 N per active tendon. With all four commands zero, all actuator forces vanish.
+The [saturation report](../shared/SWIMMING.md#actuator-saturation) records force
+commands in newtons, resultant thrust, the share of decisions at the shared
+budget and the share of requests that needed rescaling.
 
 The jet represents mean momentum transfer from a steerable funnel. Three body-fixed lines
 of action approximate the force and moment as the funnel changes direction. Forward thrust

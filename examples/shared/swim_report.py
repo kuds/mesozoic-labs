@@ -4,123 +4,17 @@ import csv
 import hashlib
 import json
 from collections import Counter
-from math import cos, hypot, isclose, isfinite, radians, sin
+from math import cos, hypot, isclose, radians, sin
 from pathlib import Path
 from statistics import fmean
 
 from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
 
+from .swim_saturation import episode_saturation, saturation_block, saturation_summary
 from .swim_screen import checkpoint_metrics, checkpoint_table, screen_identity, select_checkpoint
 
 _SPATIAL_TARGETS = ("target_elevation_deg", "target_horizontal_speed_m_s", "target_vertical_speed_m_s")
-#: Report-only saturation columns of ``episodes.csv``, by suffix: the policy command's share of completed decisions at
-#: ``|a| >= SATURATION_ABS`` (every swimmer), the Keuppia's torque motors' share at their limit (normalized torque:
-#: it has no force-limited actuator), and with ``--record-forces`` each force-limited actuator's share of substeps
-#: at its forcerange cap (the Nanaimoteuthis fins).
-ACTION_SATURATION_SUFFIX = "_saturated_share"
-MOTOR_SATURATION_SUFFIX = "_torque_saturated_share"
-FORCE_CAP_SUFFIX = "_force_cap_share"
-#: The fin Hold's own per-joint force-limit column (``motion_metrics``: physics steps at the servo's forcerange end).
-LIMIT_FRACTION_SUFFIX = "_limit_fraction"
-
-
-def _saturation(trace: dict, actions: list, intervals: list[dict]) -> dict:
-    """The episode's saturation columns: per action and, where they apply, per motor and per force-limited actuator.
-
-    *actions* are the completed decisions' commands (the one a physics fault cut short is left out).  Each group
-    also names its most saturated member (``saturated_<group>``, the first on a tie; empty when none saturates)
-    and that share.  Report only; nothing reads these for a verdict.
-    """
-    import numpy as np
-
-    from environments.shared.gait.reductions import saturated_shares
-
-    row: dict = {}
-
-    def group(kind: str, names, shares) -> None:
-        if shares is None or not len(names):
-            return
-        suffix = MOTOR_SATURATION_SUFFIX if kind == "motor" else FORCE_CAP_SUFFIX if kind == "force" else ""
-        suffix = suffix or ACTION_SATURATION_SUFFIX
-        for name, share in zip(names, shares, strict=True):
-            row[f"{name}{suffix}"] = float(share)
-        top = int(np.argmax(shares))
-        row[f"saturated_{kind}"] = names[top] if shares[top] > 0 else ""
-        row[f"saturated_{kind}_fraction"] = float(shares[top])
-
-    names = list(trace["action_names"])
-    if actions:
-        group("action", names, saturated_shares(np.asarray(actions, dtype=float)))
-        if trace["species"] == "keuppia_levante":
-            from environments.shared.actuator_bounds import CLIP_EPS
-            from examples.keuppia_levante.swim import MOTOR_NAMES, normalized_motor_commands
-
-            motors = np.abs(normalized_motor_commands(actions)) >= CLIP_EPS
-            group("motor", list(MOTOR_NAMES), motors.mean(axis=0))
-    capped = sorted({key[: -len(FORCE_CAP_SUFFIX)] for s in intervals for key in s if key.endswith(FORCE_CAP_SUFFIX)})
-    if intervals and capped:
-        shares = [fmean(s[f"{name}{FORCE_CAP_SUFFIX}"] for s in intervals) for name in capped]
-        group("force", capped, np.asarray(shares))
-    return row
-
-
-def saturation_summary(latest: list[dict]) -> dict:
-    """Per saturation column, the latest policy episodes' mean and worst share, the largest mean first."""
-    suffixes = (ACTION_SATURATION_SUFFIX, FORCE_CAP_SUFFIX, LIMIT_FRACTION_SUFFIX)
-    columns = sorted({key for e in latest for key in e if key.endswith(suffixes) and key != "any_limit_fraction"})
-    out = {}
-    for column in columns:
-        values = [e[column] for e in latest if isinstance(e.get(column), (int, float)) and isfinite(e[column])]
-        if values:
-            out[column] = {"mean": fmean(values), "worst": max(values), "episodes": len(values)}
-    return dict(sorted(out.items(), key=lambda item: (-item[1]["mean"], item[0])))
-
-
-def saturation_block(summary: dict, top: int = 3) -> str:
-    """The notebook's short saturation block from ``summary.json``'s ``saturation`` (``""`` when it has none)."""
-    saturation = summary.get("saturation") or {}
-    if not saturation:
-        return ""
-    lines = [
-        "Actuator saturation — latest checkpoint's policy episodes (report only, never a verdict):",
-    ]
-    groups = (
-        (
-            "Commands at |a| >= 0.99",
-            lambda c: c.endswith(ACTION_SATURATION_SUFFIX) and not c.endswith(MOTOR_SATURATION_SUFFIX),
-            ACTION_SATURATION_SUFFIX,
-        ),
-        (
-            "Torque motors at their limit (normalized torque; no force limit)",
-            lambda c: c.endswith(MOTOR_SATURATION_SUFFIX),
-            MOTOR_SATURATION_SUFFIX,
-        ),
-        (
-            "Force-limited actuators at their forcerange cap (--record-forces)",
-            lambda c: c.endswith(FORCE_CAP_SUFFIX),
-            FORCE_CAP_SUFFIX,
-        ),
-        (
-            "Fin servos at their torque limit (share of physics steps)",
-            lambda c: c.endswith(LIMIT_FRACTION_SUFFIX),
-            LIMIT_FRACTION_SUFFIX,
-        ),
-    )
-    for title, keep, suffix in groups:
-        chosen = [(c, v) for c, v in saturation.items() if keep(c)]
-        if not chosen:
-            continue
-        lines.append(f" {title}:")
-        shown = [(c, v) for c, v in chosen if v["mean"] > 0][:top]
-        for column, value in shown:
-            lines.append(
-                f"  {column[: -len(suffix)]}: {value['mean']:.1%} of decisions (episode mean), "
-                f"worst episode {value['worst']:.1%}, over {value['episodes']} episodes"
-            )
-        if not shown:
-            lines.append("  none reached it")
-    return "\n".join(lines)
 
 
 def _read(path: Path) -> dict:
@@ -274,7 +168,7 @@ def _validate_trial(trace: dict, trial: dict, identity: dict) -> None:
         raise ValueError("Inconsistent final verdict or peaks")
 
 
-def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
+def _episode(trace: dict, trial: dict, identity: dict, path: Path, *, control_match: bool = True) -> dict:
     """Keep partial trials, excluding the action cut short by a physics fault from interval statistics."""
     try:
         _validate_trial(trace, trial, identity)
@@ -297,6 +191,7 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
         first_failure=trace["first_failure"],
         first_failure_s=miss,
         decisions=n,
+        decision_s=trace["decision_s"],
         duration_s=last["time_s"],
         push_vertical_N=trace["push_vertical_N"],
         target_speed_m_s=target,
@@ -327,7 +222,7 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path) -> dict:
             row[f"{axis}_speed_mae_m_s"] = (
                 fmean(abs(s[key] - trace[f"target_{key}"]) for s in scored) if scored else None
             )
-    row.update(_saturation(trace, trace["actions"][:n], intervals))
+    row.update(episode_saturation(trace, trace["actions"][:n], intervals, control_match=control_match, annotate=True))
     row["return"] = trial.get("return")
     row.update({f"reward_{k}": v for k, v in trial.get("reward_totals", {}).items()})
     if n and trace["record_forces"]:
@@ -576,6 +471,13 @@ def build_report(root: Path) -> dict:
             raise ValueError("Compare identical swimmer command schemas only")
         if cohort != task or sorted(screen["seeds"]) != seeds:
             raise ValueError("Compare identical swimmer tasks, evaluated plants and starts only")
+        control_match = True
+        if task["species"] == "keuppia_levante":
+            from .marine_plant import control_digest
+
+            control_match = screen["plant"].get("components", {}).get("code.controls") == control_digest(
+                task["species"]
+            )
         current = []
         for seed in seeds:
             runs = []
@@ -589,7 +491,9 @@ def build_report(root: Path) -> dict:
                         raise ValueError(f"Missing swimmer trial evidence in {path}")
                     trace = _read(path)
                     identity = dict(**meta, timestep_s=ms / 1000)
-                    e = _episode(trace, recorded[f"{ms}ms"], identity, path.relative_to(root))
+                    e = _episode(
+                        trace, recorded[f"{ms}ms"], identity, path.relative_to(root), control_match=control_match
+                    )
                     command = (e["target_speed_m_s"], e["target_heading_deg"], e["push_vertical_N"], trace["max_steps"])
                     if "command_schema" in task:
                         command += tuple(e[k] for k in _SPATIAL_TARGETS)
@@ -622,6 +526,10 @@ def build_report(root: Path) -> dict:
         first_failures=dict(Counter(e["first_failure"] for e in last if e["first_failure"])),
         saturation=saturation_summary(last),
     )
+    if any(e.get("force_commands_unavailable") for e in last):
+        summary["force_commands_unavailable"] = next(
+            e["force_commands_unavailable"] for e in last if e.get("force_commands_unavailable")
+        )
     output = root / "reports"
     for name, table in (("episodes", episodes), ("checkpoints", history), ("pairs", pairs), ("latest_samples", rows)):
         columns = list(dict.fromkeys(k for r in table for k in r))
