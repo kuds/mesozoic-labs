@@ -14,7 +14,7 @@ the force matrix), the action-jerk reward key, the PostureTrend watch, the
 per-rollout episode and fall counts, the training-episode ledger, the
 policy probe (its forward pass of every rollout buffer's observations for
 the rollout clip shares included) and the checkpoint archive rule.  The
-two runs train and evaluate exactly alike (the same ``evaluations.npz``,
+two runs train and evaluate exactly alike (the same outcomes in ``evaluations.npz``,
 the same tensors in every checkpoint, the same VecNormalize statistics),
 and so do a second pair trained with mirror-symmetric PPO (``[ppo]
 symmetry = "mirror_kl"``, the stance5 LTSB arm's: ``MirrorKLPPO``'s
@@ -109,6 +109,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     standard_touch_r_foot_load_share standard_touch_l_foot_load_share
     standard_touch_unsupported_duty standard_touch_bilateral_support_duty standard_touch_single_support_duty
     standard_touch_foot_load_imbalance standard_touch_foot_load_asymmetry standard_touch_foot_load_balance
+    fr_rl_overlap_duty fl_rr_overlap_duty standard_touch_fr_rl_overlap_duty standard_touch_fl_rr_overlap_duty
     standard_touch_all_feet_support_duty standard_touch_fr_foot_contact_duty standard_touch_fl_foot_contact_duty
     standard_touch_rr_foot_contact_duty standard_touch_rl_foot_contact_duty standard_touch_fr_foot_load_share
     standard_touch_fl_foot_load_share standard_touch_rr_foot_load_share standard_touch_rl_foot_load_share
@@ -133,9 +134,11 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     rl_foot_contact rr_foot_contact single_support_duty spin_instability tail_instability
     term_timesteps tilt_angle timesteps torso_height unsupported_duty
     action_saturated_high_share action_saturated_low_share
+    algo_timesteps algo_learning_rate algo_entropy_loss algo_policy_gradient_loss algo_value_loss algo_approx_kl
+    algo_clip_fraction algo_loss algo_explained_variance algo_std algo_n_updates algo_clip_range algo_grad_norm
+    algo_post_update
     """.split()
 )
-# The last two: DiagnosticsCallback's per-actuator saturated shares, (rollouts, actuators), written for every run.
 #: This change's ``gate_progress.npz`` keys on this run, the reward-term split and the screen's per-criterion
 #: counts aside (derived from the base's ``term_`` keys and the stage's declared criteria below).
 ADDED_GATE_PROGRESS_KEYS = frozenset(
@@ -356,13 +359,24 @@ def _tensors(path: Path) -> dict[str, np.ndarray]:
     return out
 
 
+def _assert_same_evaluations(enabled: Path, plain: Path, *, leg_drives: int, drives: int) -> None:
+    """Only the body description is added by the reporting extension."""
+    from environments.shared.gait.body_telemetry import BODY_LAYOUT_KEY, BodyLayout
+
+    first, second = _keys(enabled / "evaluations.npz"), _keys(plain / "evaluations.npz")
+    layout = BodyLayout.decode_metadata(first.pop(BODY_LAYOUT_KEY))
+    assert layout["schema"] == "mesozoic.body-layout/v1"
+    assert layout["actuator_groups"].count("legs") == leg_drives
+    assert len(layout["actuator_names"]) == len(layout["actuator_groups"]) == drives
+    assert sorted(first) == sorted(second)
+    for key in first:
+        np.testing.assert_array_equal(first[key], second[key], err_msg=key, strict=True)
+
+
 @pytest.mark.parametrize("pair", PAIRS)
 def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(pair, request):
     full, plain = request.getfixturevalue(pair)
-    first, second = _keys(full.training / "evaluations.npz"), _keys(plain.training / "evaluations.npz")
-    assert sorted(first) == sorted(second)
-    for key in first:
-        assert np.array_equal(first[key], second[key]), key
+    _assert_same_evaluations(full.training, plain.training, leg_drives=8, drives=15)
     zips = sorted(path.name for path in full.checkpoints.glob("*.zip"))
     assert zips == sorted(path.name for path in plain.checkpoints.glob("*.zip")) and len(zips) >= 4
     for name in zips:
@@ -401,6 +415,9 @@ def test_the_plain_run_writes_the_bases_artifacts(trained):
     assert not (plain.training / "policy_probe.npz").exists()
     gate = _keys(plain.training / "gate_progress.npz")
     diagnostics = _keys(plain.training / "diagnostics.npz")
+    # All three updates are available, including the final one after collection ended.
+    assert diagnostics["algo_timesteps"].tolist() == [256, 512, 768]
+    assert diagnostics["algo_n_updates"].tolist() == [2, 4, 6]
     # Raw terminal residuals now accompany the historically logged totals in both runs.
     assert {key for key in gate if not key.startswith("termination_")} == BASE_GATE_PROGRESS_KEYS | {"term_termination"}
     assert {key for key in diagnostics if not key.startswith("term_") or key == "term_timesteps"} == (

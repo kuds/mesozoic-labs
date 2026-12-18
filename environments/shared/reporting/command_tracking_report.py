@@ -68,7 +68,10 @@ from ..curriculum.command_tracking_gate import (
     CRUISE_FAMILY,
     FOLLOW_PROFILE,
     HANDOFF_SELECTION_RULES,
+    LONGEST_STOP_SPEED_FRACTION,
+    SPEED_SETTLE_S,
     STAND_FAMILY,
+    STAND_SETTLE_S,
     WALK_PROFILE,
     CommandTrackingEpisode,
     CommandTrackingResult,
@@ -366,17 +369,24 @@ def _shown(value: Any, spec: str) -> str:
 
 
 def _window_line(report: Mapping[str, Any]) -> str:
-    """The tracking window the panel was judged on and the cruise family's report-only longest stop (decision D-D64)."""
+    """The scored signals and the report-only longest pause during movement requests."""
     measurement = report.get("measurement") or {}
     window = measurement.get("tracking_window_s") if isinstance(measurement, Mapping) else None
-    shown = "per step" if window == 0 else (f"{_shown(window, 'g')} s (a moving command's errors are window means)")
+    shown = (
+        "per step"
+        if window == 0
+        else (
+            f"{_shown(window, 'g')} s trailing means for moving velocity, requested speed and yaw rate. "
+            "Heading errors and stops use individual steps."
+        )
+    )
     summary = report.get("summary") or {}
-    cruise = ((summary.get("families") or {}).get(CRUISE_FAMILY) or {}) if isinstance(summary, Mapping) else {}
-    longest = cruise.get("longest_stop_s") if isinstance(cruise, Mapping) else None
+    longest = (summary.get("all") or {}).get("longest_stop_s") if isinstance(summary, Mapping) else None
     if isinstance(longest, Mapping):
         shown += (
-            f"; cruise longest stop {_shown(longest.get('mean'), '.3f')} s mean, {_shown(longest.get('max'), '.3f')} s "
-            "max (report-only)"
+            f"\nlongest pause       {_shown(longest.get('mean'), '.3f')} s mean, {_shown(longest.get('max'), '.3f')} s "
+            f"max (speed along request < {LONGEST_STOP_SPEED_FRACTION:g} × requested speed on moving steps "
+            f"after {SPEED_SETTLE_S:g} s, diagnostic)"
         )
     return shown
 
@@ -397,8 +407,29 @@ def render_command_tracking_report(report: Mapping[str, Any]) -> str:
         f"tracking window     {_window_line(report)}",
         f"task                {report.get('task_sha256')}",
         f"gate                {report.get('gate_sha256')}",
-        "",
     ]
+    summary = report.get("summary") or {}
+    overall = summary.get("all") or {}
+    if report.get("profile") == FOLLOW_PROFILE:
+        average = (overall.get("tracking_fraction") or {}).get("mean")
+        lines.append(
+            f"tracking            {_shown(average, '.3f')} mean whole-episode fraction in tolerance. "
+            "Cruise and stand identify the reset request. Event settlement is scored separately."
+        )
+        stops = overall
+    else:
+        stops = (summary.get("families") or {}).get(STAND_FAMILY) or {}
+    hold = stops.get("stand_hold_fraction")
+    measured = stops.get("stand_hold_episodes")
+    if hold is not None and measured is not None:
+        lines.append(
+            f"stand hold          {_shown(hold['mean'], '.3f')} mean over {measured}/{stops['n_episodes']} episodes with "
+            f"stop steps ending more than {STAND_SETTLE_S:g} s after that stop began"
+        )
+    elif hold is not None and report.get("profile") == FOLLOW_PROFILE:
+        # Earlier Follow reports counted movement on a stand-reset episode.
+        lines.append("stand hold          unavailable. The legacy summary lacks a stop-only denominator.")
+    lines.append("")
     for family in result.get("families") or ():
         name = family.get("family")
         line = (
@@ -433,7 +464,7 @@ def render_command_tracking_report(report: Mapping[str, Any]) -> str:
         for entry in failing[:10]:
             record = entry.get("record") or {}
             lines.append(
-                f"  seed {record.get('seed')} ({record.get('family')}): " + "; ".join(entry.get("reasons") or ())
+                f"  seed {record.get('seed')} ({record.get('family')} reset): " + "; ".join(entry.get("reasons") or ())
             )
     lines += ["", f"GATE: {'PASS' if report.get('passed') else 'FAIL'}"]
     lines += [f"  - {failure}" for failure in report.get("failures") or ()]

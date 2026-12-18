@@ -234,3 +234,23 @@ def test_audit_reports_redirected_stage_as_a_conflict(tmp_path: Path, relative: 
     audit = audit_result_bundle(run, verify_hashes=False, reject_unlisted=False)
     assert audit["status"] == "canonical-conflict"
     assert any("symbolic link" in error for error in audit["errors"])
+
+
+@pytest.mark.parametrize("missing", ["file", "gate_sha256", "checkpoint_sha256", "normalization_sha256"])
+def test_index_never_substitutes_a_summary_for_missing_judgement_evidence(tmp_path: Path, missing: str) -> None:
+    run = _run_dir(tmp_path, MODEL)
+    _initialize_run(run, MODEL)
+    configs = _judged_run(run, MODEL, (1,))
+    _publish(_namespace(run, MODEL, "hold", configs))
+    assert build_run_index(run)["certified"] == ["hold"]
+    verdict = run / "stages/01_hold/evaluation/gate_verdict.json"
+    if missing == "file":
+        verdict.unlink()
+    else:
+        record = json.loads(verdict.read_text())
+        del record[missing]
+        verdict.write_text(json.dumps(record))
+    index = build_run_index(run)
+    assert index["certified"] == []
+    assert index["deliverables"][0]["panel_passed"] is None
+    assert any("no matching stage verdict" in warning for warning in index["warnings"])

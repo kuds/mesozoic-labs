@@ -86,6 +86,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
 from ..curriculum.gate_schema import positive_gate_count
+from ..curriculum.hold_panel import HOLD_COUNTS, hold_panel_counts
 from ..file_io import read_json_object
 from ..run_layout import StageLayout, stage_file
 
@@ -621,6 +622,20 @@ def _stance_report_stage_refusals(
     return refusals, horizon, control_dt
 
 
+def _hold_count_disagreements(
+    report: Mapping[str, Any], curriculum: Mapping[str, Any], result: Mapping[str, Any]
+) -> list[str]:
+    """Older reports omit the explicit counts. Check the full set when recorded."""
+    if not any(key in report for key in HOLD_COUNTS):
+        return []
+    counts = hold_panel_counts(curriculum["gate_kind"], curriculum, result)
+    return [
+        f"{key} {report.get(key)!r} recorded, {expected} re-derived"
+        for key, expected in counts.items()
+        if type(report.get(key)) is not int or report[key] != expected
+    ]
+
+
 def _rederive_stance_v2_verdict(
     curriculum: Mapping[str, Any],
     stance_report: Mapping[str, Any],
@@ -706,7 +721,7 @@ def _rederive_stance_v2_verdict(
         ], None
     recorded_result = stance_report.get("result")
     recorded_clean = [row.get("clean") for row in rows]
-    disagreements = []
+    disagreements = _hold_count_disagreements(stance_report, curriculum, result.as_dict())
     if result.passed != stance_report["passed"]:
         disagreements.append(f"passed {stance_report['passed']} recorded, {result.passed} re-derived")
     if not isinstance(recorded_result, Mapping) or recorded_result.get("n_clean") != result.n_clean:
@@ -1077,7 +1092,7 @@ def _rederive_stance_heading_verdict(
             f"stage {stage} certificate cannot be re-derived ({type(exc).__name__}: {exc}); a verdict that cannot "
             "be recomputed from its rows proves nothing"
         ], None
-    disagreements: list[str] = []
+    disagreements = _hold_count_disagreements(report, curriculum, result.as_dict())
     if result.passed != report["passed"]:
         disagreements.append(f"passed {report['passed']} recorded, {result.passed} re-derived")
     recorded_result = report.get("result")
@@ -1771,6 +1786,7 @@ def _recovery_stage_gate(
     stage: int | str,
     stage_dir: "str | Path | None",
     recovery_successes_by_seed: "Mapping[int, bool] | None",
+    recovery_measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
     """Judge ``recover_quality/v1`` through the stage's FROZEN resolution.
 
@@ -1893,6 +1909,8 @@ def _recovery_stage_gate(
         return False, [*failures, f"stage {stage} invalid recovery evidence: {exc}"]
     if measured != recovery_successes_by_seed:
         failures.append(f"stage {stage} live recovery outcomes disagree with the saved panel")
+    elif recovery_measurements is not None:
+        recovery_measurements.update(result.measurements(measured))
     return bool(result.passed and not failures), failures
 
 
@@ -1980,6 +1998,7 @@ def evaluate_stage_gate(
     stage_dir: "str | Path | None" = None,
     recovery_successes_by_seed: "Mapping[int, bool] | None" = None,
     command_tracking_report: Mapping[str, Any] | None = None,
+    recovery_measurements: dict[str, Any] | None = None,
 ) -> tuple[bool, list[str]]:
     """Decide whether a completed stage passes its declared curriculum gate.
 
@@ -2071,6 +2090,7 @@ def evaluate_stage_gate(
             stage=stage,
             stage_dir=stage_dir,
             recovery_successes_by_seed=recovery_successes_by_seed,
+            recovery_measurements=recovery_measurements,
         )
     if gate_kind == STANCE_GATE_KIND:
         return _stance_stage_gate(gate_kind, stance_report, stage)

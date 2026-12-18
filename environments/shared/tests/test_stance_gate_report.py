@@ -3565,15 +3565,16 @@ class TestTheHandoffSidecar:
         ),
         "stage1_final": (
             655_360,
-            b'{\n  "selected": "stage1_final",\n  "timesteps": 655360,\n  "mean_reward": 4.2,\n  '
-            b'"std_reward": 0.20000000000000018,\n  "episodes": 2,\n  "selection_rule": null,\n  '
-            b'"selection_score": null,\n  "first_scoring_timesteps": null,\n  "step_agrees": null\n}\n',
+            b'{\n  "selected": "stage1_final",\n  "timesteps": 655360,\n  "mean_reward": null,\n  '
+            b'"std_reward": null,\n  "episodes": null,\n  "selection_rule": null,\n  '
+            b'"selection_score": null,\n  "first_scoring_timesteps": null,\n  "step_agrees": null,\n  '
+            b'"unavailable_reason": "No training screen bound to this checkpoint"\n}\n',
         ),
     }
 
     @pytest.mark.parametrize("config", ["no config", "hold", "hold with a stray families key"])
-    def test_a_command_free_stage_writes_the_bytes_it_wrote_before(self, tmp_path, config):
-        """Under command_mode "none" the sidecar is the pooled one, byte for byte, whatever the record holds."""
+    def test_command_free_handoff_binds_only_callback_selected_policies(self, tmp_path, config):
+        """Only callback checkpoints carry a pooled training evaluation, even at the same step as final."""
         from environments.shared.config import load_stage_config
         from environments.shared.reporting.stage_artifacts import _write_handoff_sidecar
 
@@ -3614,7 +3615,7 @@ class TestTheHandoffSidecar:
             writer = object.__new__(StageAwareEvalCallback)
             writer.log_path = str(stage_dir / "evaluations")
             writer.evaluations_command_families = [list(families) for _ in steps]
-            writer._persist_command_families()
+            writer._persist_evaluation_metadata()
         return steps, results
 
     def test_a_live_stage_scores_the_robust_handoff_as_its_tracker_did(self, tmp_path):
@@ -3664,6 +3665,7 @@ class TestTheHandoffSidecar:
             tmp_path, "locomote_final", _checkpoint_zip(tmp_path / "models" / "f.zip", num_timesteps=300), walk
         )
         assert final["selection_rule"] is None and "error" not in final
+        assert final["mean_reward"] is None and final["unavailable_reason"]
 
     def test_a_live_record_without_its_families_scores_nothing(self, tmp_path):
         from environments.shared.config import load_stage_config

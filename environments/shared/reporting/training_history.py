@@ -48,7 +48,7 @@ the training step, for one run or overlaid for several:
   deterministic evaluation's saturation;
 - the body columns (``gait.body_telemetry``, report only): each actuator's
   window-mean command and the actuators at rail and parked
-  (``13_commands``), the tail's chord and hinges and the pelvis's height,
+  (``13_commands``), the tail's chord and hinges and the root body's elevation,
   pitch and roll (``14_tail_body``), the mechanical work, peak power, torque
   and command jitter per actuator group (``15_energy``), the drift, path,
   yaw and slip (``16_drift_slip``), and the MjData-derived joint stops, base
@@ -163,8 +163,6 @@ from ._history.diagnostic_charts import (
     _normalization_figure,
     _std_figure,
 )
-from ._history.diagnostic_charts import _left_equals_right as _left_equals_right
-from ._history.diagnostic_charts import _pairs as _pairs
 from ._history.diagnostic_charts import _std_segments as _std_segments
 from ._history.diagnostic_charts import draw_gait_ledger as _draw_gait_ledger
 from ._history.gait import _gait_flag as _gait_flag
@@ -235,9 +233,9 @@ from ._history.records import (
     _normalization_record,
     _robot_health_history,
     _sig,
-    actuator_names,
     checkpoint_rows,
     exploration_summary,
+    load_body_metadata,
     name_alarms,
     plant_check,
     read_judge_k3,
@@ -246,6 +244,9 @@ from ._history.records import (
     set_band_edges,
     training_saturation_summary,
 )
+from ._history.records import _left_equals_right as _left_equals_right
+from ._history.records import _pairs as _pairs
+from ._history.records import actuator_names as actuator_names
 from ._history.records import apply_reference_band as apply_reference_band
 from ._history.records import exploration_std as exploration_std
 from ._history.records import exploration_why as exploration_why
@@ -410,16 +411,18 @@ def load_run_history(
         run.absent.append("stage_config.json: no bars or band recorded")
 
     table = _read_csv(layout.file(EVAL_EPISODES_FILENAME))
+    run.plant = plant_check(stage, run.model_id, record)
+    run.ledger_header = list(table[0]) if table is not None else []
+    load_body_metadata(run, layout.file("evaluations.npz"))
     if table is not None:
         header, rows = table
         run.feet = foot_labels(header)
         run.hip_roll_feet = hip_roll_labels(header)
         run.lr = lr_columns(header)
-        run.evaluations = reduce_evaluations(header, rows, bars=run.bars)
+        run.evaluations = reduce_evaluations(header, rows, bars=run.bars, horizon=run.horizon_steps)
         run.posture_unmeasured = unmeasured_posture_columns(header, rows)
         run.body_unmeasured = unmeasured_body_columns(header, rows)
-        _, _, run.fh_rows, _, run.fh_known = _full_horizon_rows(header, rows)
-        run.ledger_header = list(header)
+        _, _, run.fh_rows, _, run.fh_known = _full_horizon_rows(header, rows, horizon=run.horizon_steps)
         if not body_columns(header):
             run.absent.append(
                 f"{EVAL_EPISODES_FILENAME}: the body columns (commands, tail and body posture, energy, drift and slip, "
@@ -460,7 +463,7 @@ def load_run_history(
         set_band_edges(run, _edges(run.band), f"the run's own band ({STAGE_CONFIG_FILENAME}; {state})")
     saturated = run.series("saturated")
     if saturated is not None:
-        episodes = run.series("episodes")
+        episodes = run.series("saturation_episodes")
         run.saturation = saturation_alarms(
             run.steps.tolist(), saturated.tolist(), episodes=None if episodes is None else episodes.tolist()
         )
@@ -488,7 +491,6 @@ def load_run_history(
     for entry in run.saved_checkpoints:
         if entry["kind"] != "periodic":
             run.checkpoint_steps.setdefault(entry["kind"], entry["timesteps"])
-    run.plant = plant_check(stage, run.model_id, record)
     if read_std:
         run.policy_std = read_policy_std(layout.checkpoints, progress=progress)
         if run.policy_std.get("skipped"):
@@ -496,7 +498,7 @@ def load_run_history(
         run.errors += run.policy_std.get("errors", [])
         widths = {len(entry["std"]) for entry in run.policy_std["checkpoints"]}
         if len(widths) == 1:
-            run.actuators, run.actuator_source = actuator_names(run.model_id, widths.pop(), plant=run.plant)
+            run.actuators, run.actuator_source = run.action_labels(widths.pop())
         elif widths:
             run.actuator_source = f"checkpoints of different widths {sorted(widths)}"
     else:
@@ -523,14 +525,14 @@ def load_run_history(
         if run.actuators is not None and len(run.actuators) == width:
             run.probe_actuators, run.probe_actuator_source = list(run.actuators), run.actuator_source
         else:
-            found, run.probe_actuator_source = actuator_names(run.model_id, width, plant=run.plant)
+            found, run.probe_actuator_source = run.action_labels(width)
             run.probe_actuators = found or [f"actuator[{i}]" for i in range(width)]
     if run.rollout_shares is not None:
         width = int(run.rollout_shares[ROLLOUT_ARRAYS[0]].shape[1])
         if run.actuators is not None and len(run.actuators) == width:
             labels, run.rollout_actuator_source = list(run.actuators), run.actuator_source
         else:
-            found, run.rollout_actuator_source = actuator_names(run.model_id, width, plant=run.plant)
+            found, run.rollout_actuator_source = run.action_labels(width)
             labels = found or []
         run.rollout_actuators = labels if labels else [f"actuator[{i}]" for i in range(width)]
     else:
@@ -554,7 +556,7 @@ def load_run_history(
         if run.actuators is not None and len(run.actuators) == width:
             labels = list(run.actuators)
         else:
-            labels = actuator_names(run.model_id, width, plant=run.plant)[0] or []
+            labels = run.action_labels(width)[0] or []
         run.training_saturation_actuators = labels if labels else [f"actuator[{i}]" for i in range(width)]
     else:
         run.absent.append(f"training saturation shares: {run.training_saturation_why}")
@@ -627,6 +629,7 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "last_step": run.last_step,
             "final_step": run.final_step,
             "episodes_per_evaluation": run.episodes_per_evaluation,
+            "evaluation_role": "in_training_screen",
             "bars": run.bars,
             "band": run.band,
             "band_active": run.band_active,
@@ -652,6 +655,16 @@ def run_record(run: RunHistory, marks: Sequence[int]) -> dict[str, Any]:
             "gait_ledger": ledger_of(run),
             **({"robot_health": run.robot_health} if run.robot_health else {}),
             "body_unmeasured": run.body_unmeasured,
+            "body_layout": {
+                "source": run.body_source,
+                "root_body": run.root_body,
+                "actuator_groups": run.actuator_groups,
+                "missing_reasons": run.missing_reasons,
+            },
+            "horizon_steps": run.horizon_steps,
+            "control_dt_s": run.control_dt_s,
+            "settle_steps": run.settle_steps,
+            "horizon_s": run.horizon_steps * run.control_dt_s if run.horizon_steps and run.control_dt_s else None,
             "absent": run.absent,
             "errors": run.errors,
         }
@@ -669,8 +682,8 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
         "report_only": "reads the stage directories only; nothing reads this file back",
         "marks": {"requested": [str(mark) for mark in marks], "resolved": resolved},
         "rules": {
-            "counts": "episodes, full_horizon, falls (by termination cause where available), clean and saturated over all the "
-            "evaluation's episodes; clean and saturated over the episodes the screen judged",
+            "counts": "Full-horizon and fall counts use all evaluation episodes. Clean counts use screen_episodes. "
+            "Saturation counts use saturation_episodes. The return mean uses mean_return_n finite observations.",
             "columns": "each per-episode column's mean, std (ddof 0), min, max and n over the evaluation's "
             "full-horizon episodes",
             "floor_support": "Each foot's share of post-settle floor load and fraction of steps down. "
@@ -678,10 +691,11 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "over_bar": "<rail>_over_bar: the evaluation's full-horizon episodes whose own <rail> value (the episode's "
             "maximum over the feet; for the CoP rails the window mean of |CoP| with an unloaded step counted as 1) "
             "exceeds the stage's declared bar; <rail>_over_bar_fraction: that count over the full-horizon episodes "
-            "that measured the rail",
+            "that measured the rail (<rail>_over_bar_n)",
             "outside_band": "foot_cop_outside_band (sole_cop_outside_pad_band): the evaluation's full-horizon "
             "episodes with either foot's window-mean whole-foot (pad) CoP outside the band's edges, an unloaded foot "
-            "not counted; the edges are the run's own or, where it records none, the reference edges "
+            "not counted. The _n field counts episodes with at least one measured foot. The edges are the run's "
+            "own or, where it records none, the reference edges "
             "band_edges_source names",
             "saturation": saturation_alarms([], [])["rule"],
             "flagged_actuators": "per evaluation, the saturation-flagged episodes (as counted for saturated) by the "
@@ -710,17 +724,20 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
             "<foot>_hip_roll_max_abs_deg its window maximum of |angle from home|; left-minus-right hip roll: per "
             "episode, the left leg's mean minus the right's. Reduced like every other column; no gate reads them",
             "judge_k3": f"from the judge files named per run (--judged): per judged checkpoint, the joint-space noise "
-            f"falls (noise_matched_control_joint) and the own-sigma falls (noise_matched_own) of the judge's "
-            f"{K3_EPISODES} episodes, against the stance5 replication judge's K3 ({K3_CRITERIA_FILE}: "
+            f"falls (noise_matched_control_joint) and the own-sigma falls (noise_matched_own), with each denominator. "
+            f"Only verified points are drawn against the stance5 replication judge's K3 ({K3_CRITERIA_FILE}: "
             f"{K3_CRITERION}; the same K3 as stance3's, stance4's and stance5's). Files of those judges only "
             f"({', '.join(K3_JUDGE_SCHEMAS)}); within_bar at K3's checkpoints only, withheld (null) where a panel is "
-            f"not {K3_EPISODES} episodes on spawns {K3_SPAWNS[0]}-{K3_SPAWNS[1]}. A readout of the judge's records, "
+            f"not {K3_EPISODES} episodes on spawns {K3_SPAWNS[0]}-{K3_SPAWNS[1]}, has inconsistent counts, "
+            "or lacks a matching training seed and checkpoint step. A readout of the judge's records, "
             "never a verdict: the scorer decides whether a run holds",
             "body": "the body columns of eval_episodes.csv (gait.body_telemetry): each actuator's window-mean command, "
             "the at-rail and parked actuators (rail_named, parked_named: per evaluation, the full-horizon episodes by "
             "actuator and sign; rail_episodes, parked_episodes: those with any), the tail's hinges and chord, the root's "
-            "height, pitch and roll, the mechanical work, peak power, torque and command jitter per actuator group, the "
-            "drift, path, yaw and slip, the joint stops, the centre of mass's and capture point's margins, the "
+            "world elevation (m), pitch and roll (deg), mechanical work (J), episode peak absolute power (W), "
+            "relative force and clipped command jitter (action units per control step) per actuator group. "
+            "Displacement and XY path (m), yaw (deg) and slip (m) use the window from settle_steps to episode end. "
+            "The remaining measurements include joint stops, centre of mass and capture point margins, "
             "centroidal angular momentum, the tail-base and neck-base wrench and the head's rate; reduced like every "
             "other column. Report only; no gate reads them",
             "exploration": f"the leg actuators' exp(log_std) from {POLICY_PROBE_FILENAME} (every PPO update), else "
@@ -789,8 +806,12 @@ def render_pages(
         if len(sizes) == 1
         else f"{sizes[0]} to {sizes[-1]} episodes per evaluation"
     )
-    odd = [size for size in sizes if size != SATURATION_RULE_EPISODES]
-    saturation_note = f"; these evaluations hold {', '.join(map(str, sizes))}" if odd else ""
+    measured = sorted({n for run in runs for n in run.saturation.get("episodes_per_evaluation", ())})
+    saturation_note = (
+        f"; measured episode counts {', '.join(map(str, measured))}"
+        if any(size != SATURATION_RULE_EPISODES for size in measured)
+        else ""
+    )
     unnamed = [run.label for run in runs if run.evaluations.get("flagged_actuators") is None]
     named_note = (
         ""
@@ -851,6 +872,11 @@ def render_pages(
     )
     unbodied = [run.label for run in runs if not body_columns(list(run.evaluations.get("columns", {})))]
     body_parts = []
+    if any(run.actuator_groups for run in runs):
+        body_parts.append(
+            "Root body and actuator groups from "
+            + ", ".join(f"{run.label} ({run.root_body or 'unnamed root'}, {run.body_source})" for run in runs)
+        )
     if unbodied:
         body_parts.append(
             f"{'this ledger' if len(runs) == 1 else ', '.join(unbodied)} "
@@ -927,8 +953,8 @@ def render_pages(
                 f"PPO ties them); dashed: {EXPLORATION_REFERENCE_STD:g}, the stance3 design's line-2 floor on hip "
                 "pitch, knee and ankle, a reference only (no stage applies it). Below: K3's two noise tests at each "
                 "checkpoint judged in the judge files named (--judged): joint-space falls (diamonds) and own-sigma "
-                "falls (crosses) of 20; K3's bars (joint <= 2, own <= 1, in the legend) where a point has 20 "
-                "episodes, and joint/own written at K3's checkpoints (6,291,456 and the final). A readout of the "
+                "falls (crosses) on verified 20-episode panels only. The legend gives the two thresholds. "
+                "Counts at 6,291,456 and the final are written as joint/own. A readout of the "
                 "stance5 replication judge's K3 criterion, never a verdict: the offline judge's K3 is the K3 of "
                 "record. The JSON's exploration.leg_std_at_k3 gives each leg actuator's std at every judged K3 point: "
                 "the point's own sigma (the judge's noise_matched_own sigma_vector) where it is recorded, else the "
@@ -973,7 +999,7 @@ def render_pages(
                 "includes steering toward the task's target and the tail of the start-up (magnitude includes target "
                 "steering); the lateral displacement (+ left); the left-minus-right hip pitch, knee and ankle; the "
                 "right-over-left ratios of <foot>_leg_work_abs_j and <foot>_slip_m, per episode then the median; the "
-                "pelvis roll (+ right side down); the actuator saturated_actuator names and saturated_actuator_fraction; "
+                "root roll (+ right side down); the actuator saturated_actuator names and saturated_actuator_fraction; "
                 "each <joint>_stop_share (a share of substeps); head_angular_rate_rms_dps. Below, each per evaluation "
                 "(its median). Report only: no gate, checkpoint choice or training input reads it. The flags (VEER, "
                 "ASYMMETRY, LEAN, ON STOP) use the gait "

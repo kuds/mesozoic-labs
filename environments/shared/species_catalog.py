@@ -70,6 +70,7 @@ from environments.shared.result_schema import (
     validate_provenance,
     validate_result_summary,
 )
+from environments.shared.result_scope import certification_fields
 from environments.shared.run_tree import CERTIFY
 from environments.shared.species_names import SPECIES_MANIFEST_SCHEMA_VERSION as SPECIES_MANIFEST_SCHEMA_VERSION
 from environments.shared.species_names import _read_manifest as _read_species_manifest
@@ -839,6 +840,7 @@ def _build_result(model_id: ModelId, relative_path: str) -> dict[str, Any]:
                 "description": raw_stage.get("description", ""),
                 "timesteps": raw_stage.get("timesteps"),
                 "best_eval_reward": raw_stage.get("best_eval_reward"),
+                "selected_model_reward": raw_stage.get("selected_model_reward"),
                 "final_eval_reward": raw_stage.get("final_eval_reward"),
                 "avg_forward_vel": raw_stage.get("avg_forward_vel"),
                 "avg_episode_length": raw_stage.get("avg_episode_length"),
@@ -949,7 +951,6 @@ def _build_result_deliverables(
             raise CatalogError(
                 f"provenance.deliverables in {relative_path} names stage {key!r}, which the summary does not record"
             )
-        replication_count = int(record["replication"]["count"])
         deliverables.append(
             {
                 "id": entry.id,
@@ -957,14 +958,18 @@ def _build_result_deliverables(
                 "label": entry.key,
                 "recipe": entry.recipe,
                 "gate_kind": record["gate_kind"],
-                "certified": bool(record["certified"]),
                 "model_hash": record["model_hash"],
-                "replication_count": replication_count,
-                # Read against the CURRENT declaration (D-B10), like
-                # gate_retired: the recorded pair was audited when the
-                # bundle was written; a bar raised since relabels it here.
-                "certification_seeds": current_seeds[entry.id],
-                "provisional": replication_count < current_seeds[entry.id],
+                # Catalog entry has passed provenance, tree and exclusion checks.
+                # Retain the recorded certification and apply the current seed requirement.
+                **certification_fields(
+                    source="training",
+                    run_kind=provenance.get("run_kind", CERTIFY),
+                    panel_passed=stage_row.get("stage_passed"),
+                    gate_kind=record["gate_kind"],
+                    deliverable=record,
+                    publishable=True,
+                    required_seeds=current_seeds[entry.id],
+                ),
                 "headline": _deliverable_headline(record["gate_kind"], stage_row, current_gates[entry.id]),
             }
         )
@@ -1444,6 +1449,8 @@ def _format_replication(deliverable: dict[str, Any]) -> str:
 def _format_deliverable(deliverable: dict[str, Any], *, primary: bool) -> str:
     """One published deliverable with its certification, gate, replication and headline."""
     status = "certified" if deliverable["certified"] else "not certified"
+    if deliverable["replicated"]:
+        status = "replicated"
     if primary:
         status += ", primary"
     details = [
@@ -1785,14 +1792,15 @@ def render_readme_results(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                     f"{result['total_training_time'] or 'time not recorded'}. "
                     f"[Source summary]({_page_link(result['summary_path'], page_dir)}).",
                     "",
-                    "| Stage | Best eval reward | Avg. forward velocity | Final course completions / eligible starts | Trained steps | Passed |",
-                    "|---|---:|---:|---:|---:|---:|",
+                    "| Stage | Peak training eval reward | Selected reward | Final forward velocity | Final course completions / eligible starts | Trained steps | Stage gate passed |",
+                    "|---|---:|---:|---:|---:|---:|---:|",
                 ]
             )
             for stage in result["stages"]:
                 lines.append(
                     f"| {stage['label']} — {stage_display_name(stage['label'], str(stage['name']))} | "
                     f"{_format_number(stage['best_eval_reward'])} | "
+                    f"{_format_number(stage['selected_model_reward'])} | "
                     f"{_format_number(stage['avg_forward_vel'], suffix=' m/s')} | "
                     f"{_format_course(stage)} | "
                     f"{_format_millions(stage['timesteps'])} | {_format_verdict(stage)} |"

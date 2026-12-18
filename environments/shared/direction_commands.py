@@ -633,6 +633,38 @@ def body_frame_velocity(world_velocity: np.ndarray, heading: float) -> np.ndarra
     )
 
 
+def tracking_limits(moving: bool, tolerances: Mapping[str, float]) -> tuple[float, float]:
+    """Speed (m/s) and yaw-rate (rad/s) limits for the command executed on one step."""
+    if moving:
+        return tolerances["velocity_tolerance"], tolerances["yaw_rate_tolerance"]
+    return tolerances["stop_speed_tolerance"], tolerances["stop_yaw_rate_tolerance"]
+
+
+def tracking_flags(
+    moving: bool,
+    tolerances: Mapping[str, float],
+    *,
+    velocity_error: float,
+    yaw_error: float,
+    speed_error: float,
+    heading_error: float,
+    actual_speed: float,
+    actual_yaw_rate: float,
+) -> tuple[bool, bool]:
+    """Executed-command and goal flags shared by the simulator and panel scoring.
+
+    Only the moving test reads errors of trailing means. A stop always
+    checks the instantaneous planar speed and absolute heading rate.
+    """
+    command_ok = velocity_error <= tolerances["velocity_tolerance"] and yaw_error <= tolerances["yaw_rate_tolerance"]
+    speed_limit, yaw_limit = tracking_limits(moving, tolerances)
+    if moving:
+        goal_ok = command_ok and heading_error <= tolerances["heading_tolerance"] and speed_error <= speed_limit
+    else:
+        goal_ok = actual_speed <= speed_limit and abs(actual_yaw_rate) <= yaw_limit
+    return bool(command_ok), bool(goal_ok)
+
+
 def tracking_metrics(
     state: DirectionCommandState,
     world_velocity: np.ndarray,
@@ -673,11 +705,16 @@ def tracking_metrics(
     speed = float(np.linalg.norm(velocity))
     error_heading = abs(wrap_angle(state.desired_heading - actual_heading)) if state.heading_active else 0.0
     requested_speed_error = abs(speed - state.desired_speed)
-    command_ok = error_v <= velocity_tolerance and error_yaw <= yaw_rate_tolerance
-    if state.heading_active:
-        goal_ok = command_ok and error_heading <= heading_tolerance and requested_speed_error <= velocity_tolerance
-    else:
-        goal_ok = speed <= stop_speed_tolerance and abs(actual_yaw_rate) <= stop_yaw_rate_tolerance
+    command_ok, goal_ok = tracking_flags(
+        state.heading_active,
+        tolerances,
+        velocity_error=error_v,
+        yaw_error=error_yaw,
+        speed_error=requested_speed_error,
+        heading_error=error_heading,
+        actual_speed=speed,
+        actual_yaw_rate=actual_yaw_rate,
+    )
     return {
         "actual_v_x": float(velocity[0]),
         "actual_v_y": float(velocity[1]),
@@ -785,6 +822,14 @@ class TrackingWindow:
         return means
 
 
+def tracking_window_signals(means: np.ndarray) -> tuple[float, float, float, float]:
+    """Requested and achieved speed, commanded and achieved yaw rate as judged while moving.
+
+    Achieved speed is the magnitude of the mean heading-frame velocity.
+    """
+    return float(means[6]), float(np.linalg.norm(means[:2])), float(means[5]), float(means[2])
+
+
 def windowed_tracking_metrics(
     metrics: Mapping[str, Any],
     means: Any,
@@ -815,13 +860,14 @@ def windowed_tracking_metrics(
     *metrics*: a zero command is scored per step, so stepping in place
     cannot average into a stand.
     """
-    for name, value in (
-        ("velocity_tolerance", velocity_tolerance),
-        ("yaw_rate_tolerance", yaw_rate_tolerance),
-        ("heading_tolerance", heading_tolerance),
-        ("stop_speed_tolerance", stop_speed_tolerance),
-        ("stop_yaw_rate_tolerance", stop_yaw_rate_tolerance),
-    ):
+    tolerances = {
+        "velocity_tolerance": velocity_tolerance,
+        "yaw_rate_tolerance": yaw_rate_tolerance,
+        "heading_tolerance": heading_tolerance,
+        "stop_speed_tolerance": stop_speed_tolerance,
+        "stop_yaw_rate_tolerance": stop_yaw_rate_tolerance,
+    }
+    for name, value in tolerances.items():
         _positive(value, name)
     result = dict(metrics)
     if not metrics["tracking_heading_active"]:
@@ -831,13 +877,18 @@ def windowed_tracking_metrics(
         raise ValueError(f"the tracking-window means are {len(TRACKING_WINDOW_CHANNELS)} finite values")
     velocity, command = values[0:2], values[3:5]
     error_v = float(np.linalg.norm(velocity - command))
-    error_yaw = abs(float(values[2]) - float(values[5]))
-    requested_speed_error = abs(float(np.linalg.norm(velocity)) - float(values[6]))
-    command_ok = error_v <= velocity_tolerance and error_yaw <= yaw_rate_tolerance
-    goal_ok = (
-        command_ok
-        and float(metrics["tracking_error_heading"]) <= heading_tolerance
-        and requested_speed_error <= velocity_tolerance
+    requested, speed, command_yaw, yaw_rate = tracking_window_signals(values)
+    error_yaw = abs(yaw_rate - command_yaw)
+    requested_speed_error = abs(speed - requested)
+    command_ok, goal_ok = tracking_flags(
+        True,
+        tolerances,
+        velocity_error=error_v,
+        yaw_error=error_yaw,
+        speed_error=requested_speed_error,
+        heading_error=float(metrics["tracking_error_heading"]),
+        actual_speed=speed,
+        actual_yaw_rate=yaw_rate,
     )
     result.update(
         tracking_error_v=error_v,

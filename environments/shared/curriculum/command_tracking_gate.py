@@ -221,8 +221,9 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields
 from typing import Any, ClassVar
 
-from ..behavior_evaluation import summarize_episode
-from ..direction_commands import DirectionCommandConfig, wrap_angle
+from ..behavior_evaluation import DWELL_S, SETTLE_BASE_S, settling_allowance_s, summarize_episode
+from ..behavior_evaluation import TURN_HEADING_CHANGE_RAD as TURN_HEADING_CHANGE_RAD
+from ..direction_commands import DirectionCommandConfig, tracking_flags, wrap_angle
 from ..gait.locomotion_metrics import GAIT_MEASUREMENT, LOCOMOTION_METRIC_FIELDS
 from .gate_checks import threshold_failure
 from .recovery_gate import PAIRED_BOUND_METHOD, binomial_lcb, paired_difference_lcb
@@ -256,24 +257,14 @@ FAMILIES: tuple[str, ...] = (CRUISE_FAMILY, STAND_FAMILY)
 #: Earlier panels used cached kinematics and require a fresh rollout.
 COMMAND_PANEL_PROTOCOL = "command_panel/v3"
 
-#: ``summarize_episode``'s settling base: an event's settling allowance is
-#: this plus ``|initial heading error| / yaw_rate_max`` (seconds), and a
-#: moving event's adds the part of the tracking window still unfilled when it
-#: starts (protocol v2, decision D-D64).
-SETTLE_BASE_S = 1.0
-#: ``summarize_episode``'s dwell: a settled event's in-tolerance run lasts this long (seconds).
-DWELL_S = 1.0
 #: The walk speed ratio reads the active steps that end after this time (seconds).
 SPEED_SETTLE_S = 2.0
-#: The stand hold fraction reads the steps that end after this time (seconds).
-STAND_SETTLE_S = 1.0
+#: Stand hold reads only stop steps ending after this many seconds of that stop.
+STAND_SETTLE_S = SETTLE_BASE_S
 #: The report-only longest stop (``CommandTrackingEpisode.longest_stop_s``, decision D-D64) counts the active
 #: steps after :data:`SPEED_SETTLE_S` whose speed along the requested heading is below this fraction of the
 #: requested speed.
 LONGEST_STOP_SPEED_FRACTION = 0.25
-#: A turn is an active event whose requested heading differs from the previous
-#: event's by more than this (radians): the certificate's test.
-TURN_HEADING_CHANGE_RAD = 0.05
 
 #: The reason key of an episode that did not reach the horizon (or fell).
 HORIZON_REASON = "horizon"
@@ -1315,20 +1306,25 @@ def sample_in_tolerance(row: Mapping[str, Any], measurement: PanelMeasurement) -
     speed = _finite(row.get("desired_speed"))
     if actual_speed is None or yaw_rate is None or error_v is None or error_yaw is None or speed is None:
         return False
-    tolerance = measurement.tolerance
+    heading = requested = 0.0
     if speed > 0.0:
-        heading = _finite(row.get("tracking_error_heading"))
-        requested = _finite(row.get("tracking_error_requested_speed"))
+        heading_error = _finite(row.get("tracking_error_heading"))
+        requested_error = _finite(row.get("tracking_error_requested_speed"))
         desired, actual = _finite(row.get("desired_heading")), _finite(row.get("actual_heading"))
-        if heading is None or requested is None or desired is None or actual is None:
+        if heading_error is None or requested_error is None or desired is None or actual is None:
             return False
-        return (
-            error_v <= tolerance("velocity_tolerance")
-            and error_yaw <= tolerance("yaw_rate_tolerance")
-            and heading <= tolerance("heading_tolerance")
-            and requested <= tolerance("velocity_tolerance")
-        )
-    return actual_speed <= tolerance("stop_speed_tolerance") and abs(yaw_rate) <= tolerance("stop_yaw_rate_tolerance")
+        heading, requested = heading_error, requested_error
+    _, goal_ok = tracking_flags(
+        speed > 0.0,
+        dict(measurement.tolerances),
+        velocity_error=error_v,
+        yaw_error=error_yaw,
+        heading_error=heading,
+        speed_error=requested,
+        actual_speed=actual_speed,
+        actual_yaw_rate=yaw_rate,
+    )
+    return goal_ok
 
 
 def speed_along_heading(row: Mapping[str, Any]) -> float:
@@ -1391,19 +1387,12 @@ def reduce_command_episode(
         window_fill_s=measurement.tracking_window_s,
     )
     events = summary["events"]
-    by_id = {int(event["event_id"]): event for event in events}
-
-    after_settle: list[bool] = []
     along: list[float] = []
     requested: list[float] = []
-    hold: list[bool] = []
     stop_run = longest_stop = 0
     stop_measured = False
-    for row, flag in zip(judged, flags):
+    for row in judged:
         time_s = float(row["time_s"])
-        event = by_id.get(int(row["command_event_id"]))
-        if event is not None and time_s >= event["start_time_s"] + event["settling_allowance_s"]:
-            after_settle.append(flag)
         speed = _finite(row.get("desired_speed"))
         if speed is not None and speed > 0.0 and time_s > SPEED_SETTLE_S + 1e-9:
             speed_along = speed_along_heading(row)
@@ -1415,27 +1404,12 @@ def reduce_command_episode(
             longest_stop = max(longest_stop, stop_run)
         else:
             stop_run = 0
-        if time_s > STAND_SETTLE_S + 1e-9:
-            hold.append(flag)
-
-    eligible = [event for event in events if event["eligible"]]
-    stops = [event for event in eligible if not event["heading_active"]]
-    turns: list[Mapping[str, Any]] = []
-    previous_heading: float | None = None
-    for event in events:
-        heading = float(event["desired_heading"])
-        if (
-            previous_heading is not None
-            and event["eligible"]
-            and event["heading_active"]
-            and abs(wrap_angle(heading - previous_heading)) > TURN_HEADING_CHANGE_RAD
-        ):
-            turns.append(event)
-        previous_heading = heading
 
     first = events[0]
     desired_speed = float(planned_events[0]["desired_speed"])
     tracking = summary["tracking_fraction"]
+    after_settle = summary["tracking_fraction_after_settle"]
+    hold = summary["stand_hold_fraction"]
     reason = summary["termination_reason"]
     return CommandTrackingEpisode(
         episode=int(episode),
@@ -1454,16 +1428,16 @@ def reduce_command_episode(
         initial_heading_error_rad=float(first["initial_heading_error_rad"]),
         first_event_settled=bool(first["settled"]),
         tracking_fraction=math.nan if tracking is None else float(tracking),
-        tracking_fraction_after_settle=_mean([float(flag) for flag in after_settle]),
+        tracking_fraction_after_settle=math.nan if after_settle is None else float(after_settle),
         mean_speed_along_heading_mps=_mean(along),
         mean_desired_speed_mps=_mean(requested),
-        stand_hold_fraction=_mean([float(flag) for flag in hold]),
-        eligible_events=len(eligible),
-        settled_events=sum(1 for event in eligible if event["settled"]),
-        eligible_stops=len(stops),
-        settled_stops=sum(1 for event in stops if event["settled"]),
-        eligible_turns=len(turns),
-        settled_turns=sum(1 for event in turns if event["settled"]),
+        stand_hold_fraction=math.nan if hold is None else float(hold),
+        eligible_events=summary["eligible_event_count"],
+        settled_events=summary["settled_event_count"],
+        eligible_stops=summary["eligible_stop_event_count"],
+        settled_stops=summary["settled_stop_event_count"],
+        eligible_turns=summary["eligible_turn_event_count"],
+        settled_turns=summary["settled_turn_event_count"],
         max_course_progress_m=float(summary["max_course_progress_m"]),
         longest_stop_s=longest_stop * float(dt) if stop_measured else math.nan,
         measurement=measurement,
@@ -1539,8 +1513,8 @@ def classify_cruise_episode(episode: CommandTrackingEpisode, thresholds: WalkThr
     if not episode.first_event_settled:
         # The walk profile's one event starts at reset, so the whole tracking window is unfilled (decision D-D64).
         measurement = episode.measurement
-        allowance = (
-            SETTLE_BASE_S + episode.initial_heading_error_rad / measurement.yaw_rate_max + measurement.tracking_window_s
+        allowance = settling_allowance_s(
+            episode.initial_heading_error_rad, measurement.yaw_rate_max, measurement.tracking_window_s
         )
         reasons.append(
             f"{HEADING_SETTLE_REASON}: the initial heading error {episode.initial_heading_error_rad:.4g} rad did "
@@ -2182,8 +2156,10 @@ def summarize_command_panel(
     each gait criterion's metric over the episodes that measured them (an
     episode's NaN is left out here, and counted as ``unmeasured``; the gate
     itself fails it), and the report-only longest stop's mean and max over
-    the cruise episodes (decision D-D64). With walk thresholds the stand
-    family also reports each declared stand criterion's metric.
+    episodes with measured moving steps (decision D-D64). On Follow the
+    families are reset strata only. A later event can supply either moving
+    or stop measurements. With walk thresholds the stand family also
+    reports each declared stand criterion's metric.
     """
     rows = list(episodes)
 
@@ -2209,6 +2185,9 @@ def summarize_command_panel(
             if not episode.survived:
                 label = episode.termination_reason or "ended_early"
                 reasons[label] = reasons.get(label, 0) + 1
+        follow = isinstance(thresholds, FollowThresholds) or any(e.planned_event_count > 1 for e in selected)
+        moving = [e for e in selected if follow or e.family == CRUISE_FAMILY]
+        stopping = [e for e in selected if follow or e.family == STAND_FAMILY]
         return {
             "n_episodes": len(selected),
             "n_survived": sum(1 for episode in selected if episode.survived),
@@ -2217,13 +2196,10 @@ def summarize_command_panel(
             "tracking_fraction": mean_of(episode.tracking_fraction for episode in selected),
             "tracking_fraction_after_settle": mean_of(episode.tracking_fraction_after_settle for episode in selected),
             "first_event_settled": sum(1 for episode in selected if episode.first_event_settled),
-            "speed_ratio": mean_of(episode.speed_ratio for episode in selected if episode.family == CRUISE_FAMILY),
-            "stand_hold_fraction": mean_of(
-                episode.stand_hold_fraction for episode in selected if episode.family == STAND_FAMILY
-            ),
-            "longest_stop_s": longest_of(
-                episode.longest_stop_s for episode in selected if episode.family == CRUISE_FAMILY
-            ),
+            "speed_ratio": mean_of(episode.speed_ratio for episode in moving),
+            "stand_hold_episodes": sum(math.isfinite(e.stand_hold_fraction) for e in stopping),
+            "stand_hold_fraction": mean_of(episode.stand_hold_fraction for episode in stopping),
+            "longest_stop_s": longest_of(episode.longest_stop_s for episode in moving),
             "mean_reward": _json_number(_mean([episode.reward for episode in selected])),
             # The gait clause's metrics, by criterion metric: an episode without gait metrics counts as unmeasured.
             "gait": {

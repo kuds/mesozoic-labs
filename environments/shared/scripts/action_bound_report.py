@@ -86,6 +86,7 @@ from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
+from environments.shared.reporting.diagnostic_identity import diagnostic_identity
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.stage_manifest import StageManifestError, resolve_stage_key
 
@@ -123,6 +124,8 @@ def main(argv: list[str]) -> None:
     parser.add_argument("--seed", type=int, default=PUBLICATION_SEED_START)
     args = parser.parse_args(argv)
     model_id = parsed_model_id(parser, args)
+    if args.episodes < 1:
+        parser.error("--episodes must be positive")
     try:
         stage = resolve_stage_key(model_id, args.stage).id
     except StageManifestError as exc:
@@ -139,7 +142,7 @@ def main(argv: list[str]) -> None:
     try:
         if args.model:
             try:
-                model, normalizer, _ = load_sb3_checkpoint(
+                model, normalizer, normalization_path = load_sb3_checkpoint(
                     args.model,
                     args.vecnorm,
                     lambda: build_env(model_id, stage),
@@ -149,6 +152,9 @@ def main(argv: list[str]) -> None:
             except (PolicyLoadError, PlantCompatibilityError) as exc:
                 # The CLI boundary is where a loading failure becomes an exit status.
                 raise SystemExit(str(exc)) from exc
+
+            print(diagnostic_identity(model_id, stage, model, args.model, normalization_path))
+            print(f"Reset seeds {args.seed}..{args.seed + args.episodes - 1}")
 
         rng = np.random.default_rng(args.seed)
         returns: list[float] = []

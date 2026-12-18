@@ -276,7 +276,7 @@ function formatHeadlineMetric(metric: HeadlineMetric): string {
 }
 
 function formatCertification(deliverable: ResultDeliverable, primary: boolean): string {
-  const status = deliverable.certified ? 'certified' : 'not certified';
+  const status = deliverable.replicated ? 'replicated' : deliverable.certified ? 'certified' : 'not certified';
   return primary ? `${status}, primary` : status;
 }
 
@@ -398,10 +398,11 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
               <tr>
                 <th scope="col">Stage</th>
                 <th scope="col">Trained steps</th>
-                <th scope="col">Best eval reward</th>
-                <th scope="col">Avg. forward velocity</th>
+                <th scope="col">Peak training eval reward</th>
+                <th scope="col">Selected reward</th>
+                <th scope="col">Final forward velocity</th>
                 <th scope="col">Final course completions / eligible starts</th>
-                <th scope="col">Passed</th>
+                <th scope="col">Stage gate passed</th>
               </tr>
             </thead>
             <tbody>
@@ -410,6 +411,7 @@ export function PublishedResults({species}: {species: Species}): React.JSX.Eleme
                   <th scope="row">{stage.label} — {stage.id === 'hold' ? 'Hold' : stage.name.replace('_', ' ')}</th>
                   <td>{formatMillions(stage.timesteps)}</td>
                   <td>{formatNumber(stage.bestEvalReward)}</td>
+                  <td>{formatNumber(stage.selectedModelReward)}</td>
                   <td>{stage.averageForwardVelocity === null ? '—' : `${stage.averageForwardVelocity.toFixed(2)} m/s`}</td>
                   <td>{formatCourse(stage)}</td>
                   <td>{formatVerdict(stage)}</td>

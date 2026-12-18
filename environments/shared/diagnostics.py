@@ -17,6 +17,7 @@ from environments.shared.stance_diagnostics import (
     has_stance_diagnostics,
     standard_touch_info,
 )
+from environments.shared.training_diagnostics import termination_fraction_keys
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ class DiagnosticsCallback(_BaseCallback):
       - VecNormalize running variance for observations and returns
       - Termination reason breakdown (fraction per reason)
       - Episode and fall counts per rollout (``terminations/rollout_episodes``
-        and ``terminations/rollout_falls``, TensorBoard only)
+        and ``terminations/rollout_falls``)
 
     When *log_dir* is provided, per-rollout averages of INFO_KEYS, the
     captured algorithm metrics (under ``algo_*`` keys, on their own
@@ -320,6 +321,7 @@ class DiagnosticsCallback(_BaseCallback):
         # SAC critic_loss/ent_coef/…) captured from SB3's logger.
         self._history_algo_timesteps: list[int] = []
         self._history_algo: dict[str, list[float]] = {}
+        self._pending_update: tuple[int, int | None] | None = None
         self._history_action_abs_mean: list[float] = []
         self._history_action_std: list[float] = []
         # Per rollout, each actuator's share of sampled actions at +/- action_saturation_threshold (rows aligned with
@@ -422,8 +424,9 @@ class DiagnosticsCallback(_BaseCallback):
                 self._command_tracking_seen = True
                 self.logger.record(f"diagnostics/{key}", _sanitize(means[key]))
 
-        has_info = any(self._step_infos[k] for k in self.INFO_KEYS)
-        if has_info:
+        # Even a rollout that emitted no sensor channels advances the
+        # training clock and can contribute episode counts and an update.
+        if self._rollout_samples or any(self._step_infos[k] for k in self.INFO_KEYS):
             self._history_timesteps.append(self.num_timesteps)
             for key in self.INFO_KEYS:
                 self._history[key].append(means[key])
@@ -536,18 +539,10 @@ class DiagnosticsCallback(_BaseCallback):
         self._step_actions = []
         self._step_action_rows = []
 
-        # PPO post-update (clipped) gradient norm.  Scoped to PPO: SAC runs
-        # several separate optimizers, so a single global norm is meaningless.
-        if hasattr(self.model, "rollout_buffer") and hasattr(self.model, "policy"):
-            try:
-                gn = _global_grad_norm(self.model.policy.parameters())
-                if gn is not None:
-                    self.logger.record("diagnostics/grad_norm", _sanitize(gn))
-            except (TypeError, AttributeError):
-                logger.debug("grad_norm logging skipped (parameters unavailable)", exc_info=True)
-
-        # Algorithm-specific train/* metrics → durable diagnostics.npz.
-        self._record_algo_metrics()
+        # SB3 trains *after* this callback. Keep the completed rollout's
+        # clock until the first callback after train() returns.
+        updates = getattr(self.model, "_n_updates", None)
+        self._pending_update = (self.num_timesteps, updates if isinstance(updates, int) else None)
 
         env = self.training_env
         if hasattr(env, "obs_rms"):
@@ -567,9 +562,39 @@ class DiagnosticsCallback(_BaseCallback):
             self._last_save_time = now
             self._save_diagnostics()
 
+    def _on_training_start(self) -> None:
+        # A periodic checkpoint is taken inside collection, before the
+        # update at that very same step. A final checkpoint can include it.
+        # The restored optimizer counter resolves which history to resume.
+        previous = self._history_algo.get("n_updates")
+        loaded = getattr(self.model, "_n_updates", None)
+        if (
+            previous
+            and isinstance(loaded, int)
+            and self._history_algo_timesteps[-1] == self.num_timesteps
+            and previous[-1] > loaded
+        ):
+            self._history_algo_timesteps.pop()
+            for series in self._history_algo.values():
+                series.pop()
+
+    def _on_rollout_start(self) -> None:
+        self._capture_update()
+
     def _on_training_end(self) -> None:
-        """Final flush so the npz always contains the complete history."""
+        """The final train() has no following rollout. Capture it before flushing."""
+        self._capture_update()
         self._save_diagnostics()
+
+    def _capture_update(self) -> None:
+        """Consume each completed rollout once, excluding e.g. SAC warm-up without training."""
+        if self._pending_update is None:
+            return
+        step, before = self._pending_update
+        self._pending_update = None
+        if before is not None and self.model._n_updates <= before:
+            return
+        self._record_algo_metrics(step)
 
     def _collect_algo_metrics(self) -> dict:
         """Snapshot SB3's algorithm-specific ``train/*`` metrics.
@@ -577,19 +602,13 @@ class DiagnosticsCallback(_BaseCallback):
         SB3 PPO writes ``train/clip_fraction``, ``train/approx_kl``,
         ``train/explained_variance``, ``train/entropy_loss`` … and SAC writes
         ``train/critic_loss``, ``train/actor_loss``, ``train/ent_coef`` … into
-        the logger's ``name_to_value`` dict during ``train()``.  These reach
-        TensorBoard but never the durable ``diagnostics.npz``; capturing them
-        here gives BOTH algorithms first-class, offline-plottable diagnostics.
+        the logger's ``name_to_value`` dict during ``train()``. Read them
+        before another iteration can clear the logger.
 
         Returns the ``train/``-prefixed keys (prefix stripped) that currently
         hold a finite scalar.  Empty when the logger is unavailable (before the
         first update, or under a test mock where ``name_to_value`` is not a
         real dict).
-
-        Note: SB3 fires ``on_rollout_end`` *before* the iteration's
-        ``train()``, so the snapshot holds the **previous** update's values
-        tagged with the current ``num_timesteps`` — the ``algo_*`` series are
-        shifted one rollout to the right.  Acceptable for offline plots.
         """
         logger_obj = getattr(self.model, "logger", None)
         name_to_value = getattr(logger_obj, "name_to_value", None)
@@ -613,12 +632,24 @@ class DiagnosticsCallback(_BaseCallback):
             out[key[len("train/") :]] = fval
         return out
 
-    def _record_algo_metrics(self) -> None:
-        """Append the latest algorithm ``train/*`` metrics to the npz history."""
+    def _record_algo_metrics(self, step: int) -> None:
+        """Append a snapshot at the step that fed the optimizer, including PPO's clipped gradient norm."""
         metrics = self._collect_algo_metrics()
+        # SAC runs several separate optimizers, so one global norm is meaningless.
+        if hasattr(self.model, "rollout_buffer") and hasattr(self.model, "policy"):
+            try:
+                gn = _global_grad_norm(self.model.policy.parameters())
+                if gn is not None and math.isfinite(gn):
+                    self.logger.record("diagnostics/grad_norm", gn)
+                    metrics["grad_norm"] = gn
+            except (TypeError, AttributeError):
+                logger.debug("grad_norm logging skipped (parameters unavailable)", exc_info=True)
         if not metrics:
             return
-        self._history_algo_timesteps.append(self.num_timesteps)
+        # On a resume, preserved rows from a pre-fix session read NaN here.
+        # Their recorded clocks cannot safely be reconstructed from gaps.
+        metrics["post_update"] = 1.0
+        self._history_algo_timesteps.append(step)
         n = len(self._history_algo_timesteps)
         # Back-fill any newly-seen key with NaN for prior rollouts so every
         # series stays length-aligned with algo_timesteps.
@@ -762,7 +793,7 @@ class DiagnosticsCallback(_BaseCallback):
         term_steps, term_length = clock("term_timesteps")
         term_keep = len(term_steps)
         state["_history_term_timesteps"] = term_steps
-        reasons = [key[len("term_") :] for key in arrays if key.startswith("term_") and key != "term_timesteps"]
+        reasons = [key.removeprefix("term_") for key in termination_fraction_keys(arrays)]
         state["_history_terminations"] = {
             reason: series(f"term_{reason}", term_length, term_keep) for reason in reasons if term_keep
         }

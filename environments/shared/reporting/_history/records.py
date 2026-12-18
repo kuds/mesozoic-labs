@@ -13,6 +13,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 
 from ...file_io import read_json_object
+from ...gait import body_telemetry as _body
 from ...gait.constants import SATURATION_ABS
 from ...model_id import ModelId
 from ...run_layout import stage_file
@@ -24,7 +25,6 @@ from .ledgers import (
 )
 from .schema import (
     _JUDGE_FILE,
-    _NOT_LEG,
     _PARTNER_SIDE,
     _RIGHT_SIDES,
     _SHARE_KEYS,
@@ -40,6 +40,7 @@ from .schema import (
     K3_CRITERIA_FILE,
     K3_CRITERION,
     K3_EPISODES,
+    K3_HORIZON,
     K3_JOINT_MAX_FALLS,
     K3_JUDGE_SCHEMAS,
     K3_OWN_MAX_FALLS,
@@ -76,9 +77,36 @@ def _fmt_steps(step: float) -> str:
     return f"{step / 1e6:.2f}M" if step >= 1e6 else f"{step / 1e3:.0f}k"
 
 
+def _pair_label(side: str | None, rest: str) -> str:
+    """Keep fore and hind pairs distinct, including when their hinge names coincide."""
+    if side in ("fr", "fl"):
+        return f"front {rest}"
+    if side in ("rr", "rl"):
+        return f"rear {rest}"
+    return rest
+
+
+def _pairs(names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
+    """Action indices in right/left order for plotting, with unsided actuators in the first slot."""
+    found: dict[str, list[int | None]] = {}
+    for i, name in enumerate(names):
+        side, rest = _side(_stem(name))
+        entry = found.setdefault(_pair_label(side, rest), [None, None])
+        entry[int(side is not None and side not in _RIGHT_SIDES)] = i
+    return {joint: (entry[0], entry[1]) for joint, entry in found.items()}
+
+
+def _left_equals_right(stds: np.ndarray, pairs: Mapping[str, tuple[int | None, int | None]]) -> bool | None:
+    """Collapse a pair only if its two observed series agree exactly at every point."""
+    both = [(right, left) for right, left in pairs.values() if right is not None and left is not None]
+    if not both or not stds.size:
+        return None
+    return all(np.array_equal(stds[:, right], stds[:, left]) for right, left in both)
+
+
 def _k3_points(run: RunHistory) -> list[dict[str, Any]]:
-    """The judge's K3 points of *run* that sit at a step (the final one needs the judge's or the run's step)."""
-    return [p for p in (run.k3 or {}).get("checkpoints", []) if p.get("timesteps") is not None]
+    """Only verified 20-spawn panels share a plot, its bars and the exploration lookup."""
+    return [p for p in (run.k3 or {}).get("checkpoints", []) if p.get("verified")]
 
 
 def _mapping(value: Any) -> Mapping[str, Any]:
@@ -334,12 +362,18 @@ class RunHistory:
     band: dict[str, float] | None = None
     #: The head_clearance reward's target height (``reward_weights.head_clearance_target``), when recorded.
     head_target: float | None = None
-    #: The head posture and hip roll columns the ledger holds but reads nan on every episode: what the model has no
-    #: site or hinge for (``gait.posture_telemetry``), drawn as absent with that reason.
+    #: Posture columns without a finite observation. See missing_reasons for known causes.
     posture_unmeasured: list[str] = field(default_factory=list)
-    #: The body columns the ledger holds but reads nan on every episode: what the model has no part for
-    #: (``gait.body_telemetry``'s ``BodyLayout.reasons``), drawn as absent with that reason.
+    #: Body columns without a finite observation.
     body_unmeasured: list[str] = field(default_factory=list)
+    #: BodyLayout groups keyed by actuator, in action order. Never infer a group from its name.
+    actuator_groups: dict[str, str] = field(default_factory=dict)
+    body_source: str = ""
+    root_body: str | None = None
+    missing_reasons: dict[str, str] = field(default_factory=dict)
+    horizon_steps: int | None = None
+    control_dt_s: float | None = None
+    settle_steps: int | None = None
     #: The judge's K3 inputs read from the judge files a caller named (:func:`read_judge_k3`); ``None``: none named.
     k3: dict[str, Any] | None = None
     #: ``policy_probe.npz``'s per-update std and normalizer statistics and its bank (:func:`read_probe_series`).
@@ -408,7 +442,7 @@ class RunHistory:
             candidates.append(self.progress_timesteps)
         if self.rollout_shares is not None and self.rollout_shares["timesteps"].size:
             candidates.append(int(self.rollout_shares["timesteps"].max()))
-        candidates += [p["timesteps"] for p in (self.k3 or {}).get("checkpoints", []) if p.get("timesteps") is not None]
+        candidates += [p["timesteps"] for p in _k3_points(self)]
         return max(candidates) if candidates else 0
 
     @property
@@ -436,11 +470,78 @@ class RunHistory:
         value = self.evaluations.get(name)
         return None if value is None else np.asarray(value, dtype=float)
 
+    def action_labels(self, width: int) -> tuple[list[str] | None, str]:
+        """Prefer the same layout for every action array of a run."""
+        if not self.actuator_groups:
+            return actuator_names(self.model_id, width, plant=self.plant)
+        if width != len(self.actuator_groups):
+            return None, f"body layout has {len(self.actuator_groups)} actuators, the series {width}"
+        return list(self.actuator_groups), self.body_source
+
+    def checkpoint_actuators(self) -> list[int]:
+        """Use the work groups on the std page and in its table. Keep tail_3 as a separate reference."""
+        names = self.actuators or []
+        if self.actuator_groups:
+            return [i for i, name in enumerate(names) if self.actuator_groups.get(name) == "legs" or "tail_3" in name]
+        return [i for i, name in enumerate(names) if any(key in name for key in KEY_ACTUATORS)]
+
+
+def load_body_metadata(run: RunHistory, path: Path) -> None:
+    """Read the evaluation's own layout and clock. Old ledgers may use a compatible checkout for labels."""
+    from ...training_diagnostics import recorded_timing
+
+    metadata = None
+    try:
+        if path.is_file():
+            with np.load(path, allow_pickle=False) as archive:
+                run.horizon_steps, run.control_dt_s = recorded_timing(run.stage_dir, evals=archive)
+                if _body.BODY_LAYOUT_KEY in archive:
+                    metadata = _body.BodyLayout.decode_metadata(archive[_body.BODY_LAYOUT_KEY])
+        else:
+            run.horizon_steps, run.control_dt_s = recorded_timing(run.stage_dir)
+        recorded = metadata is not None
+        if metadata is None:
+            if run.model_id is None or run.plant.get("status") == "differs":
+                run.body_source = "no saved layout and no compatible model"
+                return
+            from ...gait.morphology import Morphology
+            from ...species_registry import env_class
+
+            env = env_class(run.model_id)()
+            try:
+                morphology = Morphology.from_env(env, run.model_id)
+                metadata = _body.BodyLayout.from_env(env, morphology).report_metadata()
+            finally:
+                env.close()
+        names, groups = metadata["actuator_names"], metadata["actuator_groups"]
+        commands = [
+            key.removesuffix(_body.COMMAND_SUFFIX) for key in run.ledger_header if key.endswith(_body.COMMAND_SUFFIX)
+        ]
+        if commands and commands != names:
+            raise ValueError("actuator order differs from the evaluation ledger")
+        run.actuator_groups = dict(zip(names, groups))
+        root = metadata.get("root_body")
+        run.root_body = root if isinstance(root, str) and root else None
+        if recorded:
+            run.body_source = f"{path.name} {_body.BODY_LAYOUT_KEY}"
+            run.missing_reasons = {
+                key: value for key, value in _mapping(metadata.get("reasons")).items() if isinstance(value, str)
+            }
+            settle = _whole(metadata.get("settle_steps"))
+            if settle is not None and settle >= 0:
+                run.settle_steps = settle
+        else:
+            run.body_source = f"checkout BodyLayout (plant {run.plant['status']})"
+    except Exception as exc:  # noqa: BLE001 - the optional layout must not obscure the rest of a run
+        run.body_source = f"no usable body layout ({type(exc).__name__}: {exc})"
+        run.absent.append(run.body_source)
+
 
 def set_band_edges(run: RunHistory, edges: Mapping[str, float], source: str) -> None:
     """Count *run*'s full-horizon episodes outside *edges* (``lower``, ``upper``, ``pad_lower``, ``pad_upper``)."""
     for key, *_ in BAND_COUNTS:
         run.evaluations.pop(key, None)
+        run.evaluations.pop(f"{key}_n", None)
     run.band_edges = {name: float(value) for name, value in edges.items() if math.isfinite(value)}
     run.band_edges_source = source if run.band_edges else None
     if run.band_edges and run.fh_rows:
@@ -448,6 +549,7 @@ def set_band_edges(run: RunHistory, edges: Mapping[str, float], source: str) -> 
         for key, suffix, *_ in BAND_COUNTS:
             if key in counts and any(run.column(f"{foot}_{suffix}") is not None for foot in run.feet):
                 run.evaluations[key] = counts[key]
+                run.evaluations[f"{key}_n"] = counts[f"{key}_n"]
 
 
 def reference_band(runs: Sequence[RunHistory]) -> dict[str, float] | None:
@@ -578,9 +680,9 @@ def _judge_point(path: Path, *, seed: int | None, final_step: int | None) -> tup
     if record is None:
         return None, "unreadable (not a JSON object)"
     schema = record.get("schema")
-    if schema not in K3_JUDGE_SCHEMAS:
+    if not isinstance(schema, str) or schema not in K3_JUDGE_SCHEMAS:
         return None, f"judge schema {schema!r}: its K3 is not the one drawn here (read: {', '.join(K3_JUDGE_SCHEMAS)})"
-    if record.get("mode", "full") != "full" or record.get("smoke") is True or record.get("noise_run") is False:
+    if record.get("mode") != "full" or record.get("smoke") is not False or record.get("noise_run") is not True:
         return None, f"not a full noise run (mode {record.get('mode')!r}, smoke {record.get('smoke')!r})"
     judged_seed = _whole(record.get("seed"))
     if seed is not None and judged_seed is not None and judged_seed != seed:
@@ -598,20 +700,27 @@ def _judge_point(path: Path, *, seed: int | None, final_step: int | None) -> tup
         if issue:
             issues.append(f"{key}: {issue}")
     slot = match.group("slot")
-    steps: int | None
-    if slot == "final":
-        checks = record.get("checks")
-        recorded = _whole(checks.get("checkpoint_num_timesteps")) if isinstance(checks, Mapping) else None
-        steps = recorded if recorded is not None else final_step
-    else:
-        steps = int(slot)
-    k3_slot = slot == "final" or steps == K3_SLOT_STEPS
+    if seed is None or judged_seed is None:
+        issues.append("missing run or judge training seed")
+    steps = _whole(_mapping(record.get("checks")).get("checkpoint_num_timesteps"))
+    if steps is None or steps <= 0:
+        issues.append("missing or invalid checks.checkpoint_num_timesteps")
+        steps = None
+    elif slot != "final" and int(slot) != steps:
+        issues.append(f"checkpoint step {steps} disagrees with slot {slot}")
+    elif final_step is not None and (steps > final_step or (slot == "final" and steps != final_step)):
+        issues.append(f"checkpoint step {steps} inconsistent with run final step {final_step}")
+    if str(record.get("steps")) != slot:
+        issues.append(f"recorded slot {record.get('steps')!r} disagrees with {slot}")
+    k3_slot = slot in ("final", str(K3_SLOT_STEPS))
     (joint, joint_n), (own, own_n) = blocks["joint"], blocks["own"]
     point: dict[str, Any] = {
         "file": path.name,
         "schema": schema,
         "judge": K3_JUDGE_SCHEMAS[schema],
         "slot": slot,
+        "seed": judged_seed,
+        "verified": not issues,
         "timesteps": steps,
         "k3_slot": k3_slot,
         "joint_falls": joint,
@@ -635,24 +744,47 @@ def _judge_point(path: Path, *, seed: int | None, final_step: int | None) -> tup
 def _k3_panel_issue(block: Mapping[str, Any], falls: int) -> str:
     """Why a judge's noise panel is not the one K3's bars are set on, as the scorers check it, else ``""``.
 
-    :data:`K3_EPISODES` episodes (``n``) on :data:`K3_SPAWNS` (the panel's ``seeds`` range, where recorded), and,
+    :data:`K3_EPISODES` episodes (``n``) on :data:`K3_SPAWNS` (the panel's ``seeds`` range), and,
     where the panel lists its episodes (``episodes_detail``), those spawns in order with ``falls`` the count of
     episodes short of the horizon (``reached_horizon`` false: the scorers' own count).
     """
     episodes = _whole(block.get("n"))
     if episodes != K3_EPISODES:
         return f"n {episodes}, not K3's {K3_EPISODES}"
+    if not 0 <= falls <= episodes:
+        return f"falls {falls} outside [0, {episodes}]"
     seeds = block.get("seeds")
-    if seeds is not None and (not isinstance(seeds, list) or tuple(seeds) != K3_SPAWNS):
+    if not isinstance(seeds, list) or tuple(map(_whole, seeds)) != K3_SPAWNS:
         return f"spawns {seeds!r}, not K3's {K3_SPAWNS[0]}-{K3_SPAWNS[1]}"
+    panel = range(K3_SPAWNS[0], K3_SPAWNS[1] + 1)
+    fallen = block.get("fall_seeds")
+    if "fall_seeds" in block and (
+        not isinstance(fallen, list)
+        or len(fallen) != falls
+        or any(_whole(s) not in panel for s in fallen)
+        or len(set(fallen)) != falls
+    ):
+        return "fall_seeds do not describe the recorded falls on this panel"
     detail = block.get("episodes_detail")
-    if isinstance(detail, list):
+    if "episodes_detail" in block:
+        if not isinstance(detail, list):
+            return "malformed episodes_detail"
         rows = [row for row in detail if isinstance(row, Mapping)]
-        if len(rows) != len(detail) or [row.get("seed") for row in rows] != list(range(K3_SPAWNS[0], K3_SPAWNS[1] + 1)):
+        if len(rows) != len(detail) or [_whole(row.get("seed")) for row in rows] != list(panel):
             return f"its episodes are not spawns {K3_SPAWNS[0]}-{K3_SPAWNS[1]} in order"
-        short = sum(1 for row in rows if not row.get("reached_horizon"))
-        if short != falls:
-            return f"falls {falls}, but {short} of its episodes stop short of the horizon"
+        for row in rows:
+            reached = row.get("reached_horizon")
+            if not isinstance(reached, bool):
+                return "missing or invalid reached_horizon"
+            if "length" in row:
+                length = _whole(row["length"])
+                if length is None or not 0 < length <= K3_HORIZON or reached != (length == K3_HORIZON):
+                    return "episode length inconsistent with the K3 horizon"
+        short = {row["seed"] for row in rows if not row["reached_horizon"]}
+        if len(short) != falls:
+            return f"falls {falls}, but {len(short)} of its episodes stop short of the horizon"
+        if fallen is not None and short != set(fallen):
+            return "fall_seeds disagree with episodes_detail"
     return ""
 
 
@@ -663,9 +795,9 @@ def read_judge_k3(directory: Path, *, seed: int | None = None, final_step: int |
     files per judged checkpoint; its other panels, ``judge_best.json``,
     ``judge_quick_<steps>.json`` and the like, are listed as not read): the
     joint-space noise falls (``noise_matched_control_joint``: ``falls`` of
-    ``n``) and the own-sigma falls (``noise_matched_own``).  The final slot
-    sits at the judge's recorded ``checks.checkpoint_num_timesteps``, else at
-    *final_step*.  A file of a judge whose K3 is not this one (a schema not
+    ``n``) and the own-sigma falls (``noise_matched_own``). A point requires
+    the judge's own ``checks.checkpoint_num_timesteps``. The run's *final_step*
+    is only a consistency check. A file of a judge whose K3 is not this one (a schema not
     in :data:`K3_JUDGE_SCHEMAS`), that is not a full noise run, records
     another seed than *seed*, or lacks the two blocks is skipped with the
     reason.  At K3's checkpoints (:data:`K3_SLOT_STEPS` and the final) each
@@ -711,7 +843,9 @@ def read_judge_k3(directory: Path, *, seed: int | None = None, final_step: int |
     out["schemas"] = sorted({p["schema"] for p in points})
     sizes = sorted({p[key] for p in points for key in ("joint_episodes", "own_episodes")})
     if any(size != K3_EPISODES for size in sizes):
-        out["note"] = f"K3's bars are set on {K3_EPISODES} episodes; these files hold {sizes}, read unchanged"
+        out["note"] = (
+            f"K3 requires {K3_EPISODES} episodes. Recorded sample sizes {sizes}. Only verified panels are drawn."
+        )
     if not points:
         out["why"] = f"no judge_<steps>.json or judge_final.json with both noise panels in {directory}"
     return out
@@ -762,20 +896,27 @@ def _at(run: RunHistory, step: int) -> int | None:
 TABLE_COUNTS: tuple[str, ...] = (
     "episodes",
     "full_horizon",
+    "screen_episodes",
     "clean",
     "falls",
+    "saturation_episodes",
     "saturated",
+    "max_sole_cop_fore_aft_over_bar_n",
     "max_sole_cop_fore_aft_over_bar",
+    "foot_cop_outside_band_n",
     "foot_cop_outside_band",
+    "sole_cop_outside_pad_band_n",
     "sole_cop_outside_pad_band",
+    "max_sole_tilt_deg_over_bar_n",
     "max_sole_tilt_deg_over_bar",
+    "max_sole_corner_lift_m_over_bar_n",
     "max_sole_corner_lift_m_over_bar",
 )
 
 
 def _screen_fields(run: RunHistory, index: int) -> dict[str, Any]:
     """Read all counts and telemetry from one in-training evaluation."""
-    row: dict[str, Any] = {"evaluation_timesteps": int(run.steps[index])}
+    row: dict[str, Any] = {"evaluation_timesteps": int(run.steps[index]), "evaluation_role": "in_training_screen"}
     for count in TABLE_COUNTS:
         series = run.series(count)
         if series is not None:
@@ -796,12 +937,13 @@ def _screen_fields(run: RunHistory, index: int) -> dict[str, Any]:
         "max_sole_tilt_deg",
         "max_sole_corner_lift_m",
         ACTUATOR_FRACTION_COLUMN,
+        "actuator_force_frac_max",
     ):
         for stat, suffix in (("mean", ""), ("max", "_worst")):
             values = run.column(column, stat)
             if values is not None:
                 row[f"{column}{suffix}"] = values[index]
-    for column in ("actuator_force_frac_max", "com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
+    for column in ("com_fore_aft_mean_m", "floor_load_imbalance", *POSTURE_COLUMNS):
         values = run.column(column)
         if values is not None:
             row[column] = values[index]
@@ -837,7 +979,13 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
     points = run.policy_std.get("checkpoints", [])
     rows = []
     for name, step, prefer in wanted:
-        row: dict[str, Any] = {"at": name, "timesteps": step, "evaluation_timesteps": None}
+        row: dict[str, Any] = {
+            "at": name,
+            "timesteps": step,
+            "checkpoint_role": None if name == "last evaluation" else prefer,
+            "evaluation_role": None,
+            "evaluation_timesteps": None,
+        }
         if prefer == "final":
             # PPO saves final after its update, even if a callback screened the same step.
             row["note"] = "Post-update checkpoint. The last training screen is shown separately."
@@ -848,9 +996,8 @@ def checkpoint_rows(run: RunHistory, marks: Sequence[int]) -> list[dict[str, Any
         entry = next((p for p in points if p["timesteps"] == step and p["kind"] == prefer), None)
         if entry is not None and run.actuators:
             row["std_checkpoint"] = entry["name"]
-            for i, name_ in enumerate(run.actuators):
-                if any(key in name_ for key in KEY_ACTUATORS):
-                    row[f"std_{_stem(name_)}"] = entry["std"][i]
+            for i in run.checkpoint_actuators():
+                row[f"std_{_stem(run.actuators[i])}"] = entry["std"][i]
         rows.append(row)
     return rows
 
@@ -876,9 +1023,9 @@ def _normalization_record(run: RunHistory) -> dict[str, Any]:
 # ---------------------------------------------------------------------------------------------- exploration and K3
 
 
-def leg_actuator_indices(names: Sequence[str]) -> list[int]:
-    """The leg actuators among *names*: a side prefix (:data:`_SIDE`) and no arm, claw or shoulder in the name."""
-    return [index for index, name in enumerate(names) if _SIDE.match(name) and not _NOT_LEG.search(name)]
+def leg_actuator_indices(names: Sequence[str], groups: Mapping[str, str] | None = None) -> list[int]:
+    """The drives on the chains from the root to the feet, as used for mechanical work."""
+    return [index for index, name in enumerate(names) if groups and groups.get(name) == "legs"]
 
 
 def exploration_std(run: RunHistory) -> dict[str, Any] | None:
@@ -900,18 +1047,13 @@ def exploration_std(run: RunHistory) -> dict[str, Any] | None:
         names, std = run.actuators, np.asarray([p["std"] for p in points], dtype=float)
         steps = np.asarray([p["timesteps"] for p in points], dtype=np.int64)
         source = f"the checkpoint zips' exp(log_std) ({len(points)} checkpoints; no {POLICY_PROBE_FILENAME})"
-    legs = leg_actuator_indices(names)
+    legs = leg_actuator_indices(names, run.actuator_groups)
     if not legs or std.ndim != 2 or std.shape[1] != len(names):
         return None
     leg_names = [_stem(str(names[i])) for i in legs]
-    pairs = []
-    for name in leg_names:
-        side, rest = _side(name)
-        partner = f"{_PARTNER_SIDE[side]}_{rest}" if side is not None else None
-        if side in _RIGHT_SIDES and partner in leg_names:
-            pairs.append((leg_names.index(name), leg_names.index(partner)))
+    pairs = _pairs(leg_names)
     values = std[:, legs]
-    tied = bool(pairs) and all(np.array_equal(values[:, a], values[:, b]) for a, b in pairs)
+    tied = all(None not in pair for pair in pairs.values()) and bool(_left_equals_right(values, pairs))
     return {
         "source": source,
         "timesteps": steps,
@@ -932,8 +1074,8 @@ def exploration_why(run: RunHistory) -> str:
         names, source = run.actuators or [], run.actuator_source
     else:
         return f"no leg actuator std: no {POLICY_PROBE_FILENAME} std_per_actuator and no checkpoint zip's log_std read"
-    if not leg_actuator_indices(names):
-        return f"no leg actuator named among the actuators ({source or 'no actuator names'})"
+    if not leg_actuator_indices(names, run.actuator_groups):
+        return f"no leg actuator group ({run.body_source or source or 'no actuator names'})"
     return "no leg actuator std"
 
 
@@ -971,6 +1113,7 @@ def exploration_summary(run: RunHistory) -> dict[str, Any]:
         "recorded": True,
         "source": found["source"],
         "leg_actuators": found["names"],
+        "group_source": run.body_source,
         "pairs_tied": found["tied"],
         "points": int(steps.size),
         "reference": EXPLORATION_REFERENCE_STD,

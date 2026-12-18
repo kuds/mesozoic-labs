@@ -94,7 +94,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 #: The decision that keeps these runs out, cited by date (its record is §30 of
 #: ``docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md``).
@@ -384,15 +384,18 @@ def _read_object(path: Path) -> Mapping[str, Any] | None:
     return read_json_object(path)  # None for a missing, unreadable or non-object file
 
 
-def excluded_stage_reason(stage_dir: "str | Path") -> str | None:
+_RecordReader = Callable[[Path], Mapping[str, Any] | None]
+
+
+def excluded_stage_reason(stage_dir: "str | Path", *, read_record: _RecordReader = _read_object) -> str | None:
     """Rules (b), (c) and (d) on one stage directory: its recorded commit, its verdict's handoff, its load lineage."""
     from .run_layout import StageLayout
 
     layout = StageLayout(Path(stage_dir))
     return excluded_stage_records_reason(
         layout.stage_dir.name,
-        _read_object(layout.config / "stage_config.json"),
-        _read_object(layout.evaluation / "gate_verdict.json"),
+        read_record(layout.config / "stage_config.json"),
+        read_record(layout.evaluation / "gate_verdict.json"),
     )
 
 
@@ -418,20 +421,23 @@ def excluded_stage_records_reason(name: str, stage_config: Any, verdict: Any) ->
     return None
 
 
-def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = None) -> str | None:
+def excluded_run_reason(
+    run_dir: "str | Path", stage_dir: "str | Path | None" = None, *, read_record: _RecordReader = _read_object
+) -> str | None:
     """Why the run at *run_dir* never counts, or None.
 
     Rule (a) and provenance checkpoint/deliverable/ancestor bindings on its
     ``provenance.json``; rules (b), (c) and (d) on *stage_dir* when given,
     else on every immediate subdirectory of *run_dir* except generated
-    reports, and every copied ancestor under ``ancestors/``.
+    reports, and every copied ancestor under ``ancestors/``. The run index
+    passes its cached reader so these checks see the same small records.
     """
     from .result_bundle import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, DEFAULT_PROVENANCE_NAME
     from .run_layout import RunLayout
     from .run_tree import run_placement_error
 
     path = Path(run_dir)
-    provenance = _read_object(path / DEFAULT_PROVENANCE_NAME)
+    provenance = read_record(path / DEFAULT_PROVENANCE_NAME)
     if provenance is not None:
         if problem := run_placement_error(path, provenance=provenance):
             return problem
@@ -439,7 +445,7 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
         if reasons:
             return f"{DEFAULT_PROVENANCE_NAME}: {reasons[0]}"
     if stage_dir is not None:
-        return excluded_stage_reason(stage_dir)
+        return excluded_stage_reason(stage_dir, read_record=read_record)
     layout = RunLayout(path, provenance or {})
     try:
         children = sorted(child for child in layout.stages_dir.glob("*") if child.is_dir())
@@ -456,7 +462,7 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
             except OSError:
                 continue
             for ancestor_dir in ancestor_dirs:
-                ancestor_record = _read_object(ancestor_dir / ANCESTOR_RECORD_NAME)
+                ancestor_record = read_record(ancestor_dir / ANCESTOR_RECORD_NAME)
                 if ancestor_record is not None:
                     for found in (
                         excluded_checkpoint_reason(ancestor_record.get("model_hash")),
@@ -464,11 +470,11 @@ def excluded_run_reason(run_dir: "str | Path", stage_dir: "str | Path | None" = 
                     ):
                         if found is not None:
                             return f"{ANCESTORS_DIRNAME}/{ancestor_dir.name}/{ANCESTOR_RECORD_NAME}: {found}"
-                reason = excluded_stage_reason(ancestor_dir)
+                reason = excluded_stage_reason(ancestor_dir, read_record=read_record)
                 if reason is not None:
                     return f"{ANCESTORS_DIRNAME}/{reason}"
             continue
-        reason = excluded_stage_reason(child)
+        reason = excluded_stage_reason(child, read_record=read_record)
         if reason is not None:
             return reason
     return None

@@ -24,7 +24,8 @@ from typing import Any
 import numpy as np
 
 from environments.shared.diagnostics import with_stance_diagnostics, with_terminal_reward
-from environments.shared.episode_outcome import TaskOutcome, course_panel
+from environments.shared.episode_outcome import TaskOutcome, course_panel, termination_cause
+from environments.shared.result_metrics import episode_mean_std
 from environments.shared.stance_diagnostics import STANCE_DEFINITION_KEYS, STANCE_INFO_KEYS
 
 
@@ -44,6 +45,13 @@ def env_dt(env: Any, default: float = 0.01) -> float:
     except Exception:  # noqa: BLE001 - any failure means "unknown", use default
         pass
     return default
+
+
+def mean_forward_velocity(samples: Sequence[float], steps: int) -> float:
+    """Episode mean of signed projected velocity (m/s), unavailable for incomplete episodes."""
+    if len(samples) != steps or not steps or not np.isfinite(samples).all():
+        return float("nan")
+    return float(np.mean(samples))
 
 
 @dataclass
@@ -104,7 +112,7 @@ class LocomotionMetrics:
         Args:
             info: The info dict from env.step(). Expected keys:
                 - ``forward_vel``: scalar forward velocity
-                - ``pelvis_height``: pelvis height above the ground under it
+                - ``pelvis_height``: root height above the ground under it
                   (world z on the plane)
                 - ``r_foot_contact`` / ``l_foot_contact``: foot contact
                   signals the stance metrics read (optional)
@@ -115,8 +123,10 @@ class LocomotionMetrics:
                 - ``alternation_ratio``: touchdown alternation
             reward: Total reward for this step.
         """
-        self._forward_velocities.append(info.get("forward_vel", 0.0))
-        self._pelvis_heights.append(info.get("pelvis_height", 0.0))
+        if "forward_vel" in info:
+            self._forward_velocities.append(float(info["forward_vel"]))
+        if "pelvis_height" in info:
+            self._pelvis_heights.append(float(info["pelvis_height"]))
         self._rewards.append(reward)
 
         if "tilt_angle" in info:
@@ -150,8 +160,9 @@ class LocomotionMetrics:
                 self._stance_metrics.setdefault(key, []).append(float(stance_info[key]))
 
         # Capture termination reason from the final step
-        if "termination_reason" in info:
-            self._termination_reason = info["termination_reason"]
+        self._termination_reason = (
+            termination_cause(info) if "TimeLimit.truncated" in info else info.get("termination_reason")
+        )
 
     def compute(self) -> dict[str, float]:
         """Compute all locomotion metrics from accumulated data.
@@ -159,7 +170,7 @@ class LocomotionMetrics:
         Returns:
             Dictionary of metric name to value.
         """
-        n = len(self._forward_velocities)
+        n = len(self._rewards)
         if n == 0:
             return {
                 "mean_forward_velocity": float("nan"),
@@ -172,34 +183,29 @@ class LocomotionMetrics:
                 "episode_length": 0,
             }
 
-        fwd = np.array(self._forward_velocities)
+        result: dict[str, Any] = {"elapsed_s": n * self.dt}
+        mean_velocity = mean_forward_velocity(self._forward_velocities, n)
+        if np.isfinite(mean_velocity):
+            fwd = np.asarray(self._forward_velocities)
+            result["mean_forward_velocity"] = mean_velocity
+            result["std_forward_velocity"] = float(np.std(fwd))
+            result["max_forward_velocity"] = float(np.max(fwd))
+            # A mean below 1 cm/s or smaller than the SD is a poor denominator.
+            speed = abs(mean_velocity)
+            if speed >= max(0.01, result["std_forward_velocity"]):
+                result["velocity_consistency"] = 1.0 - result["std_forward_velocity"] / speed
 
-        result: dict[str, Any] = {}
+            # The active reference can turn. Neither XY path nor displacement is signed.
+            result["signed_forward_progress_m"] = float(np.sum(fwd * self.dt))
+            result["total_distance"] = result["signed_forward_progress_m"]  # compatibility alias
 
-        # --- Forward velocity statistics ---
-        result["mean_forward_velocity"] = float(np.mean(fwd))
-        result["std_forward_velocity"] = float(np.std(fwd))
-        result["max_forward_velocity"] = float(np.max(fwd))
-        # Keep the historical ratio only for directed motion. A mean below
-        # 1 cm/s or smaller than the within-episode SD is a poor denominator.
-        speed = abs(result["mean_forward_velocity"])
-        if speed >= max(0.01, result["std_forward_velocity"]):
-            result["velocity_consistency"] = 1.0 - result["std_forward_velocity"] / speed
-
-        # Signed velocity projection integrated at the control clock. The
-        # active reference can turn. Neither XY path nor displacement is signed.
-        result["elapsed_s"] = n * self.dt
-        result["signed_forward_progress_m"] = float(np.sum(fwd * self.dt))
-        result["total_distance"] = result["signed_forward_progress_m"]  # compatibility alias
-
-        # --- Pelvis height stability ---
-        if self._pelvis_heights:
+        if len(self._pelvis_heights) == n:
             heights = np.array(self._pelvis_heights)
             result["mean_pelvis_height"] = float(np.mean(heights))
             result["pelvis_height_variance"] = float(np.var(heights))
 
         # --- Tilt angle statistics ---
-        if self._tilt_angles:
+        if len(self._tilt_angles) == n:
             tilts = np.array(self._tilt_angles)
             result["mean_tilt_angle"] = float(np.mean(tilts))
             result["max_tilt_angle"] = float(np.max(tilts))
@@ -301,8 +307,7 @@ class LocomotionMetrics:
                 # A switched-off term contributes zero for that episode.
                 values.extend(0.0 for r in episode_reports if key not in r and "reward_component_total" in r)
             if values:
-                result[f"mean_{key}"] = float(np.mean(values))
-                result[f"std_{key}"] = float(np.std(values))
+                result[f"mean_{key}"], result[f"std_{key}"] = episode_mean_std(values)
                 if key.startswith("max_"):
                     result[key] = float(max(values))
 
@@ -311,13 +316,8 @@ class LocomotionMetrics:
             result.update(course_panel([r.get("success_rate") for r in episode_reports]))
 
         # Aggregate termination reasons
-        reasons = [r["termination_reason"] for r in episode_reports if "termination_reason" in r]
-        if reasons:
-            counts = Counter(reasons)
-            result["termination_counts"] = dict(counts)
-            # Also add truncated count (episodes that ended without termination)
-            n_truncated = len(episode_reports) - len(reasons)
-            if n_truncated > 0:
-                result["termination_counts"]["truncated"] = n_truncated
+        if any(report.get("termination_reason") for report in episode_reports):
+            reasons = (report.get("termination_reason") or "unknown" for report in episode_reports)
+            result["termination_counts"] = dict(Counter(reasons))
 
         return result

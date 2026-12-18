@@ -698,6 +698,38 @@ class TestReduction:
         # The first event is never a turn; 6 s turns by 0.4 and 16 s (after the stop) by 0.3.
         assert episode.eligible_turns == episode.settled_turns == 2
 
+    def test_follow_uses_all_steps_for_tracking_but_only_stop_steps_for_hold(self):
+        events = _events((0.0, 0.0, 0.0), (5.0, 0.0, 1.0))
+        rows = _rows(events, steps=100, ok=lambda t, event: event["desired_speed"] == 0)
+        episode = _reduce(rows, events, horizon=100, measurement=FOLLOW_MEASUREMENT)
+        assert episode.family == STAND_FAMILY and episode.stand_hold_fraction == 1.0
+        assert episode.tracking_fraction == 0.5
+        summary = summarize_command_panel([episode], thresholds=FOLLOW)
+        assert summary["all"]["stand_hold_fraction"] == {"mean": 1.0, "unmeasured": 0}
+        assert summary["all"]["speed_ratio"]["mean"] == episode.speed_ratio
+
+    def test_each_stop_excludes_its_own_first_second_and_keeps_partial_observations(self):
+        events = _events((0.0, 0.0, 0.4), (2.0, 0.0, 0.0), (5.0, 0.0, 0.4), (6.0, 0.0, 0.0))
+        rows = _rows(events, steps=100, ok=lambda t, event: 3.0 < t <= 5.0, fall_at=7.5)
+        episode = _reduce(rows, events, horizon=100, measurement=FOLLOW_MEASUREMENT)
+        summary = summarize_episode(rows, DT, planned_events=events, horizon_steps=100)
+        assert [event["stand_hold_steps"] for event in summary["events"]] == [0, 20, 0, 5]
+        assert summary["stop_steps"] == 45 and summary["stop_tracking_fraction"] == pytest.approx(20 / 45)
+        assert summary["stand_hold_steps"] == 25 and summary["stand_held_steps"] == 20
+        assert summary["stand_hold_fraction"] == episode.stand_hold_fraction == pytest.approx(20 / 25)
+        assert episode.family == CRUISE_FAMILY
+        panel = summarize_command_panel([episode], thresholds=FOLLOW)
+        assert panel["all"]["stand_hold_fraction"]["mean"] == episode.stand_hold_fraction
+        assert episode.eligible_stops == 2 and episode.settled_stops == 1 and not episode.survived
+
+    def test_a_stop_ending_at_its_allowance_has_no_hold_samples(self):
+        events = _events((0.0, 0.0, 0.0), (1.0, 0.0, 0.4))
+        episode = _reduce(_rows(events, steps=40), events, horizon=40, measurement=FOLLOW_MEASUREMENT)
+        assert math.isnan(episode.stand_hold_fraction) and episode.eligible_stops == 0
+        panel = summarize_command_panel([episode], thresholds=FOLLOW)
+        assert panel["all"]["stand_hold_fraction"] == {"mean": None, "unmeasured": 1}
+        assert panel["all"]["stand_hold_episodes"] == 0
+
     def test_the_in_tolerance_flag_is_recomputed_at_the_gate_tolerances(self):
         """An override tighter than a step's error refuses the step whatever the env's flag said."""
         events = _events((0.0, 0.0, 0.4))

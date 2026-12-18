@@ -567,16 +567,22 @@ def test_the_drive_summary_finds_screen_runs_and_labels_each_runs_kind(tmp_path,
     identity = displayed[-1]
     assert dict(zip(identity["run_path"], identity["run_kind"])) == kinds
     displayed.clear()
-    for marker in ("Training runs pivot", "styled =", "Settings vs Outcome", "Combined CSV across all models"):
+    for marker in ("Training runs pivot", "styled =", "Settings vs Outcome"):
         exec(compile(sources[cell_index(sources, marker)], f"google_drive_summary {marker}", "exec"), namespace)
     pivot = namespace["df_training_pivot"]
     assert sorted(pivot["run_kind"]) == ["certify", "quick_test", "screen"]
     assert list(pivot.columns[:4]) == ["species", "embodiment", "algorithm", "run_kind"]
     details = [shown.data for shown in displayed if hasattr(shown, "data")]
-    settings = [shown for shown in displayed if not hasattr(shown, "data") and "stage_passed" in shown.columns]
+    settings = [shown for shown in displayed if not hasattr(shown, "data") and "panel_passed" in shown.columns]
     for table in (*details, *settings):
         assert sorted(set(table["run_kind"])) == ["certify", "quick_test", "screen"], table.columns
+        assert table["panel_passed"].all()
+        assert table["certified"].tolist() == [kind == "certify" for kind in table["run_kind"]]
+        for kind in ("screen", "quick_test"):
+            assert set(table.loc[table["run_kind"] == kind, "certification_status"]) == {kind}
     assert len(details) == 1 and len(settings) == 1
+    marker = "Combined CSV across all models"
+    exec(compile(sources[cell_index(sources, marker)], f"google_drive_summary {marker}", "exec"), namespace)
     with (logs / "runs_summary.csv").open(encoding="utf-8", newline="") as handle:
         exported = {(row["run_path"], row["run_kind"]) for row in csv.DictReader(handle)}
     assert exported == set(kinds.items())

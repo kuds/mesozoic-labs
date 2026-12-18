@@ -59,12 +59,12 @@ from typing import Any
 
 import numpy as np
 
+from ..behavior_evaluation import settling_allowance_s
 from ..command_frame import COMMAND_STREAM_DOMAIN
 from ..direction_commands import DirectionCommandConfig, DirectionCommandController, wrap_angle
 from ..episode_outcome import survived_horizon
 from .command_tracking_gate import (
     CRUISE_FAMILY,
-    SETTLE_BASE_S,
     STAND_FAMILY,
     WalkThresholds,
     panel_measurement,
@@ -268,7 +268,7 @@ class CruiseScreen:
             yaw = float(info["actual_yaw_rate"])
             initial = float(info["actual_heading"]) - self.dt * yaw
             offset = abs(wrap_angle(float(info["desired_heading"]) - initial))
-            start = SETTLE_BASE_S + offset / self.measurement.yaw_rate_max + self.measurement.tracking_window_s
+            start = settling_allowance_s(offset, self.measurement.yaw_rate_max, self.measurement.tracking_window_s)
             self._episodes[env_index] = (start, 0, 0)
         start, hits, samples = self._episodes[env_index]
         if step * self.dt >= start:

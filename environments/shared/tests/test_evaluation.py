@@ -132,20 +132,21 @@ class TestEvalPolicy:
         assert len(rewards) == len(lengths) == len(fwd_vels) == len(distances) == 2
         assert successes == []
 
-    def test_no_forward_vel_defaults_to_zero(self):
-        """When forward_vel is missing from info, fwd_vel should be 0.0."""
+    def test_incomplete_telemetry_is_unavailable(self):
+        """A partial window or missing terminal path cannot masquerade as stillness."""
         env = MagicMock()
         obs = np.zeros(10)
         env.reset.return_value = obs
         env.step.side_effect = [
+            (obs, np.array([1.0]), [False], [{"forward_vel": 2.0, "distance_traveled": 1.0}]),
             (obs, np.array([1.0]), [True], [{}]),
         ]
         model = MagicMock()
         model.predict.return_value = (np.array([0.0]), None)
 
-        _, _, fwd_vels, _, _ = eval_policy(model, env, success_keys=["course_complete"], n_episodes=1)
+        _, _, fwd_vels, _, distances = eval_policy(model, env, success_keys=["course_complete"], n_episodes=1)
 
-        assert fwd_vels[0] == 0.0
+        assert np.isnan(fwd_vels[0]) and np.isnan(distances[0])
 
 
 class TestEvalPolicyQuality:
@@ -234,6 +235,7 @@ class TestEvalPolicyQuality:
                 [
                     {
                         "root_gyro_z_rad_s": z,
+                        "pelvis_yaw_vel": z,
                         "root_abs_gyro_z_rad_s": abs(z),
                         "root_gyro_norm_rad_s": abs(z),
                         "standard_touch_threshold_n": 0.1,
@@ -245,6 +247,8 @@ class TestEvalPolicyQuality:
             for z in (-1.0, 9.0)
         ]
         result = eval_policy_quality(model, env, n_episodes=2)
+        assert result["eval_max_pelvis_yaw_velocity"] == 9
+        assert result["eval_mean_max_pelvis_yaw_velocity"] == 5
         assert result["eval_max_root_abs_gyro_z_rad_s"] == 9
         assert result["eval_mean_max_root_abs_gyro_z_rad_s"] == 5
         assert result["eval_mean_root_gyro_z_rad_s"] == 4

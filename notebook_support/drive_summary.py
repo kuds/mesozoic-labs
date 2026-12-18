@@ -16,6 +16,7 @@ from environments.shared.config import read_recorded_stage_config
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import parse_optional_bool
 from environments.shared.reporting.run_index import discover_runs
+from environments.shared.reporting.runs_summary import published_stage_columns
 from environments.shared.result_bundle import (
     PUBLISHABLE_BUNDLE_STATUSES,
     VERIFIED_BUNDLE_STATUSES,
@@ -23,13 +24,15 @@ from environments.shared.result_bundle import (
     load_provenance,
     renamed_stage_notes,
 )
-from environments.shared.result_metrics import summary_metric_columns
+from environments.shared.result_scope import canonical_stage_records, certification_fields, reported_run_kind
 from environments.shared.run_exclusions import excluded_run_reason
 from environments.shared.run_layout import ReportLayoutError, RunLayout
-from environments.shared.run_tree import CERTIFY, SCREEN, run_kind_of, run_placement_error
+from environments.shared.run_tree import CERTIFY, SCREEN, run_placement_error
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import (
+    StageManifestError,
     find_stage_dir,
+    load_stage_manifest,
     retired_stage_dir_message,
     stage_ref_from_dirname,
 )
@@ -99,7 +102,7 @@ def _scan_run(scan: DriveScan, model: ModelId, run: Path, relative: str) -> None
         with layout.reading_stages():
             _stage_notes(scan, layout)
             scan.rows.extend(_training_rows(model, layout, relative, record, provenance))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, StageManifestError) as exc:
         # An unreadable CSV or redirected folder must not interrupt the scan.
         record["status"] = "canonical-conflict" if record["canonical"] else "legacy-conflict"
         if str(exc) not in record["errors"]:
@@ -130,8 +133,9 @@ def _stage_key(value: Any) -> int | str:
 
 def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row, provenance: Row) -> list[Row]:
     run = layout.run_dir
-    kind = run_kind_of(run, provenance=provenance)
-    if kind == CERTIFY and excluded_run_reason(run) is not None:
+    kind = reported_run_kind(run, provenance)
+    excluded = excluded_run_reason(run) if kind == CERTIFY else None
+    if excluded:
         kind = SCREEN
     common = {
         **model.record(),
@@ -143,10 +147,8 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
         "bundle_manifest_status": report.get("manifest_status"),
         "bundle_errors": "; ".join(report["errors"]),
         "bundle_warnings": "; ".join(report["warnings"]),
-        "bundle_certified_deliverables": ", ".join(
-            key for key, item in (report.get("deliverables") or {}).items() if item.get("certified") is True
-        ),
-        "bundle_primary_deliverable": report.get("primary_deliverable") or "",
+        "exclusion_reason": excluded,
+        "bundle_recorded_primary_deliverable": report.get("primary_deliverable") or "",
     }
     csv_rows = _csv_rows(layout.results_csv)
     # A failed or unfinished bundle reports only its recorded CSV fields.
@@ -176,7 +178,7 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
                     "stage": key,
                     "stage_name": stage["name"],
                     "timesteps": stage["timesteps"],
-                    **summary_metric_columns(stage),
+                    **published_stage_columns(stage),
                     "stage_passed": stage["stage_passed"],
                 }
             )
@@ -193,4 +195,38 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
                     "stage_passed": parse_optional_bool(row.get("stage_passed")),
                 }
             )
+    # Read the claim for this stage only. A published partial result can
+    # contain a failed pilot and successful but uncertified stages.
+    claims = report["deliverables"] if summary else provenance.get("deliverables") or {}
+    deliverables = canonical_stage_records(model, claims, field="deliverables")
+    checkpoints = canonical_stage_records(
+        model, provenance.get("selected_checkpoints") or {}, field="selected_checkpoints"
+    )
+    manifest = load_stage_manifest(model)
+    certified = {}
+    for row in rows:
+        stage_key = manifest.resolve(row["stage"]).key
+        selected = checkpoints.get(stage_key) or {}
+        row.update(
+            certification_fields(
+                source="training",
+                run_kind=kind,
+                panel_passed=row["stage_passed"],
+                gate_kind=row.get("gate_kind"),
+                deliverable=deliverables.get(stage_key),
+                publishable=bool(summary),
+                excluded=excluded,
+            ),
+            selected_model_hash=selected.get("model_hash"),
+            selected_normalization_hash=selected.get("normalization_hash"),
+        )
+        if row["certified"]:
+            certified[stage_key] = str(row["stage"])
+    # Display the primary under the same reference as its row. The recorded
+    # primary column keeps the original spelling from the bundle.
+    primary = common["bundle_recorded_primary_deliverable"]
+    primary_key = manifest.resolve(_stage_key(primary)).key if primary else ""
+    for row in rows:
+        row["bundle_certified_deliverables"] = ", ".join(certified.values())
+        row["bundle_primary_deliverable"] = certified.get(primary_key, "")
     return rows

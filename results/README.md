@@ -122,7 +122,7 @@ holds a comma.
 | `checkpoint_step` | yes | The checkpoint's training step, in timesteps. |
 | `checkpoint_sha256` | yes | The digest of the checkpoint file judged, as the bundle and evidence files record one: `sha256:` and 64 lowercase hexadecimal digits (`result_bundle.sha256_file`). |
 | `gate_kind` | yes | The gate kind applied (`hold_quality_heading/v1`, `hold_quality/v2`, ...), or for a judgement that is no gate's, the name of the fixed criteria applied. One word. The rows judged before decision D-D82 keep the kind of their date (`stance_quality_heading/v1`): they are records, not rewritten. |
-| `verdict` | yes | `PASS` or `FAIL` for a gate; otherwise the criteria's own outcome (`WALKS`, `MIXED`, ...). Upper-case letters, digits and `_`. In the table, `PASS` reads `stage_passed` true, `FAIL` false, and any other verdict leaves it empty. |
+| `verdict` | yes | `PASS` or `FAIL` for a gate; otherwise the criteria's own outcome (`WALKS`, `MIXED`, ...). Upper-case letters, digits and `_`. In the table, `PASS` sets `panel_passed` true, `FAIL` false, and any other verdict leaves it empty. Offline judgements leave `stage_passed` empty and cannot certify a run. |
 | `passing_count` | no | How many units of the panel met the criterion: clean seeds for a hold certificate, WALK episodes for a gait judgement. |
 | `panel_size` | no | The panel's size, n; at least `passing_count`. |
 | `lower_bound` | no | The one-sided lower confidence bound on the passing rate that the verdict was decided on, from 0 to 1. |

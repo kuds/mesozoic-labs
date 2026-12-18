@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-import re
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -17,12 +16,10 @@ from .charts import (
     _GRID,
     _INK,
     _INK_2,
-    _KEY_COLOURS,
     _LEFT_IN,
     _LINE_IN,
     _MEMBER_IN,
     _MUTED,
-    _OTHER_SERIES,
     _SERIES,
     _SURFACE,
     _TICK_PT,
@@ -52,6 +49,9 @@ from .normalization import (
 )
 from .records import (
     _k3_points,
+    _left_equals_right,
+    _pair_label,
+    _pairs,
     _side,
     _stem,
     exploration_std,
@@ -73,7 +73,6 @@ from .schema import (
     K3_EPISODES,
     K3_JOINT_MAX_FALLS,
     K3_OWN_MAX_FALLS,
-    KEY_ACTUATORS,
     POLICY_STD_JOIN_GAP,
 )
 
@@ -127,33 +126,16 @@ def _plot_std(
         first = first and not picks
 
 
-def _pairs(names: Sequence[str]) -> dict[str, tuple[int | None, int | None]]:
-    """``{joint: (right index, left index)}`` of the actuator names (``r_``/``l_`` or ``right_``/``left_``)."""
-    found: dict[str, list[int | None]] = {}
-    for i, name in enumerate(names):
-        stem = _stem(name)
-        match = re.match(r"^(r|l|right|left)_(.+)$", stem)
-        joint = match.group(2) if match else stem
-        entry = found.setdefault(joint, [None, None])
-        side = 1 if match and match.group(1) in ("l", "left") else 0
-        entry[side] = i
-    return {joint: (entry[0], entry[1]) for joint, entry in found.items()}
-
-
-def _left_equals_right(stds: np.ndarray, pairs: Mapping[str, tuple[int | None, int | None]]) -> bool | None:
-    """True when every left actuator's std equals its right one's at every checkpoint; ``None`` with no pair."""
-    both = [(right, left) for right, left in pairs.values() if right is not None and left is not None]
-    if not both or not stds.size:
-        return None
-    return all(np.allclose(stds[:, right], stds[:, left], rtol=1e-6, atol=0.0) for right, left in both)
-
-
 def _std_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any:
     """Per-actuator std at the checkpoints: one run's actuators, or one panel per key actuator across runs."""
     from matplotlib.lines import Line2D
 
     names = next((run.actuators for run in context.runs if run.actuators), None)
     markers = {"periodic": "o", "robust_best": "D", "best": "^", "final": "s"}
+    shown = {
+        p["kind"] for run in context.runs for p in run.policy_std.get("checkpoints", []) if p["timesteps"] is not None
+    }
+    markers = {kind: marker for kind, marker in markers.items() if kind in shown}
     marker_handles = [Line2D([], [], linestyle="none", marker=m, color=_INK_2) for m in markers.values()]
     marker_labels = [f"{kind} checkpoint" for kind in markers]
     connector = "solid: adjacent periodic checkpoints; dotted: a longer gap (nothing read between)"
@@ -176,13 +158,19 @@ def _std_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any
             if equal is False
             else ""
         )
-        key = [i for i, n in enumerate(labels) if any(k in n for k in KEY_ACTUATORS)] if run.actuators else []
+        key = run.checkpoint_actuators()
+        selected = "Legs" if run.actuator_groups else "Selected drives"
+        if run.actuator_groups and any("tail_3" in labels[i] for i in key):
+            selected += " and tail_3"
         rest = [i for i in range(len(labels)) if i not in key]
         groups = (
-            (key, f"Legs and tail_3 ({side_note}; colour per joint); {read}"),
+            (key, f"{selected} ({side_note}); {read}" if side_note else f"{selected}; {read}"),
             (rest, f"The other actuators ({side_note}); {read}" if side_note else f"The other actuators; {read}"),
         )
-        panels = [_Panel(None, None, heading, "std (action units, log)", 3.0) for _, heading in groups]
+        panels = [
+            _Panel(None, None, heading, "std (action units, log)", max(3.0, 0.19 * len(inds) + 0.4))
+            for inds, heading in groups
+        ]
         handles, legend_labels = _single_handles(context)
         handles += marker_handles
         legend_labels += marker_labels
@@ -201,20 +189,16 @@ def _std_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any
                 _absent(axis, "no per-actuator std: " + (run.policy_std.get("skipped") or "no actuator names"))
                 _draw_marks(axis, context, top=axis_index == 0)
                 continue
-            joints: list[str] = []
+            styles = member_styles([labels[i] for i in indices])
             for i in indices:
                 stem = labels[i]
-                is_left = bool(re.match(r"^(l|left)_", stem))
-                joint = re.sub(r"^(r|l|right|left)_", "", stem)
-                if is_left and equal:
-                    continue
-                if joint not in joints:
-                    joints.append(joint)
-                fixed = next((k for k in KEY_ACTUATORS if k in joint), None) if axis_index == 0 else None
-                colour = _KEY_COLOURS[fixed] if fixed else _OTHER_SERIES[joints.index(joint) % len(_OTHER_SERIES)]
+                joint = _pair_label(*_side(stem))
                 pair = pairs.get(joint, (None, None))
+                if equal and None not in pair and i == pair[1]:
+                    continue
                 label = f"{joint} (r = l)" if equal and None not in pair else stem
-                _plot_std(axis, points, stds[:, i], colour, "--" if is_left else "-", label)
+                colour, style = styles[stem]
+                _plot_std(axis, points, stds[:, i], colour, style, label)
             axis.set_yscale("log")
             _log_ticks(axis)
             _draw_marks(axis, context, top=axis_index == 0)
@@ -232,24 +216,23 @@ def _std_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any
     verdicts = [_left_equals_right(stds, pairs) for stds in all_stds]
     equal = bool(verdicts) and all(v is True for v in verdicts)
 
-    def order(index: int) -> tuple[int, int, int]:
-        stem = _stem(names[index])
-        joint = next(i for i, k in enumerate(KEY_ACTUATORS) if k in stem)
-        return joint, 1 if re.match(r"^(l|left)_", stem) else 0, index
-
-    chosen = sorted(
-        (
-            i
-            for i, n in enumerate(names)
-            if any(k in n for k in KEY_ACTUATORS) and not (equal and re.match(r"^(l|left)_", _stem(n)))
-        ),
-        key=order,
-    )
+    reference = next(run for run in context.runs if run.actuators == names)
+    collapsed = {right: left for right, left in pairs.values() if equal and right is not None and left is not None}
+    chosen = [i for i in reference.checkpoint_actuators() if i not in collapsed.values()]
     reads = "; ".join(
-        f"{run.label} {run.policy_std.get('read', 0)}/{run.policy_std.get('available', 0)}" for run in context.runs
+        f"{run.label} {run.policy_std.get('read', 0)}/{run.policy_std.get('available', 0)}"
+        if run.actuators == names
+        else f"{run.label} omitted (different or unavailable actuator layout)"
+        for run in context.runs
     )
     panels = [
-        _Panel(None, None, _stem(names[i]) + (" (left = right in every run)" if equal else ""), "std (log)", 2.2)
+        _Panel(
+            None,
+            None,
+            _stem(names[i]) + (" (left = right in each plotted run)" if i in collapsed else ""),
+            "std (action units, log)",
+            2.2,
+        )
         for i in chosen
     ]
     handles, labels = _run_handles(context)
@@ -299,7 +282,7 @@ def _draw_exploration_std(axis: Any, context: _Context) -> str | None:
             if found["tied"] and side is not None and side not in _RIGHT_SIDES:
                 continue  # tied to its right partner: drawn once
             colour, style = styles[name]
-            label = f"{rest} (r = l, tied)" if found["tied"] and side is not None else name
+            label = f"{_pair_label(side, rest)} (r = l, tied)" if found["tied"] and side is not None else name
             dense = x.size > 40
             axis.plot(
                 x,
@@ -411,6 +394,8 @@ def _draw_k3_falls(axis: Any, context: _Context) -> str | None:
                 level[step] = level.get(step, 0) + 1
             top = max([top, *(value + 0.6 * (level[step] - 1) for step, value in anchor.items())])
     if not drawn:
+        if any(run.k3 is not None for run in context.runs):
+            return "K3 data unavailable or unverified. See the judge table for sample sizes and reasons."
         return "no K3 source: no judge files named (--judged)"
     if bars:
         # In the legend, not written on the axis, where the markers at 2 falls would cover it.
@@ -438,7 +423,7 @@ def _two_panel_figure(
     context: _Context, *, title: str, subtitle: str, panels: Sequence[_Panel], dpi: int, width: float
 ) -> tuple[Any, list[Any]]:
     handles, labels = _run_handles(context) if context.comparison else _single_handles(context)
-    ncol = min(4, len(labels))
+    ncol = min(4, len(labels)) or 1
     figure, axes = _new_figure(
         panels, width=width, dpi=dpi, title=f"{title}\n{subtitle}", legend_rows=math.ceil(len(labels) / ncol)
     )
@@ -451,6 +436,8 @@ def _two_panel_figure(
 
 def _exploration_figure(context: _Context, *, title: str, dpi: int, width: float) -> Any:
     """Page ``17_exploration_k3``: the leg actuators' exploration std over training above K3's noise falls."""
+    series = len(context.runs) if context.comparison else list(context.runs[0].actuator_groups.values()).count("legs")
+    judged = sum(bool(_k3_points(run)) for run in context.runs)
     panels = [
         _Panel(
             None,
@@ -459,15 +446,14 @@ def _exploration_figure(context: _Context, *, title: str, dpi: int, width: float
             + (": each run's mean over the leg actuators" if context.comparison else "")
             + " (log); dashed: the stance3 line-2 reference, not applied",
             "std (action units, log)",
-            3.0,
+            max(3.0, 0.19 * series + 0.4),
         ),
         _Panel(
             None,
             None,
-            "K3's noise falls of 20 at each judged checkpoint, from the judge files (--judged), a readout of the "
-            "stance5 replication judge's K3 criterion, never a verdict",
-            "falls",
-            2.2,
+            "Verified judge panels only. Counts show joint-space / own-sigma falls, never a verdict.",
+            f"falls of {K3_EPISODES}" if judged else "falls",
+            max(2.2, 0.19 * (2 * judged + 2) + 0.4),
         ),
     ]
     figure, axes = _two_panel_figure(
@@ -745,7 +731,7 @@ def draw_gait_ledger(
         _Panel(None, None, f"{GAIT_HEAD_RATE_COLUMN}: median." + run_note, "deg/s", _MEMBER_IN),
     ]
     handles, labels = _run_handles(context) if context.comparison else _single_handles(context)
-    ncol = min(4, len(labels))
+    ncol = min(4, len(labels)) or 1
     figure, axes = _new_figure(
         panels,
         width=width,

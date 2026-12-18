@@ -912,12 +912,19 @@ class TestPublishing:
         )
         out = capsys.readouterr().out
         assert "Result bundle published and checked: complete (canonical-valid), target 'hold'" in out
-        assert "  hold: certified, 1 run of 1 seed" in out
+        if tree == "ppo":
+            assert "  hold: certified, 1 training seed (1 required)" in out
+        else:
+            assert f"  hold: {tree.removeprefix('ppo_')}, gate PASS" in out
+            assert "  hold: certified" not in out
         # save_run_bundle then wrote the run's report and the model's index outside the run, which still verifies.
         reports = model_id.path(tmp_path / "logs") / "reports"
         assert f"Run report: {reports / tree / run_dir.name / 'report.md'}" in out
         assert "**State: complete.**" in (reports / tree / run_dir.name / "report.md").read_text(encoding="utf-8")
-        assert f"| {run_dir.name} | {tree} | complete | hold |" in (reports / "INDEX.md").read_text(encoding="utf-8")
+        published = "hold" if tree == "ppo" else "none published (passed: hold)"
+        assert f"| {run_dir.name} | {tree} | complete | {published} |" in (reports / "INDEX.md").read_text(
+            encoding="utf-8"
+        )
         # The summary's sim time is the episode length times the node's own control step (a verdict records none:
         # the cell takes it from a bare env of the task, 0.02 s for the Compsognathus pair, 0.01 s for the rest).
         summary = (run_dir / "training_summary.txt").read_text(encoding="utf-8")
@@ -973,7 +980,7 @@ class TestPublishing:
         assert set(provenance["ancestors"]) == {"1"} and provenance["ancestors"]["1"]["run_id"] == _TRUNK_RUN_ID
         assert [result["stage"] for result in namespace["bundle_calls"][0]["stage_results_list"]] == [2]
         out = capsys.readouterr().out
-        assert "  locomote: certified, 1 run of 1 seed" in out
+        assert "  locomote: certified, 1 training seed (1 required)" in out
         assert "  hold: reused from another run (ancestors/hold/), published by that run" in out
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
@@ -1036,7 +1043,7 @@ class TestPublishing:
         assert (walk["command_cruise_successes"], walk["command_stand_successes"]) == (4, 2)
         out = capsys.readouterr().out
         assert "Result bundle published and checked: complete (canonical-valid), target 'locomote'" in out
-        assert "  locomote: certified, 1 run of 1 seed" in out
+        assert "  locomote: certified, 1 training seed (1 required)" in out
         if model_id.species == "allosaurus_fragilis":
             # A passed command gate is independent of completing the course.
             for role in ("Final", "Selected"):
@@ -1058,7 +1065,7 @@ class TestPublishing:
         assert namespace["bundle_calls"][0]["target_deliverable"] == namespace["TARGET_NODE"].key
         out = capsys.readouterr().out
         assert f"partial (canonical-partial), target {namespace['TARGET_NODE'].id!r}" in out
-        assert "  locomote: NOT certified" in out
+        assert "  locomote: uncertified, gate FAIL" in out
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_failed_stance_cut_off_before_its_bundle_is_published_as_failed(self, tmp_path, capsys, model_id):
@@ -1087,7 +1094,7 @@ class TestPublishing:
         assert report["deliverables"]["1"]["certified"] is True
         assert report["deliverables"]["recover"]["certified"] is False
         out = capsys.readouterr().out
-        assert "partial (canonical-partial), target 'recover'" in out and "  recover: NOT certified" in out
+        assert "partial (canonical-partial), target 'recover'" in out and "  recover: pilot" in out
 
     def test_the_recover_models_are_the_three_that_hold_the_recover_stage(self):
         """``RECOVERY_MODELS`` feeds the test above, which an empty filter would turn into no test at all (the filter
@@ -1146,7 +1153,7 @@ class TestPublishing:
         _publish(_namespace(run_a, TYRANNOSAURUS_REX, "locomote", configs))
         stance = validate_result_bundle(run_a, require_complete=False)["deliverables"]["1"]
         assert (stance["replication"]["count"], stance["provisional"]) == (1, True)
-        assert "  hold: certified, 1 run of 2 seeds; provisional" in capsys.readouterr().out
+        assert "  hold: provisional, 1 training seed (2 required)" in capsys.readouterr().out
 
         run_b = run_a.parent / "20261123_090000"
         run_b.mkdir()
@@ -1161,7 +1168,7 @@ class TestPublishing:
             {"run_id": run_b.name, "training_seed": 43},
         ]
         assert stance["provisional"] is False
-        assert "  hold: certified, 2 runs of 2 seeds" in capsys.readouterr().out
+        assert "  hold: replicated, 2 training seeds (2 required)" in capsys.readouterr().out
 
     def test_a_walk_run_the_chain_loop_left_partial_counts_a_stance_replicate_that_certified_later(
         self, tmp_path, capsys
@@ -1187,8 +1194,8 @@ class TestPublishing:
         assert report["deliverables"]["1"]["replication"]["count"] == 2
         assert report["deliverables"]["1"]["provisional"] is False
         out = capsys.readouterr().out
-        assert "target 'locomote'" in out and "  hold: certified, 2 runs of 2 seeds" in out
-        assert "  locomote: NOT certified" in out
+        assert "target 'locomote'" in out and "  hold: replicated, 2 training seeds (2 required)" in out
+        assert "  locomote: uncertified, gate FAIL" in out
 
 
 def _declare_certification_seeds(

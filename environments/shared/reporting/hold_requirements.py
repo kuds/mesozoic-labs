@@ -41,7 +41,7 @@ _METRICS = {
     "max_foot_cop_fore_aft": ("foot pressure offset", "{:.2%} of half-length"),
     "min_foot_load_share_statue_ratio": ("foot load share", "{:.2%} of zero-action reference"),
     "min_avg_reward_statue_ratio": ("mean reward", "{:.2%} of zero-action reference"),
-    "min_full_horizon_fraction": ("full-length episodes", "{:.2%}"),
+    "min_full_horizon_fraction": ("episodes surviving the horizon", "{:.2%}"),
     "max_hop_or_fall_episodes": ("episodes with a hop or fall", "{:g}"),
     "min_avg_reward": ("mean reward", "{:g}"),
 }
@@ -91,18 +91,20 @@ def render_hold_requirements(stage_config: Mapping[str, Any]) -> str:
     panel = {k: v for k, v in limits.items() if k not in {"min_eval_episodes", "min_clean_hold_lcb", "settle_steps"}}
     lines = [
         "Hold certification requirements",
-        f"  {n} reset seed{'s' if n != 1 else ''} × {len(grid)} headings ({headings}) = {n * len(grid)} policy episodes per grid",
+        f"  Planned panel  {n} reset seed{'s' if n != 1 else ''} × {len(grid)} headings ({headings}) = "
+        f"{n * len(grid)} policy episodes per grid",
+        f"  This gate requires at least {thresholds.min_eval_episodes} distinct reset seeds.",
         f"  Candidate selection (if needed) {selection[0]}–{selection[-1]}  |  "
         f"Certification {PUBLICATION_SEED_START}–{PUBLICATION_SEED_START + n - 1}",
         f"  One-sided 95% lower bound (LCB95) ≥ {target:g} ({needed}) for each heading and for seeds clean at every heading",
     ]
     if n < thresholds.min_eval_episodes:
-        lines.append(f"  Too few seeds for certification. This gate requires at least {thresholds.min_eval_episodes}.")
+        lines.append("  Too few seeds for certification.")
     if panel:
         lines.extend(["  Additional limits at each heading", *_limits(panel)])
     lines.extend(
         [
-            f"  A clean episode reaches {duration} ({thresholds.settle_steps} settling steps) and meets all limits",
+            f"  A clean episode survives {duration} ({thresholds.settle_steps} settling steps) and meets all limits",
             *_limits(episode),
         ]
     )

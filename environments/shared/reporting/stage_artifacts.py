@@ -24,11 +24,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Mapping
 
 from ..curriculum.checkpoints import select_handoff_checkpoint
+from ..curriculum.hold_panel import HOLD_STAGE_RESULT_KEYS, hold_panel_metrics
 from ..curriculum.stance_gate import DEFAULT_MIN_EVAL_EPISODES_STANCE
-from ..episode_outcome import course_panel, course_summary
+from ..episode_outcome import course_summary
 from ..model_id import ModelId
 from ..policy_loading import load_sb3_model
-from ..result_metrics import COURSE_COUNTS
+from ..result_metrics import COURSE_COUNTS, evaluation_panel, selected_panel_metrics
 from ..run_layout import (
     EPISODE_LEDGERS,
     GATE_RESOLUTION_FILENAME,
@@ -39,6 +40,7 @@ from ..run_layout import (
 )
 from . import csv_output, stage_layout, text_summaries
 from .formatting import format_metric
+from .handoff_choice import stance_certificate_episodes
 from .media_runtime import (
     ISOLATION_PROCESS,
     MEDIA_STATUS_FILENAME,
@@ -98,18 +100,16 @@ def build_stage_results_from_eval_data(
     If *duration_seconds* is 0 and a ``metrics.json`` exists, the duration
     is read from ``training_duration_seconds`` in that file.
 
-    The post-training velocity/success panel's numbers (``mean_forward_vel``,
-    ``std_forward_vel``, ``mean_distance_traveled``, ``mean_success_rate``)
-    are read from ``metrics.json`` too.  When the panel was skipped or failed
-    the keys are OMITTED rather than zeroed, so the gate reads them as
-    unmeasured; ``best_model_*`` default to ``""`` and can be filled by the
-    caller after running ``eval_policy``.
+    The last callback screen, diagnostic sidecar, selected evaluation and
+    final evaluation are separate observations. Neither a matching step nor a
+    checkpoint name binds a screen or a velocity sidecar to a publication
+    pair. The caller attaches final and selected metrics from the live
+    evaluation or from verified episode CSVs.
 
     *sim_dt* is the env's control step, which the summaries multiply episode
     lengths by to print sim time. Pass the env's ``dt``, as
     :func:`generate_stage_artifacts` and :func:`evaluate_stage_checkpoints`
-    do; without it the value falls back to ``env_kwargs["sim_dt"]`` or 0.01 s,
-    which is wrong for the compsognathus pair (0.02 s).
+    do. Otherwise use a recorded control interval or leave it unavailable.
     """
     import numpy as _np
 
@@ -118,10 +118,7 @@ def build_stage_results_from_eval_data(
 
     # ── Parse evaluations.npz ───────────────────────────────────────────
     eval_npz = layout.file("evaluations.npz")
-    mean_reward = 0.0
-    std_reward = 0.0
-    mean_length = 0.0
-    std_length = 0.0
+    last_screen: dict[str, Any] | None = None
     best_eval_reward: float | str = ""
     best_eval_std: float | str = ""
     best_eval_length: float | str = ""
@@ -131,24 +128,38 @@ def build_stage_results_from_eval_data(
     if eval_npz.exists():
         with _np.load(str(eval_npz)) as eval_data:
             eval_rewards = _np.asarray(eval_data["results"])
-            eval_lengths = _np.asarray(eval_data["ep_lengths"])
+            eval_lengths = _np.asarray(eval_data.get("ep_lengths"))
             eval_timesteps = _np.asarray(eval_data["timesteps"])
+            if sim_dt is None:
+                from ..training_diagnostics import recorded_timing
 
-        if eval_rewards.shape[0] > 0:
-            mean_per_eval = eval_rewards.mean(axis=1)
-            best_idx = int(mean_per_eval.argmax())
+                _, sim_dt = recorded_timing(stage_dir, evals=eval_data)
 
-            best_eval_reward = float(mean_per_eval[best_idx])
-            best_eval_std = float(eval_rewards[best_idx].std())
-            best_eval_length = float(eval_lengths[best_idx].mean())
-            best_eval_std_length = float(eval_lengths[best_idx].std())
-            best_eval_timestep = int(eval_timesteps[best_idx])
+        if eval_rewards.ndim == 2 and eval_rewards.size and eval_timesteps.shape == (len(eval_rewards),):
+            from ..evaluation_history import recorded_mean_std
 
-            # Use last eval as "final" metrics
-            mean_reward = float(mean_per_eval[-1])
-            std_reward = float(eval_rewards[-1].std())
-            mean_length = float(eval_lengths[-1].mean())
-            std_length = float(eval_lengths[-1].std())
+            means, spreads = recorded_mean_std(eval_rewards)
+            if eval_lengths.shape == eval_rewards.shape:
+                lengths, length_stds = recorded_mean_std(eval_lengths)
+            else:
+                lengths = length_stds = _np.full(len(means), _np.nan)
+            if _np.isfinite(means).any():
+                best_idx = int(_np.nanargmax(means))
+                best_eval_reward = float(means[best_idx])
+                best_eval_std = float(spreads[best_idx])
+                best_eval_timestep = int(eval_timesteps[best_idx])
+                if _np.isfinite(lengths[best_idx]):
+                    best_eval_length = float(lengths[best_idx])
+                    best_eval_std_length = float(length_stds[best_idx])
+            if _np.isfinite(means[-1]):
+                last_screen = {
+                    "mean_reward": float(means[-1]),
+                    "std_reward": float(spreads[-1]),
+                    "mean_episode_length": float(lengths[-1]) if _np.isfinite(lengths[-1]) else None,
+                    "std_episode_length": float(length_stds[-1]) if _np.isfinite(length_stds[-1]) else None,
+                    "timesteps": int(eval_timesteps[-1]),
+                    "episodes": len(eval_rewards[-1]),
+                }
 
     # ── Duration and provenance from sidecars ───────────────────────────
     metrics: dict[str, Any] = {}
@@ -157,14 +168,7 @@ def build_stage_results_from_eval_data(
         metrics = _json.loads(metrics_path.read_text())
         if duration_seconds == 0.0:
             duration_seconds = metrics.get("training_duration_seconds", 0.0)
-    # The velocity/success panel (train_base._post_training_eval_panels)
-    # writes these for the handoff checkpoint.  They used to be hardcoded to
-    # 0.0 here although this file was already open, so every stage-2/3 sweep
-    # trial failed its velocity gate at "0.00 m/s" whatever it had learned
-    # (review ER4).  A skipped (post_eval_skipped) or failed panel leaves a
-    # key absent or null; it is then left OUT so gates._gate_metric reads it
-    # as unmeasured rather than as a fabricated zero.  Deferred import: the
-    # curriculum package reaches back into reporting at import time.
+    # Keep diagnostics visible without attributing them to the current pair.
     from environments.shared.curriculum.gate_schema import finite_gate_metric
 
     measured_panel = {
@@ -202,7 +206,7 @@ def build_stage_results_from_eval_data(
         _, selected_path, vecnorm_path = handoff
         best_model_path = Path(selected_path)
     if sim_dt is None:
-        sim_dt = stage_config.get("env_kwargs", {}).get("sim_dt", 0.01)
+        sim_dt = stage_config.get("env_kwargs", {}).get("sim_dt")
 
     result = {
         "stage": stage,
@@ -210,11 +214,10 @@ def build_stage_results_from_eval_data(
         "description": stage_config["description"],
         "timesteps": timesteps,
         "duration_seconds": duration_seconds,
-        "mean_reward": mean_reward,
-        "std_reward": std_reward,
-        "mean_episode_length": mean_length,
-        "std_episode_length": std_length,
-        **measured_panel,
+        "last_training_screen": last_screen,
+        "diagnostic_panel": {"checkpoint": metrics.get("quality_eval_checkpoint"), **measured_panel}
+        if measured_panel
+        else None,
         "best_eval_reward": best_eval_reward,
         "best_eval_std": best_eval_std,
         "best_eval_length": best_eval_length,
@@ -278,8 +281,7 @@ def _write_stance_gate_report(
         return None
 
     declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
-    report_episodes = curriculum.get("hold_report_episodes")
-    report_episodes = declared_episodes if report_episodes is None else int(report_episodes)
+    report_episodes = stance_certificate_episodes(curriculum)
     if report_episodes < 1:
         logger.info(
             "Hold gate report skipped for stage %s: hold_report_episodes = %d",
@@ -287,11 +289,10 @@ def _write_stance_gate_report(
             report_episodes,
         )
         return None
-    if report_episodes != declared_episodes:
+    if report_episodes < declared_episodes:
         logger.warning(
-            "Hold gate report for stage %s rolls %d episodes, not the stage's min_eval_episodes "
-            "%d. The bound's power is specified at the latter; this panel does not certify what "
-            "the gate claims.",
+            "Hold gate report for stage %s rolls %d reset seeds per heading, below the required "
+            "%d. This panel does not certify what the gate claims.",
             stage,
             report_episodes,
             declared_episodes,
@@ -379,7 +380,7 @@ HANDOFF_SIDECAR_FILENAME = "handoff_in_training.json"
 #: Each handoff's selection rule: ``RobustBestModelCallback``'s ``mean - risk_coef x std`` at the ``risk_coef``
 #: train_base uses (its default, 1.0), and SB3's mean for ``best_model``.  On a live-command stage the robust
 #: rule is the tracker's family-aware one instead (:func:`_handoff_in_training`, decision D-D62).
-_HANDOFF_SELECTION_RULES: dict[str, tuple[str, float]] = {
+TRAINING_SELECTION_RULES: dict[str, tuple[str, float]] = {
     "robust_best_model": ("mean - 1.0 x std", 1.0),
     "best_model": ("mean", 0.0),
 }
@@ -472,7 +473,12 @@ def _handoff_in_training(
             raise LookupError(f"{Path(model_zip).name} records no num_timesteps (not a readable SB3 zip)")
         timesteps = int(recorded)
         out["timesteps"] = timesteps
-        rule = _HANDOFF_SELECTION_RULES.get(str(selected_name))
+        rule = TRAINING_SELECTION_RULES.get(str(selected_name))
+        if rule is None:
+            # A post-update final may have the same step as the last callback.
+            # Only the checkpoints selected by these callbacks inherit its data.
+            out["unavailable_reason"] = "No training screen bound to this checkpoint"
+            return out
         stop_probability = _live_stop_probability(stage_config)
         with np.load(stage_file(stage_dir, "evaluations.npz")) as record:
             steps = [int(value) for value in record["timesteps"]]
@@ -483,7 +489,7 @@ def _handoff_in_training(
         rewards = results[steps.index(timesteps)]
         mean, std = float(rewards.mean()), float(rewards.std())
         out.update(mean_reward=mean, std_reward=std, episodes=int(rewards.size))
-        if rule is not None and stop_probability is not None and str(selected_name) == "robust_best_model":
+        if stop_probability is not None and str(selected_name) == "robust_best_model":
             # A live stage: the tracker's family-aware score of each evaluation, on the families it rolled.
             risk = rule[1]
             if families is None:
@@ -503,7 +509,7 @@ def _handoff_in_training(
                 results, steps, max(scores), family_score, families
             )
             out["step_agrees"] = out["first_scoring_timesteps"] == timesteps
-        elif rule is not None:
+        else:
             name, risk = rule
 
             def score(values: Any) -> float:
@@ -538,6 +544,10 @@ def _write_handoff_sidecar(
 
         block = _handoff_in_training(stage_dir, selected_name, model_zip, stage_config)
         atomic_write_json(stage_file(stage_dir, HANDOFF_SIDECAR_FILENAME), block)
+
+        if block.get("unavailable_reason"):
+            logger.info("%s at %s steps. %s", selected_name, block["timesteps"], block["unavailable_reason"])
+            return
 
         def shown(value: Any, spec: str = "") -> str:
             return "n/a" if value is None else format(value, spec)
@@ -1049,9 +1059,7 @@ def _run_stance_probes(
         except Exception:
             logger.warning("Hold probes skipped for stage %s: no 0 deg cell to annotate", stage, exc_info=True)
             return
-    declared_episodes = int(curriculum.get("min_eval_episodes", DEFAULT_MIN_EVAL_EPISODES_STANCE))
-    report_episodes = curriculum.get("hold_report_episodes")
-    report_episodes = declared_episodes if report_episodes is None else int(report_episodes)
+    report_episodes = stance_certificate_episodes(curriculum)
 
     # The same selector the report itself used; re-resolved here so the probes
     # keep describing the one policy every other artifact describes.
@@ -1750,7 +1758,7 @@ def stance_v2_stage_result(
     statue panel was rolled), which ``gate_verdict._PERSISTED_STAGE_RESULT_KEYS``
     persists.
     Empty for no report or one not scored as v2.  With *rederived* (the
-    judge's re-derivation of an admitted report), all five numbers come from
+    judge's re-derivation of an admitted report), the measurements come from
     the re-derivation rather than the report's ``result`` block, so an edited
     bound or reward in the report is never what a verdict records.  Shared by
     the post-stage verdict here and the CLI curriculum's post-training v2 judge.
@@ -1759,22 +1767,12 @@ def stance_v2_stage_result(
 
     if not isinstance(stance_report, Mapping) or stance_report.get("scored_gate_kind") != STANCE_GATE_V2_KIND:
         return {}
-    if rederived is not None:
-        return {
-            "stance_clean_count": rederived.n_clean,
-            "stance_n_episodes": rederived.n_episodes,
-            "stance_clean_fraction": rederived.clean_fraction,
-            "stance_clean_lcb": rederived.clean_lcb,
-            "stance_statue_mean_reward": rederived.statue_mean_reward,
-        }
-    result = stance_report.get("result")
+    result = rederived.as_dict() if rederived is not None else stance_report.get("result")
     if not isinstance(result, Mapping):
         return {}
     return {
-        "stance_clean_count": result.get("n_clean"),
+        **hold_panel_metrics(STANCE_GATE_V2_KIND, stance_report.get("thresholds") or {}, result),
         "stance_n_episodes": result.get("n_episodes"),
-        "stance_clean_fraction": result.get("clean_fraction"),
-        "stance_clean_lcb": result.get("clean_lcb"),
         "stance_statue_mean_reward": result.get("statue_mean_reward"),
     }
 
@@ -1801,14 +1799,7 @@ def stance_heading_stage_result(
 
     if not isinstance(report, Mapping) or report.get("scored_gate_kind") != STANCE_HEADING_GATE_KIND:
         return {}
-    result: Mapping[str, Any] | None = report.get("result")
-    if rederived is not None:
-        result = {
-            "n_seeds": rederived.n_seeds,
-            "n_clean_seeds": rederived.n_clean_seeds,
-            "clean_seed_fraction": rederived.clean_seed_fraction,
-            "clean_seed_lcb": rederived.clean_seed_lcb,
-        }
+    result = rederived.as_dict() if rederived is not None else report.get("result")
     if not isinstance(result, Mapping):
         return {}
     statue_rewards = [
@@ -1818,10 +1809,8 @@ def stance_heading_stage_result(
     ]
     finite = [float(value) for value in statue_rewards if isinstance(value, (int, float)) and math.isfinite(value)]
     return {
+        **hold_panel_metrics(STANCE_HEADING_GATE_KIND, report.get("thresholds") or {}, result),
         "stance_heading_n_seeds": result.get("n_seeds"),
-        "stance_heading_clean_seeds": result.get("n_clean_seeds"),
-        "stance_heading_clean_seed_fraction": result.get("clean_seed_fraction"),
-        "stance_heading_clean_seed_lcb": result.get("clean_seed_lcb"),
         "stance_heading_statue_mean_reward_min": min(finite) if finite and len(finite) == len(statue_rewards) else None,
     }
 
@@ -1937,8 +1926,13 @@ def _apply_stage_gate(
     verdict file included — would instead cost the run the artifacts written
     around it.
     """
+    from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
     from .gates import evaluate_stage_gate
 
+    # Drop any previous judgement before reading the chosen pair's evidence.
+    for key in RECOVERY_SUMMARY_KEYS:
+        stage_results.pop(key, None)
+    recovery_measurements: dict[str, Any] = {}
     try:
         passed, failures = evaluate_stage_gate(
             stage_config.get("curriculum_kwargs", {}),
@@ -1952,11 +1946,13 @@ def _apply_stage_gate(
             # this, every recover verdict was the fail-closed no-stage_dir
             # refusal, regardless of any frozen resolution on disk).
             stage_dir=stage_dir,
+            recovery_measurements=recovery_measurements,
             recovery_successes_by_seed=recovery_successes_by_seed,
             # command_tracking/v1 (D-D61): its report and the stage directory
             # that binds it to the chosen handoff pair.
             command_tracking_report=command_tracking_report,
         )
+        stage_results.update(recovery_measurements)
     except Exception as exc:
         # "Never raises" has to be enforced, not asserted. `evaluate_stage_gate`
         # coerces config values (`float(min_avg_reward)`) and iterates a
@@ -1970,6 +1966,9 @@ def _apply_stage_gate(
     curriculum = stage_config.get("curriculum_kwargs", {})
     from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 
+    # A re-judgement can reuse this dict. Refused panels carry no observations.
+    for key in HOLD_STAGE_RESULT_KEYS:
+        stage_results.pop(key, None)
     if curriculum.get("gate_kind") == STANCE_GATE_V2_KIND:
         # The same for the floor-truth hold gate: the clean count, the
         # panel size, the bound and the statue's reference reward travel with
@@ -2027,25 +2026,6 @@ def _apply_stage_gate(
             )
         except Exception:
             logger.warning("Stage %s gate verdict could not be written to %s", stage, stage_dir, exc_info=True)
-
-
-def _panel_metrics(rewards, lengths, velocities, successes, distances) -> dict[str, float]:
-    """Aggregate the same measurements for both model roles, before any display rounding."""
-    import numpy as np
-
-    metrics = {
-        "mean_reward": float(np.mean(rewards)),
-        "std_reward": float(np.std(rewards)),
-        "mean_episode_length": float(np.mean(lengths)),
-        "std_episode_length": float(np.std(lengths)),
-        "mean_forward_vel": float(np.mean(velocities)),
-        "std_forward_vel": float(np.std(velocities)),
-        "mean_distance_traveled": float(np.mean(distances)),
-    }
-    if len(successes):
-        # The only current land task event is the Allosaurus course.
-        metrics.update(course_panel(successes))
-    return metrics
 
 
 def _print_panel(label: str, metrics: Mapping[str, float], sim_dt: float) -> None:
@@ -2166,7 +2146,7 @@ def evaluate_stage_checkpoints(
         normalization_path=final_vecnorm_path,
     )
     print(f"Final-model episode evidence saved to: {final_eval_path}")
-    final_metrics = _panel_metrics(
+    final_metrics = evaluation_panel(
         episode_rewards, episode_lengths, episode_fwd_vels, episode_successes, episode_distances
     )
     # The training envs are closed by now: a bare env of this node's task
@@ -2174,7 +2154,7 @@ def evaluate_stage_checkpoints(
     _probe_env = species_cfg.env_class(**stage_config.get("env_kwargs", {}))
     sim_dt = float(_probe_env.dt)
     _probe_env.close()
-    _print_panel("Eval (final model)", final_metrics, sim_dt)
+    _print_panel(f"Final model ({len(episode_rewards)} episodes)", final_metrics, sim_dt)
 
     # Build base results dict from on-disk eval data (evaluations.npz),
     # then enrich with the live 30-episode evaluation metrics above.
@@ -2191,7 +2171,7 @@ def evaluate_stage_checkpoints(
     best_eval_timestep = stage_results["best_eval_timestep"]
     if best_eval_reward != "":
         reward = format_metric("reward", best_eval_reward, best_eval_std)
-        print(f"Best model eval:  mean_reward={reward} (at {best_eval_timestep:,} steps)")
+        print(f"Peak in-training eval:  mean_reward={reward} (at {best_eval_timestep:,} steps)")
 
     # A panel with no success flags must not inherit a stale rate from metrics.json.
     for key in ("mean_success_rate", *COURSE_COUNTS):
@@ -2276,8 +2256,8 @@ def evaluate_stage_checkpoints(
             normalization_path=vecnorm_save_path,
         )
         print(f"Selected-model episode evidence saved to: {selected_eval_path}")
-        selected_metrics = _panel_metrics(bm_rewards, bm_lengths, bm_fwd_vels, bm_successes, bm_distances)
-        _print_panel("Best model eval", selected_metrics, sim_dt)
+        selected_metrics = evaluation_panel(bm_rewards, bm_lengths, bm_fwd_vels, bm_successes, bm_distances)
+        _print_panel(f"Selected model ({len(bm_rewards)} episodes)", selected_metrics, sim_dt)
     else:
         output_path = str(final_path)
         selected_eval_path = csv_output.save_evaluation_episodes(
@@ -2296,6 +2276,8 @@ def evaluate_stage_checkpoints(
         )
         print(f"Selected-model episode evidence saved to: {selected_eval_path}")
         selected_metrics = final_metrics
+        bm_rewards = episode_rewards
+        print("Selected checkpoint uses the final model and its recorded episode panel.")
 
     # The curriculum gate is NOT evaluated here: `generate_stage_artifacts`
     # judges it through the one shared `reporting.gates.evaluate_stage_gate`
@@ -2313,15 +2295,9 @@ def evaluate_stage_checkpoints(
             "final_model_path": str(final_path),
             "vecnorm_path": vecnorm_save_path,
             "final_vecnorm_path": final_vecnorm_path,
-            "best_model_reward": selected_metrics["mean_reward"],
-            "best_model_std_reward": selected_metrics["std_reward"],
-            "best_model_length": selected_metrics["mean_episode_length"],
-            "best_model_std_length": selected_metrics["std_episode_length"],
-            "best_model_fwd_vel": selected_metrics["mean_forward_vel"],
-            "best_model_std_fwd_vel": selected_metrics["std_forward_vel"],
-            "best_model_distance": selected_metrics["mean_distance_traveled"],
-            "best_model_success_rate": selected_metrics.get("mean_success_rate", ""),
-            **{f"best_model_{key}": selected_metrics[key] for key in COURSE_COUNTS if key in selected_metrics},
+            "final_panel_episodes": len(episode_rewards),
+            "selected_panel_episodes": len(bm_rewards),
+            **selected_panel_metrics(selected_metrics),
         }
     )
 
@@ -2445,9 +2421,7 @@ def generate_stage_artifacts(
     # After the gate, not before it: the summary now states the verdict and
     # every criterion that failed, and writing it first would print a stage
     # summary that says nothing about the decision the stage turns on.
-    text_summaries.write_stage_summary(
-        stage_dir, stage_results, model_id, algorithm, evaluation_episodes=EVALUATION_PANEL_EPISODES
-    )
+    text_summaries.write_stage_summary(stage_dir, stage_results, model_id, algorithm)
     logger.info("Stage summary written to: %s", layout.file("stage_summary.txt"))
 
     # A command_tracking/v1 stage's trace and figures from an earlier judgement

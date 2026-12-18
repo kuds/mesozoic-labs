@@ -340,6 +340,10 @@ def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_ki
     scan = scan_logs(logs)
     assert len(scan.rows) == 2
     assert {(row["species"], row["run_kind"]) for row in scan.rows} == {(model.species, "screen")}
+    assert all(row["recorded_certified"] and row["panel_passed"] for row in scan.rows)
+    assert not any(
+        row["certified"] or row["certification_eligible"] or row["bundle_certified_deliverables"] for row in scan.rows
+    )
     assert {Path(item["absolute_path"]) for item in scan.quarantined} == set(copies)
     for target, reason in copies.items():
         audit = scan.audits[str(target)]
@@ -669,7 +673,10 @@ def test_the_export_cell_saves_the_table_with_the_offline_judgements(
     if ledger:
         offline = table[table["source"] == "offline"]
         assert list(offline["verdict"]) == ["PASS", "MIXED"] and list(offline["stage"]) == ["1", "2"]
-        assert list(offline["stage_passed"]) == ["True", ""] and list(offline["best_mean_reward"]) == ["", ""]
+        assert list(offline["stage_passed"]) == ["", ""] and list(offline["best_mean_reward"]) == ["", ""]
+        assert list(offline["panel_passed"]) == ["True", ""]
+        assert list(offline["certification_eligible"]) == ["False", "False"]
+        assert list(offline["certified"]) == ["False", "False"]
         assert list(offline["run_dir"]) == ["ppo/20260101_000000"] * 2
         assert list(offline["checkpoint_step"]) == ["6291456"] * 2 and list(offline["binding_bar"]) == ["", ""]
     else:
@@ -758,6 +765,9 @@ def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
             "stage_name": name,
             "stage_passed": True,
             "best_mean_reward": reward,
+            "selected_model_mean_reward": 0.0 if stage == 1 else None,
+            "selected_model_course_completions": 1 if stage == 1 else 0,
+            "selected_model_course_eligible_starts": 2 if stage == 1 else 0,
         }
         for stage, name, reward in ((1, "hold", 100.0), ("recover", "recover", 50.0))
     ]
@@ -766,5 +776,65 @@ def test_pivot_cell_formats_semantic_stage_ids_without_stage_prefix(tmp_path):
     exec(compile(code_cell(DRIVE_SUMMARY_PATH, "import pandas as pd"), "summary_imports", "exec"), namespace)
     exec(compile(code_cell(DRIVE_SUMMARY_PATH, "Training runs pivot"), "pivot", "exec"), namespace)
     columns = set(displayed[0].columns)
-    assert {"stage1 (Hold)", "s1_reward", "recover (Recover)", "recover_reward"} <= columns
-    assert "stagerecover (Recover)" not in columns and "srecover_reward" not in columns
+    assert {
+        "stage1 (Hold)",
+        "s1_selected_model_mean_reward",
+        "recover (Recover)",
+        "recover_selected_model_mean_reward",
+    } <= columns
+    assert "stagerecover (Recover)" not in columns and "s1_reward" not in columns
+    row = displayed[0].iloc[0]
+    assert row["s1_selected_model_mean_reward"] == 0.0
+    assert pd.isna(row["recover_selected_model_mean_reward"])
+    assert row["s1_selected_model_course"] == "Course completion 1/2 eligible starts (50.0%)"
+    assert row["recover_selected_model_course"] == "Course completion unavailable (0 eligible starts)"
+
+
+def test_selected_course_and_certification_match_the_drive_pivot_and_run_page(tmp_path, stable_provenance):
+    pd = pytest.importorskip("pandas")
+    from environments.shared.reporting.run_index import build_run_index, render_run_report
+
+    model = ModelId("allosaurus_fragilis", "anatomical")
+    run = model.path(tmp_path) / "ppo" / "20261217_120000"
+    _complete_bundle(
+        run, algorithm="PPO", backend="stable-baselines3", model_id=model, dirname=lambda ref: stage_dirname(model, ref)
+    )
+    scan = scan_logs(tmp_path)
+    assert not scan.quarantined
+    index = build_run_index(run)
+    page = render_run_report(run, index=index)
+    by_stage = {int(row["key"]): row for row in index["deliverables"]}
+    for row in scan.rows:
+        record = by_stage[row["stage"]]
+        for column in (
+            "source",
+            "run_kind",
+            "certification_status",
+            "panel_passed",
+            "certification_eligible",
+            "certified",
+            "provisional",
+            "replicated",
+            "certification_seeds",
+            "replication_count",
+            "selected_model_mean_reward",
+            "selected_model_hash",
+            "selected_normalization_hash",
+            "selected_model_course_completions",
+            "selected_model_course_eligible_starts",
+        ):
+            assert record[column] == row[column], column
+        assert row["certified"] and not row["replicated"] and row["panel_passed"]
+    displayed = []
+    namespace = {"df": pd.DataFrame(scan.rows), "LOGS_DIR": tmp_path, "display": displayed.append}
+    for marker in ("import pandas as pd", "Training runs pivot", "styled ="):
+        exec(compile(code_cell(DRIVE_SUMMARY_PATH, marker), marker, "exec"), namespace)
+    pivot = displayed[0].iloc[0]
+    assert pivot["s2_selected_model_mean_reward"] == 3.0
+    assert pivot["s2_selected_model_course"] == "Course completion 0/2 eligible starts (0.0%)"
+    assert pivot["s1_selected_model_course"] == "Course completion unavailable (0 eligible starts)"
+    assert f"| 3.0 | {pivot['s2_selected_model_course']} |" in page
+    details = displayed[1].data
+    assert list(details["final_model_mean_reward"]) == [51.0, 52.0]
+    assert list(details["selected_model_mean_reward"]) == [2.0, 3.0]
+    assert "best_mean_reward" not in details

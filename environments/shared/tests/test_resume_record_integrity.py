@@ -352,13 +352,14 @@ def _diagnostics_callback(log_dir: Path) -> DiagnosticsCallback:
 
 def _rollout(callback: DiagnosticsCallback, timesteps: int, height: float, terminations: dict[str, int]) -> None:
     """One rollout of two steps ending at *timesteps*, an algorithm metric and *terminations* recorded."""
+    callback._on_rollout_start()
     callback.num_timesteps = timesteps
-    callback.model.logger.name_to_value = {"train/approx_kl": timesteps / 1000}
     for _ in range(2):
         callback.locals = {"infos": [{"pelvis_height": height, "reward_alive": 1.0}], "dones": np.asarray([True])}
         callback._on_step()
     callback._rollout_terminations = Counter(terminations)
     callback._on_rollout_end()
+    callback.model.logger.name_to_value = {"train/approx_kl": timesteps / 1000}
 
 
 def _prior_session(stage_dir: Path) -> bytes:
@@ -1161,6 +1162,8 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     with np.load(training / "diagnostics.npz") as data:
         first_rows = data["timesteps"].tolist()
         first_height = data["pelvis_height"].tolist()
+        assert data["algo_timesteps"].tolist() == first_rows
+        assert data["algo_n_updates"].tolist() == [1, 2, 3, 4]
     assert first_rows == [256, 512, 768, 1024]
     for stale in checkpoints.glob("stage1_final*"):
         stale.unlink()  # the interruption: the session never reached its final save
@@ -1195,6 +1198,10 @@ def test_two_real_sessions_continue_the_diagnostics_and_keep_the_first_identity(
     with np.load(training / "diagnostics.npz") as data:
         assert data["timesteps"].tolist() == [256, 512, 768, 1024]
         assert data["pelvis_height"].tolist()[:2] == pytest.approx(first_height[:2])
+        # The periodic save at step 512 predates update two. The resumed
+        # policy makes its own second update from the rollout ending at 768.
+        assert data["algo_timesteps"].tolist() == [256, 768, 1024]
+        assert data["algo_n_updates"].tolist() == [1, 2, 3]
     [aside] = sorted(training.glob("diagnostics.prior_*.npz"))
     assert aside.read_bytes() == first_diagnostics
     record = json.loads((config / "stage_config.json").read_text())

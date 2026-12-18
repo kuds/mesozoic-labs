@@ -84,35 +84,44 @@ def _table(headers: Sequence[str], rows: Sequence[Sequence[Any]]) -> str:
 
 #: The checkpoint table's columns after the counts: ``(row key, header, scale)``; the per-foot ones are added per run.
 _TABLE_VALUES: tuple[tuple[str, str, float], ...] = (
-    (ACTUATOR_FRACTION_COLUMN, "sat. fraction", 1.0),
-    (f"{ACTUATOR_FRACTION_COLUMN}_worst", "sat. fraction worst", 1.0),
-    ("max_sole_cop_fore_aft", "pad rail mean", 1.0),
-    ("max_sole_cop_fore_aft_worst", "pad rail worst", 1.0),
-    ("max_sole_tilt_deg", "tilt", 1.0),
-    ("max_sole_tilt_deg_worst", "tilt worst", 1.0),
-    ("max_sole_corner_lift_m", "lift mm", 1000.0),
-    ("max_sole_corner_lift_m_worst", "lift worst mm", 1000.0),
+    (ACTUATOR_FRACTION_COLUMN, "mean max saturation fraction", 1.0),
+    (f"{ACTUATOR_FRACTION_COLUMN}_worst", "max saturation fraction", 1.0),
+    ("max_sole_cop_fore_aft", "mean max pad rail", 1.0),
+    ("max_sole_cop_fore_aft_worst", "max pad rail", 1.0),
+    ("max_sole_tilt_deg", "mean max tilt (deg)", 1.0),
+    ("max_sole_tilt_deg_worst", "max tilt (deg)", 1.0),
+    ("max_sole_corner_lift_m", "mean max lift (mm)", 1000.0),
+    ("max_sole_corner_lift_m_worst", "max lift (mm)", 1000.0),
+    ("actuator_force_frac_max", "mean max force fraction", 1.0),
+    ("actuator_force_frac_max_worst", "max force fraction", 1.0),
 )
 _COUNT_HEADERS = {
     "episodes": "episodes",
     "full_horizon": "full horizon",
+    "screen_episodes": "screened",
     "clean": "clean",
     "falls": "falls",
+    "saturation_episodes": "measured for saturation",
     "saturated": "sat. flags",
+    "max_sole_cop_fore_aft_over_bar_n": "pad bar n",
     "max_sole_cop_fore_aft_over_bar": "over pad bar",
+    "foot_cop_outside_band_n": "band n",
     "foot_cop_outside_band": "outside band",
+    "sole_cop_outside_pad_band_n": "pad band n",
     "sole_cop_outside_pad_band": "outside pad band",
+    "max_sole_tilt_deg_over_bar_n": "tilt bar n",
     "max_sole_tilt_deg_over_bar": "over tilt bar",
+    "max_sole_corner_lift_m_over_bar_n": "lift bar n",
     "max_sole_corner_lift_m_over_bar": "over lift bar",
 }
 
 
 #: The checkpoint table's head posture and judge columns: ``(row key, header)``, shown where a row has them.
 _POSTURE_HEADERS: tuple[tuple[str, str], ...] = (
-    ("head_tip_height_mean_m", "head tip m"),
-    ("head_tip_height_min_m_worst", "head tip lowest m"),
-    ("neck_pitch_mean_deg", "neck pitch"),
-    ("head_pitch_mean_deg", "head pitch"),
+    ("head_tip_height_mean_m", "mean head tip world z (m)"),
+    ("head_tip_height_min_m_worst", "min head tip world z (m)"),
+    ("neck_pitch_mean_deg", "mean neck pitch (deg)"),
+    ("head_pitch_mean_deg", "mean head pitch (deg)"),
 )
 _BODY_HEADERS: tuple[tuple[str, str], ...] = (
     ("tail_tip_chord_mean_deg", "tail chord deg"),
@@ -163,8 +172,8 @@ def _k3_table(run: Mapping[str, Any]) -> str:
     rows = []
     for point in k3.get("checkpoints") or []:
         within = ""
-        if point.get("k3_slot") and point.get("within_bar_withheld"):
-            within = f"withheld: {point['within_bar_withheld']}"
+        if point.get("panel_issues"):
+            within = "withheld: " + "; ".join(point["panel_issues"])
         elif point.get("k3_slot"):
             within = "; ".join(
                 f"{name} {'within' if point.get(key) else 'over'}"
@@ -188,7 +197,7 @@ def _k3_table(run: Mapping[str, Any]) -> str:
         f"({html.escape(str(k3.get('criteria_file')))}; the same K3 as stance3's to stance5's): "
         f"{html.escape(str(k3.get('criterion')))}. A readout of the judge's records against K3's bars, never a "
         "verdict: the scorer decides whether a run holds, under the criteria's missing-file and run-handling rules, "
-        "which are not applied here."
+        "which are not applied here. Only verified panels appear on the plots."
         + (f" Skipped: {html.escape(skipped)}." if skipped else "")
         + (f" {html.escape(str(k3['why']))}." if k3.get("why") else "")
         + "</p>",
@@ -400,6 +409,11 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                 html.escape(str(run["label"])),
                 html.escape(str(run.get("group") or "")),
                 html.escape(str((run.get("model") or {}).get("display") or "–")),
+                _fmt((run.get("body_layout") or {}).get("root_body")),
+                _fmt(run.get("horizon_steps")),
+                _fmt(run.get("control_dt_s")),
+                _fmt(run.get("horizon_s")),
+                _fmt(run.get("settle_steps")),
                 _fmt(run.get("seed")),
                 html.escape(str(run.get("status") or "unknown")),
                 _fmt((run["evaluations"].get("timesteps") or [None])[-1]),
@@ -423,6 +437,11 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                 "run",
                 "group",
                 "model",
+                "root body",
+                "horizon (steps)",
+                "control step (s)",
+                "horizon (s)",
+                "window start (step)",
                 "seed",
                 "status",
                 "last evaluation",
@@ -446,15 +465,17 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
     )
     parts.append("<h2>At the marked, best and last checkpoints</h2>")
     parts.append(
-        "<p>Counts come from the training screen at the exact step shown. The final checkpoint is saved after "
-        "the policy update, so even a screen at the same step describes a different policy. "
+        "<p>Counts come from the in-training screen at the exact step shown. These describe the policy "
+        "evaluated before the update. Matching steps alone do not verify a saved policy and normalizer pair. "
+        "A dash means that no measurement was available. "
         "The independent judge results appear in their own table when supplied. "
         "The columns <i>over pad bar</i>, "
         "<i>over tilt bar</i> and <i>over lift bar</i> count full-horizon episodes whose own rail value exceeds the "
         "stage's bar; <i>outside band</i> and <i>outside pad band</i> count full-horizon episodes with either foot's "
         "window-mean CoP outside the band's edges; <i>flagged by actuator</i> counts the saturation-flagged episodes by "
-        "the actuator each names and its sign (+ every saturated step at +1, - at -1, +/- both). The rail and saturation-fraction "
-        "columns are the mean and the worst full-horizon episode. "
+        "the actuator each names and its sign (+ every saturated step positive, - negative, +/- both). "
+        "For each full-horizon episode we take the maximum over measured feet or actuators. "
+        "Mean max averages these values across episodes. Max gives the largest episode value. "
         "CoP in half-lengths (+ toe), tilt in degrees, lift in mm, left minus right in degrees (hip roll: each leg "
         "+ abduction), the head tip in m (its window mean, and the lowest episode's window minimum), the neck and "
         "head pitch in degrees (+ nose down), std in action units for the matching checkpoint.</p>"
@@ -484,13 +505,12 @@ def render_html(document: Mapping[str, Any], pages: Sequence[Page], *, json_name
                 field = f"{prefix or 'l_minus_r_'}{joint}_deg"
                 if field in present:
                     cols.append((field, f"{_lr_label(prefix)}L-R {joint.replace('_', ' ')}", 1.0))
-        cols += [("actuator_force_frac_max", "force frac", 1.0)]
         cols += [(key, header, 1.0) for key, header in _POSTURE_HEADERS if key in present]
         cols += [(key, header, 1.0) for key, header in _BODY_HEADERS if key in present]
         std_cols = sorted(
             {k for row in table for k in row if k.startswith("std_") and k != "std_checkpoint"}, key=_std_order
         )
-        headers = ["at", "evaluation"] + [c[1] for c in cols] + [k[4:] + " std" for k in std_cols]
+        headers = ["at", "in-training screen step"] + [c[1] for c in cols] + [k[4:] + " std" for k in std_cols]
         body = []
         for row in table:
             cells = [

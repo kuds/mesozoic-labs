@@ -132,7 +132,7 @@ POSTURE_COLUMNS: tuple[str, ...] = HEAD_POSTURE_COLUMNS
 HIP_ROLL_SUFFIXES: tuple[str, ...] = HIP_ROLL_FIELDS
 _HIP_ROLL_COLUMN = re.compile(r"^(?P<foot>[A-Za-z0-9]+)_hip_roll_mean_deg$")
 #: Why a head posture or hip roll column reads nan on every episode (:func:`unmeasured_posture_columns`).
-POSTURE_UNMEASURED_REASON = "a model without that site or hinge reads nan there: gait.posture_telemetry"
+POSTURE_UNMEASURED_REASON = "no finite posture sample, see body_layout.missing_reasons where recorded"
 #: The asymmetry page's joints: the ledger's left-minus-right offsets, then the hip roll's, derived per episode
 #: from its two legs' window means (:func:`hip_roll_pairs`).
 LR_PAGE_JOINTS: tuple[str, ...] = (*LR_JOINTS, "hip_roll")
@@ -202,6 +202,7 @@ K3_CRITERION = (
 K3_JOINT_MAX_FALLS = 2
 K3_OWN_MAX_FALLS = 1
 K3_EPISODES = 20
+K3_HORIZON = 1000
 K3_SLOT_STEPS = 6_291_456
 #: The spawns K3's noise panels run on, as a judge records a panel's ``seeds`` range (the scorers' NOISE_SEEDS).
 K3_SPAWNS: tuple[int, int] = (3042, 3061)
@@ -220,12 +221,10 @@ _JUDGE_FILE = re.compile(r"^judge_(?P<slot>\d+|final)\.json$")
 #: The stance3 line-2 exploration reference drawn beside the leg actuators' std (log_std >= ln 0.08 on hip pitch,
 #: knee and ankle in the stance3 design): a reference line, not applied by any stage.
 EXPLORATION_REFERENCE_STD = 0.08
-#: An actuator is a leg's when its name starts with a side (``r_``, ``l_``, ``right_``, ``left_``, ``fr_``, ``fl_``,
-#: ``rr_``, ``rl_``) and it drives no arm, claw or shoulder; a side's partner is the mirror one.
+#: Name prefixes identify mirror partners for styling only. BodyLayout supplies the leg group.
 _SIDE = re.compile(r"^(?P<side>right|left|fr|fl|rr|rl|r|l)_(?P<rest>.+)$")
 _PARTNER_SIDE = {"r": "l", "l": "r", "right": "left", "left": "right", "fr": "fl", "fl": "fr", "rr": "rl", "rl": "rr"}
 _RIGHT_SIDES = ("r", "right", "fr", "rr")
-_NOT_LEG = re.compile(r"(?:shoulder|claw|arm|elbow|wrist)")
 #: The body columns of ``eval_episodes.csv`` (``gait.body_telemetry``) reduced per evaluation: every numeric one.
 _BODY_GROUPS = (*_body.ENERGY_GROUPS, _body.OTHER_GROUP)
 _BODY_COLUMN = re.compile(
@@ -261,7 +260,7 @@ _BODY_COLUMN = re.compile(
 #: The text columns naming each episode's at-rail and parked actuators, and the per-evaluation tallies made of them.
 NAMED_CLASS_COLUMNS: dict[str, str] = {"rail_named": "rail_actuators", "parked_named": "parked_actuators"}
 #: Why a body column reads nan on every episode.
-BODY_UNMEASURED_REASON = "a model without that part reads nan there: gait.body_telemetry, BodyLayout.reasons"
+BODY_UNMEASURED_REASON = "no finite body sample, see body_layout.missing_reasons where recorded"
 
 
 #: The gait ledger (:func:`gait_ledger`): its page, and how many of the run's last evaluations its lines pool.

@@ -71,7 +71,7 @@ class TestWriteStageSummary:
         )
         path = write_stage_summary(tmp_path, result, ModelId("velociraptor_mongoliensis", "anatomical"), "PPO")
         text = path.read_text()
-        assert "Best Model Evaluation" in text
+        assert "Selected Checkpoint Evaluation" in text
         assert "88.0" in text
         assert "75%" in text
 
@@ -82,9 +82,9 @@ class TestWriteStageSummary:
         result = make_stage_result(1, best_model_reward=88.0, best_model_std_reward=2.0)
         model_id = ModelId("velociraptor_mongoliensis", "anatomical")
         text = write_stage_summary(tmp_path, result, model_id, "PPO", evaluation_episodes=7).read_text()
-        assert "Best Model Evaluation (7 episodes)" in text
+        assert "Selected Checkpoint Evaluation (7 episodes)" in text
         text = write_stage_summary(tmp_path, {**result, "best_model_n_episodes": 99}, model_id, "PPO").read_text()
-        assert "Best Model Evaluation\n" in text and "99" not in text
+        assert "Selected Checkpoint Evaluation\n" in text and "99" not in text
         assert EVALUATION_PANEL_EPISODES == 30
 
     def test_no_success_line_without_a_measured_rate(self, tmp_path):
@@ -97,7 +97,7 @@ class TestWriteStageSummary:
         result = make_stage_result(1, best_eval_reward="", best_eval_std="")
         path = write_stage_summary(tmp_path, result, ModelId("velociraptor_mongoliensis", "anatomical"), "PPO")
         text = path.read_text()
-        assert "Best eval:" not in text
+        assert "Peak training eval:" not in text
 
     def test_includes_best_eval_length(self, tmp_path):
         result = make_stage_result(
@@ -110,7 +110,7 @@ class TestWriteStageSummary:
         )
         path = write_stage_summary(tmp_path, result, ModelId("velociraptor_mongoliensis", "anatomical"), "PPO")
         text = path.read_text()
-        assert "Best ep length:" in text
+        assert "Length at peak:" in text
 
 
 class TestWriteTrainingSummary:
@@ -194,7 +194,7 @@ class TestWriteTrainingSummary:
             tmp_path, results, ModelId("velociraptor_mongoliensis", "anatomical"), "PPO", seed=42, n_envs=4
         )
         text = path.read_text()
-        assert "Best eval:" in text
+        assert "Peak training eval:" in text
         assert "95.0" in text
 
     def test_no_best_eval_when_empty_string(self, tmp_path):
@@ -203,4 +203,4 @@ class TestWriteTrainingSummary:
             tmp_path, results, ModelId("velociraptor_mongoliensis", "anatomical"), "PPO", seed=42, n_envs=4
         )
         text = path.read_text()
-        assert "Best eval:" not in text
+        assert "Peak training eval:" not in text

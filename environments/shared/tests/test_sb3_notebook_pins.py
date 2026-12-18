@@ -4712,7 +4712,7 @@ class TestOneBehaviorASession:
             trained[0]["task_load_mode"] == "initialize_next_stage" and trained[0]["load_path"] == ancestor.model_stem
         )
         out = capsys.readouterr().out
-        assert "Hold certification — Velociraptor mongoliensis (Anatomical) — PASS" in out
+        assert "Hold panel — Velociraptor mongoliensis (Anatomical) — PASS" in out
         # The hold stage was certified with the critic phase, which CRITIC_PHASE = False does not give it here: a
         # note, not the warning that sends the reader to RETRAIN_FROM (which would train it again in this session).
         assert f"Note: certified 'hold' from run {trunk.name} was trained with another [ppo] critic_phase" in out

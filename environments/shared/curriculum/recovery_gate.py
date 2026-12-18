@@ -29,9 +29,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Mapping, Sequence
 
 RECOVERY_GATE_KIND = "recover_quality/v1"
+RECOVERY_COUNTS = ("recovery_episodes", "recovery_successes")
+RECOVERY_SUMMARY_KEYS = (
+    *RECOVERY_COUNTS,
+    "recovery_success_fraction",
+    "recovery_success_lcb",
+    "recovery_paired_delta_lcb",
+)
 PAIRED_BOUND_METHOD = "paired-binary/clopper-pearson-bonferroni/v1"
 
 
@@ -195,6 +202,16 @@ class RecoveryGateResult:
     success_fraction: float
     success_lcb: float
     paired_delta_lcb: "float | None"
+
+    def measurements(self, outcomes: Mapping[int, bool]) -> dict[str, int | float | None]:
+        """One observation per seed. The paired bound is the minimum over the frozen null family."""
+        return {
+            "recovery_episodes": len(outcomes),
+            "recovery_successes": sum(outcomes.values()),
+            "recovery_success_fraction": self.success_fraction,
+            "recovery_success_lcb": self.success_lcb,
+            "recovery_paired_delta_lcb": self.paired_delta_lcb,
+        }
 
 
 def evaluate_recovery_gate(panel: RecoveryPanel, thresholds: RecoveryGateThresholds) -> RecoveryGateResult:

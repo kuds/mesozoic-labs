@@ -28,6 +28,7 @@ from .records import (
     _at,
     _fmt_steps,
     _k3_points,
+    _pair_label,
     _row_max,
     _side,
     rollout_series,
@@ -42,7 +43,6 @@ from .schema import (
     K3_JOINT_MAX_FALLS,
     K3_JUDGE_SCHEMAS,
     K3_OWN_MAX_FALLS,
-    KEY_ACTUATORS,
     NAMED_CLASS_COLUMNS,
     NOT_RECORDED_ACTUATOR,
     POLICY_PROBE_FILENAME,
@@ -65,6 +65,8 @@ _CRITICAL = "#d03b3b"
 _HANDOFF = "#008300"
 #: The palette less the handoff green, for lines drawn beside the handoff mark.
 _OTHER_SERIES = tuple(colour for colour in _SERIES if colour != _HANDOFF)
+#: Distinct colours for up to ten left/right pairs (the two five-drive quadrupeds).
+_PAIR_SERIES = (*_OTHER_SERIES, "#8b542c", "#007f91", "#434d75")
 _ZERO_CELL = "#ecebe6"
 _GROUP_STYLES = ("-", "--", ":", "-.")
 #: Sequential ramps for the count strips: blue (the clean count) and orange (every problem count), light to dark.
@@ -72,8 +74,6 @@ _RAMPS = {
     "blue": ("#cde2fb", "#9ec5f4", "#6da7ec", "#3987e5", "#256abf", "#184f95", "#0d366b"),
     "orange": ("#fde4d6", "#f9c3a6", "#f4a079", "#eb6834", "#c94f1d", "#9e3c14", "#70290c"),
 }
-#: The std page's colour per key actuator (blue, orange, aqua, yellow, violet).
-_KEY_COLOURS = dict(zip(KEY_ACTUATORS, (_SERIES[0], _SERIES[1], _SERIES[2], _SERIES[3], _SERIES[6])))
 #: At most this many runs on one comparison page (one categorical hue each).
 MAX_RUNS = len(_SERIES)
 #: The PNG resolution: 96 dpi draws a point size as a browser does (10.5 pt = 14 px), and the HTML shows each page
@@ -113,6 +113,12 @@ def member_columns(runs: Sequence[RunHistory], quantity: Quantity) -> list[str]:
     found: list[str] = []
     for run in runs:
         held = list(run.evaluations.get("columns", {}))
+        if quantity.actuator_groups:
+            held = [
+                column
+                for column in held
+                if run.actuator_groups.get(member_label(quantity, column)) in quantity.actuator_groups
+            ]
         for member in quantity.members:
             if member.startswith("re:"):
                 pattern = re.compile(member[3:])
@@ -146,11 +152,11 @@ def member_styles(labels: Sequence[str]) -> dict[str, tuple[str, Any]]:
     styles: dict[str, tuple[str, Any]] = {}
     for label in labels:
         side, rest = _side(label)
-        key = rest if side is not None else label
+        key = _pair_label(side, rest)
         if key not in colours:
             index = len(colours)
-            colours[key] = _OTHER_SERIES[index % len(_OTHER_SERIES)]
-            repeat = index // len(_OTHER_SERIES)
+            colours[key] = _PAIR_SERIES[index % len(_PAIR_SERIES)]
+            repeat = index // len(_PAIR_SERIES)
         else:
             repeat = 0
         style: Any = "--" if side is not None and side not in _RIGHT_SIDES else ("-" if not repeat else ":")
@@ -164,6 +170,11 @@ def _values(
     """``(x in millions of steps, y)`` of one quantity for one run (one member column of a multi-column one), or
     ``None`` when absent."""
     if member is not None:
+        if (
+            quantity.actuator_groups
+            and run.actuator_groups.get(member_label(quantity, member)) not in quantity.actuator_groups
+        ):
+            return None
         values = run.column(member, stat)
         return None if values is None else (run.steps / 1e6, values * quantity.scale)
     if quantity.kind == "training":
@@ -417,11 +428,8 @@ def _style_axis(axis: Any, panel: _Panel, *, top: bool) -> None:
 def _no_value_note(context: "_Context", quantity: Quantity, foot: str | None, member: str | None = None) -> str | None:
     """Why a column quantity the files hold draws no line (nan at every evaluation), or ``None``: not held.
 
-    A head posture or hip roll column that reads nan on every episode
-    (:attr:`RunHistory.posture_unmeasured`) is what the model has no site or
-    hinge for, and a body column (:attr:`RunHistory.body_unmeasured`) what
-    it has no part for; any other held column has no full-horizon episode
-    with a finite value.
+    A missing site, an empty window and a failed capture can all produce
+    all-NaN series. Only claim a specific reason if the recorder supplied it.
     """
     if quantity.kind != "column" or quantity.key.startswith("lr:"):
         return None
@@ -429,14 +437,21 @@ def _no_value_note(context: "_Context", quantity: Quantity, foot: str | None, me
         names = [member] if member is not None else member_columns(context.runs, quantity)
         if not names and quantity.nonzero_only:
             unfiltered = member_columns(context.runs, replace(quantity, nonzero_only=False))
-            if unfiltered:
+            if unfiltered and any(
+                np.isfinite(values).any()
+                for run in context.runs
+                for key in unfiltered
+                if (values := run.column(key)) is not None
+            ):
                 return f"0 at every evaluation in these files ({quantity.key}: {len(unfiltered)} columns)"
+            names = unfiltered
         if not names:
+            if quantity.actuator_groups and any(
+                key.endswith(_body.COMMAND_SUFFIX) for run in context.runs for key in run.ledger_header
+            ):
+                return "No matching actuator group in the available body layout."
             return None
-        if all(any(name in run.body_unmeasured for run in context.runs) for name in names):
-            return f"nan on every episode ({quantity.key}): the model has no such part (gait.body_telemetry)"
-        return f"no finite value over the full-horizon episodes in these files ({quantity.key})"
-    if foot is not None:
+    elif foot is not None:
         names = [quantity.key.replace("{foot}", foot)]
     elif quantity.per_foot:
         names = [quantity.key.replace("{foot}", f) for run in context.runs for f in _quantity_feet(run, quantity)]
@@ -448,10 +463,20 @@ def _no_value_note(context: "_Context", quantity: Quantity, foot: str | None, me
     if not held:
         return None
     shown = ", ".join(held) if foot is not None or not quantity.per_foot else quantity.key.replace("{foot}", "<foot>")
-    if all(any(name in run.posture_unmeasured for run in context.runs) for name in held):
-        return f"nan on every episode ({shown}): the model has no such site or hinge (gait.posture_telemetry)"
-    if all(any(name in run.body_unmeasured for run in context.runs) for name in held):
-        return f"nan on every episode ({shown}): the model has no such part (gait.body_telemetry)"
+    if quantity.members and member is None:
+        shown = quantity.key
+    reasons = {
+        run.missing_reasons.get(name, "reason unrecorded")
+        for name in held
+        for run in context.runs
+        if name in run.posture_unmeasured or name in run.body_unmeasured
+    }
+    if reasons:
+        return f"nan on every episode ({shown}): " + ", ".join(sorted(reasons))
+    if quantity.log and any(
+        np.isfinite(values).any() for run in context.runs for key in held if (values := run.column(key)) is not None
+    ):
+        return f"No positive value on the log scale ({shown})"
     return f"no finite value over the full-horizon episodes in these files ({shown})"
 
 
@@ -715,7 +740,7 @@ def _draw_line_single(axis: Any, context: _Context, quantity: Quantity) -> bool:
                     linewidth=1.0,
                     linestyle="--",
                     alpha=0.85,
-                    label=f"worst episode{f' ({which})' if which else ''}",
+                    label=f"episode {quantity.spread}{f' ({which})' if which else ''}",
                 )
     return drawn
 
@@ -926,7 +951,8 @@ def _draw_k3_strips(axis: Any, context: _Context, quantity: Quantity) -> bool:
     for row, run in enumerate(context.runs):
         points = _k3_points(run)
         if not points:
-            axis.text(0.005, row, "no judge files", transform=transform, va="center", fontsize=8.5, color=_MUTED)
+            why = "no judge files" if run.k3 is None else "no verified judge panels"
+            axis.text(0.005, row, why, transform=transform, va="center", fontsize=8.5, color=_MUTED)
             continue
         drawn = True
         for point in points:
@@ -1278,7 +1304,13 @@ def _legend(axis: Any) -> None:
     """The panel's own legend, in the right margin, so that it hides no data."""
     handles, labels = axis.get_legend_handles_labels()
     if labels:
-        axis.legend(fontsize=8.5, loc="upper left", bbox_to_anchor=(1.008, 1.0), frameon=False, borderaxespad=0.0)
+        # Long anatomical drive names can run past the right edge, particularly at low DPI.
+        options = dict(loc="upper left", bbox_to_anchor=(1.008, 1.0), frameon=False, borderaxespad=0.0)
+        legend = axis.legend(fontsize=8.5, **options)
+        box = legend.get_window_extent()
+        available = axis.figure.bbox.x1 - box.x0 - 3
+        if box.width > available:
+            axis.legend(fontsize=max(6, 8.3 * available / box.width), handlelength=1.4, **options)
 
 
 def _run_handles(context: _Context) -> tuple[list[Any], list[str]]:
@@ -1292,8 +1324,9 @@ def _run_handles(context: _Context) -> tuple[list[Any], list[str]]:
         labels.append(
             f"{run.label}" + (f" ({run.group})" if run.group else "") + (f"; first alarm: {named}" if named else "")
         )
-    handles.append(Line2D([], [], color=_INK_2, linewidth=1.0))
-    labels.append("J checkpoint")
+    if context.marks:
+        handles.append(Line2D([], [], color=_INK_2, linewidth=1.0))
+        labels.append("J checkpoint")
     if any(run.saturation.get("alarm") for run in context.runs):
         handles.append(Line2D([], [], color=_INK_2, linestyle=(0, (1.5, 1.5)), linewidth=1.9))
         labels.append("first saturation alarm (run colour); strip triangles: every alarm")
@@ -1304,11 +1337,14 @@ def _single_handles(context: _Context) -> tuple[list[Any], list[str]]:
     from matplotlib.lines import Line2D
 
     run = context.runs[0]
-    handles: list[Any] = [Line2D([], [], color=_INK_2, linewidth=1.0)]
-    labels = ["J checkpoint"]
+    handles: list[Any] = []
+    labels = []
+    if context.marks:
+        handles.append(Line2D([], [], color=_INK_2, linewidth=1.0))
+        labels.append("J checkpoint")
     if isinstance(run.checkpoint_steps.get("robust_best"), int):
         handles.append(Line2D([], [], color=_HANDOFF, linestyle="--", linewidth=1.3))
-        labels.append(f"robust_best (handoff) {run.checkpoint_steps['robust_best']:,}")
+        labels.append(f"robust_best {run.checkpoint_steps['robust_best']:,}")
     best = run.checkpoint_steps.get("best")
     if isinstance(best, int) and best != run.checkpoint_steps.get("robust_best"):
         handles.append(Line2D([], [], color=_HANDOFF, linestyle=":", linewidth=1.3))
@@ -1329,6 +1365,8 @@ def _single_handles(context: _Context) -> tuple[list[Any], list[str]]:
 
 
 def _figure_legend(figure: Any, handles: list[Any], labels: list[str], ncol: int) -> None:
+    if not labels:
+        return
     layout = figure._history_layout
     figure.legend(
         handles,
@@ -1433,7 +1471,7 @@ def _panels(spec: PageSpec, context: _Context) -> list[_Panel]:
 def _page_figure(spec: PageSpec, context: _Context, *, title: str, dpi: int, width: float) -> Any:
     panels = _panels(spec, context)
     handles, labels = _run_handles(context) if context.comparison else _single_handles(context)
-    ncol = min(4, len(labels))
+    ncol = min(4, len(labels)) or 1
     if context.comparison and any(quantity.kind == "actuators" for quantity in spec.quantities):
         for tallied in spec.quantities:
             if tallied.kind == "actuators":

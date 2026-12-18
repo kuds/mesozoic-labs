@@ -8,6 +8,7 @@ import math
 from collections.abc import Mapping
 from typing import Any, Literal
 
+from ..curriculum.recovery_gate import RECOVERY_COUNTS, RECOVERY_GATE_KIND, RECOVERY_SUMMARY_KEYS
 from ..result_metrics import DECIMAL_PLACES, FINAL_METRICS, SELECTED_METRICS, TRAINING_METRICS
 
 
@@ -95,6 +96,10 @@ def stage_metric_values(
             continue
         value = result.get(metric.source, defaults.get(metric.source))
         output[key] = _optional_metric(value, digits=metric.digits)
+    if result.get("gate_kind") == RECOVERY_GATE_KIND:
+        for key in RECOVERY_SUMMARY_KEYS:
+            if key in result:
+                output[key] = _optional_metric(result[key], digits=None if key in RECOVERY_COUNTS else 4)
     return output
 
 
@@ -128,3 +133,46 @@ def format_duration_hms(seconds: float) -> str:
     m = int((seconds % 3600) // 60)
     s = int(seconds % 60)
     return f"{h}:{m:02d}:{s:02d}"
+
+
+def hold_panel_columns(
+    kind: str | None, results: Mapping[str, Any], curriculum: Mapping[str, Any]
+) -> dict[str, int | float | None]:
+    """The same Hold counts and bounds in both CSV writers and summary.json.
+
+    A refused or skipped report supplies no observations. A valid, undersized
+    panel still has measurements even though it failed. Preserve the judged
+    thresholds independently of the original training configuration.
+    """
+    from ..curriculum.hold_panel import HOLD_STATISTICS
+
+    if not isinstance(kind, str) or kind not in HOLD_STATISTICS:
+        return {}
+    count, fraction, bound = HOLD_STATISTICS[kind]
+    return {
+        "clean_stance_lcb_threshold": _optional_metric(
+            curriculum.get("min_clean_hold_lcb", results.get("clean_stance_lcb_threshold"))
+        ),
+        "stance_required_seeds": _optional_metric(
+            curriculum.get("min_eval_episodes", results.get("stance_required_seeds"))
+        ),
+        "stance_observed_seeds": _optional_metric(results.get("stance_observed_seeds")),
+        "stance_heading_count": _optional_metric(results.get("stance_heading_count")),
+        "stance_policy_episodes": _optional_metric(results.get("stance_policy_episodes")),
+        count: _optional_metric(results.get(count)),
+        fraction: _optional_metric(results.get(fraction), digits=DECIMAL_PLACES["fraction"]),
+        bound: _optional_metric(results.get(bound), digits=DECIMAL_PLACES["fraction"]),
+    }
+
+
+def hold_panel_line(counts: Mapping[str, Any]) -> str:
+    """Show only observed panel sizes, alongside the separately configured minimum."""
+    from ..curriculum.hold_panel import HOLD_COUNTS
+
+    if any(counts.get(key) is None for key in HOLD_COUNTS):
+        return ""
+    return (
+        f"Hold panel  ·  unique reset seeds {counts['stance_observed_seeds']} "
+        f"(minimum {counts['stance_required_seeds']})  ·  headings {counts['stance_heading_count']}  ·  "
+        f"policy episodes {counts['stance_policy_episodes']}"
+    )

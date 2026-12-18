@@ -12,9 +12,8 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from environments.shared.behavior_evaluation import summarize_episode
+from environments.shared.behavior_evaluation import DWELL_S, SETTLE_BASE_S, first_tracking_dwell, summarize_episode
 from environments.shared.config import build_env, load_stage_config
-from environments.shared.curriculum.command_tracking_gate import DWELL_S, SETTLE_BASE_S
 from environments.shared.gait import events
 from environments.shared.gait.constants import DEBOUNCE_S
 from environments.shared.gait.morphology import Morphology
@@ -37,12 +36,8 @@ def first_dwell_step(flags: Iterable[bool], dt: float) -> int | None:
     Count elapsed time as in summarize_episode. A partial dwell rounded to the
     nearest step must not count. Each report timestamps the step at its start or end.
     """
-    run = 0
-    for index, in_tolerance in enumerate(flags):
-        run = run + 1 if in_tolerance else 0
-        if run * dt + 1e-9 >= DWELL_S:
-            return index + 1 - run
-    return None
+    dwell = first_tracking_dwell(((index * dt, flag) for index, flag in enumerate(flags, 1)), dt)
+    return dwell[0] if dwell is not None else None
 
 
 def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) -> list[dict]:
@@ -80,7 +75,11 @@ def _segments(trace: EpisodeTrace, rows: list[dict], summary: dict, bars: dict) 
         delta = positions[end] - positions[start]
         heading = event["desired_heading"]
         forward = float(delta @ [math.cos(heading), math.sin(heading)]) / duration
-        fraction = float(np.mean([r["tracking_in_tolerance"] for r in rows[start:end]]))
+        fraction = (
+            float(np.mean([r["tracking_in_tolerance"] for r in rows[start:end]]))
+            if target
+            else event["stand_hold_fraction"]
+        )
         support = float(np.all(down[start:end], axis=1).mean())
         counts = [int(np.sum((foot >= start) & (foot < end))) for foot in landings]
         rate = sum(counts) / (len(counts) * duration)

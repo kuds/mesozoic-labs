@@ -323,3 +323,22 @@ class TestDt:
 
         assert env_dt(object()) == pytest.approx(0.01)
         assert env_dt(object(), default=0.02) == pytest.approx(0.02)
+
+
+def test_missing_movement_samples_never_create_zeroes_or_shorten_the_episode():
+    metrics = LocomotionMetrics(dt=0.02)
+    metrics.record_step({"forward_vel": 4.0, "tilt_angle": 0.5, "pelvis_height": 0.8, "distance_traveled": 0.1})
+    metrics.record_step({"TimeLimit.truncated": True})
+    report = metrics.compute()
+    assert report["episode_length"] == 2
+    assert report["elapsed_s"] == 0.04
+    assert report["termination_reason"] == "truncated"
+    for key in (
+        "mean_forward_velocity",
+        "signed_forward_progress_m",
+        "distance_traveled",
+        "mean_pelvis_height",
+        "max_tilt_angle",
+    ):
+        assert key not in report
+    assert metrics.aggregate_episodes([report, {}])["termination_counts"] == {"truncated": 1, "unknown": 1}

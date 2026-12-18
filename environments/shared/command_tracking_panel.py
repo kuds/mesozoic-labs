@@ -336,7 +336,6 @@ def roll_command_panel(
                     f"seed {seed}: the env's reset drew a {drawn} command and the plan expected {family}; the "
                     "planner's replica of the command stream disagrees with the env"
                 )
-            start_xy = np.asarray(raw.data.qpos[:2], dtype=np.float64).copy()
             rows: list[dict[str, Any]] = []
             terminated = truncated = False
             reason = ""
@@ -354,7 +353,7 @@ def roll_command_panel(
                     reward=float(reward),
                     terminated=bool(terminated),
                     truncated=bool(truncated),
-                    course_progress_m=float(np.linalg.norm(np.asarray(raw.data.qpos[:2]) - start_xy)),
+                    course_progress_m=info["xy_displacement_m"],
                 )
                 rows.append(row)
                 if terminated or truncated:

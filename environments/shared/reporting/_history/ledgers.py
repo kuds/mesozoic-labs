@@ -10,7 +10,8 @@ from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 
-from ...episode_outcome import is_fall_cause
+from ...episode_outcome import is_fall_cause, survived_horizon
+from ...result_metrics import episode_mean_std
 from .schema import (
     _BODY_COLUMN,
     _FOOT_COLUMN,
@@ -74,9 +75,10 @@ def _stats(values: Sequence[float]) -> dict[str, float]:
     array = np.asarray([value for value in values if math.isfinite(value)], dtype=float)
     if not array.size:
         return {"mean": math.nan, "std": math.nan, "min": math.nan, "max": math.nan, "n": 0.0}
+    mean, std = episode_mean_std(array.tolist())
     return {
-        "mean": float(array.mean()),
-        "std": float(array.std()),
+        "mean": mean,
+        "std": std,
         "min": float(array.min()),
         "max": float(array.max()),
         "n": float(array.size),
@@ -280,13 +282,13 @@ def most_named(counts: Mapping[str, int] | None) -> str | None:
 
 
 def _full_horizon_rows(
-    header: Sequence[str], rows: Sequence[Mapping[str, str]]
+    header: Sequence[str], rows: Sequence[Mapping[str, str]], *, horizon: int | None = None
 ) -> tuple[list[int], list[list[Mapping[str, str]]], list[list[Mapping[str, str]]], list[float], bool]:
     """Per evaluation step: its rows, its full-horizon rows and its fall count; and whether falls are known.
 
     A terminal cause overrides a length-only ``full_horizon`` flag from an
-    older ledger. With no explicit flag, use ``cause`` (``truncated``); with neither, every row is kept as the reduced set and the
-    fall count is NaN.
+    older ledger. Cross-check the length when both it and the horizon are recorded.
+    Rows without either a flag or a cause cannot supply survival-conditioned values.
     """
     present = set(header)
     by_step: dict[int, list[Mapping[str, str]]] = {}
@@ -298,11 +300,14 @@ def _full_horizon_rows(
 
     def full_horizon(row: Mapping[str, str]) -> bool | None:
         cause = (row.get("cause") or "").strip() if "cause" in present else ""
+        length = _number(row.get("length"))
+        if horizon is not None and math.isfinite(length) and cause:
+            return survived_horizon(length, horizon, terminated=cause != "truncated")
         if cause and cause != "truncated":
             return False
         if "full_horizon" in present:
             value = _number(row.get("full_horizon"))
-            if math.isfinite(value):
+            if value in (0, 1):
                 return value == 1.0
         return True if cause else None
 
@@ -316,8 +321,8 @@ def _full_horizon_rows(
         for row, flag in zip(group, flags):
             cause = (row.get("cause") or "").strip() if "cause" in present else ""
             n_falls += int(is_fall_cause(cause) if cause else flag is False)
-        falls.append(float(n_falls) if known else math.nan)
-        fh_rows.append([row for row, flag in zip(group, flags) if flag] if known else list(group))
+        falls.append(float(n_falls) if len(known) == len(group) else math.nan)
+        fh_rows.append([row for row, flag in zip(group, flags) if flag])
     return steps, groups, fh_rows, falls, "full_horizon" in present or "cause" in present
 
 
@@ -327,7 +332,7 @@ def _over_bar(fh_rows: Sequence[Sequence[Mapping[str, str]]], column: str, bar: 
     for group in fh_rows:
         values = [_number(row.get(column)) for row in group]
         finite = [value for value in values if math.isfinite(value)]
-        over.append(float(sum(1 for value in finite if value > bar)))
+        over.append(float(sum(1 for value in finite if value > bar)) if finite else math.nan)
         measured.append(float(len(finite)))
     over_array, measured_array = np.asarray(over, dtype=float), np.asarray(measured, dtype=float)
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -340,6 +345,7 @@ def reduce_evaluations(
     rows: Sequence[Mapping[str, str]],
     *,
     bars: Mapping[str, float | None] | None = None,
+    horizon: int | None = None,
 ) -> dict[str, Any]:
     """Per evaluation (one ``timesteps`` value) of ``eval_episodes.csv``'s rows.
 
@@ -362,20 +368,23 @@ def reduce_evaluations(
     column is absent is left out.
     """
     present = set(header)
-    steps, groups, fh_rows, falls, fh_known = _full_horizon_rows(header, rows)
+    steps, groups, fh_rows, falls, fh_known = _full_horizon_rows(header, rows, horizon=horizon)
     out: dict[str, Any] = {"timesteps": np.asarray(steps, dtype=np.int64), "columns": {}}
     if not steps:
         return out
     episodes, clean, saturated, mean_return = [], [], [], []
+    screened, saturation_n, return_n = [], [], []
     named: list[dict[str, int] | None] = []
     for group in groups:
         episodes.append(float(len(group)))
         judged = group
         if "screen_v2_clean" in present:
             values = [_number(row.get("screen_v2_clean")) for row in group]
-            judged = [row for row, value in zip(group, values) if math.isfinite(value)]
+            judged = [row for row, value in zip(group, values) if value in (0, 1)]
+            screened.append(len(judged))
             clean.append(float(sum(1 for value in values if value == 1.0)) if judged else math.nan)
         if "screen_v2_reasons" in present:
+            saturation_n.append(len(judged))
             saturated.append(
                 float(sum(1 for row in judged if SATURATION_REASON in reason_keys(row.get("screen_v2_reasons"))))
                 if judged
@@ -388,17 +397,25 @@ def reduce_evaluations(
             # No screen: flag from the report window, over every episode that measured it.
             fractions = [_number(row.get(SETTLED_FRACTION_COLUMN)) for row in group]
             measured = [row for row, value in zip(group, fractions) if math.isfinite(value)]
+            saturation_n.append(len(measured))
             flagged = [row for row, value in zip(group, fractions) if value > REPORT_SATURATION_BAR]
             saturated.append(float(len(flagged)) if measured else math.nan)
             named.append(tally([{named_actuator(row, SETTLED_PREFIX): 1} for row in flagged]) if measured else None)
         if "return" in present:
-            mean_return.append(_stats([_number(row.get("return")) for row in group])["mean"])
+            returns = _stats([_number(row.get("return")) for row in group])
+            mean_return.append(returns["mean"])
+            return_n.append(returns["n"])
     out["episodes"] = np.asarray(episodes, dtype=float)
     if fh_known:
         out["falls"] = np.asarray(falls, dtype=float)
-        out["full_horizon"] = np.asarray([float(len(group)) for group in fh_rows], dtype=float)
+        out["full_horizon"] = np.asarray(
+            [len(group) if math.isfinite(n) else math.nan for group, n in zip(fh_rows, falls)], dtype=float
+        )
     if "screen_v2_clean" in present:
         out["clean"] = np.asarray(clean, dtype=float)
+        out["screen_episodes"] = np.asarray(screened)
+    if saturation_n:
+        out["saturation_episodes"] = np.asarray(saturation_n)
     if "screen_v2_reasons" in present:
         out["saturated"] = np.asarray(saturated, dtype=float)
         if ACTUATOR_COLUMN in present:
@@ -409,11 +426,13 @@ def reduce_evaluations(
         out["saturation_source"] = SETTLED_FRACTION_COLUMN
     if "return" in present:
         out["mean_return"] = np.asarray(mean_return, dtype=float)
+        out["mean_return_n"] = np.asarray(return_n)
     for rail in RAIL_COLUMNS:
         bar = (bars or {}).get(rail)
         if rail in present and bar is not None and math.isfinite(bar):
-            over, _, fraction = _over_bar(fh_rows, rail, float(bar))
+            over, rail_n, fraction = _over_bar(fh_rows, rail, float(bar))
             out[f"{rail}_over_bar"] = over
+            out[f"{rail}_over_bar_n"] = rail_n
             out[f"{rail}_over_bar_fraction"] = fraction
     for column in reduced_columns(header):
         stats = [_stats([_number(row.get(column)) for row in group]) for group in fh_rows]
@@ -458,22 +477,28 @@ def band_counts(
     ``foot_cop_outside_band`` reads ``<foot>_foot_cop_fore_aft`` against
     ``edges["lower"]``/``edges["upper"]``, ``sole_cop_outside_pad_band``
     ``<foot>_sole_cop_fore_aft`` against ``pad_lower``/``pad_upper``.  A foot
-    with no value (unloaded over the window) is not outside.  A count is left
-    out when its edges are not in *edges*.
+    with no value (unloaded over the window) supplies no evidence. Each episode
+    with at least one finite reading contributes to the measured count. A
+    count is left out when its edges are not in *edges*.
     """
     out: dict[str, np.ndarray] = {}
     for key, suffix, low_key, high_key in BAND_COUNTS:
         low, high = edges.get(low_key, math.nan), edges.get(high_key, math.nan)
         if not (math.isfinite(low) and math.isfinite(high)) or not feet:
             continue
-        counts = []
+        counts, measured = [], []
         for group in fh_rows:
-            outside = 0
+            outside = n = 0
             for row in group:
                 values = [_number(row.get(f"{foot}_{suffix}")) for foot in feet]
-                outside += any(math.isfinite(value) and not low <= value <= high for value in values)
-            counts.append(float(outside))
+                finite = [value for value in values if math.isfinite(value)]
+                if finite:
+                    n += 1
+                    outside += any(not low <= value <= high for value in finite)
+            counts.append(float(outside) if n else math.nan)
+            measured.append(n)
         out[key] = np.asarray(counts, dtype=float)
+        out[f"{key}_n"] = np.asarray(measured)
     return out
 
 
@@ -575,7 +600,7 @@ def saturation_alarms(
         result["episodes_per_evaluation"] = sizes
         if any(size != SATURATION_RULE_EPISODES for size in sizes):
             result["note"] = (
-                f"the rule was set on {SATURATION_RULE_EPISODES}-episode evaluations; these hold "
+                f"the rule was set on {SATURATION_RULE_EPISODES}-episode evaluations; measured episode counts are "
                 f"{', '.join(str(size) for size in sizes)}, and the >= {flag_episodes} threshold is applied unchanged"
             )
     return result

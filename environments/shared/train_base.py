@@ -37,7 +37,6 @@ from .curriculum.gate_schema import (
     retired_gate_declarations,
 )
 from .curriculum.schedules import CosineSchedule, LinearSchedule, ppo_decay_schedules
-from .curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from .curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from .episode_start import mark_training_rollouts
 from .live_progress import LiveProgressCallback, ProgressObserver
@@ -3054,19 +3053,20 @@ def run_success_panel(
     event of the model's ``SUCCESS_KEYS``; a model that declares none records
     no success flag, so neither entry is written.
     """
-    from .episode_outcome import course_panel
     from .evaluation import eval_policy
+    from .result_metrics import evaluation_panel
 
     episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
-    successes = episodes[3]
-    if not successes:
-        return episodes, {}
-    panel = course_panel(successes)
-    return episodes, {
-        **panel,
-        "success_count": panel["course_completions"],
-        "n_success_episodes": panel["course_eligible_starts"],
+    measured = evaluation_panel(*episodes)
+    panel: dict[str, Any] = {
+        key: measured[key] for key in ("mean_forward_vel", "std_forward_vel", "mean_distance_traveled")
     }
+    if episodes[3]:
+        from .result_metrics import COURSE_COUNTS
+
+        panel.update({key: measured[key] for key in (*COURSE_COUNTS, "mean_success_rate") if key in measured})
+        panel.update(success_count=panel["course_completions"], n_success_episodes=panel["course_eligible_starts"])
+    return episodes, panel
 
 
 def _post_training_eval_panels(
@@ -3098,8 +3098,6 @@ def _post_training_eval_panels(
     D-B12) — for a model that declares success keys, and none of the three
     for one that does not.
     """
-    import numpy as _np
-
     from .curriculum import load_vecnorm_stats
     from .policy_loading import _ensure_sb3
 
@@ -3164,33 +3162,23 @@ def _post_training_eval_panels(
     # Run for all stages so mean_distance_traveled is always captured.
     # Guarded so a mid-eval failure still writes the metrics.json sidecar
     # with whatever was collected above.
-    success_panel_metrics: dict[str, Any] = {}
     try:
-        (_, _, fwd_vels, success_flags, distances), success_panel_metrics = run_success_panel(
-            eval_model,
-            eval_env,
-            species_cfg,
-            n_episodes=velocity_episodes,
-        )
+        episodes, measured = run_success_panel(eval_model, eval_env, species_cfg, n_episodes=velocity_episodes)
     except Exception:
         logger.warning("Post-training eval_policy failed — skipping velocity/success metrics.", exc_info=True)
-        fwd_vels, success_flags, distances = [], [], []
-    if fwd_vels:
-        mean_fwd = float(_np.mean(fwd_vels))
-        std_fwd = float(_np.std(fwd_vels))
-        panel["mean_forward_vel"] = mean_fwd
-        panel["std_forward_vel"] = std_fwd
-        logger.info("Recorded metric: mean_forward_vel=%.4f (std=%.4f)", mean_fwd, std_fwd)
-    if distances:
-        mean_dist = float(_np.mean(distances))
-        panel["mean_distance_traveled"] = mean_dist
-        logger.info("Mean episode XY path length %.4f m", mean_dist)
-    if success_flags:
+        return panel
+    panel.update(measured)
+    logger.info(
+        "Mean forward velocity %.4f m/s (episode SD %.4f, n=%d)",
+        measured["mean_forward_vel"],
+        measured["std_forward_vel"],
+        len(episodes[0]),
+    )
+    logger.info("Mean episode XY path length %.4f m", measured["mean_distance_traveled"])
+    if "course_eligible_starts" in measured:
         from .episode_outcome import course_summary
 
-        logger.info("%s", course_summary(success_panel_metrics))
-    # The count and the panel size (D-B12).
-    panel.update(success_panel_metrics)
+        logger.info("%s", course_summary(measured))
     return panel
 
 
@@ -4193,6 +4181,7 @@ def _record_stage_result(
     import numpy as _np
 
     from .config import append_stage_result_csv
+    from .reporting.formatting import hold_panel_columns
 
     algo_prefix = "sac" if str(algorithm).lower() == "sac" else "ppo"
     algo_key = f"{algo_prefix}_kwargs"
@@ -4266,32 +4255,8 @@ def _record_stage_result(
             else bool(curriculum_cb is not None and curriculum_cb.ready_to_advance)
         ),
     }
-    if cur_kwargs.get("gate_kind") == STANCE_GATE_V2_KIND:
-        # hold_quality/v2: the certifying bar, its panel size, and what the
-        # post-training judgement measured -- the same columns
-        # reporting.csv_output adds to a v2 row, and only on one.
-        judged = stance_result or {}
-        result_row.update(
-            {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
-                "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
-                "stance_clean_count": judged.get("stance_clean_count", ""),
-                "stance_clean_lcb": judged.get("stance_clean_lcb", ""),
-            }
-        )
-    elif cur_kwargs.get("gate_kind") == STANCE_HEADING_GATE_KIND:
-        # The six-heading certificate (D-D32): the same bar and panel size, and
-        # the grouped count and bound -- reporting.csv_output's heading columns.
-        judged = stance_result or {}
-        result_row.update(
-            {
-                "clean_stance_lcb_threshold": cur_kwargs.get("min_clean_hold_lcb", ""),
-                "stance_eval_episodes": cur_kwargs.get("min_eval_episodes", ""),
-                "stance_heading_clean_seeds": judged.get("stance_heading_clean_seeds", ""),
-                "stance_heading_clean_seed_lcb": judged.get("stance_heading_clean_seed_lcb", ""),
-            }
-        )
-    elif cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
+    result_row.update(hold_panel_columns(cur_kwargs.get("gate_kind"), stance_result or {}, cur_kwargs))
+    if cur_kwargs.get("gate_kind") == COMMAND_TRACKING_GATE_KIND:
         # command_tracking/v1 (D-D61): the profile, each family's counts and
         # bounds -- reporting.csv_output's command columns, on such a row only.
         from .reporting.csv_output import command_tracking_columns

@@ -265,3 +265,39 @@ def test_the_eval_episode_ledger_keeps_its_rows_at_or_before_the_resumed_step(tm
     resumed_eval._ledger = EpisodeLedger(tmp_path / "eval_episodes.csv", fixed_columns=EVAL_LEDGER_FIXED_COLUMNS)
     seed_resume_eval_state(resumed_eval, [resumed_eval, resumed], tmp_path / "evaluations.npz", max_timesteps=2 * STEP)
     assert resumed_eval._ledger.column("timesteps") == [str(STEP)] * EPISODES + [str(2 * STEP)] * EPISODES
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_resume_preserves_episode_causes_and_unknown_rows(tmp_path, legacy):
+    """A time limit and a fall can have identical lengths. Keep their order across a checkpoint."""
+    from environments.shared.evaluation_history import recorded_horizon_reached, recorded_survival
+
+    prior, _ = _session(tmp_path)
+    prior.evaluations_timesteps = [STEP, STEP * 2]
+    prior.evaluations_results = [[1.0] * EPISODES] * 2
+    prior.evaluations_length = [[80] * EPISODES] * 2
+    _publish_evaluations(prior, tmp_path)
+    prior.log_path = str(tmp_path / "evaluations")
+    prior.evaluations_command_families = []
+    prior.evaluations_termination_causes = [["truncated", "tilt", "truncated", "course_complete"], ["tilt"] * EPISODES]
+    prior.horizon, prior.control_dt = 80, 0.02
+    if not legacy:
+        prior._persist_evaluation_metadata()
+    resumed, _ = _session(tmp_path)
+    path = tmp_path / "evaluations.npz"
+    assert seed_resume_eval_state(resumed, [], path, max_timesteps=STEP) == 1
+    resumed.log_path = prior.log_path
+    resumed.horizon, resumed.control_dt = prior.horizon, prior.control_dt
+    resumed.evaluations_command_families = []
+    resumed.evaluations_timesteps.append(STEP * 2)
+    resumed.evaluations_results.append([2.0] * EPISODES)
+    resumed.evaluations_length.append([80, 80, 80, 79])
+    resumed.evaluations_termination_causes.append(["truncated", "truncated", "tilt", "fallen"])
+    _publish_evaluations(resumed, tmp_path)
+    resumed._persist_evaluation_metadata()
+    with np.load(path) as evals:
+        assert recorded_horizon_reached(evals, 80) == [[True] * EPISODES, [True, True, True, False]]
+        assert recorded_survival(evals, 80) == [
+            None if legacy else [True, False, True, False],
+            [True, True, False, False],
+        ]

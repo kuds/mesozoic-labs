@@ -38,7 +38,7 @@ from ..result_bundle import GATE_VERDICT_FILENAME
 from ..run_layout import StageLayout
 from ._history.ledgers import _number, _read_csv, named_classes, saturation_sign
 from ._history.schema import EVAL_EPISODES_FILENAME
-from .stage_artifacts import HANDOFF_SIDECAR_FILENAME
+from .stage_artifacts import HANDOFF_SIDECAR_FILENAME, TRAINING_SELECTION_RULES
 
 #: At most this many actuators are named.
 TOP_ACTUATORS = 3
@@ -127,27 +127,27 @@ def _selected_line(layout: StageLayout, evals: Sequence[_Evaluation]) -> str:
     label = " Selected checkpoint" + (f" {name}" if isinstance(name, str) and name else "")
     if type(step) is not int or step < 0:
         return f"{label} — training step unavailable"
+    if not isinstance(name, str) or name not in TRAINING_SELECTION_RULES:
+        return f"{label} at {step:,} steps — no training screen bound to this checkpoint"
     match = next((item for item in evals if item.step == step), None)
     result = f"in-training evaluation, {match.summary()}" if match else "no evaluation at this exact step"
     return f"{label} at {step:,} steps — {result}"
 
 
 def _signs(rows: Sequence[Mapping[str, str]], prefix: str = "") -> dict[str, str]:
-    """Each actuator's sign: from the episodes that name it (their positive share), else its at-rail entries."""
-    shares: dict[str, list[float]] = defaultdict(list)
+    """Combine all recorded directions, including rail entries for non-leading actuators."""
+    signs: dict[str, set[str]] = defaultdict(set)
     for row in rows:
         name = (row.get(f"{prefix}saturated_actuator") or "").strip()
         share = _number(row.get(f"{prefix}saturated_actuator_positive_share"))
         if name and math.isfinite(share):
-            shares[name].append(share)
-    signs = {name: saturation_sign(statistics.fmean(values)) for name, values in shares.items()}
-    if not prefix:
-        for row in rows:
-            for entry in (row.get("rail_actuators") or "").split(";"):
-                entry = entry.strip()
-                if entry and entry[-1] in "+-":
-                    signs.setdefault(entry[:-1], entry[-1])
-    return signs
+            signs[name].add(saturation_sign(share))
+        if not prefix:
+            for token in (row.get("rail_actuators") or "").split(";"):
+                entry = token.strip()
+                if len(entry) > 1 and entry[-1] in "+-":
+                    signs[entry[:-1]].add(entry[-1])
+    return {name: next(iter(values)) if len(values) == 1 else "+/-" for name, values in signs.items()}
 
 
 def _pct(value: float) -> str:

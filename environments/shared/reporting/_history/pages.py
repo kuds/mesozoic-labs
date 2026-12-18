@@ -57,6 +57,8 @@ class Quantity:
     #: from each name for its label.  A left-right pair (``r_``/``l_``, ``right_``/``left_``, ``fr_``/``fl_``,
     #: ``rr_``/``rl_``, or the feet ``r``/``l``) shares a colour, right solid, left dashed.
     members: tuple[str, ...] = ()
+    #: Filter command members by the layout used to compute mechanical work.
+    actuator_groups: tuple[str, ...] = ()
     strip_suffix: str = ""
     #: Only the members that are non-zero at some evaluation of some run are drawn (the rest are said to be 0).
     nonzero_only: bool = False
@@ -100,7 +102,7 @@ PAGES: tuple[PageSpec, ...] = (
     PageSpec(
         "01_outcomes",
         "Outcomes: clean episodes, falls and return",
-        "Counts are over each evaluation's episodes ({episodes}). Clean is the in-training hold_quality/v2 screen "
+        "Evaluation sizes: {episodes}. Clean counts only episodes judged by the in-training hold_quality/v2 screen "
         "at yaw 0 without the statue-relative criteria (never a verdict). Evaluation episodes are the deterministic "
         "policy's; the training falls come from train_episodes.csv (the stochastic policy). Counts are never "
         "smoothed: a comparison draws one strip per run, a cell per evaluation (per window for training falls)."
@@ -120,11 +122,11 @@ PAGES: tuple[PageSpec, ...] = (
                 "fraction",
                 "training",
             ),
-            Quantity("mean_return", "Mean evaluation return (all episodes)", "return", "series", None),
+            Quantity("mean_return", "Mean evaluation return (all finite returns)", "return", "series", None),
             Quantity(
                 "k3",
-                f"Judge K3 readout, never a verdict: joint-space noise falls and own-sigma falls of {K3_EPISODES} "
-                "episodes at each judged checkpoint ({judges}), against the stance5 replication judge's K3 criterion, "
+                f"Judge K3 readout, never a verdict: joint-space / own-sigma falls of {K3_EPISODES} "
+                "episodes per verified panel ({judges}), against the stance5 replication judge's K3 criterion, "
                 f"the same K3 as stance3's to stance5's ({K3_CRITERION})",
                 f"falls of {K3_EPISODES}",
                 "k3",
@@ -147,7 +149,7 @@ PAGES: tuple[PageSpec, ...] = (
         "saturated step commanded +1; -: every one -1; +/-: both){named_note}; an alarm is labelled with the actuator "
         "its flagged episodes name most (counted over its signs, with the sign most of them carry; a comparison's cell "
         "likewise per evaluation). saturated_actuator_fraction is that largest fraction, the metric the bar reads. "
-        "actuator_force_frac_max is about force, not the action command. The last two panels are the training "
+        "actuator_force_frac_max measures force. The next two panels show the training "
         "rollouts' (policy_probe.npz): the stochastic policy's samples, which env.step clips to the action bounds "
         "(the rollout buffer keeps them unclipped), and the policy's mean action at the same observations, each "
         "actuator's share per rollout at the high bound (+, solid) and the low one (-, dashed); the deterministic "
@@ -395,16 +397,16 @@ POSTURE_PAGES: tuple[PageSpec, ...] = (
         "11_head_posture",
         "Head posture: head-tip height, neck and head pitch",
         "Report only: no gate criterion reads where the head is (gait.posture_telemetry). Over each episode's "
-        "post-settle window: the head tip's height (the model's head_tip site, else snout_tip, in m above the floor "
-        "plane, the env's own head_tip_z), its mean and its minimum; the neck's pitch (its pitch hinges summed) and "
+        "post-settle window the head tip's mean and minimum world elevation (head_tip or snout_tip, in m above "
+        "z = 0, without local terrain correction), the neck's pitch (its pitch hinges summed) and "
         "the head's on the neck, each from its home angle, + nose down. Dotted: the head_clearance reward's target "
         "height (reward_weights.head_clearance_target), where the stage records one: {head_target}. Recorded only in "
         "ledgers written since these columns were added{posture_note}.",
         (
-            Quantity("head_tip_height_mean_m", f"Head-tip height, window mean; {_FH}", "m", min_span=0.05),
+            Quantity("head_tip_height_mean_m", f"Head-tip world elevation, window mean; {_FH}", "m", min_span=0.05),
             Quantity(
                 "head_tip_height_min_m",
-                f"Head-tip height, window minimum; {_FH}",
+                f"Head-tip world elevation, window minimum; {_FH}",
                 "m",
                 spread="min",
                 min_span=0.05,
@@ -449,7 +451,6 @@ POSTURE_PAGES: tuple[PageSpec, ...] = (
 )
 
 
-_SIDED = r"(?:r|l|right|left|fr|fl|rr|rl)_"
 _COMMAND = re.escape(_body.COMMAND_SUFFIX)
 _BODY_NOTE = (
     " Recorded only in ledgers written since these columns were added (gait.body_telemetry; report only, no gate "
@@ -463,10 +464,10 @@ BODY_PAGES: tuple[PageSpec, ...] = (
         "Commands: each actuator's window-mean command, and the actuators at rail and parked",
         "Each actuator's command, the deterministic policy's action clipped to [-1, 1] (+ toward the upper end of the "
         "actuator's ctrlrange), averaged over each episode's post-settle window, then over the evaluation's "
-        "full-horizon episodes. A left-right pair shares a colour (right solid, left dashed); on the T. rex the "
+        "full-horizon episodes. Groups follow the same foot chains as mechanical work. A left-right pair shares a "
+        "colour (right solid, left dashed). On the T. rex the "
         "mirror map signs both hip rolls -1, so a mirror-symmetric policy draws that pair as mirror images about 0 "
-        "(neck_yaw, its own mirror, at 0). The command is the policy's, before the env's action filter (on the T. "
-        "rex a 10 Hz first-order low-pass sits between it and ctrl). Dotted: +/-0.60, the tail screen's PARKED "
+        "(neck_yaw, its own mirror, at 0). Commands precede any environment action filter. Dotted: +/-0.60, the tail screen's PARKED "
         "line; dashed: the rails at +/-1. Below, per evaluation, the full-horizon episodes with an actuator AT RAIL "
         "(more than 10% of its window steps at |command| >= 0.99, signed by the majority of those steps) and PARKED "
         "(not at rail, |window mean| >= 0.60), by actuator and sign, stacked: an episode naming several actuators "
@@ -480,7 +481,8 @@ BODY_PAGES: tuple[PageSpec, ...] = (
                 f"Leg actuators: window-mean command; {_FH}",
                 "action units",
                 spread=None,
-                members=(f"re:{_SIDED}.+{_COMMAND}",),
+                members=(f"re:.+{_COMMAND}",),
+                actuator_groups=("legs",),
                 strip_suffix=_body.COMMAND_SUFFIX,
             ),
             Quantity(
@@ -488,7 +490,8 @@ BODY_PAGES: tuple[PageSpec, ...] = (
                 f"Tail actuators: window-mean command; {_FH}",
                 "action units",
                 spread=None,
-                members=(f"re:tail_.+{_COMMAND}",),
+                members=(f"re:.+{_COMMAND}",),
+                actuator_groups=("tail",),
                 strip_suffix=_body.COMMAND_SUFFIX,
             ),
             Quantity(
@@ -496,7 +499,8 @@ BODY_PAGES: tuple[PageSpec, ...] = (
                 f"Neck, head and other actuators: window-mean command; {_FH}",
                 "action units",
                 spread=None,
-                members=(f"re:(?!tail_)(?!{_SIDED}).+{_COMMAND}",),
+                members=(f"re:.+{_COMMAND}",),
+                actuator_groups=("neck_head", _body.OTHER_GROUP),
                 strip_suffix=_body.COMMAND_SUFFIX,
             ),
             Quantity(
@@ -523,11 +527,11 @@ BODY_PAGES: tuple[PageSpec, ...] = (
     ),
     PageSpec(
         "14_tail_body",
-        "Tail and body posture: the tail's chord and joints, the pelvis height, pitch and roll",
+        "Tail posture and root body elevation, pitch and roll",
         "Over each episode's post-settle window, then the evaluation's full-horizon episodes. The tail-tip chord: the "
-        "angle above horizontal of the line from the tail's base (its first hinge's anchor, carried by the pelvis) "
+        "angle above horizontal of the line from the tail's base (its first hinge's anchor in the root frame) "
         "to the tail_tip site, + tip above the base. Each tail hinge's angle from home, signed so + raises the tail "
-        "tip (pitch) or moves it to the animal's left (yaw). The root body's (the pelvis's) height above z = 0, and "
+        "tip (pitch) or moves it to the animal's left (yaw). The root body's world elevation above z = 0, and "
         "its pitch (+ nose up) and roll (+ left side up) about the heading: shaded, from the lowest episode's window "
         "minimum to the highest episode's window maximum." + _BODY_NOTE,
         (
@@ -552,7 +556,7 @@ BODY_PAGES: tuple[PageSpec, ...] = (
             ),
             Quantity(
                 "root_height_<mean|min>_m",
-                f"Root (pelvis) height: window mean and window minimum; {_FH}",
+                f"Root world elevation, window mean and window minimum; {_FH}",
                 "m",
                 spread=None,
                 members=tuple(_body.ROOT_HEIGHT_COLUMNS),
@@ -580,17 +584,16 @@ BODY_PAGES: tuple[PageSpec, ...] = (
     ),
     PageSpec(
         "15_energy",
-        "Energy and smoothness per actuator group: mechanical work, peak power, torque and command jitter",
+        "Mechanical work, peak power, force and command jitter by actuator group",
         "From each actuator's force F and velocity v at every physics substep of each episode's post-settle window "
         "(p = F v, the mechanical power of any transmission), per group: legs (the actuators on the chains from the "
         "root to each foot), tail, neck and head (other: any actuator outside them). Absolute work sums |p| dt (the "
         "energy the servos move either way: holding chatter, tremor); net work sums p dt (+ the actuators deliver "
         "energy to the body, - they absorb it); positive and negative work are (abs + net) / 2 and (net - abs) / 2. "
-        "Peak power: the largest substep sum of |p|. Torque RMS as a fraction of each actuator's force limit, "
-        "comparable across groups whose limits differ 30-fold. Command jitter: the RMS step-to-step change of the "
-        "group's commands, the policy's raw command as the evaluation's action_delta reads it (on the T. rex a 10 Hz "
-        "first-order low-pass sits between it and ctrl, so the actuators see about 3 times less step-to-step change "
-        "under K3's joint-space noise, measured). Last, each leg's absolute work." + _BODY_NOTE,
+        "Peak power is the largest substep sum of |p| per episode. Relative force is the RMS of actuator force "
+        "divided by its directional limit over force-limited drives. Command jitter measures RMS change per "
+        "control step of the clipped policy action before environment filtering. The last panel shows each "
+        "leg's absolute work." + _BODY_NOTE,
         tuple(
             Quantity(
                 f"<group>_{suffix}",
@@ -605,12 +608,12 @@ BODY_PAGES: tuple[PageSpec, ...] = (
             for suffix, title, unit, log, zero in (
                 ("work_abs_j", "Absolute mechanical work per group, per episode window", "J (log)", True, False),
                 ("work_net_j", "Net mechanical work per group, per episode window", "J (+ delivered)", False, True),
-                ("power_peak_w", "Peak mechanical power per group", "W (log)", True, False),
-                ("torque_rms_frac", "Torque RMS per group, as a fraction of the force limit", "fraction", False, False),
+                ("power_peak_w", "Episode peak absolute mechanical power per group", "W (log)", True, False),
+                ("torque_rms_frac", "RMS relative actuator force per group", "fraction of limit", False, False),
                 (
                     "command_delta_rms",
                     "Command jitter per group: RMS step-to-step change",
-                    "action units",
+                    "action units / step",
                     False,
                     False,
                 ),
@@ -630,7 +633,7 @@ BODY_PAGES: tuple[PageSpec, ...] = (
     ),
     PageSpec(
         "16_drift_slip",
-        "Drift and slip: the pelvis's displacement, path and yaw, and each foot's slip",
+        "Drift and slip of the root body and feet",
         "Over each episode's post-settle window, then the evaluation's full-horizon episodes. The root's net "
         "horizontal displacement split along the heading at the window's start (+ forward, + left); its path length "
         "beside the net displacement (the screen's window_displacement_m), so a sway the net hides shows; the signed "
@@ -642,7 +645,7 @@ BODY_PAGES: tuple[PageSpec, ...] = (
         (
             Quantity(
                 "window_displacement_<fore_aft|lateral>_m",
-                f"Root displacement over the window, fore-aft and lateral; {_FH}",
+                f"Root displacement from the window start in its initial heading frame; {_FH}",
                 "m (+ forward, + left)",
                 spread=None,
                 members=("window_displacement_fore_aft_m", "window_displacement_lateral_m"),
@@ -652,7 +655,7 @@ BODY_PAGES: tuple[PageSpec, ...] = (
             ),
             Quantity(
                 "window_<path_length|displacement>_m",
-                f"Root path length and net displacement over the window; {_FH}",
+                f"Root XY path length and net displacement from the window start to episode end; {_FH}",
                 "m",
                 spread=None,
                 members=("window_path_length_m", "window_displacement_m"),

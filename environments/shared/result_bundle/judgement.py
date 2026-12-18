@@ -7,6 +7,7 @@ and the independent evidence audit resolve the same gate from disk here.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
@@ -81,6 +82,7 @@ def resolve_judgement(
     selected: Mapping[str, Any] | None,
     deliverable: Mapping[str, Any] | None = None,
     require_snapshot: bool = False,
+    read_verdict: Callable[[Path], Mapping[str, Any] | None] = read_gate_verdict,
 ) -> Judgement:
     """Resolve and check a stage's judgement before exporting or validating its evidence.
 
@@ -94,7 +96,7 @@ def resolve_judgement(
     training = config.get("curriculum", config.get("curriculum_kwargs", {}))
     if not isinstance(training, Mapping):
         raise GateVerdictError(f"publication gate config for {label} must contain a curriculum object")
-    verdict = read_gate_verdict(stage_dir)
+    verdict = read_verdict(stage_dir)
     path = stage_file(stage_dir, GATE_VERDICT_FILENAME)
     if verdict is None and (path.exists() or path.is_symlink()):
         raise GateVerdictError(f"{path} is not a readable verdict file")

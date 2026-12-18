@@ -174,6 +174,8 @@ def test_species_has_real_surface_command_inputs_and_reproducible_rollout(make_e
         rows = []
         for action in actions:
             obs, reward, terminated, truncated, step_info = env.step(action)
+            assert step_info["course_progress_m"] == step_info["xy_displacement_m"]
+            assert step_info["course_progress_m"] == pytest.approx(np.linalg.norm(env.data.qpos[:2] - initial[1][:2]))
             rows.append(
                 (obs.copy(), reward, terminated, truncated, step_info["command_event_id"], step_info["desired_heading"])
             )

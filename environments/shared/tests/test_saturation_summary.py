@@ -154,13 +154,13 @@ def test_empty_report_windows_cannot_fall_back_to_whole_episode_measurements(tmp
     assert "no actuator reached" not in block and "First over" not in block
 
 
-@pytest.mark.parametrize("step", [201, None, True])
+@pytest.mark.parametrize("step", [200, 201, None, True])
 def test_selected_checkpoint_requires_an_exact_recorded_step(tmp_path, step):
     _write(tmp_path / "eval_episodes.csv", [{"timesteps": 200, "saturated_actuator_fraction": 0.3}])
     (tmp_path / "handoff_in_training.json").write_text(json.dumps({"selected": "final", "timesteps": step}))
     line = render_saturation_summary(tmp_path).splitlines()[-1]
     assert "Selected checkpoint final" in line
-    assert ("no evaluation at this exact step" if step == 201 else "training step unavailable") in line
+    assert ("no training screen bound" if step in (200, 201) else "training step unavailable") in line
 
 
 def test_a_stale_handoff_cannot_supply_another_checkpoints_result(tmp_path):
@@ -175,3 +175,23 @@ def test_no_ledger_or_no_saturation_columns_print_nothing(tmp_path, content):
     if content is not None:
         (tmp_path / "eval_episodes.csv").write_text(content, encoding="utf-8")
     assert render_saturation_summary(tmp_path) == ""
+
+
+@pytest.mark.parametrize("leading", [True, False])
+def test_saturation_preserves_opposing_directions_in_either_order(tmp_path, leading):
+    from environments.shared.gait.body_telemetry import SATURATED_SHARE_SUFFIX
+
+    rows = [
+        {
+            "timesteps": 4,
+            "rail_actuators": "knee" + sign,
+            "saturated_actuator": "knee" if leading and sign == "+" else "hip",
+            "saturated_actuator_positive_share": 1.0,
+            "saturated_actuator_fraction": 0.7,
+            f"knee{SATURATED_SHARE_SUFFIX}": 0.5,
+        }
+        for sign in ("+", "-")
+    ]
+    for order in (rows, rows[::-1]):
+        _write(tmp_path / "eval_episodes.csv", order)
+        assert "knee +/-: 50.0%" in render_saturation_summary(tmp_path)

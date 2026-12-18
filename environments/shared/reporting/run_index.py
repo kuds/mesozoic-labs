@@ -85,8 +85,9 @@ Cost: every reader here opens only small records (``provenance.json`` once
 per run, ``trunk_run.json``, ``stage_config.json`` once per stage,
 ``gate_verdict.json``, ``ancestor.json``, each stage's ``media_status.json``
 (``media_runtime.read_media_status``), the certificate and probe ``.txt``
-reports) and the artifact manifest, and lists the run's files.  A model
-index row reads less: the manifest's status, ``provenance.json``, each
+reports), the stage and run summaries, and the artifact manifest. The
+model index uses the same publication and summary checks. It reads the
+manifest's status, ``provenance.json``, each
 stage's ``gate_verdict.json``, the names under ``ancestors/``, and for a run
 of the certification tree what ``run_exclusions.excluded_run_reason`` reads
 (``provenance.json`` and each stage's ``stage_config.json`` and
@@ -119,6 +120,8 @@ from ..result_bundle import (
     GATE_VERDICT_FILENAME,
     TRUNK_RECORD_NAME,
     ResultBundleError,
+    load_ancestor_records,
+    project_ancestor_records,
     read_bundle_status,
     read_gate_verdict,
 )
@@ -131,7 +134,10 @@ from ..result_bundle.inventory import (
     stage_id_for_directory,
     stage_inventory,
 )
-from ..run_exclusions import excluded_commit_reason, excluded_stage_records_reason
+from ..result_bundle.judgement import resolve_judgement
+from ..result_schema import ResultSchemaError, deliverable_chain, validate_result_summary
+from ..result_scope import canonical_stage_records, certification_fields, reported_run_kind
+from ..run_exclusions import excluded_run_reason
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 
 # Ignore the same filesystem litter as the manifest.
@@ -148,8 +154,8 @@ from ..run_layout import (
     stage_file,
 )
 from ..run_layout import REPORTS_DIRNAME as REPORTS_DIRNAME
+from ..run_tree import CERTIFY, SCREEN, run_placement_error
 from ..run_tree import RUN_TREES as RUN_TREES
-from ..run_tree import run_kind_of, run_placement_error
 from ..stage_manifest import (
     LEGACY_STAGE_IDS,
     StageManifest,
@@ -165,6 +171,7 @@ from .media_runtime import (
     read_media_status_in,
     unfinished_media_entries,
 )
+from .runs_summary import published_stage_columns, selected_course
 
 INDEX_MD_FILENAME = "INDEX.md"
 REPORT_FILENAME = LEGACY_REPORT_FILENAME
@@ -187,10 +194,9 @@ UNREADABLE = "unreadable"
 INDEX_STATES = (*RUN_STATES, UNREADABLE)
 #: What each state means, from the files alone, as the report prints it (the module docstring has the rules).
 STATE_DESCRIPTIONS = {
-    COMPLETE: "the bundle is complete: its target and every deliverable it records are certified",
-    PARTIAL: "the bundle is partial: at least one deliverable it records is certified, and its target or another "
-    "deliverable it records is not",
-    FAILED: "the bundle is failed: no deliverable it records is certified",
+    COMPLETE: "the manifest records a complete bundle. Certification eligibility is shown below",
+    PARTIAL: "the manifest records a partial bundle. Check each deliverable and the target below",
+    FAILED: "the bundle records no certified deliverables",
     BUNDLE_UNREADABLE: "the run's artifact_manifest.json cannot be read or records another status, so the bundle's "
     "status is unknown",
     JUDGED_NO_BUNDLE: "a stage holds gate_verdict.json, and the run holds no bundle (artifact_manifest.json)",
@@ -876,6 +882,9 @@ def _own_node(
             passed=verdict["passed"],
             gate_kind=verdict.get("gate_kind") or node["gate_kind"],
             judged_by=verdict.get("judged_by"),
+            checkpoint_sha256=verdict.get("checkpoint_sha256"),
+            normalization_sha256=verdict.get("normalization_sha256"),
+            gate_sha256=verdict.get("gate_sha256"),
             failures=[str(failure) for failure in verdict.get("failures") or ()],
         )
         for field in ("checkpoint", "normalization"):
@@ -1065,7 +1074,14 @@ def _trunk_file(value: str, source_run: Any, run_dir: Path) -> "tuple[Path | Non
 
 
 def _reused_node(
-    stage_id: str, record_dir: Path, run_dir: Path, warnings: list[str], *, detail: bool = True, stranded: bool = False
+    stage_id: str,
+    record_dir: Path,
+    run_dir: Path,
+    warnings: list[str],
+    *,
+    detail: bool = True,
+    stranded: bool = False,
+    cache: dict[Path, Mapping[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """A node reused from another run, from its ``ancestors/<stage_id>/`` record; without *detail*, from its name.
 
@@ -1074,12 +1090,12 @@ def _reused_node(
     node = _blank_node(stage_id, None, "reused")
     if not detail:
         return node
-    record = read_json_object(record_dir / ANCESTOR_RECORD_NAME)
+    record = _cached(cache, record_dir / ANCESTOR_RECORD_NAME)
     where = f"{ANCESTORS_DIRNAME}/{stage_id}"
     if record is None:
         warnings.append(f"{where}/{ANCESTOR_RECORD_NAME} is missing or cannot be read")
         return node
-    copied = read_json_object(record_dir / GATE_VERDICT_FILENAME) or {}
+    copied = _cached(cache, record_dir / GATE_VERDICT_FILENAME) or {}
     passed = copied.get("passed")
     node["passed"] = passed if isinstance(passed, bool) else None
     node["gate_kind"] = copied.get("gate_kind")
@@ -1160,7 +1176,9 @@ def _nodes(
     nodes = []
     for stage_id in dict.fromkeys(ids):
         if stage_id in records:
-            node = _reused_node(stage_id, records[stage_id], run_dir, warnings, detail=detail, stranded=stranded)
+            node = _reused_node(
+                stage_id, records[stage_id], run_dir, warnings, detail=detail, stranded=stranded, cache=cache
+            )
             if stage_id in own:
                 node["own_dir"] = own[stage_id].name
                 kept = _cached(cache, stage_file(own[stage_id], GATE_VERDICT_FILENAME)) if detail else None
@@ -1195,72 +1213,216 @@ def _nodes(
     return nodes
 
 
-def _exclusion(
-    run_dir: Path, provenance: "Mapping[str, Any] | None", cache: "dict[Path, Mapping[str, Any] | None]"
-) -> "str | None":
-    """Why the run never counts (``run_exclusions.excluded_run_reason``'s answer), from the records read once.
-
-    Rule (a) on its ``provenance.json``, then rules (b) to (d) on each
-    immediate subdirectory's ``stage_config.json`` and ``gate_verdict.json``
-    (``run_exclusions.excluded_stage_records_reason``), each read through
-    *cache*.
-    """
-    if provenance is not None:
-        reason = excluded_commit_reason(provenance.get("repository_commit"))
-        if reason is not None:
-            return f"{DEFAULT_PROVENANCE_NAME}: {reason}"
-    layout = RunLayout(run_dir, provenance or {})
+def _published_stages(
+    layout: RunLayout, model_id: ModelId | None, status: str | None, warnings: list[str]
+) -> Mapping[str, Any]:
+    """Read the small published summary. No checkpoint or episode file is opened."""
+    if status not in (COMPLETE, PARTIAL):
+        return {}
+    provenance = layout.provenance or {}
+    path = layout.summary_json
+    if status == PARTIAL and not path.exists() and not provenance.get("primary_deliverable"):
+        return {}  # A partial manifest can predate the first publishable deliverable.
     try:
-        children = sorted(child for child in layout.stages_dir.iterdir() if child.is_dir())
-    except OSError:
-        return None
-    for child in children:
-        if layout.is_report_tree(child):
-            continue
-        config = _cached(cache, stage_file(child, STAGE_CONFIG_FILENAME))
-        reason = excluded_stage_records_reason(
-            child.name, config, _cached(cache, stage_file(child, GATE_VERDICT_FILENAME))
+        summary = validate_result_summary(
+            read_json_object(path) if not path.is_symlink() else None,
+            expected_model_id=model_id,
+            require_complete=status == COMPLETE,
+            require_publishable=True,
         )
-        if reason is not None:
-            return reason
-    return None
+        if summary.get("bundle_status") != status:
+            raise ResultSchemaError("bundle status disagrees with the manifest")
+        for key in ("run_id", "run_kind", "deliverables", "primary_deliverable", "selected_checkpoints", "ancestors"):
+            if summary["provenance"].get(key) != provenance.get(key):
+                raise ResultSchemaError(f"{key} disagrees with {DEFAULT_PROVENANCE_NAME}")
+        if model_id is not None and (provenance.get("ancestors") or (layout.run_dir / ANCESTORS_DIRNAME).exists()):
+            reused = load_ancestor_records(layout.run_dir, model_id=model_id)
+            if (provenance.get("ancestors") or {}) != project_ancestor_records(reused):
+                raise ResultSchemaError("reused stages disagree with the recorded ancestors")
+    except (ResultSchemaError, ResultBundleError, OSError) as exc:
+        reason = _without_run_path(exc, layout.run_dir)
+        warnings.append(f"{path.name} cannot support a certification claim ({reason})")
+        return {}
+    return dict(summary["stages"])
 
 
-def _deliverables(provenance: "Mapping[str, Any] | None", manifest: "StageManifest | None") -> list[dict[str, Any]]:
-    """The deliverables the bundle writer recorded in ``provenance.json`` (empty before the first bundle)."""
-    recorded = provenance.get("deliverables") if provenance is not None else None
+def _unmatched_stages(
+    layout: RunLayout,
+    manifest: StageManifest,
+    published: Mapping[str, Any],
+    own: Mapping[str, dict[str, Any]],
+    cache: dict[Path, Mapping[str, Any] | None],
+    warnings: list[str],
+) -> set[str]:
+    """Validate the recorded bindings, reusing the verdicts the index already read.
+
+    The full audit also rehashes the files and replays episode evidence. A
+    historical stage predating snapshots may have only a summary verdict.
+    """
+    model = manifest.model_id
+    if model is None:
+        return set(published)
+    provenance: Mapping[str, Any] = layout.provenance or {}
+    selected = canonical_stage_records(
+        model, provenance.get("selected_checkpoints") or {}, field="selected_checkpoints"
+    )
+    records = canonical_stage_records(model, provenance.get("deliverables") or {}, field="deliverables")
+    unmatched: set[str] = set()
+    for stage_id, stage in published.items():
+        node = own.get(stage_id)
+        if node is None:
+            unmatched.add(stage_id)
+            warnings.append(f"{stage_id} has no matching stage directory for the result in summary.json")
+            continue
+        stage_dir = layout.stages_dir / node["dir"]
+        entry = manifest.by_id(stage_id)
+        try:
+            judgement = resolve_judgement(
+                stage_dir,
+                run_dir=layout.run_dir,
+                model_id=model,
+                entry=entry,
+                config=_cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)) or {},
+                claim=stage,
+                require_snapshot=layout.uses_stages,
+                passed=stage["stage_passed"],
+                selected=selected.get(entry.key),
+                deliverable=records.get(entry.key),
+                read_verdict=lambda directory: cache.get(stage_file(directory, GATE_VERDICT_FILENAME)),
+            )
+            if layout.uses_stages and not judgement.fields.keys() <= stage.keys():
+                raise ResultBundleError("missing recorded gate identity")
+        except ResultBundleError as exc:
+            unmatched.add(stage_id)
+            reason = _without_run_path(exc, layout.run_dir)
+            warnings.append(f"{stage_id} has no matching stage verdict for the result in summary.json ({reason})")
+            continue
+        if node["passed"] is None and node["verdict"] == "not judged":
+            node["passed"] = stage["stage_passed"]
+            node["verdict"] = "PASS (summary)" if node["passed"] else "FAIL (summary)"
+            node["gate_kind"] = stage.get("gate_kind") or node["gate_kind"]
+    return unmatched
+
+
+def _deliverables(
+    layout: RunLayout,
+    cache: dict[Path, Mapping[str, Any] | None],
+    manifest: StageManifest | None,
+    stages: Mapping[str, Any],
+    nodes: Sequence[dict[str, Any]],
+    kind: str | None,
+    excluded: str | None,
+    warnings: list[str],
+) -> list[dict[str, Any]]:
+    """Keep the recorded flag beside the scope in which it can count."""
+    own = {node["id"]: node for node in nodes if node["dir"] is not None}
+    published = {_key_id(key, manifest): stage for key, stage in stages.items()}
+    unmatched = (
+        _unmatched_stages(layout, manifest, published, own, cache, warnings)
+        if manifest and published
+        else set(published)
+    )
+    recorded = (layout.provenance or {}).get("deliverables")
     if not isinstance(recorded, Mapping):
         return []
     rows = []
     for key, record in recorded.items():
         if not isinstance(record, Mapping):
             continue
-        recorded_replication = record.get("replication")
-        replication: Mapping[str, Any] = recorded_replication if isinstance(recorded_replication, Mapping) else {}
+        stage_id = _key_id(key, manifest)
+        stage = published.get(stage_id)
+        node = own.get(stage_id, {})
+        passed = node.get("passed")
+        if stage_id in unmatched:
+            # Keep the local verdict in the node table only. It cannot
+            # describe the selected checkpoint in the published record.
+            stage = None
+            passed = None
+        blocked = False
+        if stage and unmatched and manifest:
+            for ancestor in deliverable_chain(manifest.by_id(stage_id), manifest):
+                if ancestor.id in unmatched:
+                    warnings.append(f"{stage_id} cannot certify because {ancestor.id} has conflicting evidence")
+                    blocked = True
+                    break
+        scope = certification_fields(
+            source="training",
+            run_kind=kind,
+            panel_passed=passed,
+            gate_kind=node.get("gate_kind") or record.get("gate_kind"),
+            deliverable=record,
+            publishable=stage is not None and not blocked,
+            excluded=excluded,
+        )
+        columns = published_stage_columns(stage) if stage else {}
         rows.append(
             {
                 "key": str(key),
-                "id": _key_id(key, manifest),
-                "certified": record.get("certified") is True,
-                "provisional": record.get("provisional") is True,
-                "replicates": replication.get("count"),
-                "certification_seeds": record.get("certification_seeds"),
+                "id": stage_id,
+                **scope,
+                **{field: value for field, value in columns.items() if field.startswith("selected_model_")},
+                "gate_kind": node.get("gate_kind") or record.get("gate_kind"),
+                "gate_sha256": columns.get("gate_sha256"),
+                "replicates": scope["replication_count"],
                 "handoff": record.get("model_path"),
+                "selected_model_hash": record.get("model_hash"),
+                "selected_normalization_hash": record.get("normalization_hash"),
             }
         )
     return rows
 
 
+def _summary_notes(layout: RunLayout, nodes: Sequence[Mapping[str, Any]], manifest: StageManifest | None) -> list[str]:
+    """Compare text labels only. Historical text never contributes a measurement or verdict."""
+    notes: list[str] = []
+    training = layout.run_dir / "training_summary.txt"
+    text = _read_text(training, notes, training.name) if training.is_file() and not training.is_symlink() else None
+    listed = {_key_id(ref, manifest) for ref in re.findall(r"(?im)^\s*Stage\s+([\w-]+)\b", text or "")}
+    directories = [layout.stages_dir / node["dir"] for node in nodes if node["dir"] is not None]
+    # A retired name still counts as a historical text file. It never becomes a current node.
+    if not layout.uses_stages:
+        try:
+            directories.extend(
+                child for child in sorted(layout.stages_dir.iterdir()) if retired_stage_dir_message(child.name)
+            )
+        except OSError:
+            pass
+    for directory in directories:
+        if directory.is_symlink() or not directory.is_dir():
+            continue
+        path = stage_file(directory, "stage_summary.txt")
+        if not path.is_file() or path.is_symlink():
+            continue
+        relative = path.relative_to(layout.run_dir).as_posix()
+        stage_text = _read_text(path, notes, relative) or ""
+        label = re.search(r"(?im)^\s*Stage:\s*([\w-]+)", stage_text) or re.search(
+            r"(?i)\bStage\s+([\w-]+)\s+Summary\b", stage_text
+        )
+        ref = label[1] if label else _stage_ref_from_dirname(directory.name)
+        if listed and ref is not None and _key_id(ref, manifest) not in listed:
+            verdict = re.search(r"(?im)^\s*Verdict:\s*(PASS|FAIL)\b", stage_text)
+            recorded = f" That text records {verdict[1].upper()}." if verdict else ""
+            notes.append(f"Partial training_summary.txt omits stage {ref} listed in {relative}.{recorded}")
+        policy = re.search(r"(?im)^\s*(?:Best|Selected) model:\s*(.+)$", stage_text)
+        normalizer = re.search(r"(?im)^\s*(?:VecNormalize|Normalization):\s*(.+)$", stage_text)
+        if policy and normalizer:
+            model_name, stats_name = Path(policy[1]).name.lower(), Path(normalizer[1]).name.lower()
+            if "best" in model_name and "final" in stats_name:
+                notes.append(
+                    f"{relative} lists a best policy with final normalization statistics. "
+                    "This pairing is unchecked. Verify both file digests before reuse."
+                )
+    return notes
+
+
 def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict[str, Any]:
     """Everything a report reads about a run, from its small records only; without *detail*, what an index row reads.
 
-    Without *detail* (:func:`build_model_index`), each stage is read from
-    its ``gate_verdict.json`` alone and a reused node from its record's
-    name: no ``stage_config.json``, certificate, probe, ``ancestor.json`` or
-    ``trunk_run.json``, and no handoff path is checked, so ``warnings`` is
-    not the report's.  Deliverables count as certified only behind a sealed
-    bundle (``complete``, ``partial`` or ``failed``): a save that stopped
-    before its manifest leaves them recorded in ``provenance.json`` alone.
+    Without *detail* (:func:`build_model_index`), skip certificates,
+    probes and external handoff file checks. Both views read
+    recorded panel outcomes, publication summaries and text annotations.
+    A certification requires an eligible run and a publishable summary
+    consistent with the recorded verdicts, ancestors and deliverables.
     """
     provenance = read_json_object(run_dir / DEFAULT_PROVENANCE_NAME)
     layout = RunLayout(run_dir, provenance or {})
@@ -1281,7 +1443,7 @@ def _summarize(
     state, status = _state(layout, stage_dirs, warnings)
     relative = run_dir.resolve().relative_to(model_dir.resolve())
     rerun = {"model_id": model_id, "run_path": relative.as_posix()} if detail else None
-    cache: dict[Path, Mapping[str, Any] | None] = {}
+    cache: dict[Path, Mapping[str, Any] | None] = {run_dir / DEFAULT_PROVENANCE_NAME: provenance}
     run_plant = _run_plant(run_dir, provenance, stage_dirs)
     holds = bool(stage_dirs) or (run_dir / ANCESTORS_DIRNAME).is_dir()
     stranded = plant_drift(run_plant, model_id) if run_plant is not None or holds else None
@@ -1321,22 +1483,30 @@ def _summarize(
         for name, gaps in media_gaps.items()
         if name not in not_published and any(outcome in UNFINISHED_MEDIA_STATUSES for outcome, _ in gaps)
     ]
-    deliverables = _deliverables(provenance, manifest)
+    kind = reported_run_kind(run_dir, provenance or {})
+    excluded = run_placement_error(run_dir, provenance=provenance or {})
+    if excluded:
+        warnings.append(excluded)
+    elif kind == CERTIFY:
+        excluded = excluded_run_reason(run_dir, read_record=lambda path: _cached(cache, path))
+        if excluded:
+            kind = SCREEN
+    stages = _published_stages(layout, model_id, status, warnings)
+    deliverables = _deliverables(layout, cache, manifest, stages, nodes, kind, excluded, warnings)
+    notes = _summary_notes(layout, nodes, manifest)
+    warnings.extend(notes)
     sealed = status is not None
     primary_key = provenance.get("primary_deliverable") if provenance is not None else None
     target_key = provenance.get("target_deliverable") if provenance is not None else None
     primary = next((row for row in deliverables if row["key"] == str(primary_key)), None) if sealed else None
-    certified = [row for row in deliverables if row["certified"]] if sealed else []
+    certified = [row for row in deliverables if row["certified"]]
+    pilot_ids = {row["id"] for row in deliverables if row["pilot"]}
+    pilots = [node["id"] for node in nodes if node["id"] in pilot_ids or node["gate_kind"] == "none/v1"]
+    provisional = {row["provisional"] for row in certified}
     passed = [node for node in nodes if node["dir"] is not None and node["passed"] is True]
     handoff = primary["handoff"] if primary is not None else None
     if handoff is None and passed:
         handoff = passed[-1]["handoff"]
-    kind = run_kind_of(run_dir, provenance=provenance or {}) if relative.parent.parts else None
-    excluded = run_placement_error(run_dir, provenance=provenance or {})
-    if excluded:
-        warnings.append(excluded)
-    elif kind == "certify":
-        excluded = _exclusion(run_dir, provenance, cache)
     trunk = None
     if detail and (run_dir / TRUNK_RECORD_NAME).exists():
         from ..result_bundle import read_trunk_record
@@ -1374,10 +1544,14 @@ def _summarize(
         "trunk": trunk,
         "nodes": nodes,
         "deliverables": deliverables,
+        "source": "training",
         "certified": [row["id"] for row in certified],
-        "passed": [node["id"] for node in passed],
-        "provisional": any(row["provisional"] for row in certified) if certified else None,
-        "replicates": primary["replicates"] if primary is not None else None,
+        "replicated": [row["id"] for row in certified if row["replicated"]],
+        "pilots": pilots,
+        "summary_notes": notes,
+        "passed": [node["id"] for node in passed if node["id"] not in pilots],
+        "provisional": True if True in provisional else False if provisional == {False} else None,
+        "replicates": primary["replicates"] if primary is not None and primary["certified"] else None,
         "handoff": handoff,
         "warnings": warnings,
     }
@@ -1565,6 +1739,12 @@ def build_run_index(run_dir: "str | Path", *, model_dir: "str | Path | None" = N
         "model": summary["model"],
         "state": summary["state"],
         "manifest_status": summary["manifest_status"],
+        "source": summary["source"],
+        "run_kind": summary["kind"],
+        "deliverables": summary["deliverables"],
+        "certified": summary["certified"],
+        "replicated": summary["replicated"],
+        "pilots": summary["pilots"],
         "files": entries,
         "stages": stages,
         "warnings": list(warnings),
@@ -1745,7 +1925,9 @@ def render_run_report(
     except (ValueError, KeyError):
         display = f"{summary['model']['species']} {summary['model']['embodiment']}" if summary["model"] else "unknown"
     if summary["tree"]:
-        kind = {"certify": "certification", "screen": "screen", "quick_test": "quick test"}[summary["kind"]]
+        kind = {"certify": "certification", "screen": "screen", "quick_test": "quick test", None: "unknown"}[
+            summary["kind"]
+        ]
         where = f"tree `{summary['tree']}` ({kind})"
     else:
         where = "no tree: in the model directory (a flat run from before 2026-03-31, or a command-line curriculum run)"
@@ -1757,6 +1939,12 @@ def render_run_report(
         "",
         f"**State: {summary['state']}.** {_sentence(STATE_DESCRIPTIONS[summary['state']])}.",
     ]
+    if summary["kind"] != CERTIFY:
+        lines.append(
+            "**Ineligible for certification.** Panel results here cannot count as certification or replication."
+        )
+    if summary["pilots"]:
+        lines.append(f"**Non-advancing pilots** · {_cell(summary['pilots'])}. These stages have no pass criteria.")
     # No notebook session re-enters a stranded run, nor one whose provenance.json records another plant identity.
     closed = summary["stranded"] is not None or summary["reentry_refused"] is not None
     if summary["state"] in (TRAINING_CUT, POST_TRAINING_CUT) and summary["layout"] in _OLDER_LAYOUTS:
@@ -1879,7 +2067,7 @@ def render_run_report(
             f"`{DEFAULT_MANIFEST_NAME}` is missing or cannot be read), so none of these is published:",
             "",
         ]
-    if summary["deliverables"] and summary["manifest_status"] is not None and summary["stranded"]:
+    if summary["certified"] and summary["stranded"]:
         lines += [
             "Certified on the plant the run recorded, which is not the current one: a record of what passed then, "
             "not a policy this checkout loads.",
@@ -1887,14 +2075,20 @@ def render_run_report(
         ]
     if summary["deliverables"]:
         lines += [
-            "| Deliverable | Certified | Provisional | Replicates | Seeds | Handoff |",
-            "|---|---|---|---|---|---|",
+            "Bundle flags are recorded claims. Status accounts for run kind, exclusions and publication. "
+            "Training seeds are shown as recorded / required. This index does not verify file digests.",
+            "",
+            "| Deliverable | Panel | Bundle flag | Eligible | Status | Training seeds | Handoff | Selected mean reward | Selected course |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for row in summary["deliverables"]:
+            panel = {True: "PASS", False: "FAIL", None: "—"}[row["panel_passed"]]
+            flag = {True: "yes", False: "no", None: "—"}[row["recorded_certified"]]
             lines.append(
-                f"| {_cell(row['id'])} | {'yes' if row['certified'] else 'no'} | "
-                f"{'yes' if row['provisional'] else 'no'} | {_cell(row['replicates'])} | "
-                f"{_cell(row['certification_seeds'])} | {_cell(row['handoff'])} |"
+                f"| {_cell(row['id'])} | {panel} | {flag} | {'yes' if row['certification_eligible'] else 'no'} | "
+                f"{row['certification_status']} | {_cell(row['replication_count'])} / "
+                f"{_cell(row['certification_seeds'])} | {_cell(row['handoff'])} | "
+                f"{_cell(row.get('selected_model_mean_reward'))} | {_cell(selected_course(row))} |"
             )
     else:
         held = {entry["path"] for entry in built["files"]}
@@ -1969,6 +2163,11 @@ def _row(summary: Mapping[str, Any], model_dir: Path) -> dict[str, Any]:
         "state": summary["state"],
         "started": summary["started"],
         "target": summary["target"],
+        "source": summary["source"],
+        "replicated": summary["replicated"],
+        "pilots": summary["pilots"],
+        "summary_notes": summary["summary_notes"],
+        "deliverables": summary["deliverables"],
         "certified": summary["certified"],
         "passed": summary["passed"],
         "provisional": summary["provisional"],
@@ -1998,6 +2197,11 @@ def _unreadable_row(run_dir: Path, model_dir: Path, error: Exception) -> dict[st
         "state": UNREADABLE,
         "started": None,
         "target": None,
+        "source": "training",
+        "replicated": [],
+        "pilots": [],
+        "summary_notes": [],
+        "deliverables": [],
         "certified": [],
         "passed": [],
         "provisional": None,
@@ -2074,6 +2278,10 @@ def render_model_index(model_dir: "str | Path", rows: Sequence[Mapping[str, Any]
         f"{len(rows)} run(s): {tally}. Built by `python -m environments.shared.scripts.run_report` from the runs under "
         "this model's directory. Each state is defined in "
         "`environments/shared/reporting/run_index.py`.",
+        "",
+        "States count run folders. Only eligible training deliverables can appear under Certified. "
+        "Provisional stages need more training seeds. Replicated stages meet the recorded requirement "
+        "with at least two distinct training seeds.",
     ]
     for state in INDEX_STATES:
         group = [row for row in rows if row["state"] == state]
@@ -2083,8 +2291,8 @@ def render_model_index(model_dir: "str | Path", rows: Sequence[Mapping[str, Any]
             "",
             f"## {state}",
             "",
-            "| Run | Tree | State | Certified | Provisional | Replicates | Handoff | Report |",
-            "|---|---|---|---|---|---|---|---|",
+            "| Run | Tree | State | Certified | Kind | Pilots | Provisional | Replicated | Primary training seeds | Handoff | Report |",
+            "|---|---|---|---|---|---|---|---|---|---|---|",
         ]
         for row in group:
             certified = _cell(row["certified"])
@@ -2094,12 +2302,17 @@ def render_model_index(model_dir: "str | Path", rows: Sequence[Mapping[str, Any]
                 certified += "; never counts (run_exclusions.py)"
             if row.get("stranded"):
                 certified += "; stranded (loads on no current plant)"
-            provisional = {None: "—", True: "yes", False: "no"}[row["provisional"]]
+            provisional = _cell([item["id"] for item in row["deliverables"] if item["provisional"]])
+            if row["provisional"] is False:
+                provisional = "none"
             report = _link("report", row["report"]) if row["report"] else "not built"
             if row.get("error"):
                 report += f"; the index could not read the run: {_cell(row['error'])}"
+            for note in row["summary_notes"]:
+                report += f" · {_cell(note)}"
             lines.append(
                 f"| {_cell(row['run_id'])} | {_cell(row['tree'] or '(model directory)')} | {row['state']} | "
-                f"{certified} | {provisional} | {_cell(row['replicates'])} | {_cell(row['handoff'])} | {report} |"
+                f"{certified} | {_cell(row['kind'])} | {_cell(row['pilots'])} | {provisional} | "
+                f"{_cell(row['replicated'])} | {_cell(row['replicates'])} | {_cell(row['handoff'])} | {report} |"
             )
     return "\n".join(lines) + "\n"

@@ -174,6 +174,9 @@ class TestRoll:
         )
         assert all(episode.measurement == rollout.measurement for episode in rollout.episodes)
         assert rollout.steps is not None and len(rollout.steps) == len(rollout.episodes)
+        for rows, episode in zip(rollout.steps, rollout.episodes):
+            assert all(row["course_progress_m"] == row["xy_displacement_m"] for row in rows)
+            assert episode.max_course_progress_m == max(row["xy_displacement_m"] for row in rows)
 
     def test_the_same_seeds_give_the_same_records(self, stage_config, statue, rollout):
         again = roll_command_panel(TYRANNOSAURUS_REX, stage_config, predict=statue, thresholds=SMALL_WALK)

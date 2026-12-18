@@ -46,7 +46,8 @@ def test_new_and_reused_results_show_same_bound_without_rejudging(tmp_path, monk
     summary = capsys.readouterr().out
     print_stage_diagnostics(tmp_path, model_id=TYRANNOSAURUS_REX, reused_verdict=verdict)
     assert capsys.readouterr().out == summary
-    assert "Hold certification — Tyrannosaurus rex (Anatomical) — " + ("PASS" if passed else "FAIL") in summary
+    assert "Hold panel — Tyrannosaurus rex (Anatomical) — " + ("PASS" if passed else "FAIL") in summary
+    assert "unique reset seeds 40 (minimum 40)" in summary and "policy episodes 240" in summary
     assert ("40/40" if passed else "0/40") in summary
     assert ("0.9278" if passed else "0.0000") in summary
     assert ("Episode failures by criterion" in summary) is not passed
@@ -73,6 +74,23 @@ def test_missing_mismatched_and_refused_evidence_cannot_supply_statistics(tmp_pa
     output = capsys.readouterr().out
     assert "FAIL" in output and refused["gate_failures"][0] in output
     assert "40/40" not in output and "PASS" not in output
+
+
+def test_earlier_verdict_still_checks_original_statistics_before_display(tmp_path, capsys):
+    from environments.shared.curriculum.hold_panel import HOLD_COUNTS
+
+    report = heading_report(tmp_path, n=1)
+    write_stance_heading_report(tmp_path, report)
+    _judge(tmp_path, report)
+    verdict = read_gate_verdict(tmp_path)
+    assert verdict is not None
+    for key in (*HOLD_COUNTS, "clean_stance_lcb_threshold"):
+        del verdict["stage_result"][key]
+    print_stage_diagnostics(tmp_path, model_id=TYRANNOSAURUS_REX, reused_verdict=verdict)
+    assert "unique reset seeds 1 (minimum 40)" in capsys.readouterr().out
+    verdict["stage_result"]["stance_heading_n_seeds"] = 40
+    print_stage_diagnostics(tmp_path, model_id=TYRANNOSAURUS_REX, reused_verdict=verdict)
+    assert "No matching hold details" in capsys.readouterr().out
 
 
 def test_robot_progress_is_optional_and_independent_of_gate_kind(tmp_path, monkeypatch, capsys):

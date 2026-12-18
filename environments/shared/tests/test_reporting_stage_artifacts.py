@@ -42,7 +42,7 @@ class TestBuildStageResultsFromEvalData:
         assert result["model_path"] == str(stage / "checkpoints" / "robust_best_model")
         assert result["plant_identity"] == config["plant_identity"]
         assert result["duration_seconds"] == 23.5
-        assert result["mean_reward"] == 6
+        assert result["last_training_screen"]["mean_reward"] == 6
         assert _current_task_sha256(stage) == task
 
         path = save_evaluation_episodes(
@@ -97,8 +97,8 @@ class TestBuildStageResultsFromEvalData:
         assert result["best_eval_reward"] == pytest.approx(21.0015)
         assert result["best_eval_std"] == pytest.approx(1.0015)
         assert result["best_eval_timestep"] == 100000
-        # Last eval used as final metrics (mean 16.0)
-        assert result["mean_reward"] == 16.0
+        assert result["last_training_screen"]["mean_reward"] == 16.0
+        assert "mean_reward" not in result
         # No post-training panel ran: the velocity keys are absent, never a
         # fabricated 0.0 the gate would then compare against (review ER4).
         assert "mean_forward_vel" not in result
@@ -109,7 +109,7 @@ class TestBuildStageResultsFromEvalData:
         config = {"name": "Locomote", "description": "Locomote", "env_kwargs": {}}
         default = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=1)
         explicit = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=config, timesteps=1, sim_dt=0.02)
-        assert default["sim_dt"] == 0.01
+        assert default["sim_dt"] is None
         assert explicit["sim_dt"] == 0.02
 
     def test_reads_duration_from_metrics_json(self, tmp_path):
@@ -168,7 +168,8 @@ class TestBuildStageResultsFromEvalData:
             stage_config=config,
             timesteps=100_000,
         )
-        assert result["mean_reward"] == 0.0
+        assert result["last_training_screen"] is None
+        assert "mean_reward" not in result
         assert result["best_eval_reward"] == ""
         assert result["duration_seconds"] == 0.0
 
@@ -195,6 +196,8 @@ class TestBuildStageResultsFromEvalData:
 
         result = build_stage_results_from_eval_data(tmp_path, stage=2, stage_config=self._LOCO, timesteps=10)
 
+        assert "mean_forward_vel" not in result
+        result = result["diagnostic_panel"]
         assert result["mean_forward_vel"] == 1.75
         assert result["std_forward_vel"] == 0.2
         assert result["mean_distance_traveled"] == 17.5
@@ -245,7 +248,7 @@ class TestBuildStageResultsFromEvalData:
         assert any("no forward-velocity measurement" in failure for failure in results["gate_failures"])
         assert not any("0.00 m/s" in failure for failure in results["gate_failures"])
 
-    def test_a_measured_velocity_reaches_the_gate(self, tmp_path):
+    def test_an_unbound_velocity_does_not_reach_the_gate(self, tmp_path):
         from environments.shared.reporting.stage_artifacts import _apply_stage_gate
 
         (tmp_path / "models").mkdir()
@@ -257,7 +260,9 @@ class TestBuildStageResultsFromEvalData:
             stage=2, stage_config=config, stage_results=results, stance_report=None, model_id=VELOCIRAPTOR_MONGOLIENSIS
         )
 
-        assert (results["gate_passed"], results["gate_failures"]) == (True, [])
+        assert results["gate_passed"] is False
+        assert any("no forward-velocity measurement" in failure for failure in results["gate_failures"])
+        assert results["diagnostic_panel"]["mean_forward_vel"] == 1.5
 
     def test_the_stage_summary_says_not_measured_instead_of_zero(self, tmp_path):
         from environments.shared.reporting import write_stage_summary
@@ -267,7 +272,7 @@ class TestBuildStageResultsFromEvalData:
 
         text = write_stage_summary(tmp_path, results, VELOCIRAPTOR_MONGOLIENSIS, "PPO").read_text()
 
-        assert "Avg fwd vel:    not measured" in text
+        assert "Final fwd vel:    not measured" in text
         assert "0.00 +/- 0.00 m/s" not in text
 
 
@@ -1147,7 +1152,9 @@ def test_collected_results_carry_the_heading_bar_and_grouped_count_on_a_heading_
         "PPO",
         42,
     )
-    assert rows[0]["clean_stance_lcb_threshold"] == 0.8 and rows[0]["stance_eval_episodes"] == 40
+    assert rows[0]["clean_stance_lcb_threshold"] == 0.8 and rows[0]["stance_required_seeds"] == 40
+    assert "stance_eval_episodes" not in rows[0]
+    assert rows[0]["stance_observed_seeds"] is None and rows[0]["stance_policy_episodes"] is None
     assert rows[0]["stance_heading_clean_seeds"] == 37 and rows[0]["stance_heading_clean_seed_lcb"] == 0.8174
     assert "stance_clean_count" not in rows[0]
     assert not {"clean_stance_lcb_threshold", "stance_heading_clean_seeds"} & set(rows[1])
@@ -1175,7 +1182,9 @@ def test_collected_results_carry_the_v2_bar_on_a_v2_row_only():
         "PPO",
         42,
     )
-    assert rows[0]["clean_stance_lcb_threshold"] == 0.8 and rows[0]["stance_eval_episodes"] == 40
+    assert rows[0]["clean_stance_lcb_threshold"] == 0.8 and rows[0]["stance_required_seeds"] == 40
+    assert "stance_eval_episodes" not in rows[0]
+    assert rows[0]["stance_observed_seeds"] is None and rows[0]["stance_policy_episodes"] is None
     assert rows[0]["stance_clean_count"] == 38 and rows[0]["stance_clean_lcb"] == 0.8508
     assert not {"clean_stance_lcb_threshold", "stance_clean_count"} & set(rows[1])
 

@@ -1,14 +1,8 @@
-"""Compare policy/optimizer diagnostics and eval curves across training runs.
+"""Compare policy/optimizer diagnostics and in-training evaluations across runs.
 
-``diagnostics.npz`` already carries SB3's per-update ``train/*`` metrics under
-``algo_*`` keys (policy std, entropy loss, approx KL, clip fraction, explained
-variance), but nothing plots or prints them — every investigation so far has
-hand-parsed the npz. This script turns that into one command, and reports two
-runs side by side so a single-variable config change can be attributed.
-
-The first/last-20% window methodology matches
-``docs/investigations/TREX_STAGE1_LEG_JITTER.md`` so numbers stay comparable
-with that investigation's table.
+Windows span the first and last 20% of recorded rollout steps. Sparse
+optimizer and termination rows are selected by their own timestamps
+within those windows. Termination shares pool the underlying event counts.
 
 RMS action changes pool adjacent control-step pairs over actuators within
 episodes. The shared comparison is the clipped command. Pre-clip PPO samples
@@ -32,8 +26,18 @@ import numpy as np
 if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
+from environments.shared.config import read_recorded_stage_config
+from environments.shared.evaluation_history import recorded_horizon_reached, recorded_mean_std, recorded_survival
 from environments.shared.file_io import read_json_object
+from environments.shared.model_id import ModelId
 from environments.shared.run_layout import stage_file
+from environments.shared.training_diagnostics import (
+    command_reference,
+    recorded_timing,
+    root_height_label,
+    step_windows,
+    termination_mix,
+)
 
 # Signals worth comparing between two runs, in report order.  Each entry is
 # (npz key, display label, n_actuators-normalized?).
@@ -44,6 +48,7 @@ _ALGO_SIGNALS = (
     ("algo_clip_fraction", "clip fraction", False),
     ("algo_explained_variance", "explained variance", False),
     ("algo_value_loss", "value loss", False),
+    ("algo_grad_norm", "PPO clipped gradient norm", False),
 )
 
 _ENV_SIGNALS = (
@@ -53,7 +58,7 @@ _ENV_SIGNALS = (
     ("clipped_action_abs_mean", "mean |clipped command|", False),
     ("filtered_action_abs_mean", "mean |filtered command|", False),
     ("abs_speed", "body speed (m/s)", False),
-    ("drift_distance", "drift, event origin or spawn (m)", False),
+    ("drift_distance", "mean drift from anchor (m)", False),
     ("distance_traveled", "mean XY path to date (m)", False),
     ("xy_displacement_m", "mean XY offset from spawn (m)", False),
     ("tilt_angle", "tilt (rad)", False),
@@ -68,22 +73,11 @@ def _finite(arr):
     return arr[np.isfinite(arr)]
 
 
-def _window_means(values):
-    """Return (first 20% mean, last 20% mean) of a 1-D series."""
-    vals = _finite(values)
-    if vals.size == 0:
-        return None, None
-    n = max(1, int(round(vals.size * _WINDOW)))
-    return float(vals[:n].mean()), float(vals[-n:].mean())
-
-
-def _n_actuators(stage_dir: Path) -> int | None:
+def _n_actuators(stage_dir: Path, config: dict) -> int | None:
     """Read the action dimension from the stage's saved plant identity."""
-    for name in ("stage_config.json", "plant_identity.json"):
-        blob = read_json_object(stage_file(stage_dir, name))
-        if blob is None:
+    for plant in (config.get("plant_identity", config), read_json_object(stage_file(stage_dir, "plant_identity.json"))):
+        if not isinstance(plant, dict):
             continue
-        plant = blob.get("plant_identity", blob)
         dim = plant.get("action_dim") or plant.get("nu")
         if isinstance(dim, int) and not isinstance(dim, bool) and dim > 0:
             return dim
@@ -101,7 +95,15 @@ class Run:
             raise SystemExit(f"{diag_path} not found")
         with np.load(str(diag_path)) as diag_npz:
             self.diag = {k: np.array(diag_npz[k]) for k in diag_npz.files}
-        self.n_act = _n_actuators(stage_dir)
+        config = read_recorded_stage_config(stage_dir) or {}
+        try:
+            self.height_label = root_height_label(ModelId.from_record(config))
+        except ValueError:
+            self.height_label = "Root height"
+        self.drift_anchor = {True: "command event start", False: "spawn", None: "unknown"}[
+            command_reference(config, self.diag)
+        ]
+        self.n_act = _n_actuators(stage_dir, config)
         dimensions = _finite(self.diag.get("action_dim", []))
         if dimensions.size:
             observed = dimensions[0]
@@ -114,36 +116,33 @@ class Run:
                 self.n_act = int(observed)
             else:
                 self.n_act = None
-        periods = _finite(self.diag.get("control_dt_s", []))
-        self.control_dt_s = (
-            float(periods[0]) if periods.size and periods[0] > 0 and np.allclose(periods, periods[0]) else None
-        )
         eval_path = stage_file(stage_dir, "evaluations.npz")
         if eval_path.exists():
             with np.load(str(eval_path)) as eval_npz:
                 self.evals: dict[str, np.ndarray] | None = {k: np.array(eval_npz[k]) for k in eval_npz.files}
         else:
             self.evals = None
+        self.horizon, self.control_dt_s = recorded_timing(stage_dir, self.diag, self.evals)
+        self.terminations = termination_mix(self.diag, last_fraction=_WINDOW)
+        self.reached: list[bool] | None = None
+        self.survived: list[bool] | None = None
+        if self.evals and "results" in self.evals and self.evals["results"].ndim == 2 and self.evals["results"].size:
+            self.reached = recorded_horizon_reached(self.evals, self.horizon)[-1]
+            self.survived = recorded_survival(self.evals, self.horizon)[-1]
 
     def signal(self, key: str, normalize: bool):
         """Window means for *key*, RMS-per-joint normalized when asked."""
-        if key not in self.diag:
+        clock = "algo_timesteps" if key.startswith("algo_") else "timesteps"
+        windows = step_windows(self.diag.get("timesteps"), self.diag.get(clock), _WINDOW)
+        values = self.diag.get(key)
+        if windows is None or values is None or values.shape != windows[0].shape:
             return None, None
         if not normalize:
-            return _window_means(self.diag[key])
+            return tuple(float(v.mean()) if v.size else None for v in (_finite(values[mask]) for mask in windows))
         # The first sample of each episode contributes no pair. Pool by
         # observed pair counts before taking the root, never across resets.
-        values = self.diag[key]
         counts = self.diag.get(f"{key}_count")
-        steps = self.diag.get("timesteps")
-        if (
-            not self.n_act
-            or counts is None
-            or steps is None
-            or not steps.size
-            or values.shape != counts.shape
-            or values.shape != steps.shape
-        ):
+        if not self.n_act or counts is None or values.shape != counts.shape:
             return None, None
 
         def rms(window):
@@ -152,42 +151,27 @@ class Run:
                 return None
             return float(np.sqrt(np.average(values[measured], weights=counts[measured]) / self.n_act))
 
-        start = steps[0] + _WINDOW * (steps[-1] - steps[0])
-        end = steps[-1] - _WINDOW * (steps[-1] - steps[0])
-        return rms(steps <= start), rms(steps >= end)
+        return tuple(rms(mask) for mask in windows)
 
     def termination_shares(self) -> dict:
-        """Mean fraction per termination reason over the last 20% of training."""
-        out = {}
-        for key in self.diag:
-            if not key.startswith("term_") or key == "term_timesteps":
-                continue
-            _, last = _window_means(self.diag[key])
-            if last:
-                out[key[len("term_") :]] = last
-        return out
+        """Event shares in the last fifth of recorded training steps."""
+        return self.terminations.shares
 
     def eval_curve(self):
         """Return (timesteps, per-eval mean reward, per-eval mean length)."""
         if self.evals is None:
             return None
-        return (
-            np.asarray(self.evals["timesteps"], dtype=float),
-            np.asarray(self.evals["results"], dtype=float).mean(axis=1),
-            np.asarray(self.evals["ep_lengths"], dtype=float).mean(axis=1),
-        )
-
-    def full_horizon_share(self, horizon: int = 1000) -> float | None:
-        """Fraction of episodes in the final evaluation that hit the horizon.
-
-        Mean episode length hides a bimodal fall distribution; this is the
-        signal that actually separates a reliable balance policy from a
-        lucky-average one.
-        """
-        if self.evals is None:
+        steps = np.asarray(self.evals.get("timesteps"), dtype=float)
+        rewards = np.asarray(self.evals.get("results"), dtype=float)
+        lengths = np.asarray(self.evals.get("ep_lengths"), dtype=float)
+        if not rewards.size or rewards.ndim != 2 or steps.shape != (len(rewards),):
             return None
-        lengths = np.asarray(self.evals["ep_lengths"], dtype=float)[-1]
-        return float((lengths >= horizon).mean())
+        means = recorded_mean_std(lengths)[0] if lengths.shape == rewards.shape else np.full(steps.shape, np.nan)
+        return steps, recorded_mean_std(rewards)[0], means
+
+    def full_horizon_share(self) -> float | None:
+        """Share reaching the scheduled length in the last screen, including terminal events."""
+        return sum(self.reached) / len(self.reached) if self.reached else None
 
 
 def _delta(a, b):
@@ -216,47 +200,75 @@ def _report_signals(runs, signals, heading):
             continue
         row = f"{label:34s}" + "".join(f"{c:>28s}" for c in cells)
         if len(runs) == 2:
-            row += f"{_delta(lasts[0], lasts[1]):>12s}"
+            delta = _delta(lasts[0], lasts[1])
+            if key == "drift_distance" and (
+                runs[0].drift_anchor == "unknown" or runs[0].drift_anchor != runs[1].drift_anchor
+            ):
+                delta = "n/a"
+            row += f"{delta:>12s}"
         print(row)
 
 
 def _report_eval(runs):
-    print("\nEvaluation history")
+    print("\nIn-training evaluation history (screening only)")
     print("-" * 96)
     for run in runs:
         curve = run.eval_curve()
         if curve is None:
-            print(f"{run.label}: no evaluations.npz")
+            reason = "no evaluations.npz" if run.evals is None else "no aligned evaluation results"
+            print(f"{run.label}: {reason}")
             continue
         ts, rewards, lengths = curve
-        best = int(rewards.argmax())
-        share = run.full_horizon_share()
         print(f"{run.label}:")
-        print(f"    evaluations           {len(ts)} over {ts[-1]:,.0f} steps")
-        print(f"    best mean reward      {rewards[best]:.1f} at {ts[best]:,.0f} steps")
-        print(f"    final mean reward     {rewards[-1]:.1f}  ({rewards[-1] / rewards[best]:.0%} of peak)")
-        print(f"    final mean ep length  {lengths[-1]:.1f}")
-        if share is not None:
-            print(f"    final eval: {share:.0%} of episodes reached the 1000-step horizon")
+        print(
+            f"    evaluations           {len(ts)} through step {ts[-1]:,.0f}, {len(run.evals['results'][-1])} episodes per screen"
+        )
+        if np.isfinite(rewards).any():
+            best = int(np.argmax(np.where(np.isfinite(rewards), rewards, -np.inf)))
+            print(f"    best mean reward      {rewards[best]:.1f} at {ts[best]:,.0f} steps")
+        latest = f"{rewards[-1]:.1f}" if np.isfinite(rewards[-1]) else "n/a"
+        print(f"    last mean reward      {latest}")
+        length = f"{lengths[-1]:.1f} steps" if np.isfinite(lengths[-1]) else "n/a"
+        if run.control_dt_s and np.isfinite(lengths[-1]):
+            length += f" ({lengths[-1] * run.control_dt_s:g} s)"
+        print(f"    last mean ep length   {length}")
+        if run.horizon is None:
+            print("    last horizon reach    n/a (missing, invalid or conflicting max_episode_steps)")
+        else:
+            duration = f"{run.horizon * run.control_dt_s:g} s" if run.control_dt_s else "control interval unavailable"
+            print(f"    scheduled horizon     {run.horizon} steps ({duration})")
+            share = run.full_horizon_share()
+            if share is None:
+                print("    last horizon reach    n/a (episode lengths missing or invalid)")
+            else:
+                print(f"    last horizon reach    {sum(run.reached)}/{len(run.reached)} ({share:.1%}) by length")
+                if run.survived:
+                    n, total = sum(run.survived), len(run.survived)
+                    print(f"    last survival         {n}/{total} ({n / total:.1%}) without termination")
+                else:
+                    print("    last survival         n/a (termination causes missing or incomplete)")
         # Decile trace makes a peak-then-decline shape obvious without a plot.
         step = max(1, len(rewards) // 10)
-        trace = " ".join(f"{r:.0f}" for r in rewards[::step])
+        trace = " ".join(f"{r:.0f}" if np.isfinite(r) else "n/a" for r in rewards[::step])
         print(f"    reward decile trace   {trace}")
 
 
 def _report_terminations(runs):
-    print("\nTermination mix over the last 20% of training")
+    print("\nTermination mix over the last 20% of recorded rollout steps (excludes time limits)")
     print("-" * 96)
     reasons = sorted({r for run in runs for r in run.termination_shares()})
-    if not reasons:
-        print("(no termination data recorded)")
-        return
-    shares = [run.termination_shares() for run in runs]
     header = f"{'reason':34s}" + "".join(f"{run.label:>28s}" for run in runs)
     print(header)
+    print(f"{'terminal events':34s}" + "".join(f"{run.terminations.label:>28s}" for run in runs))
     for reason in reasons:
-        row = f"{reason:34s}" + "".join(f"{s.get(reason, 0.0):>27.1%} " for s in shares)
-        print(row)
+        cells = []
+        for run in runs:
+            mix = run.terminations
+            if mix.total:
+                cells.append(f"{mix.counts.get(reason, 0)}/{mix.total} ({mix.shares.get(reason, 0):.1%})")
+            else:
+                cells.append("n/a")
+        print(f"{reason:34s}" + "".join(f"{cell:>28s}" for cell in cells))
 
 
 def compare(runs):
@@ -266,6 +278,11 @@ def compare(runs):
     for run in runs:
         dt = f"{run.control_dt_s * 1000:g} ms" if run.control_dt_s else "unknown"
         print(f"{run.label:10s} {run.stage_dir}  (action_dim={run.n_act or 'unknown'}, control interval={dt})")
+        print(f"    {run.height_label} above local ground. Drift anchor is {run.drift_anchor}.")
+        if "algo_timesteps" in run.diag and not np.all(run.diag.get("algo_post_update", 0) == 1):
+            print("    Legacy optimizer records may be stamped one rollout late and omit the last update.")
+        elif "algo_timesteps" not in run.diag:
+            print("    Optimizer metrics unavailable.")
     _report_signals(runs, _ALGO_SIGNALS, "Policy / optimizer diagnostics (first 20% → last 20%)")
     print("\nAction RMS in normalized command units per actuator per control step.")
     print("The clipped command is common to all models. Filtered commands are measured before actuator delay.")

@@ -15,6 +15,7 @@ import logging
 import math
 import sys
 from collections import Counter
+from collections.abc import Iterable
 from contextlib import ExitStack
 from numbers import Integral
 from pathlib import Path
@@ -25,6 +26,10 @@ import numpy as np
 from environments.shared.direction_commands import HEADING_MEASUREMENT, wrap_angle
 from environments.shared.episode_outcome import is_fall_cause, survived_horizon
 from environments.shared.file_io import atomic_write_json
+
+SETTLE_BASE_S = 1.0
+DWELL_S = 1.0
+TURN_HEADING_CHANGE_RAD = 0.05
 
 
 def _number(value: Any) -> float | None:
@@ -82,6 +87,86 @@ def _tracking_ok(row: Mapping[str, Any]) -> bool:
     )
 
 
+def settling_allowance_s(
+    initial_error_rad: float,
+    yaw_rate_max: float,
+    window_fill_s: float,
+    *,
+    start_s: float = 0.0,
+    base_s: float = SETTLE_BASE_S,
+) -> float:
+    """Seconds for a moving request to settle. The tracking window fills from reset."""
+    return base_s + abs(initial_error_rad) / yaw_rate_max + max(0.0, window_fill_s - start_s)
+
+
+def stop_hold_sample(row: Mapping[str, Any], settling_base_s: float = SETTLE_BASE_S) -> bool:
+    """Count only executed stop steps ending strictly after that stop's initial allowance."""
+    start = _number(row.get("command_event_start_s"))
+    end = _number(row.get("time_s"))
+    return (
+        _number(row.get("desired_speed")) == 0.0
+        and start is not None
+        and end is not None
+        and end > start + settling_base_s + 1e-9
+    )
+
+
+def command_event_counts(events: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    """Eligible and settled events, stops and turns for both command judges.
+
+    A turn compares consecutive requests, including the heading retained
+    during a stop. The first request is never a turn. An eligible event
+    after an early termination stays in the denominator.
+    """
+    eligible = [event for event in events if event.get("eligible") is True]
+    stops = [event for event in eligible if event.get("heading_active") is False]
+    turns = []
+    previous = None
+    for event in events:
+        heading = event.get("desired_heading")
+        if isinstance(heading, bool) or not isinstance(heading, (int, float)) or not math.isfinite(heading):
+            raise ValueError("Command heading evidence is missing")
+        if (
+            previous is not None
+            and event.get("eligible") is True
+            and event.get("heading_active") is True
+            and abs(wrap_angle(heading - previous)) > TURN_HEADING_CHANGE_RAD
+        ):
+            turns.append(event)
+        previous = heading
+    counts = {}
+    for kind, group in (("event", eligible), ("stop_event", stops), ("turn_event", turns)):
+        counts[f"eligible_{kind}_count"] = len(group)
+        counts[f"settled_{kind}_count"] = sum(event.get("settled") is True for event in group)
+    return counts
+
+
+def first_tracking_dwell(
+    samples: Iterable[tuple[float, bool]], dt: float, *, start_s: float = 0.0, dwell_s: float = DWELL_S
+) -> tuple[int, float, float] | None:
+    """First continuous dwell, including late runs, as (first index, start, completion).
+
+    Each sample is a step-end timestamp and an in-tolerance flag. A gap
+    interrupts a run. Count only the part of the first step in this event.
+    """
+    previous = None
+    continuous = 0.0
+    begin = 0
+    run_start = start_s
+    for index, (time_s, tracked) in enumerate(samples):
+        if not tracked or (previous is not None and time_s - previous > dt + 1e-9):
+            continuous = 0.0
+        if tracked:
+            if continuous == 0.0:
+                begin = index
+                run_start = max(start_s, time_s - dt)
+            continuous += min(dt, max(0.0, time_s - start_s))
+            if continuous + 1e-9 >= dwell_s:
+                return begin, run_start, time_s
+        previous = time_s
+    return None
+
+
 def summarize_episode(
     infos: Sequence[Mapping[str, Any]],
     dt: float,
@@ -90,8 +175,8 @@ def summarize_episode(
     horizon_steps: int | None = None,
     initial_heading: float | None = None,
     yaw_rate_max: float = 0.3,
-    settling_base_s: float = 1.0,
-    dwell_s: float = 1.0,
+    settling_base_s: float = SETTLE_BASE_S,
+    dwell_s: float = DWELL_S,
     window_fill_s: float = 0.0,
 ) -> dict[str, Any]:
     """Summarize post-step samples and independently planned command events.
@@ -109,6 +194,11 @@ def summarize_episode(
     the window fills from reset, so only an event starting within
     *window_fill_s* of reset waits on it.  A stop's allowance is unchanged,
     since a zero command is judged per step.
+
+    Stop tracking uses all steps executing a stop. Stand hold excludes
+    the first settling_base_s of each stop, even in a multi-event episode.
+    Both use observed steps, including partial events. Event settlement
+    independently requires a long enough planned window and continuous dwell.
 
     An unfinished short final event cannot pass just because its few samples
     look good.  Planned events after a fall remain present and unsettled.
@@ -134,6 +224,7 @@ def summarize_episode(
         if time_s is None or time_s <= 0 or (rows and time_s <= rows[-1]["time_s"]):
             raise ValueError("step end times must be finite, positive and strictly increasing")
         row["time_s"] = time_s
+        row["_tracking_ok"] = _tracking_ok(row)
         rows.append(row)
     duration = rows[-1]["time_s"] if rows else 0.0
     horizon = float(horizon_steps * dt) if horizon_steps is not None else duration
@@ -181,33 +272,20 @@ def summarize_episode(
             eligibility_basis = "nominal_request_change_for_unobserved_event"
         if desired_speed == 0.0:
             initial_error = 0.0
-        allowance = settling_base_s + initial_error / yaw_rate_max
+        allowance = settling_base_s
         if desired_speed > 0.0:
-            # The tracking window's unfilled part at the event's start (decision D-D64).
-            allowance += max(0.0, float(window_fill_s) - start)
-        eligible = end - start + 1e-9 >= allowance + dwell_s
+            allowance = settling_allowance_s(
+                initial_error, yaw_rate_max, window_fill_s, start_s=start, base_s=settling_base_s
+            )
+        eligible = bool(end - start + 1e-9 >= allowance + dwell_s)
         acquisition = None
         dwell_complete = None
-        continuous = 0.0
-        run_start = None
-        previous_sample_time = None
-        for sample in samples:
-            time_s = float(sample["time_s"])
-            contiguous = previous_sample_time is None or time_s - previous_sample_time <= dt + 1e-9
-            if _tracking_ok(sample):
-                if continuous == 0.0 or not contiguous:
-                    run_start = max(start, time_s - dt)
-                    continuous = 0.0
-                continuous += min(dt, max(0.0, time_s - start))
-                assert run_start is not None  # Every in-tolerance run records its first sample.
-                if continuous + 1e-9 >= dwell_s and run_start <= start + allowance + 1e-9:
-                    acquisition = float(run_start - start)
-                    dwell_complete = time_s - start
-                    break
-            else:
-                continuous = 0.0
-                run_start = None
-            previous_sample_time = time_s
+        dwell = first_tracking_dwell(
+            ((sample["time_s"], sample["_tracking_ok"]) for sample in samples), dt, start_s=start, dwell_s=dwell_s
+        )
+        if dwell is not None and dwell[1] <= start + allowance + 1e-9:
+            acquisition = dwell[1] - start
+            dwell_complete = dwell[2] - start
         settled = eligible and dwell_complete is not None
         observed_end = float(samples[-1]["time_s"]) if samples else start
         if not eligible:
@@ -220,6 +298,9 @@ def summarize_episode(
             status = "observation_incomplete"
         else:
             status = "not_settled"
+        tracking_steps = sum(sample["_tracking_ok"] for sample in samples)
+        hold = [sample for sample in samples if stop_hold_sample(sample, settling_base_s)]
+        held_steps = sum(sample["_tracking_ok"] for sample in hold)
         results.append(
             {
                 "event_id": event_id,
@@ -235,6 +316,11 @@ def summarize_episode(
                 "eligibility_basis": eligibility_basis,
                 "eligible": eligible,
                 "observed_steps": len(samples),
+                "in_tolerance_steps": tracking_steps,
+                "tracking_fraction": _fraction(tracking_steps, len(samples)),
+                "stand_hold_steps": len(hold),
+                "stand_held_steps": held_steps,
+                "stand_hold_fraction": _fraction(held_steps, len(hold)),
                 "observed_window_complete": observed_end + 1e-9 >= end,
                 "settled": settled,
                 "status": status,
@@ -256,19 +342,18 @@ def summarize_episode(
     event_results = {event["event_id"]: event for event in results}
     after_first = [row for row in rows if row["time_s"] > 1.0 + 1e-9]
     heading_after_first = [_heading_error(row) for row in after_first if _active(row)]
-    heading_after_settle = []
-    for row in after_first:
-        row_event = event_results.get(int(row["command_event_id"]))
-        if (
-            row_event
-            and _active(row)
-            and row["time_s"] >= row_event["start_time_s"] + row_event["settling_allowance_s"]
-        ):
-            heading_after_settle.append(_heading_error(row))
+    after_settle = [
+        row
+        for row in rows
+        if (row_event := event_results.get(int(row["command_event_id"])))
+        and row["time_s"] >= row_event["start_time_s"] + row_event["settling_allowance_s"]
+    ]
+    heading_after_settle = [_heading_error(row) for row in after_settle if _active(row) and row["time_s"] > 1.0 + 1e-9]
     stop_rows = [row for row in rows if _number(row.get("desired_speed")) == 0.0]
-    eligible = [event for event in results if event["eligible"]]
+    counts = command_event_counts(results)
     stops = [event for event in results if not event["heading_active"]]
-    eligible_stops = [event for event in stops if event["eligible"]]
+    hold_steps = sum(event["stand_hold_steps"] for event in stops)
+    held_steps = sum(event["stand_held_steps"] for event in stops)
     last = rows[-1] if rows else {}
     terminated = _true(last.get("terminated", False))
     truncated = _true(last.get("truncated", last.get("TimeLimit.truncated", False)))
@@ -298,16 +383,17 @@ def summarize_episode(
         if settled_heading_mean is not None
         else None,
         "active_heading_samples_after_settle": len([value for value in heading_after_settle if value is not None]),
-        "tracking_fraction": _fraction(sum(_tracking_ok(row) for row in rows), len(rows)),
+        "tracking_fraction": _fraction(sum(row["_tracking_ok"] for row in rows), len(rows)),
+        "tracking_steps_after_settle": len(after_settle),
+        "tracking_fraction_after_settle": _fraction(
+            sum(row["_tracking_ok"] for row in after_settle), len(after_settle)
+        ),
         "event_count": len(results),
-        "eligible_event_count": len(eligible),
-        "settled_event_count": sum(event["settled"] for event in results),
-        "eligible_event_settle_fraction": _fraction(sum(event["settled"] for event in eligible), len(eligible)),
+        **counts,
+        "eligible_event_settle_fraction": _fraction(counts["settled_event_count"], counts["eligible_event_count"]),
         "unobserved_event_count": sum(event["observed_steps"] == 0 for event in results),
         "short_window_event_count": sum(not event["eligible"] for event in results),
         "stop_event_count": len(stops),
-        "eligible_stop_event_count": len(eligible_stops),
-        "settled_stop_event_count": sum(event["settled"] for event in stops),
         "stop_mean_speed": _mean([_number(row.get("actual_speed")) for row in stop_rows]),
         "stop_mean_abs_yaw_rate": _mean(
             [
@@ -315,7 +401,11 @@ def summarize_episode(
                 for row in stop_rows
             ]
         ),
-        "stop_tracking_fraction": _fraction(sum(_tracking_ok(row) for row in stop_rows), len(stop_rows)),
+        "stop_steps": len(stop_rows),
+        "stop_tracking_fraction": _fraction(sum(row["_tracking_ok"] for row in stop_rows), len(stop_rows)),
+        "stand_hold_steps": hold_steps,
+        "stand_held_steps": held_steps,
+        "stand_hold_fraction": _fraction(held_steps, hold_steps),
         "course_reached_radial_diagnostic": any(_true(row.get("course_reached", False)) for row in rows),
         "max_course_progress_m": max((_number(row.get("course_progress_m")) or 0.0 for row in rows), default=0.0),
         "events": results,
@@ -413,8 +503,13 @@ def _aggregate_episodes(episodes: Sequence[Mapping[str, Any]]) -> dict[str, Any]
         "stop_event_count": sum(episode["stop_event_count"] for episode in episodes),
         "eligible_stop_event_count": sum(episode["eligible_stop_event_count"] for episode in episodes),
         "settled_stop_event_count": sum(episode["settled_stop_event_count"] for episode in episodes),
+        "eligible_turn_event_count": sum(episode["eligible_turn_event_count"] for episode in episodes),
+        "settled_turn_event_count": sum(episode["settled_turn_event_count"] for episode in episodes),
         "stop_mean_speed": _mean([episode["stop_mean_speed"] for episode in episodes]),
         "stop_mean_abs_yaw_rate": _mean([episode["stop_mean_abs_yaw_rate"] for episode in episodes]),
+        "stop_tracking_fraction": _mean([episode["stop_tracking_fraction"] for episode in episodes]),
+        "stand_hold_episodes": sum(episode["stand_hold_steps"] > 0 for episode in episodes),
+        "stand_hold_fraction": _mean([episode["stand_hold_fraction"] for episode in episodes]),
         "course_reached_fraction_radial_diagnostic": _fraction(
             sum(episode["course_reached_radial_diagnostic"] for episode in episodes), count
         ),
@@ -687,10 +782,12 @@ def evaluate_behavior(
             "reward_normalization": False,
             "dt": dt,
             "horizon_steps": horizon_steps,
-            "settling_base_s": 1.0,
+            "settling_base_s": SETTLE_BASE_S,
             "settling_yaw_rate_rad_s": yaw_rate_max,
             "heading_measurement": HEADING_MEASUREMENT,
-            "dwell_s": 1.0,
+            "dwell_s": DWELL_S,
+            "stop_tracking_fraction": "all observed stop steps, per-step speed and absolute yaw rate",
+            "stand_hold_fraction": "observed stop steps ending after each stop's settling allowance",
             "heading_summary_initial_exclusion_s": 1.0,
             "event_statistics": "descriptive; events within an episode are correlated",
             "mean_metric_weighting": "equal weight per observed episode",

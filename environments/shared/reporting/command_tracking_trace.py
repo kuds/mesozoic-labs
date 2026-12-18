@@ -40,6 +40,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..behavior_evaluation import stop_hold_sample
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.command_tracking_gate import (
     COMMAND_TRACKING_GATE_KIND,
@@ -49,6 +50,13 @@ from ..curriculum.command_tracking_gate import (
     sample_in_tolerance,
     speed_along_heading,
     thresholds_from_curriculum,
+)
+from ..direction_commands import (
+    TrackingWindow,
+    tracking_limits,
+    tracking_window_sample,
+    tracking_window_signals,
+    tracking_window_steps,
 )
 from ..file_io import atomic_write_csv
 from ..model_id import ModelId
@@ -61,7 +69,7 @@ COMMAND_TRACKING_TRACE_CSV = "command_tracking_trace.csv"
 #: (D-D64) reads a moving command's window-mean errors while the speed and yaw-rate columns stay per step, and
 #: ``speed_along_heading_mps`` the root's speed along the requested heading, the quantity the gate's speed ratio
 #: averages; ``heading_error_rad`` is the env's (0 while no heading is commanded).
-COMMAND_TRACKING_TRACE_FIELDNAMES: tuple[str, ...] = (
+_LEGACY_TRACE_FIELDS: tuple[str, ...] = (
     "episode_seed",
     "family",
     "checkpoint_sha256",
@@ -81,10 +89,28 @@ COMMAND_TRACKING_TRACE_FIELDNAMES: tuple[str, ...] = (
     "reward",
     "terminated",
 )
+# The family is the reset draw. The scored columns below follow the executed
+# command, including a stop in a moving episode or a restart after a stop.
+COMMAND_TRACKING_TRACE_FIELDNAMES = (
+    *_LEGACY_TRACE_FIELDS,
+    "command_event_id",
+    "command_event_start_s",
+    "stand_hold_sample",
+    "tracking_window_s",
+    "scored_desired_speed_mps",
+    "scored_actual_speed_mps",
+    "scored_command_yaw_rate_rad_s",
+    "scored_actual_yaw_rate_rad_s",
+    "velocity_error_mps",
+    "requested_speed_error_mps",
+    "yaw_rate_error_rad_s",
+    "speed_tolerance_mps",
+    "yaw_rate_tolerance_rad_s",
+)
 #: The trace's columns read back as text, as booleans, and as integers; every other column is a float.
 _TEXT_COLUMNS = frozenset({"family", "checkpoint_sha256"})
-_BOOL_COLUMNS = frozenset({"record_matches_report", "in_tolerance", "terminated"})
-_INT_COLUMNS = frozenset({"episode_seed", "step"})
+_BOOL_COLUMNS = frozenset({"record_matches_report", "in_tolerance", "terminated", "stand_hold_sample"})
+_INT_COLUMNS = frozenset({"episode_seed", "step", "command_event_id"})
 
 
 def chart_plan(plan: Any) -> Any:
@@ -146,9 +172,22 @@ def trace_rows(
     handoff = (report or {}).get("handoff")
     digest = handoff.get("checkpoint_sha256") if isinstance(handoff, Mapping) else None
     rows: list[dict[str, Any]] = []
+    tolerances = dict(measurement.tolerances)
     for episode, episode_steps in zip(episodes, steps):
         matches = recorded.get(episode.seed) == _canonical(episode.as_dict())
+        size = tracking_window_steps(measurement.tracking_window_s, episode.dt)
+        window = TrackingWindow(size) if size else None
         for row in episode_steps:
+            desired, actual = _number(row.get("desired_speed")), _number(row.get("actual_speed"))
+            command_yaw, yaw = _number(row.get("command_yaw_rate")), _number(row.get("actual_yaw_rate"))
+            moving = desired > 0.0
+            speed_limit, yaw_limit = tracking_limits(moving, tolerances)
+            # Use the simulator's ring buffer, including stops. The recorded
+            # errors and panel flags remain authoritative for the verdict.
+            if window is not None:
+                means = window.push(tracking_window_sample(row))
+                if moving:
+                    desired, actual, command_yaw, yaw = tracking_window_signals(means)
             rows.append(
                 {
                     "episode_seed": episode.seed,
@@ -169,6 +208,19 @@ def trace_rows(
                     "course_progress_m": _number(row.get("course_progress_m")),
                     "reward": _number(row.get("reward")),
                     "terminated": bool(row.get("terminated")),
+                    "command_event_id": int(row.get("command_event_id", -1)),
+                    "command_event_start_s": row.get("command_event_start_s"),
+                    "stand_hold_sample": stop_hold_sample(row),
+                    "tracking_window_s": measurement.tracking_window_s if moving else 0.0,
+                    "scored_desired_speed_mps": desired,
+                    "scored_actual_speed_mps": actual,
+                    "scored_command_yaw_rate_rad_s": command_yaw,
+                    "scored_actual_yaw_rate_rad_s": yaw,
+                    "velocity_error_mps": _number(row.get("tracking_error_v")),
+                    "requested_speed_error_mps": _number(row.get("tracking_error_requested_speed")),
+                    "yaw_rate_error_rad_s": _number(row.get("tracking_error_yaw")),
+                    "speed_tolerance_mps": speed_limit,
+                    "yaw_rate_tolerance_rad_s": yaw_limit,
                 }
             )
     return rows
@@ -256,24 +308,27 @@ def read_command_tracking_trace(path: "str | Path") -> list[dict[str, Any]] | No
     """The trace rows of a :data:`COMMAND_TRACKING_TRACE_CSV`, or ``None`` when there is no file.
 
     For the figure: a cell that does not parse reads NaN (``False`` for a
-    flag), and a file whose header is not :data:`COMMAND_TRACKING_TRACE_FIELDNAMES`
-    raises ``ValueError``.
+    flag). Older traces have only raw signals. Leave the scored signals
+    absent on those rows and reject any other layout.
     """
     file = Path(path)
     if not file.is_file():
         return None
     with file.open(newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
-        if tuple(reader.fieldnames or ()) != COMMAND_TRACKING_TRACE_FIELDNAMES:
+        columns = tuple(reader.fieldnames or ())
+        if columns not in (COMMAND_TRACKING_TRACE_FIELDNAMES, _LEGACY_TRACE_FIELDS):
             raise ValueError(
                 f"{file.name} has the columns {reader.fieldnames}, not {list(COMMAND_TRACKING_TRACE_FIELDNAMES)}"
             )
         rows: list[dict[str, Any]] = []
         for raw in reader:
             row: dict[str, Any] = {}
-            for column in COMMAND_TRACKING_TRACE_FIELDNAMES:
+            for column in columns:
                 text = raw.get(column) or ""
-                if column in _TEXT_COLUMNS:
+                if column == "command_event_start_s" and not text:
+                    row[column] = None
+                elif column in _TEXT_COLUMNS:
                     row[column] = text
                 elif column in _BOOL_COLUMNS:
                     row[column] = text.strip().lower() == "true"
