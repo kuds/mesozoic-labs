@@ -359,17 +359,24 @@ def _tensors(path: Path) -> dict[str, np.ndarray]:
     return out
 
 
+def _assert_same_evaluations(enabled: Path, plain: Path, *, leg_drives: int, drives: int) -> None:
+    """Only the body description is added by the reporting extension."""
+    from environments.shared.gait.body_telemetry import BODY_LAYOUT_KEY, BodyLayout
+
+    first, second = _keys(enabled / "evaluations.npz"), _keys(plain / "evaluations.npz")
+    layout = BodyLayout.decode_metadata(first.pop(BODY_LAYOUT_KEY))
+    assert layout["schema"] == "mesozoic.body-layout/v1"
+    assert layout["actuator_groups"].count("legs") == leg_drives
+    assert len(layout["actuator_names"]) == len(layout["actuator_groups"]) == drives
+    assert sorted(first) == sorted(second)
+    for key in first:
+        np.testing.assert_array_equal(first[key], second[key], err_msg=key, strict=True)
+
+
 @pytest.mark.parametrize("pair", PAIRS)
 def test_the_additions_change_no_evaluation_no_checkpoint_and_no_normalization(pair, request):
     full, plain = request.getfixturevalue(pair)
-    first, second = _keys(full.training / "evaluations.npz"), _keys(plain.training / "evaluations.npz")
-    layout = json.loads(first.pop("body_layout_json").item())
-    assert layout["schema"] == "mesozoic.body-layout/v1"
-    assert layout["actuator_groups"].count("legs") == 8
-    assert len(layout["actuator_names"]) == len(layout["actuator_groups"]) == 15
-    assert sorted(first) == sorted(second)
-    for key in first:
-        assert np.array_equal(first[key], second[key]), key
+    _assert_same_evaluations(full.training, plain.training, leg_drives=8, drives=15)
     zips = sorted(path.name for path in full.checkpoints.glob("*.zip"))
     assert zips == sorted(path.name for path in plain.checkpoints.glob("*.zip")) and len(zips) >= 4
     for name in zips:

@@ -97,7 +97,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     from environments.shared.species_registry import get_species_config
 
     from .result_bundle_helpers import _managed_hold_stage
-    from .test_curriculum_balance_telemetry import _instrument
+    from .test_curriculum_balance_telemetry import _assert_same_evaluations, _instrument
 
     dumps = []
     original_dump = Logger.dump
@@ -153,9 +153,7 @@ def test_real_training_and_resume_robot_ledger(tmp_path, monkeypatch):
     assert full[0] == off[0]
     for a, b in zip(full[1:], off[1:]):
         np.testing.assert_array_equal(a, b)
-    with np.load(enabled / "evaluations.npz") as a, np.load(tmp_path / "plain" / "evaluations.npz") as b:
-        for key in a.files:
-            np.testing.assert_array_equal(a[key], b[key])
+    _assert_same_evaluations(enabled, tmp_path / "plain", leg_drives=12, drives=12)
     report = json.loads((enabled / "progress.json").read_text())["robot_health"]
     assert report["evaluation"]["measured"] == 2
     assert report["training"]["measured_episodes"] == 1
