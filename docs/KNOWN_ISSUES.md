@@ -1420,46 +1420,13 @@ robustness, **LOW** = cosmetic / QoL.
   ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §7). A typo'd weight
   still does nothing; a loud rejection of unknown env kwargs must keep these two
   names. (June §1.6)
-- **MEDIUM (perf)** — **in-training evaluation runs serially, at up to 0.8
-  evaluation steps per training step on a hold, and no stage can set its
-  cadence (re-read from the code 2026-11-26).** Every `eval_freq` steps
-  `EvalCallback` rolls max(30, `min_eval_episodes`) episodes
-  (`train_base.py:152`, `:239-253`) one after another on one evaluation env
-  (`:1788-1798`): 40 on five of the seven hold stages (Allosaurus, both
-  Compsognathus models, T. rex, velociraptor) and on the three recover stages, 30
-  on the brachiosaurus and dibothrosuchus hold stages and on every locomote stage. The SB3
-  notebook passes `train_stage`'s default `eval_freq=50_000`
-  (`notebooks/sb3_training.ipynb:856`, a line of the `.ipynb` file), with no
-  knob, and no stage TOML has a key for it. On a 1,000-step hold that is up
-  to 40,000 evaluation steps per 50,000 training steps, up to 8.8M over an
-  11M-step hold at 40 episodes (6.6M at 30); the Allosaurus locomote stage's
-  3,000-step episodes make it up to 90,000 per 50,000. After training
-  `evaluate_stage_checkpoints` rolls up to 60 more episodes, and the command
-  line's `curriculum` adds a 10-episode supplementary evaluation at every
-  evaluation (`CurriculumCallback`, `curriculum/advancement.py:231-270`),
-  which the notebook and `train` do not run. The evaluation-count keys assume
-  50,000 steps an evaluation (`collapse_min_evals = 20` is "~1M steps" in the
-  T. rex, velociraptor and quadruped locomote stages' `locomote.toml`, "20 evals x
-  50k" on the quadrupeds; `required_consecutive`), so another cadence must
-  convert them. Fix: a per-stage cadence key that `train_base.train` reads and
-  `stage_config.json` records, with an `EVAL_FREQ` knob in the notebook, or a
-  subprocess-vectorized evaluation env; the gate panels keep their size. (June
-  §6.1; 2026-11 notebook review: eval-cadence-dominates-wallclock)
-  *Update (2026-11-28, decision D-D79 (4)):* the cadence is 100,000 steps
-  (`constants.DEFAULT_EVAL_FREQ`) in the notebook, the command line's
-  `--eval-freq` default and `train_base`, which halves the evaluation steps
-  (0.4 per training step on a 40-episode stance, about 4.4M over 11M), and
-  `stage_config.json` records it as `run.eval_freq`. `collapse_min_evals`
-  moved with it (20 → 10 on the eight stance and walk configs that declare
-  it, and 6 declared on the T. rex recovery, whose code default is 12), so the
-  backstop's wait keeps its step span (1M, 600k on the recovery). The
-  patience did not move: it counts consecutive low evaluations, and was
-  calibrated as a count (0.5 / 10 was the only setting tested that does not
-  abort run 20260801_021545, `collapse_settings_from_config`), so 10 (8 on the
-  recovery) now spans 1M (800k) steps and a collapse is caught later, not
-  oftener on noise. The 5-evaluation smoothing window, `required_consecutive`
-  (a gate key) and the advisory posture-watch counts did not move either.
-  Still open: a per-stage cadence key, and the serial evaluation env.
+- **MEDIUM (perf)** — **In-training evaluation still runs serially.**
+  A single environment runs at least 30 episodes per evaluation, or more
+  when the gate requires them. The CLI and notebook default to an interval
+  of 100,000 training steps, capped for short stages. Stage TOMLs cannot
+  set the interval. Curriculum diagnostics reuse those episodes. Independent
+  post-training checks still run before advancement where required.
+
 - **MEDIUM** — **under SAC, `diagnostics.npz` gains a row every few
   transitions and is rewritten whole every minute, and SAC's exploration
   reaches no report (read from the code 2026-11-26).** `DiagnosticsCallback`
@@ -2667,10 +2634,8 @@ robustness, **LOW** = cosmetic / QoL.
   `results/<species>/<embodiment>/<algo>/`. (2026-11 notebook review:
   no-promotion-path, no-staleness-or-current-status,
   results-layout-cannot-publish-trunked-chain)
-- **LOW** — **Partly resolved.** The run summary now lists the panel
-  verdict and first failure. The [run page](DRIVE_LAYOUT.md#the-reports-tree)
-  links stage evidence. The results CSV still leaves `gate_reason` and
-  `gate_evaluable` empty. Read the stage verdict for all failure reasons.
+- **Resolved.** The results CSV records `stage_passed`. The training summary
+  lists the recorded failure reasons and links to the stage evidence.
 - **Resolved.** Recovery verdicts, stage summaries and results exports
   include the success bound and the weakest [paired lower bound](RESULT_BUNDLES.md#paired-binary-outcomes).
   The gate progress figure shows training screens. It does not display
@@ -2771,23 +2736,6 @@ robustness, **LOW** = cosmetic / QoL.
   Fix: draw the terms whose recorded series is finite and not all zero, read
   from `diagnostics.npz` itself, each in its own colour. (2026-11 notebook
   review: reward-decomposition-selection)
-- **LOW** — **two locomotion readouts look up keys the episode aggregate never
-  holds, and print 0 for what was not measured (read from the code
-  2026-11-26).** `LocomotionMetrics.aggregate_episodes` prefixes each
-  per-episode key with `mean_` and `std_` (`metrics.py:297-301`), so an
-  episode's `mean_forward_velocity` aggregates to
-  `mean_mean_forward_velocity`. The supplementary evaluation's log line in the
-  command line's `curriculum` (`CurriculumCallback._log_locomotion_metrics`)
-  looks up `mean_forward_velocity` and `mean_pelvis_height`
-  (`curriculum/advancement.py:288-290`) and so prints neither. `evaluate()`'s
-  report (`evaluation.py:801-875`) tests `"mean_heading_alignment" in agg`
-  (`:857`), which never holds, so it never prints the heading alignment
-  either, and reads every other value with `agg.get(key, 0)` (`:814-855`), so
-  a metric the episodes never measured prints as 0.000 instead of n/a. Nothing
-  gates on these lines, and in the SB3 notebook they are hidden anyway, since
-  no cell configures logging (the section 8 entry under Notebooks). Fix: read
-  the `mean_mean_*` keys and print n/a for an absent one. (2026-11 notebook
-  review: supplementary-log-key-mismatch)
 - **LOW** — **a renderer failure costs a replay's physics-only `_stance.csv`
   with its videos, and the setup cell reports EGL rendering without trying it
   (read from the code 2026-11-26).** `record_stage_video` collects a hold or
@@ -2856,21 +2804,14 @@ robustness, **LOW** = cosmetic / QoL.
   *Update (2026-12-14).* On physics r3 (`configs/plant_versions.toml` note 28)
   the Allosaurus statue stands every episode on both feet (40 of 40 at all six
   headings). The literals are still a T. rex panel's, so the fix stands.
-- **LOW** — **the training-history report draws T. rex's actuator list
-  and exploration reference on every model (read from the code
-  2026-11-26).** In `reporting/training_history.py`, `KEY_ACTUATORS =
-  ("hip_pitch", "hip_roll", "knee", "ankle", "tail_3")` (:257) chooses the
-  `10_policy_std` page's first panel and the checkpoint table's std columns
-  (:5407-5472, :6604-6606): the anatomical Compsognathus' `r_toe_act` and
-  `l_toe_act` and the Allosaurus' `r_mtp` and `l_mtp` are left out, and
-  neither model has a `tail_3`. The exploration page draws
-  `EXPLORATION_REFERENCE_STD` 0.08 (:352), labelled "stance3 line-2 floor 0.08
-  (not applied)", on every model and node (:5664-5676); stance3 is a T. rex
-  hold design, and the label does not say so. Fix: derive the key actuators
-  per model from its leg actuators and draw the exploration reference only where
-  it was set, labelled as the T. rex's. (2026-11 notebook review:
-  compsognathus-history-key-actuators-miss-toe,
-  cmp-exploration-page-trex-reference-everywhere)
+- **LOW** — **Training history can omit toe actuators on older runs.**
+  The policy std page and checkpoint table use each model's leg actuators
+  when the body layout is available. Without a layout,
+  `RunHistory.checkpoint_actuators` falls back to `KEY_ACTUATORS`, which
+  omits anatomical Compsognathus toe and Allosaurus MTP actuators.
+  The T. rex exploration reference now appears only when every run has
+  verified historical judge results. (2026-11 notebook review,
+  compsognathus-history-key-actuators-miss-toe)
 - **LOW** — **the Allosaurus lacks leg DC and spin keys, and
   its policy probe records nothing and logs a traceback on every PPO node
   (read from the code and a state-bank build 2026-11-26).**

@@ -71,9 +71,7 @@ CSV_METRIC_COLUMNS: list[str] = [
     "ep_length_threshold",
     "forward_vel_threshold",
     "gate_kind",
-    "gate_evaluable",
     "stage_passed",
-    "gate_reason",
 ]
 
 

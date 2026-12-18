@@ -3307,10 +3307,8 @@ class TestOneStageBody:
         configs[3]["ppo_kwargs"]["n_steps"] = 512
         configs[3]["curriculum_kwargs"]["timesteps"] = 12_000
         self._curriculum(tmp_path, monkeypatch, stage_configs=configs)
-        for body, callback, expected in zip(
-            self.record["bodies"], self.record["curriculum_kwargs"], [512, 100_000, 12_000], strict=True
-        ):
-            assert body["eval_freq"] == callback["eval_freq"] == expected
+        for body, expected in zip(self.record["bodies"], [512, 100_000, 12_000], strict=True):
+            assert body["eval_freq"] == expected
             config = json.loads((body["log_path"] / "stage_config.json").read_text())
             assert config["run"]["eval_freq"] == expected
 
@@ -3407,9 +3405,8 @@ class TestOneStageBody:
                 "curriculum",
                 "shaping",
             ]
-        # The hook receives the evaluation environment and the core set's EvalCallback.
-        eval_envs = [env for n_envs, _, env in self.record["envs"]][1::2]
-        assert [kwargs["eval_env"] for kwargs in self.record["curriculum_kwargs"]] == eval_envs
+        # The hook consumes the core evaluation. It cannot step the environment again.
+        assert all("eval_env" not in kwargs for kwargs in self.record["curriculum_kwargs"])
         assert all(kwargs["eval_callback"] is eval_callback for kwargs in self.record["curriculum_kwargs"])
         # train() inserts nothing between them.
         self._train(tmp_path, monkeypatch)
@@ -3496,37 +3493,8 @@ class TestOneStageBody:
         assert self.record["events"] == ["learn", "final save", "duration", ("close", 1), ("close", 1), "csv"]
         assert self.record["csv_durations"] == [7.0]
 
-    def test_the_curriculum_callback_is_built_where_the_inline_body_built_it(self, tmp_path, monkeypatch):
-        """Its arguments (the panel size, the horizon) are evaluated inside the body after entropy decay, as
-        they were before the body was shared, so a stage config that cannot size them fails at the same point,
-        after the same work."""
-        from environments.shared import train_base
-
-        self._patch(monkeypatch)
-        events = self.record["events"]
-
-        def recorded(name, function):
-            def call(*args, **kwargs):
-                events.append(name)
-                return function(*args, **kwargs)
-
-            return call
-
-        for name, attribute in (
-            ("env", "create_vec_env"),
-            ("model", "_create_or_load_model"),
-            ("entropy decay", "_maybe_ent_coef_decay_callback"),
-            ("panel size", "_eval_episodes_for_stage"),
-            ("shaping", "_stage_entry_shaping_callbacks"),
-        ):
-            monkeypatch.setattr(train_base, attribute, recorded(name, getattr(train_base, attribute)))
-        self._run_curriculum(tmp_path)
-        node = ["env", "env", "model", "entropy decay", "panel size", "shaping", "learn"]
-        assert [event for event in events if event in node] == node * 3
-
     def test_the_curriculum_callback_reads_the_species_success_keys(self, tmp_path, monkeypatch):
-        """Its supplementary and standalone evaluations read the species config's success keys (a stub key here; the
-        velociraptor declares none since decision D-D59, and only the Allosaurus declares one, course_complete)."""
+        """The same evaluation records the model's own success event for the locomotion log."""
         self._curriculum(tmp_path, monkeypatch)
         assert [kwargs["success_keys"] for kwargs in self.record["curriculum_kwargs"]] == [["stub_success"]] * 3
 

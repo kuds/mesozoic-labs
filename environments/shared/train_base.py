@@ -1996,8 +1996,7 @@ def _train_stage_body(
     ``initialize_next_stage``, never resumes.
 
     The callbacks are the core set, then entropy decay, then what
-    ``stage_callback`` builds (called as ``stage_callback(eval_env=...,
-    eval_callback=...)``; the curriculum's ``CurriculumCallback``), then the
+    ``stage_callback`` builds from the evaluator, then the
     stage-entry shaping.  A ``KeyboardInterrupt`` in ``learn()`` propagates
     before the final save unless ``save_on_interrupt``, under which it is
     logged, the stage is saved, the checkpoint-cadence records ``learn()``
@@ -2248,7 +2247,7 @@ def _train_stage_body(
     # after entropy decay and before the stage-entry shaping.
     built_stage_callback = None
     if stage_callback is not None:
-        built_stage_callback = stage_callback(eval_env=eval_env, eval_callback=eval_callback)
+        built_stage_callback = stage_callback(eval_callback=eval_callback)
         callbacks.append(built_stage_callback)
 
     # Stage-entry shaping is keyed on the load MODE and the node's declared
@@ -3056,31 +3055,14 @@ def run_success_panel(
     *,
     n_episodes: int,
 ) -> tuple[PanelEpisodes, dict[str, Any]]:
-    """Run the post-training velocity/success panel.
-
-    Its one caller is :func:`_post_training_eval_panels`, the panel
-    ``train()`` rolls with ``report_metrics=True`` (decision D-B12 and its
-    amendment).  Returns the panel's per-episode sequences and the
-    ``metrics.json`` entries they add: ``success_count`` /
-    ``n_success_episodes``, the exact ``k`` / ``n`` a rounded
-    ``mean_success_rate`` cannot recover.  The panel measures the success
-    event of the model's ``SUCCESS_KEYS``; a model that declares none records
-    no success flag, so neither entry is written.
-    """
+    """Return the post-training episodes and their motion and course metrics for ``metrics.json``."""
     from .evaluation import eval_policy
-    from .result_metrics import evaluation_panel
+    from .result_metrics import COURSE_COUNTS, evaluation_panel
 
     episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
     measured = evaluation_panel(*episodes)
-    panel: dict[str, Any] = {
-        key: measured[key] for key in ("mean_forward_vel", "std_forward_vel", "mean_distance_traveled")
-    }
-    if episodes[3]:
-        from .result_metrics import COURSE_COUNTS
-
-        panel.update({key: measured[key] for key in (*COURSE_COUNTS, "mean_success_rate") if key in measured})
-        panel.update(success_count=panel["course_completions"], n_success_episodes=panel["course_eligible_starts"])
-    return episodes, panel
+    keys = ("mean_forward_vel", "std_forward_vel", "mean_distance_traveled", *COURSE_COUNTS, "mean_success_rate")
+    return episodes, {key: measured[key] for key in keys if key in measured}
 
 
 def _post_training_eval_panels(
@@ -3106,11 +3088,8 @@ def _post_training_eval_panels(
     panel is guarded so a mid-eval failure still yields whatever the other
     collected.
 
-    The velocity/success panel is :func:`run_success_panel`: it records
-    ``success_count`` / ``n_success_episodes`` beside ``mean_success_rate``
-    — the exact ``k`` / ``n`` a rounded rate cannot recover (decision
-    D-B12) — for a model that declares success keys, and none of the three
-    for one that does not.
+    For course tasks, :func:`run_success_panel` records completions and eligible
+    starts, and includes the completion rate only when a start was eligible.
     """
     from .curriculum import load_vecnorm_stats
     from .policy_loading import _ensure_sb3
@@ -3904,23 +3883,11 @@ def train_curriculum(
             # complete pairs, so this fires only when the sidecar vanished
             # afterwards (e.g. a lost mount write).
             allow_fresh_vecnorm=allow_fresh_vecnorm,
-            # Called by the body with its eval_env and EvalCallback, after the
-            # entropy decay and before the shaping: this node's arguments are
-            # evaluated there, where the inline body evaluated them.
             # An unnumbered follow stage is judged solely by its command panel.
             stage_callback=None
             if entry not in advancing
-            else lambda eval_env, eval_callback: CurriculumCallback(
-                curriculum_manager=manager,
-                eval_env=eval_env,
-                eval_freq=stage_eval_freq,
-                n_eval_episodes=_eval_episodes_for_stage(config),
-                eval_callback=eval_callback,
-                supplementary_episodes=cur_kwargs.get("supplementary_episodes", 10),
-                # The horizon eval_env runs: this run's (possibly overridden)
-                # stage config, not the TOML the manager re-reads.
-                eval_horizon=int(config.get("env_kwargs", {}).get("max_episode_steps", 1000)),
-                success_keys=species_cfg.success_keys,
+            else lambda eval_callback: CurriculumCallback(
+                curriculum_manager=manager, eval_callback=eval_callback, success_keys=species_cfg.success_keys
             ),
             # A Ctrl-C ends the node: it is saved, records no verdict, and stops the curriculum.
             save_on_interrupt=True,

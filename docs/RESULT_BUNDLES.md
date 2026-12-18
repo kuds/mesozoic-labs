@@ -199,7 +199,9 @@ rate and a blank CSV rate. Other models omit the course counts.
 `distance_traveled` in each episode row is the final XY path length in
 metres, summed between control boundaries. The two panel means in JSON
 are `mean_distance_traveled` and `selected_model_distance`. A path includes
-backtracking and lateral movement.
+backtracking and lateral movement. The separate episode metric
+`signed_forward_progress_m` measures progress along the active heading.
+Moving backward reduces this value while adding to path length.
 
 The verdict also records the gate it
 was judged under —

@@ -18,8 +18,8 @@ class TestLocomotionMetrics:
         result = metrics.compute()
         assert result["episode_length"] == 0
         assert np.isnan(result["mean_forward_velocity"])
-        assert np.isnan(result["total_distance"])
-        assert "mean_forward_velocity" in result
+        assert np.isnan(result["signed_forward_progress_m"])
+        assert "total_distance" not in result
 
     def test_forward_velocity_stats(self, metrics):
         for _ in range(10):
@@ -28,12 +28,14 @@ class TestLocomotionMetrics:
         assert result["mean_forward_velocity"] == pytest.approx(2.0)
         assert result["std_forward_velocity"] == pytest.approx(0.0, abs=1e-6)
 
-    def test_total_distance(self, metrics):
+    def test_signed_progress_is_distinct_from_path_length(self, metrics):
         metrics.dt = 0.1
-        for _ in range(10):
-            metrics.record_step({"forward_vel": 1.0}, reward=1.0)
+        for step in range(1, 11):
+            metrics.record_step({"forward_vel": -1.0, "distance_traveled": step * metrics.dt})
         result = metrics.compute()
-        assert result["total_distance"] == pytest.approx(1.0)  # 10 * 1.0 * 0.1
+        assert result["signed_forward_progress_m"] == pytest.approx(-1.0)
+        assert result["distance_traveled"] == 1.0
+        assert "total_distance" not in result
 
     def test_gait_symmetry_stride_frequency_and_cost_of_transport_are_not_reported(self, metrics):
         """They measured the wrong thing (in-phase hopping scored symmetry 1.0, a double-support walk 0 Hz, and

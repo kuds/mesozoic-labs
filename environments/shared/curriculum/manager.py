@@ -7,6 +7,7 @@ other loop just as well as from :class:`~.advancement.CurriculumCallback`."""
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -237,7 +238,7 @@ class CurriculumManager:
     def record_eval(
         self,
         rewards: list[float],
-        episode_lengths: list[float],
+        episode_lengths: Sequence[float],
         forward_velocities: list[float] | None = None,
         stance_panel: StancePanel | None = None,
     ) -> dict[str, float]:
@@ -307,7 +308,7 @@ class CurriculumManager:
     def should_advance(
         self,
         rewards: list[float] | None = None,
-        episode_lengths: list[float] | None = None,
+        episode_lengths: Sequence[float] | None = None,
         forward_velocities: list[float] | None = None,
         stance_panel: StancePanel | None = None,
     ) -> bool:
