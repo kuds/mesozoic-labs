@@ -6,10 +6,12 @@ import math
 import numbers
 from datetime import datetime
 from pathlib import Path
+from textwrap import wrap
 from typing import Any
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
 from ..curriculum.hold_panel import HOLD_STATISTICS
+from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..episode_outcome import course_summary
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
@@ -246,26 +248,58 @@ def _gate_lines(results_dict: dict[str, Any]) -> list[str]:
     return lines
 
 
-def _stage_row(run: Path, result: dict[str, Any]) -> str:
-    stage = _stage_reference(result["stage"])
-    verdict = _panel_label(result)
-    directory = StageLayout(find_stage_dir(run, stage)).evaluation
-    details = (directory / name for name in ("stage_summary.txt", "gate_verdict.json"))
-    link = next((path.relative_to(run).as_posix() for path in details if path.is_file()), "—")
-    cells = [
-        f"Stage {stage}: {stage_display_name(stage, result['name'])}",
-        verdict,
-        _selected_reward(result),
-        _final_reward(result),
-        _final_length(result),
-        link,
+def _panel_outcome(result: dict[str, Any]) -> list[str]:
+    """Describe the recorded counts without inferring a pass from them."""
+    kind = result.get("gate_kind")
+    if keys := HOLD_STATISTICS.get(str(kind)):
+        clean, total = result.get(keys[0]), result.get("stance_observed_seeds")
+        if clean not in (None, "") and total:
+            return [f"  Held a clean stance at every heading for {clean} of {total} reset seeds."]
+    if kind == RECOVERY_GATE_KIND:
+        actions = {"recovery": "Recovered from every push and survived"}
+    elif kind == COMMAND_TRACKING_GATE_KIND:
+        actions = {
+            "command_cruise": "Met the cruise criteria",
+            "command_stand": "Held still on command",
+            "command_follow": "Followed changing commands",
+        }
+    else:
+        return []
+    return [
+        f"  {action} in {result[prefix + '_successes']} of {result[prefix + '_episodes']} episodes."
+        for prefix, action in actions.items()
+        if result.get(prefix + "_episodes") and result.get(prefix + "_successes") not in (None, "")
     ]
-    notes = _course_lines(result)
-    if verdict == "FAIL" and (failures := result.get("gate_failures")):
-        notes.insert(0, " ".join(failures[0].split()))
-    if notes:
-        cells.append(" · ".join(notes))
-    return " | ".join(cells)
+
+
+def _stage_overview(run: Path, result: dict[str, Any]) -> list[str]:
+    stage = _stage_reference(result["stage"])
+    layout = StageLayout(find_stage_dir(run, stage))
+    verdict = _panel_label(result)
+    name = stage_display_name(stage, result["name"])
+    heading = f"Stage {stage}: {name}" if isinstance(stage, int) or not layout.structured else f"Stage: {name}"
+    label = "Pilot (no pass criteria)" if verdict == "Pilot" else verdict
+    lines = ["", f"{heading}  —  {label}"]
+    if verdict in ("PASS", "FAIL"):
+        lines.extend(_panel_outcome(result))
+    if verdict == "FAIL":
+        for reason in result.get("gate_failures") or ["No failure reason recorded."]:
+            lines.extend(wrap(" ".join(reason.split()), width=76, initial_indent="  - ", subsequent_indent="    "))
+    lines.extend(
+        [
+            f"  Selected reward       {_selected_reward(result)}",
+            f"  Final reward          {_final_reward(result)}",
+            f"  Final episode length  {_final_length(result)}",
+            *(f"  {line}" for line in _course_lines(result)),
+            f"  Training              {result['timesteps']:,} steps in {format_duration(result['duration_seconds'])}",
+        ]
+    )
+    directory = layout.evaluation
+    for path in (directory / "stage_summary.txt", directory / "gate_verdict.json"):
+        if path.is_file():
+            lines.append(f"  Details               {path.relative_to(run).as_posix()}")
+            break
+    return lines
 
 
 def write_training_summary(
@@ -277,21 +311,30 @@ def write_training_summary(
     n_envs: int,
     quick_test: bool = False,
 ) -> Path:
-    """Show one row per stage, leaving full panel evidence in the stage directory."""
+    """Show each panel decision first, with a path to its full evidence."""
     run = Path(run_dir)
     summary_path = run / "training_summary.txt"
     total_duration = sum(r["duration_seconds"] for r in stage_results_list)
     lines = [
         "Mesozoic Labs Training Summary",
         f"Model:          {model_display_name(model_id)}",
-        f"{algorithm} · seed {seed} · {n_envs} parallel envs · quick test {quick_test} · {datetime.now():%Y-%m-%d %H:%M:%S}",
-        f"Run directory:  {run}",
-        "",
-        "Episode means +/- population SD. A panel pass alone does not certify a model.",
-        "Stage | Panel | Selected reward | Final reward | Final length | Details | First failure or course notes",
-        *(_stage_row(run, result) for result in stage_results_list),
-        "",
-        f"Total training time: {format_duration(total_duration)}",
+        f"Settings:       {'Quick test · ' if quick_test else ''}{algorithm} · seed {seed} · "
+        f"{n_envs} {'environment' if n_envs == 1 else 'parallel environments'}",
     ]
+    for result in stage_results_list:
+        lines.extend(_stage_overview(run, result))
+    lines.extend(
+        [
+            "",
+            f"Total training time: {format_duration(total_duration)}",
+            "",
+            "Selected is the model chosen for evaluation. Final is the last one trained.",
+            "Rewards and lengths show episode averages +/- one standard deviation.",
+            "A panel pass alone does not certify a model.",
+            "",
+            f"Generated:      {datetime.now():%Y-%m-%d %H:%M:%S}",
+            f"Run directory:  {run}",
+        ]
+    )
     atomic_write_text(summary_path, "\n".join(lines) + "\n")
     return summary_path

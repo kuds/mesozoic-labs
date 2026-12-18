@@ -62,19 +62,31 @@ class TestWriteStageSummary:
 class TestWriteTrainingSummary:
     model = ModelId("tyrannosaurus_rex", "anatomical")
 
-    def test_one_row_per_stage_with_one_legend(self, tmp_path):
+    def test_readable_stage_sections_keep_their_own_measurements(self, tmp_path):
         results = [
-            make_stage_result(1, duration_seconds=60, best_model_reward=93.25, best_model_std_reward=3),
-            make_stage_result(2, duration_seconds=120, publication_gate_passed=None),
+            make_stage_result(
+                1,
+                name="hold",
+                duration_seconds=60,
+                best_model_reward=93.25,
+                best_model_std_reward=3,
+                gate_kind="hold_quality_heading/v1",
+                stance_heading_clean_seeds=39,
+                stance_observed_seeds=40,
+                stance_policy_episodes=240,
+            ),
+            make_stage_result(2, name="locomote", duration_seconds=120, publication_gate_passed=None),
         ]
         path = write_training_summary(tmp_path, results, self.model, "SAC", seed=123, n_envs=4, quick_test=True)
         assert path == tmp_path / "training_summary.txt"
         text = path.read_text()
-        assert "Tyrannosaurus rex" in text and "SAC · seed 123 · 4 parallel envs · quick test True" in text
-        assert text.count("Episode means +/- population SD") == 1
-        assert "Selected reward | Final reward" in text
-        assert "PASS | 93.25 +/- 3.00 | 60.00 +/- 5.00" in text
-        assert "unjudged | not measured | 70.00 +/- 5.00" in text
+        assert "Tyrannosaurus rex" in text and "Quick test · SAC · seed 123 · 4 parallel environments" in text
+        hold, walk = text.split("\n\nStage 2: Locomote  —  unjudged")
+        assert "Stage 1: Hold  —  PASS" in hold and "39 of 40 reset seeds" in hold
+        assert "Selected reward 93.25 +/- 3.00 Final reward 60.00 +/- 5.00" in " ".join(hold.split())
+        assert "100,000 steps in 1m 0s" in hold
+        assert "Selected reward not measured Final reward 70.00 +/- 5.00" in " ".join(walk.split())
+        assert text.count("one standard deviation") == 1
         assert "Total training time: 3m 0s" in text
 
     def test_failed_panel_links_to_full_details_and_keeps_the_peak_separate(self, tmp_path):
@@ -86,15 +98,34 @@ class TestWriteTrainingSummary:
             name="hold",
             best_eval_reward=95.0,
             publication_gate_passed=False,
-            gate_failures=["too few\nseeds", "below threshold"],
+            gate_failures=["too few\nseeds", "below threshold " + "after repeated trials " * 6],
         )
         details = write_stage_summary(stage, result, self.model, "PPO")
         text = write_training_summary(tmp_path, [result], self.model, "PPO", 42, 4).read_text()
-        [row] = [line for line in text.splitlines() if line.startswith("Stage 1:")]
-        assert "Stage 1: Hold | FAIL | not measured | 60.00" in row
-        assert row.endswith(f"{details.relative_to(tmp_path)} | too few seeds")
-        assert "below threshold" not in text and "95.00" not in text
+        assert "Stage 1: Hold  —  FAIL\n  - too few seeds\n  - below threshold" in text
+        assert text.index("below threshold") < text.index("Selected reward")
+        assert str(details.relative_to(tmp_path)) in text and "95.00" not in text
+        assert max(map(len, text.split("Run directory:")[0].splitlines())) <= 80
         assert "Peak training eval:      95.00" in details.read_text() and "below threshold" in details.read_text()
+
+    def test_only_observed_outcomes_for_the_judged_panel_are_shown(self, tmp_path):
+        result = make_stage_result(
+            2,
+            name="follow_direction",
+            gate_kind="command_tracking/v1",
+            command_follow_successes=0,
+            command_follow_episodes=20,
+            command_stand_successes=None,
+            command_stand_episodes=4,
+            publication_gate_passed=False,
+        )
+        text = write_training_summary(tmp_path, [result], self.model, "PPO", 42, 1).read_text()
+        assert "Followed changing commands in 0 of 20 episodes." in text and "Held still" not in text
+        result.update(
+            stage="recover", name="recover", gate_kind="recover_quality/v1", recovery_successes=38, recovery_episodes=41
+        )
+        text = write_training_summary(tmp_path, [result], self.model, "PPO", 42, 1).read_text()
+        assert "Recovered from every push and survived in 38 of 41 episodes." in text and "Followed" not in text
 
     def test_pilot_without_stage_text_links_to_its_verdict(self, tmp_path):
         stage = tmp_path / "02_recover"
