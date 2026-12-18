@@ -1008,10 +1008,7 @@ def _reused_node(
     stranded: bool = False,
     cache: dict[Path, Mapping[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
-    """A node reused from another run, from its ``ancestors/<stage_id>/`` record; without *detail*, from its name.
-
-    A *stranded* run's warning about a trunk file not on this machine advises nothing: nothing reuses the node.
-    """
+    """Keep the reuse status separate from the copied verdict and local evidence."""
     node = _blank_node(stage_id, None, "reused")
     if not detail:
         return node
@@ -1022,10 +1019,8 @@ def _reused_node(
         return node
     copied = _cached(cache, record_dir / GATE_VERDICT_FILENAME) or {}
     passed = copied.get("passed")
+    node["passed"] = passed if isinstance(passed, bool) else None
     node["gate_kind"] = copied.get("gate_kind")
-    if isinstance(passed, bool):
-        node["passed"] = passed
-        node["verdict"] = f"reused ({panel_label(node['gate_kind'], passed)})"
     source_run = record.get("source_run_dir")
     source_stage = record.get("source_stage_dir")
     recorded_handoff = record.get("handoff")
@@ -1919,7 +1914,10 @@ def render_run_report(
     if summary["nodes"]:
         lines += ["| Node | Directory | Verdict | Gate kind | Handoff |", "|---|---|---|---|---|"]
         for node in summary["nodes"]:
+            verdict = node["verdict"]
             if node["reused_from"] is not None:
+                if node["passed"] is not None:
+                    verdict += f" ({panel_label(node['gate_kind'], node['passed'])})"
                 origin = node["reused_from"]
                 shown = f"{origin['run'] or origin['run_id'] or 'another run'}/{origin['stage_dir'] or node['id']}"
                 if origin["run"] is not None and start is not None:
@@ -1935,7 +1933,7 @@ def render_run_report(
             if directory and summary["uses_stages"]:
                 directory = f"{STAGES_DIRNAME}/{directory}"
             lines.append(
-                f"| {_cell(node['id'])} | {_cell(directory)} | {node['verdict']} | {_cell(node['gate_kind'])} | {handoff} |"
+                f"| {_cell(node['id'])} | {_cell(directory)} | {verdict} | {_cell(node['gate_kind'])} | {handoff} |"
             )
         for node in summary["nodes"]:
             if node.get("own_dir"):
