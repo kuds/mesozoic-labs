@@ -12,7 +12,7 @@ from typing import Any
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
 from ..curriculum.hold_panel import HOLD_STATISTICS
-from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
+from ..curriculum.recovery_gate import RECOVERY_COUNTS, RECOVERY_GATE_KIND
 from ..episode_outcome import course_summary
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
@@ -256,20 +256,18 @@ def _panel_outcome(result: dict[str, Any]) -> list[str]:
         clean, total = result.get(keys[0]), result.get("stance_observed_seeds")
         if clean not in (None, "") and total:
             return [f"  Held a clean stance at every heading for {clean} of {total} reset seeds."]
-    if kind == RECOVERY_GATE_KIND:
-        actions = {"recovery": "Recovered from every push and survived"}
-    elif kind == COMMAND_TRACKING_GATE_KIND:
-        actions = {
-            "command_cruise": "Met the cruise criteria",
-            "command_stand": "Held still on command",
-            "command_follow": "Followed changing commands",
-        }
-    else:
-        return []
+    outcomes = {
+        RECOVERY_GATE_KIND: [(*RECOVERY_COUNTS, "Recovered from every push and survived")],
+        COMMAND_TRACKING_GATE_KIND: [
+            ("command_cruise_episodes", "command_cruise_successes", "Met the cruise criteria"),
+            ("command_stand_episodes", "command_stand_successes", "Held still on command"),
+            ("command_follow_episodes", "command_follow_successes", "Followed changing commands"),
+        ],
+    }
     return [
-        f"  {action} in {result[prefix + '_successes']} of {result[prefix + '_episodes']} episodes."
-        for prefix, action in actions.items()
-        if result.get(prefix + "_episodes") and result.get(prefix + "_successes") not in (None, "")
+        f"  {action} in {result[successes]} of {result[episodes]} episodes."
+        for episodes, successes, action in outcomes.get(str(kind), [])
+        if result.get(episodes) and result.get(successes) not in (None, "")
     ]
 
 
