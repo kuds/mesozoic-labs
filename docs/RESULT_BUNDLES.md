@@ -379,29 +379,24 @@ projected onto the active command heading or the spawn heading for a task
 without commands. The episode mean uses every control step. Distance is
 the terminal cumulative XY path in metres.
 
-The last screen can precede an optimizer update at the very same step as
-the final model. A report rebuilt from training history keeps that screen
-and the separate diagnostics in `metrics.json` labelled by source. Missing
-publication panels stay unavailable. An episode with incomplete velocity
-samples or a missing terminal path cannot supply a finite publication row.
+The last screen can precede an optimizer update at the same step. Use
+`evaluation_final.csv` for the final checkpoint. A missing panel stays
+unavailable. Publication requires complete velocity samples and a terminal path.
 
-The standalone training CLI also writes screen diagnostics to `metrics.json`
-and `curriculum_results.csv`. Its `last_screen_mean_reward` and
-`last_screen_mean_episode_length` describe the last scheduled training
-evaluation. Older standalone files used `last_mean_*` for these fields.
-In a published results CSV, `last_mean_*` always describes the final
-checkpoint. Do not merge an old standalone column into that series.
+The standalone CLI records `last_screen_mean_reward` and
+`last_screen_mean_episode_length` in `metrics.json` and `curriculum_results.csv`.
+Older standalone files used `last_mean_*` for that screen. Published CSVs
+reserve `last_mean_*` for the final checkpoint.
 
-The training CLI, notebook, comparison command and training curves all use
-`evaluation_history.recorded_training_screens`. The first complete reward
-panel attaining the maximum supplies the peak and its step. Missing returns
-leave a gap, and an incomplete last panel cannot be replaced with an earlier
-one. A missing or impossible length leaves the reward measurable.
+The CLI, notebook and plots use `evaluation_history.recorded_training_screens`.
+The first complete panel with the highest mean return supplies the peak.
+Missing returns leave gaps, including at the last step. An invalid length
+leaves the reward measurable.
 
 ### Checking measurement consistency
 
-Run the same deterministic cases as the shared Python CI suite from the
-repository root with the test dependencies installed.
+Run the [measurement matrix](../environments/shared/tests/test_measurement_matrix.py)
+and cross-check the views with the test dependencies installed.
 
 ```sh
 python -m pytest -v environments/shared/tests/test_measurement_matrix.py \
@@ -409,26 +404,17 @@ python -m pytest -v environments/shared/tests/test_measurement_matrix.py \
   environments/shared/tests/test_evaluation_panel_views.py
 ```
 
-The [matrix](../environments/shared/tests/test_measurement_matrix.py) reads
-the stage manifests and the swimmer task list. Each of the 38 cases names its
-model, embodiment and task. The inventory check flags missing or repeated
-cases. Add a raw observation with a known answer when adding a task, then
-check the actual decision and the values a reader sees.
-
-| Cases | Evidence and comparison |
+| Cases | What the controlled inputs check |
 | --- | --- |
-| 9 land Hold | Scripted floor forces, model clocks and a final-step fall. The six headings pass separately but the same 40 seeds yield only 36 clean at every heading. Compare the grouped bound with the panel CSV, JSON and both text renderers. |
-| 9 Locomote and 9 Follow Direction | Integrated MuJoCo poses and scripted world velocities. Check yaw, tracking windows, a new command after a stop, gate thresholds and the lines drawn from the CSV trace. One passing episode is insufficient for a panel. |
-| 3 land Recover | Seeded shove schedules and scripted responses. Replay the safety mask, count recoveries, compare both paired controls and check the selection decision against the reported bounds. The Tyrannosaurus rex fixture uses provisional limits and cannot establish calibration. |
-| 8 swimmer screens | Scripted poses and loads at 4 ms and 1 ms. Check paired outcomes, time windows, counts per decision and per physics step, export rows and plotted data. The fixture replaces the fluid solver. |
+| 9 Hold | Six headings can pass separately while only 36 of 40 seeds pass all six. Check the grouped bound and final-step falls. |
+| 9 Locomote and 9 Follow Direction | Check yaw, tracking windows, stops, command changes and gate thresholds against the plotted trace. |
+| 3 Recover | Replay shove schedules and safety masks. Compare recoveries and bounds for both controls. T. rex limits are provisional. |
+| 8 swimmer screens | Check paired outcomes, windows, decision counts and physics steps at 4 ms and 1 ms with scripted loads. |
 
-These cases exercise the reporting pipeline with controlled answers.
-They do not validate a policy, a hardware design or the fidelity of the
-physics. To revisit an old result, render to a separate output directory
-from retained episode records. Leave unsupported fields unavailable and
-keep the original report and verdict intact. A new certification requires
-the appropriate checkpoint pair and a complete panel under its stated
-protocol.
+The inventory compares the 38 cases with the manifests and swimmer tasks.
+Add a known answer for each new task. These checks cover measurements
+and reporting. Policy certification requires a real checkpoint pair and
+its complete panel. Rebuild historical reports in a separate directory.
 
 ### How many Hold trials were measured?
 
@@ -482,11 +468,6 @@ A value of `insufficient_evidence` means a canonical summary claims a
 result the audit could not substantiate. Read `errors` for the missing
 or contradictory records. A value of `not_assessed` means no such claim
 was checked, for example after a failed training run.
-
-Training history keeps the last training screen separate from the final
-policy. A callback can screen a policy on the very step when PPO performs
-its last update. Use `evaluation_final.csv` for the resulting checkpoint.
-The independent judge table describes only the panels named there.
 
 ### Paired binary outcomes
 
@@ -787,62 +768,35 @@ that holds `gate_verdict.json`, `--replace` or not.
 
 ## The cross-run table and offline judgements
 
-Each run's records stay in its own folder. The Google Drive summary notebook
-reads every model's runs into one table, one row per stage of each training
-run (`source` `training`, with the stage's gate verdict in `stage_passed`).
-Section 9 saves the table as `logs/runs_summary.csv` and each model's rows
-as `logs/<species>/<embodiment>/runs_summary.csv`. It reads only the model
-directories the species manifest lists and skips archived sweeps
-([DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#generations)).
+The Drive notebook reads one row per audited training stage. Settings
+Comparison shows the selected reward, panel result, certification, seed
+counts and settings that vary within the model. Details keeps all settings.
+The [run page](DRIVE_LAYOUT.md#the-reports-tree) links the stage evidence.
 
-Before saving, it adds the rows of the repository's offline-judgement ledger,
-`results/offline_judgements.csv`, as `source` `offline`: gate certificates and
-pilot judgements of a checkpoint made outside training, by someone who cannot
-write to the run's Drive folder, and recorded by pull request instead
-([results/README.md](../results/README.md#offline-judgements-offline_judgementscsv)
-documents its columns). The ledger is read from the notebook's own checkout
-(on Colab, `REPO_REF`, `main` by default), so a row added on `main` appears
-the next time the notebook runs on Colab. A row records a judgement only: it
-certifies no run and promotes nothing.
+| Field | How to read it |
+| --- | --- |
+| `stage_passed` | Training advancement decision. A non-advancing pilot records false. |
+| `panel_passed` | PASS or FAIL on a judged panel. Empty for a pilot without criteria. |
+| `recorded_certified` | The bundle's claim for that deliverable. |
+| `certified` | An eligible, published training deliverable with a passing panel. Screens, quick tests, excluded runs, pilots and offline judgements cannot qualify. |
+| `replication_count` | Distinct training seeds. Reset seeds and repeated judgements add no replicates. |
+| `certification_seeds` | Required training seeds at publication. The catalog uses the current requirement. |
 
-`environments.shared.result_scope.certification_fields` distinguishes a
-`panel_passed` result from the bundle's `recorded_certified` flag. Only an
-eligible training deliverable with a passing panel and a published certification
-counts as `certified`. A screen, quick test, excluded run or non-advancing pilot
-never counts. `provisional` means that a certified deliverable falls short of
-`certification_seeds`. `replicated` requires at least two distinct training seeds
-and meeting that requirement. Drive and the run index show the requirement at
-publication. The catalog uses the current requirement. Reset seeds and multiple
-judgements of one checkpoint do not add training replicates.
+`result_scope.certification_fields` marks a certified deliverable below
+the requirement as provisional. Replication requires at least two seeds
+and meeting the requirement.
 
-The notebook calls `environments.shared.reporting.runs_summary`.
-`load_offline_judgements` validates the ledger. `merge_runs_summary` appends
-its rows with `run_path` as `run_dir`. Offline PASS and FAIL set `panel_passed`
-true and false respectively. Other outcomes leave it empty. All offline rows
-leave `stage_passed` and `run_kind` empty. `write_runs_summary` writes the union
-of every row's columns, leaving missing cells empty. The identity and outcome
-columns come first, then the ledger's own
-when the file holds an offline row, then every other column sorted, then the
-metric columns of `collected_results.csv`. Each file is written to a
-temporary file beside it and moved over it with `os.replace`, as
-`progress.json` is, so a runtime reclaimed mid-write leaves the previous
-table, never half of one. Each time the table has rows, the notebook rewrites
-the combined file and the files of the models in the table whole, and keeps no
-dated copies; a model with offline rows but no folder on Drive gets its
-`logs/<species>/<embodiment>/` folder, to hold its `runs_summary.csv`. It
-writes no table when the logs directory does not exist (Drive not mounted; it
-never creates that directory) or when the table has no rows, and then leaves
-any earlier table as it was; a model no longer in the table also keeps its
-earlier file. Without the ledger file it saves the table with no offline rows.
-Whenever the logs directory exists, rows or none, the same cell also rebuilds
-the run pages, file inventories and model indexes.
+Section 9 merges training rows with the checkout's [offline ledger](../results/README.md#offline-judgements-offline_judgementscsv)
+when present. Offline rows have `source=offline` and empty `stage_passed`
+and `run_kind`. Only PASS and FAIL set `panel_passed`. Promotion uses the
+original bundle.
 
-The table is a view, rebuilt from the run folders and the ledger each time
-the notebook saves it, and nothing reads it back. It is not a promotion record:
-a run is promoted only through its bundle, as above. Each model's
-`reports/INDEX.md` links to the page for each run in either
-[report layout](DRIVE_LAYOUT.md#the-reports-tree). The same rows are in
-`reports/index.json` at the model level.
+`reporting.runs_summary` writes the union of the columns to `logs/runs_summary.csv`
+and `logs/<species>/<embodiment>/runs_summary.csv`, creating model folders
+even for offline-only rows. Each file is replaced atomically without dated
+copies. Missing logs or empty tables leave existing files intact. When
+`logs/` exists, the cell also refreshes the run pages, inventories and
+model indexes.
 
 ## Public result paths
 

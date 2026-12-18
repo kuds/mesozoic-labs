@@ -1228,6 +1228,7 @@ class Curriculum:
             sha256_file,
             unjudged_stage_dir,
         )
+        from environments.shared.result_scope import PILOT_GATE_KIND
         from environments.shared.run_layout import RunLayout, StageLayout, stage_file
         from environments.shared.stage_manifest import stage_display_name, stage_paths
         from environments.shared.task_fingerprint import stage_task_fingerprint
@@ -1576,10 +1577,13 @@ class Curriculum:
             write_training_summary(RUN_DIR, chain_results())
             save_run_bundle(chain_results(), model_id=MODEL_ID)
 
-            # Enforce the recorded verdict. halt releases the runtime, then raises: the raise
-            # stops "Run all", so the auto-disconnect cell at the end would never execute.
+            # Stop before handing off a failed checkpoint or a non-advancing pilot.
             if not results["publication_gate_passed"]:
-                _gate_msg = f"{NODE.id} failed its curriculum gate: " + "; ".join(results["gate_failures"]) + "."
+                _gate_msg = (
+                    f"{NODE.id} is a pilot with no pass criteria. The chain stops here."
+                    if gate_kind == PILOT_GATE_KIND
+                    else f"{NODE.id} failed its curriculum gate: " + "; ".join(results["gate_failures"]) + "."
+                )
                 halt(_gate_msg, in_colab=IN_COLAB, auto=AUTO_DISCONNECT, flush_drive=RUNS_ON_DRIVE)
             print(f"{NODE.id}: gate PASSED ({gate_kind}); handoff {handoff_stem}.zip")
             NODE_HANDOFF[NODE.id] = {
@@ -2063,6 +2067,7 @@ class Curriculum:
                 read_gate_verdict,
                 refuse_write_into_complete_run,
             )
+            from environments.shared.result_scope import panel_label
             from environments.shared.run_layout import RunLayout, stage_file
             from environments.shared.stage_manifest import stage_paths
 
@@ -2154,16 +2159,10 @@ class Curriculum:
             if self.session.display_inline:
                 display_stage_videos(_manual_dir)
 
-            # Recorded, never enforced: this cell is a probe, not a chain step, so a
-            # failed verdict raises nothing and disconnects nothing — and it never
-            # feeds NODE_HANDOFF.
-            if _manual_results["publication_gate_passed"]:
-                print(f"{_manual_entry.id}: gate verdict PASS ({_manual_gate_kind})")
-            else:
-                print(
-                    f"{_manual_entry.id}: gate verdict FAIL ({_manual_gate_kind}) —",
-                    "; ".join(_manual_results["gate_failures"]),
-                )
+            # Manual runs record the decision without advancing the chain.
+            verdict = panel_label(_manual_gate_kind, _manual_results["publication_gate_passed"])
+            reason = "; ".join(_manual_results["gate_failures"]) if verdict == "FAIL" else ""
+            print(f"{_manual_entry.id}: {verdict} ({_manual_gate_kind})", reason)
 
             try:
                 write_training_summary(RUN_DIR, chain_results())

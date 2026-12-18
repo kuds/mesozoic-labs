@@ -1,21 +1,7 @@
-"""The cross-run results table, ``runs_summary.csv``, and the offline-judgement ledger it takes rows from.
+"""Combine audited training stages and offline judgements for Drive and CSV.
 
-Every run writes its own records to its Drive folder; the Drive summary notebook
-(``notebooks/google_drive_summary.ipynb``) reads them all into one table, one row per
-stage of each training run (``source`` ``training``). A judgement made outside training -- a gate
-certificate scored on a saved checkpoint after its run, or a pilot's fixed criteria applied
-by a script -- has no Drive folder to land in when whoever made it cannot write to Drive,
-so the repository keeps it: ``results/offline_judgements.csv`` (:data:`OFFLINE_JUDGEMENTS_PATH`),
-one row per judged checkpoint, in the columns of :data:`OFFLINE_JUDGEMENT_COLUMNS`
-(documented in ``results/README.md``).  :func:`load_offline_judgements` reads and
-validates it, :func:`merge_runs_summary` adds its rows to the notebook's table as
-``source`` ``offline``, and :func:`write_runs_summary` writes the result, the union of every
-row's columns, atomically: a temporary file beside the destination, then ``os.replace``
-(as ``progress.json`` is written), so a Colab runtime reclaimed mid-write leaves the
-previous file on Drive, never half of one.
-
-No pandas: the notebook passes ``DataFrame.to_dict(orient="records")``, whose missing
-cells (``None`` or NaN) are written empty.
+Only audited training rows can carry certification. Offline measurements
+come from results/offline_judgements.csv. Missing cells stay empty.
 """
 
 from __future__ import annotations
@@ -37,7 +23,7 @@ from ..record_fields import is_sha256_digest
 from ..result_bundle import ResultBundleError, canonical_algorithm
 from ..result_metrics import COURSE_COUNTS, SELECTED_METRICS, summary_metric_columns
 from ..result_schema import GATE_IDENTITY_FIELDS
-from ..result_scope import certification_fields
+from ..result_scope import certification_fields, panel_label
 from ..species_names import require_model_id
 from ..stage_manifest import StageManifestError, resolve_stage_key, stage_display_name
 from .csv_output import _compute_fieldnames
@@ -384,6 +370,7 @@ def merge_runs_summary(
     return merged
 
 
+PANEL_CONTEXT_COLUMNS = ("certification_status", "gate_kind", "replication_count", "certification_seeds")
 GATE_METRIC_COLUMNS = (*HOLD_SUMMARY_KEYS, *COMMAND_TRACKING_SUMMARY_KEYS, *RECOVERY_SUMMARY_KEYS)
 _PIVOT_GATE_METRICS = (
     *HOLD_COUNTS,
@@ -427,9 +414,8 @@ def training_pivot_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any
         name = stage_display_name(ref, stage.get("stage_name"))
         prefix = f"s{ref}" if ref.isdigit() else ref
         label = f"stage{ref}" if ref.isdigit() else ref
-        passed = stage["panel_passed"]
-        row[f"{label} ({name})"] = {True: "PASS", False: "FAIL", None: "—"}[passed]
-        for column in ("certification_status", "gate_kind", "replication_count", "certification_seeds"):
+        row[f"{label} ({name})"] = panel_label(stage.get("gate_kind"), stage["panel_passed"])
+        for column in PANEL_CONTEXT_COLUMNS:
             if stage.get(column) is not None:
                 row[f"{prefix}_{column}"] = stage[column]
         for metric in SELECTED_METRICS:

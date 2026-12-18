@@ -2542,21 +2542,9 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — `metrics.py` `velocity_consistency` explodes when mean velocity
   ≈ 0; thread-unsafe CSV appends under concurrent local runs. (June §3.3;
   CODE_REVIEW §2.1#1)
-- **LOW** — **a node re-entered from its own `gate_verdict.json` prints a
-  0.01 s control step in `training_summary.txt` (reproduced 2026-09-28).**
-  When the SB3 notebook's chain loop re-runs in the same `RUN_DIR`, it takes
-  a certified node's results from its verdict
-  (`NODE_RESULTS[NODE.id] = dict(stage_result)`, the `same_run` branch). The
-  verdict's `stage_result` projection (`_PERSISTED_STAGE_RESULT_KEYS`,
-  `result_bundle/gate_verdict.py:72`) omits `sim_dt`, so
-  `write_training_summary` falls back to 0.01 s
-  (`reporting/text_summaries.py:158`): a reused node of either
-  Compsognathus model shows 1,000 steps as "10.00s sim time" instead of
-  20 s, while a freshly trained one shows 20 s. No gate, verdict or digest
-  reads it. CU-2 fixed the other 0.01 s fallback, in summaries built from
-  `evaluations.npz`, but not this one. Fix: persist `sim_dt` in the
-  projection (new verdicts only), or give `write_training_summary` the
-  node's control step; no cleanup PR owns it yet. (2026-09 CU-2 review)
+- **Resolved.** If a reused stage lacks its control interval, the summary
+  reports steps and marks the duration unavailable. Earlier summaries
+  assumed 0.01 s per step, halving both Compsognathus models' durations.
 - **LOW** — **the final-checkpoint replay runs on raw observations, with no
   warning, when the final pair has lost its sidecar (reproduced
   2026-10-01).** `_record_stage_replays` records the selected checkpoint only
@@ -2679,59 +2667,14 @@ robustness, **LOW** = cosmetic / QoL.
   `results/<species>/<embodiment>/<algo>/`. (2026-11 notebook review:
   no-promotion-path, no-staleness-or-current-status,
   results-layout-cannot-publish-trunked-chain)
-- **LOW** — **the run summary and the CSV row leave out a node's verdict, its
-  reasons and its certified statistic, and no page ties a run together (read
-  from the code 2026-11-26).** `write_training_summary`
-  (`reporting/text_summaries.py:188-256`) writes the `training_summary.txt`
-  the SB3 notebook prints after every node
-  (`notebooks/sb3_training.ipynb:980`, called at :1682, :1943 (the publish
-  cell) and :2098): per node its timesteps, duration, final and best
-  evaluation and a "Best model:" path (`text_summaries.py:238-244`), the last
-  even for a node that failed, and no gate kind, verdict, failure reason,
-  reuse origin, certified statistic or handoff.
-  `stage_summary.txt` has the verdict and the failures (:166-185) and, on a
-  locomote stage, the family statistics and the handoff (`_command_tracking_lines`,
-  :37-80), but no gate kind, and on a hold not the bound its verdict records
-  (`stance_heading_clean_seed_lcb`, `result_bundle/gate_verdict.py:124`),
-  which reaches only the hold reports and the CSV row
-  (`reporting/csv_output.py:345`). The chain loop's own line is `<node>: gate
-  PASSED (<kind>); handoff <stem>.zip` (cell 20, `sb3_training.ipynb:1690`),
-  and the report paths go to `logger.info`, which the notebook never shows. In
-  `collected_results.csv`, `CSV_METRIC_COLUMNS` (`csv_output.py:80-99`) still
-  lists `gate_evaluable`, `gate_reason`, `quality_score` and `quality_rank`,
-  left from the retired sweep and scoring, and nothing writes them, so
-  `gate_reason` is empty on a FAIL (the early-stop entry under Training / RL
-  reads the same empty column). The Drive summary's tables are the Drive
-  tables entry under Notebooks. No page links a run's nodes: nothing writes a
-  run-level index of each node's `gate_progress.png`, `training_history.html`,
-  reports and replays. Fix: a per-node verdict block (gate kind, PASS/FAIL,
-  reasons, headline statistic, reused-from, handoff) in `training_summary.txt`
-  and the chain loop's print, with the gate kind and headline statistic in
-  `stage_summary.txt` too; write `gate_reason` from `gate_failures` and drop
-  the three dead columns; a run-level `index.html` linking every node's
-  figures, reports and replays. (2026-11 notebook review:
-  no-chain-level-human-report, summary-omits-verdicts,
-  gate-reasons-not-propagated, and the CSV half of
-  collected-results-dead-and-kind-dependent-columns)
-- **LOW** — **a passing recover verdict records none of the statistics it was
-  judged on (read from the code 2026-11-26).** `RecoveryGateResult` carries
-  the success bound and the paired policy-minus-statue bound
-  (`curriculum/recovery_gate.py:197-237`), but `_recovery_stage_gate` keeps
-  only `result.passed` and `result.failures` (`reporting/gates.py:1811-1831`),
-  so the two numbers appear only inside a failure string.
-  `gate_verdict._PERSISTED_STAGE_RESULT_KEYS`
-  (`result_bundle/gate_verdict.py:72-150`) has stance and command fields and
-  no recovery one, the CSV row adds statistic columns for the two hold kinds
-  and the locomote stage only (`reporting/csv_output.py:328-350`), `stage_summary.txt`
-  prints none, and `gate_progress.png` has no recover panel. The chain loop
-  prints the panel's count, `<k>/<n> episodes recovered`
-  (`sb3_training.ipynb:1659`), and the per-episode evidence is on disk
-  (`recovery_episodes_<controller>.csv`, `recovery_evaluation.py:346-359`),
-  but no artifact states the bounds. T. rex and the two Compsognathus models
-  have a recover node. Fix: return the result's counts and bounds from the
-  gate and persist them in the verdict's `stage_result`, the CSV row and
-  `stage_summary.txt`, and draw a recover panel in `gate_progress`. (2026-11
-  notebook review: tyrannosaurus-recovery-verdict-records-no-statistic)
+- **LOW** — **Partly resolved.** The run summary now lists the panel
+  verdict and first failure. The [run page](DRIVE_LAYOUT.md#the-reports-tree)
+  links stage evidence. The results CSV still leaves `gate_reason` and
+  `gate_evaluable` empty. Read the stage verdict for all failure reasons.
+- **Resolved.** Recovery verdicts, stage summaries and results exports
+  include the success bound and the weakest [paired lower bound](RESULT_BUNDLES.md#paired-binary-outcomes).
+  The gate progress figure shows training screens. It does not display
+  the held-out recovery panel.
 - **LOW** — **user-facing text names a node by its legacy stage number, which
   on three models is not its directory's prefix (read from the code
   2026-11-26).** `stage_summary.txt` is titled
@@ -2998,43 +2941,10 @@ robustness, **LOW** = cosmetic / QoL.
   before. The spawns, plant draws and delay repeat whatever the lengths.
   All four D-D74 holds now use fixed evaluation seeds too.
 - **LOW** — **Partly resolved.** The action-bound, joint-excursion and
-  observation-ablation scripts now accept manifest stage names and verify
-  plant identity. They still use the checkout's stage settings and do not
-  check the recorded training task. Original finding follows.
-
-  **The offline per-actuator scripts take a legacy stage number that
-  is not the directory's prefix and cannot name the recover stage, never check what
-  they load, and no command line re-rolls a recover panel (read from the code
-  2026-11-26).** `scripts/action_bound_report.py` (:96),
-  `scripts/joint_excursion_report.py` (:52) and
-  `scripts/observation_ablation_report.py` (:187) take the stage as `type=int,
-  choices=(1, 2)`, the legacy numbers of the hold and the locomote stages
-  (`stage_manifest.resolve_stage_key`, :595-609), and
-  `scripts/episode_trace_report.py` takes an int (:86). On the T. rex and both
-  Compsognathus models the locomote stage is stage 2 but lives in `03_locomote`, so
-  the number a user reads off the run tree names the wrong stage or none, and
-  the recover stage, which has no number, cannot be named at all. The three build
-  the env from the checkout's stage TOML (`config.build_env`, `config.py:598`)
-  and load the checkpoint with `load_sb3_checkpoint` passing no plant identity
-  (`action_bound_report.py:118`, `joint_excursion_report.py:67`,
-  `observation_ablation_report.py:213`), and nothing reads the checkpoint's
-  recorded task, so a checkpoint of another stage, task or plant revision is
-  scored on the current stage with no warning. Nothing else reports on a
-  recover checkpoint either: `cli eval --stage recover` is accepted
-  (`cli.py:667-672`), but `evaluate()` prints velocity, balance and
-  terminations only (`evaluation.py:823-875`), no push or recovery outcome,
-  and `roll_policy_panel` (`harnesses/freeze_recovery_gate.py:580`), the panel
-  roller the chain loop judges with, has no command line (the module's `main`,
-  :872-918, freezes the null panels only). So a recover checkpoint can be
-  re-rolled or inspected only from Python or the notebook, and, as the
-  Training / RL entry on verdicts written before the gate-configuration digest
-  says, a recover verdict cannot be backfilled. Fix: take a node id or a
-  stage directory, resolve it through the stage manifest (the recover stage
-  included), and refuse a checkpoint whose recorded plant or task differs, as
-  training's loads do; give `roll_policy_panel` a command line that prints the
-  per-seed outcomes and both bounds. (2026-11 notebook review:
-  fu-offline-analysis-tools-species-coverage-report-scripts-legacy-stage-int-unchecked,
-  fu-offline-analysis-tools-species-coverage-recovery-deliverable-no-offline-analysis)
+  observation-ablation scripts accept manifest stage names and verify plant
+  identity. They [flag a different or unverified training task](TRAINING_ARTIFACT_PRESENTATION.md#joint-excursions-and-observation-ablation)
+  and continue with this checkout's settings. Replaying a recovery panel
+  still requires the notebook or Python (`roll_policy_panel`).
 - **LOW** — **Resolved.** The joint-excursion report distinguishes servo
   targets in degrees from normalized motor drives and delivered hinge
   torque in N·m. The ablation report uses the observation layout of all

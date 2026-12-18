@@ -1,103 +1,21 @@
-"""Read a run's small records to build its report and the model index.
+"""Read small run records for the run report and model index.
 
-New runs keep their summary, file index and generated media in the run's
-``reports/`` directory. Historical runs keep their pages in a mirror of the
-run path under ``<model>/reports/``. The model index links to both layouts.
-``run_layout.RunLayout`` selects the paths from provenance. This module reads
-the records and ``scripts/run_report.py`` writes the pages.
+``scripts/run_report.py`` writes both views using paths from ``RunLayout``.
+The run state describes available files. A legacy run can have finished
+before verdict records existed. A failed bundle means no certified
+deliverable, even if an individual panel passed. A pilot has no pass
+criteria and its refusal to advance never counts as a failed panel.
 
-Run states (:func:`run_state`), from the files a run holds:
+Both views check publication against recorded judgements, ancestors,
+run kind and exclusions. A reused ancestor takes precedence over a local
+stage of the same name. Only flat historical runs need text summaries
+for advisory warnings. The detailed view also checks media, certificates,
+probes and handoff paths. Hashes come from the manifest. Only the full
+bundle audit verifies file contents.
 
-* ``complete``, ``partial`` and ``failed``: the status its
-  ``artifact_manifest.json`` records (``result_bundle.read_bundle_status``);
-  ``failed`` is a bundle in which no deliverable is certified;
-* ``bundle_unreadable``: an ``artifact_manifest.json`` that cannot be read or
-  records another status, so the bundle's status is unknown;
-* without a manifest, by the most advanced stage directory:
-  ``judged_no_bundle`` (a stage holds ``gate_verdict.json``),
-  ``post_training_cut`` (evaluation CSVs, ``evaluation_selected.csv`` or
-  ``evaluation_final.csv``, but no verdict), ``training_cut`` (a checkpoint in
-  ``models/``, no evaluation) and ``empty`` (nothing trained: at most the
-  records written before training, or the ``ancestors/`` records of reused
-  nodes).
-
-The model index adds one group, ``unreadable``, for a run whose records
-raised something unforeseen while the index read them; its row shows the
-error.
-
-The states describe files, not history.  A run's ``layout`` is the
-generation of its stage directories: ``NN_<stage_id>`` (from 2026-08-20),
-``stage<N>`` or ``bare <stage_id>`` (both older than ``gate_verdict.json``,
-so a finished run of theirs reads as ``training_cut`` or
-``post_training_cut``, and its report says so), or ``none``.
-
-A run is *stranded* (:func:`plant_drift`) when the plant it recorded (its
-``provenance.json``'s, else a ``plant_identity.json``) is not the model's
-current plant, as the committed generated plant manifest gives it: none of
-its checkpoints loads on this checkout, so its page names no step that
-re-enters, resumes or re-rolls it, its certified deliverables are a record,
-and its index row says ``stranded``.  Every run written before decision
-D-D59 is stranded: all seven plants moved and every checkpoint of every
-model was stranded once (``configs/plant_versions.toml``, note 24).  Those
-runs keep what the hunt nodes wrote, such as ``03_behavior/`` or
-``04_behavior/`` and their ``task_success/v1`` evidence
-(``evaluation_selected.csv``): a stage directory of a reserved id the
-model's manifest no longer declares still reads as its stage, after the
-declared ones, and its page says no chain walks or reuses it.  A run that is
-not stranded but whose ``provenance.json`` records another plant identity
-than the one a new run records (:func:`reentry_drift`: a change to the
-plant's appearance or source files alone) keeps checkpoints that load, and
-no notebook session re-enters it (``result_bundle.initialize_result_bundle``
-compares the whole identity), so its page names no step that does either.
-Such a run, or a stranded one, whose manifest cannot be read gets one step:
-restoring the manifest, which re-enters nothing.  A judged run without a
-bundle that also holds a node trained and not judged gets that node's step
-(the chain loop's, or the resume step's), not the publisher, which
-refuses it until the node is judged.  Where the plant contract cannot be
-imported (MuJoCo is not installed), the current plant is unknown: the page
-says so and claims nothing either way.
-
-A node a run holds as an ``ancestors/<stage_id>/`` record is reused, whatever
-else the run holds: when the run also holds its own stage directory for the
-node (its own verdict failed or no longer passed the reuse rule, and the chain
-loop reused the trunk's certified node), the record stands for the node, as
-the bundle writer reads it, and the report names that directory as kept but
-not published and reads nothing else from it.
-
-The report expects a hold stage's declared probes
-(``stage_artifacts.declared_stance_probes``) only when
-``generate_stage_artifacts`` judged it (its verdict's ``judged_by``), since
-that is the one path that rolls them; the command-line curriculum's judge
-writes the certificate and rolls no probe.
-
-A hold file named before decision D-D82's third change (R3) is listed under
-``renamed`` and explained once per stage, never read; the stage's warning
-also names each renamed ``[curriculum]`` key its ``stage_config.json``
-records (``gate_schema.renamed_record_notes``), except for a kept stage
-directory, whose warning names its files alone (the warning does not
-consult its ``stage_config.json``).
-
-A run of the certification tree that ``run_exclusions.excluded_run_reason``
-names (the nine r10 hold screens, and runs built on them) never counts, and
-its row and page say so.
-
-Cost: every reader here opens only small records (``provenance.json`` once
-per run, ``trunk_run.json``, ``stage_config.json`` once per stage,
-``gate_verdict.json``, ``ancestor.json``, each stage's ``media_status.json``
-(``media_runtime.read_media_status``), the certificate and probe ``.txt``
-reports), the stage and run summaries, and the artifact manifest. The
-model index uses the same publication and summary checks. It reads the
-manifest's status, ``provenance.json``, each
-stage's ``gate_verdict.json``, the names under ``ancestors/``, and for a run
-of the certification tree what ``run_exclusions.excluded_run_reason`` reads
-(``provenance.json`` and each stage's ``stage_config.json`` and
-``gate_verdict.json``); a run whose ``provenance.json`` records no plant
-also reads a ``plant_identity.json``.  The committed generated plant
-manifest is read once per process.  Sizes and digests come from
-``artifact_manifest.json`` when the run has one; nothing is ever hashed.  A
-partial, cut-off, legacy or empty run is a state the report names, with the
-next step for an unfinished one; a file that cannot be read is a warning in
-the report, never an error.
+Plant drift can strand checkpoints. A change to the recorded identity
+alone can block re-entry even if checkpoints still load. Neither case
+should suggest resuming training or judging the run again.
 """
 
 from __future__ import annotations
@@ -136,7 +54,13 @@ from ..result_bundle.inventory import (
 )
 from ..result_bundle.judgement import resolve_judgement
 from ..result_schema import ResultSchemaError, deliverable_chain, validate_result_summary
-from ..result_scope import canonical_stage_records, certification_fields, reported_run_kind
+from ..result_scope import (
+    PILOT_GATE_KIND,
+    canonical_stage_records,
+    certification_fields,
+    panel_label,
+    reported_run_kind,
+)
 from ..run_exclusions import excluded_run_reason
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 
@@ -877,10 +801,11 @@ def _own_node(
     if cache is not None:
         cache[stage_file(stage_dir, GATE_VERDICT_FILENAME)] = verdict
     if verdict is not None:
+        gate_kind = verdict.get("gate_kind") or node["gate_kind"]
         node.update(
-            verdict="PASS" if verdict["passed"] else "FAIL",
+            verdict=panel_label(gate_kind, verdict["passed"]),
             passed=verdict["passed"],
-            gate_kind=verdict.get("gate_kind") or node["gate_kind"],
+            gate_kind=gate_kind,
             judged_by=verdict.get("judged_by"),
             checkpoint_sha256=verdict.get("checkpoint_sha256"),
             normalization_sha256=verdict.get("normalization_sha256"),
@@ -1097,8 +1022,10 @@ def _reused_node(
         return node
     copied = _cached(cache, record_dir / GATE_VERDICT_FILENAME) or {}
     passed = copied.get("passed")
-    node["passed"] = passed if isinstance(passed, bool) else None
     node["gate_kind"] = copied.get("gate_kind")
+    if isinstance(passed, bool):
+        node["passed"] = passed
+        node["verdict"] = f"reused ({panel_label(node['gate_kind'], passed)})"
     source_run = record.get("source_run_dir")
     source_stage = record.get("source_stage_dir")
     recorded_handoff = record.get("handoff")
@@ -1182,8 +1109,8 @@ def _nodes(
             if stage_id in own:
                 node["own_dir"] = own[stage_id].name
                 kept = _cached(cache, stage_file(own[stage_id], GATE_VERDICT_FILENAME)) if detail else None
-                passed = kept.get("passed") if kept is not None else None
-                node["own_verdict"] = ("PASS" if passed else "FAIL") if isinstance(passed, bool) else None
+                if kept and isinstance(kept.get("passed"), bool):
+                    node["own_verdict"] = panel_label(kept.get("gate_kind"), kept["passed"])
                 # Explained from its old-named files alone: the warning does not consult its stage_config.json.
                 renamed = _renamed_names_warning(own[stage_id], None) if detail else None
                 if renamed is not None:
@@ -1299,8 +1226,8 @@ def _unmatched_stages(
             continue
         if node["passed"] is None and node["verdict"] == "not judged":
             node["passed"] = stage["stage_passed"]
-            node["verdict"] = "PASS (summary)" if node["passed"] else "FAIL (summary)"
-            node["gate_kind"] = stage.get("gate_kind") or node["gate_kind"]
+            node["gate_kind"] = judgement.curriculum.get("gate_kind")
+            node["verdict"] = f"{panel_label(node['gate_kind'], node['passed'])} (summary)"
     return unmatched
 
 
@@ -1373,20 +1300,21 @@ def _deliverables(
 
 
 def _summary_notes(layout: RunLayout, nodes: Sequence[Mapping[str, Any]], manifest: StageManifest | None) -> list[str]:
-    """Compare text labels only. Historical text never contributes a measurement or verdict."""
+    """Check historical labels only. Structured runs have explicit stage and handoff records."""
+    if layout.uses_stages:
+        return []
     notes: list[str] = []
     training = layout.run_dir / "training_summary.txt"
     text = _read_text(training, notes, training.name) if training.is_file() and not training.is_symlink() else None
     listed = {_key_id(ref, manifest) for ref in re.findall(r"(?im)^\s*Stage\s+([\w-]+)\b", text or "")}
     directories = [layout.stages_dir / node["dir"] for node in nodes if node["dir"] is not None]
     # A retired name still counts as a historical text file. It never becomes a current node.
-    if not layout.uses_stages:
-        try:
-            directories.extend(
-                child for child in sorted(layout.stages_dir.iterdir()) if retired_stage_dir_message(child.name)
-            )
-        except OSError:
-            pass
+    try:
+        directories.extend(
+            child for child in sorted(layout.stages_dir.iterdir()) if retired_stage_dir_message(child.name)
+        )
+    except OSError:
+        pass
     for directory in directories:
         if directory.is_symlink() or not directory.is_dir():
             continue
@@ -1416,14 +1344,7 @@ def _summary_notes(layout: RunLayout, nodes: Sequence[Mapping[str, Any]], manife
 
 
 def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict[str, Any]:
-    """Everything a report reads about a run, from its small records only; without *detail*, what an index row reads.
-
-    Without *detail* (:func:`build_model_index`), skip certificates,
-    probes and external handoff file checks. Both views read
-    recorded panel outcomes, publication summaries and text annotations.
-    A certification requires an eligible run and a publishable summary
-    consistent with the recorded verdicts, ancestors and deliverables.
-    """
+    """Read a report or, without *detail*, a model index row."""
     provenance = read_json_object(run_dir / DEFAULT_PROVENANCE_NAME)
     layout = RunLayout(run_dir, provenance or {})
     with layout.reading_stages():
@@ -1501,9 +1422,9 @@ def _summarize(
     primary = next((row for row in deliverables if row["key"] == str(primary_key)), None) if sealed else None
     certified = [row for row in deliverables if row["certified"]]
     pilot_ids = {row["id"] for row in deliverables if row["pilot"]}
-    pilots = [node["id"] for node in nodes if node["id"] in pilot_ids or node["gate_kind"] == "none/v1"]
+    pilots = [node["id"] for node in nodes if node["id"] in pilot_ids or node["gate_kind"] == PILOT_GATE_KIND]
     provisional = {row["provisional"] for row in certified}
-    passed = [node for node in nodes if node["dir"] is not None and node["passed"] is True]
+    passed = [node for node in nodes if node["dir"] is not None and node["passed"] is True and node["id"] not in pilots]
     handoff = primary["handoff"] if primary is not None else None
     if handoff is None and passed:
         handoff = passed[-1]["handoff"]
@@ -1549,7 +1470,7 @@ def _summarize(
         "replicated": [row["id"] for row in certified if row["replicated"]],
         "pilots": pilots,
         "summary_notes": notes,
-        "passed": [node["id"] for node in passed if node["id"] not in pilots],
+        "passed": [node["id"] for node in passed],
         "provisional": True if True in provisional else False if provisional == {False} else None,
         "replicates": primary["replicates"] if primary is not None and primary["certified"] else None,
         "handoff": handoff,
@@ -1847,7 +1768,7 @@ def _next_step(summary: Mapping[str, Any]) -> str:
     return text
 
 
-def _inventory_lines(stages: Mapping[str, Any]) -> list[str]:
+def _inventory_lines(stages: Mapping[str, Any], pilots: Sequence[str]) -> list[str]:
     if not stages:
         return []
     lines = [
@@ -1863,7 +1784,7 @@ def _inventory_lines(stages: Mapping[str, Any]) -> list[str]:
     gaps = []
     for stage_id, stage in stages.items():
         proof = stage["certification"]
-        evidence = "No pass recorded"
+        evidence = "Not applicable" if stage_id in pilots else "No pass recorded"
         if proof["required"]:
             evidence = f"{len(proof['missing'])} missing" if proof["missing"] else "Files present"
         resume = stage["resume"]
@@ -2008,15 +1929,13 @@ def render_run_report(
                     else:
                         shown += " (its report is not built yet)"
                 handoff = f"reused from {shown}"
-                verdict = "reused" + ("" if node["passed"] is None else f" ({'PASS' if node['passed'] else 'FAIL'})")
             else:
                 handoff = _cell(node["handoff"])
-                verdict = node["verdict"]
             directory = f"{node['own_dir']} (not published)" if node.get("own_dir") else node["dir"]
             if directory and summary["uses_stages"]:
                 directory = f"{STAGES_DIRNAME}/{directory}"
             lines.append(
-                f"| {_cell(node['id'])} | {_cell(directory)} | {verdict} | {_cell(node['gate_kind'])} | {handoff} |"
+                f"| {_cell(node['id'])} | {_cell(directory)} | {node['verdict']} | {_cell(node['gate_kind'])} | {handoff} |"
             )
         for node in summary["nodes"]:
             if node.get("own_dir"):
@@ -2037,7 +1956,7 @@ def render_run_report(
                 ]
         for node in summary["nodes"]:
             failures = node["failures"]
-            if not failures:
+            if not failures or node["id"] in summary["pilots"]:
                 continue
             lines += ["", f"`{node['id']}` failed its gate:"] + [f"- {failure}" for failure in failures[:_FAILURES]]
             if len(failures) > _FAILURES:
@@ -2082,7 +2001,7 @@ def render_run_report(
             "|---|---|---|---|---|---|---|---|---|",
         ]
         for row in summary["deliverables"]:
-            panel = {True: "PASS", False: "FAIL", None: "—"}[row["panel_passed"]]
+            panel = panel_label(row["gate_kind"], row["panel_passed"]) if row["panel_passed"] is not None else "—"
             flag = {True: "yes", False: "no", None: "—"}[row["recorded_certified"]]
             lines.append(
                 f"| {_cell(row['id'])} | {panel} | {flag} | {'yes' if row['certification_eligible'] else 'no'} | "
@@ -2103,7 +2022,7 @@ def render_run_report(
             if "curriculum_results.csv" in held:
                 text += " Its `curriculum_results.csv` holds a row per stage (the command-line curriculum writes no bundle)."
             lines.append(text)
-    lines += _inventory_lines(built["stages"])
+    lines += _inventory_lines(built["stages"], summary["pilots"])
     files = built["files"]
     lines += ["", "## Files", ""]
     for heading, roles in (

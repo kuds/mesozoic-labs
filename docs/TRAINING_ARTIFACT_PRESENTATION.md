@@ -809,6 +809,8 @@ of episodes that reached the scheduled horizon without termination to
 `min_full_horizon_fraction` when configured. A 1,000-step episode that
 ends in a fall on step 1,000 contributes its full length and zero survival.
 The tilt and projected velocity panels use the training workers' rollouts.
+Charts and the comparison CLI use the recording to identify the drift
+reference. Without that evidence the reference stays unknown.
 
 `training/evaluations.npz` records the horizon in `max_episode_steps`, the
 control interval in `control_dt_s` and a `termination_causes` array aligned
@@ -827,8 +829,8 @@ When a stage ends, `generate_stage_artifacts` draws
 (`visualization.plot_gate_progress`): one panel per group the file holds,
 against millions of steps.
 
-1. The mean reward, with the zero-action statue's reward when the run
-   captured one, and the full-horizon fraction.
+1. Mean reward and full-horizon fraction. A recorded command-free task
+   also shows its model's zero-action baseline when available.
 2. The signed per-foot pad and whole-foot centres of pressure, with each
    declared bar at plus and minus.
 3. Each rail's over-bar fraction, with `PostureDrift`'s 0.5 and
