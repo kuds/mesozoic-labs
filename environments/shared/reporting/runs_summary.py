@@ -418,7 +418,7 @@ def training_pivot_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any
     history or final model has a value for the same statistic.
     """
     identity = ("species", "embodiment", "run_dir")
-    columns = (*identity, "source", "algorithm", "run_kind", "library_version", "run_date")
+    columns = ("species", "embodiment", "algorithm", "run_kind", "run_dir", "source", "library_version", "run_date")
     pivot: dict[tuple[Any, ...], dict[str, Any]] = {}
     for stage in merge_runs_summary(rows):
         key = tuple(stage[name] for name in identity)

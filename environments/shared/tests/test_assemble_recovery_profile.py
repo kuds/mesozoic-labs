@@ -88,7 +88,9 @@ EDITED_SINCE_MEASUREMENT = {
     # Require a delivered shove for a successful episode. All full-length episodes in both committed
     # calibration artifacts have judged shoves, so none relied on zero exposure.
     # The new paired bound affects certification. Fixed-command calibration uses only marginal bounds.
-    "environments/shared/curriculum/recovery_gate.py": "3d7c219b9844c84a1421a05e02a1a10e76d9f327bb237de4713a22c8095f5e0e",
+    # RecoveryGateResult.measurements exports the judged counts and bounds. It runs after the gate
+    # and leaves the fixed-command observations, bound estimators and profile thresholds unchanged.
+    "environments/shared/curriculum/recovery_gate.py": "78cd61668f45f0661667d7e840b2cbacd6bf5042dac7c2d25f973c5b6cc1539b",
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
     # PR #776 routes the episode and shove CSVs through StageLayout.evaluation after the panel has been scored.
     # Only the destination changes for structured runs. The rollout, scoring, CSV fields and rows are unchanged.
