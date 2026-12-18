@@ -300,8 +300,7 @@ def _full_horizon_rows(
             by_step.setdefault(int(step), []).append(row)
     steps = sorted(by_step)
 
-    def full_horizon(row: Mapping[str, str]) -> bool | None:
-        cause = recorded_cause(row.get("cause")) if "cause" in present else ""
+    def full_horizon(row: Mapping[str, str], cause: str) -> bool | None:
         if "cause" in present and not cause:
             return None
         length = _number(row.get("length"))
@@ -320,15 +319,21 @@ def _full_horizon_rows(
     groups, fh_rows, falls = [], [], []
     for step in steps:
         group = by_step[step]
-        flags = [full_horizon(row) for row in group]
-        known = [flag for flag in flags if flag is not None]
         groups.append(group)
+        survivors = []
         n_falls = 0
-        for row, flag in zip(group, flags):
+        known = True
+        for row in group:
             cause = recorded_cause(row.get("cause")) if "cause" in present else ""
-            n_falls += int(is_fall_cause(cause) if cause else flag is False)
-        falls.append(float(n_falls) if len(known) == len(group) else math.nan)
-        fh_rows.append([row for row, flag in zip(group, flags) if flag])
+            flag = full_horizon(row, cause)
+            if flag is None:
+                known = False
+            elif flag:
+                survivors.append(row)
+            elif not cause or is_fall_cause(cause):
+                n_falls += 1
+        falls.append(float(n_falls) if known else math.nan)
+        fh_rows.append(survivors)
     return steps, groups, fh_rows, falls, "full_horizon" in present or "cause" in present
 
 
@@ -353,31 +358,27 @@ def reduce_evaluations(
     bars: Mapping[str, float | None] | None = None,
     horizon: int | None = None,
 ) -> dict[str, Any]:
-    """Per evaluation (one ``timesteps`` value) of ``eval_episodes.csv``'s rows.
+    """Summarize the evaluation ledger by step, omitting absent columns.
 
-    Returns ``timesteps`` (int), the counts ``episodes``, ``full_horizon``,
-    ``falls`` (by cause where recorded), ``clean``
-    (``screen_v2_clean`` 1 over the episodes the screen judged), ``saturated``
-    (judged episodes listing :data:`SATURATION_REASON`) and ``mean_return`` as
-    arrays, NaN where the evaluation could not supply them; with the ledger's
-    ``saturated_actuator`` beside ``screen_v2_reasons``, ``flagged_actuators``:
-    per evaluation those flagged episodes counted by :func:`named_actuator`
-    (``None`` where the screen judged none); per rail of
-    :data:`RAIL_COLUMNS` whose bar *bars* declares, ``<rail>_over_bar`` (the
-    full-horizon episodes whose own value exceeds the bar) and
-    ``<rail>_over_bar_fraction`` (over those that measured it); and
-    ``columns``: per reduced column its ``mean``, ``std``, ``min``, ``max``
-    and ``n`` over the evaluation's full-horizon episodes, with, per foot
-    pair recording a hip roll, the left-minus-right hip roll
-    (:func:`hip_roll_lr_column`: each episode's left leg's
-    ``<foot>_hip_roll_mean_deg`` minus its right leg's).  A count whose
-    column is absent is left out.
+    Return and outcome counts cover the panel. Rail tests and per-column
+    statistics use only full-horizon episodes with a finite measurement.
     """
+    return _reduce_evaluations(header, rows, bars=bars, horizon=horizon)[0]
+
+
+def _reduce_evaluations(
+    header: Sequence[str],
+    rows: Sequence[Mapping[str, str]],
+    *,
+    bars: Mapping[str, float | None] | None,
+    horizon: int | None,
+) -> tuple[dict[str, Any], list[list[Mapping[str, str]]], bool]:
+    """Retain the same full-horizon rows for gait and band counts as for the reported statistics."""
     present = set(header)
     steps, groups, fh_rows, falls, fh_known = _full_horizon_rows(header, rows, horizon=horizon)
     out: dict[str, Any] = {"timesteps": np.asarray(steps, dtype=np.int64), "columns": {}}
     if not steps:
-        return out
+        return out, fh_rows, fh_known
     episodes, clean, saturated, mean_return = [], [], [], []
     screened, saturation_n, return_n = [], [], []
     named: list[dict[str, int] | None] = []
@@ -391,13 +392,9 @@ def reduce_evaluations(
             clean.append(float(sum(1 for value in values if value == 1.0)) if judged else math.nan)
         if "screen_v2_reasons" in present:
             saturation_n.append(len(judged))
-            saturated.append(
-                float(sum(1 for row in judged if SATURATION_REASON in reason_keys(row.get("screen_v2_reasons"))))
-                if judged
-                else math.nan
-            )
+            flagged = [row for row in judged if SATURATION_REASON in reason_keys(row.get("screen_v2_reasons"))]
+            saturated.append(float(len(flagged)) if judged else math.nan)
             if ACTUATOR_COLUMN in present:
-                flagged = [row for row in judged if SATURATION_REASON in reason_keys(row.get("screen_v2_reasons"))]
                 named.append(tally([{named_actuator(row): 1} for row in flagged]) if judged else None)
         elif SETTLED_FRACTION_COLUMN in present:
             # No screen: flag from the report window, over every episode that measured it.
@@ -472,7 +469,7 @@ def reduce_evaluations(
             out[key.replace("_named", "_episodes")] = np.asarray(
                 [sum(bool(names) for names in group) if group else math.nan for group in labels], dtype=float
             )
-    return out
+    return out, fh_rows, fh_known
 
 
 def band_counts(

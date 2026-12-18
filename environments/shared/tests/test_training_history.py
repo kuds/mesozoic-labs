@@ -1,17 +1,4 @@
-"""The training-history report (``reporting/training_history.py``, ``scripts/plot_training_history.py``).
-
-Small synthetic ledgers only: the reductions (counts, the rails' over-bar
-counts, the band counts, per-foot means, left-minus-right offsets, training
-windows), the saturation flag and alarm rule, the flagged episodes by the
-actuator they name and the alarms labelled with it, tolerance of missing files and
-columns, the refusal to write inside a run directory, the per-actuator std
-reader on a tiny checkpoint zip and the plant check behind its names, the
-checkpoint table, and that every page renders on the Agg canvas with its bars,
-band edges, marks and count strips.  The gait ledger (its JSON block and page
-``20_gait_ledger``) on a ledger with a known one-sided turn, left-right offset
-and leg ratios, with missing columns, with no full-horizon evaluation, and on a
-stage that is not walking.
-"""
+"""Training-history reductions, checkpoint readers and rendering on synthetic ledgers."""
 
 from __future__ import annotations
 
@@ -167,9 +154,15 @@ class TestReductions:
         final, screen = record["checkpoint_table"]
         assert final["checkpoint_role"] == "final" and final["evaluation_role"] is None
         assert screen["evaluation_role"] == "in_training_screen" and screen["full_horizon"] == 2
+        assert (
+            screen["foot_cop_outside_band_n"]
+            == screen["full_horizon"]
+            == record["gait_ledger"]["window"]["full_horizon_episodes"]
+        )
         assert screen["max_sole_tilt_deg"] == 5 and screen["max_sole_tilt_deg_worst"] == 9
         assert screen["max_sole_tilt_deg_over_bar_n"] == 2 and screen["max_sole_tilt_deg_over_bar"] == 1
         html = th.render_html(doc, [])
+        assert "<th>tilt bar n</th><th>over tilt bar</th>" in html
         assert "mean max tilt (deg)" in html and "max tilt (deg)" in html
         assert "horizon (s)" in html and "in-training screen step" in html
 
