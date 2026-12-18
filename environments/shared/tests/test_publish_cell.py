@@ -1070,6 +1070,7 @@ class TestPublishing:
         assert summary in out
         assert "Met the cruise criteria in 3 of 4 episodes." in summary
         assert "Held still on command in 2 of 2 episodes." in summary
+        assert "success lower confidence bound 0.2486 < 0.3000" in summary
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_failed_stance_cut_off_before_its_bundle_is_published_as_failed(self, tmp_path, capsys, model_id):

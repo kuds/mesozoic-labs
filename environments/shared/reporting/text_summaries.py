@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import numbers
+import re
 from datetime import datetime
 from pathlib import Path
 from textwrap import wrap
@@ -277,14 +278,20 @@ def _stage_overview(run: Path, result: dict[str, Any]) -> list[str]:
     layout = StageLayout(find_stage_dir(run, stage))
     verdict = _panel_label(result)
     name = stage_display_name(stage, result["name"])
-    heading = f"Stage {stage}: {name}" if isinstance(stage, int) or not layout.structured else f"Stage: {name}"
+    heading = f"Stage {stage}" if isinstance(stage, int) or not layout.structured else "Stage"
+    if name != heading:
+        heading += f": {name}"
     label = "Pilot (no pass criteria)" if verdict == "Pilot" else verdict
     lines = ["", f"{heading}  —  {label}"]
     if verdict in ("PASS", "FAIL"):
         lines.extend(_panel_outcome(result))
     if verdict == "FAIL":
         for reason in result.get("gate_failures") or ["No failure reason recorded."]:
-            lines.extend(wrap(" ".join(reason.split()), width=76, initial_indent="  - ", subsequent_indent="    "))
+            message = " ".join(reason.split()).removeprefix(f"stage {stage} ")
+            message = re.sub(
+                r"\b([a-z_]+)_lcb\b", lambda m: m[1].replace("_", " ") + " lower confidence bound", message
+            )
+            lines.extend(wrap(message, width=76, initial_indent="  - ", subsequent_indent="    "))
     lines.extend(
         [
             f"  Selected reward       {_selected_reward(result)}",
@@ -318,7 +325,7 @@ def write_training_summary(
     lines = [
         "Mesozoic Labs Training Summary",
         f"Model:          {model_display_name(model_id)}",
-        f"Settings:       {'Quick test · ' if quick_test else ''}{algorithm} · seed {seed} · "
+        f"Settings:       {'Quick test · ' if quick_test else ''}{algorithm.upper()} · seed {seed} · "
         f"{n_envs} {'environment' if n_envs == 1 else 'parallel environments'}",
     ]
     for result in stage_results_list:
