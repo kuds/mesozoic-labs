@@ -63,12 +63,20 @@ def test_reset_preserves_opposite_signs_without_adding_drift_or_jerk(tmp_path):
 
 def test_a_final_step_fall_and_missing_causes_have_distinct_history_and_plot_outcomes(tmp_path):
     steps = [10, 20, 30, 40, 50]
+    rewards = [[1, 3], [2, 4], [100, np.nan], [4, 6], [5, 7]]
     causes = [["truncated", cause] for cause in ("fallen", " Unknown ", "none", "nan", "truncated ")]
     ledger = EpisodeLedger(tmp_path / "eval_episodes.csv", fixed_columns=("timesteps", "episode"))
     ledger.extend(
         # A historical length-only flag cannot fill in a missing cause or override a fall.
-        dict(timesteps=step, episode=episode, length=80, cause=cause, full_horizon=1)
-        for step, panel in zip(steps, causes)
+        {
+            "timesteps": step,
+            "episode": episode,
+            "length": 80,
+            "cause": cause,
+            "full_horizon": 1,
+            "return": values[episode],
+        }
+        for step, panel, values in zip(steps, causes, rewards)
         for episode, cause in enumerate(panel)
     )
     assert ledger.write()
@@ -78,7 +86,7 @@ def test_a_final_step_fall_and_missing_causes_have_distinct_history_and_plot_out
         max_episode_steps=80,
         ep_lengths=np.full((5, 2), 80),
         termination_causes=causes,
-        results=[[1, 3], [2, 4], [100, np.nan], [4, 6], [5, 7]],
+        results=rewards,
     )
     history = load_run_history(tmp_path, read_std=False)
     np.testing.assert_equal(history.series("full_horizon"), [1, np.nan, np.nan, np.nan, 2])
@@ -92,7 +100,9 @@ def test_a_final_step_fall_and_missing_causes_have_distinct_history_and_plot_out
     np.testing.assert_equal(line.get_ydata(), history.series("full_horizon") / 2)
     assert "3 unavailable" in survival.texts[0].get_text()
     np.testing.assert_equal(panels["Evaluation length"].lines[0].get_ydata(), [80] * 5)
-    np.testing.assert_equal(panels["Evaluation return"].lines[0].get_ydata(), [2, 3, np.nan, 5, 6])
+    np.testing.assert_equal(history.series("mean_return_n"), [2, 2, 1, 2, 2])
+    np.testing.assert_equal(history.series("mean_return"), [2, 3, np.nan, 5, 6])
+    np.testing.assert_equal(panels["Evaluation return"].lines[0].get_ydata(), history.series("mean_return"))
 
 
 def test_invalid_lengths_leave_gaps_without_losing_the_return(tmp_path):

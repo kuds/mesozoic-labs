@@ -11,6 +11,7 @@ from typing import Any, Iterable, Mapping, Sequence
 import numpy as np
 
 from ...episode_outcome import is_fall_cause, recorded_cause, survived_horizon, valid_episode_length
+from ...evaluation_history import recorded_panel_stats, valid_screen_step
 from ...result_metrics import episode_mean_std
 from .schema import (
     _BODY_COLUMN,
@@ -295,7 +296,7 @@ def _full_horizon_rows(
     by_step: dict[int, list[Mapping[str, str]]] = {}
     for row in rows:
         step = _number(row.get("timesteps"))
-        if math.isfinite(step):
+        if valid_screen_step(step):
             by_step.setdefault(int(step), []).append(row)
     steps = sorted(by_step)
 
@@ -407,9 +408,9 @@ def reduce_evaluations(
             saturated.append(float(len(flagged)) if measured else math.nan)
             named.append(tally([{named_actuator(row, SETTLED_PREFIX): 1} for row in flagged]) if measured else None)
         if "return" in present:
-            returns = _stats([_number(row.get("return")) for row in group])
-            mean_return.append(returns["mean"])
-            return_n.append(returns["n"])
+            returns = np.asarray([_number(row.get("return")) for row in group])
+            mean_return.append(recorded_panel_stats(returns)[0])
+            return_n.append(int(np.isfinite(returns).sum()))
     out["episodes"] = np.asarray(episodes, dtype=float)
     if fh_known:
         out["falls"] = np.asarray(falls, dtype=float)

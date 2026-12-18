@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from typing import Any, NamedTuple
 
@@ -9,6 +10,18 @@ import numpy as np
 
 from .episode_outcome import evaluation_terminations, recorded_cause, survival_mask, valid_episode_length
 from .result_metrics import episode_mean_std
+
+
+def valid_screen_step(step: float) -> bool:
+    """Do not assign an invalid step to another screen by truncating it."""
+    return math.isfinite(step) and step >= 0 and step == int(step)
+
+
+def recorded_panel_stats(row: np.ndarray) -> tuple[float, float]:
+    """A missing episode leaves both moments unavailable for this measurement."""
+    if not row.size or not np.isfinite(row).all():
+        return math.nan, math.nan
+    return episode_mean_std(row.tolist())
 
 
 def recorded_mean_std(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -22,8 +35,7 @@ def recorded_mean_std(samples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     means = np.full(len(samples), np.nan)
     spreads = np.full(len(samples), np.nan)
     for i, row in enumerate(samples):
-        if row.size and np.isfinite(row).all():
-            means[i], spreads[i] = episode_mean_std(row.tolist())
+        means[i], spreads[i] = recorded_panel_stats(row)
     return means, spreads
 
 
@@ -64,7 +76,7 @@ def recorded_training_screens(evals: Mapping[str, Any], *, horizon: int | None =
     if steps.shape != (len(rewards),) or steps.dtype.kind not in "iuf":
         return None
     means, spreads = recorded_mean_std(rewards)
-    valid_steps = np.isfinite(steps) & (steps >= 0) & (steps == np.floor(steps))
+    valid_steps = np.asarray([valid_screen_step(step) for step in steps], dtype=bool)
     means[~valid_steps] = spreads[~valid_steps] = np.nan
     lengths = np.asarray(evals.get("ep_lengths"))
     if lengths.shape == rewards.shape and lengths.dtype.kind in "iuf":

@@ -122,7 +122,7 @@ PAGES: tuple[PageSpec, ...] = (
                 "fraction",
                 "training",
             ),
-            Quantity("mean_return", "Mean evaluation return (all finite returns)", "return", "series", None),
+            Quantity("mean_return", "Mean evaluation return (complete panels only)", "return", "series", None),
             Quantity(
                 "k3",
                 f"Judge K3 readout, never a verdict: joint-space / own-sigma falls of {K3_EPISODES} "

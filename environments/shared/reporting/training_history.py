@@ -683,7 +683,8 @@ def summary(runs: Sequence[RunHistory], *, title: str, marks: Sequence["int | st
         "marks": {"requested": [str(mark) for mark in marks], "resolved": resolved},
         "rules": {
             "counts": "Full-horizon and fall counts use all evaluation episodes. Clean counts use screen_episodes. "
-            "Saturation counts use saturation_episodes. The return mean uses mean_return_n finite observations.",
+            "Saturation counts use saturation_episodes. The return mean requires a finite observation for every episode "
+            "(mean_return_n equals episodes).",
             "columns": "each per-episode column's mean, std (ddof 0), min, max and n over the evaluation's "
             "full-horizon episodes",
             "floor_support": "Each foot's share of post-settle floor load and fraction of steps down. "
