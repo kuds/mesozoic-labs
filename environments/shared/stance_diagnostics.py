@@ -43,6 +43,7 @@ _QUADRUPED_CONTACTS = {
 
 # With these names an archived step can be compared with a new panel
 # without assuming the historical model-specific threshold.
+DIAGONAL_PAIRS = (("fr", "rl"), ("fl", "rr"))
 TOUCH_DUTY_KEYS = ("unsupported_duty", "bilateral_support_duty", "single_support_duty")
 _TOUCH_KEYS = (
     "r_foot_contact_duty",
@@ -54,6 +55,7 @@ _TOUCH_KEYS = (
     "foot_load_asymmetry",
     "foot_load_balance",
     "all_feet_support_duty",
+    *(f"{front}_{rear}_overlap_duty" for front, rear in DIAGONAL_PAIRS),
     *(f"{limb}_foot_contact_duty" for limb in _QUADRUPED_CONTACTS),
     *(f"{limb}_foot_load_share" for limb in _QUADRUPED_CONTACTS),
 )
@@ -174,6 +176,10 @@ def derive_stance_info(
     if forces:
         duties = {f"{limb}_foot_contact_duty": float(force > contact_threshold) for limb, force in forces.items()}
         duties["all_feet_support_duty"] = float(min(forces.values()) > contact_threshold)
+        # Joint contact has to be measured before averaging over the rollout.
+        # Both feet must stay above the threshold for this entire control interval.
+        for front, rear in DIAGONAL_PAIRS:
+            duties[f"{front}_{rear}_overlap_duty"] = float(min(forces[front], forces[rear]) > contact_threshold)
         shares = {
             f"{limb}_foot_load_share": force / total_force if measured_load else 0.0 for limb, force in forces.items()
         }

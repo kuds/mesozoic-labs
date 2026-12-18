@@ -83,9 +83,11 @@ Across evaluations, the block shows the first step with any episode over
 10% and the evaluation with the largest proportion of measured episodes
 over 10%. Ties go to the larger peak, then the earlier step. Each signed
 parked command counts once per evaluation in which it occurs, using the
-body columns' original window. The selected checkpoint uses only the
-exact training step in `handoff_in_training.json`. A checkpoint between
-evaluations has no matching row. The Hold certificate separately shows
+body columns' original window. A sign of `+/-` means the ledger records
+both directions. The summary combines the signs reported by every episode
+in the window. Only checkpoints saved by the evaluation callback can use
+the matching training step in `handoff_in_training.json`. A final checkpoint
+can already include an optimizer update after a screen at the same step. The Hold certificate separately shows
 the worst saturation across the selected policy's heading trials.
 
 These summaries are report only. The live plots and saved reports also
@@ -190,6 +192,14 @@ the front feet. Their hind feet use `rr_foot_contact` and `rl_foot_contact`.
 Derived per-foot columns use `fr`, `fl`, `rr`, `rl` on four legs and `r`, `l`
 on two. Missing hind channels in a partial four-foot sample leave its
 derived support measurements unavailable.
+
+`figures/foot_contacts.png` shows the rollout mean of each foot's minimum
+touch force per control interval in newtons. On quadrupeds,
+`standard_touch_fr_rl_overlap_duty` and `standard_touch_fl_rr_overlap_duty`
+measure the fraction of observed intervals when both diagonal feet stayed
+above the standard threshold. The callback pairs the feet in the same
+interval before averaging. Older files with only individual rollout means
+cannot establish overlap. These measurements alone cannot classify a gait.
 
 - **Standard touch** uses the minimum reading of each foot over the control
   interval (`touch_min_window_s`, `touch_min_substeps`). A foot must exceed
@@ -790,6 +800,22 @@ run's posture", not that the stage will fail.
 `test_curriculum_posture_watch.py::TestTheReplays` holds the series and
 pins these steps.
 
+### Training curves
+
+`figures/training_curves.png` separates evaluation return, mean episode
+length and survival. The shaded bands show one population standard
+deviation across episodes. The survival panel compares the observed share
+of episodes that reached the scheduled horizon without termination to
+`min_full_horizon_fraction` when configured. A 1,000-step episode that
+ends in a fall on step 1,000 contributes its full length and zero survival.
+The tilt and projected velocity panels use the training workers' rollouts.
+
+`training/evaluations.npz` records the horizon in `max_episode_steps`, the
+control interval in `control_dt_s` and a `termination_causes` array aligned
+with `results` and `ep_lengths`. A same-stage resume preserves these causes.
+Earlier evaluations with missing causes retain blank rows and no survival
+estimate. These in-training measurements are separate from certification.
+
 ### The gate progress figure
 
 When a stage ends, `generate_stage_artifacts` draws
@@ -1190,29 +1216,47 @@ When a weight is implicit, a finite nonzero recording makes the component
 visible. For example, Allosaurus pays a fixed posture reward and inherits
 its Hold alive bonus from the environment constructor.
 
-`diagnostics.npz` gains the counts behind its termination fractions:
-`rollout_episodes` (episodes that ended in each rollout) and
-`rollout_falls` (those that terminated, success terminations included
-on a task stage), aligned with `timesteps`, and
-`rollout_term_count_<reason>`, aligned with `term_timesteps` like the
-`term_<reason>` fractions and back-filled with 0 the same way. A fraction
-alone cannot say whether a rollout ended two episodes or forty. They are
-deliberately not `term_count_<reason>`: every `term_` key but
-`term_timesteps` is read as a termination fraction
-(`visualization.termination_fraction_keys`,
-`scripts/compare_run_diagnostics.py`). TensorBoard gets
-`terminations/rollout_episodes` and `terminations/rollout_falls`. A
-same-stage continuation keeps the prior session's rows of
-`diagnostics.npz` at or before the resumed step on each of its three
-clocks (`timesteps`, `term_timesteps`, `algo_timesteps`;
-`DiagnosticsCallback.seed_prior_diagnostics`), the counts included; a
-series the prior file lacks reads NaN on those rows (a count too: unknown,
-not zero). A session's first rewrite of a `diagnostics.npz` already there
-copies it aside first, as `diagnostics.prior_<UTC>.npz` beside it, so a
-resume that cannot seed (an unreadable file, or a SAC or curated `--load`
-into a directory that holds no training records yet) loses no row either; the
-figures and `scripts/compare_run_diagnostics.py` read `diagnostics.npz` by
-name.
+### Comparing rollouts and optimizer updates
+
+In `diagnostics.npz`, `timesteps` records rollout ends. Each
+`rollout_episodes` value counts all completed episodes in the rollout.
+`rollout_falls` excludes time limits, successful course completions and
+terrain exits. Both counts also appear under `terminations/` in TensorBoard.
+Rollouts with terminal events contribute a row to `term_timesteps`, with
+`rollout_term_count_<reason>` counts and `term_<reason>` fractions.
+Time limits alone contribute no terminal event.
+
+The stage chart pools the counts across the stage. The comparison script
+uses the same calculation over the last fifth of the span between the first
+and last recorded rollout ends. It selects events by rollout end step.
+For example, one tilt followed by 99 other terminal events gives a tilt
+share of 1%. A measured window with no events has no share. An older file
+holding only fractions lacks the counts needed to calculate a pooled share.
+
+Each `algo_timesteps` row gives the rollout end step that supplied an
+optimizer update. The callback reads SB3's `train/*` scalars after training
+on that rollout, including the last update, and records `algo_post_update=1`.
+`algo_grad_norm` is the clipped PPO gradient norm. Older rows without the
+marker can be one rollout late, with the last update missing.
+
+On a same-stage resume, `DiagnosticsCallback.seed_prior_diagnostics` keeps
+rows through the checkpoint's step on each clock. A periodic checkpoint
+can precede the update at that step. If its optimizer counter is lower,
+the resumed history excludes that update. Missing series on prior rows
+read NaN, including unmeasured counts. Before its first rewrite a session
+copies the prior file to `diagnostics.prior_<UTC>.npz`. Figures and
+`scripts/compare_run_diagnostics.py` read only `diagnostics.npz`.
+
+In the comparison, the last screen comes from `evaluations.npz`. Horizon
+reach counts episodes that lasted the scheduled number of control steps.
+Survival additionally requires a time limit without termination. A fall
+on the last step contributes only to horizon reach. The comparison gives
+the observed counts and episode denominator, and converts steps to seconds
+when the recorded control interval is available. Missing or conflicting
+horizons leave both shares unavailable. Missing end causes leave survival
+unavailable. These screens do not measure the final checkpoint's post-training
+performance or certify it.
+
 `diagnostics.npz` also gains `reward_action_jerk`, the action-jerk reward
 term every hold stage pays (`action_jerk_weight`): the env emitted it,
 but nothing recorded it. It reaches TensorBoard
@@ -1416,8 +1460,12 @@ Dibothrosuchus or either Compsognathus.
 ## Joint excursions and observation ablation
 
 Both diagnostics take the model's stage name or its legacy number (1 for
-Hold, 2 for Locomote) and use the stage settings in this checkout. Check
-the stage against the checkpoint before comparing results.
+Hold, 2 for Locomote) and use the stage settings in this checkout. These
+reports and the action bound diagnostic print the current task fingerprint,
+the policy and normalization file digests and the reset seeds. They flag a
+different, missing or invalid training task. An explicit replacement
+normalizer changes the evaluated pair even when its shapes match. These
+diagnostics do not certify the pair or change the original run.
 
 ```bash
 python environments/shared/scripts/joint_excursion_report.py \
@@ -1444,6 +1492,9 @@ python environments/shared/scripts/observation_ablation_report.py \
   mean trial replaces it with the running mean and requires active
   observation normalization with known statistics. Without a sidecar,
   `--allow-unnormalized` evaluates raw observations and omits mean trials.
+  The return delta is trial minus baseline. Its percentage divides the change
+  by the magnitude of the baseline so an improvement always has a positive
+  sign. This percentage is undefined for a zero baseline.
 
 ## Single-episode trace: `episode_trace_report.py`
 

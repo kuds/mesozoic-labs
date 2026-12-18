@@ -313,7 +313,7 @@ def _gait_lines(block: dict[str, Any], run: RunHistory) -> list[str]:
     if window["evaluations"] < block["evaluations_requested"]:
         held += f" (the run has {window['evaluations']} evaluations, fewer than {block['evaluations_requested']})"
     if not window["full_horizon_known"]:
-        held += "; the ledger records no full horizon, so every episode is read"
+        held += "; some episodes lack survival data and are excluded"
     lines.append(held + survivors)
     if not window["full_horizon_episodes"]:
         lines.append(
@@ -351,7 +351,7 @@ def _gait_lines(block: dict[str, Any], run: RunHistory) -> list[str]:
         elif flag["id"] == "LEAN":
             agree = entry["positive"] if entry["median"] > 0 else entry["negative"]
             text = (
-                f"LEAN: pelvis rolled {value:.1f} deg, {flag['side']}, same sign in {agree} of {entry['n']} episodes "
+                f"LEAN: root rolled {value:.1f} deg, {flag['side']}, same sign in {agree} of {entry['n']} episodes "
                 f"({key} {entry['median']:+.2f} deg, + = right side down; bar |median| > {flag['threshold']:g} deg, a "
                 f"choice{other}){trend}"
             )
@@ -476,7 +476,7 @@ def gait_ledger(run: RunHistory, *, evaluations: int = GAIT_LEDGER_EVALUATIONS) 
     the signed window yaw (:data:`GAIT_YAW_COLUMN`, + left; measured from the settle step, so its magnitude
     includes target steering and the line leads with its same-sign share), the lateral displacement, the
     left-minus-right sagittal offsets, the right-over-left ratios of ``<foot>_leg_work_abs_j`` and ``<foot>_slip_m``
-    (per episode, then the median), the pelvis roll (+ right side down), ``saturated_actuator`` and
+    (per episode, then the median), the root roll (+ right side down), ``saturated_actuator`` and
     ``saturated_actuator_fraction``, each ``<joint>_stop_share`` and ``head_angular_rate_rms_dps``.  Report-only
     flags (:data:`GAIT_LEDGER_BARS`, each bar a choice) on a locomote stage only.  A column the ledger lacks is
     listed under ``absent`` with why; a run with no full-horizon evaluation episode gets ``computed: false`` and
@@ -513,8 +513,10 @@ def gait_ledger(run: RunHistory, *, evaluations: int = GAIT_LEDGER_EVALUATIONS) 
         block["why"] = "no evaluation recorded" + ("" if held else f" (no {EVAL_EPISODES_FILENAME})")
     elif len(run.fh_rows) != len(steps):
         block["why"] = "the evaluations' full-horizon rows were not kept (a history not read by load_run_history)"
+    elif not run.fh_known:
+        block["why"] = "no episode horizon flags or terminal causes recorded"
     elif not any(run.fh_rows):
-        block["why"] = "no full-horizon evaluation episode: every evaluation episode ended early"
+        block["why"] = "no full-horizon evaluation episode with recorded survival"
     if block["why"]:
         block["lines"] = [f"GAIT LEDGER ({GAIT_LEDGER_NOTE})", f"not computed: {block['why']}"]
         return block
@@ -522,7 +524,8 @@ def gait_ledger(run: RunHistory, *, evaluations: int = GAIT_LEDGER_EVALUATIONS) 
     used = min(requested, len(steps))
     window_rows = [row for group in run.fh_rows[-used:] for row in group]
     episodes = run.series("episodes")
-    known = run.fh_known
+    full_horizon = run.series("full_horizon")
+    known = full_horizon is not None and bool(np.isfinite(full_horizon[-used:]).all())
     total = int(np.nansum(episodes[-used:])) if episodes is not None else len(window_rows)
     block["window"] = {
         "evaluations": used,

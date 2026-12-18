@@ -149,6 +149,38 @@ def _stage(tmp_path: Path, *, saturated: list[int] | None = None, name: str = "r
 
 
 class TestReductions:
+    def test_recorded_clock_and_maximum_use_the_same_survival_population(self, tmp_path):
+        stage = _stage(tmp_path)
+        np.savez(stage / "evaluations.npz", max_episode_steps=80, control_dt_s=0.02)
+        rows = [
+            _episode(0, index, length=length, cause=cause, max_sole_tilt_deg=tilt)
+            for index, (length, cause, tilt) in enumerate(
+                [(80, "truncated", 1), (80, "truncated", 9), (80, "fallen", 35), (79, "truncated", 40)]
+            )
+        ]
+        _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows, COLUMNS)
+        run = th.load_run_history(stage, read_std=False)
+        run.checkpoint_steps["final"] = STEP
+        doc = th.summary([run], title="t", marks=["final"], smooth=1)
+        record = doc["runs"][0]
+        assert record["horizon_s"] == pytest.approx(1.6)
+        final, screen = record["checkpoint_table"]
+        assert final["checkpoint_role"] == "final" and final["evaluation_role"] is None
+        assert screen["evaluation_role"] == "in_training_screen" and screen["full_horizon"] == 2
+        assert screen["max_sole_tilt_deg"] == 5 and screen["max_sole_tilt_deg_worst"] == 9
+        assert screen["max_sole_tilt_deg_over_bar_n"] == 2 and screen["max_sole_tilt_deg_over_bar"] == 1
+        html = th.render_html(doc, [])
+        assert "mean max tilt (deg)" in html and "max tilt (deg)" in html
+        assert "horizon (s)" in html and "in-training screen step" in html
+
+    def test_no_evidence_is_not_a_surviving_or_zero_over_bar_episode(self):
+        rows = [{"timesteps": "8", "full_horizon": "", "max_sole_tilt_deg": "9"}]
+        history = th.reduce_evaluations(list(rows[0]), rows, bars={"max_sole_tilt_deg": 2.0})
+        assert np.isnan(history["full_horizon"][0])
+        assert np.isnan(history["max_sole_tilt_deg_over_bar"][0])
+        assert history["max_sole_tilt_deg_over_bar_n"].tolist() == [0]
+        assert history["columns"]["max_sole_tilt_deg"]["n"].tolist() == [0]
+
     def test_structured_stage_joins_training_records_to_the_run_and_checkpoint(self, tmp_path):
         from environments.shared.reporting.saturation_summary import render_saturation_summary
 
@@ -250,6 +282,8 @@ class TestReductions:
         _write_csv(stage / th.EVAL_EPISODES_FILENAME, rows, COLUMNS)
         run = th.load_run_history(stage, read_std=False)
         assert run.series("episodes").tolist() == [3]
+        assert run.series("screen_episodes").tolist() == run.series("saturation_episodes").tolist() == [2]
+        assert run.saturation["episodes_per_evaluation"] == [2]
         assert run.series("clean").tolist() == [1] and run.series("saturated").tolist() == [1]
 
     def test_reason_keys_take_the_name_before_a_colon(self):
@@ -310,6 +344,15 @@ class TestRailsAndBand:
         assert run.series("max_foot_cop_fore_aft_over_bar") is None and run.bars["max_foot_cop_fore_aft"] is None
         row = th.checkpoint_rows(run, [STEP])[0]
         assert row["max_sole_cop_fore_aft_over_bar"] == 3 and row["max_sole_cop_fore_aft_worst"] == pytest.approx(0.95)
+
+    def test_an_unloaded_pair_does_not_count_as_inside_the_band(self):
+        data = th.band_counts(
+            [[{"r_foot_cop_fore_aft": "nan"}], [{}, {"r_foot_cop_fore_aft": "0"}]],
+            ["r", "l"],
+            {"lower": -0.6, "upper": 0.4},
+        )
+        assert data["foot_cop_outside_band_n"].tolist() == [0, 1]
+        assert np.isnan(data["foot_cop_outside_band"][0]) and data["foot_cop_outside_band"][1] == 0
 
     def test_band_counts_use_the_run_s_own_edges(self, tmp_path):
         run = th.load_run_history(self._ledger(tmp_path), read_std=False)
@@ -1241,7 +1284,7 @@ class TestHeadPostureAndHipRoll:
         mean, _lowest, neck, pitch = head.axes[:4]
         for axis, column in ((neck, "neck_pitch_mean_deg"), (pitch, "head_pitch_mean_deg")):
             texts = [text.get_text() for text in axis.texts]
-            assert any(f"nan on every episode ({column}): the model has no such site or hinge" in t for t in texts)
+            assert any(f"nan on every episode ({column}): reason unrecorded" in t for t in texts)
             assert axis.get_legend() is None and not [line for line in axis.lines if line.get_label() == "mean"]
         assert not any("nan on every episode" in text.get_text() for text in mean.texts)
         pages, errors = th.render_pages([run], title="t", marks=[], dpi=30)
@@ -1276,15 +1319,17 @@ class TestHeadPostureAndHipRoll:
 
 def _judge_file(directory: Path, name: str, *, joint: int, own: int, seed: int = 42, **extra: Any) -> None:
     """A judge file as the stance judges write one (the keys the readout reads), joint/own falls of 20."""
+    slot = name[len("judge_") : -len(".json")]
     record = {
         "schema": "stance5r-judge/v1",
         "mode": "full",
         "smoke": False,
         "noise_run": True,
         "seed": seed,
-        "steps": name[len("judge_") : -len(".json")],
-        "noise_matched_control_joint": {"n": 20, "falls": joint, "space": "joint"},
-        "noise_matched_own": {"n": 20, "falls": own, "space": "policy"},
+        "steps": slot,
+        "checks": {"checkpoint_num_timesteps": int(slot) if slot.isdigit() else 12_001_280},
+        "noise_matched_control_joint": {"n": 20, "falls": joint, "space": "joint", "seeds": [3042, 3061]},
+        "noise_matched_own": {"n": 20, "falls": own, "space": "policy", "seeds": [3042, 3061]},
         **extra,
     }
     directory.mkdir(parents=True, exist_ok=True)
@@ -1368,7 +1413,7 @@ class TestJudgeK3:
         assert six["joint_within_bar"] is None and six["own_within_bar"] is None
         assert "noise_matched_own: n 10, not K3's 20" in six["within_bar_withheld"]
         assert final["joint_within_bar"] is None and "falls 0, but 1 of its episodes" in final["within_bar_withheld"]
-        early = th.read_judge_k3(judged, final_step=12_001_280)["checkpoints"][0]
+        early = th.read_judge_k3(judged, seed=42, final_step=12_001_280)["checkpoints"][0]
         assert early["timesteps"] == 4194304 and "panel_issues" not in early  # recorded falls agree with its episodes
         _judge_file(
             judged, "judge_final.json", joint=0, own=0, noise_matched_own={"n": 20, "falls": 0, "seeds": [3062, 3081]}
@@ -1378,12 +1423,47 @@ class TestJudgeK3:
         record = th.run_record(th.load_run_history(_stage(tmp_path), read_std=False, judged=judged), [])
         assert "withheld: noise_matched_own" in th._k3_table(record)
 
-    def test_the_final_slot_without_a_recorded_step_sits_at_the_runs_final(self, tmp_path):
+    def test_the_final_slot_without_a_recorded_step_is_unbound(self, tmp_path):
         judged = tmp_path / "judged"
-        _judge_file(judged, "judge_final.json", joint=0, own=0)
-        assert th.read_judge_k3(judged, final_step=12_001_280)["checkpoints"][0]["timesteps"] == 12_001_280
-        assert th.read_judge_k3(judged)["checkpoints"][0]["timesteps"] is None
+        _judge_file(judged, "judge_final.json", joint=0, own=0, checks={})
+        point = th.read_judge_k3(judged, seed=42, final_step=12_001_280)["checkpoints"][0]
+        assert point["timesteps"] is None and point["joint_within_bar"] is None
+        assert "checkpoint_num_timesteps" in point["within_bar_withheld"]
         assert "no such directory" in th.read_judge_k3(tmp_path / "nowhere")["why"]
+
+    @pytest.mark.parametrize(
+        "changes",
+        [
+            {"noise_matched_own": {"n": 20, "falls": -1, "seeds": [3042, 3061]}},
+            {"noise_matched_own": {"n": 20, "falls": 21, "seeds": [3042, 3061]}},
+            {"noise_matched_own": {"n": 20, "falls": 0}},
+            {"noise_matched_own": {"n": 20, "falls": 0, "seeds": [3042, 3061], "fall_seeds": [3043]}},
+            {"noise_matched_own": {"n": 20, "falls": 0, "seeds": [3042, 3061], "episodes_detail": "invalid"}},
+            {"seed": None},
+            {"checks": {"checkpoint_num_timesteps": 123}},
+            {"steps": "final"},
+        ],
+    )
+    def test_unverified_k3_panels_never_receive_or_plot_a_grade(self, tmp_path, changes):
+        judged = tmp_path / "judged"
+        _judge_file(judged, "judge_6291456.json", joint=0, own=0, **changes)
+        run = th.load_run_history(_stage(tmp_path), read_std=False, judged=judged)
+        (point,) = run.k3["checkpoints"]
+        assert not point["verified"] and point["within_bar_withheld"]
+        assert point["own_within_bar"] is point["joint_within_bar"] is None
+        assert not th._k3_points(run)
+        assert run.last_step < th.K3_SLOT_STEPS
+
+    def test_nonstandard_denominators_only_appear_in_the_table(self, tmp_path):
+        judged = tmp_path / "judged"
+        _judge_file(judged, "judge_final.json", joint=1, own=0, noise_matched_own={"n": 10, "falls": 2})
+        run = th.load_run_history(_stage(tmp_path), read_std=False, judged=judged)
+        assert "2 / 10" in th._k3_table(th.run_record(run, []))
+        assert not th._k3_points(run)
+        context = th._make_context([run], marks=[], smooth=5)
+        axis = th._exploration_figure(context, title="t", dpi=30, width=12.0).axes[1]
+        assert any("unverified" in text.get_text() for text in axis.texts)
+        assert not any(line.get_label().startswith("K3 bar") for line in axis.lines)
 
     def test_the_outcomes_page_draws_it_only_when_judge_files_are_named(self, tmp_path):
         stage = _stage(tmp_path)
@@ -1958,7 +2038,7 @@ class TestBodyPages:
         context = th._make_context([run], marks=[], smooth=5)
         spec = {page.name: page for page in th.BODY_PAGES}
         axis = th._page_figure(spec["14_tail_body"], context, title="t", dpi=30, width=12.0).axes[0]
-        assert any("the model has no such part" in text.get_text() for text in axis.texts)
+        assert any("reason unrecorded" in text.get_text() for text in axis.texts)
 
     def test_a_comparison_draws_one_panel_per_column(self, tmp_path):
         runs = [
@@ -1975,6 +2055,75 @@ class TestBodyPages:
 
 
 class TestExplorationAndK3:
+    @pytest.mark.parametrize(
+        ("species", "embodiment", "n_legs", "root"),
+        [
+            ("triceratops_horridus", "anatomical", 16, "trunk"),
+            ("velociraptor_mongoliensis", "anatomical", 8, "pelvis"),
+            ("brachiosaurus_altithorax", "anatomical", 20, "torso"),
+            ("dibothrosuchus_elaphros", "anatomical", 20, "torso"),
+            ("triceratops_horridus", "robot", 12, "torso"),
+            ("tyrannosaurus_rex", "anatomical", 8, "pelvis"),
+            ("compsognathus_longipes", "anatomical", 10, "pelvis"),
+            ("compsognathus_longipes", "robot", 12, "pelvis"),
+            ("allosaurus_fragilis", "anatomical", 10, "pelvis"),
+        ],
+    )
+    def test_commands_and_exploration_use_the_recorded_work_groups(self, tmp_path, species, embodiment, n_legs, root):
+        pytest.importorskip("mujoco")
+        from environments.shared.gait.body_telemetry import BodyLayout
+        from environments.shared.gait.morphology import Morphology
+        from environments.shared.model_id import ModelId
+        from environments.shared.species_registry import env_class
+
+        model = ModelId(species, embodiment)
+        env = env_class(model)()
+        try:
+            layout = BodyLayout.from_env(env, Morphology.from_env(env, model))
+        finally:
+            env.close()
+        expected = list(dict(layout.groups)["legs"])
+        assert len(expected) == n_legs
+        names = layout.actuator_names
+        # No stage config or access to a matching checkout is needed to read the recorded layout.
+        record = layout.report_metadata()
+        record["settle_steps"] = 75
+        np.savez(tmp_path / "evaluations.npz", body_layout_json=json.dumps(record))
+        np.savez(
+            tmp_path / th.POLICY_PROBE_FILENAME, update_timesteps=[STEP], std_per_actuator=np.ones((1, len(names)))
+        )
+        row = {"timesteps": STEP, "full_horizon": 1, **{f"{name}_command_mean": 0.1 for name in names}}
+        _write_csv(tmp_path / th.EVAL_EPISODES_FILENAME, [row])
+        run = th.load_run_history(tmp_path, read_std=False)
+        assert run.root_body == root and run.settle_steps == 75 and run.missing_reasons == layout.reasons
+        assert th.exploration_std(run)["leg_indices"] == expected
+        legs, tail, other = th.BODY_PAGES[0].quantities[:3]
+        assert th.member_columns([run], legs) == [f"{names[i]}_command_mean" for i in expected]
+        assert sum(len(th.member_columns([run], q)) for q in (legs, tail, other)) == len(names)
+        if species == "triceratops_horridus" and embodiment == "anatomical":
+            assert sum("shoulder" in names[i] or "elbow" in names[i] for i in expected) == 6
+        if species == "velociraptor_mongoliensis":
+            assert any("claw" in key for key in th.member_columns([run], other))
+        if species == "brachiosaurus_altithorax":
+            context = th._make_context([run], marks=[], smooth=1)
+            axis = th._exploration_figure(context, title="t", dpi=30, width=12.0).axes[0]
+            labels = axis.get_legend_handles_labels()[1]
+            assert len(set(labels)) == 10 and "front knee (r = l, tied)" in labels
+            run.actuators = list(names)
+            run.policy_std["checkpoints"] = [{"timesteps": STEP, "kind": "periodic", "std": np.ones(len(names))}]
+            figure = th._std_figure(context, title="t", dpi=30, width=12.0)
+            labels = figure.axes[0].get_legend_handles_labels()[1]
+            assert {"front knee (r = l)", "rear knee (r = l)"} <= set(labels)
+            assert [t.get_text() for t in figure.legends[0].get_texts()] == ["periodic checkpoint"]
+
+    def test_unknown_group_metadata_cannot_silently_relabel_legs(self, tmp_path):
+        stage = _stage(tmp_path)
+        np.savez(stage / "evaluations.npz", body_layout_json=json.dumps({"schema": "unknown"}))
+        np.savez(stage / th.POLICY_PROBE_FILENAME, update_timesteps=[STEP], std_per_actuator=np.ones((1, 15)))
+        run = th.load_run_history(stage, read_std=False)
+        assert th.exploration_std(run) is None
+        assert "unsupported body layout schema" in th.exploration_why(run)
+
     def test_the_leg_std_comes_from_the_probe_and_is_read_at_each_judged_k3_point(self, tmp_path):
         pytest.importorskip("mujoco")  # the actuator names come from the checkout's MJCF
         stage = _stage(tmp_path)
@@ -2047,7 +2196,7 @@ def test_the_leg_std_at_a_k3_point_is_the_judges_own_sigma_where_recorded(tmp_pa
         joint=2,
         own=0,
         checks={"checkpoint_num_timesteps": 8_388_608},
-        noise_matched_own={"n": 20, "falls": 0, "space": "policy", "sigma_vector": vector},
+        noise_matched_own={"n": 20, "falls": 0, "space": "policy", "sigma_vector": vector, "seeds": [3042, 3061]},
     )
     at = th.exploration_summary(th.load_run_history(stage, read_std=False, judged=judged))["leg_std_at_k3"]
     grid, final = ({p["timesteps"]: p for p in at}[step] for step in (4_194_304, 8_388_608))
@@ -2459,7 +2608,7 @@ class TestGaitLedger:
         run = th.load_run_history(_gait_stage(tmp_path, fell=every), read_std=False)
         block = run.gait_ledger
         assert block["computed"] is False and block["metrics"] == {} and block["flags"] == []
-        assert block["why"] == "no full-horizon evaluation episode: every evaluation episode ended early"
+        assert block["why"] == "no full-horizon evaluation episode with recorded survival"
         assert block["lines"][-1] == f"not computed: {block['why']}"
         figure = th._gait_ledger_figure(th._make_context([run], marks=[], smooth=5), title="t", dpi=30, width=12.0)
         assert any("not computed: no full-horizon" in t.get_text() for t in figure.axes[1].texts)
@@ -2550,7 +2699,7 @@ class TestGaitLedgerEdges:
             "ASYMMETRY: left leg does 2.50x the right leg's absolute mechanical work, larger in 59 of 59 episodes"
         )
         assert lean["fired"] and (lean["side"], lean["value"]) == ("left side down", 3.0)
-        assert lean["text"].startswith("LEAN: pelvis rolled 3.0 deg, left side down, same sign in 59 of 59 episodes")
+        assert lean["text"].startswith("LEAN: root rolled 3.0 deg, left side down, same sign in 59 of 59 episodes")
         assert "root_roll_mean_deg -3.00 deg" in lean["text"]
 
     def test_the_bars_edges(self):

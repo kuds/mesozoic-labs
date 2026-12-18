@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from ..curriculum.hold_panel import HOLD_COUNTS
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_REPORT_JSON
 from ..file_io import read_json_object
 from ..model_id import ModelId
@@ -38,6 +39,11 @@ def _hold_details(stage_dir: Path, results: Mapping[str, Any], verdict: Mapping[
         return ""
     handoff = report.get("handoff") or {}
     recorded = stance_heading_stage_result(report)
+    # Earlier verdicts predate the explicit panel dimensions. Still require
+    # every original grouped statistic and all handoff and gate bindings.
+    if not any(key in report or key in results for key in HOLD_COUNTS):
+        for key in (*HOLD_COUNTS, "clean_stance_lcb_threshold"):
+            recorded.pop(key, None)
     if (
         not recorded
         or verdict["passed"] is not results.get("publication_gate_passed")
@@ -74,7 +80,7 @@ def print_stage_diagnostics(
     if isinstance(results, Mapping) and results.get("gate_kind") == STANCE_HEADING_GATE_KIND:
         passed = results.get("publication_gate_passed")
         status = "PASS" if passed is True else "FAIL" if passed is False else "unavailable"
-        print(f"\nHold certification — {model_display_name(model_id)} — {status}")
+        print(f"\nHold panel — {model_display_name(model_id)} — {status}")
         try:
             details = _hold_details(stage_dir, results, reused_verdict)
         except Exception:  # noqa: BLE001 - an optional report must never prevent bundle publication.

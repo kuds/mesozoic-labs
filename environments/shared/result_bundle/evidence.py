@@ -18,15 +18,16 @@ from ..constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_SEED_START
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, COMMAND_TRACKING_PANEL_CSV
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..curriculum.gate_schema import former_artifact_name, renamed_artifact_name_message
-from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
+from ..curriculum.hold_panel import HOLD_COUNTS, HOLD_STATISTICS, HOLD_SUMMARY_KEYS, hold_panel_metrics
+from ..curriculum.recovery_gate import RECOVERY_COUNTS, RECOVERY_GATE_KIND, RECOVERY_SUMMARY_KEYS
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
-from ..episode_outcome import course_panel, survival_mask, survived_horizon
+from ..episode_outcome import survival_mask, survived_horizon
 from ..file_io import sha256_file
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
-from ..result_metrics import FINAL_METRICS, SELECTED_METRICS, SUMMARY_TO_CSV, Metric
+from ..result_metrics import DECIMAL_PLACES, FINAL_METRICS, SELECTED_METRICS, SUMMARY_TO_CSV, Metric, evaluation_panel
 from ..run_layout import (
     FINAL_EVIDENCE_CSV,
     GATE_RESOLUTION_FILENAME,
@@ -176,10 +177,16 @@ def compare_summary_to_csv(
                 continue
             if expected is None or actual is None or abs(float(expected) - actual) > tolerance:
                 problems.append(f"stage {stage} {summary_key}/{csv_key} differs: summary={expected!r} csv={actual!r}")
-        # command_tracking/v1 (D-D61): each statistic the summary row carries
-        # (only a command-tracking stage's does) under the same CSV column.
-        for summary_key in COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS:
-            if summary_key not in stage_summary_value:
+        # Earlier CSVs could carry Hold statistics omitted by summary.json.
+        # New measured panels must agree in both directions, including fields
+        # that go missing from just one copy.
+        measured_hold = any(key in stage_summary_value or row.get(key) for key in HOLD_COUNTS[1:])
+        for summary_key in (*COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS, *HOLD_SUMMARY_KEYS, *RECOVERY_SUMMARY_KEYS):
+            if (
+                summary_key not in stage_summary_value
+                and not (measured_hold and summary_key in HOLD_SUMMARY_KEYS)
+                and summary_key not in RECOVERY_SUMMARY_KEYS
+            ):
                 continue
             expected = stage_summary_value.get(summary_key)
             actual = _optional_csv_number(row.get(summary_key))
@@ -381,28 +388,16 @@ def _evaluation_evidence_aggregates(
         if success_column is not None:
             successes.append(float(success) if success is not None else None)
 
-    def _mean(values: Sequence[float]) -> float:
-        return math.fsum(values) / len(values)
-
-    def _population_std(values: Sequence[float]) -> float:
-        mean_value = _mean(values)
-        return math.sqrt(math.fsum((value - mean_value) ** 2 for value in values) / len(values))
-
     assert recorded_seed is not None
-    panel = course_panel(successes)
+    panel = evaluation_panel(rewards, lengths, forward_velocities, successes, distances)
+    # Only an explicit eligibility column licenses publication of course counts.
+    if not is_course_panel:
+        panel.pop("course_eligible_starts", None)
+        panel.pop("course_completions", None)
     return {
         "evaluation_seed": float(recorded_seed),
         **recorded_hashes,
-        "reward": _mean(rewards),
-        "reward_std": _population_std(rewards),
-        "episode_length": _mean(lengths),
-        "episode_length_std": _population_std(lengths),
-        "forward_vel": _mean(forward_velocities),
-        "forward_vel_std": _population_std(forward_velocities),
-        "distance": _mean(distances),
-        "success_rate": panel.get("mean_success_rate"),
-        "course_eligible_starts": panel["course_eligible_starts"] if is_course_panel else None,
-        "course_completions": panel["course_completions"] if is_course_panel else None,
+        **{metric.aggregate: panel.get(metric.source) for metric in FINAL_METRICS if metric.aggregate is not None},
     }
 
 
@@ -720,6 +715,24 @@ def _require_panel_binding(
         )
 
 
+def _compare_hold_panel(
+    stage: int | str,
+    summary: Mapping[str, Any] | None,
+    curriculum: Mapping[str, Any],
+    result: Mapping[str, Any],
+) -> None:
+    """A passing panel must also reproduce the published counts and grouped bound."""
+    if summary is None or not any(key in summary for key in HOLD_SUMMARY_KEYS):
+        return  # Earlier summaries carried only the verdict.
+    kind = curriculum["gate_kind"]
+    _, fraction, bound = HOLD_STATISTICS[kind]
+    for key, value in hold_panel_metrics(kind, curriculum, result).items():
+        if key in (fraction, bound):
+            value = round(value, DECIMAL_PLACES["fraction"])
+        if key in summary and (isinstance(summary[key], bool) or summary[key] != value):
+            raise ResultBundleError(f"stage {stage} {key} differs: summary={summary[key]!r} Hold panel={value!r}")
+
+
 def _validate_stance_v2_panel_evidence(
     panel_path: Path,
     curriculum: Mapping[str, Any],
@@ -731,6 +744,7 @@ def _validate_stance_v2_panel_evidence(
     certified_normalization: "str | None",
     model_id: ModelId,
     task_sha256: "str | None",
+    stage_summary: Mapping[str, Any] | None = None,
 ) -> None:
     """Re-derive a ``hold_quality/v2`` pass from the panel's per-episode floor-truth rows.
 
@@ -862,6 +876,7 @@ def _validate_stance_v2_panel_evidence(
             f"stage {stage} publication gate fails {kind}, re-derived from {panel_path.name}: "
             + "; ".join(result.failures)
         )
+    _compare_hold_panel(stage, stage_summary, curriculum, result.as_dict())
 
 
 def _same_statue_reference(a: Any, b: Any) -> bool:
@@ -892,6 +907,7 @@ def _validate_stance_heading_panel_evidence(
     certified_normalization: "str | None",
     model_id: ModelId,
     task_sha256: "str | None",
+    stage_summary: Mapping[str, Any] | None = None,
 ) -> None:
     """Re-derive a six-heading certificate's pass (``hold_quality_heading/v1``, D-D32) from its grid CSV alone.
 
@@ -1067,6 +1083,7 @@ def _validate_stance_heading_panel_evidence(
             f"stage {stage} publication gate fails {kind}, re-derived from {panel_path.name}: "
             + "; ".join(result.failures)
         )
+    _compare_hold_panel(stage, stage_summary, curriculum, result.as_dict())
 
 
 def _validate_command_tracking_panel_evidence(
@@ -1274,6 +1291,7 @@ def _validate_recovery_panel_evidence(
     panel_seed_start: int,
     model_id: ModelId,
     task_sha256: "str | None",
+    stage_summary: Mapping[str, Any],
     selected_reward: float,
     certified_hash: str | None,
     certified_normalization: str | None,
@@ -1343,6 +1361,11 @@ def _validate_recovery_panel_evidence(
         )
     except (GateResolutionError, OSError, ValueError, KeyError, TypeError) as exc:
         raise ResultBundleError(f"stage {stage} publication gate fails {kind}: {exc}") from exc
+    if any(key in stage_summary for key in RECOVERY_SUMMARY_KEYS):
+        for key, value in result.measurements(successes_by_seed).items():
+            expected = round(value, 4) if value is not None and key not in RECOVERY_COUNTS else value
+            if key not in stage_summary or stage_summary[key] != expected or isinstance(stage_summary[key], bool):
+                raise ResultBundleError(f"stage {stage} {key} disagrees with the verified recovery panel")
     if not result.passed:
         raise ResultBundleError(
             f"stage {stage} publication gate fails {kind}, re-derived from {RECOVERY_PANEL_CSV}: "
@@ -1750,6 +1773,7 @@ def validate_evaluation_evidence(
                 layout.file(HOLD_PANEL_CSV),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
+                stage_summary=stage_summary,
                 stage=stage,
                 panel_seed_start=certification_panel_seed,
                 certified_hash=certified_hash,
@@ -1775,6 +1799,7 @@ def validate_evaluation_evidence(
                 layout.file(STANCE_HEADING_PANEL_CSV),
                 curriculum,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
+                stage_summary=stage_summary,
                 stage=stage,
                 panel_seed_start=certification_panel_seed,
                 certified_hash=certified_hash,
@@ -1822,6 +1847,7 @@ def validate_evaluation_evidence(
                 panel_seed_start=certification_panel_seed,
                 model_id=summary_model_id,
                 task_sha256=task_sha256,
+                stage_summary=stage_summary,
                 selected_reward=float(selected_aggregates["reward"]),
                 certified_hash=certified_hash,
                 certified_normalization=certified_normalization,

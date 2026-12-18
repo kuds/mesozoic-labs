@@ -58,8 +58,59 @@ class TestPlotTrainingCurves:
         assert save_path.exists()
         assert save_path.stat().st_size > 0
 
+    def test_mean_length_and_survival_use_separate_axes_and_the_recorded_horizon(self, tmp_path):
+        import json
+
+        from environments.shared.visualization import plot_training_curves
+
+        (tmp_path / "stage_config.json").write_text(
+            json.dumps(
+                {
+                    "reward_weights": {"max_episode_steps": 1000, "timestep": 0.002, "frame_skip": 5},
+                    "curriculum": {"min_full_horizon_fraction": 0.95},
+                }
+            )
+        )
+        np.savez(
+            tmp_path / "evaluations.npz",
+            timesteps=[100, 200],
+            results=np.ones((2, 40)),
+            ep_lengths=[[999] * 40, [1000] * 40],
+            termination_causes=[["tilt"] * 40, ["truncated"] * 38 + ["tilt", "fallen"]],
+        )
+        model = ModelId("brachiosaurus_altithorax", "anatomical")
+        fig = plot_training_curves([(1, tmp_path)], {1: {"name": "Hold"}}, model, "ppo", show=False)
+        (length,) = _panels(fig)["Evaluation length"].lines
+        assert length.get_ydata().tolist() == [999, 1000]
+        survival = next(ax for ax in fig.axes if "survival" in ax.get_title())
+        assert "Fraction" in survival.get_ylabel()
+        values, threshold = survival.lines
+        assert "1000 steps (10 s)" in values.get_label() and "40 episodes" in values.get_label()
+        assert values.get_ydata().tolist() == [0.0, 0.95]
+        assert list(threshold.get_ydata()) == [0.95, 0.95]
+
+    @pytest.mark.parametrize(
+        "evidence",
+        [
+            {"max_episode_steps": 80},
+            {"termination_causes": [["truncated", "truncated"]]},
+            {"max_episode_steps": 80, "termination_causes": [["truncated", ""]]},
+            {"max_episode_steps": 80, "termination_causes": [["truncated"]]},
+        ],
+    )
+    def test_missing_evaluation_evidence_cannot_report_survival(self, tmp_path, evidence):
+        from environments.shared.visualization import plot_training_curves
+
+        np.savez(tmp_path / "evaluations.npz", timesteps=[100], results=[[1, 2]], ep_lengths=[[80, 80]], **evidence)
+        model = ModelId("tyrannosaurus_rex", "anatomical")
+        fig = plot_training_curves([(1, tmp_path)], {1: {"name": "Hold"}}, model, "ppo", show=False)
+        survival = next(ax for ax in fig.axes if "survival" in ax.get_title())
+        assert not survival.lines
+        assert "unavailable" in survival.texts[0].get_text()
+
     def test_handles_missing_eval_log(self, tmp_path):
         matplotlib.use("Agg")
+        np.savez(tmp_path / "diagnostics.npz", timesteps=[100], forward_vel=[0.6], tracking_in_tolerance=[0.8])
 
         from environments.shared.visualization import plot_training_curves
 
@@ -76,8 +127,11 @@ class TestPlotTrainingCurves:
         import matplotlib.pyplot as plt
 
         plt.close(fig)
-        # File is still saved (just empty plots)
+        # Rollout measurements remain available before the first evaluation.
         assert save_path.exists()
+        velocity = next(ax for ax in fig.axes if "velocity" in ax.get_ylabel())
+        assert velocity.lines[0].get_ydata().tolist() == [0.6]
+        assert "requested heading" in velocity.lines[0].get_label()
 
 
 class TestPlotDiagnosticsGraphs:
@@ -113,6 +167,26 @@ class TestPlotDiagnosticsGraphs:
 
         assert (tmp_path / "locomotion_health.png").exists()
         assert (tmp_path / "behavioral_metrics.png").exists()
+
+    def test_termination_pool_uses_event_counts_and_height_uses_named_root(self, tmp_path):
+        from environments.shared.visualization import plot_diagnostics_graphs
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[100, 200],
+            term_timesteps=[100, 200],
+            term_fallen=[1, 0],
+            term_tilt=[0, 1],
+            rollout_term_count_fallen=[1, 0],
+            rollout_term_count_tilt=[0, 99],
+            pelvis_height=[0.4, 0.5],
+        )
+        model = ModelId("dibothrosuchus_elaphros", "anatomical")
+        fig, _ = plot_diagnostics_graphs([(1, tmp_path)], {1: {"name": "Hold"}}, model, "ppo", show=False)
+        termination = _panels(fig)["Termination Breakdown"]
+        assert [bar.get_height() for bar in termination.patches] == pytest.approx([0.01, 0.99])
+        assert "n=100" in termination.get_xticklabels()[0].get_text()
+        assert "trunk height above local ground (m)" in _panels(fig)["Trunk Height"].get_ylabel()
 
     def test_plots_distance_traveled_and_drift(self, tmp_path):
         matplotlib.use("Agg")
@@ -358,6 +432,8 @@ class TestPlotDiagnosticsGraphs:
             strike_success=np.array([0.0, 0.1, 0.2]),
             term_timesteps=ts,
             term_fallen=np.array([0.5, 0.2, 0.1]),
+            rollout_term_count_fallen=np.array([5, 2, 1]),
+            rollout_term_count_tilt=np.array([5, 8, 9]),
         )
         stage_configs = {"locomote": {"name": "Locomote", "env_kwargs": {"forward_vel_weight": 1.0}}}
 
@@ -373,13 +449,13 @@ class TestPlotDiagnosticsGraphs:
         assert set(health) == {"Termination Breakdown", "Pelvis Height", "Reward Decomposition"}
         assert set(behavior) == {
             "Heading Alignment",
-            "Distance Traveled (path length)",
-            "Drift Distance (displacement from spawn)",
+            "Episode XY path to date",
+            "XY displacement",
         }
         for title, ax in {**health, **behavior}.items():
             assert _drawn(ax), f"{title} panel is empty"
         assert health["Reward Decomposition"].get_subplotspec().colspan == range(2)
-        assert behavior["Distance Traveled (path length)"].get_subplotspec().colspan == range(2)
+        assert behavior["Episode XY path to date"].get_subplotspec().colspan == range(2)
         titles_and_labels = [text for ax in fig1.axes + fig2.axes for text in (ax.get_title(), ax.get_ylabel())]
         for removed in ("Cost of Transport", "Gait Symmetry", "Stride"):
             assert not any(removed in text for text in titles_and_labels), removed
@@ -427,7 +503,7 @@ class TestPlotDiagnosticsGraphs:
 
         behavior = _panels(fig2)
         assert len(behavior) == n_axes
-        assert behavior["Distance Traveled (path length)"].get_subplotspec().colspan == range(2)
+        assert behavior["Episode XY path to date"].get_subplotspec().colspan == range(2)
         for title, ax in behavior.items():
             notes = [text.get_text() for text in ax.texts]
             if title == blank:
@@ -435,6 +511,34 @@ class TestPlotDiagnosticsGraphs:
             else:
                 assert _drawn(ax) and not notes, title
         plt.close("all")
+
+    def test_behavior_training_plot_keeps_rollout_path_and_both_displacement_references(self, tmp_path):
+        from environments.shared.visualization import plot_diagnostics_graphs
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[100, 200],
+            distance_traveled=[0.03021, 0.04],
+            drift_distance=[0.012, 0.011],
+            xy_displacement_m=[0.025, 0.037],
+            heading_alignment=[0.9, 0.95],
+            tracking_in_tolerance=[0.8, 0.9],
+        )
+        _, figure = plot_diagnostics_graphs(
+            [("follow_direction", tmp_path)],
+            {"follow_direction": {"name": "Follow"}},
+            model_id=ModelId("tyrannosaurus_rex", "anatomical"),
+            algorithm="ppo",
+            show=False,
+        )
+        panels = _panels(figure)
+        path = panels["Episode XY path to date"]
+        assert path.get_ylabel() == "Mean over rollout steps (m)"
+        np.testing.assert_allclose(path.lines[0].get_ydata(), [0.03021, 0.04])
+        assert "requested heading" in panels["Heading Alignment"].lines[0].get_label()
+        lines = {line.get_label().split(" · ")[-1]: line for line in panels["XY displacement"].lines}
+        np.testing.assert_allclose(lines["from reset"].get_ydata(), [0.025, 0.037])
+        np.testing.assert_allclose(lines["from command event start"].get_ydata(), [0.012, 0.011])
 
     def test_handles_empty_diagnostics(self, tmp_path):
         matplotlib.use("Agg")
@@ -563,8 +667,45 @@ class TestPlotFootContacts:
 
         assert save_path.exists()
         assert save_path.stat().st_size > 0
-        # Quadrupedal: 2 subplots (individual feet + diagonal pairs)
-        assert len(fig.axes) == 2
+        feet, overlap = fig.axes
+        assert "control-interval minima (N)" in feet.get_ylabel()
+        assert not overlap.lines
+        assert "unavailable" in overlap.texts[0].get_text()
+        assert "trot" not in overlap.get_title()
+
+    def test_overlap_comes_from_paired_control_intervals_before_averaging(self, tmp_path):
+        from environments.shared.diagnostics import DiagnosticsCallback
+        from environments.shared.metrics import LocomotionMetrics
+        from environments.shared.tests.test_diagnostics import _make_mock_model
+        from environments.shared.visualization import plot_foot_contacts
+
+        callback = DiagnosticsCallback(log_dir=str(tmp_path), save_interval_seconds=0)
+        callback.init_callback(_make_mock_model())
+        # FR and RL average 4 N and 3 N on both rollouts. Only the first has overlap.
+        for number, rl in enumerate(([6, 0], [0, 6]), start=1):
+            metrics = LocomotionMetrics()
+            for step in range(2):
+                info = {
+                    "r_foot_contact": [8, 0][step],
+                    "rl_foot_contact": rl[step],
+                    "l_foot_contact": 2,
+                    "rr_foot_contact": 2,
+                    "touch_min_window_s": 0.01,
+                }
+                metrics.record_step(info)
+                callback.locals = {"infos": [info]}
+                callback._on_step()
+            assert metrics.compute()["mean_standard_touch_fr_rl_overlap_duty"] == (0.5 if number == 1 else 0)
+            callback.num_timesteps = 2 * number
+            callback._on_rollout_end()
+        model = ModelId("brachiosaurus_altithorax", "anatomical")
+        fig = plot_foot_contacts([(2, tmp_path)], {2: {"name": "Locomote"}}, model, "ppo", show=False)
+        feet, overlap = fig.axes
+        assert [line.get_ydata().tolist() for line in feet.lines] == [[4, 4], [2, 2], [2, 2], [3, 3]]
+        right, left = overlap.lines
+        assert right.get_ydata().tolist() == [0.5, 0]
+        assert left.get_ydata().tolist() == [1, 1]
+        assert "10 ms min, per foot > 0.1 N" in right.get_label()
 
     def test_handles_missing_diagnostics(self, tmp_path):
         matplotlib.use("Agg")
@@ -760,7 +901,11 @@ class TestPlotGateProgress:
         out = tmp_path / "figure.png"
         figure = plot_gate_progress(
             stage_dir,
-            curriculum_kwargs={"max_sole_cop_fore_aft": 0.8, "min_clean_hold_lcb": 0.8},
+            curriculum_kwargs={
+                "max_sole_cop_fore_aft": 0.8,
+                "min_clean_hold_lcb": 0.8,
+                "min_full_horizon_fraction": 0.95,
+            },
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
             save_path=out,
         )
@@ -772,6 +917,8 @@ class TestPlotGateProgress:
         assert list(groups) == ["reward", "cop", "over_bar", "screen", "balance", "leg_dc"]
         assert "max_sole_cop_fore_aft_mean" not in groups["cop"]
         assert len([axis for axis in figure.axes if axis.get_ylabel() != "full-horizon fraction"]) == 6
+        (twin,) = [axis for axis in figure.axes if axis.get_ylabel() == "full-horizon fraction"]
+        assert list(twin.lines[1].get_ydata()) == [0.95, 0.95]
 
     def test_a_reward_only_file_draws_one_panel_and_no_file_draws_none(self, tmp_path):
         pytest.importorskip("matplotlib")

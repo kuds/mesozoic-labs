@@ -11,11 +11,10 @@ import json
 import math
 import tomllib
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping
 
-from environments.shared.behavior_evaluation import terrain_family_from_reset
+from environments.shared.behavior_evaluation import command_event_counts, terrain_family_from_reset
 from environments.shared.curriculum.recovery_gate import binomial_lcb
-from environments.shared.direction_commands import wrap_angle
 from environments.shared.model_id import ModelId
 from environments.shared.result_bundle import sha256_file
 from environments.shared.terrain_sampling import TerrainSamplerConfig, terrain_families
@@ -102,10 +101,6 @@ def _ratio(value: Any, name: str) -> float:
     return float(value)
 
 
-def _event_fraction(events: Sequence[Mapping[str, Any]]) -> float:
-    return sum(event.get("settled") is True for event in events) / len(events) if events else 0.0
-
-
 def episode_measurements(episode: Mapping[str, Any], course_distance: float) -> dict[str, float]:
     """Episode-level samples avoid counting correlated commands as independent trials."""
     if not math.isfinite(course_distance) or course_distance <= 0:
@@ -113,22 +108,12 @@ def episode_measurements(episode: Mapping[str, Any], course_distance: float) -> 
     events = episode.get("events", [])
     if not isinstance(events, list):
         raise ValueError("Episode command evidence is missing")
-    eligible = [event for event in events if event.get("eligible") is True]
-    stops = [event for event in eligible if event.get("heading_active") is False]
-    turns = []
-    previous_heading = None
-    for event in events:
-        heading = event.get("desired_heading")
-        if not isinstance(heading, (int, float)) or not math.isfinite(heading):
-            raise ValueError("Command heading evidence is missing")
-        if (
-            previous_heading is not None
-            and event.get("eligible") is True
-            and event.get("heading_active") is True
-            and abs(wrap_angle(heading - previous_heading)) > 0.05
-        ):
-            turns.append(event)
-        previous_heading = heading
+    counts = command_event_counts(events)
+
+    def fraction(kind: str) -> float:
+        eligible = counts[f"eligible_{kind}_count"]
+        return counts[f"settled_{kind}_count"] / eligible if eligible else 0.0
+
     progress = episode.get("max_course_progress_m")
     if (
         not isinstance(progress, (float, int))
@@ -142,11 +127,11 @@ def episode_measurements(episode: Mapping[str, Any], course_distance: float) -> 
     return {
         "survival": float(episode["full_horizon"] and not episode["fall"]),
         "tracking": _ratio(episode.get("tracking_fraction"), "tracking fraction"),
-        "settling": _event_fraction(eligible),
-        "stopping": _event_fraction(stops),
-        "turning": _event_fraction(turns),
-        "stop_exposed": float(bool(stops)),
-        "turn_exposed": float(bool(turns)),
+        "settling": fraction("event"),
+        "stopping": fraction("stop_event"),
+        "turning": fraction("turn_event"),
+        "stop_exposed": float(counts["eligible_stop_event_count"] > 0),
+        "turn_exposed": float(counts["eligible_turn_event_count"] > 0),
         "progress": min(1.0, progress / course_distance),
         "progress_m": float(progress),
     }

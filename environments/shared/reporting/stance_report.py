@@ -79,6 +79,7 @@ from ..curriculum.gate_schema import (
     renamed_gate_kind_message,
     renamed_report_schema_message,
 )
+from ..curriculum.hold_panel import hold_panel_counts
 from ..curriculum.stance_gate import (
     STANCE_GATE_KIND,
     StanceGateThresholds,
@@ -134,7 +135,7 @@ from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
 from ..stance_diagnostics import TOUCH_DUTY_KEYS, derive_stance_info, support_definition
-from .formatting import json_safe_metrics
+from .formatting import hold_panel_line, json_safe_metrics
 
 logger = logging.getLogger(__name__)
 
@@ -1570,9 +1571,11 @@ def _stance_v2_report(
         }
 
     verdict = evaluate_stance_v2_gate(metrics, thresholds, horizon=horizon, statue=statue, control_dt=control_dt)
+    measured = verdict.as_dict()
     panel = result["panel"]
     return {
         "schema": STANCE_V2_REPORT_SCHEMA,
+        **hold_panel_counts(STANCE_GATE_V2_KIND, curriculum, measured),
         **model_id.record(),
         "stage": stage,
         "gate_kind": curriculum.get("gate_kind"),
@@ -1599,7 +1602,7 @@ def _stance_v2_report(
         "handoff": _panel_handoff(model_path, vecnorm_path, zero_action=zero_action),
         "task_sha256": task_sha256,
         "statue": statue_block,
-        "result": verdict.as_dict(),
+        "result": measured,
         "metrics": {
             "reward_mean": float(result["rewards"].mean()),
             "reward_std": float(result["rewards"].std()),
@@ -1919,8 +1922,8 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
         f"policy              {report['policy']}",
         f"stage               {_model_title(report)} — {stage_display_name(report['stage'])} "
         f"(stage {report['stage']}, {report['scored_gate_kind']}, floor truth)",
-        f"panel               {report['episodes']} episodes, "
-        f"seeds {report['seed']}-{report['seed'] + report['episodes'] - 1}",
+        hold_panel_line(hold_panel_counts(STANCE_GATE_V2_KIND, thresholds, result)),
+        f"seeds               {report['seed']}-{report['seed'] + n - 1}",
         f"settle_steps        {report['settle_steps']} (window criteria over the remaining {measured}; settle "
         f"criteria after the {report['measurement']['constants']['spawn_grace_s']:g} s spawn grace)",
         *_support_lines(report),
@@ -2378,8 +2381,10 @@ def roll_stance_heading_grid(
         )
 
     view = gate_config_view(curriculum)
+    measured = verdict.as_dict()
     return {
         "schema": STANCE_HEADING_REPORT_SCHEMA,
+        **hold_panel_counts(STANCE_HEADING_GATE_KIND, curriculum, measured),
         **model_id.record(),
         "stage": stage,
         "gate_kind": curriculum.get("gate_kind"),
@@ -2388,7 +2393,7 @@ def roll_stance_heading_grid(
         "heading_grid_deg": list(grid),
         "seeds": seeds,
         "seed": seed,
-        "episodes": n,
+        "episodes": n,  # Historical field, per heading. Total policy rows are stance_policy_episodes.
         "policy": description,
         # SB3's deterministic predict (_load_policy) or the constant statue: every turn of a seed sees the same
         # policy, so the rows of one seed differ only by the turn.
@@ -2400,7 +2405,7 @@ def roll_stance_heading_grid(
         "control_dt": control_dt,
         "passed": verdict.passed,
         "failures": list(verdict.failures),
-        "result": verdict.as_dict(),
+        "result": measured,
         "thresholds": view["thresholds"],
         "gate_sha256": gate_config_sha256(view),
         "measurement": measurement,
@@ -2482,6 +2487,7 @@ def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
         "stage": report.get("stage"),
         "gate_kind": report.get("gate_kind"),
         "scored_gate_kind": STANCE_GATE_V2_KIND,
+        **hold_panel_counts(STANCE_GATE_V2_KIND, report.get("thresholds") or {}, result),
         "policy": report.get("policy"),
         "episodes": report.get("episodes"),
         "seed": report.get("seed"),
@@ -2579,6 +2585,7 @@ def render_hold_summary(report: Mapping[str, Any]) -> str:
     complete = grid and len(grid) == len(cells) and all(isinstance(cell.get("passed"), bool) for cell in cells)
     passed = f"{sum(cell['passed'] for cell in cells)}/{len(grid)}" if complete else "n/a"
     lines = [
+        hold_panel_line(hold_panel_counts(STANCE_HEADING_GATE_KIND, thresholds, result)),
         f"Clean seeds at every heading  {_hold_number(result.get('n_clean_seeds'))}/{_hold_number(result.get('n_seeds'))}"
         f"    Headings passed  {passed}",
         f"One-sided 95% lower bound  {_hold_number(result.get('clean_seed_lcb'), '.4f')}"
@@ -2632,6 +2639,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
         f"grid                {grid_text} deg; {len(seeds)} seeds "
         + (f"{seeds[0]}-{seeds[-1]}" if seeds else "")
         + " at every heading",
+        hold_panel_line(hold_panel_counts(STANCE_HEADING_GATE_KIND, thresholds, result)),
         f"settle_steps        {report['settle_steps']}; horizon {report['horizon']}; control step "
         f"{report['control_dt']:g} s",
         f"measurement         {report['measurement']['constants']['measurement_version']} "

@@ -1632,6 +1632,22 @@ def test_a_stance_heading_pass_publishes_when_its_grid_re_derives_it(tmp_path: P
     assert paths["summary"].is_file()
 
 
+def test_passing_grid_must_reproduce_the_published_seed_count(tmp_path: Path, stable_provenance: None) -> None:
+    from environments.shared.reporting.stage_artifacts import stance_heading_stage_result
+
+    from .stance_heading_helpers import heading_report
+
+    run_dir = tmp_path / "run"
+    results, configs = _complete_bundle_inputs(run_dir, algorithm="PPO")
+    gate = _make_stance_heading_gated(run_dir)
+    _write_stance_heading_grid(run_dir, tmp_path)
+    # The reported panel itself is internally consistent and passes, but
+    # the evidence file contains 40 unique seeds and no 41st seed.
+    results[0].update(gate_kind=gate["gate_kind"], **stance_heading_stage_result(heading_report(tmp_path, n=41)))
+    with pytest.raises(ResultBundleError, match="stance_observed_seeds differs"):
+        _save_bundle(run_dir, results, configs)
+
+
 def test_a_stance_heading_pass_without_its_grid_is_refused_even_beside_a_v2_panel(
     tmp_path: Path, stable_provenance: None
 ) -> None:
@@ -2283,6 +2299,11 @@ def test_recovery_gate_pass_requires_frozen_resolution_and_passing_panel(
     summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
     provenance = json.loads(paths["provenance"].read_text(encoding="utf-8"))
     validate_evaluation_evidence(run_dir, summary, provenance)
+
+    summary["stages"]["1"]["recovery_success_lcb"] = 1.0
+    with pytest.raises(ResultBundleError, match="disagrees with the verified recovery panel"):
+        validate_evaluation_evidence(run_dir, summary, provenance)
+    del summary["stages"]["1"]["recovery_success_lcb"]
 
     # Recompute after each edit, even with the inventory re-sealed.
     shoves = panel_path.with_name("recovery_shoves_policy.csv")

@@ -483,7 +483,7 @@ class SpeciesBehaviorMixin(BaseDinoEnv):
     def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict]:
         self._probe_hit_geom = None
         obs, reward, terminated, truncated, info = super().step(action)
-        radius = float(np.linalg.norm(self.data.qpos[:2] - self._initial_pos_2d))
+        radius = info["xy_displacement_m"]
         self._max_radius = max(self._max_radius, radius)
         # This is a traversal diagnostic, not an automatic training gate. A
         # complete route evaluator additionally checks heading/speed and falls.

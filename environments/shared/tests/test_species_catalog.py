@@ -1197,7 +1197,7 @@ def test_published_verdicts_carry_gate_provenance(
     _models(catalog)[model_id]["historical_results"] = [result]
     rendered = render_readme_results(catalog)
     gate_label = recorded_gate or "reward gate"
-    assert f"| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate ({gate_label}) |" in rendered
+    assert f"| 1 — Hold | 1964.43 | — | 0.11 m/s | — | 6M | passed retired gate ({gate_label}) |" in rendered
     assert "| Yes |" not in rendered
 
 
@@ -1434,9 +1434,11 @@ def test_v4_partial_summary_publishes_certified_deliverables(tmp_path: Path, mon
     assert by_id["hold"]["replication_count"] == 1
     # Seed replication (plan §4.5, D-B10/D-B11): the bar is the CURRENT
     # config's — trex hold declares 2, every other stage the default 1 —
-    # so a one-run hold is provisional and a one-run locomote stage is not.
+    # Only a certified row can be provisional. The failed locomote gate is separate.
     assert (by_id["hold"]["certification_seeds"], by_id["hold"]["provisional"]) == (2, True)
-    assert (by_id["locomote"]["certification_seeds"], by_id["locomote"]["provisional"]) == (1, False)
+    assert (by_id["locomote"]["certification_seeds"], by_id["locomote"]["provisional"]) == (1, None)
+    assert by_id["locomote"]["certification_status"] == "uncertified"
+    assert by_id["hold"]["certification_status"] == "provisional"
     # The six-heading certificate (D-D32) headlines the grouped bound over seeds clean at every heading.
     assert by_id["hold"]["headline"] == [
         {
@@ -1514,6 +1516,7 @@ def test_provisional_is_rederived_from_the_current_config(tmp_path: Path, monkey
     stance.update({"certification_seeds": 2, "provisional": False})
     row = next(r for r in _build_result_from(tmp_path, monkeypatch, summary)["deliverables"] if r["id"] == "hold")
     assert (row["replication_count"], row["certification_seeds"], row["provisional"]) == (2, 2, False)
+    assert row["replicated"] and row["certification_status"] == "replicated"
 
     # A recorded pair that contradicts itself is a schema failure, never a
     # silently reduced count.
@@ -2068,10 +2071,10 @@ def test_readme_results_block_renders_a_historical_summary_with_stance_labels(tm
         "(version not recorded). **Run total:** 14M steps; 7:33:20. "
         "[Source summary](results/velociraptor_mongoliensis/anatomical/ppo/summary.json).\n"
         "\n"
-        "| Stage | Best eval reward | Avg. forward velocity | Final course completions / eligible starts | Trained steps | Passed |\n"
-        "|---|---:|---:|---:|---:|---:|\n"
-        "| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate (reward gate) |\n"
-        "| 2 — Locomotion | 2678.68 | 3.47 m/s | — | 8M | passed retired gate (reward gate) |\n"
+        "| Stage | Peak training eval reward | Selected reward | Final forward velocity | Final course completions / eligible starts | Trained steps | Stage gate passed |\n"
+        "|---|---:|---:|---:|---:|---:|---:|\n"
+        "| 1 — Hold | 1964.43 | — | 0.11 m/s | — | 6M | passed retired gate (reward gate) |\n"
+        "| 2 — Locomotion | 2678.68 | — | 3.47 m/s | — | 8M | passed retired gate (reward gate) |\n"
         "\n"
         "**Deliverables:** 1 — hold (certified; gate reward_and_length/v1; 1 run of 2 seeds; provisional) · "
         "2 — locomote (certified, primary; gate reward_and_length/v1; 1 run of 1 seed)\n"

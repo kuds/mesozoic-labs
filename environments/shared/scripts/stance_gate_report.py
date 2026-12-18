@@ -60,10 +60,9 @@ it, and the stage's ``hold_gate_report.json`` is its gate evidence, which a
 fresh-seed audit written there would replace.
 
 Thresholds come from the stage TOML, so the report re-anchors automatically
-when the gate is retuned.  ``--episodes`` defaults to the stage's own
-``min_eval_episodes``, because that is the panel size the bound's power is
-specified at; overriding it downward makes the bound weaker than the gate
-claims, and the report says so.
+when the gate is retuned.  ``--episodes`` sets the number of distinct reset
+seeds per heading and defaults to the stage's own ``min_eval_episodes``.
+An undersized panel cannot pass.
 """
 
 from __future__ import annotations
@@ -190,7 +189,9 @@ def main() -> int:
         action="store_true",
         help="Score the do-nothing policy instead of a checkpoint (the reference the gate is calibrated against)",
     )
-    parser.add_argument("--episodes", type=int, default=None, help="Defaults to the stage's min_eval_episodes")
+    parser.add_argument(
+        "--episodes", type=int, default=None, help="Reset seeds per heading (default is the stage's min_eval_episodes)"
+    )
     parser.add_argument(
         "--seed",
         type=int,
@@ -537,12 +538,11 @@ def main() -> int:
     if report is None:
         return 0
     declared = report["thresholds"]["min_eval_episodes"]
-    if args.episodes is not None and args.episodes != declared:
+    if args.episodes is not None and args.episodes < declared:
         print()
         print(
-            f"WARNING: --episodes {args.episodes} differs from the stage's min_eval_episodes "
-            f"{declared}. The bound's power is specified at the latter; this panel does not "
-            "certify what the gate claims."
+            f"WARNING: --episodes {args.episodes} is below the required {declared} reset seeds per heading. "
+            "This panel cannot pass."
         )
     return 0 if report["passed"] else 1
 

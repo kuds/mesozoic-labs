@@ -538,6 +538,34 @@ def _require_relative_posix_path(value: Any, *, field: str) -> str:
     return text
 
 
+def validate_replication(value: Any, *, field: str = "replication") -> dict[str, Any]:
+    """Require one distinct run and one distinct training seed per recorded replicate."""
+    replication = _require_mapping(value, field=field)
+    if set(replication) != {"count", "runs"}:
+        raise ResultSchemaError(f"{field} must carry exactly count and runs")
+    count = _require_positive_int(replication["count"], field=f"{field}.count")
+    runs = replication["runs"]
+    if not isinstance(runs, list) or len(runs) != count:
+        raise ResultSchemaError(f"{field}.runs must be a list of {count} run records")
+    normalized_runs: list[dict[str, Any]] = []
+    for index, run_value in enumerate(runs):
+        run = _require_mapping(run_value, field=f"{field}.runs[{index}]")
+        if set(run) != {"run_id", "training_seed"}:
+            raise ResultSchemaError(f"{field}.runs[{index}] must carry exactly run_id and training_seed")
+        run_id = _require_nonempty_string(run["run_id"], field=f"{field}.runs[{index}].run_id")
+        training_seed = run["training_seed"]
+        if not isinstance(training_seed, int) or isinstance(training_seed, bool) or training_seed < 0:
+            raise ResultSchemaError(f"{field}.runs[{index}].training_seed must be a non-negative integer")
+        normalized_runs.append({"run_id": run_id, "training_seed": training_seed})
+    # Replication is a set of DISTINCT runs on DISTINCT seeds (D-B16): a
+    # run listed twice, or two runs of one seed, inflates the count.
+    run_ids = [run["run_id"] for run in normalized_runs]
+    training_seeds = [run["training_seed"] for run in normalized_runs]
+    if len(set(run_ids)) != len(run_ids) or len(set(training_seeds)) != len(training_seeds):
+        raise ResultSchemaError(f"{field}.runs must carry distinct run ids and training seeds")
+    return {"count": count, "runs": normalized_runs}
+
+
 def _validate_deliverable_records(
     deliverables_value: Any,
     *,
@@ -574,40 +602,15 @@ def _validate_deliverable_records(
         gate_kind = _optional_nonempty_string(record["gate_kind"], field=f"{prefix}.gate_kind")
         if not isinstance(record["certified"], bool):
             raise ResultSchemaError(f"{prefix}.certified must be a boolean")
-        replication = _require_mapping(record["replication"], field=f"{prefix}.replication")
-        if set(replication) != {"count", "runs"}:
-            raise ResultSchemaError(f"{prefix}.replication must carry exactly count and runs")
-        count = _require_positive_int(replication["count"], field=f"{prefix}.replication.count")
-        runs = replication["runs"]
-        if not isinstance(runs, list) or len(runs) != count:
-            raise ResultSchemaError(f"{prefix}.replication.runs must be a list of {count} run records")
-        normalized_runs: list[dict[str, Any]] = []
-        for index, run_value in enumerate(runs):
-            run = _require_mapping(run_value, field=f"{prefix}.replication.runs[{index}]")
-            if set(run) != {"run_id", "training_seed"}:
-                raise ResultSchemaError(
-                    f"{prefix}.replication.runs[{index}] must carry exactly run_id and training_seed"
-                )
-            run_id = _require_nonempty_string(run["run_id"], field=f"{prefix}.replication.runs[{index}].run_id")
-            training_seed = run["training_seed"]
-            if not isinstance(training_seed, int) or isinstance(training_seed, bool) or training_seed < 0:
-                raise ResultSchemaError(
-                    f"{prefix}.replication.runs[{index}].training_seed must be a non-negative integer"
-                )
-            normalized_runs.append({"run_id": run_id, "training_seed": training_seed})
-        # Replication is a set of DISTINCT runs on DISTINCT seeds (D-B16): a
-        # run listed twice, or two runs of one seed, inflates the count.
-        run_ids = [run["run_id"] for run in normalized_runs]
-        training_seeds = [run["training_seed"] for run in normalized_runs]
-        if len(set(run_ids)) != len(run_ids) or len(set(training_seeds)) != len(training_seeds):
-            raise ResultSchemaError(f"{prefix}.replication.runs must carry distinct run ids and training seeds")
+        replication = validate_replication(record["replication"], field=f"{prefix}.replication")
+        count = replication["count"]
         records[key] = {
             "model_path": model_path,
             "model_hash": model_hash,
             "normalization_hash": normalization_hash,
             "gate_kind": gate_kind,
             "certified": record["certified"],
-            "replication": {"count": count, "runs": normalized_runs},
+            "replication": replication,
         }
         # The optional D-A21 fields are type-checked and kept when present.
         if "hyperparameters_sha256" in record:
@@ -1283,6 +1286,42 @@ def _widened_root_stage_ids(provenance: Any, *, model_id: ModelId) -> set[str]:
     return widened
 
 
+def _validate_hold_panel(row: Mapping[str, Any], *, prefix: str) -> None:
+    """Check optional Hold measurements without inferring a panel for earlier runs."""
+    from .curriculum.hold_panel import HOLD_COUNTS, HOLD_STATISTICS
+    from .curriculum.recovery_gate import binomial_lcb
+    from .curriculum.stance_heading_gate import HEADING_GRID_DEG, STANCE_HEADING_GATE_KIND
+    from .result_metrics import DECIMAL_PLACES
+
+    if not any(key in row for key in HOLD_COUNTS):
+        return
+    kind = row.get("gate_kind")
+    if not isinstance(kind, str) or kind not in HOLD_STATISTICS:
+        raise ResultSchemaError(f"Hold panel counts require a floor-contact Hold gate for {prefix}")
+    required = _require_positive_int(row.get("stance_required_seeds"), field=f"stance_required_seeds for {prefix}")
+    if not any(key in row for key in HOLD_COUNTS[1:]):
+        return  # A gate configuration alone makes no measurement claim.
+    seeds, headings, episodes = (
+        _require_positive_int(row.get(key), field=f"{key} for {prefix}") for key in HOLD_COUNTS[1:]
+    )
+    if headings != (len(HEADING_GRID_DEG) if kind == STANCE_HEADING_GATE_KIND else 1) or episodes != seeds * headings:
+        raise ResultSchemaError(f"Hold panel dimensions disagree for {prefix}")
+    count_key, fraction_key, bound_key = HOLD_STATISTICS[kind]
+    clean = row.get(count_key)
+    if type(clean) is not int or not 0 <= clean <= seeds:
+        raise ResultSchemaError(f"{count_key} must be a count within the measured seeds for {prefix}")
+    bound = binomial_lcb(clean, seeds)
+    for key, expected in ((fraction_key, clean / seeds), (bound_key, bound)):
+        value = _optional_number(row.get(key), field=f"{key} for {prefix}")
+        if value != round(expected, DECIMAL_PLACES["fraction"]):
+            raise ResultSchemaError(f"{key} disagrees with observed Hold seeds for {prefix}")
+    bar = _optional_number(row.get("clean_stance_lcb_threshold"), field=f"clean_stance_lcb_threshold for {prefix}")
+    if bar is None or not 0 <= bar <= 1:
+        raise ResultSchemaError(f"invalid clean_stance_lcb_threshold for {prefix}")
+    if row.get("stage_passed") is True and (seeds < required or bound < bar):
+        raise ResultSchemaError(f"Hold panel falls short of its recorded requirements for {prefix}")
+
+
 def validate_result_summary(
     summary: Any,
     *,
@@ -1437,6 +1476,7 @@ def validate_result_summary(
                     raise ResultSchemaError(f"{starts_key} exceeds the evaluation panel for {prefix}")
             if rate != (round(completed / starts, 4) if starts else None):
                 raise ResultSchemaError(f"{role}course rate disagrees with eligible starts for {prefix}")
+        _validate_hold_panel(raw_stage, prefix=prefix)
         _optional_nonempty_string(raw_stage.get("training_time"), field=f"training_time for {prefix}")
         if not isinstance(raw_stage.get("stage_passed"), bool):
             raise ResultSchemaError(f"stage_passed for {prefix} must be a boolean")

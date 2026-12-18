@@ -7,18 +7,34 @@ summary that a later bundle save would hash into its manifest.
 
 from __future__ import annotations
 
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
+from ..curriculum.hold_panel import HOLD_STATISTICS
 from ..episode_outcome import course_summary
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..run_layout import stage_file
 from ..species_names import model_display_name
 from ..stage_manifest import stage_display_name
-from .formatting import format_duration, format_metric
+from .formatting import format_duration, format_metric, hold_panel_line
+
+
+def _hold_lines(results: dict[str, Any]) -> list[str]:
+    """The admitted Hold panel, apart from the generic checkpoint evaluations."""
+    keys = HOLD_STATISTICS.get(str(results.get("gate_kind")))
+    if not keys or not (line := hold_panel_line(results)):
+        return []
+    count, _, bound = keys
+    return [
+        f"  {line}",
+        f"  Clean at every heading  {results[count]}/{results['stance_observed_seeds']} reset seeds  ·  "
+        f"LCB95 {format_metric('fraction', results[bound])}  ·  "
+        f"required ≥ {results['clean_stance_lcb_threshold']}",
+    ]
 
 
 def _forward_velocity(results: dict[str, Any]) -> str:
@@ -102,10 +118,6 @@ def write_stage_summary(
     from ..config import get_library_version
 
     summary_path = stage_file(stage_dir, "stage_summary.txt")
-    mean_len = results_dict.get("mean_episode_length", 0)
-    std_len = results_dict.get("std_episode_length", 0)
-    sim_dt = results_dict.get("sim_dt", 0.01)
-    avg_duration_s = mean_len * sim_dt
     lines = [
         f"Mesozoic Labs: Stage {results_dict['stage']} Summary",
         "=" * 50,
@@ -118,19 +130,61 @@ def write_stage_summary(
         f"Date:           {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
         f"Timesteps:      {results_dict['timesteps']:,}",
         f"Duration:       {format_duration(results_dict['duration_seconds'])}",
-        f"Final eval:     {format_metric('reward', results_dict['mean_reward'], results_dict['std_reward'])}",
-        f"Avg ep length:  {format_metric('steps', mean_len, std_len)} steps ({avg_duration_s:.2f}s sim time)",
-        f"Avg fwd vel:    {_forward_velocity(results_dict)}",
+    ]
+    lines.extend(_evaluation_lines(results_dict, evaluation_episodes=evaluation_episodes))
+    lines.extend(_gate_lines(results_dict))
+    summary_text = "\n".join(lines) + "\n"
+    atomic_write_text(summary_path, summary_text)
+    return summary_path
+
+
+def _episode_length(mean: Any, std: Any, dt: Any) -> str:
+    """Never assume a 100 Hz control clock for an unrecorded duration."""
+    if mean in (None, ""):
+        return "unavailable (episode length missing)"
+    duration = "control interval unavailable"
+    if type(dt) in (int, float) and math.isfinite(dt) and dt > 0:
+        duration = f"{mean * dt:.2f}s sim time"
+    return f"{format_metric('steps', mean, std)} steps ({duration})"
+
+
+def _evaluation_lines(results_dict: dict[str, Any], *, evaluation_episodes: int | None = None) -> list[str]:
+    """Both summary files present the same checkpoint roles, units and evidence."""
+    sim_dt = results_dict.get("sim_dt")
+    mean_len = results_dict.get("mean_episode_length")
+    std_len = results_dict.get("std_episode_length")
+    evaluation_episodes = results_dict.get("selected_panel_episodes", evaluation_episodes)
+    lines = [
+        "Episode means +/- population SD across episodes",
+        "Forward velocity projects root XY velocity onto the command heading, or spawn heading without commands.",
+        f"Final eval:     {format_metric('reward', results_dict.get('mean_reward'), results_dict.get('std_reward'))}",
+        f"Final length:  {_episode_length(mean_len, std_len, sim_dt)}",
+        f"Final fwd vel:    {_forward_velocity(results_dict)}",
     ]
     import numbers
 
     def _present(value: Any) -> bool:
         return value is not None and value != ""
 
+    if _present(results_dict.get("final_panel_episodes")):
+        lines.append(f"Final evaluation sample size {results_dict['final_panel_episodes']} episodes")
     if _present(results_dict.get("mean_distance_traveled")):
         lines.append(f"Mean episode XY path length {format_metric('m', results_dict['mean_distance_traveled'])} m")
     if _present(results_dict.get("course_eligible_starts")):
-        lines.append(course_summary(results_dict))
+        lines.append(f"Final model · {course_summary(results_dict)}")
+    if screen := results_dict.get("last_training_screen"):
+        lines.append(
+            f"Last training screen at {screen['timesteps']:,} steps ({screen['episodes']} episodes)  "
+            f"{format_metric('reward', screen['mean_reward'], screen['std_reward'])} reward, "
+            f"{_episode_length(screen['mean_episode_length'], screen['std_episode_length'], sim_dt)}"
+        )
+    if aux := results_dict.get("diagnostic_panel"):
+        lines.append(f"Separate diagnostic panel ({aux.get('checkpoint') or 'checkpoint unrecorded'})")
+        lines.append(f"  Forward velocity  {_forward_velocity(aux)}")
+        if _present(aux.get("mean_distance_traveled")):
+            lines.append(f"  Mean episode XY path length {format_metric('m', aux['mean_distance_traveled'])} m")
+        if _present(aux.get("course_eligible_starts")):
+            lines.append(f"  {course_summary(aux)}")
     best_r = results_dict.get("best_eval_reward", "")
     if _present(best_r):
         best_s = results_dict.get("best_eval_std", "")
@@ -142,12 +196,9 @@ def write_stage_summary(
             if isinstance(best_ts, numbers.Integral) and not isinstance(best_ts, bool)
             else ""
         )
-        lines.append(f"Best eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
+        lines.append(f"Peak training eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
         if _present(best_len):
-            best_dur_s = best_len * sim_dt
-            lines.append(
-                f"Best ep length: {format_metric('steps', best_len, best_len_s)} steps ({best_dur_s:.2f}s sim time)"
-            )
+            lines.append(f"Length at peak: {_episode_length(best_len, best_len_s, sim_dt)}")
     bm_r = results_dict.get("best_model_reward", "")
     if _present(bm_r):
         bm_s = results_dict.get("best_model_std_reward", "")
@@ -158,18 +209,17 @@ def write_stage_summary(
         bm_sr = results_dict.get("best_model_success_rate", "")
         lines.append("")
         panel = f" ({evaluation_episodes} episodes)" if evaluation_episodes is not None else ""
-        lines.append(f"Best Model Evaluation{panel}")
+        lines.append(f"Selected Checkpoint Evaluation{panel}")
         lines.append("-" * 40)
         lines.append(f"  Reward:       {format_metric('reward', bm_r, bm_s)}")
         if _present(bm_len):
-            bm_dur_s = bm_len * sim_dt
-            lines.append(f"  Ep length:    {format_metric('steps', bm_len, bm_len_s)} steps ({bm_dur_s:.2f}s sim time)")
+            lines.append(f"  Ep length:    {_episode_length(bm_len, bm_len_s, sim_dt)}")
         if _present(bm_vel):
             lines.append(f"  Fwd vel:      {format_metric('m/s', bm_vel, bm_vel_s)} m/s")
         if _present(results_dict.get("best_model_distance")):
             lines.append(f"  Mean episode XY path length {format_metric('m', results_dict['best_model_distance'])} m")
         if _present(results_dict.get("best_model_course_eligible_starts")):
-            lines.append(f"  {course_summary(results_dict, 'best_model_')}")
+            lines.append(f"  Selected model · {course_summary(results_dict, 'best_model_')}")
         elif _present(bm_sr):
             lines.append(f"  Legacy success rate {bm_sr:.0%} (eligibility unrecorded)")
     _model_path = results_dict.get("model_path", "")
@@ -177,11 +227,16 @@ def write_stage_summary(
         _model_path = str(_model_path)
         if not Path(_model_path).suffix:
             _model_path += ".zip"
-        lines.append(f"Best model:     {_model_path}")
+        lines.append(f"Selected model: {_model_path}")
         if "vecnorm_path" in results_dict:
             lines.append(f"VecNormalize:   {results_dict['vecnorm_path']}")
         lines.append("")
 
+    return lines
+
+
+def _gate_lines(results_dict: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
     # The gate verdict, and every criterion that did not hold. Written here
     # because this was the only stage artifact a human reads that did not
     # record it: `collected_results.csv` carries the boolean but not the
@@ -194,14 +249,26 @@ def write_stage_summary(
     if gate_passed is not None:
         lines.append("Curriculum Gate")
         lines.append("-" * 40)
-        lines.append(f"  Verdict:      {'PASS' if gate_passed else 'FAIL'}")
+        lines.append(
+            "  Non-advancing pilot (no pass criteria)"
+            if results_dict.get("gate_kind") == "none/v1"
+            else f"  Verdict:      {'PASS' if gate_passed else 'FAIL'}"
+        )
+        if results_dict.get("recovery_episodes"):
+            lines.append(
+                f"  Recovered every push and survived  {results_dict['recovery_successes']}/{results_dict['recovery_episodes']} episodes"
+                f"  ·  LCB95 {format_metric('fraction', results_dict['recovery_success_lcb'])}"
+            )
+            lines.append(
+                "  Lowest paired success difference LCB95 across required controls  "
+                + format_metric("fraction", results_dict.get("recovery_paired_delta_lcb"))
+            )
+        lines.extend(_hold_lines(results_dict))
         lines.extend(_command_tracking_lines(results_dict))
         for failure in results_dict.get("gate_failures") or []:
             lines.append(f"  - {failure}")
         lines.append("")
-    summary_text = "\n".join(lines) + "\n"
-    atomic_write_text(summary_path, summary_text)
-    return summary_path
+    return lines
 
 
 def write_training_summary(
@@ -235,38 +302,15 @@ def write_training_summary(
     ]
 
     for r in stage_results_list:
-        mean_len = r.get("mean_episode_length", 0)
-        std_len = r.get("std_episode_length", 0)
-        sim_dt = r.get("sim_dt", 0.01)
         lines.extend(
             [
                 f"Stage {r['stage']}: {stage_display_name(r['stage'], r['name'])}",
                 f"  Description:    {r['description']}",
                 f"  Timesteps:      {r['timesteps']:,}",
                 f"  Duration:       {format_duration(r['duration_seconds'])}",
-                f"  Final eval:     {format_metric('reward', r['mean_reward'], r['std_reward'])}",
-                f"  Avg ep length:  {format_metric('steps', mean_len, std_len)} steps ({mean_len * sim_dt:.2f}s sim time)",
-                f"  Avg fwd vel:    {_forward_velocity(r)}",
             ]
         )
-        if r.get("mean_distance_traveled") not in (None, ""):
-            lines.append(f"  Mean episode XY path length {format_metric('m', r['mean_distance_traveled'])} m")
-        if r.get("course_eligible_starts") is not None:
-            lines.append(f"  Final model · {course_summary(r)}")
-        if r.get("best_model_course_eligible_starts") is not None:
-            lines.append(f"  Selected model · {course_summary(r, 'best_model_')}")
-        best_r = r.get("best_eval_reward", "")
-        if best_r != "":
-            best_s = r.get("best_eval_std", "")
-            best_ts = r.get("best_eval_timestep", "")
-            ts_label = f"  (at {best_ts:,} steps)" if isinstance(best_ts, int) else ""
-            lines.append(f"  Best eval:      {format_metric('reward', best_r, best_s)}{ts_label}")
-        model_path = r.get("model_path")
-        if model_path is not None:
-            model_path_str = str(model_path)
-            if not Path(model_path_str).suffix:
-                model_path_str += ".zip"
-            lines.append(f"  Best model:     {model_path_str}")
+        lines.extend(f"  {line}" if line else "" for line in _evaluation_lines(r) + _gate_lines(r))
         lines.append("")
 
     lines.extend(

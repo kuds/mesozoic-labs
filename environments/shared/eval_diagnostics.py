@@ -405,8 +405,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     (:attr:`evaluations_termination_causes`): the env's
     ``termination_reason`` for an episode it terminated (``"terminated"``
     when it gave none), and ``"truncated"`` for one that reached its time
-    limit, read from the episode's last ``info`` as the hold report reads
-    it.
+    limit without terminating. The evaluation archive stores the cause
+    beside each return and length and preserves missing rows on resume.
 
     Behind one switch, :attr:`report_extensions` (on; the in-suite inertness
     proof turns it off to reproduce the callback without them), it also
@@ -456,7 +456,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     :attr:`evaluations_command_families`, aligned with ``evaluations_results``,
     for the family-aware ``robust_best_model`` score, and added to the
     ``evaluations.npz`` SB3 has just written (its ``command_families`` key,
-    :meth:`_persist_command_families`), so a reader of the record scores each
+    :meth:`_persist_evaluation_metadata`), so a reader of the record scores each
     evaluation as the tracker did; an evaluation whose families differ from
     the plan's is logged.  Under command_mode "none" (*command_evaluation*
     ``None``) nothing of this runs, but a floor-truth hold or a frozen-null
@@ -944,6 +944,22 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             return
         self._body_layouts = list(layouts)
         self.body_columns = layouts[0].columns() if layouts else ()
+
+    def _body_metadata(self) -> dict[str, np.ndarray]:
+        """Describe the recorder's body and post-settle window alongside the evaluation archive."""
+        import json
+
+        from .gait.body_telemetry import BODY_LAYOUT_KEY
+
+        layouts = self.__dict__.get("_body_layouts") or []
+        if not layouts or layouts[0] is None:
+            return {}
+        metadata = layouts[0].report_metadata()
+        postures = self.__dict__.get("_posture_layouts") or []
+        if postures and postures[0] is not None:
+            metadata["reasons"] = {**metadata["reasons"], **postures[0].reasons}
+        metadata["settle_steps"] = self.settle_steps
+        return {BODY_LAYOUT_KEY: np.asarray(json.dumps(metadata))}
 
     def _refresh_body_layout(self, index: int, env: Any, morphology: Any) -> None:
         """A fresh ``BodyLayout`` for a sub-env that swapped its model; ``None`` (NaN columns) when it fails."""
@@ -1521,7 +1537,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         if locals_["done"]:
             count = self._episode_forward_counts.pop(env_index, 0)
             total = self._episode_forward_sums.pop(env_index, 0.0)
-            self._current_eval_forward_velocities.append(total / count if count else float("nan"))
+            self._current_eval_forward_velocities.append(total / count if count == step_index + 1 else float("nan"))
 
             measured = self._episode_measured.pop(env_index, 0)
             unsupported = self._episode_unsupported.pop(env_index, 0)
@@ -1618,7 +1634,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self.__dict__.setdefault("evaluations_reward_terms_split", []).append({})
             if self.command_evaluation is not None:
                 # The plan's families, which a resume that keeps the run's seed rolled, so the series stays one
-                # label per return (evaluations.npz carries it, _persist_command_families);
+                # label per return (evaluations.npz carries it, _persist_evaluation_metadata);
                 # curriculum.seed_resume_eval_state then puts the record's own families in their place when the
                 # record carries them.
                 self.evaluations_command_families.append(list(self.command_evaluation.families))
@@ -1626,33 +1642,49 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 if self.cruise_screen is not None:
                     self.evaluations_cruise.append({})
 
-    def _persist_command_families(self) -> None:
-        """Add each evaluation's command families to the ``evaluations.npz`` SB3 has just written (a live stage).
+    def _persist_evaluation_metadata(self) -> None:
+        """Extend SB3's evaluation archive before publication, keeping every SB3 field.
 
-        Under :data:`~environments.shared.curriculum.command_evaluation.EVALUATION_COMMAND_FAMILIES_KEY`,
-        aligned with ``results``, beside every key SB3 wrote, so a reader of
-        the record (the handoff sidecar, a same-stage resume) scores each
-        evaluation as ``RobustBestModelCallback`` did.  Run in the same step
-        as SB3's write, before ``PublishEvalArtifactsCallback`` copies the
-        file to the stage directory.  A failure is logged and costs the key,
-        never the run; under command_mode "none" this is never called.
+        Store causes in return order. A resumed archive may lack older causes, so
+        save blank rows for unmeasured evaluations. Never infer survival from length.
+        Live stages also retain the command family used to score each return.
         """
+        from .file_io import atomic_savez
+
         log_path = getattr(self, "log_path", None)
         if log_path is None:
             return
-        path = Path(f"{log_path}.npz")  # SB3's log_path is the "<dir>/evaluations" prefix np.savez extends
+        path = Path(f"{log_path}.npz")
         try:
             with np.load(path) as record:
                 arrays = {key: record[key] for key in record.files}
-            families = np.asarray(self.evaluations_command_families, dtype=str)
-            if families.shape != np.shape(arrays["results"]):
-                raise ValueError(
-                    f"the command families {families.shape} do not align with the results {np.shape(arrays['results'])}"
+            shape = arrays["results"].shape
+            if self.evaluations_command_families:
+                families = np.asarray(self.evaluations_command_families, dtype=str)
+                if families.shape == shape:
+                    arrays[EVALUATION_COMMAND_FAMILIES_KEY] = families
+                else:
+                    logger.warning(
+                        "Could not record the evaluations' command families in %s: %s does not match %s",
+                        path,
+                        families.shape,
+                        shape,
+                    )
+
+            causes = self.__dict__.get("evaluations_termination_causes", [])
+            if causes and len(causes) == shape[0] and arrays["ep_lengths"].shape == shape:
+                arrays["termination_causes"] = np.asarray(
+                    [row if len(row) == shape[1] else [""] * shape[1] for row in causes], dtype=str
                 )
-            arrays[EVALUATION_COMMAND_FAMILIES_KEY] = families
-            np.savez(path, **arrays)
+                arrays["max_episode_steps"] = np.asarray(self.horizon)
+                arrays["control_dt_s"] = np.asarray(self.control_dt)
+            try:
+                arrays.update(self._body_metadata())
+            except Exception:
+                logger.warning("Could not record the body layout in %s", path, exc_info=True)
+            atomic_savez(path, **arrays)
         except Exception:
-            logger.warning("Could not record the evaluations' command families in %s", path, exc_info=True)
+            logger.warning("Could not record evaluation metadata in %s", path, exc_info=True)
 
     def seed_prior_record(self, directory: "str | Path", *, max_timesteps: int | None = None) -> int:
         """Keep the prior session's ``eval_episodes.csv`` rows at or before *max_timesteps* (a same-stage resume).
@@ -1753,9 +1785,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                         plan.family_counts(),
                         plan.seed,
                     )
-                self._persist_command_families()
                 if self.cruise_screen is not None:
                     self.evaluations_cruise.append(self.cruise_screen.metrics())
+            self._persist_evaluation_metadata()
             self._publish_action_statistics()
             self._publish_pad_telemetry()
             self._publish_leg_dc()
@@ -1938,7 +1970,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
         observed = (self.__dict__.get("evaluations_termination_causes") or [[]])[-1]
         causes = aligned(observed)
-        full = survival_mask(episode_lengths, self.horizon, terminated=evaluation_terminations(observed))
+        full = (
+            survival_mask(episode_lengths, self.horizon, terminated=evaluation_terminations(causes))
+            if all(causes)
+            else None
+        )
         envs = aligned(self.__dict__.get("_current_eval_episode_envs"))
         pads = (self.__dict__.get("evaluations_foot_pad") or [{}])[-1] or {}
         store = self.__dict__.get("_current_eval_ledger_only") or {}
@@ -1949,7 +1985,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             "env": envs,
             "return": rewards,
             "length": [int(value) if float(value).is_integer() else value for value in episode_lengths],
-            "full_horizon": [int(value) for value in full],
+            "full_horizon": [int(value) for value in full] if full is not None else [""] * count,
             "cause": causes,
         }
         for key in (
@@ -2199,10 +2235,15 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         history = getattr(self.eval_callback, attribute, None) or []
         return history[index] if index < len(history) else None
 
+    def _blank_causes(self, index: int) -> bool:
+        """A resumed evaluation may explicitly mark its end causes as missing."""
+        causes = self._series("evaluations_termination_causes", index)
+        return causes is not None and (not len(causes) or not all(causes))
+
     def _survival(self, index: int) -> list[bool] | None:
         """Survival flags aligned with an evaluation's per-episode measurements."""
         lengths = self._series("evaluations_length", index)
-        if lengths is None:
+        if lengths is None or self._blank_causes(index):
             return None
         terminated = evaluation_terminations(self._series("evaluations_termination_causes", index))
         if terminated is not None and len(terminated) != len(lengths):
@@ -2226,7 +2267,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         duties = self._series("evaluations_unsupported_duties", index)
         lengths = self._series("evaluations_length", index)
         rewards = self._series("evaluations_results", index)
-        if duties is None or lengths is None or rewards is None:
+        if duties is None or lengths is None or rewards is None or self._blank_causes(index):
             return None
         if not len(duties) or len(duties) != len(lengths) or len(duties) != len(rewards):
             # Positional alignment is the whole contract; a mismatch pairs each

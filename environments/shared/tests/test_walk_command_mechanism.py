@@ -1307,7 +1307,7 @@ def test_a_live_evaluation_adds_its_families_to_the_record_and_a_failure_costs_o
     writer = object.__new__(StageAwareEvalCallback)
     writer.log_path = str(prefix)
     writer.evaluations_command_families = [["cruise", "stand"], ["cruise", "stand"]]
-    writer._persist_command_families()
+    writer._persist_evaluation_metadata()
     with np.load(tmp_path / "evaluations.npz") as data:
         assert sorted(data.files) == sorted(["timesteps", "results", "ep_lengths", EVALUATION_COMMAND_FAMILIES_KEY])
         assert data["results"].tolist() == [[1.0, 2.0], [3.0, 4.0]], "every key SB3 wrote is kept"
@@ -1315,7 +1315,7 @@ def test_a_live_evaluation_adds_its_families_to_the_record_and_a_failure_costs_o
     # Families that do not align with the results are not written; the record keeps what SB3 wrote.
     np.savez(prefix, timesteps=[100], results=[[1.0, 2.0]], ep_lengths=[[5, 5]])
     with caplog.at_level(logging.WARNING):
-        writer._persist_command_families()
+        writer._persist_evaluation_metadata()
     assert "Could not record the evaluations' command families" in caplog.text
     with np.load(tmp_path / "evaluations.npz") as data:
         assert EVALUATION_COMMAND_FAMILIES_KEY not in data.files

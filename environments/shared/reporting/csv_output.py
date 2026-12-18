@@ -14,12 +14,10 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
-from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
-from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
 from ..run_layout import RunLayout, evaluation_filename, stage_file
-from .formatting import _optional_metric, parse_optional_bool, stage_metric_values
+from .formatting import _optional_metric, hold_panel_columns, parse_optional_bool, stage_metric_values
 
 logger = logging.getLogger(__name__)
 
@@ -309,23 +307,8 @@ def build_results_csv_rows(
         row["full_horizon_fraction_threshold"] = cur.get("min_full_horizon_fraction", "")
         row["unsupported_duty_ceiling"] = cur.get("max_unsupported_duty", "")
         row["unsupported_duty_ucb_ceiling"] = cur.get("max_unsupported_duty_ucb", "")
-        if row["gate_kind"] == STANCE_GATE_V2_KIND:
-            # Include the certifying bar and panel size on v2 rows.
-            row["clean_stance_lcb_threshold"] = cur.get("min_clean_hold_lcb", "")
-            row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
-            row["stance_clean_count"] = _optional_metric(r.get("stance_clean_count"))
-            row["stance_clean_lcb"] = _optional_metric(r.get("stance_clean_lcb"), digits=4)
-        elif row["gate_kind"] == STANCE_HEADING_GATE_KIND:
-            # The six-heading certificate (D-D32): the same bar and panel
-            # size, which here state both each heading's panel and the
-            # grouped one, and what the certificate measured -- the seeds
-            # clean at every heading and their grouped bound.  Only on such
-            # a row.
-            row["clean_stance_lcb_threshold"] = cur.get("min_clean_hold_lcb", "")
-            row["stance_eval_episodes"] = cur.get("min_eval_episodes", "")
-            row["stance_heading_clean_seeds"] = _optional_metric(r.get("stance_heading_clean_seeds"))
-            row["stance_heading_clean_seed_lcb"] = _optional_metric(r.get("stance_heading_clean_seed_lcb"), digits=4)
-        elif row["gate_kind"] == COMMAND_TRACKING_GATE_KIND:
+        row.update(hold_panel_columns(row["gate_kind"], r, cur))
+        if row["gate_kind"] == COMMAND_TRACKING_GATE_KIND:
             # command_tracking/v1 (D-D61): the profile, its certifying bars and
             # each family's counts and bounds, so the row does not read as
             # gated on a reward it never declares.  Only on such a row.

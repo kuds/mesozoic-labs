@@ -257,7 +257,9 @@ class TestMerge:
         failed = _judgement(tmp_path, verdict="FAIL")
         merged = merge_runs_summary([TRAINING, WALK], [passed, walked, failed])
         assert [row["source"] for row in merged] == ["training", "training", "offline", "offline", "offline"]
-        assert [row["stage_passed"] for row in merged] == [False, False, True, None, False]
+        assert [row["stage_passed"] for row in merged] == [False, False, None, None, None]
+        assert [row["panel_passed"] for row in merged] == [False, False, True, None, False]
+        assert not any(row["certified"] or row["replicated"] for row in merged)
         assert [row["run_dir"] for row in merged[2:]] == [VALID["run_path"], None, VALID["run_path"]]
         assert merged[2]["stage"] == 1 and merged[3]["stage"] == 2
         assert source_counts(merged) == {"training": 2, "offline": 3}
@@ -299,7 +301,8 @@ class TestWrite:
         assert header[-len(CSV_METRIC_COLUMNS) - 1 : -1] == CSV_METRIC_COLUMNS and header[-1] == "eval_heading"
         assert len(header) == len(set(header))
         offline = written[2]
-        assert offline["source"] == "offline" and offline["stage_passed"] == "True"
+        assert offline["source"] == "offline" and offline["stage_passed"] == ""
+        assert offline["panel_passed"] == "True" and offline["certified"] == "False"
         assert offline["gate_kind"] == "hold_quality_heading/v1" and offline["note"] == VALID["note"]
         assert offline["best_mean_reward"] == "" and offline["ppo_learning_rate"] == ""
         assert written[0]["judged_on"] == "" and written[0]["mean_forward_vel"] == ""

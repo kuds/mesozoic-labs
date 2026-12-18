@@ -8,8 +8,11 @@ is deliberately independent of these display names and rounding rules.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import math
+from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
+
+from .episode_outcome import course_panel
 
 
 class Metric(NamedTuple):
@@ -102,4 +105,56 @@ def summary_metric_columns(stage_summary: Mapping[str, Any]) -> dict[str, Any]:
         column: stage_summary.get(key)
         for key, column in SUMMARY_TO_CSV.items()
         if key in stage_summary or not key.endswith(COURSE_COUNTS)
+    }
+
+
+def episode_mean_std(values: Sequence[float]) -> tuple[float, float]:
+    """Equally weighted mean and population SD of a nonempty episode column."""
+    if not len(values):
+        raise ValueError("no episodes were measured")
+    mean = math.fsum(values) / len(values)
+    return mean, math.sqrt(math.fsum((value - mean) ** 2 for value in values) / len(values))
+
+
+def evaluation_panel(
+    rewards: Sequence[float],
+    lengths: Sequence[float],
+    velocities: Sequence[float],
+    successes: Sequence[float | None],
+    distances: Sequence[float],
+) -> dict[str, float]:
+    """Measure a single checkpoint from complete, aligned episode rows.
+
+    Episodes have equal weight, including for the distribution of per-episode
+    mean velocities. Spreads are population SDs. A missing course outcome is an
+    ineligible start. An empty outcome column means there was no course panel.
+    """
+    n = len(rewards)
+    if not n or any(len(values) != n for values in (lengths, velocities, distances)) or len(successes) not in (0, n):
+        raise ValueError("an evaluation panel requires nonempty, aligned episode columns")
+    panel: dict[str, float] = {}
+    for key, values in (
+        ("reward", rewards),
+        ("episode_length", lengths),
+        ("forward_vel", velocities),
+        ("distance_traveled", distances),
+    ):
+        if not all(math.isfinite(value) for value in values):
+            raise ValueError(f"evaluation panel missing finite {key} for one or more episodes")
+        mean, std = episode_mean_std(values)
+        panel[f"mean_{key}"] = mean
+        if key != "distance_traveled":
+            panel[f"std_{key}"] = std
+    if len(successes):
+        panel.update(course_panel(successes))
+    return panel
+
+
+def selected_panel_metrics(panel: Mapping[str, float]) -> dict[str, float | str]:
+    """Project the common episode measurements onto the selected checkpoint's stage keys."""
+    by_statistic = {metric.aggregate: panel[metric.source] for metric in FINAL_METRICS if metric.source in panel}
+    return {
+        metric.source: by_statistic.get(metric.aggregate, "")
+        for metric in SELECTED_METRICS
+        if metric.aggregate in by_statistic or metric.aggregate == "success_rate"
     }

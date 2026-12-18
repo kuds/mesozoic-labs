@@ -27,13 +27,21 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_SUMMARY_KEYS
+from ..curriculum.hold_panel import HOLD_COUNTS, HOLD_STATISTICS, HOLD_SUMMARY_KEYS
+from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
+from ..episode_outcome import course_summary
 from ..file_io import atomic_write_csv
 from ..paths import REPOSITORY_ROOT
 from ..record_fields import is_sha256_digest
 from ..result_bundle import ResultBundleError, canonical_algorithm
+from ..result_metrics import COURSE_COUNTS, SELECTED_METRICS, summary_metric_columns
+from ..result_schema import GATE_IDENTITY_FIELDS
+from ..result_scope import certification_fields
 from ..species_names import require_model_id
-from ..stage_manifest import StageManifestError, resolve_stage_key
+from ..stage_manifest import StageManifestError, resolve_stage_key, stage_display_name
 from .csv_output import _compute_fieldnames
+from .formatting import parse_optional_bool
 
 #: The ledger, tracked in the repository.  Rows are added by pull request; nothing writes it.
 OFFLINE_JUDGEMENTS_PATH = REPOSITORY_ROOT / "results" / "offline_judgements.csv"
@@ -86,6 +94,17 @@ RUNS_SUMMARY_FIXED_COLUMNS: tuple[str, ...] = (
     "embodiment",
     "algorithm",
     "source",
+    "run_kind",
+    "pilot",
+    "panel_passed",
+    "certification_eligible",
+    "recorded_certified",
+    "certified",
+    "provisional",
+    "replicated",
+    "replication_count",
+    "certification_seeds",
+    "certification_status",
     "library_version",
     "run_date",
     "run_dir",
@@ -118,8 +137,7 @@ _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _VERDICT = re.compile(r"[A-Z][A-Z0-9_]*")
 _TOKEN = re.compile(r"\S+")
 _NON_NEGATIVE_INTEGER = re.compile(r"[0-9]+")
-#: The gate verdicts, and what each says in the table's ``stage_passed`` column.  Any other
-#: verdict (a pilot's WALKS or MIXED) is not a gate's and leaves ``stage_passed`` empty.
+#: A pilot's WALKS or MIXED has no equivalent binary panel judgement.
 _GATE_VERDICTS = {"PASS": True, "FAIL": False}
 
 
@@ -321,7 +339,15 @@ def _plain(value: Any) -> Any:
 def _summary_row(judgement: Mapping[str, Any]) -> dict[str, Any]:
     row = dict(judgement)
     row["run_dir"] = judgement.get("run_path")
-    row["stage_passed"] = _GATE_VERDICTS.get(str(judgement.get("verdict")))
+    row["stage_passed"] = None
+    row.update(
+        certification_fields(
+            source=OFFLINE_SOURCE,
+            run_kind=None,  # The ledger names the checkpoint but records no training provenance.
+            panel_passed=_GATE_VERDICTS.get(str(judgement.get("verdict"))),
+            gate_kind=judgement.get("gate_kind"),
+        )
+    )
     return row
 
 
@@ -331,21 +357,92 @@ def merge_runs_summary(
 ) -> list[dict[str, Any]]:
     """The notebook's rows, then the ledger's, as plain dicts with missing cells ``None``.
 
-    A ledger row keeps its columns, gains ``run_dir`` (its ``run_path``, as the notebook
-    gives its own rows) and ``stage_passed`` (``True`` for PASS, ``False`` for FAIL, else
-    ``None``). The scanner supplies training rows and the ledger supplies offline rows.
+    Ledger rows retain their own verdict and use ``run_path`` as ``run_dir``.
+    PASS and FAIL fill ``panel_passed``. Only training records have a
+    ``stage_passed`` value. Only the scanner can supply a bundle certification.
     """
     merged: list[dict[str, Any]] = []
     for row in table_rows:
         plain = {key: _plain(value) for key, value in row.items()}
         if plain.get("source") != "training":
             raise ValueError(f"Expected a training row, got source {plain.get('source')!r}. Rerun the Drive scan.")
+        if not plain.get("certification_status"):
+            # Older tables have a gate verdict but no bundle claim.
+            plain.update(
+                certification_fields(
+                    source="training",
+                    run_kind=plain.get("run_kind"),
+                    gate_kind=plain.get("gate_kind"),
+                    panel_passed=parse_optional_bool(plain.get("stage_passed")),
+                )
+            )
         merged.append(plain)
     for judgement in offline_judgements:
         if judgement.get("source") != OFFLINE_SOURCE:
             raise ValueError(f"an offline judgement must carry source {OFFLINE_SOURCE!r}: {dict(judgement)}")
         merged.append({key: _plain(value) for key, value in _summary_row(judgement).items()})
     return merged
+
+
+GATE_METRIC_COLUMNS = (*HOLD_SUMMARY_KEYS, *COMMAND_TRACKING_SUMMARY_KEYS, *RECOVERY_SUMMARY_KEYS)
+_PIVOT_GATE_METRICS = (
+    *HOLD_COUNTS,
+    *(bound for _, _, bound in HOLD_STATISTICS.values()),
+    "command_cruise_success_lcb",
+    "command_stand_success_fraction",
+    "command_follow_success_lcb",
+    *RECOVERY_SUMMARY_KEYS,
+)
+
+
+def published_stage_columns(stage: Mapping[str, Any]) -> dict[str, Any]:
+    """Use the recorded gate, checkpoint roles and panel dimensions in every view."""
+    return {
+        **summary_metric_columns(stage),
+        **{name: stage[name] for name in (*GATE_IDENTITY_FIELDS, *GATE_METRIC_COLUMNS) if name in stage},
+    }
+
+
+def selected_course(row: Mapping[str, Any]) -> str | None:
+    """Preserve the distinction between absent evidence and zero eligible starts."""
+    if all(row.get(f"selected_model_{name}") is not None for name in COURSE_COUNTS):
+        return course_summary(row, "selected_model_")
+    return None
+
+
+def training_pivot_rows(rows: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """One row per run, with each stage's verdict and selected checkpoint panel.
+
+    Keep the recorded gate statistics in their native units. A missing
+    selected checkpoint measurement stays missing, even if the training
+    history or final model has a value for the same statistic.
+    """
+    identity = ("species", "embodiment", "run_dir")
+    columns = (*identity, "source", "algorithm", "run_kind", "library_version", "run_date")
+    pivot: dict[tuple[Any, ...], dict[str, Any]] = {}
+    for stage in merge_runs_summary(rows):
+        key = tuple(stage[name] for name in identity)
+        row = pivot.setdefault(key, {column: stage.get(column) for column in columns})
+        ref = str(stage["stage"])
+        name = stage_display_name(ref, stage.get("stage_name"))
+        prefix = f"s{ref}" if ref.isdigit() else ref
+        label = f"stage{ref}" if ref.isdigit() else ref
+        passed = stage["panel_passed"]
+        row[f"{label} ({name})"] = {True: "PASS", False: "FAIL", None: "—"}[passed]
+        for column in ("certification_status", "gate_kind", "replication_count", "certification_seeds"):
+            if stage.get(column) is not None:
+                row[f"{prefix}_{column}"] = stage[column]
+        for metric in SELECTED_METRICS:
+            if metric.aggregate == "reward" or (
+                metric.aggregate == "forward_vel" and stage.get(metric.column) is not None
+            ):
+                row[f"{prefix}_{metric.column}"] = stage.get(metric.column)
+        if course := selected_course(stage):
+            row[f"{prefix}_selected_model_course"] = course
+        for column in _PIVOT_GATE_METRICS:
+            if stage.get(column) is not None:
+                row[f"{prefix}_{column}"] = stage[column]
+    return list(pivot.values())
 
 
 def source_counts(rows: Iterable[Mapping[str, Any]]) -> dict[str, int]:

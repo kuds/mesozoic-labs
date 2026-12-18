@@ -430,12 +430,16 @@ class TestGradNorm:
         cb.num_timesteps = 100
         cb.locals = {"infos": []}
         cb._on_rollout_end()
+        cb._on_training_end()
         cb.logger.record.assert_any_call("diagnostics/grad_norm", pytest.approx(5.0))
+        with np.load(tmp_path / "diagnostics.npz") as data:
+            assert data["algo_grad_norm"].tolist() == [5.0]
 
     def test_no_grad_norm_for_sac(self, callback):
         # Default fixture model has no rollout_buffer (SAC-like) → grad norm skipped.
         callback.locals = {"infos": []}
         callback._on_rollout_end()
+        callback._on_training_end()
         recorded = {c.args[0] for c in callback.logger.record.call_args_list}
         assert "diagnostics/grad_norm" not in recorded
 
@@ -463,15 +467,16 @@ class TestAlgoMetrics:
     def test_saves_algo_metrics_to_npz(self, tmp_path):
         cb = DiagnosticsCallback(log_dir=str(tmp_path), verbose=0)
         model = _make_mock_model()
+        cb.init_callback(model)
+        cb.num_timesteps = 100
+        cb.locals = {"infos": []}
+        cb._on_rollout_end()
         model.logger.name_to_value = {
             "train/clip_fraction": 0.1,
             "train/explained_variance": 0.8,
             "rollout/x": 1.0,
         }
-        cb.init_callback(model)
-        cb.num_timesteps = 100
-        cb.locals = {"infos": []}
-        cb._on_rollout_end()
+        cb._on_training_end()
         data = np.load(str(tmp_path / "diagnostics.npz"))
         assert "algo_timesteps" in data and data["algo_timesteps"][0] == 100
         assert data["algo_clip_fraction"][0] == pytest.approx(0.1)
@@ -484,10 +489,10 @@ class TestAlgoMetrics:
         cb.init_callback(model)
         cb.num_timesteps = 100
         model.logger.name_to_value = {"train/clip_fraction": 0.1}
-        cb._record_algo_metrics()
+        cb._record_algo_metrics(100)
         cb.num_timesteps = 200
         model.logger.name_to_value = {"train/clip_fraction": 0.2, "train/approx_kl": 0.05}
-        cb._record_algo_metrics()
+        cb._record_algo_metrics(200)
         assert cb._history_algo["clip_fraction"] == [0.1, 0.2]
         assert np.isnan(cb._history_algo["approx_kl"][0])  # back-filled for prior rollout
         assert cb._history_algo["approx_kl"][1] == pytest.approx(0.05)
@@ -721,7 +726,7 @@ class TestRolloutCounts:
         assert not [key for key in added if key.startswith(("term_", "algo_"))]
 
     def test_no_reader_takes_the_counts_for_fractions(self, tmp_path):
-        """The termination panel's filter and ``compare_run_diagnostics`` read the same reasons and values."""
+        """Fraction keys stay distinct from counts. Only the counted archive can supply event shares."""
         from environments.shared.scripts.compare_run_diagnostics import Run
         from environments.shared.visualization import termination_fraction_keys
 
@@ -745,7 +750,8 @@ class TestRolloutCounts:
             with np.load(directory / "diagnostics.npz") as data:
                 assert sorted(termination_fraction_keys(data.files)) == ["term_fallen", "term_skull_low"]
             shares.append(Run(name, directory).termination_shares())
-        assert shares[0] == shares[1] == {"fallen": pytest.approx(0.25), "skull_low": pytest.approx(0.75)}
+        assert shares[0] == {}
+        assert shares[1] == {"fallen": pytest.approx(0.25), "skull_low": pytest.approx(0.75)}
 
 
 def test_mixed_rollout_prices_inactive_rewards_at_zero_and_keeps_sensor_means(callback, tmp_path):

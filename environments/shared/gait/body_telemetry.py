@@ -111,6 +111,7 @@ mujoco.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from dataclasses import dataclass, field
@@ -161,6 +162,8 @@ TAIL_TIP_SITE = "tail_tip"
 #: with an actuator outside them.
 ENERGY_GROUPS: tuple[str, ...] = ("legs", "tail", "neck_head")
 OTHER_GROUP = "other"
+BODY_LAYOUT_KEY = "body_layout_json"
+BODY_LAYOUT_SCHEMA = "mesozoic.body-layout/v1"
 #: Per energy group, ``<group>_<field>``.
 ENERGY_FIELDS: tuple[str, ...] = (
     "work_abs_j",
@@ -280,6 +283,39 @@ class BodyLayout:
     reasons: dict[str, str] = field(default_factory=dict)
     #: Without the drive geometry there is no conversion from actuator force to delivered torque.
     drives: JointDrives | None = field(default=None, repr=False)
+    root_body_name: str = ""
+
+    @staticmethod
+    def decode_metadata(value: np.ndarray) -> dict[str, Any]:
+        """Require a versioned, scalar JSON record in the evaluation archive."""
+        if value.ndim != 0 or value.dtype.kind not in "SU":
+            raise ValueError("body layout must be one JSON string")
+        metadata = json.loads(value.item())
+        if not isinstance(metadata, dict) or metadata.get("schema") != BODY_LAYOUT_SCHEMA:
+            raise ValueError("unsupported body layout schema")
+        names, groups = metadata.get("actuator_names"), metadata.get("actuator_groups")
+        if (
+            not isinstance(names, list)
+            or not names
+            or not all(isinstance(name, str) and name for name in names)
+            or len(set(names)) != len(names)
+            or not isinstance(groups, list)
+            or len(groups) != len(names)
+            or any(group not in (*ENERGY_GROUPS, OTHER_GROUP) for group in groups)
+        ):
+            raise ValueError("invalid actuator names or groups")
+        return metadata
+
+    def report_metadata(self) -> dict[str, Any]:
+        """The exact drive groups used for work, in policy action order, for saved training reports."""
+        groups = {index: name for name, indices in self.groups for index in indices}
+        return {
+            "schema": BODY_LAYOUT_SCHEMA,
+            "root_body": self.root_body_name,
+            "actuator_names": list(self.actuator_names),
+            "actuator_groups": [groups[i] for i in range(len(self.actuator_names))],
+            "reasons": self.reasons,
+        }
 
     @classmethod
     def from_env(cls, env: Any, morphology: "Morphology", *, root_pitch_mean: bool = False) -> "BodyLayout":
@@ -477,6 +513,7 @@ class BodyLayout:
 
         return cls(
             labels=tuple(foot.label for foot in morphology.feet),
+            root_body_name=str(model.body(root).name),
             actuator_names=tuple(names),
             force_limits=force_limits,
             drives=drives,

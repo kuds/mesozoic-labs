@@ -2013,16 +2013,11 @@ class Curriculum:
                 f"\nResult bundle published and checked: {_published['manifest_status']} ({_published['status']}), "
                 f"target {TARGET_NODE.id!r}"
             )
-            for _published_key, _published_record in _published["deliverables"].items():
+            from environments.shared.result_scope import verified_delivery_labels
+
+            for _published_key, _label in verified_delivery_labels(RUN_DIR, _published).items():
                 _published_id = _publish_ids.get(_published_key, _published_key)
-                if not _published_record.get("certified"):
-                    print(f"  {_published_id}: NOT certified")
-                    continue
-                _runs, _seeds = _published_record["replication"]["count"], _published_record["certification_seeds"]
-                print(
-                    f"  {_published_id}: certified, {_runs} run{'' if _runs == 1 else 's'} of {_seeds} "
-                    f"seed{'' if _seeds == 1 else 's'}" + ("; provisional" if _published_record["provisional"] else "")
-                )
+                print(f"  {_published_id}: {_label}")
             if not _published["deliverables"]:
                 print("  nothing certified (the bundle has no summary.json)")
             for node in stages:
@@ -2294,13 +2289,17 @@ class Curriculum:
         print(f"\nBehavior: {BEHAVIOR} -> {TARGET_NODE.id}")
         print(f"Algorithm: {ALGORITHM}")
         print(f"Run directory: {RUN_DIR}")
+        from environments.shared.result_scope import verified_delivery_labels
+
+        outcomes = verified_delivery_labels(RUN_DIR, bundle_report)
         for entry in CHAIN:
             handoff = NODE_HANDOFF.get(entry.id)
+            label = outcomes.get(entry.key, "no published deliverable")
             if handoff is None:
-                print(f"  {entry.id}: NOT certified in this session")
+                print(f"  {entry.id}: {label}")
             elif handoff["run_id"]:
                 print(f"  {entry.id}: reused from run {handoff['run_id']} — {handoff['model']}.zip")
             else:
-                print(f"  {entry.id}: certified in this run — {handoff['model']}.zip")
+                print(f"  {entry.id}: {label} — {handoff['model']}.zip")
         # Refresh the run's report and the model's index after verification.
         write_run_report_quietly()

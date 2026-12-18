@@ -85,7 +85,7 @@ def eval_policy(
 
     * **rewards** -- total reward per episode
     * **lengths** -- step count per episode
-    * **fwd_vels** -- mean forward velocity per episode
+    * **fwd_vels** -- mean forward velocity per episode, NaN for incomplete telemetry
     * **successes** -- 1.0 if any *success_keys* triggered and the final
       step did not mark the episode unsuccessful, otherwise 0.0 for
       eligible starts. None in the same row for an ineligible start. An
@@ -94,7 +94,7 @@ def eval_policy(
       success rate rather than a zero no episode could have beaten
     * **distances** -- total distance traveled per episode (cumulative XY path)
     """
-    import numpy as _np
+    from .metrics import mean_forward_velocity
 
     rewards: list[float] = []
     lengths: list[float] = []
@@ -107,7 +107,6 @@ def eval_policy(
         ep_reward, ep_len = 0.0, 0
         ep_fwd: list[float] = []
         outcome = TaskOutcome()
-        ep_distance = 0.0
         done = False
         while not done:
             action, _ = model.predict(obs, deterministic=True)
@@ -116,17 +115,16 @@ def eval_policy(
             ep_len += 1
             if "forward_vel" in infos[0]:
                 ep_fwd.append(float(infos[0]["forward_vel"]))
-            if "distance_traveled" in infos[0]:
-                ep_distance = float(infos[0]["distance_traveled"])
             if success_keys:
                 outcome.record(infos[0], success_keys)
             done = bool(dones[0])
         rewards.append(ep_reward)
         lengths.append(float(ep_len))
-        fwd_vels.append(float(_np.mean(ep_fwd)) if ep_fwd else 0.0)
+        fwd_vels.append(mean_forward_velocity(ep_fwd, ep_len))
         if success_keys:
             successes.append(outcome.success())
-        distances.append(ep_distance)
+        # A stale path from an earlier step is not a terminal distance.
+        distances.append(float(infos[0].get("distance_traveled", float("nan"))))
 
     return rewards, lengths, fwd_vels, successes, distances
 
@@ -852,15 +850,16 @@ def evaluate(
             report = metrics.compute()
             episode_reports.append(report)
 
-            term_reason = report.get("termination_reason", "truncated")
+            velocity = report.get("mean_forward_velocity")
+            tilt = report.get("mean_tilt_angle")
             logger.info(
-                "  Episode %d: reward=%.2f, length=%d, fwd_vel=%.3f m/s, tilt=%.2f rad, ended=%s",
+                "  Episode %d: reward=%.2f, length=%d steps, mean forward velocity=%s, mean tilt=%s, ended=%s",
                 ep + 1,
                 total_reward,
                 step,
-                report.get("mean_forward_velocity", 0.0),
-                report.get("mean_tilt_angle", 0.0),
-                term_reason,
+                f"{velocity:.3f} m/s" if velocity is not None else "unavailable",
+                f"{tilt:.2f} rad" if tilt is not None else "unavailable",
+                report.get("termination_reason", "unknown"),
             )
     finally:
         vec_env.close()
@@ -895,11 +894,12 @@ def _log_eval_results(
     )
 
     logger.info("--- Velocity ---")
-    logger.info(
-        "  Forward vel:  %.3f +/- %.3f m/s",
-        agg.get("mean_mean_forward_velocity", 0),
-        agg.get("std_mean_forward_velocity", 0),
-    )
+    if "mean_mean_forward_velocity" in agg:
+        logger.info(
+            "  Forward velocity (active reference) %.3f +/- %.3f m/s",
+            agg["mean_mean_forward_velocity"],
+            agg["std_mean_forward_velocity"],
+        )
     if "max_forward_velocity" in agg:
         logger.info(
             "  Peak forward velocity %.3f m/s (mean episode peak %.3f m/s)",
@@ -918,17 +918,15 @@ def _log_eval_results(
             logger.info("  %s %.3f +/- %.3f %s", label, agg[f"mean_{key}"], agg[f"std_{key}"], unit)
 
     logger.info("--- Balance ---")
-    logger.info(
-        "  %s: %.3f +/- %.3f m",
-        species_cfg.height_label,
-        agg.get("mean_mean_pelvis_height", 0),
-        agg.get("std_mean_pelvis_height", 0),
-    )
-    logger.info(
-        "  Mean tilt:     %.3f +/- %.3f rad",
-        agg.get("mean_mean_tilt_angle", 0),
-        agg.get("std_mean_tilt_angle", 0),
-    )
+    if "mean_mean_pelvis_height" in agg:
+        logger.info(
+            "  %s above local ground %.3f +/- %.3f m",
+            species_cfg.height_label,
+            agg["mean_mean_pelvis_height"],
+            agg["std_mean_pelvis_height"],
+        )
+    if "mean_mean_tilt_angle" in agg:
+        logger.info("  Mean tilt %.3f +/- %.3f rad", agg["mean_mean_tilt_angle"], agg["std_mean_tilt_angle"])
     if "max_tilt_angle" in agg:
         logger.info(
             "  Peak tilt %.3f rad (mean episode peak %.3f rad)", agg["max_tilt_angle"], agg["mean_max_tilt_angle"]

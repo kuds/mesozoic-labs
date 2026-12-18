@@ -302,7 +302,10 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
         (MODEL_ID.species, MODEL_ID.embodiment)
     }
     assert rows[0]["reward_threshold"] == "-1000000000"
-    assert rows[0]["stance_eval_episodes"] == rows[0]["stance_heading_clean_seeds"] == "2"
+    assert "stance_eval_episodes" not in rows[0]
+    assert rows[0]["stance_required_seeds"] == rows[0]["stance_observed_seeds"] == "2"
+    assert rows[0]["stance_heading_count"] == "6" and rows[0]["stance_policy_episodes"] == "12"
+    assert rows[0]["stance_heading_clean_seeds"] == "2"
     assert float(rows[0]["stance_heading_clean_seed_lcb"]) >= 0.2
     header = _header(run_dir)
     assert header[-len(CSV_METRIC_COLUMNS) :] == CSV_METRIC_COLUMNS

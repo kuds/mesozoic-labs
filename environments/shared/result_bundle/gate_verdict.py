@@ -50,6 +50,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
+from ..curriculum.hold_panel import HOLD_STAGE_RESULT_KEYS
+from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
@@ -85,6 +87,8 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "mean_success_rate",
     "course_eligible_starts",
     "course_completions",
+    "final_panel_episodes",
+    "selected_panel_episodes",
     "best_eval_reward",
     "best_eval_std",
     "best_eval_length",
@@ -107,26 +111,10 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "best_model_success_rate",
     "best_model_course_eligible_starts",
     "best_model_course_completions",
-    # hold_quality/v2 (decision D-D23): the clean count, panel size,
-    # clean fraction and bound the floor-truth verdict was re-derived on, and
-    # the statue panel's full-horizon mean reward its statue-relative rail
-    # scaled (None when no statue panel was rolled), copied from the admitted
-    # report by _apply_stage_gate and the CLI curriculum's post-training judge.
-    "stance_clean_count",
-    "stance_n_episodes",
-    "stance_clean_fraction",
-    "stance_clean_lcb",
-    "stance_statue_mean_reward",
-    # hold_quality_heading/v1 (decision D-D32): the seed groups, the
-    # seeds clean at every heading, their fraction and the grouped bound the
-    # six-heading certificate was re-derived on, and the lowest of its
-    # per-heading statue references' mean rewards (None with no statue
-    # panel), copied from the admitted certificate the same way.
-    "stance_heading_n_seeds",
-    "stance_heading_clean_seeds",
-    "stance_heading_clean_seed_fraction",
-    "stance_heading_clean_seed_lcb",
-    "stance_heading_statue_mean_reward_min",
+    # Both floor-contact Hold protocols. Retain each protocol's original
+    # denominator key and the optional statue reference beside the panel.
+    *HOLD_STAGE_RESULT_KEYS,
+    *RECOVERY_SUMMARY_KEYS,
     # command_tracking/v1 (decision D-D61): the profile, each judged family's
     # episode and success counts and bounds (the walk profile's cruise and stand
     # families, the follow profile's one family and its paired reference

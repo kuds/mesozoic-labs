@@ -638,7 +638,9 @@ def test_each_state_is_read_from_the_files(tmp_path, state):
     else:
         assert "Next: " not in page
     if state == "partial":
-        assert "at least one deliverable it records is certified, and its target or another" in page
+        assert "the manifest records a partial bundle" in page.lower()
+        assert index["pilots"] == ["recover"]
+        assert "Non-advancing pilots" in page and "recover" not in index["certified"]
     if state == "bundle_unreadable":
         assert all(entry["hash_source"] == "none" for entry in index["files"])
         [warning] = [warning for warning in index["warnings"] if "cannot read artifact manifest" in warning]
@@ -906,9 +908,9 @@ def test_a_reused_node_links_the_trunk_runs_report(tmp_path):
     trunk_link = "reused from [ppo/trunk-run/stage1](<../trunk-run/report.md>)"
     assert f"| hold | — | reused (PASS) | reward_and_length/v1 | {trunk_link} |" in page
     assert (model_dir / "reports" / "ppo" / "trunk-run" / "report.md").is_file(), "the link resolves"
-    assert "| locomote | stage2 | not judged | — | — |" in page
+    assert "| locomote | stage2 | PASS (summary) |" in page
     assert "**State: complete.**" in page and "Target deliverable: `locomote`." in page
-    assert "| locomote | yes | no | 1 | 1 | stage2/models/best_model.pkl |" in page
+    assert "| locomote | PASS | yes | yes | certified | 1 / 1 | stage2/models/best_model.pkl |" in page
     trunk_page = (model_dir / "reports" / "ppo" / "trunk-run" / "report.md").read_text(encoding="utf-8")
     assert "| hold | stage1 | PASS | reward_and_length/v1 | stage1/models/best_model.zip |" in trunk_page
 
@@ -1028,7 +1030,8 @@ def test_deliverables_without_a_sealed_bundle_are_not_shown_as_certified(tmp_pat
         "Recorded in `provenance.json` by a bundle save that sealed no bundle (the run's `artifact_manifest.json` is "
         "missing or cannot be read), so none of these is published:"
     ) in page
-    assert "| hold | yes | no |" in page, "the recorded table is still shown, under that line"
+    assert "| hold | PASS | yes | yes | unpublished |" in page
+    assert summary["deliverables"][0]["recorded_certified"] and not summary["deliverables"][0]["certified"]
     index = run_index.render_model_index(run_dir.parents[1], run_index.build_model_index(run_dir.parents[1]))
     assert f"| {run_dir.name} | ppo | {state} | none published (passed: hold) |" in index
 
@@ -1064,9 +1067,14 @@ def test_a_run_that_never_counts_says_so_in_its_row_and_page(tmp_path):
     index = run_index.build_model_index(model_dir)
     assert {row["tree"]: row["excluded"] for row in index} == {"ppo": reason, "ppo_screen": None}
     rendered = run_index.render_model_index(model_dir, index)
-    certified = ", ".join(rows["ppo"]["certified"])
-    assert f"| stance6_r10LTSB_s42 | ppo | complete | {certified}; never counts (run_exclusions.py) |" in rendered
-    assert f"| stance6_r10LTSB_s42 | ppo_screen | complete | {certified} |" in rendered
+    for item in index:
+        assert item["certified"] == [] and item["replicated"] == [] and item["replicates"] is None
+        assert item["kind"] == "screen" and item["passed"] == ["hold", "locomote"]
+        assert all(d["recorded_certified"] and not d["certification_eligible"] for d in item["deliverables"])
+    assert "none published (passed: hold, locomote); never counts (run_exclusions.py) | screen" in rendered
+    assert (
+        "| stance6_r10LTSB_s42 | ppo_screen | complete | none published (passed: hold, locomote) | screen" in rendered
+    )
 
 
 def test_a_run_without_provenance_says_what_it_holds_instead(tmp_path):
@@ -1972,10 +1980,8 @@ def test_a_run_the_index_cannot_read_is_listed_as_unreadable_with_its_error(tmp_
     page = run_index.render_model_index(model_dir, rows)
     assert "2 run(s): 1 judged_no_bundle, 1 unreadable." in page
     assert [line for line in page.splitlines() if line.startswith("## ")] == ["## judged_no_bundle", "## unreadable"]
-    assert (
-        "| 20261101_000000 | ppo | unreadable | — | — | — | — | not built; the index could not read the run: OSError: "
-        "[Errno 5] Input/output error |"
-    ) in page
+    unreadable = next(line for line in page.splitlines() if line.startswith("| 20261101_000000 | ppo | unreadable |"))
+    assert unreadable.endswith("not built; the index could not read the run: OSError: [Errno 5] Input/output error |")
 
 
 def test_each_record_is_read_once_and_an_index_row_reads_less(tmp_path, monkeypatch):
@@ -2406,3 +2412,80 @@ def test_inventory_pairs_only_files_of_the_same_stage_and_step_without_opening_t
     assert pairs[f"{folder}/best_model.zip"]["missing"] == [f"{folder}/best_model_vecnorm.pkl"]
     assert pairs[f"{folder}/robust_best_model.zip"]["missing"] == [f"{folder}/robust_best_model.zip"]
     assert "1 of 5 (latest periodic step 100)" in run_index.render_run_report(run, index=index)
+
+
+@pytest.mark.parametrize("tree,kind", [("ppo_screen", "screen"), ("ppo_quick_test", "quick_test")])
+def test_complete_screen_and_quick_test_keep_the_panel_but_cannot_certify(tmp_path, tree, kind):
+    model = VELOCIRAPTOR_MONGOLIENSIS
+    run = _run(tmp_path, model, tree=tree)
+    _complete_bundle(run, algorithm="PPO", backend="stable-baselines3", dirname=lambda ref: stage_dirname(model, ref))
+    index = run_index.build_run_index(run)
+    assert index["run_kind"] == kind
+    assert index["certified"] == [] and index["replicated"] == []
+    assert index["summary"]["passed"] == ["hold", "locomote"]
+    for record in index["deliverables"]:
+        assert record["recorded_certified"] and record["panel_passed"]
+        assert record["certification_status"] == kind
+        assert not record["certified"] and not record["replicated"] and record["provisional"] is None
+    page = run_index.render_run_report(run, index=index)
+    assert "Ineligible for certification" in page and f"| hold | PASS | yes | no | {kind} |" in page
+    assert "every deliverable it records are certified" not in page
+
+
+def test_provenance_cannot_overrule_a_missing_stage_in_a_complete_bundle(tmp_path):
+    run, _ = _state_run("complete", tmp_path)
+    path = run / "summary.json"
+    record = json.loads(path.read_text())
+    del record["stages"]["1"]
+    path.write_text(json.dumps(record))
+    index = run_index.build_run_index(run)
+    assert index["certified"] == [] and index["replicated"] == []
+    assert any("cannot support a certification claim" in warning for warning in index["warnings"])
+
+
+def test_historical_summary_gaps_and_unchecked_pair_are_notes_only(tmp_path):
+    model = TYRANNOSAURUS_REX
+    run = _run(tmp_path, model)
+    (run / "training_summary.txt").write_text("Stage 1: Stance\n")
+    for folder, stage, stats in [
+        ("01_stance", "1", "stage1_final_vecnorm"),
+        ("02_recovery", "recovery", "best_model_vecnorm"),
+    ]:
+        directory = run / folder
+        directory.mkdir()
+        (directory / "stage_summary.txt").write_text(
+            f"Stage: {stage}\nBest model: models/best_model.zip\nVecNormalize: models/{stats}.pkl\nVerdict: FAIL\n"
+        )
+    before = {p: p.read_bytes() for p in run.rglob("*.txt")}
+    index = run_index.build_run_index(run)
+    assert index["certified"] == [] and index["summary"]["nodes"] == []
+    [row] = run_index.build_model_index(model.path(tmp_path))
+    assert row["summary_notes"] == index["summary"]["summary_notes"]
+    for page in (
+        run_index.render_run_report(run, index=index),
+        run_index.render_model_index(model.path(tmp_path), [row]),
+    ):
+        assert "omits stage recovery listed in 02_recovery/stage_summary.txt. That text records FAIL." in page
+        assert "01_stance/stage_summary.txt lists a best policy with final normalization statistics" in page
+        assert page.count("Verify both file digests before reuse") == 1
+    assert {p: p.read_bytes() for p in run.rglob("*.txt")} == before
+
+
+def test_an_excluded_ancestor_cannot_count_in_a_certification_tree(tmp_path):
+    run, _ = _state_run("complete", tmp_path)
+    record = run / "ancestors" / "recover"
+    record.mkdir(parents=True)
+    (record / "ancestor.json").write_text(json.dumps({"run_id": "stance6_r10LTSB_s42"}))
+    index = run_index.build_run_index(run)
+    assert "ancestors/recover/ancestor.json" in index["summary"]["excluded"]
+    assert index["certified"] == [] and index["replicated"] == []
+
+
+def test_a_different_handoff_cannot_borrow_a_published_reward_or_claim(tmp_path):
+    run, _ = _state_run("complete", tmp_path)
+    _verdict(run / "01_hold", COMPSOGNATHUS_LONGIPES_ROBOT, 1, passed=True)
+    index = run_index.build_run_index(run)
+    hold = next(row for row in index["deliverables"] if row["id"] == "hold")
+    assert hold["recorded_certified"] and not hold["certified"]
+    assert "selected_model_mean_reward" not in hold and hold["panel_passed"] is None
+    assert any("no matching stage verdict" in warning for warning in index["warnings"])

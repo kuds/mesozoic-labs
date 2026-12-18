@@ -31,6 +31,7 @@ from environments.shared.config import build_env
 from environments.shared.constants import PUBLICATION_SEED_START
 from environments.shared.plant_contract import PlantCompatibilityError, current_plant_identity
 from environments.shared.policy_loading import UNNORMALIZED_BANNER, PolicyLoadError, load_sb3_checkpoint
+from environments.shared.reporting.diagnostic_identity import diagnostic_identity
 from environments.shared.reporting.observation_ablation import (
     build_conditions,
     has_observation_mean,
@@ -74,7 +75,7 @@ def main(argv: list[str]) -> None:
         parser.error(str(exc))
 
     try:
-        model, normalizer, _ = load_sb3_checkpoint(
+        model, normalizer, normalization_path = load_sb3_checkpoint(
             args.model,
             args.vecnorm,
             lambda: build_env(model_id, stage),
@@ -86,6 +87,7 @@ def main(argv: list[str]) -> None:
         raise SystemExit(str(exc)) from exc
 
     try:
+        print(diagnostic_identity(model_id, stage, model, args.model, normalization_path))
         with build_env(model_id, stage) as env:
             print(f"\n{model_id} stage {stage}: {Path(args.model).name}")
             print(f"{args.episodes} episodes, seeds {args.seed}..{args.seed + args.episodes - 1}, deterministic")
@@ -102,13 +104,15 @@ def main(argv: list[str]) -> None:
         if normalizer is not None:
             normalizer.close()
 
+    print("Delta is change in return relative to the baseline, scaled by its absolute value for percentages.")
+    print("Length is in control steps. Full-hz is the fraction surviving the entire horizon.")
     baseline = results[0]["reward_mean"]
     width = max(len(result["name"]) for result in results)
     print(f"  {'condition':<{width}}  {'return':>18}  {'delta':>16}  {'ep len':>8}  {'full-hz':>8}")
     for result in results:
         delta = result["reward_mean"] - baseline
-        share = 100.0 * delta / baseline if baseline else float("nan")
-        delta_text = "--" if result is results[0] else f"{delta:+9.2f} ({share:+5.1f}%)"
+        relative = f"{100.0 * delta / abs(baseline):+5.1f}%" if baseline else "undefined"
+        delta_text = "--" if result is results[0] else f"{delta:+9.2f} ({relative})"
         print(
             f"  {result['name']:<{width}}  {result['reward_mean']:>9.2f} +/- {result['reward_std']:<6.2f}"
             f"  {delta_text:>16}  {result['length_mean']:>8.1f}  {result['full_horizon_share']:>7.0%}"
@@ -121,7 +125,7 @@ def main(argv: list[str]) -> None:
     if centered:
         print("\nThe mean trials replace the selected inputs with their VecNormalize running means.")
     print("Raw-zero trials set the selected measurements to zero before any normalization.")
-    print("Check the baseline against the run's stage_summary.txt before interpreting any delta.")
+    print("Compare only trials using the same task, reset seeds, checkpoint and normalization.")
 
 
 if __name__ == "__main__":

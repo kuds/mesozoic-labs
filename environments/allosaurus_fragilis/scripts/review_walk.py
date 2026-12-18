@@ -18,18 +18,23 @@ import numpy as np
 
 from environments.allosaurus_fragilis.scripts.reference_walk import PERIOD, START, ReferenceWalk
 from environments.shared import species_registry
+from environments.shared.behavior_evaluation import settling_allowance_s
 from environments.shared.command_tracking_panel import roll_command_panel, zero_action_predict
 from environments.shared.config import load_stage_config
 from environments.shared.curriculum.command_tracking_gate import (
     CRUISE_FAMILY,
-    SETTLE_BASE_S,
     STAND_CRITERIA,
     evaluate_command_tracking_gate,
     sample_in_tolerance,
     summarize_command_panel,
     thresholds_from_curriculum,
 )
-from environments.shared.direction_commands import tracking_window_steps
+from environments.shared.direction_commands import (
+    TRACKING_WINDOW_CHANNELS,
+    TrackingWindow,
+    tracking_window_sample,
+    tracking_window_steps,
+)
 from environments.shared.file_io import atomic_write_json
 from environments.shared.model_id import ModelId
 from environments.shared.scripts.walk_stop_walk import first_dwell_step
@@ -92,8 +97,8 @@ def _startup(episode, rows):
     the first good step of a one-second dwell against the deadline.
     """
     dt, measurement = episode.dt, episode.measurement
-    deadline = (
-        SETTLE_BASE_S + episode.initial_heading_error_rad / measurement.yaw_rate_max + measurement.tracking_window_s
+    deadline = settling_allowance_s(
+        episode.initial_heading_error_rad, measurement.yaw_rate_max, measurement.tracking_window_s
     )
     tolerance = measurement.tolerance("velocity_tolerance")
     series = {
@@ -113,9 +118,10 @@ def _startup(episode, rows):
     n = tracking_window_steps(measurement.tracking_window_s, dt)
     stride = round(PERIOD / dt)
     flags = np.array([sample_in_tolerance(row, measurement) for row in rows])
-    count = np.arange(1, len(t) + 1)
     total = np.r_[0, np.cumsum(vx)]
-    series["trailing_v_x"] = (total[count] - total[np.maximum(0, count - n)]) / np.minimum(n, count)
+    window = TrackingWindow(max(n, 1))
+    forward = TRACKING_WINDOW_CHANNELS.index("actual_v_x")
+    series["trailing_v_x"] = np.array([window.push(tracking_window_sample(row))[forward] for row in rows])
     series["in_tolerance"] = flags
 
     def first(mask, offset=0.0):

@@ -363,6 +363,51 @@ The Drive table reads the published values without rounding again.
 Do not manually copy metrics among JSON, CSV, and documentation. The bundle
 validator treats disagreements as conflicts.
 
+### Which checkpoint does a number describe?
+
+| Evidence | Summary and table fields | What the number describes |
+| --- | --- | --- |
+| `evaluations.npz` | `best_eval_reward` in JSON, `best_mean_reward` in CSV | Highest mean return across in-training evaluation steps |
+| `evaluation_final.csv` | `final_eval_reward` in JSON, `last_mean_reward` in CSV | Final checkpoint evaluated with its own normalization statistics |
+| `evaluation_selected.csv` | `selected_model_reward` in JSON, `selected_model_mean_reward` in CSV | Handoff checkpoint evaluated with the statistics selected alongside it |
+| Gate panel | Gate-specific counts, bounds and recorded verdict | Whether the evaluated policy met this stage's criteria |
+
+The CLI, notebook and evidence reader use `result_metrics.evaluation_panel`
+for episode statistics. Each episode gets equal weight. The spread is the
+population standard deviation over episodes. Forward velocity is in m/s,
+projected onto the active command heading or the spawn heading for a task
+without commands. The episode mean uses every control step. Distance is
+the terminal cumulative XY path in metres.
+
+The last screen can precede an optimizer update at the very same step as
+the final model. A report rebuilt from training history keeps that screen
+and the separate diagnostics in `metrics.json` labelled by source. Missing
+publication panels stay unavailable. An episode with incomplete velocity
+samples or a missing terminal path cannot supply a finite publication row.
+
+### How many Hold trials were measured?
+
+For the floor-contact Hold gates, the summary and both results CSVs separate
+the required minimum from the measured panel.
+
+| Field | Meaning |
+| --- | --- |
+| `stance_required_seeds` | Minimum reset seeds under the judged gate (`min_eval_episodes`) |
+| `stance_observed_seeds` | Distinct reset seeds in the scored policy panel |
+| `stance_heading_count` | Number of headings measured for each seed |
+| `stance_policy_episodes` | Policy episodes across all headings, excluding the zero-action reference |
+
+For the six-heading gate, a seed counts as clean only if the policy held
+at every heading. The denominator for `stance_heading_clean_seed_fraction`
+and its one-sided 95% lower bound `stance_heading_clean_seed_lcb` is the
+number of observed seeds. One clean seed tested at six headings gives six
+policy episodes and a lower bound of 0.05. A gate requiring 40 seeds fails
+that panel. A skipped or rejected report leaves the observations empty.
+The single-heading gate uses `stance_clean_fraction` and `stance_clean_lcb`.
+
+Earlier CSVs used `stance_eval_episodes` for the configured minimum. Keep
+that column separate from measured counts in any historical comparison.
+
 ### Which gate judged the checkpoint?
 
 A later judgement may apply a different gate or stricter thresholds than
@@ -715,12 +760,23 @@ documents its columns). The ledger is read from the notebook's own checkout
 the next time the notebook runs on Colab. A row records a judgement only: it
 certifies no run and promotes nothing.
 
-`environments.shared.reporting.runs_summary` holds what the notebook calls:
-`load_offline_judgements` validates the ledger; `merge_runs_summary` appends
-its rows after the notebook's (a `PASS` verdict reads `stage_passed` true, a
-`FAIL` false and any other verdict empty, and a row's `run_path` is its
-`run_dir`); and `write_runs_summary` writes the union of every row's columns,
-with a missing cell empty: the identity columns first, then the ledger's own
+`environments.shared.result_scope.certification_fields` distinguishes a
+`panel_passed` result from the bundle's `recorded_certified` flag. Only an
+eligible training deliverable with a passing panel and a published certification
+counts as `certified`. A screen, quick test, excluded run or non-advancing pilot
+never counts. `provisional` means that a certified deliverable falls short of
+`certification_seeds`. `replicated` requires at least two distinct training seeds
+and meeting that requirement. Drive and the run index show the requirement at
+publication. The catalog uses the current requirement. Reset seeds and multiple
+judgements of one checkpoint do not add training replicates.
+
+The notebook calls `environments.shared.reporting.runs_summary`.
+`load_offline_judgements` validates the ledger. `merge_runs_summary` appends
+its rows with `run_path` as `run_dir`. Offline PASS and FAIL set `panel_passed`
+true and false respectively. Other outcomes leave it empty. All offline rows
+leave `stage_passed` and `run_kind` empty. `write_runs_summary` writes the union
+of every row's columns, leaving missing cells empty. The identity and outcome
+columns come first, then the ledger's own
 when the file holds an offline row, then every other column sorted, then the
 metric columns of `collected_results.csv`. Each file is written to a
 temporary file beside it and moved over it with `os.replace`, as

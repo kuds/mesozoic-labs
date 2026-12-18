@@ -29,6 +29,7 @@ The end-to-end figures of a trained stage are in
 
 from __future__ import annotations
 
+import csv
 import inspect
 import json
 import logging
@@ -290,8 +291,9 @@ class TestTheChartTrace:
         assert path == tmp_path / COMMAND_TRACKING_TRACE_CSV
         read = read_command_tracking_trace(path)
         assert read is not None and len(read) == len(rows)
-        assert math.isnan(read[3]["actual_yaw_rate"])
-        read[3]["actual_yaw_rate"] = rows[3]["actual_yaw_rate"] = 0.0
+        for key in ("actual_yaw_rate", "scored_actual_yaw_rate_rad_s"):
+            assert math.isnan(read[3][key]) and math.isnan(rows[3][key])
+            read[3][key] = rows[3][key] = 0.0
         assert read == rows
         assert read[1]["reward"] == 0.1 + 0.2
         grouped = trace_episodes(read)
@@ -351,6 +353,129 @@ def _charted_stage(tmp_path: Path, *, history: bool = True, failing: bool = Fals
 
 
 class TestTheCommandTrackingFigure:
+    def test_legacy_windowed_trace_draws_raw_samples_with_no_invented_scored_band(self, tmp_path):
+        pytest.importorskip("matplotlib")
+        from environments.shared.visualization import plot_command_tracking
+
+        directory = _charted_stage(tmp_path)
+        report_path = directory / "command_tracking_report.json"
+        report = json.loads(report_path.read_text())
+        report["measurement"]["tracking_window_s"] = 1.12
+        report_path.write_text(json.dumps(report))
+        path = directory / COMMAND_TRACKING_TRACE_CSV
+        with path.open(newline="") as source:
+            rows = list(csv.DictReader(source))
+        legacy = COMMAND_TRACKING_TRACE_FIELDNAMES[: COMMAND_TRACKING_TRACE_FIELDNAMES.index("command_event_id")]
+        with path.open("w", newline="") as target:
+            writer = csv.DictWriter(target, legacy, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(rows)
+        axes = plot_command_tracking(directory).axes
+        assert not axes[0].collections and not axes[1].collections
+        assert any("unavailable" in t.get_text() for t in axes[0].texts)
+        assert axes[3].collections and axes[4].collections  # A stop still uses instantaneous measurements.
+
+    def test_follow_restart_uses_executed_steps_and_the_scored_window(self, tmp_path):
+        """Seed 3052's real request stream at a stationary pose, including the first moving interval."""
+        pytest.importorskip("matplotlib")
+        from environments.shared.command_frame import COMMAND_STREAM_DOMAIN
+        from environments.shared.config import load_stage_config
+        from environments.shared.curriculum.command_tracking_gate import (
+            panel_measurement,
+            reduce_command_episode,
+            summarize_command_panel,
+        )
+        from environments.shared.direction_commands import (
+            DirectionCommandController,
+            TrackingWindow,
+            tracking_metrics,
+            tracking_window_sample,
+            tracking_window_steps,
+            windowed_tracking_metrics,
+        )
+        from environments.shared.model_id import ModelId
+        from environments.shared.reporting.command_tracking_report import render_command_tracking_report
+        from environments.shared.visualization import plot_command_tracking
+
+        stage = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "follow_direction")
+        config = stage["env_kwargs"]["command_config"]
+        thresholds = thresholds_from_curriculum(stage["curriculum_kwargs"])
+        measurement = panel_measurement(config, thresholds)
+        seed, dt = 3052, 0.01
+        controller = DirectionCommandController(config)
+        controller.reset(np.random.default_rng(np.random.SeedSequence([seed, 0, COMMAND_STREAM_DOMAIN])), 0.0)
+        window = TrackingWindow(tracking_window_steps(measurement.tracking_window_s, dt))
+        steps = []
+        for step in range(1, 2001):
+            state = controller.update((step - 1) * dt, 0.0)
+            metrics = tracking_metrics(state, np.zeros(2), 0.0)
+            row = {
+                **state.as_info(),
+                **metrics,
+                "step": step,
+                "time_s": step * dt,
+                "reward": 0.0,
+                "course_progress_m": 0.0,
+            }
+            row.update(windowed_tracking_metrics(metrics, window.push(tracking_window_sample(row))))
+            steps.append(row)
+        episode = reduce_command_episode(
+            steps,
+            episode=0,
+            seed=seed,
+            dt=dt,
+            horizon=len(steps),
+            planned_events=controller.events,
+            initial_heading=0.0,
+            measurement=measurement,
+        )
+        report = {
+            "profile": FOLLOW_PROFILE,
+            "thresholds": {"min_follow_tracking_fraction": 0.6},
+            "measurement": measurement.as_dict(),
+            "handoff": {"checkpoint_sha256": "test"},
+            "summary": summarize_command_panel([episode], thresholds=thresholds),
+            "episode_evidence": [{"record": episode.as_dict(), "success": False}],
+        }
+        (tmp_path / "command_tracking_report.json").write_text(json.dumps(report))
+        np.savez(tmp_path / "diagnostics.npz", timesteps=[100, 200], tracking_in_tolerance=[0.3, 0.4])
+        rows = trace_rows([episode], [steps], measurement, report=report)
+        path = write_command_tracking_trace(tmp_path, rows)
+        assert read_command_tracking_trace(path) == rows
+        first = next(index for index, row in enumerate(rows) if row["desired_speed"] > 0)
+        assert rows[first]["command_event_start_s"] == pytest.approx(17.7801, abs=0.0001)
+        assert rows[first]["desired_speed"] == pytest.approx(1.03323, abs=0.00001)
+        assert rows[first - 1]["tracking_window_s"] == 0 and rows[first]["tracking_window_s"] == 1.12
+        assert rows[first]["scored_desired_speed_mps"] == pytest.approx(rows[first]["desired_speed"] / 112)
+        assert all(row["in_tolerance"] for row in rows if row["stand_hold_sample"])
+        assert not any(row["stand_hold_sample"] for row in rows[first:])
+        assert episode.stand_hold_fraction == 1.0 and episode.tracking_fraction == first / len(rows)
+        text = render_command_tracking_report(report)
+        assert "mean whole-episode fraction" in text and "1.000 mean over 1/1" in text
+        del report["summary"]["all"]["stand_hold_episodes"]
+        assert "lacks a stop-only denominator" in render_command_tracking_report(report)
+
+        speed, yaw, heading, training = plot_command_tracking(tmp_path).axes
+        assert "stand reset" in speed.get_title()
+        assert any("whole episode" in line.get_label() for line in training.lines)
+        assert not any("settle" in line.get_label() for axis in (speed, heading) for line in axis.lines)
+        assert np.isnan(heading.lines[0].get_ydata()[:first]).all()
+        assert np.isfinite(heading.lines[0].get_ydata()[first:]).all()
+        assert any("scored over 1.12 s" in line.get_label() for line in speed.lines)
+        for axis, target, limit in (
+            (speed, "scored_desired_speed_mps", "speed_tolerance_mps"),
+            (yaw, "scored_command_yaw_rate_rad_s", "yaw_rate_tolerance_rad_s"),
+        ):
+            band = axis.collections[0].get_paths()[0]
+            assert band.contains_point((0.005, 0.05))
+            for index in (first, first + 112):
+                row = rows[index]
+                x = row["time_s"] - dt / 2
+                assert band.contains_point((x, row[target] + row[limit] - 0.001))
+                assert not band.contains_point((x, row[target] + row[limit] + 0.001))
+        assert rows[first]["speed_tolerance_mps"] == 0.2 and rows[first - 1]["speed_tolerance_mps"] == 0.1
+        assert rows[-1]["scored_command_yaw_rate_rad_s"] == pytest.approx(0.3)
+
     def test_one_column_per_chart_episode_and_the_history_against_the_bar(self, tmp_path):
         pytest.importorskip("matplotlib")
         from environments.shared.visualization import plot_command_tracking
@@ -363,9 +488,9 @@ class TestTheCommandTrackingFigure:
         titles = [axis.get_title() for axis in figure.axes if axis.get_title()]
         cruise, stand = _chart_episodes()
         assert any(
-            f"cruise episode, seed {cruise.seed}" in title and "the certified episode" in title for title in titles
+            f"Seed {cruise.seed} · cruise reset" in title and "trace matches report" in title for title in titles
         )
-        assert any(f"stand episode, seed {stand.seed}" in title and "passed" in title for title in titles)
+        assert any(f"Seed {stand.seed} · stand reset" in title and "passed" in title for title in titles)
         training = figure.axes[-1]
         labels = [line.get_label() for line in training.get_lines()]
         assert "in-tolerance fraction of training steps" in labels
@@ -539,7 +664,7 @@ class TestTheCommandTrackingFigure:
         figure = plot_command_tracking(directory)
         titles = " ".join(axis.get_title() for axis in figure.axes)
         assert "failed: min_cruise_tracking_fraction" in titles
-        assert "re-rolled; its record is not the report's" in titles
+        assert "re-rolled trace differs from report" in titles
 
     def test_a_trace_of_another_pair_is_not_drawn(self, tmp_path, caplog):
         """Each trace row names the checkpoint it was rolled on; rows of another than the report's handoff are left

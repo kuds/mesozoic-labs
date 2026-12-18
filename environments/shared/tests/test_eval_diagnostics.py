@@ -184,6 +184,8 @@ class TestStageAwareEvalCallback:
         callback = StageAwareEvalCallback(
             eval_env,
             stage=1,
+            horizon=2,
+            control_dt=0.02,
             log_path=str(tmp_path),
             eval_freq=1,
             n_eval_episodes=2,
@@ -193,8 +195,14 @@ class TestStageAwareEvalCallback:
 
         assert callback.on_step() is True
 
-        data = np.load(tmp_path / "evaluations.npz")
-        assert "successes" not in data.files
+        from environments.shared.evaluation_history import recorded_survival
+
+        with np.load(tmp_path / "evaluations.npz") as data:
+            assert "successes" not in data.files
+            assert data["max_episode_steps"].item() == 2
+            assert data["control_dt_s"].item() == 0.02
+            assert data["termination_causes"].tolist() == [["terminated", "terminated"]]
+            assert recorded_survival(data, 2) == [[False, False]]
         assert callback.evaluations_forward_velocities == [[1.5, 1.5]]
         assert "Success rate" not in capsys.readouterr().out
 
@@ -590,6 +598,13 @@ def test_survival_and_fall_counts_agree_across_evaluation_outputs():
     assert history["full_horizon"].tolist() == [1]
     assert history["falls"].tolist() == [1]
     assert reduce_training(header, csv_rows)["falls"].tolist() == [1]
+    source.evaluations_termination_causes = [[]]
+    assert [row["full_horizon"] for row in source._ledger_rows()] == [""] * 4
+    assert plateau._stance_panel(0) is None
+    assert plateau._survival(0) is None
+    source.evaluations_termination_causes = [["truncated", "", "course_complete", "terrain_boundary"]]
+    assert plateau._stance_panel(0) is None
+    assert plateau._survival(0) is None
 
 
 class TestStanceShareCapture:

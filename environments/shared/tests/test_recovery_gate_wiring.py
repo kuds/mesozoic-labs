@@ -407,6 +407,15 @@ class TestSharedEntryPointReachesTheFrozenGate:
         results = self._apply(stage_dir, _successes_by_seed())
         assert results["gate_passed"] is True
         assert results["publication_gate_passed"] is True
+        from environments.shared.reporting.formatting import stage_metric_values
+
+        assert results["recovery_episodes"] == len(_successes_by_seed())
+        assert results["recovery_successes"] == sum(_successes_by_seed().values())
+        assert results["recovery_success_lcb"] >= MIN_RECOVERY_SUCCESS_LCB
+        assert results["recovery_paired_delta_lcb"] >= MIN_PAIRED_SUCCESS_DELTA_LCB
+        for target in ("summary", "csv"):
+            projected = stage_metric_values(results, target=target)
+            assert projected["recovery_success_lcb"] == round(results["recovery_success_lcb"], 4)
         assert results["gate_failures"] == []
 
     def test_a_failing_panel_records_the_criterion(self, tmp_path):
@@ -418,6 +427,7 @@ class TestSharedEntryPointReachesTheFrozenGate:
     def test_no_panel_still_fails_closed(self, tmp_path):
         stage_dir = _stage_dir(tmp_path)
         results = self._apply(stage_dir, None)
+        assert "recovery_episodes" not in results
         assert results["gate_passed"] is False
 
     def test_no_stage_dir_still_fails_closed(self):

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 import numpy as np
 
+from ..evaluation_history import recorded_causes
 from ..file_io import sha256_file
 from ..run_layout import FINAL_PAIR_SUFFIX
 from . import sb3_compat
@@ -637,6 +638,7 @@ def seed_resume_eval_state(
             successes = [np.asarray(row) for row in data["successes"]] if "successes" in data else None
             # Each evaluation's command families (a live stage's record, decision D-D62); None without them.
             families = recorded_command_families(data)
+            causes = recorded_causes(data)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning("Could not seed resume eval state from %s: %s", path, exc)
         return 0
@@ -729,6 +731,8 @@ def seed_resume_eval_state(
     seed_prior = getattr(eval_callback, "seed_prior_history", None)
     if callable(seed_prior):
         seed_prior(seeded)
+        if causes is not None and hasattr(eval_callback, "evaluations_termination_causes"):
+            eval_callback.evaluations_termination_causes = causes[:seeded]
     plan = getattr(eval_callback, "command_evaluation", None)
     if isinstance(plan, CommandEvaluationPlan):
         # A live stage's families, aligned with the seeded results, so the next save of evaluations.npz carries

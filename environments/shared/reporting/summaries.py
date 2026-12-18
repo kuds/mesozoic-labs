@@ -8,7 +8,13 @@ from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_SUMMARY_KEYS
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
 from ..model_id import ModelId
 from ..result_schema import GATE_IDENTITY_FIELDS
-from .formatting import _optional_metric, format_duration_hms, parse_optional_bool, stage_metric_values
+from .formatting import (
+    _optional_metric,
+    format_duration_hms,
+    hold_panel_columns,
+    parse_optional_bool,
+    stage_metric_values,
+)
 
 
 def _stage_reference(value: Any) -> "int | str":
@@ -52,6 +58,8 @@ def _canonical_stage_summary(result: Mapping[str, Any]) -> dict[str, Any]:
     for key in GATE_IDENTITY_FIELDS:
         if key in result:
             stage_summary[key] = result[key]
+    hold = hold_panel_columns(result.get("gate_kind"), result, result.get("judged_curriculum", {}))
+    stage_summary.update({key: value for key, value in hold.items() if value is not None})
     # command_tracking/v1 (decision D-D61): the profile and each family's
     # counts and bounds the post-stage judgement re-derived, under their
     # stage-result names, which the catalog headline reads (the walk profile's

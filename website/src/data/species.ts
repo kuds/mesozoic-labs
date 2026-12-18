@@ -237,6 +237,7 @@ export interface ResultStage {
   description: string;
   timesteps: number;
   bestEvalReward: number | null;
+  selectedModelReward: number | null;
   finalEvalReward: number | null;
   averageForwardVelocity: number | null;
   averageEpisodeLength: number | null;
@@ -276,7 +277,8 @@ export interface ResultDeliverable {
   replicationCount: number;
   /** The CURRENT config's certification_seeds; provisional is replicationCount < certificationSeeds (D-B10/D-B11). */
   certificationSeeds: number;
-  provisional: boolean;
+  provisional: boolean | null;
+  replicated: boolean;
   headline: HeadlineMetric[];
 }
 
@@ -478,6 +480,7 @@ interface RawResultStage {
   description: string;
   timesteps: number;
   best_eval_reward: number | null;
+  selected_model_reward: number | null;
   final_eval_reward: number | null;
   avg_forward_vel: number | null;
   avg_episode_length: number | null;
@@ -504,11 +507,19 @@ interface RawResultDeliverable {
   label: string;
   recipe: string | null;
   gate_kind: string | null;
+  source: string;
+  run_kind: string;
+  panel_passed: boolean | null;
+  pilot: boolean;
+  certification_eligible: boolean;
+  recorded_certified: boolean;
+  certification_status: string;
   certified: boolean;
   model_hash: string;
   replication_count: number;
   certification_seeds: number;
-  provisional: boolean;
+  provisional: boolean | null;
+  replicated: boolean;
   headline: RawHeadlineMetric[];
 }
 
@@ -720,6 +731,7 @@ function adaptDeliverable(deliverable: RawResultDeliverable): ResultDeliverable 
     replicationCount: deliverable.replication_count,
     certificationSeeds: deliverable.certification_seeds,
     provisional: deliverable.provisional,
+    replicated: deliverable.replicated,
     headline: deliverable.headline.map(adaptHeadlineMetric),
   };
 }
@@ -760,6 +772,7 @@ function adaptResult(result: RawResult): PublishedResult {
       description: stage.description,
       timesteps: stage.timesteps,
       bestEvalReward: stage.best_eval_reward,
+      selectedModelReward: stage.selected_model_reward,
       finalEvalReward: stage.final_eval_reward,
       averageForwardVelocity: stage.avg_forward_vel,
       averageEpisodeLength: stage.avg_episode_length,
