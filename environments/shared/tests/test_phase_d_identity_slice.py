@@ -27,6 +27,7 @@
 
 from __future__ import annotations
 
+import json
 import pickle
 from pathlib import Path
 from typing import Any
@@ -525,6 +526,9 @@ def test_a_live_stage_trains_saves_evaluates_and_reloads_at_identity(tmp_path, m
     monkeypatch.setattr(sb3_callbacks, "sync_envs_normalization", recording_sync)
     output = tmp_path / "run"
     model = _train(output, configs, key, algorithm, steps=256, report_metrics=True, post_eval_episodes=1)
+    metrics = json.loads((output / "metrics.json").read_text())
+    assert metrics["post_eval_episodes"] == 1
+    assert "mean_distance_traveled" in metrics and "eval_distance_traveled" not in metrics
     assert "command" in model.mesozoic_task_fingerprint
     assert model.mesozoic_task_fingerprint == stage_task_fingerprint(
         COMPSOGNATHUS_LONGIPES, "locomote", stage_config=live

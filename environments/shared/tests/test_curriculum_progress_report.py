@@ -480,6 +480,13 @@ class TestTheRecord:
         source.evaluations_command_families = [[], *source.evaluations_command_families[1:]]
         assert callback.record("training")["checkpoints"]["robust_best_model_timesteps"] is None
 
+    def test_fractional_steps_cannot_claim_a_tied_best_score(self, tmp_path):
+        callback = _callback(tmp_path)
+        source = callback.eval_callback
+        source.evaluations_timesteps[0] = 100.5
+        source.evaluations_results[0] = source.evaluations_results[-1]
+        assert callback._checkpoints()["best_model_timesteps"] == 300
+
     def test_a_command_free_stage_reads_the_pooled_score_whatever_the_history_holds(self, tmp_path):
         callback = _callback(tmp_path)
         callback.robust_callback = SimpleNamespace(

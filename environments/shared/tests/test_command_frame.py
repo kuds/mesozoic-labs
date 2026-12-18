@@ -401,7 +401,7 @@ def test_the_train_base_loaders_require_the_stage_command_mode(monkeypatch):
     import environments.shared.curriculum as curriculum
     from environments.shared import train_base
 
-    for helper in (train_base._load_vecnorm_into_envs, train_base._post_training_eval_panels):
+    for helper in (train_base._load_vecnorm_into_envs, train_base._post_training_eval_panel):
         parameter = inspect.signature(helper).parameters["command_mode"]
         assert parameter.kind is inspect.Parameter.KEYWORD_ONLY, helper.__name__
         assert parameter.default is inspect.Parameter.empty, helper.__name__

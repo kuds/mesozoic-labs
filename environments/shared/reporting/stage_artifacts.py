@@ -393,8 +393,7 @@ def _handoff_in_training(
     handoff's own (``mean - 1.0 x std`` for ``robust_best_model``, ``mean``
     for ``best_model``).  As a cross-check, ``first_scoring_timesteps`` is
     the step of the first evaluation whose score equals the history's best
-    (``progress_report._first_evaluation_scoring``, ``progress.json``'s
-    reading), and ``step_agrees`` whether it is the checkpoint's step.
+    (using the same scores as ``progress.json``), and ``step_agrees`` whether it is the checkpoint's step.
 
     On a live-command stage (*stage_config*'s ``command_mode`` is not
     ``"none"``, decision D-D62) ``robust_best_model`` is scored by the
@@ -423,12 +422,20 @@ def _handoff_in_training(
             family_weights,
             recorded_command_families,
         )
-        from ..curriculum.progress_report import _first_evaluation_scoring
+        from ..evaluation_history import (
+            pooled_selection_score,
+            recorded_panel_stats,
+            recorded_screen_rows,
+            scored_evaluations,
+            valid_screen_step,
+        )
         from ..task_fingerprint import read_checkpoint_attribute
 
         recorded = read_checkpoint_attribute(model_zip, "num_timesteps")
         if recorded is None:
             raise LookupError(f"{Path(model_zip).name} records no num_timesteps (not a readable SB3 zip)")
+        if not valid_screen_step(recorded):
+            raise LookupError("invalid checkpoint num_timesteps")
         timesteps = int(recorded)
         out["timesteps"] = timesteps
         rule = TRAINING_SELECTION_RULES.get(str(selected_name))
@@ -437,19 +444,23 @@ def _handoff_in_training(
             # Only the checkpoints selected by these callbacks inherit its data.
             out["unavailable_reason"] = "No training screen bound to this checkpoint"
             return out
-        stop_probability = _live_stop_probability(stage_config)
+        name, risk = rule
+        stop_probability = _live_stop_probability(stage_config) if selected_name == "robust_best_model" else None
         with np.load(stage_file(stage_dir, "evaluations.npz")) as record:
-            steps = [int(value) for value in record["timesteps"]]
-            results = [np.asarray(row, dtype=float) for row in record["results"]]
+            rows = recorded_screen_rows(record)
+            if rows is None:
+                raise LookupError("evaluations.npz has no aligned steps and reward panels")
+            steps, results = rows
             families = None if stop_probability is None else recorded_command_families(record)
-        if timesteps not in steps:
-            raise LookupError(f"evaluations.npz holds no evaluation at the checkpoint's {timesteps:,} steps")
-        rewards = results[steps.index(timesteps)]
-        mean, std = float(rewards.mean()), float(rewards.std())
+        matches = [i for i, step in enumerate(steps.tolist()) if step == timesteps]
+        if len(matches) != 1:
+            raise LookupError(f"evaluations.npz has no unique evaluation at the checkpoint's {timesteps:,} steps")
+        rewards = results[matches[0]]
+        mean, std = recorded_panel_stats(rewards)
+        if not math.isfinite(mean) or not math.isfinite(std):
+            raise LookupError("the checkpoint's evaluation has incomplete rewards")
         out.update(mean_reward=mean, std_reward=std, episodes=int(rewards.size))
-        if stop_probability is not None and str(selected_name) == "robust_best_model":
-            # A live stage: the tracker's family-aware score of each evaluation, on the families it rolled.
-            risk = rule[1]
+        if stop_probability is not None:
             if families is None:
                 raise LookupError(
                     "evaluations.npz records no command families, and a live-command stage's robust score is "
@@ -460,24 +471,22 @@ def _handoff_in_training(
             def family_score(values: Any, labels: Any) -> float:
                 return family_robust_score(values, labels, weights, risk_coef=risk)
 
-            scores = [family_score(row, labels) for row, labels in zip(results, families)]
-            out["selection_rule"] = family_selection_rule(stop_probability, risk)
-            out["selection_score"] = scores[steps.index(timesteps)]
-            out["first_scoring_timesteps"] = _first_evaluation_scoring(
-                results, steps, max(scores), family_score, families
-            )
-            out["step_agrees"] = out["first_scoring_timesteps"] == timesteps
+            scores = list(scored_evaluations(results, steps, family_score, families))
+            name = family_selection_rule(stop_probability, risk)
         else:
-            name, risk = rule
+            scores = list(scored_evaluations(results, steps, lambda row: pooled_selection_score(row, risk)))
 
-            def score(values: Any) -> float:
-                return float(np.mean(values) - risk * np.std(values))
-
-            best = max(score(row) for row in results)
-            out["selection_rule"] = name
-            out["selection_score"] = score(rewards)
-            out["first_scoring_timesteps"] = _first_evaluation_scoring(results, steps, best, score)
-            out["step_agrees"] = out["first_scoring_timesteps"] == timesteps
+        selected_score = next((score for step, score in scores if step == timesteps), None)
+        if selected_score is None:
+            raise LookupError("the checkpoint's evaluation could not be scored")
+        # max keeps the first tie, matching both checkpoint trackers.
+        first, _ = max(scores, key=lambda pair: pair[1])
+        out.update(
+            selection_rule=name,
+            selection_score=selected_score,
+            first_scoring_timesteps=first,
+            step_agrees=first == timesteps,
+        )
     except Exception as exc:  # noqa: BLE001 - a sidecar must never cost the certificate or the run
         out["error"] = f"{type(exc).__name__}: {exc}"
     return out

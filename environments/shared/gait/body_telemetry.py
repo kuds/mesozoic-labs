@@ -119,6 +119,7 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
+from ..action_statistics import mean_squared_change, rms
 from .actuation import JointDrives
 from .balance_telemetry import (
     actuator_force_fraction,
@@ -644,6 +645,12 @@ def _commands(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, se
     if actions.ndim != 2 or actions.shape[1] != len(names) or not actions.size or not np.isfinite(actions).all():
         return
     means = actions.mean(axis=0)
+    if len(actions) > 1:
+        deltas = np.diff(actions, axis=0)
+        out[ACTION_DELTA_COLUMN] = mean_squared_change(deltas)
+        for group, indices in layout.groups:
+            if indices:
+                out[f"{group}_command_delta_rms"] = rms(deltas[:, list(indices)])
     saturated = saturated_steps(actions, SATURATION_ABS)
     assert saturated is not None  # the window is non-empty and finite (above)
     shares = saturated.mean(axis=0)
@@ -693,29 +700,8 @@ def _posture(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, win
     out["root_roll_max_deg"] = finite_max(roll[window])
 
 
-def command_deltas(trace: "EpisodeTrace", settle: int) -> np.ndarray | None:
-    """(D, nu) the window's step-to-step command changes: each window step from ``max(settle, 1)`` against the one
-    before it (the evaluation's ``action_delta`` rule); ``None`` when a step it reads has no action."""
-    actions = np.asarray(trace.action, dtype=np.float64)
-    first = max(settle, 1)
-    if actions.shape[0] <= first:
-        return np.zeros((0, actions.shape[1] if actions.ndim == 2 else 0))
-    used = actions[first - 1 :]
-    if not np.isfinite(used).all():
-        return None
-    deltas: np.ndarray = np.diff(used, axis=0)
-    return deltas
-
-
 def _energy(out: dict[str, Any], trace: "EpisodeTrace", layout: BodyLayout, settle: int) -> None:
-    deltas = command_deltas(trace, settle)
     nu = len(layout.actuator_names)
-    if deltas is not None and deltas.shape[1:] == (nu,) and deltas.shape[0]:
-        out[ACTION_DELTA_COLUMN] = float(np.mean(np.sum(deltas * deltas, axis=1)))
-        for group, indices in layout.groups:
-            if indices:
-                part = deltas[:, list(indices)]
-                out[f"{group}_command_delta_rms"] = float(np.sqrt(np.mean(part * part)))
     force_substep = getattr(trace, "actuator_force_substep", None)
     velocity_substep = getattr(trace, "actuator_velocity_substep", None)
     if force_substep is None or velocity_substep is None:

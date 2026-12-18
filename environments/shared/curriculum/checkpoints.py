@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, TypeGuard
 
 import numpy as np
 
-from ..evaluation_history import recorded_causes
+from ..evaluation_history import pooled_selection_score, recorded_causes, recorded_screen_rows, valid_screen_step
 from ..file_io import sha256_file
 from ..run_layout import FINAL_PAIR_SUFFIX
 from . import sb3_compat
@@ -113,7 +113,7 @@ class RobustBestModelCallback(BaseCallback):  # type: ignore[misc]
         values = np.asarray(returns, dtype=float)
         plan = self.command_evaluation
         if plan is None:
-            return float(values.mean() - self.risk_coef * values.std())
+            return pooled_selection_score(values, self.risk_coef)
         if families is None:
             raise ValueError("a live-command stage's robust score needs each evaluation episode's command family")
         return family_robust_score(values, families, plan.family_weights(), risk_coef=self.risk_coef)
@@ -632,8 +632,12 @@ def seed_resume_eval_state(
         return 0
     try:
         with np.load(path) as data:
-            timesteps = [int(value) for value in data["timesteps"]]
-            results = [np.asarray(row) for row in data["results"]]
+            rows = recorded_screen_rows(data)
+            if rows is None or not all(valid_screen_step(step) for step in rows[0]) or not np.isfinite(rows[1]).all():
+                # Dropping individual rows would shift the parallel episode and diagnostic histories.
+                raise ValueError("invalid evaluation steps or incomplete rewards")
+            timesteps = [int(value) for value in rows[0]]
+            results = list(rows[1])
             ep_lengths = [np.asarray(row) for row in data["ep_lengths"]]
             successes = [np.asarray(row) for row in data["successes"]] if "successes" in data else None
             # Each evaluation's command families (a live stage's record, decision D-D62); None without them.
@@ -642,13 +646,10 @@ def seed_resume_eval_state(
     except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning("Could not seed resume eval state from %s: %s", path, exc)
         return 0
-    if not results:
-        return 0
-
     # Best trackers cover the FULL record — a pre-crash best_model.zip must
     # stay protected even when its evaluation postdates the resumed
     # checkpoint and is therefore dropped from the history below.
-    best_mean = max(float(np.asarray(row, dtype=float).mean()) for row in results)
+    best_mean = max(pooled_selection_score(np.asarray(row, dtype=float)) for row in results)
     if eligible_candidates is None:
         model_dir = next(
             (cb.model_dir for cb in callbacks if isinstance(cb, RobustBestModelCallback)),

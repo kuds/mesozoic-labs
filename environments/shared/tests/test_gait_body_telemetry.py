@@ -232,7 +232,7 @@ class TestCommands:
         assert math.isnan(missing["tail_act_command_mean"]) and missing["rail_actuators"] == ""
         assert math.isnan(missing["action_delta_mean"]) and math.isnan(missing["legs_command_delta_rms"])
         action = trace.action.copy()
-        action[SETTLE - 3] = np.nan  # before the window and its first difference: not read
+        action[SETTLE - 1] = np.nan  # even the last settling step is outside the measured window
         assert _out(replace(trace, action=action))["action_delta_mean"] == _out(trace)["action_delta_mean"]
 
 
@@ -300,10 +300,14 @@ class TestEnergy:
         fraction = np.where(legs >= 0.0, legs / 200.0, -legs / 100.0)
         assert out["legs_torque_rms_frac"] == pytest.approx(float(np.sqrt(np.mean(fraction**2))), rel=1e-12)
         assert math.isnan(out["neck_head_torque_rms_frac"])
-        # The command jitter: each window step against the one before it, the first against step settle - 1.
-        deltas = np.diff(trace.action[SETTLE - 1 :], axis=0)
+        # Each change uses two consecutive commands within the scored window.
+        deltas = np.diff(trace.action[SETTLE:], axis=0)
         assert out["action_delta_mean"] == pytest.approx(float(np.mean(np.sum(deltas**2, axis=1))), rel=1e-12)
         assert out["tail_command_delta_rms"] == pytest.approx(float(np.sqrt(np.mean(deltas[:, 2] ** 2))), rel=1e-12)
+
+    def test_one_scored_step_has_no_command_difference(self):
+        out = _out(settle=STEPS - 1)
+        assert math.isnan(out["action_delta_mean"]) and math.isnan(out["legs_command_delta_rms"])
 
     def test_without_the_actuator_capture_only_the_command_columns_are_read(self):
         out = _out(replace(_body_trace(), actuator_force_substep=None, actuator_velocity_substep=None))

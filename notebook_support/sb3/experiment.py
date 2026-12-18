@@ -85,9 +85,8 @@ def recorded_checkpoint_interval(run: object) -> int:
     return _vector_interval(frequency, n_envs)
 
 
-def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
+def _curriculum_recipe(session: TrainingSession, stage: Stage, load_mode: str | None) -> dict:
     from environments.shared.config import env_kwargs_record
-    from environments.shared.constants import DEFAULT_EVAL_FREQ
     from environments.shared.train_base import (
         _eval_episodes_for_stage,
         eval_env_seed,
@@ -100,16 +99,10 @@ def _curriculum_recipe(session: TrainingSession, stage: Stage) -> dict:
     assert driver is not None
     node = next(node for node in driver.chain if node.id == stage.id)
     recipe = driver.stage_configs[node.reference]
-    # The callback counts vector steps. A stage shorter than one evaluation
-    # interval still evaluates once, except when continuing a saved stage.
     n_envs = config.n_envs
     if n_envs < 1:
         raise ValueError("N_ENVS must be positive.")
-    interval = (
-        DEFAULT_EVAL_FREQ
-        if session.action == "resume"
-        else evaluation_interval(recipe, config.algorithm, n_envs, stage.budget, DEFAULT_EVAL_FREQ)
-    )
+    interval = evaluation_interval(recipe, config.algorithm, n_envs, stage.budget, load_mode=load_mode)
     return {
         "source": "Configured stage recipe if trained here",
         "hyperparameters": deepcopy(recipe[f"{config.algorithm.lower()}_kwargs"]),
@@ -138,13 +131,22 @@ def stage_settings(session: TrainingSession, stage: Stage) -> dict[str, Any]:
         raise RuntimeError("This mode does not prepare a training recipe.")
     if not any(entry is stage for entry in session.plan) or session._phase in ("configured", "opened", "resolved"):
         raise RuntimeError("Run preflight for the current plan before inspecting the recipe.")
-    staged = session._curriculum is not None
-    recipe = _curriculum_recipe(session, stage) if staged else _policy_recipe(session)
+    driver = session._curriculum
+    periodic_resume = False
+    if driver is None:
+        recipe = _policy_recipe(session)
+    else:
+        load_mode = config.manual_load_mode if config.checkpoint_path else None
+        if session.action == "resume" and config.stage_override is not None:
+            periodic_resume = driver.manifest.resolve(config.stage_override).id == stage.id
+            if periodic_resume:
+                load_mode = "resume_same_stage"
+        recipe = _curriculum_recipe(session, stage, load_mode)
     algorithm = config.algorithm.lower()
     steps = recipe["hyperparameters"].get("n_steps") if algorithm == "ppo" else None
     rollout = steps * recipe["n_envs"] if type(steps) is int and steps > 0 else None
     rounded = None
-    if rollout and not (staged and session.action == "resume"):
+    if rollout and not periodic_resume:
         rounded = ((stage.budget + rollout - 1) // rollout) * rollout
     return {
         **recipe,

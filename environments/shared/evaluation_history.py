@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -12,9 +12,50 @@ from .episode_outcome import evaluation_terminations, recorded_cause, survival_m
 from .result_metrics import episode_mean_std
 
 
-def valid_screen_step(step: float) -> bool:
-    """Do not assign an invalid step to another screen by truncating it."""
-    return math.isfinite(step) and step >= 0 and step == int(step)
+def valid_screen_step(step: Any) -> bool:
+    """Only nonnegative integral counts can identify a checkpoint."""
+    if isinstance(step, (int, np.integer)) and not isinstance(step, bool):
+        return bool(step >= 0)
+    return isinstance(step, (float, np.floating)) and math.isfinite(step) and bool(step >= 0 and step == int(step))
+
+
+def recorded_screen_rows(evals: Mapping[str, Any]) -> tuple[np.ndarray, np.ndarray] | None:
+    """Require an aligned numeric archive. Keep row positions for per-episode command labels."""
+    rewards = np.asarray(evals.get("results"))
+    steps = np.asarray(evals.get("timesteps"))
+    if rewards.ndim != 2 or not rewards.size or rewards.dtype.kind not in "iuf":
+        return None
+    if steps.shape != (len(rewards),) or steps.dtype.kind not in "iuf":
+        return None
+    return steps, rewards
+
+
+def pooled_selection_score(values: np.ndarray, risk_coef: float = 0.0) -> float:
+    """Reproduce SB3's NumPy mean or the pooled robust tracker's risk-adjusted score."""
+    mean = float(values.mean())
+    return mean if not risk_coef else float(mean - risk_coef * values.std())
+
+
+def scored_evaluations(
+    results: Iterable[Any],
+    timesteps: Iterable[Any],
+    score: Callable[..., float],
+    families: Sequence[Any] | None = None,
+) -> Iterator[tuple[int, float]]:
+    """Yield complete (step, score) pairs in evaluation order so the first tie keeps its checkpoint."""
+    for index, (row, step) in enumerate(zip(results, timesteps)):
+        if not valid_screen_step(step):
+            continue
+        values = np.asarray(row, dtype=float)
+        if values.ndim != 1 or not values.size or not np.isfinite(values).all():
+            continue
+        try:
+            value = score(values) if families is None else score(values, families[index])
+        except (IndexError, KeyError, TypeError, ValueError):
+            # Older live panels can lack the command labels needed for a score.
+            continue
+        if math.isfinite(value):
+            yield int(step), value
 
 
 def recorded_panel_stats(row: np.ndarray) -> tuple[float, float]:
@@ -69,12 +110,10 @@ def recorded_training_screens(evals: Mapping[str, Any], *, horizon: int | None =
     A partial reward row or an invalid step leaves a gap. It cannot be the
     peak, and an earlier complete row cannot fill a gap at the last step.
     """
-    rewards = np.asarray(evals.get("results"))
-    steps = np.asarray(evals.get("timesteps"))
-    if rewards.ndim != 2 or not rewards.size or rewards.dtype.kind not in "iuf":
+    rows = recorded_screen_rows(evals)
+    if rows is None:
         return None
-    if steps.shape != (len(rewards),) or steps.dtype.kind not in "iuf":
-        return None
+    steps, rewards = rows
     means, spreads = recorded_mean_std(rewards)
     valid_steps = np.asarray([valid_screen_step(step) for step in steps], dtype=bool)
     means[~valid_steps] = spreads[~valid_steps] = np.nan

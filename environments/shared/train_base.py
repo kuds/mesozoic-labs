@@ -24,6 +24,7 @@ from .constants import (
     DEFAULT_EVAL_FREQ,
     DEFAULT_NORM_OBS,
     DEFAULT_NORM_REWARD,
+    DEFAULT_POST_EVAL_EPISODES,
 )
 from .critic_phase import CHECKPOINT_ATTRIBUTE as CRITIC_PHASE_ATTRIBUTE
 from .critic_phase import CriticPhaseError, CriticPhaseSpec, pop_critic_phase, read_critic_phase
@@ -95,17 +96,11 @@ _DEFAULT_EVAL_EPISODES = 30
 
 
 def _validate_post_eval_episodes(post_eval_episodes: int | None) -> None:
-    """Reject a negative post-training panel size before anything runs on it.
-
-    ``-1`` used to run both panels over empty ranges and write a
-    ``metrics.json`` with ``quality_eval_checkpoint`` set but no panel
-    numbers and no ``post_eval_skipped`` — indistinguishable from a panel
-    that crashed mid-way.  ``0`` is the explicit skip; below it is an error.
-    """
+    """Reject a negative episode count before training. Zero explicitly skips diagnostics."""
     if post_eval_episodes is not None and post_eval_episodes < 0:
         raise ValueError(
             "--post-eval-episodes (post_eval_episodes) must be a non-negative integer — 0 skips "
-            f"the panels; got {post_eval_episodes}"
+            f"the panel; got {post_eval_episodes}"
         )
 
 
@@ -254,14 +249,24 @@ def _refuse_resume_seed_change(
 
 
 def evaluation_interval(
-    recipe: dict[str, Any], algorithm: str, n_envs: int, timesteps: int, frequency: int = DEFAULT_EVAL_FREQ
+    recipe: dict[str, Any],
+    algorithm: str,
+    n_envs: int,
+    timesteps: int,
+    frequency: int | None = None,
+    *,
+    load_mode: str | None = None,
 ) -> int:
-    """Give a short new stage one evaluation, allowing for PPO collecting at least a full rollout."""
+    """Cap the default for short new stages. Pass a load mode only when loading a checkpoint."""
+    if frequency is not None:
+        return frequency
+    if load_mode == "resume_same_stage":
+        return DEFAULT_EVAL_FREQ
     if algorithm.lower() == "ppo":
         # A recipe that omits n_steps gets SB3 PPO's default of 2,048 per environment.
         rollout_steps = recipe.get("ppo_kwargs", {}).get("n_steps", 2048) * n_envs
         timesteps = max(timesteps, rollout_steps)
-    return min(frequency, timesteps)
+    return min(DEFAULT_EVAL_FREQ, timesteps)
 
 
 def _eval_episodes_for_stage(stage_config: dict[str, Any]) -> int:
@@ -2338,8 +2343,7 @@ def _train_stage_body(
             )
 
     # Save the final checkpoint *before* anything evaluates it, so a failure
-    # (or a second Ctrl-C) during train()'s ~80 serial post-training eval
-    # episodes can't lose the model.
+    # during post-training evaluation cannot lose the model.
     final_path = _save_final_and_sync_tb(
         model,
         train_env,
@@ -2507,12 +2511,8 @@ def train(
     startup, at most every ten seconds during learning and after saving. It
     has no control over training or the stage verdict.
 
-    ``post_eval_episodes`` sizes the post-training evaluation panels
-    written to ``metrics.json`` (see :func:`_report_hpt_metrics`): ``None``
-    keeps the 50-episode quality / 30-episode velocity panels, ``0`` skips
-    both — the knob smoke, debug and CI runs need, where the panels
-    otherwise cost about half the wall time (review EE4).  A negative value
-    is rejected here, before any training runs on it.
+    ``post_eval_episodes`` sets the size of the diagnostic sample for
+    ``metrics.json``. The default is 50 episodes. Zero skips diagnostics.
 
     ``task_load_mode`` governs how a ``load_path`` checkpoint's recorded
     task fingerprint is validated: ``resume_same_stage`` (default)
@@ -2588,7 +2588,7 @@ def train(
     own (decision D-D11), and the time from this call to the final save is
     recorded as ``run.duration_seconds`` (decision D-A15), added to the value
     already recorded in ``log_path`` on a same-stage resume.  The notebook
-    passes ``report_metrics=False`` (no post-training panels or
+    passes ``report_metrics=False`` (no diagnostic panel or
     ``metrics.json``: it evaluates the node itself) and
     ``save_on_interrupt=False`` (a ``KeyboardInterrupt`` in training
     propagates before the final save, recording nothing, so its RESUME cell
@@ -2950,18 +2950,8 @@ def _report_hpt_metrics(
     is historical: the Vertex AI hyperparameter-tuning report it also sent
     was retired with the sweeps (D-D17).
 
-    Both panels evaluate the handoff checkpoint with its own normalization
-    statistics. Without a complete handoff pair, they use the final model
-    with its live training statistics.
-
-    ``post_eval_episodes`` sizes both post-training panels: ``None`` keeps
-    the historical 50-episode quality / 30-episode velocity panels, a
-    positive value is used for both, and ``0`` skips them entirely —
-    ``metrics.json`` is still written, with ``post_eval_skipped: true`` and
-    a null ``quality_eval_checkpoint`` in place of fabricated numbers
-    (review EE4: the panels were unskippable and cost smoke/CI runs about
-    half their wall time).  A negative value is a ``ValueError``
-    (:func:`_validate_post_eval_episodes`).
+    Use the handoff checkpoint and its normalization statistics, falling
+    back to the live final pair. Zero episodes skips the panel.
     """
     _validate_post_eval_episodes(post_eval_episodes)
 
@@ -2984,29 +2974,22 @@ def _report_hpt_metrics(
     if seed is not None:
         aux_metrics["seed"] = seed
 
-    # ── Post-training evaluation panels (all stages) ───────────────────
-    # Run evaluation rollouts with LocomotionMetrics to collect spinning
-    # detection signals, heading stability, and reward component breakdown.
-    # These metrics enable model selection beyond raw reward.
     if post_eval_episodes == 0:
         # Recorded as skipped, not as zeros: a downstream reader must be able
         # to tell "not measured" from "measured badly".
         aux_metrics["post_eval_skipped"] = True
         aux_metrics["quality_eval_checkpoint"] = None
-        logger.info("Post-training evaluation panels skipped (post_eval_episodes=0).")
+        logger.info("Post-training evaluation skipped (post_eval_episodes=0).")
     else:
-        quality_episodes = 50 if post_eval_episodes is None else post_eval_episodes
-        velocity_episodes = 30 if post_eval_episodes is None else post_eval_episodes
         aux_metrics.update(
-            _post_training_eval_panels(
+            _post_training_eval_panel(
                 species_cfg,
                 model,
                 eval_env,
                 model_dir,
                 algorithm,
                 plant_identity,
-                quality_episodes=quality_episodes,
-                velocity_episodes=velocity_episodes,
+                n_episodes=DEFAULT_POST_EVAL_EPISODES if post_eval_episodes is None else post_eval_episodes,
                 command_mode=str((stage_config or {}).get("env_kwargs", {}).get("command_mode", "none")),
             )
         )
@@ -3041,31 +3024,7 @@ def _report_hpt_metrics(
     logger.info("Metrics sidecar written to: %s", metrics_path)
 
 
-#: What :func:`run_success_panel` returns beside the ``metrics.json`` entries:
-#: the per-episode rewards, lengths, forward velocities, success flags (none
-#: for a model without success keys) and distances of the panel, in
-#: :func:`~environments.shared.evaluation.eval_policy` order.
-PanelEpisodes = tuple[list[Any], list[Any], list[Any], list[Any], list[Any]]
-
-
-def run_success_panel(
-    eval_model: Any,
-    eval_env: Any,
-    species_cfg: species_config.SpeciesConfig,
-    *,
-    n_episodes: int,
-) -> tuple[PanelEpisodes, dict[str, Any]]:
-    """Return the post-training episodes and their motion and course metrics for ``metrics.json``."""
-    from .evaluation import eval_policy
-    from .result_metrics import COURSE_COUNTS, evaluation_panel
-
-    episodes: PanelEpisodes = eval_policy(eval_model, eval_env, species_cfg.success_keys, n_episodes=n_episodes)
-    measured = evaluation_panel(*episodes)
-    keys = ("mean_forward_vel", "std_forward_vel", "mean_distance_traveled", *COURSE_COUNTS, "mean_success_rate")
-    return episodes, {key: measured[key] for key in keys if key in measured}
-
-
-def _post_training_eval_panels(
+def _post_training_eval_panel(
     species_cfg: species_config.SpeciesConfig,
     model,
     eval_env,
@@ -3073,37 +3032,17 @@ def _post_training_eval_panels(
     algorithm: str,
     plant_identity: PlantIdentity | None,
     *,
-    quality_episodes: int,
-    velocity_episodes: int,
+    n_episodes: int,
     command_mode: str,
 ) -> dict[str, Any]:
-    """Run the post-training quality and velocity/success panels.
-
-    ``command_mode`` is the stage's (required, as for
-    ``load_vecnorm_stats``): the handoff's sidecar loads under the identity
-    rule of decision D-D60.
-
-    Returns the ``metrics.json`` entries they produce, including
-    ``quality_eval_checkpoint`` — the checkpoint the panels describe.  Each
-    panel is guarded so a mid-eval failure still yields whatever the other
-    collected.
-
-    For course tasks, :func:`run_success_panel` records completions and eligible
-    starts, and includes the completion rate only when a start was eligible.
-    """
+    """Run one diagnostic sample with the checkpoint's matching normalization."""
     from .curriculum import load_vecnorm_stats
     from .policy_loading import _ensure_sb3
 
     sb3 = _ensure_sb3()
     panel: dict[str, Any] = {}
 
-    # Evaluate the same checkpoint the curriculum hands to the next stage
-    # (robust_best_model before mean-reward best_model, via
-    # checkpoints.select_handoff_checkpoint), so metrics.json describes the promoted
-    # policy rather than a possibly-degenerate lucky-peak mean-best one
-    # (run 20260720_203454's best_model was the 50k checkpoint whose eval
-    # was 261.79 ± 261.72). The chosen name is recorded in the sidecar as
-    # quality_eval_checkpoint.
+    # Match the checkpoint the curriculum would hand to the next stage.
     handoff = checkpoints.select_handoff_checkpoint(model_dir)
     if handoff is not None:
         ckpt_name, ckpt_path, ckpt_vecnorm = handoff
@@ -3135,43 +3074,20 @@ def _post_training_eval_panels(
     eval_env.training = False
     eval_env.norm_reward = False
 
-    # Quality evaluation with full LocomotionMetrics (spinning detection,
-    # heading alignment, reward breakdown, etc.)
     from .evaluation import eval_policy_quality
 
     try:
-        quality_metrics = eval_policy_quality(eval_model, eval_env, n_episodes=quality_episodes)
-        panel.update(quality_metrics)
-        logger.info(
-            "Quality eval complete: %d metrics collected (mean gyro norm=%.3f rad/s, heading_align=%.3f)",
-            len(quality_metrics),
-            quality_metrics.get("eval_mean_root_gyro_norm_rad_s", float("nan")),
-            quality_metrics.get("eval_mean_heading_alignment", float("nan")),
+        panel.update(
+            eval_policy_quality(eval_model, eval_env, n_episodes=n_episodes, success_keys=species_cfg.success_keys)
         )
     except Exception:
-        logger.warning("Quality evaluation failed — skipping quality metrics.", exc_info=True)
-
-    # Forward velocity, distance, and success rate evaluation.
-    # Run for all stages so mean_distance_traveled is always captured.
-    # Guarded so a mid-eval failure still writes the metrics.json sidecar
-    # with whatever was collected above.
-    try:
-        episodes, measured = run_success_panel(eval_model, eval_env, species_cfg, n_episodes=velocity_episodes)
-    except Exception:
-        logger.warning("Post-training eval_policy failed — skipping velocity/success metrics.", exc_info=True)
+        logger.warning("Post-training evaluation failed. Omitting the incomplete sample.", exc_info=True)
         return panel
-    panel.update(measured)
-    logger.info(
-        "Mean forward velocity %.4f m/s (episode SD %.4f, n=%d)",
-        measured["mean_forward_vel"],
-        measured["std_forward_vel"],
-        len(episodes[0]),
-    )
-    logger.info("Mean episode XY path length %.4f m", measured["mean_distance_traveled"])
-    if "course_eligible_starts" in measured:
+    logger.info("Post-training evaluation complete (%d episodes)", n_episodes)
+    if "course_eligible_starts" in panel:
         from .episode_outcome import course_summary
 
-        logger.info("%s", course_summary(measured))
+        logger.info("%s", course_summary(panel))
     return panel
 
 
@@ -3779,9 +3695,7 @@ def train_curriculum(
                 artifact=parent_node.model_stem,
             )
             _warn_on_heading_probe_handoff(parent_node.stage_dir, stage=entry.id)
-        stage_eval_freq = (
-            eval_freq if eval_freq is not None else evaluation_interval(config, algorithm, n_envs, total_timesteps)
-        )
+        stage_eval_freq = evaluation_interval(config, algorithm, n_envs, total_timesteps, eval_freq)
         # The warm-start drop's record (a phase parent into a node without [ppo] critic_phase), or its refusal,
         # before the node's stage directory exists.
         stage_dir = stage_paths(RunLayout(base_dir), model_id, stage)[0]

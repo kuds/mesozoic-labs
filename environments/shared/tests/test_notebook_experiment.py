@@ -2,6 +2,7 @@
 
 import json
 import zipfile
+from unittest.mock import patch
 
 import pytest
 
@@ -16,12 +17,18 @@ from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 def _staged_session(tmp_path, monkeypatch, **options):
     def open_run(driver):
-        driver.run_dir = tmp_path
+        driver.run_dir = driver.log_base = tmp_path
+        driver.checkpoint_selection_seed = 2042
         driver.evaluation_seed = 3042
+        driver.hardware_label = driver._active_run_id = "test"
+        driver.plant_identity = None
 
     def resolve(driver):
-        manifest = load_stage_manifest(driver.model_id)
-        driver.chain = manifest.chain_for("locomote")
+        driver.manifest = load_stage_manifest(driver.model_id)
+        driver.chain = driver.manifest.chain_for("locomote")
+        driver.target_node = driver.chain[-1]
+        if driver.config.mode == "manual":
+            driver.chain = (driver.target_node,)
         driver.stage_configs = load_all_stages(driver.model_id)
 
     monkeypatch.setattr(Curriculum, "open_run", open_run)
@@ -86,10 +93,33 @@ def test_checkpoint_interval_is_independent_of_evaluation_and_counts_vector_step
 
 
 def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_budget(tmp_path, monkeypatch):
-    session = _staged_session(tmp_path, monkeypatch, mode="resume", run_id="original", run_kind="quick_test")
-    recipe = stage_settings(session, session.plan[-1])
-    assert recipe["rounded_budget"] is None
-    assert recipe["evaluation"]["interval_steps"] == DEFAULT_EVAL_FREQ
+    session = _staged_session(
+        tmp_path, monkeypatch, mode="resume", run_id="original", run_kind="quick_test", stage_override=1
+    )
+    resumed, following = [stage_settings(session, stage) for stage in session.plan]
+    assert resumed["rounded_budget"] is None
+    assert resumed["evaluation"]["interval_steps"] == DEFAULT_EVAL_FREQ
+    assert following["rounded_budget"] is not None
+    assert following["evaluation"]["interval_steps"] == 50_000
+
+
+@pytest.mark.parametrize(
+    "load_mode, expected", [(None, 50_000), ("initialize_next_stage", 50_000), ("resume_same_stage", DEFAULT_EVAL_FREQ)]
+)
+def test_manual_preview_matches_the_interval_sent_to_training(tmp_path, monkeypatch, load_mode, expected):
+    inputs = {}
+    if load_mode:
+        stats = tmp_path / "stats.pkl"
+        stats.touch()
+        inputs = dict(checkpoint_path="policy.zip", manual_vecnorm_path=str(stats), manual_load_mode=load_mode)
+    session = _staged_session(tmp_path, monkeypatch, mode="manual", run_kind="quick_test", n_envs=4, **inputs)
+    (stage,) = session.plan
+    preview = stage_settings(session, stage)["evaluation"]["interval_steps"]
+    session._curriculum.prepare_trainer()
+    with patch("environments.shared.train_base.train", side_effect=InterruptedError) as train:
+        with pytest.raises(InterruptedError):
+            session._curriculum.manual()
+    assert preview == train.call_args.kwargs["eval_freq"] == expected
 
 
 def _policy_session(tmp_path, monkeypatch, **options):

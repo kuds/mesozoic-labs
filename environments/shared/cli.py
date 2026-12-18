@@ -15,7 +15,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .constants import DEFAULT_EVAL_FREQ
+from .constants import DEFAULT_EVAL_FREQ, DEFAULT_POST_EVAL_EPISODES
 from .species_names import model_display_name
 
 if TYPE_CHECKING:
@@ -415,9 +415,8 @@ def main(species_cfg):
         "--post-eval-episodes",
         type=_non_negative_int,
         default=None,
-        help="Episodes per post-training evaluation panel written to metrics.json (default: 50 for the "
-        "quality panel and 30 for the velocity/success panel; 0 skips both panels — for smoke and CI "
-        "runs, where they otherwise take roughly half the wall time)",
+        help="Episodes shared by all post-training diagnostics in metrics.json "
+        f"(default {DEFAULT_POST_EVAL_EPISODES}, 0 skips diagnostics)",
     )
 
     # -- curriculum ----------------------------------------------------
@@ -558,12 +557,6 @@ def main(species_cfg):
                     f"{args.timesteps:,}",
                 )
 
-        if args.eval_freq is None:
-            args.eval_freq = (
-                DEFAULT_EVAL_FREQ
-                if args.load and args.load_mode == "resume_same_stage"
-                else evaluation_interval(stage_configs[stage_ref], args.algorithm, args.n_envs, args.timesteps)
-            )
         train(
             species_cfg=species_cfg,
             stage_configs=stage_configs,
@@ -573,7 +566,14 @@ def main(species_cfg):
             seed=args.seed,
             load_path=args.load,
             task_load_mode=args.load_mode,
-            eval_freq=args.eval_freq,
+            eval_freq=evaluation_interval(
+                stage_configs[stage_ref],
+                args.algorithm,
+                args.n_envs,
+                args.timesteps,
+                args.eval_freq,
+                load_mode=args.load_mode if args.load else None,
+            ),
             save_freq=args.save_freq,
             log_dir=args.log_dir,
             use_subproc=args.subproc,

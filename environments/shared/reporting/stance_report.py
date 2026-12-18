@@ -63,6 +63,7 @@ from typing import Any
 import numpy as np
 
 from ..action_filter import low_pass_alpha
+from ..action_statistics import ActionStatistics, effective_frequency_hz, rms
 from ..config import STAGE_CONFIG_FILENAME, read_recorded_stage_config
 from ..constants import PUBLICATION_SEED_START
 from ..curriculum.gate_schema import (
@@ -294,7 +295,7 @@ def run_panel(
     # decides whether a leg-pose weight can reach it at all: `leg_home_pose`
     # covers only the leg joints, so a displacement living in the tail or neck
     # is invisible to it and unfixable by it (issue #489).
-    action_stats = _new_action_stats()
+    action_stats = ActionStatistics()
     joint_names: list[str] = []
     pose_mapping: list[dict[str, Any]] = []
     recorder: Any = None
@@ -409,69 +410,6 @@ def run_panel(
     if spawn_yaw is not None:
         result["yaw_changes"] = yaw_changes
     return result
-
-
-def _new_action_stats() -> dict[str, Any]:
-    return {
-        "sum": None,
-        "sq_sum": None,
-        "count": 0,
-        # Physical controls actually applied by the environment.  These stay
-        # separate from normalized actions because the species mapping can be
-        # piecewise about its home control; in that case E[f(a)] != f(E[a])
-        # and a normalized variance cannot be converted with one range-wide
-        # scale factor.
-        "ctrl_sum": None,
-        "ctrl_sq_sum": None,
-        "ctrl_count": 0,
-        "delta": 0.0,
-        "jerk": 0.0,
-        # Counted separately: a difference needs two samples and a second
-        # difference three, and episode boundaries reset the history, so
-        # dividing all three by the sample count biases the ratio -- and the
-        # ratio is what becomes a frequency.
-        "delta_count": 0,
-        "jerk_count": 0,
-        "prev": None,
-        "prev_prev": None,
-    }
-
-
-def _accumulate_action(
-    stats: dict[str, Any],
-    action: np.ndarray,
-    applied_ctrl: "np.ndarray | None" = None,
-) -> None:
-    """Accumulate one post-settle action and its applied physical control."""
-    if stats["sum"] is None or stats["sum"].shape != action.shape:
-        stats["sum"] = np.zeros_like(action)
-        stats["sq_sum"] = np.zeros_like(action)
-    stats["sum"] += action
-    stats["sq_sum"] += action * action
-    stats["count"] += 1
-    prev, prev_prev = stats["prev"], stats["prev_prev"]
-    if prev is not None and prev.shape == action.shape:
-        # Summed over actuators, matching the `Sum` in the reward terms so
-        # these invert straight back through `reward_action_smoothness` and
-        # `reward_action_jerk`.
-        stats["delta"] += float(np.sum((action - prev) ** 2))
-        stats["delta_count"] += 1
-        if prev_prev is not None and prev_prev.shape == action.shape:
-            stats["jerk"] += float(np.sum((action - 2.0 * prev + prev_prev) ** 2))
-            stats["jerk_count"] += 1
-    stats["prev_prev"] = prev
-    stats["prev"] = action
-
-    if applied_ctrl is not None:
-        ctrl = np.asarray(applied_ctrl, dtype=np.float64).ravel()
-        if ctrl.shape == action.shape:
-            if stats["ctrl_sum"] is None or stats["ctrl_sum"].shape != ctrl.shape:
-                stats["ctrl_sum"] = np.zeros_like(ctrl)
-                stats["ctrl_sq_sum"] = np.zeros_like(ctrl)
-                stats["ctrl_count"] = 0
-            stats["ctrl_sum"] += ctrl
-            stats["ctrl_sq_sum"] += ctrl * ctrl
-            stats["ctrl_count"] += 1
 
 
 def _actuator_joint_names(env: Any) -> list[str]:
@@ -597,48 +535,21 @@ def _commanded_angle(entry: dict[str, Any], action: float) -> float:
 
 
 def _reduce_action_stats(
-    stats: dict[str, Any],
+    stats: ActionStatistics,
     names: list[str],
     control_dt: float,
     pose_mapping: "list[dict[str, Any]] | None" = None,
 ) -> dict[str, Any]:
-    """Reduce the accumulators into the report's ``action`` block.
-
-    The DC/AC split is the point. ``mean(a)`` per actuator is the policy's
-    static normalized residual and the spread about it is what the policy does
-    on top. Applied-control moments are reduced independently, because the
-    residual-to-control mapping can have different slopes on either side of
-    zero. Static offset and variation have different causes and fixes, and a
-    single pooled number cannot tell them apart (issue #489).
-    """
-    count = stats["count"]
-    if not count or stats["sum"] is None:
+    """Use the same normalized action statistics as training, plus measured physical controls."""
+    mean, ac = stats.actions.dc_ac()
+    if not mean.size:
         return {}
-    mean = stats["sum"] / count
-    var = np.maximum(stats["sq_sum"] / count - mean * mean, 0.0)
-    ac = np.sqrt(var)
-    delta = stats["delta"] / stats["delta_count"] if stats["delta_count"] else 0.0
-    jerk = stats["jerk"] / stats["jerk_count"] if stats["jerk_count"] else 0.0
-    # For a narrowband action signal `jerk/delta = (2 sin(pi f dt))^2`, blind
-    # to any constant offset. At the white-noise limit the ratio saturates,
-    # which means broadband rather than a tone at that frequency.
-    freq = float("nan")
-    if delta > 0.0:
-        freq = math.asin(min(1.0, math.sqrt(jerk / delta) / 2.0)) / (math.pi * control_dt)
+    delta, jerk = stats.differences()
     mapping = pose_mapping or []
-    ctrl_count = int(stats.get("ctrl_count", 0))
-    ctrl_mean: "np.ndarray | None" = None
-    ctrl_ac: "np.ndarray | None" = None
-    if (
-        ctrl_count == count
-        and stats.get("ctrl_sum") is not None
-        and stats.get("ctrl_sq_sum") is not None
-        and stats["ctrl_sum"].shape == mean.shape
-        and stats["ctrl_sq_sum"].shape == mean.shape
-    ):
-        ctrl_mean = stats["ctrl_sum"] / ctrl_count
-        ctrl_var = np.maximum(stats["ctrl_sq_sum"] / ctrl_count - ctrl_mean * ctrl_mean, 0.0)
-        ctrl_ac = np.sqrt(ctrl_var)
+    ctrl_mean: np.ndarray | None = None
+    ctrl_ac: np.ndarray | None = None
+    if stats.controls.count == stats.actions.count:
+        ctrl_mean, ctrl_ac = stats.controls.dc_ac()
     per_actuator = []
     for index in range(mean.size):
         entry: dict[str, Any] = {
@@ -686,11 +597,11 @@ def _reduce_action_stats(
                 entry["home_preload_deg"] = math.degrees(home_ctrl - home_qpos)
         per_actuator.append(entry)
     reduced = {
-        "dc_rms": float(np.sqrt(np.mean(mean * mean))),
-        "ac_rms": float(np.sqrt(np.mean(var))),
-        "delta_per_step": float(delta),
-        "jerk_per_step": float(jerk),
-        "effective_freq_hz": freq,
+        "dc_rms": rms(mean),
+        "ac_rms": rms(ac),
+        "delta_per_step": delta,
+        "jerk_per_step": jerk,
+        "effective_freq_hz": effective_frequency_hz(delta, jerk, control_dt),
         "per_actuator": per_actuator,
     }
     degrees = [entry["dc_deg"] for entry in per_actuator if "dc_deg" in entry]
@@ -718,7 +629,7 @@ def _roll_episodes(
     single_duties: list[float],
     terminations: dict[str, int],
     components: dict[str, float],
-    action_stats: dict[str, Any],
+    action_stats: ActionStatistics,
     impulse: "RootImpulse | None" = None,
     recorder: Any = None,
     stance_metrics: "list[StanceEpisodeMetrics] | None" = None,
@@ -782,7 +693,7 @@ def _roll_episodes(
                     applied_ctrl = np.asarray(env.unwrapped.data.ctrl, dtype=np.float64).copy()
                 except Exception:  # noqa: BLE001 - normalized stats remain useful without it
                     applied_ctrl = None
-                _accumulate_action(action_stats, action, applied_ctrl)
+                action_stats.record(action, applied_ctrl)
             total += float(reward)
             for key, value in with_terminal_reward(info).items():
                 if key.startswith("reward_") and key != "reward_total":
@@ -807,9 +718,7 @@ def _roll_episodes(
                     )
                     stance_metrics.append(episode_stance_metrics(trace, settle_steps=settle_steps))
                 break
-        # An episode boundary is not an action difference.
-        action_stats["prev"] = None
-        action_stats["prev_prev"] = None
+        action_stats.reset_history()
         if yaw_changes is not None:
             yaw_changes.append(float(np.degrees(abs(yaw_turned))))
         lengths.append(float(steps))
@@ -1824,7 +1733,9 @@ def render_stance_gate_report(report: dict[str, Any]) -> str:
                 lines.append(f"  {key:28s} {components[key]:10.2f}")
     action = report.get("action") or {}
     if action:
-        summary = f"DC {action['dc_rms']:.3f} rms, AC {action['ac_rms']:.3f} rms, ~{action['effective_freq_hz']:.1f} Hz"
+        hz = action.get("effective_freq_hz")
+        frequency = f"~{hz:.1f} Hz" if hz is not None and math.isfinite(hz) else "frequency unavailable"
+        summary = f"DC {action['dc_rms']:.3f} rms, AC {action['ac_rms']:.3f} rms, {frequency}"
         if "dc_rms_deg" in action:
             summary += f"; {action['dc_rms_deg']:.1f}deg rms across angular position controls"
         lines += [

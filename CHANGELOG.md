@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Standalone `train` uses one sample for quality, velocity, distance and course
+  outcomes. `--post-eval-episodes` sets the total (default 50, zero skips it).
+  In `metrics.json`, use `post_eval_episodes` for its size and
+  `mean_distance_traveled` for path length. The separate `eval_distance_traveled`
+  field is gone. Certification checks still run independently.
+- Hold reports and training diagnostics measure action changes within the
+  scored window. The notebook previews the trainer's evaluation schedule on
+  resume. Checkpoint scores require an exact, unambiguous evaluation step.
 - Replace `stance_quality_baseline` with
   `python -m environments.shared.scripts.zero_action_baseline --noise 0.05 --episodes 40`.
   Survival uses the model's horizon and excludes falls on the final step.
