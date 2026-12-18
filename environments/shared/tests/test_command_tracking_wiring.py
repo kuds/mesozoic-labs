@@ -1083,7 +1083,7 @@ class TestEvidence:
             ({"certified_hash": "sha256:" + "01" * 32}, "not the certified selected checkpoint"),
             ({"certified_normalization": "sha256:" + "02" * 32}, "VecNormalize statistics"),
             ({"task_sha256": "sha256:" + "03" * 32}, "under task"),
-            ({"task_sha256": None}, "under task"),
+            ({"task_sha256": None}, "records no task fingerprint"),
             ({"curriculum": {**WALK_CURRICULUM, "min_stand_hold_fraction": 0.7}}, "scored under gate"),
             ({"panel_seed_start": 4042}, "certification_panel seed"),
             ({"parent_checkpoint_sha256": "sha256:" + "04" * 32}, "reference rows"),
