@@ -4,7 +4,7 @@ from math import isclose
 
 import numpy as np
 
-from environments.shared.gait.reductions import saturated_shares
+from examples.shared.swim_saturation import action_saturation, servo_saturation
 from examples.shared.swim_screen import DECISION_S, finite, hold_violations, horizon_s, validate_fault
 
 from .strokes import STROKE_PERIOD
@@ -75,17 +75,16 @@ def _window(trace: dict, start: int, end: int) -> dict:
         row["mean_abs_action"] = float(actions.mean())
         row["action_bound_fraction"] = float((actions >= 1).mean())
     row["any_limit_fraction"] = float(values("any_limit_fraction").mean())
-    saturation = values("saturation_fraction").mean(axis=0)
+    joints = trace["joints"]
+    if actions.size and trace["task"] != "heading":
+        row.update(action_saturation(joints, actions[:, : len(joints)]))
+    row.update(servo_saturation(joints, values("saturation_fraction"), trace["decision_s"], trace["timestep_s"]))
     error = np.abs(values("target_rad") - values("position_rad")).mean(axis=0)
     peaks = values("peak_abs_torque_Nm").max(axis=0)
     for i, joint in enumerate(trace["joints"]):
         # Scripted cruise has four amplitudes followed by biases. Heading has just one steering action.
         if actions.size and trace["task"] != "heading":
             row[f"{joint}_mean_abs_action"] = float(actions[:, i].mean())
-            # Report only: the share of commands at |a| >= 0.99 (the land gates' SATURATION_ABS, shared reduction).
-            share = saturated_shares(actions[:, i : i + 1])
-            row[f"{joint}_saturated_share"] = float(share[0]) if share is not None else None
-        row[f"{joint}_limit_fraction"] = float(saturation[i])
         row[f"{joint}_target_mae_rad"] = float(error[i])
         row[f"{joint}_peak_abs_torque_Nm"] = float(peaks[i])
 

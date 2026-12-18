@@ -30,7 +30,7 @@ def position_actuator_ids(model: Any) -> list[int]:
     ids = []
     for i in range(model.nu):
         kp = model.actuator_gainprm[i, 0]
-        # Motors (e.g. the Triceratops' torque motors) have gainprm[0] == gear and no position bias.
+        # Motors (e.g. the Triceratops' torque motors) have no position bias.
         if model.actuator_biasprm[i, 1] < 0 and kp > 0:
             ids.append(i)
     return ids
@@ -133,7 +133,7 @@ def at_cap(model: Any, data: Any) -> np.ndarray:
 
     A force-limited actuator is at its cap when ``|actuator_force| >=
     CLIP_EPS * forcerange``.  An actuator with no force limit (a torque
-    motor, whose force is its command times its gear) is at its cap when its
+    motor, whose hinge torque is its force times its gear) is at its cap when its
     command is: ``|ctrl|`` normalized to its ctrlrange half-span ``>=
     CLIP_EPS`` (``examples/triceratops_horridus/check_anatomy.py``'s
     ``|ctrl| > 0.999`` on a [-1, 1] range).

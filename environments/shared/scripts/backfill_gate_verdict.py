@@ -274,6 +274,8 @@ def backfill_gate_verdict(
             raise BackfillError(f"{stage_path} task fingerprint disagrees with {STAGE_CONFIG_FILENAME}")
         panels = backfill_evaluation_metrics(
             layout,
+            model_id=model_id,
+            config=record,
             stage=entry.reference,
             checkpoint=model_zip,
             normalization=normalization_path,

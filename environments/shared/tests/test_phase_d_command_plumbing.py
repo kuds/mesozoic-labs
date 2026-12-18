@@ -12,8 +12,8 @@
   fingerprints, trains and records a live stage under PPO and SAC.
 * **Tracking in the base env**: the tracking reward, metrics, info keys and
   dwell are ``BaseDinoEnv``'s, live only.  The pilot behavior recipes
-  reproduce, exactly, the rollouts captured before the move
-  (``pilot_rollout_golden.py``), in the numerics environment they were
+  reproduce the integrated-yaw rollouts (``pilot_rollout_golden.py``) exactly
+  in the numerics environment they were
   captured in, and their first steps' rewards, info key order and tracking
   and command values within a tolerance on any machine with the pinned
   MuJoCo.
@@ -43,6 +43,7 @@ from environments.shared.base_env import BaseDinoEnv
 from environments.shared.command_frame import COMMAND_STREAM_DOMAIN, COMMAND_WIDTH
 from environments.shared.config import FORWARD_VELOCITY_RAMP_KEYS, build_env, load_stage_config, save_stage_config
 from environments.shared.direction_commands import (
+    HEADING_MEASUREMENT,
     DirectionCommandConfig,
     DirectionCommandController,
     gaussian_tracking_reward,
@@ -439,16 +440,12 @@ def _numerics_mismatch(fixture: dict[str, Any]) -> list[str]:
 
 
 GOLDEN = pilot_rollout_golden.load_fixture()
+INTEGRATED = pilot_rollout_golden.load_fixture(pilot_rollout_golden.INTEGRATED_YAW_PATH)
 PILOT_IDS = [pilot_rollout_golden.pilot_key(*spec[:3]) for spec in pilot_rollout_golden.PILOT_SPECS]
-#: The fixture each superseded pilot is replayed from (pilot_rollout_golden.SUPERSEDED_PILOTS), by key.
+#: Historical pilots recaptured after a plant change and before integrated yaw.
 SUPERSEDING = {
     key: pilot_rollout_golden.load_fixture(path) for key, path in pilot_rollout_golden.SUPERSEDED_PILOTS.items()
 }
-
-
-def _replayed_from(key: str) -> dict[str, Any]:
-    """The fixture a pilot is replayed from: its own once its plant moved on purpose, else the golden."""
-    return SUPERSEDING.get(key, GOLDEN)
 
 
 @functools.lru_cache(maxsize=None)
@@ -458,15 +455,14 @@ def _pilot_capture(spec: tuple[Any, ...]) -> dict[str, Any]:
 
 
 @pytest.mark.parametrize("spec", pilot_rollout_golden.PILOT_SPECS, ids=PILOT_IDS)
-def test_the_pilot_recipes_reproduce_the_rollouts_captured_before_the_move(spec):
+def test_the_pilot_recipes_reproduce_the_integrated_yaw_rollouts(spec):
     """Every reward, info dict, observation, command, flag and reset state, exactly, on the same seeds.
 
-    The fixture was captured at the commit before the tracking code moved into BaseDinoEnv; its digests are
-    exact only in the numerics environment they were taken in (pilot_rollout_golden.py), so elsewhere this skips
+    Digests are exact only in the numerics environment of the capture, so elsewhere this skips
     and the portable replay below is the guard.
     """
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    fixture = _replayed_from(key)
+    fixture = INTEGRATED
     if mismatch := _numerics_mismatch(fixture):
         pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
     expected, actual = fixture["captures"][key], _pilot_capture(spec)
@@ -492,7 +488,7 @@ def test_the_pilot_recipes_reproduce_their_first_steps_on_any_machine(spec):
     compared too (it hashes the recipe's config, not a rollout).
     """
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    fixture = _replayed_from(key)
+    fixture = INTEGRATED
     recorded = pilot_rollout_golden.portable_environment(fixture["numerics_environment"])
     running = pilot_rollout_golden.portable_environment()
     if mismatch := sorted(name for name in recorded if recorded[name] != running[name]):
@@ -525,7 +521,7 @@ def test_the_portable_comparison_tolerates_the_last_bits_and_nothing_more():
     assert pilot_rollout_golden.portable_differences([row], [])
 
 
-def test_a_superseded_pilot_is_replayed_from_the_tree_that_moved_its_plant():
+def test_the_historical_pilot_records_the_tree_that_moved_its_plant():
     """The Allosaurus pilot's own fixture holds that pilot alone, captured on the parent of the change that stood the
     Allosaurus on position servos (physics r3), in the golden's layout; the golden keeps its earlier capture."""
     assert set(pilot_rollout_golden.SUPERSEDED_PILOTS) == {"allosaurus_fragilis/anatomical/follow_direction"}
@@ -535,6 +531,28 @@ def test_a_superseded_pilot_is_replayed_from_the_tree_that_moved_its_plant():
         assert set(fixture["captures"]) == {key}
         assert fixture["portable_columns"] == list(pilot_rollout_golden.PORTABLE_COLUMNS)
         assert (fixture["reset_seed"], fixture["action_seed"]) == (GOLDEN["reset_seed"], GOLDEN["action_seed"])
+
+
+def test_integrated_yaw_changes_the_live_task_on_the_same_pilot_inputs():
+    assert INTEGRATED["schema"] == pilot_rollout_golden.INTEGRATED_YAW_SCHEMA
+    assert INTEGRATED["heading_measurement"] == HEADING_MEASUREMENT
+    assert INTEGRATED["working_tree_parent"] == "b8f8ac90c68a14834c8a050e7d2f70f736edc06d"
+    assert "source_commit" not in INTEGRATED
+    assert set(INTEGRATED["captures"]) == set(PILOT_IDS)
+    assert INTEGRATED["portable_columns"] == list(pilot_rollout_golden.PORTABLE_COLUMNS)
+    for key, capture in INTEGRATED["captures"].items():
+        previous = SUPERSEDING.get(key, GOLDEN)
+        assert (INTEGRATED["reset_seed"], INTEGRATED["action_seed"]) == (
+            previous["reset_seed"],
+            previous["action_seed"],
+        )
+        original = previous["captures"][key]
+        assert capture["task_sha256"] != original["task_sha256"], key
+        for name in ("species", "embodiment", "recipe", "run_seed", "action_amplitude", "steps"):
+            assert capture[name] == original[name], (key, name)
+        for old, new in zip(original["episodes"], capture["episodes"], strict=True):
+            assert (old["seed"], old["length"], old["ended_by"]) == (new["seed"], new["length"], new["ended_by"]), key
+            assert len(new["portable"]) == min(pilot_rollout_golden.PORTABLE_STEPS, new["length"]), key
 
 
 def test_the_golden_was_captured_before_the_move():

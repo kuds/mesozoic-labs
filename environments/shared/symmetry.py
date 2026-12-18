@@ -1224,7 +1224,13 @@ def _mirror_env_attributes(src: Any, em: EnvMirror) -> dict[str, Any]:
         command = np.asarray(src._command)
         signs = np.asarray([COMMAND_SIGNS[c] for c in COMMAND_COMPONENTS], dtype=command.dtype)
         out["_command"] = (command * signs).astype(command.dtype)
-    for name in ("_prev_action", "_prev_prev_action", "_policy_action", "_action_filter_state"):
+    for name in (
+        "_prev_action",
+        "_prev_prev_action",
+        "_policy_action",
+        "_action_filter_state",
+        "_previous_clipped_command",
+    ):
         if name in have:
             out[name] = action(have[name])
     for name in ("_reference_heading_2d", "_initial_pos_2d", "_prev_pos_2d"):

@@ -441,6 +441,7 @@ class TestStanceSharesSumToOne:
 
         class FakeEnv:
             action_space = types.SimpleNamespace(shape=(6,))
+            dt = 0.02
 
             def __init__(self, **kwargs):
                 self.index = -1
@@ -502,6 +503,8 @@ class TestStanceSharesSumToOne:
 
     def test_the_shares_sum_to_one_on_a_clean_panel(self, monkeypatch):
         result = self._run(monkeypatch, n_short=0)
+        assert result["support_measurement"]["touch_min_window_s"] == 0.02
+        assert result["support_measurement"]["support_window_start_step"] == self.SETTLE
         panel = result["panel"]
         total = panel.mean_unsupported_duty + result["bilateral_duty"] + result["single_duty"]
         assert total == pytest.approx(1.0)

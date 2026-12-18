@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Live land commands measure heading from the integrated root pose. The
+  new task fingerprint and `command_panel/v3` require fresh command
+  evaluations. Historical reports retain their original measurements.
+- Follow and recovery use the same [paired binary confidence bound](docs/RESULT_BUNDLES.md#paired-binary-outcomes).
+  Re-freeze recovery panels with the new procedure. T. rex recovery
+  certification now requires a calibration from a verified current Hold.
+- Joint torque uses the drive transmission. Position targets and normalized
+  drives have separate units, and step differences stop at episode resets.
+  Allosaurus course results give the eligible denominator. Swimmer reports
+  distinguish time at a force limit from decisions affected by a limit.
+
 - Certification checks the checkpoint, normalization statistics, task and
   seed plan for recorded evidence. Re-evaluate a verified pair if its
   evidence is incomplete. Recovery requires a recorded perturbation

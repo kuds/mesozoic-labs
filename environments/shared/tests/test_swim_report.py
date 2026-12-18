@@ -8,6 +8,7 @@ from math import cos, hypot, radians, sin
 import pytest
 
 from examples.shared import swim_report
+from examples.shared.marine_plant import control_digest
 
 
 def _screen(folder, step, *, fault=False, elevation=None):
@@ -39,7 +40,7 @@ def _screen(folder, step, *, fault=False, elevation=None):
         checkpoint=f"policy-{step}.zip",
         checkpoint_sha256=hashlib.sha256(b"model").hexdigest(),
         checkpoint_plant_sha256="a" * 64,
-        plant=dict(sha256="b" * 64),
+        plant=dict(sha256="b" * 64, components={"code.controls": control_digest(settings["species"])}),
         total_decisions=step,
     )
     for phase in ("policy", "zero"):
@@ -151,11 +152,19 @@ def test_swimmer_report_preserves_commands_and_excludes_incomplete_intervals(tmp
     assert result["selected"]["worst_time_s"] == 10.0
     assert result["episodes"] == 8 and result["pairs"] == 4
     assert "1,024" in (tmp_path / "reports" / "summary.md").read_text()
-    assert len(_rows(tmp_path, "latest_samples")) == 3 * 400
+    samples = _rows(tmp_path, "latest_samples")
+    assert len(samples) == 3 * 400
+    assert float(samples[0]["jet_forward_command_N"]) == pytest.approx(0.04 * 0.015)
+    assert float(samples[0]["jet_budget_fraction"]) == pytest.approx(0.04)
+    assert samples[0]["jet_clipped"] == samples[0]["jet_budget_saturated"] == "False"
     assert _rows(tmp_path, "pairs")[0]["heading_error_deg_4ms"] == "-1.0"
     trials = _rows(tmp_path, "episodes")
     assert trials[-1]["decisions"] == "0" and trials[-1]["positive_actuator_power_W"] == ""
     assert trials[0]["scored_decisions"] == "301"
+    assert float(trials[0]["jet_resultant_mean_N"]) == pytest.approx(0.04 * 0.015)
+    assert trials[-1]["jet_resultant_mean_N"] == ""
+    assert result["saturation"]["jet_budget_saturated_share"]["by_timestep"]["1ms"]["total"] == 400
+    assert "Shared jet budget" in (tmp_path / "reports/summary.md").read_text()
     assert float(trials[0]["positive_actuator_power_W"]) == pytest.approx(0.1)
     assert float(trials[0]["water_vertical_N"]) == 0.002
     assert set(pictures) == {"learning.png", "report.png", "policy-23.png"}
@@ -299,3 +308,18 @@ def test_recovery_rebuild_preserves_the_grace_period_and_first_miss(tmp_path, mo
     trace["samples"][21]["scored"] = True
     with pytest.raises(ValueError, match="Contradictory sample verdict"):
         swim_report._episode(trace, pair["4ms"], identity, path)
+
+
+def test_changed_control_fingerprint_does_not_reinterpret_the_saved_commands(tmp_path, monkeypatch):
+    _screen(tmp_path, 512)
+    path = tmp_path / "screen.json"
+    screen = json.loads(path.read_text())
+    screen["plant"]["components"]["code.controls"] = "0" * 16
+    path.write_text(json.dumps(screen))
+    monkeypatch.setattr(swim_report, "_motion", lambda *a: None)
+    monkeypatch.setattr(swim_report, "_overview", lambda *a: None)
+    result = swim_report.build_report(tmp_path)
+    assert "control fingerprint" in result["force_commands_unavailable"]
+    assert result["force_commands_unavailable"] in (tmp_path / "reports/summary.md").read_text()
+    assert "jet_budget_saturated_share" not in result["saturation"]
+    assert "jet_forward_saturated_share" in result["saturation"]

@@ -151,7 +151,7 @@ class _FakeVecNormalize:
     def __init__(self, *, fall_step=None):
         self.training = True
         self.norm_reward = True
-        self.raw = SimpleNamespace(dt=0.1, max_episode_steps=80)
+        self.raw = SimpleNamespace(dt=0.1, max_episode_steps=80, _heading=lambda: 0.0)
         self.raw.direction_controller = DirectionCommandController(DirectionCommandConfig(straight_probability=1.0))
         self.raw.unwrapped = self.raw
         self.venv = SimpleNamespace(reset_infos=[{}])
@@ -171,13 +171,13 @@ class _FakeVecNormalize:
 
     def reset(self):
         self._step = 0
-        self.raw.direction_controller.reset(np.random.default_rng(self._seed), 0.0)
+        self.raw.direction_controller.reset(np.random.default_rng(self._seed), self.raw._heading())
         self.venv.reset_infos = [{"terrain": {"family": "test_surface", "seed": self._seed}}]
         return np.zeros((1, 3))
 
     def step(self, action):
         assert not self.training and not self.norm_reward
-        state = self.raw.direction_controller.update(self._step * self.raw.dt, 0.0)
+        state = self.raw.direction_controller.update(self._step * self.raw.dt, self.raw._heading())
         self._step += 1
         info = {
             **_rows(n=1)[0],
@@ -223,6 +223,27 @@ def test_evaluation_writes_replayable_seeded_traces_and_restores_flags(tmp_path)
     assert float(rows[-1]["time_s"]) == 8.0
     assert rows[-1]["truncated"] == "True"
     assert report["episodes"][0]["events"][1]["settled"]
+
+
+@pytest.mark.parametrize("initial_heading", [0.0, -math.pi + 0.05])
+def test_evaluation_measures_the_first_turn_from_the_reset_pose(tmp_path, initial_heading):
+    vec = _FakeVecNormalize()
+    vec.raw._heading = lambda: initial_heading
+    config = DirectionCommandConfig(initial_heading_offset_max=0.26, straight_probability=1.0)
+    vec.raw.direction_controller = DirectionCommandController(config)
+    report = evaluate_behavior(_Model(), vec, episode_seeds=[11], output_dir=tmp_path)
+    reset = json.loads((tmp_path / "episodes/episode_000_seed_11_reset.json").read_text())
+    assert reset["initial_heading"] == initial_heading
+    assert report["protocol"]["heading_measurement"] == reset["command_manifest"]["heading_measurement"]
+    delta = reset["planned_events"][0]["desired_heading"] - initial_heading
+    offset = math.atan2(math.sin(delta), math.cos(delta))
+    assert offset == pytest.approx(-0.255328, abs=1e-6)
+    with (tmp_path / "episodes/episode_000_seed_11_steps.csv").open() as source:
+        first_step = next(csv.DictReader(source))
+    assert float(first_step["event_initial_heading_error_rad"]) == pytest.approx(offset)
+    event = report["episodes"][0]["events"][0]
+    assert event["initial_heading_error_rad"] == pytest.approx(abs(offset))
+    assert event["settling_allowance_s"] == pytest.approx(1.0 + abs(offset) / config.yaw_rate_max)
 
 
 def test_evaluation_fall_does_not_lose_scheduled_events_to_auto_reset(tmp_path):

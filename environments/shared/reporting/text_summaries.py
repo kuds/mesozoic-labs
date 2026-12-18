@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
+from ..episode_outcome import course_summary
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..run_layout import stage_file
@@ -126,6 +127,10 @@ def write_stage_summary(
     def _present(value: Any) -> bool:
         return value is not None and value != ""
 
+    if _present(results_dict.get("mean_distance_traveled")):
+        lines.append(f"Mean episode XY path length {format_metric('m', results_dict['mean_distance_traveled'])} m")
+    if _present(results_dict.get("course_eligible_starts")):
+        lines.append(course_summary(results_dict))
     best_r = results_dict.get("best_eval_reward", "")
     if _present(best_r):
         best_s = results_dict.get("best_eval_std", "")
@@ -161,8 +166,12 @@ def write_stage_summary(
             lines.append(f"  Ep length:    {format_metric('steps', bm_len, bm_len_s)} steps ({bm_dur_s:.2f}s sim time)")
         if _present(bm_vel):
             lines.append(f"  Fwd vel:      {format_metric('m/s', bm_vel, bm_vel_s)} m/s")
-        if _present(bm_sr):
-            lines.append(f"  Success rate: {bm_sr:.0%}")
+        if _present(results_dict.get("best_model_distance")):
+            lines.append(f"  Mean episode XY path length {format_metric('m', results_dict['best_model_distance'])} m")
+        if _present(results_dict.get("best_model_course_eligible_starts")):
+            lines.append(f"  {course_summary(results_dict, 'best_model_')}")
+        elif _present(bm_sr):
+            lines.append(f"  Legacy success rate {bm_sr:.0%} (eligibility unrecorded)")
     _model_path = results_dict.get("model_path", "")
     if _model_path:
         _model_path = str(_model_path)
@@ -240,6 +249,12 @@ def write_training_summary(
                 f"  Avg fwd vel:    {_forward_velocity(r)}",
             ]
         )
+        if r.get("mean_distance_traveled") not in (None, ""):
+            lines.append(f"  Mean episode XY path length {format_metric('m', r['mean_distance_traveled'])} m")
+        if r.get("course_eligible_starts") is not None:
+            lines.append(f"  Final model · {course_summary(r)}")
+        if r.get("best_model_course_eligible_starts") is not None:
+            lines.append(f"  Selected model · {course_summary(r, 'best_model_')}")
         best_r = r.get("best_eval_reward", "")
         if best_r != "":
             best_s = r.get("best_eval_std", "")

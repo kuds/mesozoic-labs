@@ -157,6 +157,32 @@ Each stance CSV has one row per frame, with `step`, elapsed `time_s`,
 columns. It also preserves measured scalar environment info. The five biped models
 also have joint and foot geometry, with head and tail fields where available.
 
+### Land diagnostics revision 2
+
+Current rollout and replay data, evaluation ledgers and Hold panels carry
+`land_diagnostics_revision = 2`. It is independent of the floor gate's
+`measurement_version`. Keep unstamped archives separate. Earlier replay
+pitch used the opposite sign, terrain clearance could be world elevation,
+and the toe lead included the crossing interval. Earlier
+`pelvis_yaw_vel` could be unsigned or absent depending on the species.
+
+Replay `root_pitch_deg`, `pelvis_pitch_deg` and `skull_pitch_deg` use
+forward-axis elevation, positive nose up, like the history chart. The
+corresponding `*_euler_roll_deg` is the Euler roll angle about local X.
+The `*_left_axis_elevation_deg` columns measure the left axis above the
+horizontal, positive left side up, like body telemetry's `root_roll_mean_deg`.
+The two can differ at nonzero pitch. Replay `*_world_z_m` gives the world
+height of each named point. Each `*_clearance` subtracts the terrain height
+directly under that point, in metres.
+
+The IMU reports signed local Z rotation `root_gyro_z_rad_s` by the right-hand
+rule, its magnitude `root_abs_gyro_z_rad_s` and the three-axis magnitude
+`root_gyro_norm_rad_s`. All use rad/s at the final physics substep. The
+historical step keys `pelvis_yaw_vel` and `pelvis_angular_vel` alias signed Z
+and the norm. The historical episode yaw summaries use the magnitude.
+Command tracking's `actual_yaw_rate` measures the change in horizontal
+heading over the control interval.
+
 ### Touch, floor load and gait
 
 The raw `r_foot_contact` and `l_foot_contact` channels on quadrupeds are
@@ -165,30 +191,75 @@ Derived per-foot columns use `fr`, `fl`, `rr`, `rl` on four legs and `r`, `l`
 on two. Missing hind channels in a partial four-foot sample leave its
 derived support measurements unavailable.
 
-- **Touch** uses the environment's contact readings. `bilateral_support_duty`
-  means at least one foot on each side is loaded. `single_support_duty`
-  means just one side, and `unsupported_duty` means neither side.
-  `all_feet_support_duty` distinguishes four loaded feet from bilateral
-  support on a quadruped. Each `<label>_foot_contact_duty` is a contact flag,
-  and `<label>_foot_load_share` is the foot's share of the summed touch readings.
-  `foot_load_imbalance` measures left/right imbalance. The derived convention
-  assigns maximum imbalance to unsupported steps. Rollout and replay fields
-  preserve explicit environment values, including Allosaurus' 4% body-weight
-  threshold. The legacy hold panel measures touch at 0.1 N.
-- **Floor** measures actual ground reaction. The replay CSV records each
-  limb's mean normal force in newtons over the step's physics substeps
-  (`<label>_floor_force_n`) and the stance reducer's down flag
-  (`<label>_floor_down`). Missing readings are blank. A foot touching another
-  foot can register touch without supporting any weight on the ground.
+- **Standard touch** uses the minimum reading of each foot over the control
+  interval (`touch_min_window_s`, `touch_min_substeps`). A foot must exceed
+  `standard_touch_threshold_n` (0.1 N). Under `standard_touch_*`,
+  `bilateral_support_duty` means at least one foot on each side is loaded,
+  `single_support_duty` means just one side, and `unsupported_duty` means
+  neither side. `all_feet_support_duty` requires all four quadruped feet.
+  `<label>_foot_contact_duty` and `<label>_foot_load_share` give each
+  foot's flag and share of the summed touch readings. Unsupported steps
+  receive maximum left/right imbalance. The old unqualified duty names
+  follow the standard rule in revision 2. Use the qualified fields for
+  cross-species comparisons because a reward can supply its own imbalance.
+- **Reward touch** records the binary support condition on the Allosaurus
+  and both Compsognathus models under `touch_reward_*`. The larger foot
+  minimum (`max_foot_n`) on Allosaurus or the sum of both minima
+  (`sum_feet_n`) on Compsognathus must exceed `touch_reward_threshold_n`,
+  4% of the model's reference body weight. For example, a single 475 N
+  load on Allosaurus exceeds 0.1 N but falls below the reward threshold
+  of about 582 N. This condition applies to the gated reward terms. Other
+  models can use continuous support rewards with no such binary condition.
+- **Floor support** uses the whole leg's ground reaction. Replay records
+  mean normal force (`<label>_floor_force_n`) and `<label>_floor_down`.
+  A limb is down when its force exceeds `floor_contact_threshold_n` (0.1 N)
+  on at least `floor_down_substep_fraction` (50%) of that step's physics
+  substeps. A foot can press another foot without loading the ground.
+  The Hold certificate uses this floor reading. Its panel includes the
+  standard touch duties separately for comparison.
 - **Gait** uses `alternation_ratio` for the environment's touchdown history
   where available. Older reports called this `contact_asymmetry`. The history
   can persist while standing still. Use the command panel for walking quality.
+
+The rollout and generic episode summaries use all measured control steps.
+Hold panel duty starts after `support_window_start_step` completed steps
+and runs through each episode's final step. The panel mean uses surviving
+full-horizon episodes with measured duty. The Hold JSON records thresholds
+and window under `support_measurement`, repeated on each evidence CSV row.
 
 Rollout means appear in `diagnostics.npz` and TensorBoard's `diagnostics/`.
 The post-training quality summary uses `eval_mean_<key>` and
 `eval_std_<key>` across episode means. The stance figure draws available
 measurements for either body plan. Read older quadruped touch summaries
 with care. They could treat the front pair as the entire animal.
+
+### Movement and command changes
+
+The CLI reports three distances per episode in metres. Signed forward
+progress integrates the velocity projected onto each step's active
+reference. It can be negative, and the reference can turn. The XY path
+adds horizontal segment lengths between consecutive control boundaries.
+Net XY displacement is the straight-line distance from spawn to the final
+position. In `diagnostics.npz`, `distance_traveled` and `xy_displacement_m`
+average the running values at sampled rollout steps. A command's drift
+anchor can move to the start of its latest event.
+
+Use the mean within-episode standard deviation of forward velocity in m/s
+for Hold. The historical `velocity_consistency` ratio is omitted when the
+absolute mean is below 0.01 m/s or smaller than its standard deviation.
+
+For rollout comparisons use `clipped_action_delta`. It describes the
+normalized policy command bounded to [−1, 1] before any task guide.
+`policy_action_delta` uses PPO's unbounded sample where available.
+`filtered_action_delta` uses the command after any guide and low-pass
+filter, before actuator scaling or delay. Each field averages the sum of
+squared component changes between adjacent control steps within an
+episode. The matching `_count` field counts those pairs. Pool the means
+weighted by pair count, divide by `action_dim`, then take the square root
+for RMS change per actuator per control interval (`control_dt_s` seconds).
+The older `action_delta` rollout field uses each model's reward input and
+can differ by stage. The deterministic evaluation's `action_delta` in
+`gate_progress.npz` uses the clipped command over its post-settle window.
 
 ### Command columns
 
@@ -519,7 +590,7 @@ full-horizon episodes, of the per-episode value, except where noted.
 | `xcom_toe_margin_min_m`, `xcom_toe_margin_mean_m`, `xcom_heel_margin_min_m` | Feet that declare a support span (the T. rex): how far the XcoM is inside the declared toe line and heel line, each line the mean over those feet along the heading (m, + inside): the toe margin's window minimum and mean, and the heel margin's window minimum. In Hof's inverted-pendulum model, once the XcoM is past the toe line, moving the centre of pressure within the feet can no longer stop the CoM |
 | `xcom_past_toe_fraction` | The same feet: the window fraction of steps with the XcoM past the toe line |
 | `time_to_toe_min_s` | The same feet: the shortest time for the CoM to reach the toe line at its forward speed, over the window steps on which it moves toward a line still ahead of it; NaN when it never does |
-| `fall_xcom_toe_lead_s` | The same feet: over the evaluation's fallen episodes, the mean time from the XcoM's first step past the toe line in the window to the episode's end (s). Only a fallen episode has the value, so there is no full-horizon mean of it; NaN when no fallen episode passed the toe line |
+| `fall_xcom_toe_lead_s` | Mean seconds from the XcoM’s first crossing past the toe line in the window to the last recorded pose on falls. Both samples precede integration by one physics substep. A crossing on the final sample gives zero. NaN when no fall has a crossing |
 | `xcom_tip_margin_min_m` | Hinged digits (the T. rex): the XcoM's margin to the digit tips (the forward-most tip of each foot along the heading, averaged over the feet), window minimum (m) |
 | `actuator_force_frac_max` | The highest, over the force-limited actuators, of the window mean of `\|F\| / limit` (the upper limit for a positive force, the lower one negated for a negative force) |
 | `actuator_force_limited_fraction` | The window fraction of steps on which some force-limited actuator is at 0.99 of its limit or more |
@@ -536,6 +607,11 @@ Load shares and duty use all substeps. Positions and the vector forces
 used for shear are sampled on the last physics substep of each control
 step, one physics step (2 ms on T. rex) before the control boundary.
 CoM height is relative to the flat floor at z = 0 during Hold.
+
+Hof acceleration and capture-point velocity use the mass of the animal's
+root subtree at the episode's first physics substep. This includes any
+mass randomization at reset. Hold thresholds expressed in body weights
+(`*_bw`) retain the **nominal** weight used for calibration.
 
 Two limits of the Hof keys (`hof_*`):
 
@@ -964,7 +1040,7 @@ On the T. rex (names below are the T. rex's; 118 columns):
 | `root_height_mean_m`, `root_height_min_m` | The root body's height above `z = 0` (the pelvis) |
 | `root_pitch_min_deg`, `root_pitch_max_deg` | `balance_telemetry.heading_frames`' pitch (+ nose up), whose window mean is the balance group's `root_pitch_mean_deg` (a model without the balance group gets `root_pitch_mean_deg` here) |
 | `root_roll_mean_deg`, `_min_deg`, `_max_deg` | `asin(R[2, 1])`: + left side up |
-| `<group>_work_abs_j`, `_work_net_j`, `_power_peak_w`, `_torque_rms_nm`, `_torque_rms_frac`, `_command_delta_rms` for `legs`, `tail`, `neck_head` | (2) From each substep's `actuator_force` F and `actuator_velocity` v (the actuator's mechanical power F v for any transmission): the absolute work `sum |F v| dt` and the net work `sum F v dt` (+ the actuators deliver energy; positive and negative work are (abs ± net) / 2), the largest substep sum of `|F v|`, `sqrt(mean F^2)`, the same of `F / limit` with the side-aware force limit (the limited actuators only), and the RMS step-to-step command change (of the policy's command, as `action_delta` reads it: under K3's joint-space noise about 3 times the change `ctrl` sees after the T. rex's low-pass [measured: 0.28 against 0.087 on `stance5_LTSB_s42` at 4,194,304]) `legs`: the actuators on the chains from the root to each foot's reference site; `tail`: joints `tail_*`; `neck_head`: `neck*`, `head*`, `jaw*`; an `other` group joins only on a model with an actuator outside them |
+| `<group>_work_abs_j`, `_work_net_j`, `_power_peak_w`, `_torque_rms_nm`, `_torque_rms_frac`, `_command_delta_rms` for `legs`, `tail`, `neck_head` | (2) From each substep's `actuator_force` F and `actuator_velocity` v (the actuator's mechanical power F v for any transmission): the absolute work `sum |F v| dt` and the net work `sum F v dt` (+ the actuators deliver energy; positive and negative work are (abs ± net) / 2), the largest substep sum of `|F v|`, RMS delivered hinge torque `sqrt(mean((gear × F)^2))` in N·m (NaN if any drive in the group lacks an unambiguous direct hinge torque), RMS `F / limit` using the active side of each force-limited actuator, and the RMS step-to-step command change (of the policy's command, as `action_delta` reads it: under K3's joint-space noise about 3 times the change `ctrl` sees after the T. rex's low-pass [measured: 0.28 against 0.087 on `stance5_LTSB_s42` at 4,194,304]) `legs`: the actuators on the chains from the root to each foot's reference site; `tail`: joints `tail_*`; `neck_head`: `neck*`, `head*`, `jaw*`; an `other` group joins only on a model with an actuator outside them |
 | `action_delta_mean` | The episode's term of the evaluation's `action_delta`: the mean over window steps of `sum_i (a_t,i - a_t-1,i)^2`, the first against step `settle - 1`; window-step weighted it is `gate_progress.npz`'s `action_delta` (to 1e-12, tested) |
 | `<foot>_leg_work_abs_j` | The absolute work of the actuators on that foot's chain (a mirror pair) |
 | `window_displacement_m`, `window_yaw_change_deg` | (3) Copied from the episode's `StanceEpisodeMetrics` (the screen's), bit for bit |
@@ -1336,6 +1412,38 @@ record for r9 and r10. Those are the T. rex hold judges (stance3 to the
 stance5 replication); no other model has a K3 judge, so page 17 draws no
 K3 falls for the Velociraptor, the Allosaurus, the Brachiosaurus, the
 Dibothrosuchus or either Compsognathus.
+
+## Joint excursions and observation ablation
+
+Both diagnostics take the model's stage name or its legacy number (1 for
+Hold, 2 for Locomote) and use the stage settings in this checkout. Check
+the stage against the checkpoint before comparing results.
+
+```bash
+python environments/shared/scripts/joint_excursion_report.py \
+  --species triceratops_horridus --embodiment anatomical hold /path/to/model.zip
+python environments/shared/scripts/observation_ablation_report.py \
+  --species triceratops_horridus --embodiment anatomical hold --model /path/to/model.zip \
+  --slices root_linvel command
+```
+
+- `reporting.joint_excursions.joint_excursions` pools the applied controls
+  and achieved hinge angles across all steps. Servo targets and angles
+  use degrees. Motor drives use ±1 at their control limits. The RMS command
+  change weights each adjacent pair within an episode equally. A panel of
+  one-step episodes has no pairs and reads NaN. Delivered torque uses
+  `gait.actuation.JointDrives` in both this report and the episode ledger.
+  The report samples each step's last physics substep. The ledger's group
+  RMS includes every substep in its post-settle window. Historical anatomical
+  Triceratops ledgers that recorded raw actuator force in `*_torque_rms_nm`
+  need a fresh evaluation because gears differ within each group.
+- `reporting.observation_ablation` reads the heading-frame velocity and
+  command slices from the model's observation layout. The `privileged`
+  alias selects `root_linvel`. Trial and baseline use the same reset seeds.
+  A raw-zero trial sets the measurement to zero before normalization. A
+  mean trial replaces it with the running mean and requires active
+  observation normalization with known statistics. Without a sidecar,
+  `--allow-unnormalized` evaluates raw observations and omits mean trials.
 
 ## Single-episode trace: `episode_trace_report.py`
 

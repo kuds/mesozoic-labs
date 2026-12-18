@@ -23,6 +23,10 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
 * A stage of the first fixture whose plant later moved on purpose keeps its D-D61 capture there, as the record of
   that tree, and is replayed from a fixture of its own captured on the second fixture's rules: the Allosaurus hold
   stage on its physics r3 plant (``fixtures/none_stage_rollout_golden_allosaurus_anatomical.json``).
+* Revision 2 of the land diagnostics changed step info. The same simulation
+  replays the old measurements against their original fixtures and hashes the
+  complete current step info against a separate fixture. The two captures
+  agree on every other component.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -45,6 +49,7 @@ from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.tests import none_stage_rollout_golden as golden
 
 GOLDEN = golden.load_fixture()
+DIAGNOSTICS = golden.load_fixture(golden.DIAGNOSTICS_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
 TRICERATOPS = golden.load_fixture(golden.TRICERATOPS_FIXTURE_PATH)
@@ -57,14 +62,9 @@ FIXTURE_OF = {
     **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS},
     **{spec: ALLOSAURUS for spec in golden.ALLOSAURUS_CAPTURE_SPECS},
 }
-ALL_SPECS = (
-    *golden.REPLAYED_CAPTURE_SPECS,
-    *golden.ADDED_CAPTURE_SPECS,
-    *golden.TRICERATOPS_CAPTURE_SPECS,
-    *golden.ALLOSAURUS_CAPTURE_SPECS,
-)
+ALL_SPECS = golden.DIAGNOSTICS_SPECS
 CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
-#: A cheap stage to roll (35 info keys) and the rollout the digest probe tampers with: its seed-42 random rollout falls
+#: A cheap stage to roll and the rollout the digest probe tampers with: its seed-42 random rollout falls
 #: on steps 51, 74, 99 and 115, so the tampered step 130 below lies in an episode after four falls and resets.  (The
 #: probe was the Allosaurus hold's statue until physics r3 stood it up.)
 PROBE = (ModelId("compsognathus_longipes", "robot"), "hold")
@@ -139,40 +139,47 @@ BUILD_ENV = config.build_env
 
 
 @functools.lru_cache(maxsize=None)
-def _capture(model_id: ModelId, stage: str) -> dict[str, Any]:
+def _capture(model_id: ModelId, stage: str) -> golden.Captures:
     """One stage's capture on this tree, shared by the exact and the portable replay."""
     return golden.capture(model_id, stage)
 
 
-def _stored(model_id: ModelId, stage: str) -> dict[str, Any]:
-    stored = golden.stored_capture(FIXTURE_OF[(model_id, stage)], model_id, stage)
+def _stored(model_id: ModelId, stage: str, *, current: bool = False) -> dict[str, Any]:
+    fixture = DIAGNOSTICS if current else FIXTURE_OF[(model_id, stage)]
+    stored = golden.stored_capture(fixture, model_id, stage)
     assert stored is not None, f"the fixture has no capture of {model_id} {stage}"
     return stored
 
 
 @pytest.mark.parametrize("spec", ALL_SPECS, ids=CAPTURE_IDS)
-def test_every_command_free_stage_reproduces_its_golden_rollouts_exactly(spec):
+@pytest.mark.parametrize("current", [False, True], ids=["historical", "current"])
+def test_every_command_free_stage_reproduces_its_golden_rollouts_exactly(spec, current):
     """Byte for byte: the task digest, the info keys and every rollout's digests, episodes, reward sum and rows."""
-    if mismatch := golden.numerics_mismatch(FIXTURE_OF[spec]):
+    # The revision 2 capture environment also reproduced every historical digest.
+    fixture = DIAGNOSTICS if current else FIXTURE_OF[spec]
+    if (mismatch := golden.numerics_mismatch(fixture)) and golden.numerics_mismatch(DIAGNOSTICS):
         pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
-    expected, actual = _stored(*spec), _capture(*spec)
+    expected = _stored(*spec, current=current)
+    actual = _capture(*spec).current if current else _capture(*spec).historical
     differences = golden.exact_differences(expected, actual)
     assert not differences, "\n".join(differences)
     assert golden.dumps(actual) == golden.dumps(expected)
 
 
 @pytest.mark.parametrize("spec", ALL_SPECS, ids=CAPTURE_IDS)
-def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec):
+@pytest.mark.parametrize("current", [False, True], ids=["historical", "current"])
+def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec, current):
     """The portable companion: the first steps' rewards, flags, info key order and values within the tolerance."""
-    if mismatch := golden.portable_mismatch(FIXTURE_OF[spec]):
+    if mismatch := golden.portable_mismatch(DIAGNOSTICS if current else FIXTURE_OF[spec]):
         pytest.skip(f"the golden's {mismatch} differ here; a step moves beyond the portable tolerance")
-    differences = golden.portable_differences(_stored(*spec), _capture(*spec))
+    actual = _capture(*spec).current if current else _capture(*spec).historical
+    differences = golden.portable_differences(_stored(*spec, current=current), actual)
     assert not differences, "\n".join(differences[:20])
 
 
 def test_the_golden_covers_every_command_free_stage():
     """Each model's hold stage and every recover stage the manifests declare, each committed with no [commands]
-    table, in one fixture exactly once."""
+    table, covered exactly once per schema."""
     declared = {
         (model_id, entry.id)
         for model_id in model_ids()
@@ -188,9 +195,11 @@ def test_the_golden_covers_every_command_free_stage():
         assert _stored(model_id, stage)["command_mode"] == "none"
 
 
-def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...]) -> None:
+def _assert_fixture_layout(
+    fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...], schema: str = golden.FIXTURE_SCHEMA
+) -> None:
     """The fixture's schema, its rollout settings and its spec list are the module's."""
-    assert fixture["schema"] == golden.FIXTURE_SCHEMA
+    assert fixture["schema"] == schema
     assert fixture["seeds"] == list(golden.SEEDS) and fixture["steps"] == golden.STEPS
     assert fixture["action_kinds"] == list(golden.ACTION_KINDS)
     assert (fixture["action_seed"], fixture["action_amplitude"]) == (golden.ACTION_SEED, golden.ACTION_AMPLITUDE)
@@ -198,6 +207,32 @@ def _assert_fixture_layout(fixture: dict[str, Any], specs: tuple[tuple[ModelId, 
     assert fixture["portable_prefix"] == list(golden.PORTABLE_PREFIX)
     assert fixture["components"] == list(golden.COMPONENTS)
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
+
+
+def test_land_diagnostics_changed_only_step_info_on_the_same_inputs():
+    _assert_fixture_layout(DIAGNOSTICS, ALL_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert DIAGNOSTICS["source_commit"] == "cb57125"
+    assert DIAGNOSTICS["source_modified_files"] == []
+    assert DIAGNOSTICS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION == 2
+    for spec in ALL_SPECS:
+        old, new = _stored(*spec), _stored(*spec, current=True)
+        for name in ("species", "embodiment", "stage", "command_mode", "task_sha256"):
+            assert new[name] == old[name], (spec, name)
+        assert "contact_asymmetry" not in new["info_keys"]
+        assert {"land_diagnostics_revision", "root_gyro_z_rad_s", "xy_displacement_m"} <= set(new["info_keys"])
+        assert set(new["rollouts"]) == set(old["rollouts"]) == set(golden.ACTION_KINDS)
+        for kind, by_seed in new["rollouts"].items():
+            assert set(by_seed) == set(old["rollouts"][kind]) == {str(seed) for seed in golden.SEEDS}
+            for seed, record in by_seed.items():
+                previous = old["rollouts"][kind][seed]
+                for name in ("seed", "action", "episodes", "reward_sum"):
+                    assert record[name] == previous[name], (spec, kind, seed, name)
+                changed = {
+                    name
+                    for name in golden.COMPONENTS
+                    if record["component_sha256"][name] != previous["component_sha256"][name]
+                }
+                assert changed == {"info"}, (spec, kind, seed, changed)
 
 
 #: Files recorded by the capture tool on the tree introducing the 15.5 kg robot.
@@ -321,7 +356,7 @@ def _probe_rollout(monkeypatch: pytest.MonkeyPatch, tamper=None) -> dict[str, An
         return env
 
     monkeypatch.setattr(config, "build_env", build)
-    record = golden.rollout(*PROBE, golden.SEEDS[0], PROBE_ACTION)
+    record = golden.rollout(*PROBE, golden.SEEDS[0], PROBE_ACTION).current
     record.pop("info_keys")
     record.pop("command_mode")
     return {"rollouts": {PROBE_ACTION: {str(golden.SEEDS[0]): record}}}
@@ -345,7 +380,8 @@ def test_the_digests_name_what_moved_and_where(monkeypatch):
 
     def retype_info(index, observation, reward, terminated, truncated, info):
         if index == 3:
-            key, value = next((key, value) for key, value in info.items() if isinstance(value, float))
+            key = "clipped_action_delta"
+            value = info[key]
             info = {**info, key: np.float64(value) if type(value) is float else float(value)}
         return observation, reward, terminated, truncated, info
 

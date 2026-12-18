@@ -24,7 +24,8 @@ from typing import Any
 import numpy as np
 
 from environments.shared.diagnostics import with_stance_diagnostics, with_terminal_reward
-from environments.shared.stance_diagnostics import STANCE_INFO_KEYS
+from environments.shared.episode_outcome import TaskOutcome, course_panel
+from environments.shared.stance_diagnostics import STANCE_DEFINITION_KEYS, STANCE_INFO_KEYS
 
 
 def env_dt(env: Any, default: float = 0.01) -> float:
@@ -66,14 +67,14 @@ class LocomotionMetrics:
     _tilt_angles: list[float] = field(default_factory=list)
     _rewards: list[float] = field(default_factory=list)
     _heading_alignments: list[float] = field(default_factory=list)
-    _success_events: list[float] = field(default_factory=list)
+    _outcome: TaskOutcome = field(default_factory=TaskOutcome)
     _pelvis_angular_velocities: list[float] = field(default_factory=list)
     _pelvis_yaw_velocities: list[float] = field(default_factory=list)
-    _distances_traveled: list[float] = field(default_factory=list)
+    _distance_traveled: float | None = None
+    _xy_displacement_m: float | None = None
     _reward_components: dict[str, list[float]] = field(default_factory=dict)
     _stance_metrics: dict[str, list[float]] = field(default_factory=dict)
-    # Control timestep in seconds (model timestep x frame_skip).  All current
-    # species use 0.002 x 5 = 0.01.  Pass the env's actual ``dt`` (see
+    # Control timestep in seconds (model timestep x frame_skip). Pass the env's actual ``dt`` (see
     # :func:`env_dt`) so distance stays correct if a model changes its
     # timestep or frame_skip.
     dt: float = 0.01
@@ -81,7 +82,6 @@ class LocomotionMetrics:
     # ``SpeciesConfig.success_keys``; empty (the default) for a model without one.
     success_keys: Sequence[str] = ()
     _termination_reason: str | None = None
-    _terminal_success: bool | None = None
 
     def reset(self):
         """Clear all accumulated data."""
@@ -90,14 +90,13 @@ class LocomotionMetrics:
         self._tilt_angles.clear()
         self._rewards.clear()
         self._heading_alignments.clear()
-        self._success_events.clear()
+        self._outcome = TaskOutcome()
         self._pelvis_angular_velocities.clear()
         self._pelvis_yaw_velocities.clear()
-        self._distances_traveled.clear()
+        self._distance_traveled = self._xy_displacement_m = None
         self._reward_components.clear()
         self._stance_metrics.clear()
         self._termination_reason = None
-        self._terminal_success = None
 
     def record_step(self, info: dict[str, Any], reward: float = 0.0):
         """Record a single environment step.
@@ -126,14 +125,8 @@ class LocomotionMetrics:
         if "heading_alignment" in info:
             self._heading_alignments.append(float(info["heading_alignment"]))
 
-        # One event per step, set when any of the model's success keys is set,
-        # whether or not the keys are present in this step's info, so an
-        # episode in which the event never fires scores 0. A course can be
-        # crossed once and the animal can subsequently fall.
         if self.success_keys:
-            if "is_success" in info:
-                self._terminal_success = bool(info["is_success"])
-            self._success_events.append(1.0 if any(info.get(key) for key in self.success_keys) else 0.0)
+            self._outcome.record(info, self.success_keys)
 
         if "pelvis_angular_vel" in info:
             self._pelvis_angular_velocities.append(float(info["pelvis_angular_vel"]))
@@ -141,8 +134,9 @@ class LocomotionMetrics:
         if "pelvis_yaw_vel" in info:
             self._pelvis_yaw_velocities.append(float(info["pelvis_yaw_vel"]))
 
-        if "distance_traveled" in info:
-            self._distances_traveled.append(float(info["distance_traveled"]))
+        # These are cumulative snapshots. Only the endpoint describes a whole episode.
+        self._distance_traveled = info.get("distance_traveled")
+        self._xy_displacement_m = info.get("xy_displacement_m")
 
         # Include live tracking and any optional species terms, even if
         # they have no dedicated rollout chart.
@@ -186,11 +180,17 @@ class LocomotionMetrics:
         result["mean_forward_velocity"] = float(np.mean(fwd))
         result["std_forward_velocity"] = float(np.std(fwd))
         result["max_forward_velocity"] = float(np.max(fwd))
-        result["velocity_consistency"] = float(1.0 - np.std(fwd) / (np.abs(np.mean(fwd)) + 1e-8))
+        # Keep the historical ratio only for directed motion. A mean below
+        # 1 cm/s or smaller than the within-episode SD is a poor denominator.
+        speed = abs(result["mean_forward_velocity"])
+        if speed >= max(0.01, result["std_forward_velocity"]):
+            result["velocity_consistency"] = 1.0 - result["std_forward_velocity"] / speed
 
-        # --- Distance traveled ---
-        distance = float(np.sum(fwd * self.dt))
-        result["total_distance"] = distance
+        # Signed velocity projection integrated at the control clock. The
+        # active reference can turn. Neither XY path nor displacement is signed.
+        result["elapsed_s"] = n * self.dt
+        result["signed_forward_progress_m"] = float(np.sum(fwd * self.dt))
+        result["total_distance"] = result["signed_forward_progress_m"]  # compatibility alias
 
         # --- Pelvis height stability ---
         if self._pelvis_heights:
@@ -217,11 +217,11 @@ class LocomotionMetrics:
             result["std_heading_alignment"] = float(np.std(self._heading_alignments))
 
         # --- Success (the model's success keys; none without them) ---
-        # Keep the event count, but a later fall vetoes episode success.
-        # Older records have only the event keys.
-        if self._success_events:
-            result["success_rate"] = float(any(self._success_events) and self._terminal_success is not False)
-            result["total_successes"] = float(np.sum(self._success_events))
+        if self._outcome.course_eligible is not None:
+            result["course_eligible"] = self._outcome.course_eligible
+        if self.success_keys and (success := self._outcome.success()) is not None:
+            result["success_rate"] = success
+            result["total_successes"] = float(self._outcome.events)
 
         # --- Pelvis angular velocity (spinning detection) ---
         if self._pelvis_angular_velocities:
@@ -236,8 +236,10 @@ class LocomotionMetrics:
             result["max_pelvis_yaw_velocity"] = float(np.max(np.abs(yaw)))
 
         # --- Distance traveled (cumulative XY path length) ---
-        if self._distances_traveled:
-            result["distance_traveled"] = float(self._distances_traveled[-1])
+        if self._distance_traveled is not None:
+            result["distance_traveled"] = float(self._distance_traveled)
+        if self._xy_displacement_m is not None:
+            result["xy_displacement_m"] = float(self._xy_displacement_m)
 
         # --- Reward component breakdown ---
         for key, values in self._reward_components.items():
@@ -248,9 +250,15 @@ class LocomotionMetrics:
 
         # --- Reporting-only stance quality ---
         for key, values in self._stance_metrics.items():
+            if key in STANCE_DEFINITION_KEYS:
+                if len(values) == n and len(set(values)) == 1:
+                    result[key] = values[0]
+                continue
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))
+                if key in ("root_abs_gyro_z_rad_s", "root_gyro_norm_rad_s"):
+                    result[f"max_{key}"] = float(np.max(values))
 
         # --- Termination reason ---
         if self._termination_reason is not None:
@@ -285,14 +293,22 @@ class LocomotionMetrics:
                 for r in episode_reports
                 if key in r and r[key] is not None and not isinstance(r[key], str) and np.isfinite(r[key])
             ]
+            if key in STANCE_DEFINITION_KEYS:
+                if len(values) == len(episode_reports) and len(set(values)) == 1:
+                    result[key] = values[0]
+                continue
             if key.startswith("reward_component_") and key != "reward_component_total":
                 # A switched-off term contributes zero for that episode.
                 values.extend(0.0 for r in episode_reports if key not in r and "reward_component_total" in r)
             if values:
                 result[f"mean_{key}"] = float(np.mean(values))
                 result[f"std_{key}"] = float(np.std(values))
+                if key.startswith("max_"):
+                    result[key] = float(max(values))
 
         result["n_episodes"] = float(len(episode_reports))
+        if any("course_eligible" in r for r in episode_reports):
+            result.update(course_panel([r.get("success_rate") for r in episode_reports]))
 
         # Aggregate termination reasons
         reasons = [r["termination_reason"] for r in episode_reports if "termination_reason" in r]

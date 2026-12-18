@@ -59,10 +59,12 @@ EDITED_SINCE_MEASUREMENT = {
     # 2026-12-16, decision D-D83: two methods added (reward_step_gates, which returns no gate here, and
     # _reward_weight_in_use), read by the CI guard and the notebook's CRITIC_PHASE switch; step(), reset() and the
     # reward never call them, so every digest is unchanged and both profiles re-assemble (--check).
-    "environments/shared/base_env.py": "3ffdc05b95218711c1041493a058fbc3f5001058c7068e0aa42069d6ee23213f",
+    # Yaw and command changes apply only to live commands. The new root gyro is diagnostic only.
+    "environments/shared/base_env.py": "edc7558ed7b4a808d945a48c550f4754aafc77bd25d58202e5ea6992fcc948e6",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
-    "environments/compsognathus_longipes/base_env.py": "303d40f3aa13f5cf65159eb180061b7214f941eff4d9c47c531d1b4e8ee12ba8",
+    # The shared gyro helper reports the same root channels without changing the simulated motion.
+    "environments/compsognathus_longipes/base_env.py": "c9bfb7be6d28d76c11160d14040fda356578013e900971d936650c5013be9a6d",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
     # lowbias32, hash_uniform01, push_schedule and external_push_force return the same bytes and dtypes as before
@@ -78,13 +80,15 @@ EDITED_SINCE_MEASUREMENT = {
     # their recorded text.  Comments and docstrings reworded.
     # Quiet calibration now rejects termination at the time limit. This changes screening, with no change to
     # the plant, commands, sample window or threshold calculation. New captures also hash episode_outcome.py.
-    "environments/shared/scripts/calibrate_recovery.py": "190a907e15711a08132efe53e544b3a11367988db99dbbcec2d29b4202be6732",
+    # The certified Hold protocol is specific to T. rex. Compsognathus keeps its quiet estimator and floors.
+    "environments/shared/scripts/calibrate_recovery.py": "289f1b267230a04260e231f6847b4b0e8344d3c9612c89baa81a6f258907bd4f",
     # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
     # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
     # Require a delivered shove for a successful episode. All full-length episodes in both committed
     # calibration artifacts have judged shoves, so none relied on zero exposure.
-    "environments/shared/curriculum/recovery_gate.py": "eaecf4570497a2e289a84751b1238388754c3929bdada641627e84784936cc49",
+    # The new paired bound affects certification. Fixed-command calibration uses only marginal bounds.
+    "environments/shared/curriculum/recovery_gate.py": "3d7c219b9844c84a1421a05e02a1a10e76d9f327bb237de4713a22c8095f5e0e",
     # 2026-12-10, decision D-D82 (R2): comments and docstrings only; executable tokens identical.
     # PR #776 routes the episode and shove CSVs through StageLayout.evaluation after the panel has been scored.
     # Only the destination changes for structured runs. The rollout, scoring, CSV fields and rows are unchanged.
@@ -93,7 +97,8 @@ EDITED_SINCE_MEASUREMENT = {
     # Record the schedule, terminal flags and per-step safe mask. A final-step fall now fails even when
     # truncated. Neither physics nor the safe-set and dwell rules changed. The archived rows predate
     # explicit terminal flags and remain calibration inputs only, insufficient for a new certificate.
-    "environments/shared/recovery_evaluation.py": "b9eb3f2ab0a19e40d172697500a4d92e1847891f6dd0ddcc58bfbcb8ac60c4c3",
+    # Quiet and live checks now share posture samples and thresholds. The calibrated SI units are unchanged.
+    "environments/shared/recovery_evaluation.py": "ca2ade7eebb69271b5480cf19d86491e97ecbe670d78866d9be5348a7b132a18",
     # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
     # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
     # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.
@@ -155,8 +160,8 @@ def _assert_drift_is_explained(drifted: list[str]) -> None:
         ), f"{current} changed since its edit was explained; re-explain it in EDITED_SINCE_MEASUREMENT or re-measure"
 
 
-def test_the_committed_profiles_are_the_two_compsognathus_longipes_models():
-    assert tool._committed_models(None) == list(PROFILED)
+def test_both_compsognathus_longipes_profiles_are_committed():
+    assert set(PROFILED).issubset(tool._committed_models(None))
 
 
 @pytest.mark.parametrize("model_id", PROFILED, ids=str)
@@ -180,9 +185,8 @@ def test_each_committed_profile_reassembles_byte_for_byte(model_id):
 def test_the_check_cli_passes_on_the_committed_profiles(capsys):
     # The CI form of `python -m environments.shared.scripts.assemble_recovery_profile --check`.
     assert tool.main(["--check"]) == 0
-    assert capsys.readouterr().out == (
-        "Recovery profiles are current (compsognathus_longipes/anatomical, compsognathus_longipes/robot)\n"
-    )
+    models = ", ".join(map(str, tool._committed_models(None)))
+    assert capsys.readouterr().out == f"Recovery profiles are current ({models})\n"
 
 
 def test_check_finds_a_hand_edit_and_keeps_a_restamp_history(tmp_path, capsys):

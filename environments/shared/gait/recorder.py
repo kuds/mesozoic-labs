@@ -89,7 +89,9 @@ the applied actuator forces, the declared ankles' applied torques
 (``qfrc_actuator + qfrc_passive`` at the ankle dof), and each contact's
 frame, constraint rows (``efc_address``, ``dim`` and the step's
 ``efc_force``) and sliding friction, plus the centre of mass at the
-episode's first substep.  ``_reduce`` turns them into the
+episode's first substep. The live root-subtree mass is captured at that
+first substep too, so a later reset cannot change the SI calculations.
+``_reduce`` turns them into the
 :class:`EpisodeTrace` balance fields (``com_pos`` ... ``digit_tip_foot``),
 which :mod:`.balance_telemetry` reduces, decoding the tangential forces
 of the whole episode in one vectorised pass (decoded at each step, they
@@ -208,6 +210,7 @@ class EpisodeTrace:
     model_id: ModelId
     dt: float
     frame_skip: int
+    #: Nominal weight for the calibrated body-weight thresholds, independent of episode randomization.
     body_weight_n: float
     labels: tuple[str, ...]
     #: Per support geom: its foot, and its name.
@@ -364,6 +367,8 @@ class EpisodeTrace:
     #: (T,nu) normalized target after any guide and the command filter, before scaling and delay.
     #: None on unfiltered models. An unavailable sample is a NaN row.
     filtered_action: np.ndarray | None = None
+    #: Animal mass after reset, for SI measurements. Recorded before any automatic terminal reset.
+    mass_kg: float | None = None
 
     @property
     def length(self) -> int:
@@ -456,6 +461,7 @@ class SubstepContactRecorder:
         self._balance_failed = False
         self._warned_balance = False
         self._warned_limits = False
+        self._warned_mass = False
         if self._balance:
             self._setup_balance(model, morphology)
         # record_sites() only: the sites copied at each boundary substep, and their names.
@@ -691,6 +697,7 @@ class SubstepContactRecorder:
         self._rewards: list[float] = []
         self._spawn: np.ndarray | None = None
         self._force_limits: np.ndarray | None = None
+        self._mass_kg: float | None = None
         self._robot: dict[str, Any] = {}
         # balance=True only: per step at the boundary substep, and the spawn sample.
         self._bal_spawn_com: np.ndarray | None = None
@@ -747,6 +754,15 @@ class SubstepContactRecorder:
             self._reset_episode_buffers()
             self._in_episode = True
             self._spawn = self._geometry_row(data)
+            if self._balance or self._capture_actuators or self._capture_momentum:
+                try:
+                    self._mass_kg = float(env.model.body_subtreemass[self._root])
+                except Exception:
+                    # Keep the episode, but never substitute nominal mass for an unreadable draw.
+                    self._mass_kg = np.nan
+                    if not self._warned_mass:
+                        self._warned_mass = True
+                        logger.warning("Could not read episode mass.", exc_info=True)
             if self._balance or self._capture_actuators:
                 # Randomization changes the same model in place, possibly again before end_episode().
                 try:
@@ -1224,6 +1240,7 @@ class SubstepContactRecorder:
             site_pos=sites,
             site_names=self._site_names if sites is not None else (),
             actuator_force_limits=self._force_limits if balance or self._capture_actuators else None,
+            mass_kg=self._mass_kg if balance or self._capture_actuators or self._capture_momentum else None,
             robot_loads=self._robot if self._capture_robot else None,
             leg_floor_substep=leg if self._capture_robot else None,
             **balance,

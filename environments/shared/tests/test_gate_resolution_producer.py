@@ -1,25 +1,7 @@
-"""Tests for the P5 freeze: the calibrated judge and the resolution producer.
+"""The r7 judge is available only for historical diagnostics.
 
-Three things are pinned here, and they are the three ways P5 could rot:
-
-* the **calibrated judge** is opt-in and single-sourced — passing no
-  ``height_reference`` reproduces the pre-P5 reset-stamp panel exactly, a
-  float replaces it, and the calibrated safe set has exactly one definition
-  that the harnesses and the producer share;
-* the **frozen decisions** survive the round trip through JSON — the
-  thresholds a gate reads back are the ones §9 justifies, not whatever a
-  later edit put in the file;
-* the **producer fails closed** — the resolution it writes is accepted by
-  ``require_gate_resolution`` at the task it was measured under, and
-  refused when the file is edited or the task moves.
-
-The historical T-Rex brace null is pinned here too: one library definition
-(``recovery_evaluation.brace_controller``, since cleanup CU-9) that the
-producer rolls without importing the hand panel back.
-
-Panels here are deliberately tiny (two episodes on a short horizon).  The
-frozen record is 40 episodes; what these tests check is mechanism, and a
-40-episode roll would buy nothing but minutes.
+These tests also exercise both measured Compsognathus profiles through
+small freezes and verify that new T. rex work cannot use historical data.
 """
 
 from __future__ import annotations
@@ -38,10 +20,10 @@ from environments.shared.curriculum.gate_resolver import (
     require_gate_resolution,
     thresholds_from_resolution,
 )
-from environments.shared.curriculum.recovery_gate import RecoveryGateThresholds
 from environments.shared.harnesses import freeze_recovery_gate as producer
 from environments.shared.harnesses import recovery_offdist_panel as offdist
 from environments.shared.model_id import ModelId
+from environments.shared.recovery_calibration import load_recovery_calibration
 from environments.shared.recovery_evaluation import (
     CALIBRATED_HEIGHT_REFERENCE_M,
     CALIBRATED_POSTURE_ONLY,
@@ -140,14 +122,14 @@ class TestCalibratedSafeSetIsSingleSourced:
         }
         assert CALIBRATED_HEIGHT_REFERENCE_M == 0.9267
 
-    def test_the_harness_and_the_producer_share_the_definition(self):
+    def test_only_the_historical_harness_uses_the_retired_definition(self):
         assert offdist.CALIBRATED_POSTURE_ONLY is recovery_evaluation.CALIBRATED_POSTURE_ONLY
-        assert producer.CALIBRATED_POSTURE_ONLY is recovery_evaluation.CALIBRATED_POSTURE_ONLY
+        assert not hasattr(producer, "CALIBRATED_POSTURE_ONLY")
         assert offdist.CALIBRATED_HEIGHT_REFERENCE_M == CALIBRATED_HEIGHT_REFERENCE_M
-        assert producer.CALIBRATED_HEIGHT_REFERENCE_M == CALIBRATED_HEIGHT_REFERENCE_M
+        assert not hasattr(producer, "CALIBRATED_HEIGHT_REFERENCE_M")
 
     def test_the_brace_null_is_the_library_one(self):
-        assert producer.brace_controller is recovery_evaluation.brace_controller
+        assert not hasattr(producer, "brace_controller")
         assert offdist.brace_controller is recovery_evaluation.brace_controller
 
     def test_the_producer_does_not_import_the_hand_panel(self):
@@ -241,11 +223,13 @@ class TestNumpyForwardPass:
         assert normalized == pytest.approx(np.array([1.0, 2.0]))
 
 
-@pytest.fixture(scope="module")
-def frozen(tmp_path_factory):
-    """One real freeze of the T-Rex recover stage, at a rehearsal panel size."""
+@pytest.fixture(scope="module", params=["anatomical", "robot"])
+def frozen(tmp_path_factory, request):
+    """A small real rehearsal, with the calibration of this exact embodiment."""
     stage_dir = tmp_path_factory.mktemp("recover_stage")
-    return producer.freeze_recovery_gate(stage_dir, episodes=2, seed=3042, model_id=TYRANNOSAURUS_REX)
+    return producer.freeze_recovery_gate(
+        stage_dir, episodes=2, seed=3042, model_id=ModelId("compsognathus_longipes", request.param)
+    )
 
 
 class TestProducer:
@@ -254,34 +238,22 @@ class TestProducer:
         assert loaded == frozen.resolution
         assert loaded["resolution_sha256"].startswith("sha256:")
 
-    def test_the_capability_spec_carries_the_p5_decisions(self, frozen):
-        """The §9 thresholds survive the JSON round trip a gate reads back."""
-        loaded = require_gate_resolution(frozen.path.parent, current_task_sha256=frozen.task_fingerprint["task_sha256"])
-        assert thresholds_from_resolution(loaded) == RecoveryGateThresholds(
-            min_recovery_success_lcb=0.30,
-            t_recover_steps=100,
-            dwell_steps=50,
-            min_eval_episodes=40,
-            min_paired_success_delta_lcb=0.20,
-        )
-        assert loaded["capability_spec"]["gate_kind"] == "recover_quality/v1"
-        assert loaded["decision_procedure"]["panel_seed_start"] == 3042
-
-    def test_the_null_manifest_is_the_statue_under_the_calibrated_judge(self, frozen):
+    def test_the_frozen_judge_is_bound_to_the_actual_profile(self, frozen):
+        judge = load_recovery_calibration(ModelId.from_record(frozen.resolution))
+        assert thresholds_from_resolution(frozen.resolution) == judge.thresholds
+        assert frozen.resolution["evaluation_spec"] == judge.evaluation_spec()
         entry = frozen.resolution["null_manifest"]["zero_action"]
-        # "zero_action" is the id the resolver's paired criterion defaults to.
-        assert entry["safe_set"] == dict(CALIBRATED_POSTURE_ONLY)
+        assert entry["safe_set"] == judge.safe_set
         assert entry["n_episodes"] == 2
         assert sorted(int(seed) for seed in entry["successes_by_seed"]) == [3042, 3043]
-        assert frozen.null_evidence["zero_action"].safe_set == dict(CALIBRATED_POSTURE_ONLY)
+        assert frozen.null_evidence["zero_action"].safe_set == judge.safe_set
 
     def test_the_report_says_loudly_what_is_missing(self, frozen):
         report = producer.summarize(frozen)
         assert "STATUE NULL ONLY" in report
         assert "brace" not in frozen.resolution["null_manifest"]
-        # A rehearsal-sized panel must not be mistaken for the frozen record.
         assert "REHEARSAL" in report
-        assert str(CALIBRATED_HEIGHT_REFERENCE_M) in report
+        assert str(frozen.resolution["evaluation_spec"]["height_reference_m"]) in report
 
     def test_a_tampered_resolution_is_refused(self, frozen, tmp_path):
         resolution = json.loads(frozen.path.read_text(encoding="utf-8"))
@@ -297,7 +269,7 @@ class TestProducer:
     def test_the_frozen_task_is_the_stage_fingerprint(self, frozen):
         assert (
             frozen.resolution["task_sha256"]
-            == producer.stage_task_fingerprint(TYRANNOSAURUS_REX, "recover")["task_sha256"]
+            == producer.stage_task_fingerprint(ModelId.from_record(frozen.resolution), "recover")["task_sha256"]
         )
 
     def test_half_a_brace_configuration_is_refused(self, tmp_path):
@@ -306,64 +278,19 @@ class TestProducer:
 
     def test_refreezing_is_guarded_and_reproducible(self, frozen):
         with pytest.raises(ValueError, match="already exists"):
-            producer.freeze_recovery_gate(frozen.path.parent, episodes=2, seed=3042, model_id=TYRANNOSAURUS_REX)
+            producer.freeze_recovery_gate(
+                frozen.path.parent, episodes=2, seed=3042, model_id=ModelId.from_record(frozen.resolution)
+            )
         again = producer.freeze_recovery_gate(
-            frozen.path.parent, episodes=2, seed=3042, replace=True, model_id=TYRANNOSAURUS_REX
+            frozen.path.parent, episodes=2, seed=3042, replace=True, model_id=ModelId.from_record(frozen.resolution)
         )
         # Deterministic panels mean a re-freeze is byte-identical: a changed
         # digest would mean the "frozen" record depends on when it was made.
         assert again.resolution == frozen.resolution
 
 
-class TestHistoricalBraceNull:
-    """The T-Rex branch that freezes the brace next to the statue (no species calibration)."""
-
-    def test_a_checkpoint_adds_the_brace_null(self, tmp_path, monkeypatch):
-        calls, policies, braced, held, rolled = [], [], [], [], {}
-        real_roll_null = producer._roll_null
-
-        def zero_policy(*args, **kwargs):
-            calls.append((args, kwargs))
-            policies.append(zero_action_controller(kwargs["action_space"].shape[0]))
-            return policies[-1]
-
-        def library_brace(env, predict):
-            braced.append(predict)
-            held.append(recovery_evaluation.brace_controller(env, predict))
-            return held[-1]
-
-        def spy_roll_null(env, predict, *, controller_id, **kwargs):
-            rolled[controller_id] = predict
-            return real_roll_null(env, predict, controller_id=controller_id, **kwargs)
-
-        # A checkpoint that commands the home keyframe: its post-settle mean
-        # is the zero vector, so its brace must replay the statue's panel.
-        monkeypatch.setattr(producer, "policy_controller", zero_policy)
-        monkeypatch.setattr(producer, "brace_controller", library_brace)
-        monkeypatch.setattr(producer, "_roll_null", spy_roll_null)
-        result = producer.freeze_recovery_gate(
-            tmp_path,
-            episodes=2,
-            seed=3042,
-            policy_zip="hold.zip",
-            vecnorm="hold_vecnorm.pkl",
-            model_id=TYRANNOSAURUS_REX,
-        )
-
-        [(args, kwargs)] = calls
-        assert args == ("hold.zip", "hold_vecnorm.pkl")
-        # The brace is the library's post-settle mean of THIS checkpoint.
-        assert braced == policies
-        # And the brace null the producer rolls is that controller, not the checkpoint or the statue.
-        assert [rolled["brace"]] == held and rolled["brace"] is not policies[0]
-        # The historical judge is T-Rex's own: no species or stage expectation.
-        assert kwargs["expected_model_id"] is None and kwargs["expected_stage"] is None
-        manifest = result.resolution["null_manifest"]
-        assert set(manifest) == {"zero_action", "brace"}
-        assert manifest["brace"]["safe_set"] == dict(CALIBRATED_POSTURE_ONLY)
-        assert manifest["brace"]["successes_by_seed"] == manifest["zero_action"]["successes_by_seed"]
-        # Only the calibrated quiet-stance brace records a derivation.
-        assert "null_provenance" not in result.resolution
-        assert result.null_evidence["brace"].controller_id == "brace"
-        assert "STATUE NULL ONLY" not in producer.summarize(result)
-        assert (tmp_path / "gate_resolution.json").is_file()
+def test_tyrannosaurus_rex_cannot_freeze_a_current_task_under_the_retired_judge(tmp_path, monkeypatch):
+    monkeypatch.setattr("environments.shared.recovery_calibration.CONFIGS_ROOT", tmp_path / "missing")
+    with pytest.raises(GateResolutionError, match="certified Hold"):
+        producer.freeze_recovery_gate(tmp_path, episodes=2, model_id=TYRANNOSAURUS_REX)
+    assert not (tmp_path / "gate_resolution.json").exists()

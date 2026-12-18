@@ -41,6 +41,7 @@ from environments.shared.reporting import evaluate_stage_gate, handoff_choice, s
 from environments.shared.reporting.gates import stance_heading_report_refusals
 
 from .handoff_choice_helpers import handoff_pair, record_choice
+from .recovery_panel_helpers import recovery_panel, synthetic_judge
 from .stance_heading_helpers import HEADING_CURRICULUM, heading_choice, heading_report
 from .test_recovery_gate_wiring import (
     POLICY_PANEL,
@@ -267,6 +268,13 @@ def _selection_seeds(start: int = HANDOFF_SELECTION_SEED_START) -> list[int]:
     return [start + index for index in range(len(POLICY_PANEL))]
 
 
+@pytest.fixture(autouse=True)
+def _synthetic_judge(monkeypatch):
+    monkeypatch.setattr(
+        "environments.shared.recovery_calibration.load_recovery_calibration", lambda model_id: synthetic_judge()
+    )
+
+
 def _selection(resolution: dict[str, Any], policies: dict[str, Any]) -> fz.RecoverySelection:
     seeds = _selection_seeds()
     return fz.RecoverySelection(
@@ -274,8 +282,8 @@ def _selection(resolution: dict[str, Any], policies: dict[str, Any]) -> fz.Recov
         resolution_sha256=resolution["resolution_sha256"],
         seeds=tuple(seeds),
         certification_seeds=tuple(range(PUBLICATION_SEED_START, PUBLICATION_SEED_START + len(seeds))),
-        required_nulls=("zero_action",),
-        nulls={"zero_action": dict(zip(seeds, STATUE_PANEL))},
+        required_nulls=("zero_action", "brace"),
+        nulls={name: dict(zip(seeds, STATUE_PANEL)) for name in ("zero_action", "brace")},
         policies=policies,
     )
 
@@ -322,7 +330,7 @@ def test_the_recovery_choice_judges_each_pair_against_the_nulls_rolled_on_its_se
     ]
     assert record is not None and record["selected"] == "recover_final"
     assert record["resolution_sha256"] == resolution["resolution_sha256"]
-    assert record["plan"]["seeds"] == seeds and record["plan"]["null_successes"] == {"zero_action": 0}
+    assert record["plan"]["seeds"] == seeds and record["plan"]["null_successes"] == {"zero_action": 0, "brace": 0}
     by_name = {entry["name"]: entry for entry in record["candidates"]}
     assert by_name["robust_best_model"]["passed"] is by_name["recover_final"]["passed"] is True
     assert (
@@ -413,7 +421,9 @@ def test_the_selection_verdict_is_the_frozen_gate_verdict_on_the_same_outcomes(t
     resolution = json.loads((stage_dir / "gate_resolution.json").read_text())
     seeds = _selection_seeds()
     selected = evaluate_recovery_selection(
-        resolution, dict(zip(seeds, POLICY_PANEL)), {"zero_action": dict(zip(seeds, STATUE_PANEL))}
+        resolution,
+        dict(zip(seeds, POLICY_PANEL)),
+        {name: dict(zip(seeds, STATUE_PANEL)) for name in ("zero_action", "brace")},
     )
     frozen = evaluate_recovery_gate_from_resolution(
         stage_dir, current_task_sha256=TASK_SHA256, policy_successes_by_seed=_successes_by_seed()
@@ -471,12 +481,16 @@ def test_the_recovery_selection_rolls_the_nulls_and_each_pair_on_the_selection_s
         model_id=TYRANNOSAURUS_REX,
         seed_start=HANDOFF_SELECTION_SEED_START,
     )
-    assert [call["controller_id"] for call in rolled] == ["selection_zero_action", "selection_robust_best_model"]
+    assert [call["controller_id"] for call in rolled] == [
+        "selection_zero_action",
+        "selection_brace",
+        "selection_robust_best_model",
+    ]
     assert {call["seed"] for call in rolled} == {HANDOFF_SELECTION_SEED_START}
     assert {call["episodes"] for call in rolled} == {len(POLICY_PANEL)}
     # The frozen judge: the spec's window, as the certification panel rolls it.
     assert {(call["t_recover_steps"], call["dwell_steps"]) for call in rolled} == {(100, 50)}
-    assert list(selection.seeds) == _selection_seeds() and selection.required_nulls == ("zero_action",)
+    assert list(selection.seeds) == _selection_seeds() and selection.required_nulls == ("zero_action", "brace")
     assert sorted(selection.policies["robust_best_model"]) == _selection_seeds()
     assert not set(selection.seeds) & set(selection.certification_seeds)
     with pytest.raises(GateResolutionError, match="shares 39 seed"):
@@ -491,16 +505,16 @@ def test_a_required_brace_without_its_recorded_action_is_refused(tmp_path, monke
 
     stage_dir = _stage_dir(tmp_path, resolution=False)
     zero = _null_evidence()
-    brace = RecoveryPanelEvidence("brace", zero.episodes, (), zero.safe_set)
+    brace = recovery_panel(STATUE_PANEL, controller_id="brace")
     resolution = build_gate_resolution(
         task_fingerprint={"task_sha256": TASK_SHA256, "species": "tyrannosaurus_rex", "embodiment": "anatomical"},
         thresholds=FROZEN_THRESHOLDS,
         null_evidence={"zero_action": zero, "brace": brace},
         panel_seed_start=PUBLICATION_SEED_START,
+        evaluation_spec=synthetic_judge().evaluation_spec(),
     )
     write_gate_resolution(stage_dir, resolution)
     _wire_selection(monkeypatch)
-    monkeypatch.setattr(fz, "required_paired_nulls", lambda resolution: ("zero_action", "brace"))
     with pytest.raises(GateResolutionError, match="no brace held_action"):
         fz.roll_recovery_selection(
             stage_dir,

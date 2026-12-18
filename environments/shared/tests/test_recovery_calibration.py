@@ -13,12 +13,17 @@ from environments.shared.curriculum.gate_resolver import (
     GateResolutionError,
     build_gate_resolution,
     evaluate_recovery_gate_from_resolution,
+    evaluate_recovery_selection,
+    paired_differences_from_resolution,
     require_gate_resolution,
     write_gate_resolution,
 )
+from environments.shared.curriculum.recovery_gate import paired_difference_lcb
 from environments.shared.harnesses import freeze_recovery_gate as producer
 from environments.shared.model_id import ModelId
 from environments.shared.recovery_evaluation import EpisodeRecord, RecoveryPanelEvidence
+
+from .recovery_panel_helpers import registered_pushes
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
@@ -149,12 +154,13 @@ def test_capability_spec_must_agree_with_curriculum(profile_task):
 
 def test_missing_species_profile_never_falls_back_to_tyrannosaurus_rex(profile_task):
     with pytest.raises(GateResolutionError, match="cannot load recovery calibration"):
-        producer._model_calibration(COMPSOGNATHUS_LONGIPES_ROBOT, "recover")
+        calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES_ROBOT, "recover")
 
 
 def _evidence(safe_set, *, full_horizon=False, n_pushes=0):
     episode = EpisodeRecord("zero_action", 1, 3042, 1000 if full_horizon else 10, full_horizon, n_pushes, 0, False, 0.0)
-    return RecoveryPanelEvidence("zero_action", (episode,), (), safe_set)
+    schedule = registered_pushes(COMPSOGNATHUS_LONGIPES, 20)[3042]
+    return RecoveryPanelEvidence("zero_action", (episode,), (), safe_set, {3042: schedule})
 
 
 def test_complete_judge_is_hashed_and_legacy_records_remain_readable(profile_task, tmp_path):
@@ -340,7 +346,9 @@ def _outcome_panel(controller_id, outcomes, safe_set):
         EpisodeRecord(controller_id, index + 1, 3042 + index, 1000, True, 1, int(outcome), outcome, 0.0)
         for index, outcome in enumerate(outcomes)
     )
-    return RecoveryPanelEvidence(controller_id, episodes, (), safe_set)
+    pushes = registered_pushes(COMPSOGNATHUS_LONGIPES, 20)
+    schedules = {episode.panel_seed: pushes[episode.panel_seed] for episode in episodes}
+    return RecoveryPanelEvidence(controller_id, episodes, (), safe_set, schedules)
 
 
 def _comparison_resolution(loaded, *, brace_success=False, include_brace=True, legacy=False, model_id=None):
@@ -368,10 +376,9 @@ def test_recovery_must_beat_both_statue_and_brace(profile_task, tmp_path, brace_
         tmp_path,
         current_task_sha256="sha256:measured-task",
         policy_successes_by_seed=dict.fromkeys(range(3042, 3082), True),
-        null_controller_id="caller-cannot-bypass-the-required-family",
     )
     assert result.passed is not brace_success
-    assert result.paired_delta_lcb == pytest.approx(0.0 if brace_success else 1.0)
+    assert result.paired_delta_lcb == paired_difference_lcb([0.0 if brace_success else 1.0] * 40)
     if brace_success:
         assert any(failure.startswith("brace: paired_success_delta_lcb") for failure in result.failures)
 
@@ -390,16 +397,15 @@ def test_missing_brace_blocks_direct_gate_and_pretraining_check(profile_task, tm
         producer.validate_recovery_resolution(tmp_path, model_id=COMPSOGNATHUS_LONGIPES)
 
 
-def test_legacy_gate_keeps_original_single_null_behavior(profile_task, tmp_path):
+def test_historical_gate_cannot_certify_even_with_both_nulls(profile_task, tmp_path):
     loaded = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
     write_gate_resolution(tmp_path, _comparison_resolution(loaded, brace_success=True, legacy=True))
-    result = evaluate_recovery_gate_from_resolution(
-        tmp_path,
-        current_task_sha256="sha256:measured-task",
-        policy_successes_by_seed=dict.fromkeys(range(3042, 3082), True),
-    )
-    assert result.passed
-    assert result.paired_delta_lcb == 1.0
+    with pytest.raises(GateResolutionError, match="missing recovery evaluation_spec"):
+        evaluate_recovery_gate_from_resolution(
+            tmp_path,
+            current_task_sha256="sha256:measured-task",
+            policy_successes_by_seed=dict.fromkeys(range(3042, 3082), True),
+        )
 
 
 def test_compsognathus_longipes_missing_judge_refuses_cached_direct_and_reporting_verdict(profile_task, tmp_path):
@@ -429,7 +435,7 @@ def test_compsognathus_longipes_missing_judge_refuses_cached_direct_and_reportin
 
 
 @pytest.mark.parametrize("identity_source", ["sidecar", "explicit", "unknown"])
-def test_historical_record_requires_tyrannosaurus_rex_identity(profile_task, tmp_path, identity_source):
+def test_identifying_the_historical_model_cannot_replace_a_current_profile(profile_task, tmp_path, identity_source):
     loaded = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
     legacy = build_gate_resolution(
         task_fingerprint={"task_sha256": "sha256:old-tyrannosaurus-rex-task"},
@@ -453,13 +459,8 @@ def test_historical_record_requires_tyrannosaurus_rex_identity(profile_task, tmp
         "policy_successes_by_seed": dict.fromkeys(range(3042, 3082), True),
         "expected_model_id": TYRANNOSAURUS_REX if identity_source == "explicit" else None,
     }
-    if identity_source == "unknown":
-        with pytest.raises(
-            GateResolutionError, match="only an identified historical tyrannosaurus_rex/anatomical task"
-        ):
-            evaluate_recovery_gate_from_resolution(tmp_path, **kwargs)
-    else:
-        assert evaluate_recovery_gate_from_resolution(tmp_path, **kwargs).passed
+    with pytest.raises(GateResolutionError, match="missing recovery evaluation_spec"):
+        evaluate_recovery_gate_from_resolution(tmp_path, **kwargs)
 
 
 def test_cached_counts_cannot_recertify_after_profile_height_changes(profile_task, tmp_path):
@@ -506,3 +507,34 @@ def test_pretraining_check_binds_brace_to_current_stance_sources(profile_task, t
             producer.validate_recovery_resolution(tmp_path, **kwargs)
     else:
         assert producer.validate_recovery_resolution(tmp_path, **kwargs) is resolution
+
+
+@pytest.mark.parametrize(
+    "change", ["controller_id", "n_episodes", "n_successes", "success_ucb95", "nonboolean", "wrong_seed"]
+)
+def test_paired_resolution_verifies_null_identity_seed_types_and_summary(profile_task, change):
+    judge = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
+    resolution = _comparison_resolution(judge)
+    entry = resolution["null_manifest"]["brace"]
+    if change == "nonboolean":
+        entry["successes_by_seed"]["3042"] = "false"
+    elif change == "wrong_seed":
+        entry["successes_by_seed"]["03042"] = entry["successes_by_seed"].pop("3042")
+    else:
+        entry[change] = 42
+    with pytest.raises(GateResolutionError):
+        paired_differences_from_resolution(
+            resolution, dict.fromkeys(range(3042, 3082), True), null_controller_id="brace"
+        )
+
+
+@pytest.mark.parametrize("bad_outcome", ["false", 1, None])
+def test_selection_and_certification_share_strict_panel_types(profile_task, bad_outcome):
+    judge = calibration.load_recovery_calibration(COMPSOGNATHUS_LONGIPES)
+    resolution = _comparison_resolution(judge)
+    valid = dict.fromkeys(range(3042, 3082), False)
+    bad = {**valid, 3042: bad_outcome}
+    with pytest.raises(GateResolutionError, match="boolean"):
+        paired_differences_from_resolution(resolution, bad, null_controller_id="brace")
+    with pytest.raises(GateResolutionError, match="boolean"):
+        evaluate_recovery_selection(resolution, valid, {"zero_action": valid, "brace": bad})

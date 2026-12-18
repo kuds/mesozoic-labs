@@ -1,5 +1,9 @@
 """Assemble a model's runtime recovery profile from a ``calibrate_recovery`` measurement.
 
+Anatomical T. rex profiles are derived from the certified Hold protocol in
+``recovery_hold.hold_reference_profile``. The fixed-command protocol below
+applies to both Compsognathus profiles.
+
 ``calibrate_recovery`` measures a model's push task against fixed-command PD
 nulls and writes one JSON measurement; this tool turns that measurement into the
 profile ``recovery_calibration.load_recovery_calibration`` reads,
@@ -195,7 +199,16 @@ def assemble_recovery_profile(
     from environments.shared.config import load_stage_config
     from environments.shared.plant_contract import current_plant_identity
     from environments.shared.recovery_calibration import PROFILE_SCHEMA
+    from environments.shared.recovery_hold import HOLD_REFERENCE_MODEL, hold_reference_profile
     from environments.shared.task_fingerprint import stage_task_fingerprint
+
+    if model_id == HOLD_REFERENCE_MODEL:
+        try:
+            return hold_reference_profile(
+                measurement, measurement_artifact=measurement_artifact, calibration_id=calibration_id
+            )
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            raise AssemblyError(f"invalid certified Hold measurement: {exc}") from exc
 
     evidence = json.loads(measurement)
     if evidence.get("schema_version") != MEASUREMENT_SCHEMA_VERSION:

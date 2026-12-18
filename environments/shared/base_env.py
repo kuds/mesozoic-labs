@@ -54,6 +54,7 @@ from .episode_start import ACTUATION_DELAY_STREAM_KEY as _ACTUATION_DELAY_STREAM
 from .episode_start import OBSERVATION_NOISE_STREAM_KEY as _OBSERVATION_NOISE_STREAM_KEY
 from .episode_start import EpisodeStartHook
 from .episode_start import feature_stream as _feature_stream
+from .heading_observation import body_to_world, root_quaternion, world_to_heading
 from .observation_noise import ObservationNoise as _ObservationNoise
 from .observation_noise import resolve_observation_noise as _resolve_observation_noise
 from .reward_functions import check_height_tilt_termination as _check_height_tilt_pure
@@ -76,6 +77,7 @@ from .reward_functions import reward_nosedive as _reward_nosedive_pure
 from .reward_functions import reward_posture as _reward_posture_pure
 from .reward_functions import reward_speed_penalty as _reward_speed_penalty_pure
 from .reward_step_gates import RewardStepGate
+from .stance_diagnostics import LAND_DIAGNOSTICS_REVISION
 
 # Fallback settle target in METRES, used only when a species has no keyframe to
 # read an authored contact depth from.  Reset normally settles to the home
@@ -377,6 +379,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
             _low_pass_alpha(self.action_filter_cutoff_hz, self.dt) if self.action_filter_cutoff_hz > 0.0 else 0.0
         )
         self._action_filter_state: np.ndarray | None = None
+        self._previous_clipped_command: np.ndarray | None = None
 
         # The env's role and the opt-in actuation delay (the class attributes
         # above): an evaluation env, and the delay off unless a stage sets
@@ -1235,14 +1238,22 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         reward = weight * alternation_ratio
         return reward, alternation_ratio
 
-    def _compute_pelvis_diagnostics(self) -> tuple[float, float]:
-        """Compute pelvis angular velocity metrics for spinning detection.
+    def _root_gyro_info(self) -> dict[str, float]:
+        """Final substep gyro, in the root IMU frame, before the integration update.
 
-        Returns:
-            (pelvis_angular_vel_magnitude, pelvis_yaw_vel) tuple.
+        The positive local Z direction follows the right-hand rule. Command
+        tracking's actual_yaw_rate instead measures a change of heading.
         """
         gyro = self.data.sensordata[self._sensor_gyro_start : self._sensor_gyro_start + 3]
-        return float(np.linalg.norm(gyro)), float(gyro[2])
+        norm, z = float(np.linalg.norm(gyro)), float(gyro[2])
+        return {
+            "root_gyro_z_rad_s": z,
+            "root_abs_gyro_z_rad_s": abs(z),
+            "root_gyro_norm_rad_s": norm,
+            # Historical keys remain for existing step-info readers.
+            "pelvis_angular_vel": norm,
+            "pelvis_yaw_vel": z,
+        }
 
     # ------------------------------------------------------------------
     # Consolidated termination helpers
@@ -1574,9 +1585,14 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         return self._command_state.normalized.copy()
 
     def _heading(self) -> float:
-        """World yaw of the free-floating root body, in radians."""
-        rotation = self.data.xmat[self._root_body_id].reshape(3, 3)
-        return float(np.arctan2(rotation[1, 0], rotation[0, 0]))
+        """World yaw (rad) at the control boundary, in the observation's heading frame.
+
+        After mj_step, xmat can still describe the pose before the final
+        substep. Read the integrated free joint at both ends of the interval
+        without rerunning physics or overwriting contact and sensor data.
+        """
+        forward = world_to_heading(body_to_world(root_quaternion(self.data.qpos)))[0]
+        return math.atan2(forward[1], forward[0])
 
     def set_direction(self, heading: float, speed: float) -> np.ndarray:
         """Set a persistent world heading (radians) and speed (m/s) under a live command mode.
@@ -1987,6 +2003,10 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         D-D62); every other step, every step under command_mode "none"
         included, runs with the constructor's.
         """
+        # Capture the normalized policy command before a species' _step_body
+        # can combine it with a task guide (the Triceratops robot). Only the
+        # training callback can see SB3's unclipped Gaussian sample.
+        self._step_clipped_command = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         if self._stand_weights and self._live_zero_command():
             with self._stand_block():
                 return self._step_body(action)
@@ -2025,6 +2045,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
                 raise RuntimeError("reset must be called before step")
             # The heading the tracking yaw rate is measured from.
             self._heading_before = self._heading()
+        clipped_command = self._step_clipped_command
+        previous_filtered = self._action_filter_state
         if self.action_filter_cutoff_hz > 0.0:
             # Both the dynamics and the action-derived reward terms below
             # consume the filtered command, on the reasoning that raw policy
@@ -2165,6 +2187,24 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         info = {**reward_info, **term_info}
         info["step"] = self._step_count
         info["distance_traveled"] = self._distance_traveled
+        info["land_diagnostics_revision"] = LAND_DIAGNOSTICS_REVISION
+        if track_feet:
+            info["touch_min_window_s"] = self.dt
+            info["touch_min_substeps"] = self.frame_skip
+        info["xy_displacement_m"] = float(np.linalg.norm(current_pos_2d - self._initial_pos_2d))
+        info["control_dt_s"] = self.dt
+        info["action_dim"] = clipped_command.size
+        filtered = action if self.action_filter_cutoff_hz > 0.0 else clipped_command
+        info["clipped_action_abs_mean"] = float(np.abs(clipped_command).mean())
+        info["filtered_action_abs_mean"] = float(np.abs(filtered).mean())
+        # Squared changes summed over actuators, before scaling or delay.
+        # Step one has no pair, including after an automatic VecEnv reset.
+        if self._step_count > 1 and self._previous_clipped_command is not None:
+            clipped_change = clipped_command - self._previous_clipped_command
+            info["clipped_action_delta"] = float(np.sum(clipped_change**2))
+            filtered_change = clipped_change if previous_filtered is None else filtered - previous_filtered
+            info["filtered_action_delta"] = float(np.sum(filtered_change**2))
+        self._previous_clipped_command = clipped_command
         if delay_fifo is not None:
             # The steps are exact; the seconds are rounded, since 9 x 0.001 is
             # 0.009000000000000001 in float64.
@@ -2177,7 +2217,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         # (StageAwareEvalCallback never delegates SB3's success collection,
         # so evaluations.npz gains no "successes" array and no gate reads
         # one); a model's success is measured by the post-training panels.
-        if terminated or truncated:
+        if (terminated or truncated) and info.get("course_eligible", True):
             info["is_success"] = bool(term_info.get("success", False))
 
         if self.direction_controller is not None:

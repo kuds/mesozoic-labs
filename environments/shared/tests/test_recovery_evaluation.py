@@ -244,6 +244,17 @@ class TestGateResolver:
         assert entry["success_ucb95"] == pytest.approx(binomial_ucb(entry["n_successes"], 2), abs=1e-9)
         assert thresholds_from_resolution(loaded).t_recover_steps == 20
 
+    def test_old_paired_statistic_cannot_be_reused_even_with_an_intact_digest(self, tmp_path, monkeypatch):
+        from environments.shared.curriculum import gate_resolver
+
+        with monkeypatch.context() as old:
+            old.setattr(
+                gate_resolver, "PAIRED_BOUND_METHOD", "student-t one-sided LCB on per-seed differences, alpha 0.05"
+            )
+            _resolution(tmp_path, _roll(_pushed_env(), "zero_action"), paired_delta=0.2)
+        with pytest.raises(GateResolutionError, match="Re-freeze the paired nulls"):
+            require_gate_resolution(tmp_path, current_task_sha256="sha256:task-a")
+
     def test_frozen_schedule_replays_real_deliveries_and_dwell(self, tmp_path, monkeypatch):
         monkeypatch.setattr("environments.shared.config.build_env", lambda *_: _pushed_env())
         with _pushed_env() as env:
@@ -279,18 +290,13 @@ class TestGateResolver:
         with pytest.raises(GateResolutionError, match="do not match"):
             paired_differences_from_resolution(resolution, {9999: True}, null_controller_id="zero_action")
 
-    def test_end_to_end_verdict_from_the_frozen_resolution(self, tmp_path):
+    def test_a_resolution_without_a_current_judge_is_diagnostic_only(self, tmp_path):
         evidence = _roll(_pushed_env(), "zero_action")
         resolution = _resolution(tmp_path, evidence, paired_delta=0.9)
         null_seeds = {int(s) for s in resolution["null_manifest"]["zero_action"]["successes_by_seed"]}
-        null_successes = resolution["null_manifest"]["zero_action"]["successes_by_seed"]
-        # A policy that succeeds wherever the null failed clears a paired
-        # delta bar only if the null actually failed everywhere.
-        policy_outcomes = {seed: True for seed in null_seeds}
-        result = evaluate_recovery_gate_from_resolution(
-            tmp_path,
-            current_task_sha256="sha256:task-a",
-            policy_successes_by_seed=policy_outcomes,
-        )
-        expected_pass = all(not v for v in null_successes.values())
-        assert result.passed == expected_pass
+        with pytest.raises(GateResolutionError, match="missing recovery evaluation_spec"):
+            evaluate_recovery_gate_from_resolution(
+                tmp_path,
+                current_task_sha256="sha256:task-a",
+                policy_successes_by_seed=dict.fromkeys(null_seeds, True),
+            )

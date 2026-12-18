@@ -843,6 +843,8 @@ def _build_result(model_id: ModelId, relative_path: str) -> dict[str, Any]:
                 "avg_forward_vel": raw_stage.get("avg_forward_vel"),
                 "avg_episode_length": raw_stage.get("avg_episode_length"),
                 "mean_success_rate": raw_stage.get("mean_success_rate"),
+                "course_eligible_starts": raw_stage.get("course_eligible_starts"),
+                "course_completions": raw_stage.get("course_completions"),
                 "training_time": raw_stage.get("training_time"),
                 "stage_passed": raw_stage.get("stage_passed"),
                 # Provenance for the verdict: the gate the summary recorded
@@ -1330,6 +1332,17 @@ def _format_percent(value: int | float | None) -> str:
     return f"{value * 100:.1f}%"
 
 
+def _format_course(stage: dict[str, Any]) -> str:
+    """Avoid assigning an eligible denominator to historical task rates."""
+    starts = stage.get("course_eligible_starts")
+    rate = _format_percent(stage["mean_success_rate"])
+    if starts is None:
+        return "—" if stage["mean_success_rate"] is None else f"legacy {rate} (eligibility unrecorded)"
+    if starts == 0:
+        return "— (0 eligible starts)"
+    return f"{stage['course_completions']}/{starts} ({rate})"
+
+
 def _format_verdict(stage: dict[str, Any]) -> str:
     """Render a stage verdict with its gate provenance (mirrored in the site's TSX).
 
@@ -1772,7 +1785,7 @@ def render_readme_results(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                     f"{result['total_training_time'] or 'time not recorded'}. "
                     f"[Source summary]({_page_link(result['summary_path'], page_dir)}).",
                     "",
-                    "| Stage | Best eval reward | Avg. forward velocity | Task success | Trained steps | Passed |",
+                    "| Stage | Best eval reward | Avg. forward velocity | Final course completions / eligible starts | Trained steps | Passed |",
                     "|---|---:|---:|---:|---:|---:|",
                 ]
             )
@@ -1781,7 +1794,7 @@ def render_readme_results(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                     f"| {stage['label']} — {stage_display_name(stage['label'], str(stage['name']))} | "
                     f"{_format_number(stage['best_eval_reward'])} | "
                     f"{_format_number(stage['avg_forward_vel'], suffix=' m/s')} | "
-                    f"{_format_percent(stage['mean_success_rate'])} | "
+                    f"{_format_course(stage)} | "
                     f"{_format_millions(stage['timesteps'])} | {_format_verdict(stage)} |"
                 )
             # Every published result certifies at least one deliverable (schema 5 alone is read; decision D-D63

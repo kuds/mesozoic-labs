@@ -104,7 +104,7 @@ def _swap_sides(info: dict) -> dict:
 
 #: Info keys that are not mirror-invariant scalars: the pelvis yaw rate flips sign, and the gait history appends "R"
 #: before "L" when both feet touch down in one step (gait_symmetry_weight is 0 on the hold).
-_SIGNED_INFO = {"pelvis_yaw_vel": -1.0}
+_SIGNED_INFO = {"root_gyro_z_rad_s": -1.0, "pelvis_yaw_vel": -1.0}
 _ORDER_DEPENDENT_INFO = {"alternation_ratio"}
 
 

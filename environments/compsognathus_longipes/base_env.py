@@ -288,8 +288,10 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
             "heading_alignment": heading,
             "r_foot_contact": right,
             "l_foot_contact": left,
-            "pelvis_angular_vel": float(np.linalg.norm(self.data.qvel[3:6])),
-            "pelvis_yaw_vel": float(abs(self.data.qvel[5])),
+            **self._root_gyro_info(),
+            "touch_reward_threshold_n": self._contact_threshold,
+            "touch_reward_sum_feet_n": right + left,
+            "touch_reward_unsupported_duty": 1.0 - support,
             "drift_distance": float(np.linalg.norm(position[:2] - anchor)),
         }
         info.update(derive_stance_info(info))

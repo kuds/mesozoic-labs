@@ -947,8 +947,10 @@ class TestEvidence:
         )
 
         report = _report(stage_dir, _panel())
-        assert report["protocol"] == "command_panel/v2" and report["measurement"]["tracking_window_s"] == 0.0
+        assert report["protocol"] == "command_panel/v3" and report["measurement"]["tracking_window_s"] == 0.0
         require_current_protocol(report)
+        with pytest.raises(CommandTrackingReportError, match="'command_panel/v2', not 'command_panel/v3'"):
+            require_current_protocol({**report, "protocol": "command_panel/v2"})
         v1 = {**report, "protocol": "command_panel/v1"}
         # Records a v1 writer wrote: no window in the measurement, no longest stop.
         v1["episode_evidence"] = [
@@ -969,10 +971,10 @@ class TestEvidence:
             for entry in report["episode_evidence"]
         ]
         refusals = command_tracking_report_refusals(WALK_CURRICULUM, v1, stage=2, stage_dir=stage_dir)
-        assert any("'command_panel/v1'" in refusal and "'command_panel/v2'" in refusal for refusal in refusals)
+        assert any("'command_panel/v1'" in refusal and "'command_panel/v3'" in refusal for refusal in refusals)
         assert not any("cannot be read back" in refusal for refusal in refusals), refusals
         assert _judge(stage_dir, v1)[0] is False
-        with pytest.raises(CommandTrackingReportError, match="'command_panel/v1', not 'command_panel/v2'"):
+        with pytest.raises(CommandTrackingReportError, match="'command_panel/v1', not 'command_panel/v3'"):
             require_current_protocol(v1)
         target = tmp_path / "written"
         with pytest.raises(CommandTrackingReportError, match="command_panel/v1"):
@@ -1020,6 +1022,15 @@ class TestEvidence:
         write_command_tracking_report(stage_dir, _report(stage_dir, _panel(), reference=_panel()))
         (stage_dir / COMMAND_TRACKING_REPORT_JSON).unlink()
         self._validate(stage_dir)
+
+    def test_publication_refuses_a_csv_measured_with_cached_heading(self, stage_dir):
+        write_command_tracking_report(stage_dir, _report(stage_dir, _panel()))
+        path = stage_dir / COMMAND_TRACKING_PANEL_CSV
+        # v2 has the same columns and can be read for historical inspection.
+        path.write_text(path.read_text().replace("command_panel/v3", "command_panel/v2"))
+        assert read_command_tracking_panel(path).measurement.protocol == "command_panel/v2"
+        with pytest.raises(ResultBundleError, match="another measurement"):
+            self._validate(stage_dir)
 
     def test_publication_checks_selection_and_training_against_the_sparse_walk_panel(self, stage_dir):
         from environments.shared.seed_plan import curriculum_seed_roles
@@ -1220,10 +1231,15 @@ def _follow_report(stage_dir: Path, episodes: list[CommandTrackingEpisode], refe
     )
 
 
+def _weaker_reference():
+    """Ten wins and ten ties clear the reference requirement with a finite binary bound."""
+    return _follow_panel(**{f"seed_{seed}": {"tracking_fraction": 0.1} for seed in FOLLOW_PLAN.seeds[:10]})
+
+
 class TestFollowProfile:
     def test_a_follow_report_with_its_reference_is_judged_on_the_paired_bound(self, tmp_path):
         stage_dir = _follow_stage(tmp_path)
-        report = _follow_report(stage_dir, _follow_panel(), _follow_panel())
+        report = _follow_report(stage_dir, _follow_panel(), _weaker_reference())
         assert report["profile"] == "follow" and report["passed"] is True
         assert evaluate_stage_gate(
             FOLLOW_CURRICULUM, {}, stage=2, stage_dir=stage_dir, command_tracking_report=report
@@ -1232,7 +1248,8 @@ class TestFollowProfile:
 
         values = admitted_command_tracking_stage_result(FOLLOW_CURRICULUM, report, stage=2, stage_dir=stage_dir)
         assert values["command_profile"] == "follow" and values["command_follow_episodes"] == 20
-        assert values["command_paired_delta_lcb"] == 0.0 and values["command_cruise_episodes"] is None
+        assert values["command_paired_delta_lcb"] == pytest.approx(0.10352438)
+        assert values["command_cruise_episodes"] is None
         # The policy forgot what the reference does: three seeds fail that the reference passes.
         forgetful = _follow_panel(**{f"seed_{seed}": {"tracking_fraction": 0.1} for seed in FOLLOW_PLAN.seeds[:3]})
         failing = _follow_report(stage_dir, forgetful, _follow_panel())
@@ -1241,14 +1258,14 @@ class TestFollowProfile:
         )
         assert not passed and any(failure.startswith("stage 2 paired_delta_lcb") for failure in failures), failures
         # A declared comparison without the reference panel fails closed.
-        alone = _follow_report(stage_dir, _follow_panel(), _follow_panel())
+        alone = _follow_report(stage_dir, _follow_panel(), _weaker_reference())
         alone["reference"] = None
         refusals = command_tracking_report_refusals(FOLLOW_CURRICULUM, alone, stage=2, stage_dir=stage_dir)
         assert any("disagrees with the one re-derived" in refusal for refusal in refusals), refusals
 
     def test_publication_re_derives_the_follow_pass_with_its_reference_rows(self, tmp_path):
         stage_dir = _follow_stage(tmp_path)
-        write_command_tracking_report(stage_dir, _follow_report(stage_dir, _follow_panel(), _follow_panel()))
+        write_command_tracking_report(stage_dir, _follow_report(stage_dir, _follow_panel(), _weaker_reference()))
         evidence = read_command_tracking_panel(stage_dir / COMMAND_TRACKING_PANEL_CSV)
         assert evidence.profile == "follow" and len(evidence.reference) == len(evidence.policy) == 20
         record = json.loads((stage_dir / "stage_config.json").read_text())

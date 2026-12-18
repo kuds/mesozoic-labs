@@ -17,23 +17,23 @@ mean further does not move the plant at all.
 Reading the ``diagnostics/`` scalars correctly
 ----------------------------------------------
 
-Four of them are **pre-clip** and one is **post-clip**, which is easy to
-misread:
+For PPO with an unbounded Gaussian policy:
 
-* ``action_mean``, ``action_std``, ``action_abs_max``, ``action_saturation``
+* ``action_mean``, ``action_std``, ``action_abs_max``, ``raw_action_saturation``
   come from ``DiagnosticsCallback._on_step`` (``environments/shared/diagnostics.py``),
   which reads ``self.locals["actions"]`` --
   SB3's raw Gaussian sample, before the clip.
-* ``action_delta`` arrives by a different route: it is returned by
-  ``reward_action_smoothness`` from *inside* the env, so it is computed on the
-  post-clip action.
+* ``policy_action_delta`` reads that same sample. ``clipped_action_delta``
+  reads the command after clipping and ``filtered_action_delta`` after the
+  task guide and filter. The older ``action_delta`` reads whichever of the
+  last two the smoothness reward prices, where available.
 
 This script reports the pre-clip family at the same 0.99 threshold (``SATURATION_ABS``)
 ``DiagnosticsCallback`` uses, so its output is directly comparable to the
 ``diagnostics/raw_action_saturation`` scalar already in tensorboard -- but
 offline, per-actuator, and without waiting for a run to finish. (The env's
-``diagnostics/action_saturation`` is a different quantity: the post-filter
-ramp fraction behind ``reward_action_saturation``.)
+``diagnostics/action_saturation`` is the ramp fraction behind
+``reward_action_saturation``, which uses the stage's action penalty source.)
 
 Two modes:
 

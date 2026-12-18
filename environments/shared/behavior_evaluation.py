@@ -22,7 +22,7 @@ from typing import Any, Mapping, Sequence
 
 import numpy as np
 
-from environments.shared.direction_commands import wrap_angle
+from environments.shared.direction_commands import HEADING_MEASUREMENT, wrap_angle
 from environments.shared.episode_outcome import is_fall_cause, survived_horizon
 from environments.shared.file_io import atomic_write_json
 
@@ -61,6 +61,16 @@ def _heading_error(row: Mapping[str, Any]) -> float | None:
 def _active(row: Mapping[str, Any]) -> bool:
     speed = _number(row.get("desired_speed"))
     return speed is not None and speed > 0.0
+
+
+def _event_heading_error(row: Mapping[str, Any], preceding_heading: float | None) -> float | None:
+    """Signed error when the request takes effect. Stops have no heading target."""
+    if not _active(row):
+        return 0.0
+    desired = _number(row.get("desired_heading"))
+    if desired is not None and preceding_heading is not None:
+        return wrap_angle(desired - preceding_heading)
+    return _number(row.get("event_initial_heading_error_rad"))
 
 
 def _tracking_ok(row: Mapping[str, Any]) -> bool:
@@ -135,11 +145,8 @@ def summarize_episode(
     for row in rows:
         event_id = int(row["command_event_id"])
         if event_id not in observed_events:
-            measured_error = _number(row.get("event_initial_heading_error_rad"))
+            measured_error = _event_heading_error(row, preceding_heading)
             desired = _number(row.get("desired_heading"))
-            actual_before = preceding_heading
-            if measured_error is None and desired is not None and actual_before is not None:
-                measured_error = wrap_angle(desired - actual_before)
             if measured_error is None:
                 measured_error = _heading_error(row)
             observed_events[event_id] = {
@@ -147,9 +154,7 @@ def summarize_episode(
                 "start_time_s": float(row["command_event_start_s"]),
                 "desired_heading": desired,
                 "desired_speed": float(row["desired_speed"]),
-                "initial_heading_error_rad": abs(measured_error)
-                if _active(row) and measured_error is not None
-                else 0.0,
+                "initial_heading_error_rad": abs(measured_error) if measured_error is not None else 0.0,
             }
         grouped.setdefault(event_id, []).append(row)
         preceding_heading = _number(row.get("actual_heading"))
@@ -448,6 +453,18 @@ def _drive_context(rows: Sequence[Mapping[str, Any]], time_s: Any, dt: float) ->
     }
 
 
+def plan_command_episode(raw_env: Any, horizon_s: float) -> tuple[float, list[dict[str, Any]]]:
+    """Capture the reset yaw and plan all requests without advancing the live controller.
+
+    The first target can include a sampled offset. Its error starts at the
+    measured reset pose, before any action or vectorized automatic reset.
+    """
+    initial_heading = float(raw_env._heading())
+    planner = copy.deepcopy(raw_env.direction_controller)
+    planner.update(horizon_s, initial_heading)
+    return initial_heading, [event for event in planner.events if event["start_time_s"] < horizon_s - 1e-9]
+
+
 def evaluate_behavior(
     model: Any,
     vec_env: Any,
@@ -551,10 +568,8 @@ def evaluate_behavior(
                     f"Evaluation requested terrain {requested_family!r} but reset selected {terrain_family!r}"
                 )
             controller = raw_env.direction_controller
-            initial_heading = float(controller.events[0]["desired_heading"])
-            planner = copy.deepcopy(controller)
-            planner.update(horizon_steps * dt, initial_heading)
-            planned = [event for event in planner.events if event["start_time_s"] < horizon_steps * dt - 1e-9]
+            yaw_rate_max = controller.config.yaw_rate_max
+            initial_heading, planned = plan_command_episode(raw_env, horizon_steps * dt)
             reset_record = {
                 "episode": episode_index,
                 "episode_seed": int(seed),
@@ -596,9 +611,7 @@ def evaluate_behavior(
                 )
                 event_id = int(row["command_event_id"])
                 if event_id not in observed_ids:
-                    row["event_initial_heading_error_rad"] = (
-                        wrap_angle(float(row["desired_heading"]) - previous_heading) if _active(row) else 0.0
-                    )
+                    row["event_initial_heading_error_rad"] = _event_heading_error(row, previous_heading)
                     observed_ids.add(event_id)
                 rows.append(row)
                 previous_heading = float(row["actual_heading"])
@@ -616,7 +629,7 @@ def evaluate_behavior(
                 planned_events=planned,
                 horizon_steps=horizon_steps,
                 initial_heading=initial_heading,
-                yaw_rate_max=planner.config.yaw_rate_max,
+                yaw_rate_max=yaw_rate_max,
             )
             summary.update(episode=episode_index, episode_seed=int(seed), terrain_family=terrain_family)
             if robot_health:
@@ -665,7 +678,7 @@ def evaluate_behavior(
     enabled_families = list(terrain_families) if terrain_families else observed_families
     missing_families = [family for family in enabled_families if family not in observed_families]
     report = {
-        "schema": "mesozoic.behavior-evaluation-diagnostics/v1",
+        "schema": "mesozoic.behavior-evaluation-diagnostics/v2",
         "purpose": "diagnostic evaluation; no acceptance or certification verdict",
         "protocol": {
             "episode_seeds": [int(seed) for seed in episode_seeds],
@@ -675,7 +688,8 @@ def evaluate_behavior(
             "dt": dt,
             "horizon_steps": horizon_steps,
             "settling_base_s": 1.0,
-            "settling_yaw_rate_rad_s": planner.config.yaw_rate_max,
+            "settling_yaw_rate_rad_s": yaw_rate_max,
+            "heading_measurement": HEADING_MEASUREMENT,
             "dwell_s": 1.0,
             "heading_summary_initial_exclusion_s": 1.0,
             "event_statistics": "descriptive; events within an episode are correlated",

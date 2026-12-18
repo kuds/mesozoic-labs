@@ -22,6 +22,9 @@ import numpy as np
 
 from environments.shared.command_frame import COMMAND_COMPONENTS, COMMAND_RANGE, COMMAND_WIDTH
 
+# The command manifest is hashed into each live task, including opt-in behavior recipes.
+HEADING_MEASUREMENT = "free_root_qpos_world_yaw_rad_at_control_boundaries+wrapped_delta_rad_per_s"
+
 
 def _finite(value: float, name: str) -> float:
     try:
@@ -462,7 +465,7 @@ class DirectionCommandController:
     def manifest(self) -> dict[str, Any]:
         """Stable task description; episode-specific data lives in ``events``."""
         return {
-            "schema": "mesozoic.direction-commands/v1",
+            "schema": "mesozoic.direction-commands/v2",
             "config": self.config.task_record(),
             "request_frame": "world_heading_radians_and_speed_metres_per_second",
             "policy_frame": "gravity_aligned_body_heading_vx_vy_yaw_rate",
@@ -470,6 +473,7 @@ class DirectionCommandController:
             "policy_units": ["m/s", "m/s", "rad/s"],
             "time_unit": "seconds",
             "heading_wrap": "[-pi, pi); exact half-turn clockwise",
+            "heading_measurement": HEADING_MEASUREMENT,
             "schedule": "PCG64; increments relative to previous requested world heading",
             "adapter": "bounded_proportional_yaw_with_optional_cosine_speed_reduction/v1",
             "stop": "zero forward/lateral/yaw commands; heading masked",

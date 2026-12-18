@@ -507,7 +507,7 @@ class TestMeasurement:
         assert measurement.tolerance("stop_speed_tolerance") == pytest.approx(0.1 * 2.6 / 1.5)
         assert measurement.tolerance("stop_yaw_rate_tolerance") == 0.15
         assert measurement.yaw_rate_max == config.yaw_rate_max
-        assert measurement.protocol == COMMAND_PANEL_PROTOCOL == "command_panel/v2"
+        assert measurement.protocol == COMMAND_PANEL_PROTOCOL == "command_panel/v3"
         assert measurement.tracking_window_s == config.tracking_window_s == 0.0
 
     def test_a_recorded_command_config_rebuilds(self):
@@ -1092,9 +1092,10 @@ class TestFollowProfile:
     def test_the_paired_reference_statistic(self):
         thresholds = replace(FOLLOW, min_follow_reference_delta_lcb=-0.1)
         panel = _follow_panel()
-        # The same panel as its own reference: every difference is 0, which bounds at 0 >= -0.1.
+        # All ties do not establish equivalence at this sample size.
         result = _judge_follow(panel, thresholds, reference=panel)
-        assert result.passed and result.n_pairs == 20 and result.paired_delta_lcb == 0.0
+        assert not result.passed and result.n_pairs == 20
+        assert result.paired_delta_lcb == pytest.approx(0.025 ** (1 / 20) - 1)
         # A reference that succeeds where the policy forgot: the policy fails 3 seeds the reference passes.
         forgetful = list(panel)
         for index in range(3):
@@ -1254,7 +1255,7 @@ class TestCatalogHeadline:
         assert all(entry["value"] is None for entry in walk + follow)
 
 
-# ── the tracking window's protocol, command_panel/v2 (decision D-D64) ───────
+# ── the tracking window introduced by command_panel/v2 (decision D-D64) ───────
 
 #: The walk command with a 1.4 s tracking window (14 steps of the reduction tests' 0.1 s).
 WINDOW_CONFIG = replace(WALK_CONFIG, tracking_window_s=1.4)
@@ -1262,8 +1263,8 @@ WINDOW_MEASUREMENT = panel_measurement(WINDOW_CONFIG, WALK)
 
 
 class TestTrackingWindowProtocol:
-    def test_the_measurement_carries_the_window_under_v2(self):
-        assert WINDOW_MEASUREMENT.protocol == COMMAND_PANEL_PROTOCOL == "command_panel/v2"
+    def test_the_measurement_carries_the_window_under_v3(self):
+        assert WINDOW_MEASUREMENT.protocol == COMMAND_PANEL_PROTOCOL == "command_panel/v3"
         assert WINDOW_MEASUREMENT.tracking_window_s == 1.4 and WALK_MEASUREMENT.tracking_window_s == 0.0
         payload = WINDOW_MEASUREMENT.as_dict()
         assert payload["tracking_window_s"] == 1.4
@@ -1296,10 +1297,14 @@ class TestTrackingWindowProtocol:
 
     @pytest.mark.parametrize(
         "measurement",
-        [replace(WALK_MEASUREMENT, protocol="command_panel/v1"), WINDOW_MEASUREMENT],
-        ids=["v1", "another-window"],
+        [
+            replace(WALK_MEASUREMENT, protocol="command_panel/v1"),
+            replace(WALK_MEASUREMENT, protocol="command_panel/v2"),
+            WINDOW_MEASUREMENT,
+        ],
+        ids=["v1", "v2-cached-heading", "another-window"],
     )
-    def test_the_gate_refuses_records_reduced_under_v1_or_another_window(self, measurement):
+    def test_the_gate_refuses_records_reduced_under_an_earlier_protocol_or_another_window(self, measurement):
         assert evaluate_walk_profile(_walk_panel(), WALK, measurement=WALK_MEASUREMENT).passed
         panel = [replace(episode, measurement=measurement) for episode in _walk_panel()]
         result = evaluate_walk_profile(panel, WALK, measurement=WALK_MEASUREMENT)

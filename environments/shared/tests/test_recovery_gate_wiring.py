@@ -17,8 +17,8 @@ nothing:
 * unknown kinds and ``none/v1`` refuse exactly as before, and the
   ``reward_and_length/v1`` / ``hold_quality/v1`` verdicts are untouched.
 
-The fixtures below are the MEASURED panels, not invented ones, so a passing
-verdict here is the verdict the real evidence produces.
+The wiring fixtures use synthetic safe masks and an isolated mock profile.
+Historical P5 counts test the mechanics only and cannot qualify a current model.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ from environments.shared.recovery_evaluation import (
 from environments.shared.reporting import evaluate_stage_gate
 
 from .handoff_choice_helpers import handoff_pair, record_choice
-from .recovery_panel_helpers import HORIZON, recovery_panel
+from .recovery_panel_helpers import HORIZON, recovery_panel, synthetic_judge
 from .sb3_sources import steps
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -72,7 +72,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 # aspirational 0.725 needs a materially stronger policy.
 MIN_RECOVERY_SUCCESS_LCB = 0.30
 # ``min_paired_success_delta_lcb = 0.20`` likewise (§9.1): the measured paired
-# policy-minus-statue LCB is +0.365 (3M) and +0.340 (5M) at the training
+# original policy-minus-statue t bound was +0.365 (3M) and +0.340 (5M) at the training
 # schedule, on seeds shared with the frozen null panel.
 MIN_PAIRED_SUCCESS_DELTA_LCB = 0.20
 #: §4.1: measured re-entry times have p90 = 84 steps, comfortably inside the
@@ -115,6 +115,13 @@ RECOVERY_CURRICULUM: dict[str, Any] = {
 }
 
 
+@pytest.fixture(autouse=True)
+def _synthetic_judge(monkeypatch):
+    monkeypatch.setattr(
+        "environments.shared.recovery_calibration.load_recovery_calibration", lambda model_id: synthetic_judge()
+    )
+
+
 def _null_evidence(successes: Sequence[bool] = STATUE_PANEL) -> RecoveryPanelEvidence:
     return recovery_panel(successes, controller_id="zero_action")
 
@@ -128,8 +135,13 @@ def _freeze_resolution(
     resolution = build_gate_resolution(
         task_fingerprint={"task_sha256": task_sha256, "species": "tyrannosaurus_rex", "embodiment": "anatomical"},
         thresholds=FROZEN_THRESHOLDS,
-        null_evidence={"zero_action": _null_evidence(null_successes)},
+        null_evidence={
+            "zero_action": _null_evidence(null_successes),
+            "brace": recovery_panel(null_successes, controller_id="brace"),
+        },
         panel_seed_start=PANEL_SEED_START,
+        evaluation_spec=synthetic_judge(task_sha256).evaluation_spec(),
+        null_provenance={"brace": {"held_action": [0.0, 0.0, 0.0]}},
     )
     write_gate_resolution(stage_dir, resolution)
     return resolution
@@ -193,7 +205,7 @@ def _stage_dir(
                 stage="recover",
                 task_sha256=stage_task_sha256,
                 episodes=len(POLICY_PANEL),
-                plan={"required_nulls": ["zero_action"]},
+                plan={"required_nulls": ["zero_action", "brace"]},
                 extra={"resolution_sha256": frozen["resolution_sha256"]},
             )
     return stage_dir
@@ -295,10 +307,7 @@ class TestRollPolicyPanel:
         from environments.shared.curriculum.gate_resolver import GateResolutionError
 
         fz, stage_dir, rolled, _ = self._wire(monkeypatch, tmp_path)
-        resolution = json.loads((stage_dir / "gate_resolution.json").read_text())
-        entry = resolution["null_manifest"]["zero_action"]
-        entry["n_episodes"] = 3
-        _reseal(stage_dir, resolution)
+        _freeze_resolution(stage_dir, null_successes=STATUE_PANEL[:3])
 
         with pytest.raises(GateResolutionError, match="rehearsal"):
             fz.roll_policy_panel(stage_dir, "policy.zip", "vecnorm.pkl", model_id=TYRANNOSAURUS_REX)
@@ -419,10 +428,10 @@ class TestSharedEntryPointReachesTheFrozenGate:
 class TestFrozenValuesAreTheMeasuredOnes:
     """The fixtures reproduce §9, so the wiring is tested on real numbers."""
 
-    def test_the_measured_panel_clears_the_frozen_thresholds_by_the_recorded_margins(self):
+    def test_the_measured_panel_clears_the_thresholds_with_binary_bounds(self):
         assert binomial_lcb(20, 40) == pytest.approx(0.361, abs=5e-4)
         paired = [1.0] * 20 + [0.0] * 20  # policy 20/40 against a 0/40 statue
-        assert paired_difference_lcb(paired) == pytest.approx(0.365, abs=5e-4)
+        assert paired_difference_lcb(paired) == pytest.approx(0.24992051)
         # Attainable, which is the whole point of the P5 decision.
         assert binomial_lcb(20, 40) > MIN_RECOVERY_SUCCESS_LCB
         assert paired_difference_lcb(paired) > MIN_PAIRED_SUCCESS_DELTA_LCB
@@ -436,10 +445,59 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         assert passed is True
         assert failures == []
 
+    def test_judge_and_csv_share_resets_but_recheck_each_frozen_record(self, tmp_path, monkeypatch):
+        from environments.shared import config
+        from environments.shared.recovery_evidence import verified_schedules
+
+        stage = _stage_dir(tmp_path)
+        builds = []
+        build = config.build_env
+
+        def counted_build(model, stage):
+            builds.append((model, stage))
+            return build(model, stage)
+
+        monkeypatch.setattr(config, "build_env", counted_build)
+        assert _judge(stage, _successes_by_seed()) == (True, [])
+        assert builds == [(TYRANNOSAURUS_REX, "recover")]
+        resolution = json.loads((stage / "gate_resolution.json").read_text())
+        resolution["push_schedules_by_seed"]["3042"][0]["force_n"] *= 0.5
+        with pytest.raises(ValueError, match="schedule differs"):
+            verified_schedules(resolution, range(3042, 3082), dwell_steps=50)
+        assert len(builds) == 1
+
+    @pytest.mark.parametrize("change", ["missing", "missing_seed", "empty", "swapped_seed"])
+    def test_freeze_requires_a_matching_schedule_from_each_null(self, change):
+        from environments.shared.curriculum.gate_resolver import GateResolutionError
+
+        brace = recovery_panel(STATUE_PANEL, controller_id="brace")
+        if change == "missing":
+            brace.schedules.clear()
+        elif change == "missing_seed":
+            del brace.schedules[PANEL_SEED_START]
+        elif change == "empty":
+            brace.schedules[PANEL_SEED_START] = ()
+        else:
+            brace.schedules[PANEL_SEED_START] = brace.schedules[PANEL_SEED_START + 1]
+        with pytest.raises(GateResolutionError, match="schedule"):
+            build_gate_resolution(
+                task_fingerprint={"task_sha256": TASK_SHA256, **TYRANNOSAURUS_REX.record()},
+                thresholds=FROZEN_THRESHOLDS,
+                null_evidence={"zero_action": _null_evidence(), "brace": brace},
+                panel_seed_start=PANEL_SEED_START,
+                evaluation_spec=synthetic_judge().evaluation_spec(),
+            )
+
     @pytest.mark.parametrize("change", ["missing_seed", "missing_shove", "swapped_seed"])
-    def test_rehashed_schedule_cannot_drop_a_seed_or_shove(self, tmp_path, change):
+    def test_rehashed_schedule_cannot_drop_a_seed_or_shove(self, tmp_path, monkeypatch, change):
+        from environments.shared.curriculum.gate_resolver import (
+            GateResolutionError,
+            evaluate_recovery_gate_from_resolution,
+        )
+        from environments.shared.harnesses import freeze_recovery_gate as producer
         from environments.shared.recovery_evidence import read_policy_recovery_panel
 
+        monkeypatch.setattr(producer, "stage_task_fingerprint", lambda *_: {"task_sha256": TASK_SHA256})
         stage = _stage_dir(tmp_path)
         path = stage / "gate_resolution.json"
         resolution = json.loads(path.read_text())
@@ -452,6 +510,12 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
             schedules["3042"] = schedules["3043"]
         _reseal(stage, resolution)
         resolution = json.loads(path.read_text())
+        with pytest.raises(GateResolutionError, match="schedule"):
+            producer.validate_recovery_resolution(stage, model_id=TYRANNOSAURUS_REX)
+        with pytest.raises(GateResolutionError, match="schedule"):
+            evaluate_recovery_gate_from_resolution(
+                stage, current_task_sha256=TASK_SHA256, policy_successes_by_seed=_successes_by_seed()
+            )
         checkpoint, stats = handoff_pair(stage)
         pair = {"checkpoint_sha256": sha256_file(checkpoint), "normalization_sha256": sha256_file(stats)}
         binding = RecoveryBinding.from_resolution(resolution, **pair)
@@ -475,7 +539,7 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
 
     def test_a_panel_below_the_frozen_lcb_refuses_naming_the_criterion(self, tmp_path):
         # 9/40 — the LCB is 0.123, under the frozen 0.30, and the paired LCB
-        # (0.112) is under 0.20 as well: both criteria must name themselves.
+        # is under 0.20 as well: both criteria must name themselves.
         weak = (True,) * 9 + (False,) * 31
         passed, failures = _judge(_stage_dir(tmp_path, successes=weak), _successes_by_seed(weak))
         assert passed is False
@@ -584,7 +648,7 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         curriculum = {key: value for key, value in RECOVERY_CURRICULUM.items() if key != "min_eval_episodes"}
         passed, failures = _judge(stage_dir, _successes_by_seed(), curriculum=curriculum)
         assert passed is False
-        assert any("could not be read" in failure for failure in failures)
+        assert any("capability_spec" in failure for failure in failures)
 
     def test_a_config_edited_away_from_the_frozen_spec_refuses(self, tmp_path):
         """Judging by the frozen record must not silently ignore the config."""

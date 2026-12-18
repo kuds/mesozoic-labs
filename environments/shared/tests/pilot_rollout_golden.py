@@ -3,11 +3,9 @@
 Decision D-D60 moved the command-tracking reward, the tracking metrics and info
 keys and the tracking dwell out of ``behavior_env.SpeciesBehaviorMixin`` into
 ``BaseDinoEnv``, where a manifest stage with a live ``[commands]`` table runs
-the same code.  The move must change nothing a pilot recipe does.  This
-module makes that claim executable: it rolls each pilot recipe out the way
-``train_behaviors.main`` builds its env, and the fixture it writes
-(``fixtures/phase_d_pilot_rollout_golden.json``), captured on the tree
-before the move, is replayed by ``test_phase_d_command_plumbing.py``.
+the same code.  The original fixtures retain the rollouts before
+the move. The current fixture replays the same pilot settings with integrated
+root yaw, the revised command task and the live diagnostic keys.
 
 Per pilot, two episodes: ``reset(seed=RESET_SEED)``, then an unseeded
 ``reset()`` on the same env, each stepped with a fixed uniform action
@@ -47,24 +45,15 @@ the CPU and numpy 2.x change only the last bits of a step: the digest
 snapshot's 6-decimal reward captures, hundreds of steps long, held across
 all four, and numpy 1.x, which promotes float32 differently, moved them.
 
-Capture (the tree must be the one the fixture describes)::
+Capture on the working tree that changes the measurement::
 
-    PYTHONPATH=. python environments/shared/tests/pilot_rollout_golden.py \\
-        --out environments/shared/tests/fixtures/phase_d_pilot_rollout_golden.json
+    PYTHONPATH=. python environments/shared/tests/pilot_rollout_golden.py --source-parent <parent>
 
-The fixture describes the source commit, before the move.  Schema v2 (the
-``portable`` rows) was captured on an export of that commit with this module
-copied in (``git archive 769a657``, then the command above with
-``--source-commit 769a657`` and ``PYTHONPATH`` the export); every v1 field
-came back unchanged.
-
-A pilot whose plant later moved on purpose keeps its capture in the fixture,
-as the record of the tree before the move, and is replayed from a fixture of
-its own captured on the tree of the change that moved it
-(:data:`SUPERSEDED_PILOTS`).  The first is the Allosaurus pilot, whose physics
-r3 stands it on position servos::
-
-    PYTHONPATH=. python environments/shared/tests/pilot_rollout_golden.py --allosaurus --source-commit <parent>
+Keep the original v2 fixtures as dated evidence. The first was captured at
+769a657 before decision D-D60, with the Allosaurus pilot later recaptured on
+the change that moved its plant to physics r3. The v3 fixture checks all
+pilots against the integrated-heading measurement and hashes the complete
+step info as emitted, including new diagnostic fields.
 """
 
 from __future__ import annotations
@@ -81,8 +70,13 @@ from typing import Any
 
 import numpy as np
 
+from environments.shared.direction_commands import HEADING_MEASUREMENT
+
 FIXTURE_SCHEMA = "mesozoic.phase-d-pilot-rollout-golden/v2"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "phase_d_pilot_rollout_golden.json"
+
+INTEGRATED_YAW_SCHEMA = "mesozoic.phase-d-pilot-rollout-golden/v3"
+INTEGRATED_YAW_PATH = FIXTURE_PATH.with_name("phase_d_pilot_rollout_golden_integrated_yaw.json")
 
 RESET_SEED = 3042
 ACTION_SEED = 20261123
@@ -382,7 +376,6 @@ def capture_pilot(species: str, embodiment: str, recipe: str, run_seed: int, amp
             ended_by = "steps"
             for t in range(steps):
                 observation, reward, terminated, truncated, info = env.step(actions[episode, t])
-                info = captured_step_info(info)
                 rewards.append(float(reward))
                 step_digests.append(
                     digest(
@@ -437,12 +430,21 @@ def _source_commit() -> str:
 
 
 def build_fixture(
-    *, source_commit: str | None = None, specs: tuple[tuple[str, str, str, int, float, int], ...] = PILOT_SPECS
+    *,
+    source_commit: str | None = None,
+    source_parent: str | None = None,
+    specs: tuple[tuple[str, str, str, int, float, int], ...] = PILOT_SPECS,
 ) -> dict[str, Any]:
-    """The complete fixture document of *specs* (the first fixture's by default)."""
+    """Record a committed tree or explicitly identify the parent of a working-tree capture."""
+    source = (
+        {"working_tree_parent": source_parent}
+        if source_parent is not None
+        else {"source_commit": _source_commit() if source_commit is None else source_commit}
+    )
     return {
-        "schema": FIXTURE_SCHEMA,
-        "source_commit": _source_commit() if source_commit is None else source_commit,
+        "schema": INTEGRATED_YAW_SCHEMA,
+        **source,
+        "heading_measurement": HEADING_MEASUREMENT,
         "numerics_environment": numerics_environment(),
         "reset_seed": RESET_SEED,
         "action_seed": ACTION_SEED,
@@ -472,14 +474,20 @@ def load_fixture(path: Path = FIXTURE_PATH) -> dict[str, Any]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", type=Path, default=None, help="default: the selected fixture's path")
-    parser.add_argument("--source-commit", default=None)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--source-commit")
+    source.add_argument("--source-parent")
     parser.add_argument(
         "--allosaurus", action="store_true", help="the Allosaurus pilot's own fixture, captured on its physics r3 plant"
     )
     args = parser.parse_args(argv)
-    specs, out = (ALLOSAURUS_PILOT_SPECS, ALLOSAURUS_FIXTURE_PATH) if args.allosaurus else (PILOT_SPECS, FIXTURE_PATH)
-    args.out = args.out or out
-    fixture = build_fixture(source_commit=args.source_commit, specs=specs)
+    specs = ALLOSAURUS_PILOT_SPECS if args.allosaurus else PILOT_SPECS
+    args.out = args.out or (
+        INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_integrated_yaw_allosaurus.json")
+        if args.allosaurus
+        else INTEGRATED_YAW_PATH
+    )
+    fixture = build_fixture(source_commit=args.source_commit, source_parent=args.source_parent, specs=specs)
     args.out.write_text(dumps(fixture) + "\n")
     print(f"wrote {args.out} ({len(fixture['captures'])} pilots)")
     return 0

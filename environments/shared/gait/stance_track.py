@@ -294,17 +294,27 @@ def nearest_edge_side(hull: np.ndarray, point: np.ndarray, forward: np.ndarray) 
 # ── per-sample series ────────────────────────────────────────────────────────
 
 
+def nose_elevation(root_quat: np.ndarray) -> np.ndarray:
+    """Forward-axis elevation above horizontal in radians (+ nose up), from wxyz samples."""
+    w, x, y, z = np.asarray(root_quat, dtype=np.float64).reshape(-1, 4).T
+    return np.asarray(np.arcsin(np.clip(2.0 * (x * z - w * y), -1.0, 1.0)))
+
+
+def left_axis_elevation(root_quat: np.ndarray) -> np.ndarray:
+    """Left-axis elevation above horizontal in radians (+ left up). This differs from Euler roll at pitch."""
+    w, x, y, z = np.asarray(root_quat, dtype=np.float64).reshape(-1, 4).T
+    return np.asarray(np.arcsin(np.clip(2.0 * (y * z + w * x), -1.0, 1.0)))
+
+
 def yaw_pitch_roll(root_quat: np.ndarray) -> np.ndarray:
-    """(T, 4) w, x, y, z -> (T, 3) rad: yaw (the x axis's heading), pitch (+ x axis above horizontal), roll (+ left up)."""
+    """(T, 4) w, x, y, z -> (T, 3) rad: yaw (the x axis's heading), nose elevation, Euler roll (+ left up)."""
     q = np.asarray(root_quat, dtype=np.float64).reshape(-1, 4)
     w, x, y, z = q[:, 0], q[:, 1], q[:, 2], q[:, 3]
     r00 = 1.0 - 2.0 * (y * y + z * z)
     r10 = 2.0 * (x * y + w * z)
-    r20 = 2.0 * (x * z - w * y)
     r21 = 2.0 * (y * z + w * x)
     r22 = 1.0 - 2.0 * (x * x + y * y)
-    # The x axis in the world is R's first column, so R20 is the sine of its elevation (+ nose up).
-    return np.stack([np.arctan2(r10, r00), np.arcsin(np.clip(r20, -1.0, 1.0)), np.arctan2(r21, r22)], axis=1)
+    return np.stack([np.arctan2(r10, r00), nose_elevation(q), np.arctan2(r21, r22)], axis=1)
 
 
 def _circular_mean(angles: np.ndarray) -> np.ndarray:

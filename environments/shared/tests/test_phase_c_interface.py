@@ -505,7 +505,7 @@ def test_heading_is_the_free_root_body_yaw(env_class, model_id):
         turned = np.empty(4)
         mujoco.mju_mulQuat(turned, np.array([np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]), env.data.qpos[3:7].copy())
         env.data.qpos[3:7] = turned
-        mujoco.mj_forward(env.model, env.data)
+        # Leave the cached body transforms at the original heading.
         assert (env._heading() - before - yaw + np.pi) % (2 * np.pi) - np.pi == pytest.approx(0.0, abs=1e-9)
     finally:
         env.close()
@@ -528,9 +528,23 @@ def test_the_controller_reads_the_root_heading_at_reset_and_every_step(env_class
         heading = wrap_angle(env._heading())
         assert abs(heading) > 0.5
         assert env._command_state.current_heading == heading == env._command_state.desired_heading
+        # Independent kinematics on a *copy* of each integrated pose. The
+        # nine models exercise both 50 Hz and 100 Hz control intervals.
+        scratch = mujoco.MjData(env.model)
+        rng = np.random.default_rng(519)
         for _ in range(5):
-            env.step(np.zeros(env.action_space.shape, dtype=np.float32))
-            assert env._command_state.current_heading == wrap_angle(env._heading())
+            state = env._command_state
+            _, _, _, _, info = env.step(rng.uniform(-0.18, 0.18, env.action_space.shape))
+            scratch.qpos[:] = env.data.qpos
+            mujoco.mj_kinematics(env.model, scratch)
+            rotation = scratch.xmat[env._root_body_id].reshape(3, 3)
+            measured = np.arctan2(rotation[1, 0], rotation[0, 0])
+            rate = wrap_angle(measured - heading) / env.dt
+            assert info["actual_heading"] == pytest.approx(measured, abs=1e-12)
+            assert info["actual_yaw_rate"] == pytest.approx(rate, abs=1e-10)
+            assert info["tracking_error_yaw"] == pytest.approx(abs(rate - float(state.physical[2])), abs=1e-10)
+            assert env._command_state.current_heading == pytest.approx(measured, abs=1e-12)
+            heading = measured
     finally:
         env.close()
 
@@ -782,7 +796,8 @@ def test_command_kwargs_enter_the_task_fingerprint_and_a_live_mode_has_a_command
         manifest = live_env.command_manifest()
         assert manifest == DirectionCommandController(config).manifest()
         assert json.loads(json.dumps(manifest["config"])) == live["env"]["command_config"]
-        assert manifest["schema"] == "mesozoic.direction-commands/v1"
+        assert manifest["schema"] == "mesozoic.direction-commands/v2"
+        assert "free_root_qpos" in manifest["heading_measurement"]
     finally:
         env.close()
         live_env.close()

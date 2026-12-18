@@ -31,7 +31,6 @@ from environments.shared.plant_contract import current_plant_identity
 from environments.shared.policy_loading import load_sb3_checkpoint
 from environments.shared.reporting.formatting import json_safe_metrics
 from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_yaw
-from environments.shared.stance_diagnostics import derive_stance_info
 
 MODEL = ModelId("allosaurus_fragilis", "anatomical")
 
@@ -90,12 +89,13 @@ def _summarize(trace, steps, section):
     loads = trace.support_floor_mean[section].sum(axis=0)
     slip = trace.leg_slip_speed[section]
     slip = slip[np.isfinite(slip)]
-    single = [row for row in rows if row["single_support_duty"]]
+    single = [row for row in rows if row["touch_reward_single_support_duty"]]
     return {
         "steps": len(rows),
         "return": float(trace.reward[section].sum()),
-        "v1_unsupported": float(np.mean([derive_stance_info(row)["unsupported_duty"] for row in rows])),
-        "reward_unsupported": float(np.mean([row["unsupported_duty"] for row in rows])),
+        "v1_unsupported": float(np.mean([row["unsupported_duty"] for row in rows])),
+        "reward_unsupported": float(np.mean([row["touch_reward_unsupported_duty"] for row in rows])),
+        "touch_reward_threshold_n": rows[0]["touch_reward_threshold_n"],
         "reward_single": len(single) / len(rows),
         "alive_plus_posture_single": float(np.mean([r["reward_alive"] + r["reward_posture"] for r in single]))
         if single

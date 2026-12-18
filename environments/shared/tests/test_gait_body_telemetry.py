@@ -19,6 +19,7 @@ import numpy as np
 import pytest
 
 from environments.shared.episode_ledger import EpisodeLedger
+from environments.shared.gait.actuation import JointDrives
 from environments.shared.gait.balance_telemetry import heading_frames
 from environments.shared.gait.body_telemetry import (
     ANGULAR_MOMENTUM_COLUMNS,
@@ -53,6 +54,7 @@ def _layout(**changes) -> BodyLayout:
         labels=("r", "l"),
         actuator_names=("r_leg_act", "l_leg_act", "tail_act", "neck_act"),
         force_limits=np.array([[-100.0, 200.0], [-100.0, 200.0], [-10.0, 10.0], [np.nan, np.nan]]),
+        drives=JointDrives((0, 1, 2, 3), np.ones(4)),
         groups=(("legs", (0, 1)), ("tail", (2,)), ("neck_head", (3,))),
         foot_actuators=((0,), (1,)),
         tail_hinges=(
@@ -264,6 +266,18 @@ class TestPosture:
 
 
 class TestEnergy:
+    def test_only_absolute_joint_torque_scales_by_gear(self):
+        trace = _body_trace()
+        drives = JointDrives((0, 1, 2, -1), np.array([-18000.0, 920.0, 1.0, np.nan]))
+        baseline = _out(trace)
+        assert math.isnan(_out(trace, _layout(drives=None))["legs_torque_rms_nm"])
+        out = _out(trace, _layout(drives=drives))
+        assert math.isnan(out["neck_head_torque_rms_nm"])
+        assert math.isfinite(out["neck_head_work_abs_j"])
+        assert out["legs_torque_rms_nm"] > baseline["legs_torque_rms_nm"] * 920
+        for field in ("work_abs_j", "work_net_j", "power_peak_w", "torque_rms_frac"):
+            assert out[f"legs_{field}"] == baseline[f"legs_{field}"]
+
     def test_work_power_torque_and_jitter_per_group(self):
         trace = _body_trace()
         out = _out(trace)
@@ -363,6 +377,10 @@ class TestTheExtras:
         capture = trace.com_pos[:, :2] + np.stack([0.05 / omega, np.zeros(STEPS)], axis=1)
         captured = np.einsum("tj,tj->t", forward, capture)
         assert out["capture_toe_margin_mean_m"] == pytest.approx(float((toe - captured)[window].mean()), abs=1e-12)
+        # The recorded episode mass wins over a layout made before reset. An invalid draw cannot use that layout.
+        live = _out(replace(trace, mass_kg=10.0), _layout(mass_kg=20.0))
+        assert live["capture_toe_margin_mean_m"] == out["capture_toe_margin_mean_m"]
+        assert math.isnan(_out(replace(trace, mass_kg=0.0))["capture_toe_margin_mean_m"])
         assert out["capture_toe_margin_min_m"] < out["com_toe_margin_min_m"]  # moving toward the toes
         left = np.stack([-forward[:, 1], forward[:, 0]], axis=1)
         pitch = np.einsum("tj,tj->t", trace.centroidal_momentum[:, :2], left)[window]
@@ -600,6 +618,7 @@ class SubstepReference:
         self.previous()
         model, data, morphology = self.model, self.env.data, self.morphology
         row: dict = {"force": data.actuator_force.copy()}
+        row["torque"] = data.qfrc_actuator[model.jnt_dofadr[model.actuator_trnid[:, 0]]]
         speed, load, buffer = np.zeros(morphology.n_feet), np.zeros(morphology.n_feet), np.zeros(6)
         for index in range(data.ncon):
             contact = data.contact[index]
@@ -739,7 +758,14 @@ def test_the_captures_are_mujocos_own_numbers_at_the_same_substep_and_change_no_
         np.testing.assert_allclose(trace.body_angvel[:, 0], np.array([row["head"] for row in boundary]), atol=1e-12)
     else:  # no head-tip site, so no head body to record (the Triceratops robot): the head rates read NaN, with why
         assert trace.body_angvel is None and set(HEAD_RATE_COLUMNS) <= set(layout.reasons)
-    out = episode_body_telemetry(trace, layout, settle_steps=min(20, steps - 1))
+    settle = min(20, steps - 1)
+    out = episode_body_telemetry(trace, layout, settle_steps=settle)
+    torque = np.array([row["torque"] for row in rows]).reshape(force.shape)
+    np.testing.assert_allclose(layout.drives.torque_nm(force), torque, rtol=1e-12)
+    for group, indices in layout.groups:
+        if indices:
+            rms = np.sqrt(np.mean(torque[settle:, :, list(indices)] ** 2))
+            assert out[f"{group}_torque_rms_nm"] == pytest.approx(rms, rel=1e-12)
     assert set(out) == set(layout.columns())
     for column, value in out.items():
         if column in layout.reasons:

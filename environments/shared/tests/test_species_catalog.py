@@ -2068,7 +2068,7 @@ def test_readme_results_block_renders_a_historical_summary_with_stance_labels(tm
         "(version not recorded). **Run total:** 14M steps; 7:33:20. "
         "[Source summary](results/velociraptor_mongoliensis/anatomical/ppo/summary.json).\n"
         "\n"
-        "| Stage | Best eval reward | Avg. forward velocity | Task success | Trained steps | Passed |\n"
+        "| Stage | Best eval reward | Avg. forward velocity | Final course completions / eligible starts | Trained steps | Passed |\n"
         "|---|---:|---:|---:|---:|---:|\n"
         "| 1 — Hold | 1964.43 | 0.11 m/s | — | 6M | passed retired gate (reward gate) |\n"
         "| 2 — Locomotion | 2678.68 | 3.47 m/s | — | 8M | passed retired gate (reward gate) |\n"

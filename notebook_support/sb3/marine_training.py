@@ -236,7 +236,7 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
     print(f"Screen complete. Reports saved in {output / 'reports'}")
     # Report only: the latest policy episodes' most saturated commands (and motors or fin forces, where recorded).
     try:
-        from examples.shared.swim_report import saturation_block
+        from examples.shared.swim_saturation import saturation_block
 
         summary = read_json_object(output / "reports" / "summary.json") or {}
         if block := saturation_block(summary):

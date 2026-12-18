@@ -505,6 +505,30 @@ def test_switch_rewards_executed_command_and_exposes_next_command(make_env, mode
     assert len(env.direction_controller.events) == executed.event_id + 1
 
 
+def test_integrated_yaw_drives_the_recipe_tolerance_dwell_and_reward(make_env):
+    """Cached transforms gave 0.241 rad/s here and incorrectly broke tracking."""
+    from environments.shared.train_behaviors import read_recipe
+
+    model = COMPSOGNATHUS_LONGIPES
+    _, config, surface, kwargs = read_recipe(model.path(RECIPES) / "behaviors/follow_direction_speed.toml", model)
+    env = make_env(model, commands=config, terrain=surface, run_seed=810001, **kwargs)
+    env.reset(seed=820001)
+    rng = np.random.default_rng(519)
+    for _ in range(68):
+        _, _, terminated, truncated, info = env.step(rng.uniform(-0.18, 0.18, env.action_space.shape))
+        assert not terminated and not truncated
+    assert info["actual_yaw_rate"] == pytest.approx(0.110782, abs=1e-4)
+    assert info["tracking_in_tolerance"]
+    assert info["tracking_dwell_s"] == pytest.approx(env.dt)
+    expected = gaussian_tracking_reward(
+        info["tracking_error_v"],
+        abs(info["actual_yaw_rate"] - info["command_yaw_rate"]),
+        velocity_sigma=env.tracking_velocity_sigma,
+        yaw_rate_sigma=env.tracking_yaw_rate_sigma,
+    )
+    assert info["reward_tracking"] == pytest.approx(env.tracking_weight * expected)
+
+
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_external_direction_takes_effect_on_next_action_and_masks_stops(make_env, model_id):
     env = make_env(model_id, commands=commands(model_id, switch_interval_s=0.02), reset_noise_scale=0.0)

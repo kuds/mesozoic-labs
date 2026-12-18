@@ -22,7 +22,7 @@ from ..curriculum.recovery_gate import RECOVERY_GATE_KIND
 from ..curriculum.stance_gate import STANCE_GATE_KIND
 from ..curriculum.stance_gate_v2 import STANCE_GATE_V2_KIND
 from ..curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND, STANCE_HEADING_PANEL_CSV
-from ..episode_outcome import survival_mask, survived_horizon
+from ..episode_outcome import course_panel, survival_mask, survived_horizon
 from ..file_io import sha256_file
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
@@ -257,6 +257,7 @@ def _evaluation_evidence_aggregates(
     expected_episodes: int,
     evaluation_seeds: Sequence[int],
     stage: "int | str",
+    course_eligibility: tuple[bool, ...] | None = None,
 ) -> dict[str, Any]:
     """Parse one fixed-seed episode file and return publication aggregates.
 
@@ -264,9 +265,8 @@ def _evaluation_evidence_aggregates(
     digests of the checkpoint, task and VecNormalize statistics the
     episodes ran under, each ``None`` for evidence written
     without that column (before it existed, or by the retired sidecar-less JAX path),
-    and ``success_rate``, ``None`` for evidence with no ``task_success``
-    column: a model that declares no success keys records no success flag
-    (``reporting.save_evaluation_episodes``), never a column of False.
+    and the optional course counts and rate. Only an explicit ineligible
+    start permits a blank task_success cell in a panel with that column.
     """
     required_columns = {
         "episode",
@@ -288,6 +288,11 @@ def _evaluation_evidence_aggregates(
             f"{evidence_path} uses the retired success column. Record task_success for task events."
         )
     success_column = "task_success" if "task_success" in fieldnames else None
+    is_course_panel = "course_eligible" in fieldnames
+    if is_course_panel != (course_eligibility is not None):
+        raise ResultBundleError(f"stage {stage} must record course_eligible exactly for Allosaurus panels")
+    if is_course_panel and success_column is None:
+        raise ResultBundleError(f"{evidence_path} records course eligibility without task_success")
     missing_columns = sorted(required_columns - fieldnames)
     if missing_columns:
         raise ResultBundleError(
@@ -303,7 +308,7 @@ def _evaluation_evidence_aggregates(
     lengths: list[float] = []
     forward_velocities: list[float] = []
     distances: list[float] = []
-    successes: list[float] = []
+    successes: list[float | None] = []
     recorded_seed: int | None = None
     recorded_hashes: dict[str, str | None] = dict.fromkeys(_EVIDENCE_HASH_COLUMNS)
     for expected_episode, row in enumerate(rows, start=1):
@@ -349,14 +354,32 @@ def _evaluation_evidence_aggregates(
         success = _optional_csv_bool(row.get(success_column)) if success_column is not None else None
         if reward is None or forward_velocity is None or distance is None:
             raise ResultBundleError(f"{checkpoint_label} evaluation evidence for stage {stage} contains blank values")
-        if success_column is not None and success is None:
+        if distance < 0:
+            raise ResultBundleError(
+                f"{checkpoint_label} evaluation episode {episode} for stage {stage} "
+                "must have a non-negative XY path length (distance_traveled)"
+            )
+        if is_course_panel:
+            assert course_eligibility is not None
+            eligible = _optional_csv_bool(row.get("course_eligible"))
+            if eligible != course_eligibility[expected_episode - 1]:
+                raise ResultBundleError(
+                    f"{checkpoint_label} evaluation episode {episode} for stage {stage} "
+                    "course_eligible disagrees with the reset request"
+                )
+            if eligible is None or eligible != (success is not None):
+                raise ResultBundleError(
+                    f"{checkpoint_label} evaluation episode {episode} for stage {stage} "
+                    "must record task_success exactly for an eligible course start"
+                )
+        elif success_column is not None and success is None:
             raise ResultBundleError(f"{checkpoint_label} evaluation evidence for stage {stage} contains blank values")
         rewards.append(reward)
         lengths.append(float(length))
         forward_velocities.append(forward_velocity)
         distances.append(distance)
-        if success is not None:
-            successes.append(float(success))
+        if success_column is not None:
+            successes.append(float(success) if success is not None else None)
 
     def _mean(values: Sequence[float]) -> float:
         return math.fsum(values) / len(values)
@@ -366,6 +389,7 @@ def _evaluation_evidence_aggregates(
         return math.sqrt(math.fsum((value - mean_value) ** 2 for value in values) / len(values))
 
     assert recorded_seed is not None
+    panel = course_panel(successes)
     return {
         "evaluation_seed": float(recorded_seed),
         **recorded_hashes,
@@ -376,7 +400,9 @@ def _evaluation_evidence_aggregates(
         "forward_vel": _mean(forward_velocities),
         "forward_vel_std": _population_std(forward_velocities),
         "distance": _mean(distances),
-        "success_rate": _mean(successes) if success_column is not None else None,
+        "success_rate": panel.get("mean_success_rate"),
+        "course_eligible_starts": panel["course_eligible_starts"] if is_course_panel else None,
+        "course_completions": panel["course_completions"] if is_course_panel else None,
     }
 
 
@@ -467,10 +493,12 @@ def _compare_evaluation_aggregates(
         expected = stage_summary.get(summary_metric)
         actual = aggregates[aggregate_metric]
         if actual is None:
-            # Only success_rate can be absent: the evidence of a model with no
-            # success keys has no task_success column, and its summary then
-            # records no rate either (None, never a zero).
             if expected is not None:
+                if aggregate_metric != "success_rate" or aggregates.get("course_eligible_starts") == 0:
+                    raise ResultBundleError(
+                        f"{label} evaluation evidence for stage {stage} cannot substantiate "
+                        f"{summary_metric} from course eligibility"
+                    )
                 raise ResultBundleError(
                     f"summary records {label} evaluation aggregate {summary_metric}={expected!r} for stage "
                     f"{stage}, but its {label} evaluation evidence has no task_success column to derive it from"
@@ -1360,7 +1388,7 @@ def evaluation_protocol(provenance: Mapping[str, Any]) -> tuple[int, list[int], 
 
 def _metric_map(metrics: Sequence[Metric]) -> dict[str, tuple[str, float]]:
     return {
-        metric.summary: (metric.aggregate, 0.0501 if metric.unit == "steps" else 0.0051)
+        metric.summary: (metric.aggregate, {"steps": 0.0501, "count": 0.0}.get(metric.unit, 0.0051))
         for metric in metrics
         if metric.summary is not None and metric.aggregate is not None
     }
@@ -1373,6 +1401,35 @@ def _evaluation_pair_hashes(checkpoint: Path, normalization: Path | None) -> tup
         raise ResultBundleError(f"cannot verify evaluation checkpoint pair: {exc}") from exc
 
 
+def _course_eligibility(
+    model_id: ModelId, config: Mapping[str, Any], protocol: tuple[int, list[int], int]
+) -> tuple[bool, ...] | None:
+    """Reproduce the publication VecEnv's reset stream, independent of policy or episode length.
+
+    make_env consumes seeded reset 0. eval_policy explicitly resets each
+    episode and DummyVecEnv auto-resets after each done, so the measured
+    requests are at indices 1, 3, 5, ... for both checkpoint pairs.
+    """
+    if model_id.species != "allosaurus_fragilis":
+        return None
+    from ..curriculum.command_evaluation import episode_command_family
+    from ..curriculum.command_tracking_gate import CRUISE_FAMILY, command_config_from
+
+    count, _, seed = protocol
+    kwargs = config.get("reward_weights")
+    if not isinstance(kwargs, Mapping):
+        raise ResultBundleError("Allosaurus course eligibility requires the saved environment settings")
+    try:
+        if kwargs.get("command_mode", "none") == "none":
+            return (float(kwargs.get("forward_vel_weight", 0.0)) > 0.0,) * count
+        command = command_config_from(kwargs.get("command_config"))
+        if command is None:
+            raise ValueError("missing command_config")
+        return tuple(episode_command_family(command, seed, 2 * i + 1) == CRUISE_FAMILY for i in range(count))
+    except (ValueError, TypeError) as exc:
+        raise ResultBundleError(f"cannot reconstruct Allosaurus course eligibility: {exc}") from exc
+
+
 def _bound_evaluation_panel(
     path: Path,
     *,
@@ -1381,11 +1438,17 @@ def _bound_evaluation_panel(
     protocol: tuple[int, list[int], int],
     pair: tuple[str, str | None],
     task_sha256: str,
+    course_eligibility: tuple[bool, ...] | None,
 ) -> dict[str, Any]:
     """Only return aggregates for the expected task, seed and policy bytes, including the SB3 sidecar."""
     count, seeds, seed = protocol
     values = _evaluation_evidence_aggregates(
-        path, checkpoint_label=label, expected_episodes=count, evaluation_seeds=seeds, stage=stage
+        path,
+        checkpoint_label=label,
+        expected_episodes=count,
+        evaluation_seeds=seeds,
+        stage=stage,
+        course_eligibility=course_eligibility,
     )
     if values["evaluation_seed"] != seed:
         raise ResultBundleError(f"stage {stage} {label} evidence does not use the publication_evaluation seed")
@@ -1402,7 +1465,14 @@ def _bound_evaluation_panel(
 
 
 def backfill_evaluation_metrics(
-    layout: StageLayout, *, stage: int | str, checkpoint: Path, normalization: Path, task_sha256: str
+    layout: StageLayout,
+    *,
+    stage: int | str,
+    checkpoint: Path,
+    normalization: Path,
+    task_sha256: str,
+    model_id: ModelId,
+    config: Mapping[str, Any],
 ) -> dict[str, float]:
     """Rebuild publication metrics from each saved panel and its own verified checkpoint pair."""
     from ..run_layout import RunLayout
@@ -1416,6 +1486,7 @@ def backfill_evaluation_metrics(
     if not available:
         return {}  # A CLI judgement can have only the gate's dedicated certificate.
     protocol = evaluation_protocol(load_provenance(RunLayout.for_stage(layout.stage_dir).run_dir))
+    eligibility = _course_eligibility(model_id, config, protocol)
     result: dict[str, float] = {}
     for label, path, metrics in available:
         paths = (checkpoint, normalization) if label == "selected" else final_evaluation_pair(layout, stage)
@@ -1426,6 +1497,7 @@ def backfill_evaluation_metrics(
             protocol=protocol,
             pair=_evaluation_pair_hashes(*paths),
             task_sha256=task_sha256,
+            course_eligibility=eligibility,
         )
         for metric in metrics:
             if metric.aggregate is not None and values[metric.aggregate] is not None:
@@ -1524,6 +1596,7 @@ def validate_evaluation_evidence(
             if conflicts := stage_seed_conflicts(run_block, provenance):
                 raise ResultBundleError(f"stage {stage} " + "; ".join(conflicts))
         task_sha256 = evaluation_task_sha256(config_value, stage=stage)
+        eligibility = _course_eligibility(summary_model_id, config_value, protocol)
         # Publication hashes the selected files into provenance and the audit verifies those
         # files independently. A missing record must never turn this comparison off.
         certified = _stage_mapping_entry(selected_checkpoints, stage_entry, stage_key, model_id=summary_model_id)
@@ -1540,6 +1613,7 @@ def validate_evaluation_evidence(
             protocol=protocol,
             task_sha256=task_sha256,
             pair=(certified_hash, certified_normalization),
+            course_eligibility=eligibility,
         )
         _compare_evaluation_aggregates(
             stage_summary,
@@ -1790,6 +1864,7 @@ def validate_evaluation_evidence(
             protocol=protocol,
             task_sha256=task_sha256,
             pair=_evaluation_pair_hashes(*final_evaluation_pair(layout, stage, jax=jax)),
+            course_eligibility=eligibility,
         )
         _compare_evaluation_aggregates(
             stage_summary,

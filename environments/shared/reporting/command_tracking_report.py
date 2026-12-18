@@ -99,10 +99,9 @@ class CommandTrackingReportError(RuntimeError):
 def require_current_protocol(report: Mapping[str, Any]) -> None:
     """Refuse a report rolled under another measurement protocol than :data:`COMMAND_PANEL_PROTOCOL`, naming both.
 
-    Checked before any of its records is parsed: a ``command_panel/v1``
-    report's in-tolerance flags were judged per step with no window-fill
-    allowance (decision D-D64), so its records answer another question, and
-    each record's own measurement would be refused one by one anyway.
+    Check before parsing records. Both v1 and v2 sampled cached body transforms
+    that can lag the integrated yaw. A v1 report also judged tracking per step
+    without the window-fill allowance (decision D-D64).
     Raises :class:`CommandTrackingReportError`.
     """
     protocol = report.get("protocol") if isinstance(report, Mapping) else None
@@ -425,7 +424,7 @@ def render_command_tracking_report(report: Mapping[str, Any]) -> str:
             )
     if result.get("n_pairs") is not None:
         lines.append(
-            f"reference: {result.get('n_pairs')} paired seeds, success difference LCB95 "
+            f"reference: {result.get('n_pairs')} paired seeds ({result.get('paired_bound', 'method unavailable')}), success difference LCB95 "
             f"{_shown(result.get('paired_delta_lcb'), '.4f')} (>= {thresholds.get('min_follow_reference_delta_lcb')})"
         )
     failing = [entry for entry in report.get("episode_evidence") or () if not entry.get("success")]

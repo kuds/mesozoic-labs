@@ -141,6 +141,9 @@ The commanded speeds ramp from 25% to the full range over the first 2M training 
 course along its initial commanded heading. The environment reports `course_complete` once, when the pelvis
 advances 7.65 m (the course length less a 0.35 m tolerance) while at least one foot bears weight. The episode
 continues and a later fall vetoes episode success. Crossing has no gate weight. A stand has no course.
+The recorded completion rate divides successful crossings by eligible starts.
+Hold and episodes that start at a stop have `course_eligible=False` and blank
+`task_success` in evaluation CSVs. If no start is eligible, the rate is unavailable.
 
 The post-training `command_tracking/v1` panel checks cruise survival and success bounds, stand duration,
 displacement, bilateral support and touchdown rate, and the biped gait clause with its flight cap.

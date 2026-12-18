@@ -92,7 +92,15 @@ def _training(root: Path) -> list[dict]:
             rows = list(csv.DictReader(handle))
         for row in rows:
             for key, text in row.items():
-                if key not in {"trace", "task", "controller", "first_failure", "failures"}:
+                if key not in {
+                    "trace",
+                    "task",
+                    "controller",
+                    "first_failure",
+                    "failures",
+                    "saturated_action",
+                    "saturated_force",
+                }:
                     row[key] = json.loads(text) if text else None
             # EpisodeLedger writes flags as 0/1. Use the same types as the JSON evaluations.
             for key in ("passed", "complete", "physics_failure"):
@@ -432,7 +440,7 @@ def build_report(roots: list[Path], output: Path, *, plot: bool = True) -> dict:
         plot_report(output, episodes, checkpoints, learning)
     summary = _summary(episodes, checkpoints, paired)
     # Report only: the latest checkpoint's policy episodes' saturation, ranked (the swim report's summary and block).
-    from examples.shared.swim_report import saturation_block, saturation_summary
+    from examples.shared.swim_saturation import saturation_block, saturation_summary
 
     policy = [e for e in episodes if e.get("phase") == "policy" and e.get("total_decisions") is not None]
     newest = max((e["total_decisions"] for e in policy), default=None)

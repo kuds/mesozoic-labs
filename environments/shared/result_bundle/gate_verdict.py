@@ -83,6 +83,8 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "std_forward_vel",
     "mean_distance_traveled",
     "mean_success_rate",
+    "course_eligible_starts",
+    "course_completions",
     "best_eval_reward",
     "best_eval_std",
     "best_eval_length",
@@ -103,6 +105,8 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "best_model_std_fwd_vel",
     "best_model_distance",
     "best_model_success_rate",
+    "best_model_course_eligible_starts",
+    "best_model_course_completions",
     # hold_quality/v2 (decision D-D23): the clean count, panel size,
     # clean fraction and bound the floor-truth verdict was re-derived on, and
     # the statue panel's full-horizon mean reward its statue-relative rail

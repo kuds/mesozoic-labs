@@ -119,6 +119,7 @@ from ..curriculum.stance_heading_gate import (
 from ..diagnostics import with_terminal_reward
 from ..episode_outcome import survival_mask, survived_horizon
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
+from ..gait.actuation import is_angular_position_control as _is_angular_position_control
 from ..gait.constants import SATURATION_ABS
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
@@ -132,7 +133,7 @@ from ..run_layout import HOLD_PANEL_CSV, StageLayout, stage_file
 from ..species_names import model_display_name
 from ..species_registry import env_class as model_env_class
 from ..stage_manifest import stage_display_name
-from ..stance_diagnostics import derive_stance_info
+from ..stance_diagnostics import TOUCH_DUTY_KEYS, derive_stance_info, support_definition
 from .formatting import json_safe_metrics
 
 logger = logging.getLogger(__name__)
@@ -301,6 +302,9 @@ def run_panel(
     yaw_changes: list[float] = []
 
     try:
+        # A direct caller can omit control_dt even for a 20 ms model.
+        # Read the actual sample interval whenever the env exposes it.
+        control_dt = float(getattr(env, "dt", control_dt))
         joint_names = _actuator_joint_names(env)
         pose_mapping = _actuator_pose_mapping(env)
         if floor_truth:
@@ -369,6 +373,7 @@ def run_panel(
 
     result: dict[str, Any] = {
         "panel": panel,
+        "support_measurement": support_definition(settle_steps, control_dt, floor=floor_truth),
         "lengths": np.asarray(lengths),
         "rewards": np.asarray(rewards),
         "terminations": terminations,
@@ -489,34 +494,6 @@ def _actuator_joint_names(env: Any) -> list[str]:
         return names
     except Exception:  # noqa: BLE001 - names are a convenience, not the measurement
         return []
-
-
-def _is_angular_position_control(model: Any, index: int, joint_id: int) -> bool:
-    """Whether actuator control values are directly interpretable as radians.
-
-    A joint transmission alone is not enough: a geared motor (the Velociraptor's
-    claws before its physics r5) takes ``ctrl=1`` as a dimensionless motor command
-    rather than a one-radian target.  Restrict degree fields to the canonical direct,
-    unit-gear hinge position servo compiled by MuJoCo's ``<position>`` shortcut.
-    Anything else keeps normalized and native-control statistics only.
-    """
-    import mujoco
-
-    gain = float(model.actuator_gainprm[index, 0])
-    bias = np.asarray(model.actuator_biasprm[index], dtype=np.float64)
-    gear = np.asarray(model.actuator_gear[index], dtype=np.float64)
-    return bool(
-        int(model.actuator_trntype[index]) == int(mujoco.mjtTrn.mjTRN_JOINT)
-        and int(model.jnt_type[joint_id]) == int(mujoco.mjtJoint.mjJNT_HINGE)
-        and int(model.actuator_gaintype[index]) == int(mujoco.mjtGain.mjGAIN_FIXED)
-        and int(model.actuator_biastype[index]) == int(mujoco.mjtBias.mjBIAS_AFFINE)
-        and np.isfinite(gain)
-        and gain > 0.0
-        and np.isclose(bias[0], 0.0)
-        and np.isclose(bias[1], -gain)
-        and np.isclose(gear[0], 1.0)
-        and np.allclose(gear[1:], 0.0)
-    )
 
 
 def _actuator_pose_mapping(env: Any) -> list[dict[str, Any]]:
@@ -1374,6 +1351,7 @@ def build_stance_gate_report(
         "episodes": panel_episodes,
         "seed": seed,
         "settle_steps": thresholds.settle_steps,
+        "support_measurement": result.get("support_measurement"),
         "horizon": horizon,
         "passed": passed,
         "failures": failures,
@@ -1603,6 +1581,7 @@ def _stance_v2_report(
         "episodes": episodes,
         "seed": seed,
         "settle_steps": thresholds.settle_steps,
+        "support_measurement": result.get("support_measurement"),
         "horizon": horizon,
         "control_dt": control_dt,
         "passed": verdict.passed,
@@ -1771,6 +1750,31 @@ def _refuse_renamed_schema(report: Mapping[str, Any]) -> None:
         raise StanceGateReportError(f"hold gate report: {renamed}")
 
 
+def _support_lines(report: Mapping[str, Any]) -> list[str]:
+    """Render only measured definitions. An older report may lack them."""
+    definition = report.get("support_measurement")
+    if not isinstance(definition, Mapping):
+        return []
+    lines = []
+    threshold = _finite_number(definition.get("standard_touch_threshold_n"))
+    window = _finite_number(definition.get("touch_min_window_s"))
+    start = _finite_number(definition.get("support_window_start_step"))
+    if threshold is not None and window is not None and start is not None:
+        lines.append(
+            f"Standard touch      per-foot minimum > {threshold:g} N over {window:g} s. "
+            f"Duty starts after {start:g} steps."
+        )
+    floor = _finite_number(definition.get("floor_contact_threshold_n"))
+    fraction = _finite_number(definition.get("floor_down_substep_fraction"))
+    if floor is not None and fraction is not None:
+        lines.append(
+            f"Floor support       whole-leg reaction > {floor:g} N on "
+            f"at least {fraction:.0%} of each step's substeps. "
+            "The certificate uses floor contact."
+        )
+    return lines
+
+
 def render_stance_gate_report(report: dict[str, Any]) -> str:
     """Render a report dict as the human-readable text form."""
     _refuse_renamed_kinds(report)
@@ -1794,6 +1798,7 @@ def render_stance_gate_report(report: dict[str, Any]) -> str:
         f"panel               {report['episodes']} episodes, "
         f"seeds {report['seed']}-{report['seed'] + report['episodes'] - 1}",
         f"settle_steps        {report['settle_steps']} (duty measured over the remaining {measured})",
+        *_support_lines(report),
         "",
         f"reward                 {metrics['reward_mean']:9.1f} +/- {metrics['reward_std']:.1f}",
         f"episode length         {metrics['episode_length_mean']:9.1f}",
@@ -1918,6 +1923,7 @@ def _render_stance_v2_report(report: dict[str, Any]) -> str:
         f"seeds {report['seed']}-{report['seed'] + report['episodes'] - 1}",
         f"settle_steps        {report['settle_steps']} (window criteria over the remaining {measured}; settle "
         f"criteria after the {report['measurement']['constants']['spawn_grace_s']:g} s spawn grace)",
+        *_support_lines(report),
         f"measurement         {report['measurement']['constants']['measurement_version']} "
         f"({report['measurement_sha256']})",
         f"task                {report.get('task_sha256')}",
@@ -2389,6 +2395,7 @@ def roll_stance_heading_grid(
         "policy_deterministic": True,
         "normalization": _normalization_record(predict, zero_action=zero_action),
         "settle_steps": thresholds.settle_steps,
+        "support_measurement": result.get("support_measurement"),
         "horizon": horizon,
         "control_dt": control_dt,
         "passed": verdict.passed,
@@ -2479,6 +2486,7 @@ def heading_zero_panel(report: Mapping[str, Any]) -> dict[str, Any]:
         "episodes": report.get("episodes"),
         "seed": report.get("seed"),
         "settle_steps": report.get("settle_steps"),
+        "support_measurement": report.get("support_measurement"),
         "horizon": report.get("horizon"),
         "control_dt": report.get("control_dt"),
         "passed": bool(result.get("passed")),
@@ -2576,6 +2584,7 @@ def render_hold_summary(report: Mapping[str, Any]) -> str:
         f"One-sided 95% lower bound  {_hold_number(result.get('clean_seed_lcb'), '.4f')}"
         f"    Required  ≥ {_hold_number(thresholds.get('min_clean_hold_lcb'), '.4f')}",
     ]
+    lines += _support_lines(report)
     if headings:
         lines += _heading_table(headings, compact=True)
     rows = [row for heading in headings for row in heading.get("episode_evidence") or ()]
@@ -4231,6 +4240,26 @@ STANCE_PANEL_FIELDNAMES = (
 )
 
 
+# These are extra report-only columns. The gate readers still accept archived
+# panels and judge the original, explicitly versioned evidence columns.
+def _support_columns(report: Mapping[str, Any]) -> tuple[str, ...]:
+    definition = report.get("support_measurement") or {}
+    if not definition:
+        return ()
+    fields = (key for key in support_definition(0, 0, floor=True) if key in definition)
+    return (*fields, *(f"standard_touch_{key}" for key in TOUCH_DUTY_KEYS))
+
+
+def _touch_cells(episode: Mapping[str, Any], report: Mapping[str, Any]) -> dict[str, Any]:
+    definition = report.get("support_measurement") or {}
+    if not definition:
+        return {}
+    return {
+        **{key: definition[key] for key in _support_columns(report) if key in definition},
+        **{f"standard_touch_{key}": _optional_float_cell(episode.get(key)) for key in TOUCH_DUTY_KEYS},
+    }
+
+
 def _panel_identity_cells(report: Mapping[str, Any]) -> dict[str, str]:
     """Identity columns shared by all hold panel CSVs."""
     handoff = report.get("handoff") or {}
@@ -4276,12 +4305,13 @@ def _write_stance_panel_evidence(directory: Path, report: dict[str, Any]) -> Pat
                 "unsupported_duty": "" if duty is None else float(duty),
                 "bilateral_support_duty": _optional_float_cell(episode.get("bilateral_support_duty")),
                 "single_support_duty": _optional_float_cell(episode.get("single_support_duty")),
+                **_touch_cells(episode, report),
             }
         )
     # Every row is built before the file is touched, and the table is
     # published atomically: a bad episode or a reclaim leaves the previous
     # file, never a partial one (CU-3; the bytes are unchanged).
-    return atomic_write_csv(directory / HOLD_PANEL_CSV, STANCE_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / HOLD_PANEL_CSV, (*STANCE_PANEL_FIELDNAMES, *_support_columns(report)), rows)
 
 
 def _optional_float_cell(value: Any) -> str | float:
@@ -4325,16 +4355,16 @@ def _write_stance_v2_panel_evidence(directory: Path, report: dict[str, Any]) -> 
     rows = []
     for episode in report["episode_evidence"]:
         row: dict[str, Any] = {
-            **_panel_episode_cells(episode),
+            **_panel_episode_cells(episode, report),
             "clean": bool(episode["clean"]),
             "reasons": "; ".join(episode.get("reasons") or ()),
         }
         row.update(stamps)
         rows.append(row)
-    return atomic_write_csv(directory / HOLD_PANEL_CSV, STANCE_V2_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(directory / HOLD_PANEL_CSV, (*STANCE_V2_PANEL_FIELDNAMES, *_support_columns(report)), rows)
 
 
-def _panel_episode_cells(episode: Mapping[str, Any]) -> dict[str, Any]:
+def _panel_episode_cells(episode: Mapping[str, Any], report: Mapping[str, Any]) -> dict[str, Any]:
     """One evidence row's panel CSV cells: its seed, horizon flag, touch duties and every floor-truth metric.
 
     Every metric is written so ``StanceEpisodeMetrics.from_row`` reads it
@@ -4347,6 +4377,7 @@ def _panel_episode_cells(episode: Mapping[str, Any]) -> dict[str, Any]:
         "unsupported_duty": _optional_float_cell(episode.get("unsupported_duty")),
         "bilateral_support_duty": _optional_float_cell(episode.get("bilateral_support_duty")),
         "single_support_duty": _optional_float_cell(episode.get("single_support_duty")),
+        **_touch_cells(episode, report),
     }
     for name in STANCE_METRIC_FIELDS:
         value = episode[name]
@@ -4413,7 +4444,7 @@ def _write_stance_heading_panel_evidence(directory: Path, report: Mapping[str, A
             rows.append(
                 {
                     "role": POLICY_ROLE,
-                    **_panel_episode_cells(episode),
+                    **_panel_episode_cells(episode, report),
                     "clean": bool(episode["clean"]),
                     "reasons": "; ".join(episode.get("reasons") or ()),
                     **heading_stamps,
@@ -4421,9 +4452,17 @@ def _write_stance_heading_panel_evidence(directory: Path, report: Mapping[str, A
             )
         for episode in [] if statue is None else statue["episode_evidence"]:
             rows.append(
-                {"role": STATUE_ROLE, **_panel_episode_cells(episode), "clean": "", "reasons": "", **heading_stamps}
+                {
+                    "role": STATUE_ROLE,
+                    **_panel_episode_cells(episode, report),
+                    "clean": "",
+                    "reasons": "",
+                    **heading_stamps,
+                }
             )
-    return atomic_write_csv(directory / STANCE_HEADING_PANEL_CSV, STANCE_HEADING_PANEL_FIELDNAMES, rows)
+    return atomic_write_csv(
+        directory / STANCE_HEADING_PANEL_CSV, (*STANCE_HEADING_PANEL_FIELDNAMES, *_support_columns(report)), rows
+    )
 
 
 def _check_renamed_report_names() -> None:

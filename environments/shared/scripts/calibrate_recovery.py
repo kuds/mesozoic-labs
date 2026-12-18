@@ -1,4 +1,8 @@
-"""Measure a model's provisional push task against fixed-command PD nulls.
+"""Measure a model's provisional push task or its certified Hold posture reference.
+
+Anatomical T. rex requires --hold-stage-dir for the quiet Hold protocol in
+environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md. The following
+fixed-command PD protocol applies to Compsognathus.
 
 Any model whose stage manifest declares a ``recover`` stage, named by
 ``--species`` and ``--embodiment`` (both required; decision D-D33).  Run from
@@ -20,7 +24,6 @@ import hashlib
 import importlib.metadata
 import inspect
 import json
-import math
 import subprocess
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -38,7 +41,13 @@ from environments.shared.episode_outcome import survived_horizon
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.perturbation import derive_push_parameters
-from environments.shared.recovery_evaluation import constant_action_controller, roll_recovery_panel
+from environments.shared.recovery_evaluation import (
+    constant_action_controller,
+    posture_sample,
+    quiet_posture_thresholds,
+    roll_recovery_panel,
+    safe_posture,
+)
 from environments.shared.species_names import model_entry, model_ids
 from environments.shared.species_registry import env_class, get_species_config
 from environments.shared.stage_manifest import load_stage_manifest
@@ -89,15 +98,6 @@ def _source_paths(model_id: ModelId) -> list[str]:
     ]
 
 
-def _metrics(env: Any) -> list[float]:
-    return [
-        float(env.data.qpos[2]),
-        float(env._quat_to_tilt(env.data.qpos[3:7])),
-        float(np.linalg.norm(env.data.qvel[:2])),
-        float(min(env._foot_contact_forces())),
-    ]
-
-
 class TracedEnv:
     """Keep physical per-step measurements while the shared judge rolls episodes."""
 
@@ -114,7 +114,7 @@ class TracedEnv:
 
     def step(self, action: np.ndarray) -> Any:
         result = self.env.step(action)
-        self.traces[-1].append(_metrics(self.env))
+        self.traces[-1].append(posture_sample(self.env))
         return result
 
 
@@ -143,12 +143,7 @@ def _brace(env: Any) -> np.ndarray:
 
 
 def _safe_mask(trace: np.ndarray, safe: dict[str, float], reference: float) -> np.ndarray:
-    return (
-        (np.abs(trace[:, 0] - reference) <= safe["height_error_max_m"])
-        & (trace[:, 1] <= safe["tilt_max_rad"])
-        & (trace[:, 2] <= safe["planar_speed_max_mps"])
-        & (trace[:, 3] >= safe["min_foot_force_n"])
-    )
+    return np.fromiter((safe_posture(row, safe, reference) for row in trace), dtype=bool, count=len(trace))
 
 
 def _geometry(env: Any) -> dict[str, Any]:
@@ -188,7 +183,7 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
             trace = []
             while True:
                 _, _, terminated, truncated, _ = env.step(action)
-                trace.append(_metrics(env))
+                trace.append(posture_sample(env))
                 if terminated or truncated:
                     break
             if not survived_horizon(len(trace), env.max_episode_steps, terminated=terminated):
@@ -196,16 +191,7 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
             traces.append(np.asarray(trace))
             lengths.append(len(trace))
         samples = np.concatenate([trace[SETTLE_STEPS:] for trace in traces])
-        reference = float(np.median(samples[:, 0]))
-        p999 = {
-            "height_error_max_m": float(np.quantile(np.abs(samples[:, 0] - reference), 0.999)),
-            "tilt_max_rad": float(np.quantile(samples[:, 1], 0.999)),
-            "planar_speed_max_mps": float(np.quantile(samples[:, 2], 0.999)),
-        }
-        safe = {key: math.ceil(max(FLOORS[key], 1.5 * value) * 1e6) / 1e6 for key, value in p999.items()}
-        # Per-step bilateral load is not a valid posture criterion during
-        # stepping; contact force remains measured and recorded separately.
-        safe["min_foot_force_n"] = 0.0
+        reference, p999, safe = quiet_posture_thresholds(samples, floors=FLOORS)
         episode_rows = []
         for index, episode_trace in enumerate(traces):
             mask = _safe_mask(episode_trace, safe, reference)
@@ -254,7 +240,7 @@ def _quiet_brace(model_id: ModelId, calibration: dict[str, Any], episodes: int) 
             trace = []
             while True:
                 _, _, terminated, truncated, _ = env.step(_brace(env))
-                trace.append(_metrics(env))
+                trace.append(posture_sample(env))
                 if terminated or truncated:
                     break
             mask = _safe_mask(np.asarray(trace), calibration["safe_set"], calibration["height_reference_m"])
@@ -482,6 +468,7 @@ def _episode_count(value: str) -> int:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--hold-stage-dir", type=Path, help="current certified Hold stage for T. rex quiet calibration")
     recovery_models = _recovery_models()
     parser.add_argument("--species", required=True, choices=sorted({model.species for model in recovery_models}))
     parser.add_argument(
@@ -498,6 +485,30 @@ def main() -> None:
     model_id = ModelId(args.species, args.embodiment)
     if model_id not in recovery_models:
         parser.error(f"{model_id} has no recover stage; models with one: {', '.join(map(str, recovery_models))}")
+    from environments.shared.recovery_hold import HOLD_REFERENCE_MODEL, measure_hold_reference
+
+    if model_id == HOLD_REFERENCE_MODEL:
+        if args.hold_stage_dir is None:
+            parser.error("T. rex requires --hold-stage-dir with a certified Hold pair on the current plant")
+        from environments.shared.file_io import atomic_write_json
+        from environments.shared.result_bundle import refuse_output_inside_run
+
+        try:
+            refuse_output_inside_run(args.output, protected_dirs=[args.hold_stage_dir])
+            measurement = measure_hold_reference(args.hold_stage_dir)
+            measurement["provenance"] = {
+                "source_sha256": {
+                    path: hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest()
+                    for path in [*_source_paths(model_id), "environments/shared/recovery_hold.py"]
+                }
+            }
+            atomic_write_json(args.output, measurement, allow_nan=False)
+        except (OSError, ValueError, RuntimeError) as exc:
+            parser.error(str(exc))
+        print(f"WROTE {args.output}")
+        return
+    if args.hold_stage_dir is not None:
+        parser.error("--hold-stage-dir is specific to the T. rex reference protocol")
     arguments = (
         model_id,
         args.quiet_episodes,

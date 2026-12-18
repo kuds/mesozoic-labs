@@ -1,9 +1,5 @@
-"""The wheel's package data (pyproject.toml ``[tool.setuptools.package-data]``).
-
-Of the species' ``data/`` directories the wheel ships only the files runtime code reads: the Compsognathus
-model parameters (``compsognathus_longipes/model.py``, imported by its env) and the bundled plant manifest
-(``plant_contract.constants.BUNDLED_MANIFEST_PATH``).  The rest of each ``data/`` is evidence the docs link to,
-read from a checkout; a glob such as ``data/*.json`` would ship about 3 MB of it again.
+"""The wheel ships model parameters, the plant manifest and, when available, the T. rex Hold
+observations used to verify the recovery calibration. Other species data stays in the checkout.
 """
 
 from __future__ import annotations
@@ -69,7 +65,20 @@ def test_package_discovery_excludes_only_test_code() -> None:
 
 
 def test_the_wheel_ships_only_the_data_files_runtime_code_reads() -> None:
-    assert _shipped_data(_package_data(), _packages()) == {BUNDLED_MANIFEST_PATH, COMPSOGNATHUS_LONGIPES_PARAMETERS}
+    required = {BUNDLED_MANIFEST_PATH, COMPSOGNATHUS_LONGIPES_PARAMETERS}
+    profile = REPOSITORY_ROOT / "configs/tyrannosaurus_rex/anatomical/recovery_calibration.json"
+    if profile.is_file():
+        required.add(REPOSITORY_ROOT / json.loads(profile.read_text())["provenance"]["measurement_artifact"])
+    assert _shipped_data(_package_data(), _packages()) == required
+
+
+def test_recovery_archive_in_a_calibrated_wheel(tmp_path: Path) -> None:
+    package = "environments.tyrannosaurus_rex"
+    archive = tmp_path / "data" / "quiet.json.gz"
+    archive.parent.mkdir()
+    archive.touch()
+    (archive.parent / "anatomical_review.json").touch()
+    assert _shipped_data({package: _package_data()[package]}, {package: tmp_path}) == {archive}
 
 
 def test_the_shipped_data_files_are_the_ones_runtime_code_reads() -> None:

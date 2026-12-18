@@ -6,7 +6,7 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from environments.shared.actuator_bounds import CLIP_EPS
+from environments.shared.actuator_bounds import at_cap
 from environments.shared.file_io import atomic_write_json
 
 from .physics import NET_WEIGHT_FRACTION, AddedMass
@@ -59,6 +59,7 @@ class MotionTrace:
         joints = model.actuator_trnid[:, 0]
         self.indices = model.jnt_qposadr[joints]
         self.forces = np.zeros((self.nsub, model.nu))
+        self.capped = np.zeros_like(self.forces, dtype=bool)
         self.steps = 0
         self.invalid = False
         self.samples: list[dict] = []
@@ -114,6 +115,7 @@ class MotionTrace:
             return
         idx = (self.steps - 1) % self.nsub
         self.forces[idx] = data.actuator_force
+        self.capped[idx] = at_cap(data.model, data)
         if self.water is not None:
             if solver is None:
                 raise ValueError("Recording water forces requires the solver that just stepped")
@@ -157,12 +159,6 @@ class MotionTrace:
         forward, lateral = self.axes @ offset[:2]
         speed = (forward - self.samples[-1]["forward_m"]) / self.decision_s if self.samples else 0.0
         time_s = len(self.samples) * self.decision_s
-        limits = model.actuator_forcerange
-        # At the cap as the land plant report counts it (actuator_bounds.CLIP_EPS: 0.999 of the forcerange end),
-        # so this torque-limit fraction and the swimmers' force_cap_share compare.
-        saturated = model.actuator_forcelimited & (
-            (self.forces <= CLIP_EPS * limits[:, 0]) | (self.forces >= CLIP_EPS * limits[:, 1])
-        )
         position = data.qpos[self.indices]
         self.samples.append(
             {
@@ -182,7 +178,7 @@ class MotionTrace:
                 "left_minus_right_rad": (position[:2] - position[2:]).tolist(),
                 "torque_Nm": self.forces[-1].tolist(),
                 "peak_abs_torque_Nm": np.abs(self.forces).max(axis=0).tolist(),
-                "saturation_fraction": saturated.mean(axis=0).tolist(),
-                "any_limit_fraction": float(saturated.any(axis=1).mean()),
+                "saturation_fraction": self.capped.mean(axis=0).tolist(),
+                "any_limit_fraction": float(self.capped.any(axis=1).mean()),
             }
         )
