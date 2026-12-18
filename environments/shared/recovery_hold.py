@@ -52,8 +52,8 @@ def _certified_pair(stage_dir: Path, identity: Mapping[str, Any]) -> tuple[Path,
     """Recheck the current heading gate and its chosen pair before loading any policy."""
     from .curriculum.checkpoints import select_handoff_checkpoint
     from .reporting.gates import evaluate_stage_gate
+    from .result_bundle import read_gate_verdict, verdict_is_reusable
     from .result_bundle.evidence import _validate_stance_heading_panel_evidence
-    from .result_bundle.gate_verdict import read_gate_verdict, verdict_is_reusable
 
     model = HOLD_REFERENCE_MODEL
     layout = StageLayout(stage_dir)

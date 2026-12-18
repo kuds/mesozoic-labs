@@ -1232,27 +1232,36 @@ class TestSaveStageConfigLoadLineage:
         provenance unbound: final and fallback evaluate under the final
         model's statistics, the selected checkpoint under its matched ones.
         """
+        import ast
         import inspect
 
         from environments.shared.reporting import evaluate_stage_checkpoints
 
         cell = inspect.getsource(evaluate_stage_checkpoints)
+        calls = sorted(
+            (node for node in ast.walk(ast.parse(cell)) if isinstance(node, ast.Call)), key=lambda node: node.lineno
+        )
         bindings = []
-        for match in re.finditer(r"save_evaluation_episodes\(", cell):
-            call_text = cell[match.start() : cell.index(")", match.start())]
-            label = re.search(r'checkpoint_label="(\w+)"', call_text)
-            checkpoint = re.search(r"checkpoint_path=(.+),", call_text)
-            normalization = re.search(r"normalization_path=(\w+),", call_text)
-            assert label and checkpoint and normalization, call_text
-            bindings.append((label[1], checkpoint[1], normalization[1]))
+        rollouts = []
+        for call in calls:
+            if isinstance(call.func, ast.Name) and call.func.id == "_eval_forward_vel":
+                rollouts.append(tuple(ast.unparse(arg) for arg in call.args[:2]))
+            if isinstance(call.func, ast.Attribute) and call.func.attr == "save_evaluation_episodes":
+                kwargs = {arg.arg: arg.value for arg in call.keywords}
+                bindings.append(
+                    (
+                        ast.literal_eval(kwargs["checkpoint_label"]),
+                        ast.get_source_segment(cell, kwargs["checkpoint_path"]),
+                        ast.unparse(kwargs["normalization_path"]),
+                    )
+                )
+        # Check the checkpoint and sidecar as a pair for each write, including the fallback.
         assert bindings == [
             ("final", 'f"{final_path}.zip"', "final_vecnorm_path"),
             ("selected", "best_model_zip", "vecnorm_save_path"),
             ("selected", 'f"{final_path}.zip"', "final_vecnorm_path"),
         ]
-        # The sidecars named are the ones the rollouts were run with.
-        assert "_eval_forward_vel(\n        model,\n        final_vecnorm_path," in cell
-        assert "_eval_forward_vel(\n            model,\n            vecnorm_save_path," in cell
+        assert rollouts == [("model", "final_vecnorm_path"), ("model", "vecnorm_save_path")]
 
 
 class TestHyperparameterDigestAndLabel:

@@ -360,28 +360,6 @@ def test_train_anchors_the_advisories_on_the_session_target():
     assert passed["load_path"] == "load_path" and passed["task_load_mode"] == "task_load_mode"
 
 
-def test_the_notebook_binds_every_evidence_csv_to_its_checkpoint():
-    """RP3, notebook side: each evaluation CSV ``reporting.evaluate_stage_checkpoints`` writes (the notebook's
-    evaluation since consolidation PR-14c) records the hash of the checkpoint it rolled."""
-    import ast
-    import inspect
-
-    from environments.shared.reporting import evaluate_stage_checkpoints
-
-    tree = ast.parse(inspect.getsource(evaluate_stage_checkpoints))
-    calls = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "save_evaluation_episodes"
-    ]
-    assert len(calls) == 3, "expected final, selected and selected-fallback evidence writes"
-    bound = [next(kw.value for kw in call.keywords if kw.arg == "checkpoint_path") for call in calls]
-    assert sum(ast.dump(path) == ast.dump(ast.parse('f"{final_path}.zip"', mode="eval").body) for path in bound) == 2
-    assert sum(isinstance(path, ast.Name) and path.id == "best_model_zip" for path in bound) == 1
-
-
 @pytest.mark.parametrize(("steps", "state"), [(1_040, "complete"), (800, "stopped")])
 def test_live_progress_tracks_cumulative_steps_and_only_this_sessions_speed(monkeypatch, steps, state):
     pytest.importorskip("stable_baselines3")

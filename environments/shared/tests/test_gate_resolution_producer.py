@@ -289,7 +289,7 @@ class TestProducer:
         assert again.resolution == frozen.resolution
 
 
-def test_trex_cannot_freeze_a_current_task_under_the_retired_judge(tmp_path, monkeypatch):
+def test_tyrannosaurus_rex_cannot_freeze_a_current_task_under_the_retired_judge(tmp_path, monkeypatch):
     monkeypatch.setattr("environments.shared.recovery_calibration.CONFIGS_ROOT", tmp_path / "missing")
     with pytest.raises(GateResolutionError, match="certified Hold"):
         producer.freeze_recovery_gate(tmp_path, episodes=2, model_id=TYRANNOSAURUS_REX)

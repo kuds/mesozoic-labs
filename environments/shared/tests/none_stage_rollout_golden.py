@@ -13,7 +13,13 @@ the fixture it writes (``fixtures/none_stage_rollout_golden.json``), captured
 on the tree of decision D-D61 before the live locomote stage changed anything, is
 replayed by ``test_none_stage_rollout_golden.py``.
 
-Per stage (:data:`CAPTURE_SPECS`), per seed in :data:`SEEDS` and per action
+Land diagnostics revision 2 has its own fixture for the same inputs. Each
+rollout records two views, hashing the live step info exactly as emitted
+and reconstructing the old measurements from that step for the historical
+digest. Both views use the same resets, rewards, flags and observations.
+The tests also compare the two sets of non-info digests directly.
+
+Per stage (:data:`DIAGNOSTICS_SPECS`), per seed in :data:`SEEDS` and per action
 kind in :data:`ACTION_KINDS` (``zero``: the zero action; ``random``: a fixed
 uniform sequence in +-:data:`ACTION_AMPLITUDE`, drawn as float32 from
 ``default_rng([ACTION_SEED, seed])``), one rollout of :data:`STEPS` steps on
@@ -44,21 +50,30 @@ rollout:
   order, and every info value in that order (the capture's ``info_keys``, the
   first step's, name the columns).
 
-The per-step records are not stored: 60 rollouts of 300 steps with 25 to 99
-info keys each would be megabytes, and the digests pin every value exactly.
+Storing 72 rollouts of 300 full step records would take megabytes. The
+digests pin every value exactly.
 Every digest hashes each value with its type (``pilot_rollout_golden.typed``),
 so a change of type without a change of value shows.  The stage's
 ``task_sha256`` and ``command_mode`` are recorded beside its rollouts.
 
-Exactness is the pilot golden's (``pilot_rollout_golden.py``): the digests
-hold only in the numerics environment they were taken in
-(``numerics_environment``), and the replay skips the exact comparison,
-naming the difference, elsewhere; the ``portable`` rows are compared within
-the pilot golden's tolerance wherever the MuJoCo release and numpy's major
-version are the fixture's (``portable_environment``).
+The digests are exact in their recorded numerics environment. The tests
+also check all historical digests in the revision 2 capture environment,
+where they reproduced exactly. Other machines skip the digest comparison.
+The ``portable`` rows use the pilot golden's tolerance wherever the MuJoCo
+release and numpy's major version match (``portable_environment``).
 
-Check the current tree (the default; exits 1 and names each difference) and
-capture::
+Check the live diagnostics for all stages or write a new capture::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --diagnostics
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --diagnostics --write
+
+The revision 2 capture used this helper outside a clean checkout of
+cb57125. To reproduce it, start in that checkout and supply the absolute
+path to this helper from the newer tree::
+
+    PYTHONPATH=. python /path/to/none_stage_rollout_golden.py --diagnostics --write --out /tmp/diagnostics.json
+
+Check the historical D-D61 tree (the default) or capture it::
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --write
@@ -107,11 +122,12 @@ import math
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 
 from environments.shared.model_id import ModelId
+from environments.shared.stance_diagnostics import LAND_DIAGNOSTICS_REVISION, derive_stance_info
 from environments.shared.tests.pilot_rollout_golden import (
     PORTABLE_ABS_TOL,
     PORTABLE_REL_TOL,
@@ -126,6 +142,8 @@ from environments.shared.tests.pilot_rollout_golden import (
 
 FIXTURE_SCHEMA = "mesozoic.none-stage-rollout-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden.json"
+DIAGNOSTICS_SCHEMA = "mesozoic.none-stage-rollout-golden/v2"
+DIAGNOSTICS_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_diagnostics.json")
 TRICERATOPS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_triceratops_anatomical.json")
 #: The second fixture: the command-free stages of the models added after decision D-D62.
 ADDED_FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden_added.json"
@@ -190,6 +208,13 @@ REPLAYED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = tuple(
     spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS
 )
 
+DIAGNOSTICS_SPECS = (
+    *REPLAYED_CAPTURE_SPECS,
+    *ADDED_CAPTURE_SPECS,
+    *TRICERATOPS_CAPTURE_SPECS,
+    *ALLOSAURUS_CAPTURE_SPECS,
+)
+
 
 def capture_id(model_id: ModelId, stage: str) -> str:
     """A test id for one capture (the fixture itself nests ``[species][embodiment][stage]``)."""
@@ -249,97 +274,164 @@ def _actions(kind: str, seed: int, shape: tuple[int, ...]) -> np.ndarray:
     raise ValueError(f"unknown action kind {kind!r}; expected one of {ACTION_KINDS}")
 
 
-def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> dict[str, Any]:
-    """One rollout's record (see the module docstring), and the first step's info keys under ``info_keys``."""
+# Only these fields were introduced with land diagnostics revision 2. Keep
+# any unexpected field in the v1 replay so that it also trips the old digest.
+_NEW_FIELDS = {
+    "root_gyro_z_rad_s",
+    "root_abs_gyro_z_rad_s",
+    "root_gyro_norm_rad_s",
+    "land_diagnostics_revision",
+    "touch_min_window_s",
+    "touch_min_substeps",
+    "xy_displacement_m",
+    "control_dt_s",
+    "action_dim",
+    "clipped_action_abs_mean",
+    "filtered_action_abs_mean",
+    "clipped_action_delta",
+    "filtered_action_delta",
+    "touch_reward_threshold_n",
+    "touch_reward_sum_feet_n",
+    "touch_reward_max_foot_n",
+    "touch_reward_r_foot_contact_duty",
+    "touch_reward_l_foot_contact_duty",
+    "touch_reward_bilateral_support_duty",
+    "touch_reward_single_support_duty",
+    "touch_reward_unsupported_duty",
+    "course_eligible",
+}
+
+
+def _historical_info(model_id: ModelId, env: Any, info: dict[str, Any], ended: bool) -> dict[str, Any]:
+    """Read the pre-revision measurements from the same step, without changing live info."""
+    old = {key: value for key, value in info.items() if key not in _NEW_FIELDS}
+    if model_id.species == "compsognathus_longipes":
+        # The old channels measured integrated qvel and unsigned local Z.
+        old["pelvis_angular_vel"] = float(np.linalg.norm(env.data.qvel[3:6]))
+        old["pelvis_yaw_vel"] = float(abs(env.data.qvel[5]))
+    elif model_id.species == "allosaurus_fragilis":
+        # This hold had no gyro channels. Its duties and load fractions used
+        # the reward touch threshold, and even a course-free fall had a flag.
+        del old["pelvis_angular_vel"], old["pelvis_yaw_vel"]
+        old.update(derive_stance_info(old, contact_threshold=info["touch_reward_threshold_n"]))
+        if ended:
+            old["is_success"] = bool(info.get("success", False))
+    return captured_step_info(old)
+
+
+class Captures(NamedTuple):
+    """Two views of one simulation. Only the historical view translates step info."""
+
+    historical: dict[str, Any]
+    current: dict[str, Any]
+
+
+class _Digests:
+    """The rolling digests and portable rows for one version of step info."""
+
+    def __init__(self) -> None:
+        self.components = {name: hashlib.sha256() for name in COMPONENTS}
+        self.whole = hashlib.sha256()
+        self.blocks = [hashlib.sha256() for _ in range(math.ceil(STEPS / BLOCK_STEPS))]
+        self.portable: list[list[Any]] = []
+        self.info_keys: list[str] = []
+
+    def record(self, name: str, part: Any, step: int) -> None:
+        self.components[name].update(_json([step, part]).encode("utf-8") + b"\n")
+        payload = _json([name, step, part]).encode("utf-8") + b"\n"
+        self.whole.update(payload)
+        self.blocks[step // BLOCK_STEPS].update(payload)
+
+
+def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> Captures:
+    """Hash both versions of each step before the next step can change the state."""
     from environments.shared.config import build_env
 
     env = build_env(model_id, stage, **CAPTURE_OVERRIDES.get((model_id, stage), {}))
     try:
         actions = _actions(kind, seed, tuple(env.action_space.shape))
-        components = {name: hashlib.sha256() for name in COMPONENTS}
-        whole = hashlib.sha256()
-        blocks = [hashlib.sha256() for _ in range(math.ceil(STEPS / BLOCK_STEPS))]
+        historical, current = _Digests(), _Digests()
 
-        def record(name: str, part: Any, step: int) -> None:
-            text = _json([step, part])
-            components[name].update(text.encode("utf-8") + b"\n")
-            whole.update(_json([name, step, part]).encode("utf-8") + b"\n")
-            blocks[step // BLOCK_STEPS].update(_json([name, step, part]).encode("utf-8") + b"\n")
+        def reset(step: int) -> None:
+            observation, info = env.reset(seed=int(seed)) if step == 0 else env.reset()
+            part = _reset_record(env, observation, info)
+            historical.record("reset", part, step)
+            current.record("reset", part, step)
 
-        observation, info = env.reset(seed=int(seed))
-        record("reset", _reset_record(env, observation, info), 0)
+        reset(0)
         rewards: list[float] = []
-        portable: list[list[Any]] = []
         episodes: list[dict[str, Any]] = []
-        info_keys: list[str] = []
         start = 0
         for step in range(STEPS):
             observation, reward, terminated, truncated, info = env.step(actions[step])
-            info = captured_step_info(info)
-            if step == 0:
-                info_keys = list(info)
-            parts = _step_parts(reward, terminated, truncated, info, observation)
-            for name, part in parts.items():
-                record(name, part, step)
+            old = _historical_info(model_id, env, info, terminated or truncated)
+            for digests, row in ((historical, old), (current, info)):
+                if step == 0:
+                    digests.info_keys = list(row)
+                for name, part in _step_parts(reward, terminated, truncated, row, observation).items():
+                    digests.record(name, part, step)
+                if step < PORTABLE_STEPS:
+                    digests.portable.append(portable_row(reward, terminated, truncated, row))
             rewards.append(float(reward))
-            if step < PORTABLE_STEPS:
-                portable.append(portable_row(reward, terminated, truncated, info))
             if terminated or truncated:
                 ended_by = "terminated" if terminated else "truncated"
                 episodes.append({"start_step": start, "length": step + 1 - start, "ended_by": ended_by})
                 start = step + 1
                 if step + 1 < STEPS:
-                    observation, info = env.reset()
-                    record("reset", _reset_record(env, observation, info), step + 1)
+                    reset(step + 1)
         if start < STEPS:
             episodes.append({"start_step": start, "length": STEPS - start, "ended_by": "running"})
-        return {
-            "seed": int(seed),
-            "action": kind,
-            "rollout_sha256": whole.hexdigest(),
-            "component_sha256": {name: components[name].hexdigest() for name in COMPONENTS},
-            "block_sha256": [block.hexdigest()[:STEP_DIGEST_HEX] for block in blocks],
-            "episodes": episodes,
-            "reward_sum": math.fsum(rewards),
-            "portable": portable,
-            "info_keys": info_keys,
-            "command_mode": str(env.command_mode),
-        }
+
+        def finish(digests: _Digests) -> dict[str, Any]:
+            return {
+                "seed": int(seed),
+                "action": kind,
+                "rollout_sha256": digests.whole.hexdigest(),
+                "component_sha256": {name: digests.components[name].hexdigest() for name in COMPONENTS},
+                "block_sha256": [block.hexdigest()[:STEP_DIGEST_HEX] for block in digests.blocks],
+                "episodes": episodes,
+                "reward_sum": math.fsum(rewards),
+                "portable": digests.portable,
+                "info_keys": digests.info_keys,
+                "command_mode": str(env.command_mode),
+            }
+
+        return Captures(finish(historical), finish(current))
     finally:
         env.close()
 
 
-def capture(model_id: ModelId, stage: str) -> dict[str, Any]:
-    """One stage's record: its task digest, command mode, first-step info keys and every rollout.
-
-    Returned in its JSON form (lists, never tuples), so it compares equal to the fixture's.
-    """
+def capture(model_id: ModelId, stage: str) -> Captures:
+    """One stage's task digest, command mode, first-step info keys and all rollouts in both schemas."""
     from environments.shared.config import load_stage_config
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
     kwargs = load_stage_config(model_id, stage)["env_kwargs"] | CAPTURE_OVERRIDES.get((model_id, stage), {})
-    rollouts: dict[str, dict[str, Any]] = {}
-    info_keys: list[str] | None = None
-    command_modes = set()
-    for kind in ACTION_KINDS:
-        for seed in SEEDS:
-            record = rollout(model_id, stage, seed, kind)
+    task = stage_task_fingerprint(model_id, stage, env_kwargs=kwargs)["task_sha256"]
+    records = {(kind, seed): rollout(model_id, stage, seed, kind) for kind in ACTION_KINDS for seed in SEEDS}
+
+    def collect(*, current: bool) -> dict[str, Any]:
+        rollouts: dict[str, dict[str, Any]] = {}
+        info_keys: list[str] | None = None
+        command_modes = set()
+        for (kind, seed), pair in records.items():
+            record = pair.current if current else pair.historical
             keys = record.pop("info_keys")
             command_modes.add(record.pop("command_mode"))
             if info_keys is None:
                 info_keys = keys
             rollouts.setdefault(kind, {})[str(seed)] = record
-    (command_mode,) = command_modes
-    document = {
-        **model_id.record(),
-        "stage": stage,
-        "command_mode": command_mode,
-        "task_sha256": stage_task_fingerprint(model_id, stage, env_kwargs=kwargs)["task_sha256"],
-        "info_keys": info_keys,
-        "rollouts": rollouts,
-    }
-    loaded: dict[str, Any] = json.loads(_json(document))
-    return loaded
+        (command_mode,) = command_modes
+        return {
+            **model_id.record(),
+            "stage": stage,
+            "command_mode": command_mode,
+            "task_sha256": task,
+            "info_keys": info_keys,
+            "rollouts": rollouts,
+        }
+
+    return Captures(collect(current=False), collect(current=True))
 
 
 def stored_capture(fixture: dict[str, Any], model_id: ModelId, stage: str) -> dict[str, Any] | None:
@@ -471,11 +563,16 @@ def build_fixture(
     excluded: Path | None = None,
 ) -> dict[str, Any]:
     """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
+    current = specs == DIAGNOSTICS_SPECS
     captures: dict[str, Any] = {}
     for model_id, stage in specs:
-        captures.setdefault(model_id.species, {}).setdefault(model_id.embodiment, {})[stage] = capture(model_id, stage)
+        pair = capture(model_id, stage)
+        captures.setdefault(model_id.species, {}).setdefault(model_id.embodiment, {})[stage] = (
+            pair.current if current else pair.historical
+        )
     return {
-        "schema": FIXTURE_SCHEMA,
+        "schema": DIAGNOSTICS_SCHEMA if current else FIXTURE_SCHEMA,
+        **({"land_diagnostics_revision": LAND_DIAGNOSTICS_REVISION} if current else {}),
         "source_commit": _source_commit() if source_commit is None else source_commit,
         "source_modified_files": _modified_tracked_files(excluded),
         "numerics_environment": numerics_environment(),
@@ -524,7 +621,8 @@ def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = REPL
         if expected is None:
             differences.append(f"{model_id} {stage}: not in the fixture")
             continue
-        actual = capture(model_id, stage)
+        pair = capture(model_id, stage)
+        actual = pair.current if fixture["schema"] == DIAGNOSTICS_SCHEMA else pair.historical
         found = exact_differences(expected, actual) if exact else portable_differences(expected, actual)
         differences.extend(f"{model_id} {stage}: {text}" for text in found)
     return differences
@@ -534,6 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
     selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--diagnostics", action="store_true", help="all stages with current, unmodified step info")
     selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
     selection.add_argument(
         "--allosaurus", action="store_true", help="the Allosaurus hold fixture, captured on its physics r3 plant"
@@ -545,7 +644,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--source-commit", default=None, help="with --write: the commit to record instead of HEAD")
     args = parser.parse_args(argv)
     specs, default_path = CAPTURE_SPECS, FIXTURE_PATH
-    if args.added:
+    if args.diagnostics:
+        specs, default_path = DIAGNOSTICS_SPECS, DIAGNOSTICS_PATH
+    elif args.added:
         specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
     elif args.adult_triceratops:
         specs, default_path = TRICERATOPS_CAPTURE_SPECS, TRICERATOPS_FIXTURE_PATH

@@ -1037,6 +1037,11 @@ class TestPublishing:
         out = capsys.readouterr().out
         assert "Result bundle published and checked: complete (canonical-valid), target 'locomote'" in out
         assert "  locomote: certified, 1 run of 1 seed" in out
+        if model_id.species == "allosaurus_fragilis":
+            # A passed command gate is independent of completing the course.
+            for role in ("Final", "Selected"):
+                assert f"{role} model · Course completion unavailable (0 eligible starts)" in out
+                assert f"{role} model · Course completion 0/2 eligible starts (0.0%)" in out
 
     @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_chain_stopped_at_its_failed_target_is_published_partial(self, tmp_path, capsys, model_id):

@@ -422,7 +422,7 @@ def test_replay_nose_up_pitch_euler_roll_and_point_specific_clearance(monkeypatc
 
 
 @pytest.mark.parametrize("embodiment", ["anatomical", "robot"])
-def test_compsognathus_uses_summed_touch_minima_for_reward(monkeypatch, embodiment):
+def test_compsognathus_longipes_uses_summed_touch_minima_for_reward(monkeypatch, embodiment):
 
     with _hold_env(ModelId("compsognathus_longipes", embodiment)) as env:
         env.reset(seed=3042)

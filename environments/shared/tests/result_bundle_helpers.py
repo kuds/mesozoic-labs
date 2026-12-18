@@ -16,7 +16,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, TypedDict, cast
 
+from environments.shared.config import env_kwargs_record, load_stage_config
 from environments.shared.curriculum.gate_schema import gate_config_view
+from environments.shared.episode_outcome import course_panel
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import save_evaluation_episodes, save_result_bundle
 from environments.shared.result_bundle import (
@@ -27,6 +29,7 @@ from environments.shared.result_bundle import (
     sha256_file,
     write_gate_verdict,
 )
+from environments.shared.result_metrics import COURSE_COUNTS
 from environments.shared.run_layout import (
     ARTIFACT_LAYOUT,
     ARTIFACT_LAYOUT_KEY,
@@ -273,6 +276,9 @@ def _write_stage_configs(
             "plant_identity": _plant_identity(model_id),
             "task_fingerprint": {"schema": "mesozoic.task-fingerprint/v2", "task_sha256": _ANCESTOR_TASK_SHA256},
         }
+        if model_id.species == "allosaurus_fragilis":
+            # The audit replays the reset requests from the recorded environment.
+            saved_config["reward_weights"] = env_kwargs_record(saved_config.pop("env_kwargs"))
         (config_dir / "stage_config.json").write_text(
             json.dumps(saved_config, indent=2, sort_keys=True) + "\n",
             encoding="utf-8",
@@ -338,6 +344,7 @@ def _complete_bundle_inputs(
     def _magnitude(stage: "int | str") -> int:
         return stage if isinstance(stage, int) else 1
 
+    is_course = model_id.species == "allosaurus_fragilis"
     stage_configs: "dict[int | str, dict[str, Any]]" = {}
     for stage in stage_refs:
         if stage == "recover":
@@ -346,6 +353,8 @@ def _complete_bundle_inputs(
         else:
             curriculum = None
         stage_configs[stage] = _stage_config(stage, algorithm, curriculum=curriculum, magnitude=_magnitude(stage))
+        if is_course:
+            stage_configs[stage]["env_kwargs"] = load_stage_config(model_id, stage)["env_kwargs"]
     _write_stage_configs(run_dir, stage_configs, dirname=dirname, model_id=model_id)
     stages = RunLayout(run_dir).stages_dir
     stage_results = []
@@ -363,11 +372,25 @@ def _complete_bundle_inputs(
             stage_result["gate_passed"] = False
             stage_result["publication_gate_passed"] = False
         stage_results.append(stage_result)
-    for stage in stage_refs:
+    for stage_result in stage_results:
+        stage = stage_result["stage"]
         magnitude = _magnitude(stage)
         final_reward = 50.0 + magnitude
         final_forward_velocity = 0.25 * magnitude
         final_distance = 1.5 * magnitude
+        if is_course:
+            # Seed 101 requests cruise, stand, cruise on the walk and no course on hold.
+            # Neither checkpoint's synthetic path is long enough to finish the 8 m course.
+            final_successes: list[bool | None] = [None] * 3 if stage in (1, "hold") else [False, None, False]
+            selected_successes = final_successes
+            panel = course_panel(final_successes)
+            stage_result.pop("mean_success_rate")
+            stage_result.update(panel)
+            stage_result["best_model_success_rate"] = panel.get("mean_success_rate", "")
+            stage_result.update({f"best_model_{key}": panel[key] for key in COURSE_COUNTS})
+        else:
+            final_successes = [episode < magnitude for episode in range(3)]
+            selected_successes = [False, True, True]
         model_dir = StageLayout(stages / dirname(stage)).checkpoints
         final_model = model_dir / f"{stage_label(stage)}_final.zip"
         final_model.write_bytes(f"final model stage {stage}".encode())
@@ -387,7 +410,8 @@ def _complete_bundle_inputs(
                 final_forward_velocity + 0.061237244,
             ],
             distances=[final_distance - 1.0, final_distance, final_distance + 1.0],
-            successes=[episode < magnitude for episode in range(3)],
+            successes=final_successes,
+            course_panel=is_course,
             evaluation_seed=101,
             checkpoint_label="final",
             task_sha256=_ANCESTOR_TASK_SHA256,
@@ -400,7 +424,8 @@ def _complete_bundle_inputs(
             lengths=[100, 110, 120],
             forward_velocities=[0.1, 0.2, 0.3],
             distances=[1.0, 2.0, 3.0],
-            successes=[False, True, True],
+            successes=selected_successes,
+            course_panel=is_course,
             evaluation_seed=101,
             checkpoint_label="selected",
             task_sha256=_ANCESTOR_TASK_SHA256,
