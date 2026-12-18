@@ -370,6 +370,10 @@ class TestJudge:
         [
             (lambda r: r.update(schema="mesozoic.hold-gate-report/v6"), "has schema"),
             (lambda r: r.update(scored_gate_kind="hold_quality/v2"), "was scored by"),
+            (lambda r: r.update(profile="follow"), "report profile"),
+            (lambda r: r["result"].update(profile="follow"), "result profile"),
+            (lambda r: r["plan"].update(profile="follow"), "panel plan"),
+            (lambda r: r["handoff"].update(checkpoint="best_model.zip"), "report names checkpoint"),
             (lambda r: r.update(protocol="command_panel/v0"), "protocol"),
             (lambda r: r.update(policy_deterministic=False), "policy_deterministic"),
             (lambda r: r.update(normalization={"mode": "none"}), "frozen VecNormalize"),
@@ -495,29 +499,26 @@ class TestJudge:
         assert thresholds[2] == {"gate_kind": COMMAND_TRACKING_GATE_KIND}
 
     def test_apply_stage_gate_records_the_re_derived_numbers(self, stage_dir):
+        from environments.shared.reporting.summaries import _canonical_stage_summary
+
         report = _report(stage_dir, _panel())
-        results: dict[str, Any] = {}
-        _apply_stage_gate(
-            stage=2,
-            stage_config={"curriculum_kwargs": WALK_CURRICULUM},
-            stage_results=results,
-            stance_report=None,
-            stage_dir=None,
-            model_id=COMPSOGNATHUS_LONGIPES,
-            command_tracking_report=report,
-        )
+        results: dict[str, Any] = {"timesteps": 300}
+
+        def judge(directory, panel):
+            _apply_stage_gate(
+                stage=2,
+                stage_config={"curriculum_kwargs": WALK_CURRICULUM},
+                stage_results=results,
+                stance_report=None,
+                stage_dir=directory,
+                model_id=COMPSOGNATHUS_LONGIPES,
+                command_tracking_report=panel,
+            )
+
+        judge(None, report)
         assert results["gate_passed"] is False, "no stage_dir: refused, and no numbers copied"
         assert "command_cruise_success_lcb" not in results
-        results = {}
-        _apply_stage_gate(
-            stage=2,
-            stage_config={"curriculum_kwargs": WALK_CURRICULUM},
-            stage_results=results,
-            stance_report=None,
-            stage_dir=stage_dir,
-            model_id=COMPSOGNATHUS_LONGIPES,
-            command_tracking_report=report,
-        )
+        judge(stage_dir, report)
         assert results["gate_passed"] is True and results["gate_failures"] == []
         assert results["command_profile"] == "walk"
         assert results["command_cruise_successes"] == 4 and results["command_stand_successes"] == 2
@@ -527,6 +528,13 @@ class TestJudge:
         verdict = json.loads((stage_dir / "gate_verdict.json").read_text())
         assert verdict["passed"] is True
         assert verdict["stage_result"]["command_cruise_success_lcb"] == pytest.approx(0.05**0.25)
+
+        # Rejudge the same stage after a failed panel roll. No old numbers may survive.
+        judge(stage_dir, None)
+        verdict = json.loads((stage_dir / "gate_verdict.json").read_text())
+        assert results["gate_passed"] is verdict["passed"] is False
+        for row in (results, _canonical_stage_summary(results), verdict["stage_result"]):
+            assert set(COMMAND_TRACKING_STAGE_RESULT_KEYS).isdisjoint(row)
 
     def test_the_cli_curriculum_judges_the_kind_after_the_budget(self):
         """By AST: under a ``gate_kind == COMMAND_TRACKING_GATE_KIND`` test of an uninterrupted node, ``passed``
@@ -1241,12 +1249,10 @@ class TestFollowProfile:
         stage_dir = _follow_stage(tmp_path)
         report = _follow_report(stage_dir, _follow_panel(), _weaker_reference())
         assert report["profile"] == "follow" and report["passed"] is True
+        values = {}
         assert evaluate_stage_gate(
-            FOLLOW_CURRICULUM, {}, stage=2, stage_dir=stage_dir, command_tracking_report=report
+            FOLLOW_CURRICULUM, {}, stage=2, stage_dir=stage_dir, command_tracking_report=report, measurements=values
         ) == (True, [])
-        from environments.shared.reporting.stage_artifacts import admitted_command_tracking_stage_result
-
-        values = admitted_command_tracking_stage_result(FOLLOW_CURRICULUM, report, stage=2, stage_dir=stage_dir)
         assert values["command_profile"] == "follow" and values["command_follow_episodes"] == 20
         assert values["command_paired_delta_lcb"] == pytest.approx(0.10352438)
         assert values["command_cruise_episodes"] is None

@@ -13,63 +13,43 @@ import math
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from ..curriculum.command_tracking_evidence import FOLLOW_METRICS, WALK_METRICS
 from ..curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND, WALK_PROFILE
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
 from ..run_layout import RunLayout, evaluation_filename, stage_file
-from .formatting import _optional_metric, hold_panel_columns, parse_optional_bool, stage_metric_values
+from .formatting import command_panel_metrics, hold_panel_columns, parse_optional_bool, stage_metric_values
 
 logger = logging.getLogger(__name__)
 
 
-def command_tracking_columns(curriculum: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
-    """The results-CSV columns a ``command_tracking/v1`` row adds (decision D-D61), and only such a row.
-
-    The profile, the certifying bars (which may differ from those recorded
-    during training in ``curriculum_*`` columns), each judged family's
-    episode and success counts and bounds as the post-stage judgement
-    re-derived them (the ``command_*`` stage-result keys,
-    ``command_tracking_report.COMMAND_TRACKING_STAGE_RESULT_KEYS``), and the
-    handoff name the panel scored.  A walk-profile row carries the cruise and stand
-    families, a follow-profile row its one family and the paired reference bound.
-    """
-    profile = curriculum.get("profile")
-    row: dict[str, Any] = {
-        "command_profile": profile if isinstance(profile, str) else "",
-        "command_n_episodes": _optional_metric(results.get("command_n_episodes")),
+def gate_columns(curriculum: Mapping[str, Any], results: Mapping[str, Any]) -> dict[str, Any]:
+    """Project the judged thresholds and admitted measurements into either results CSV."""
+    kind = results.get("gate_kind", curriculum.get("gate_kind", ""))
+    row = {
+        "gate_kind": kind,
+        "reward_threshold": curriculum.get("min_avg_reward", ""),
+        "ep_length_threshold": curriculum.get("min_avg_episode_length", ""),
+        "forward_vel_threshold": curriculum.get("min_avg_forward_vel", ""),
+        "full_horizon_fraction_threshold": curriculum.get("min_full_horizon_fraction", ""),
+        "unsupported_duty_ceiling": curriculum.get("max_unsupported_duty", ""),
+        "unsupported_duty_ucb_ceiling": curriculum.get("max_unsupported_duty_ucb", ""),
+        **hold_panel_columns(kind, results, curriculum),
     }
-    if profile == WALK_PROFILE:
-        row.update(
-            {
-                "cruise_success_lcb_threshold": curriculum.get("min_cruise_success_lcb", ""),
-                "cruise_survival_lcb_threshold": curriculum.get("min_cruise_survival_lcb", ""),
-                "stand_success_fraction_threshold": curriculum.get("min_stand_success_fraction", ""),
-                "command_cruise_episodes": _optional_metric(results.get("command_cruise_episodes")),
-                "command_cruise_successes": _optional_metric(results.get("command_cruise_successes")),
-                "command_cruise_success_lcb": _optional_metric(results.get("command_cruise_success_lcb"), digits=4),
-                "command_cruise_survival_lcb": _optional_metric(results.get("command_cruise_survival_lcb"), digits=4),
-                "command_stand_episodes": _optional_metric(results.get("command_stand_episodes")),
-                "command_stand_successes": _optional_metric(results.get("command_stand_successes")),
-                "command_stand_success_fraction": _optional_metric(
-                    results.get("command_stand_success_fraction"), digits=4
-                ),
-                "command_stand_falls": _optional_metric(results.get("command_stand_falls")),
-            }
-        )
-    else:
-        row.update(
-            {
-                "follow_success_lcb_threshold": curriculum.get("min_follow_success_lcb", ""),
-                "follow_survival_lcb_threshold": curriculum.get("min_follow_survival_lcb", ""),
-                "command_follow_episodes": _optional_metric(results.get("command_follow_episodes")),
-                "command_follow_successes": _optional_metric(results.get("command_follow_successes")),
-                "command_follow_success_lcb": _optional_metric(results.get("command_follow_success_lcb"), digits=4),
-                "command_follow_survival_lcb": _optional_metric(results.get("command_follow_survival_lcb"), digits=4),
-                "command_paired_delta_lcb": _optional_metric(results.get("command_paired_delta_lcb"), digits=4),
-            }
-        )
-    selected = results.get("command_handoff_selected")
-    row["command_handoff_selected"] = selected if isinstance(selected, str) else ""
+    if kind == COMMAND_TRACKING_GATE_KIND:
+        profile = curriculum.get("profile")
+        selected = results.get("command_handoff_selected")
+        row["command_profile"] = profile if isinstance(profile, str) else ""
+        row["command_handoff_selected"] = selected if isinstance(selected, str) else ""
+        thresholds: tuple[str, ...]
+        if profile == WALK_PROFILE:
+            thresholds = ("cruise_success_lcb", "cruise_survival_lcb", "stand_success_fraction")
+            metrics = WALK_METRICS
+        else:
+            thresholds = ("follow_success_lcb", "follow_survival_lcb")
+            metrics = FOLLOW_METRICS
+        row.update({f"{key}_threshold": curriculum.get(f"min_{key}", "") for key in thresholds})
+        row.update(command_panel_metrics(results, ("command_n_episodes", *metrics)))
     return row
 
 
@@ -298,21 +278,7 @@ def build_results_csv_rows(
         # Older results carry only the training curriculum.
         cur = r.get("judged_curriculum", training)
         row.update({key: r[key] for key in GATE_IDENTITY_FIELDS if key in r})
-        row.setdefault("gate_kind", cur.get("gate_kind", ""))
-        row["reward_threshold"] = cur.get("min_avg_reward", "")
-        row["ep_length_threshold"] = cur.get("min_avg_episode_length", "")
-        row["forward_vel_threshold"] = cur.get("min_avg_forward_vel", "")
-        # hold_quality/v1. Without these a hold-gated stage exports only
-        # its reward RAIL, reading as though reward were the gate.
-        row["full_horizon_fraction_threshold"] = cur.get("min_full_horizon_fraction", "")
-        row["unsupported_duty_ceiling"] = cur.get("max_unsupported_duty", "")
-        row["unsupported_duty_ucb_ceiling"] = cur.get("max_unsupported_duty_ucb", "")
-        row.update(hold_panel_columns(row["gate_kind"], r, cur))
-        if row["gate_kind"] == COMMAND_TRACKING_GATE_KIND:
-            # command_tracking/v1 (D-D61): the profile, its certifying bars and
-            # each family's counts and bounds, so the row does not read as
-            # gated on a reward it never declares.  Only on such a row.
-            row.update(command_tracking_columns(cur, r))
+        row.update(gate_columns(cur, r))
         row["stage_passed"] = r.get("publication_gate_passed", "")
         row["publication_gate_passed"] = r.get("publication_gate_passed", "")
 

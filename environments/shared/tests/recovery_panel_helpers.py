@@ -42,12 +42,12 @@ def synthetic_judge(task_sha256: str = TASK_SHA256) -> RecoveryCalibration:
 
 
 @cache
-def registered_pushes(model: ModelId, dwell_steps: int) -> dict[int, tuple[ScheduledPush, ...]]:
+def registered_pushes(model: ModelId, dwell_steps: int, episodes: int = 40) -> dict[int, tuple[ScheduledPush, ...]]:
     """Use the real reset schedule even with synthetic outcomes and policy weights."""
     schedules = {}
     with build_env(model, "recover") as env:
         assert env.max_episode_steps == HORIZON
-        for seed in range(3042, 3082):
+        for seed in range(3042, 3042 + episodes):
             env.reset(seed=seed)
             schedules[seed] = judgeable_pushes(env, dwell_steps=dwell_steps)
     return schedules
@@ -59,9 +59,10 @@ def recovery_panel(
     episodes = []
     shoves = []
     schedules = {}
+    pushes = registered_pushes(MODEL, 50, len(successes))
     for episode, success in enumerate(successes, 1):
         seed = 3042 + episode - 1
-        schedule = registered_pushes(MODEL, 50)[seed]
+        schedule = pushes[seed]
         schedules[seed] = schedule
         # A failing episode falls on its second delivery. The first still counts as recovered.
         record, delivered = judge_recovery_episode(

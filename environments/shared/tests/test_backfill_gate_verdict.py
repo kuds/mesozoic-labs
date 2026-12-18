@@ -486,7 +486,7 @@ class TestBackfill:
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
             stage="recover",
         )
-        with pytest.raises(BackfillError, match="never persisted"):
+        with pytest.raises(BackfillError, match="requires a fresh policy panel"):
             backfill_gate_verdict(stage_dir)
         assert read_gate_verdict(stage_dir) is None
 

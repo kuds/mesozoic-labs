@@ -52,13 +52,8 @@ COMMAND_TRACKING_REPORT_JSON = "command_tracking_report.json"
 COMMAND_TRACKING_REPORT_TXT = "command_tracking_report.txt"
 COMMAND_TRACKING_PANEL_CSV = "command_tracking_panel_selected.csv"
 
-#: The ``stage_result`` keys a command-tracking verdict records (``gate_verdict._PERSISTED_STAGE_RESULT_KEYS``),
-#: which the summary stage row, the results CSV and the catalog headline read: the profile, each judged family's
-#: episode and success counts and bounds, the follow profile's paired reference bound, and the handoff name the
-#: panel scored.  ``reporting.command_tracking_report.command_tracking_stage_result`` fills them.
-COMMAND_TRACKING_STAGE_RESULT_KEYS: tuple[str, ...] = (
-    "command_profile",
-    "command_n_episodes",
+# Keep a stable union on disk. Each CSV row only needs its profile's columns.
+WALK_METRICS: tuple[str, ...] = (
     "command_cruise_episodes",
     "command_cruise_successes",
     "command_cruise_success_lcb",
@@ -67,24 +62,18 @@ COMMAND_TRACKING_STAGE_RESULT_KEYS: tuple[str, ...] = (
     "command_stand_successes",
     "command_stand_success_fraction",
     "command_stand_falls",
+)
+FOLLOW_METRICS: tuple[str, ...] = (
     "command_follow_episodes",
     "command_follow_successes",
     "command_follow_success_lcb",
     "command_follow_survival_lcb",
     "command_paired_delta_lcb",
-    "command_handoff_selected",
 )
-#: The stage-result key naming the handoff the panel scored; a summary row leaves it out, since the provenance's
-#: certified checkpoint already states it.
 COMMAND_HANDOFF_SELECTED_KEY = "command_handoff_selected"
-#: The keys a summary stage row carries (``reporting.summaries``), and the numeric ones publication compares
-#: against the results CSV's columns of the same names (``result_bundle.evidence.compare_summary_to_csv``).
-COMMAND_TRACKING_SUMMARY_KEYS: tuple[str, ...] = tuple(
-    key for key in COMMAND_TRACKING_STAGE_RESULT_KEYS if key != COMMAND_HANDOFF_SELECTED_KEY
-)
-COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS: tuple[str, ...] = tuple(
-    key for key in COMMAND_TRACKING_SUMMARY_KEYS if key != "command_profile"
-)
+COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS: tuple[str, ...] = ("command_n_episodes", *WALK_METRICS, *FOLLOW_METRICS)
+COMMAND_TRACKING_SUMMARY_KEYS: tuple[str, ...] = ("command_profile", *COMMAND_TRACKING_NUMERIC_SUMMARY_KEYS)
+COMMAND_TRACKING_STAGE_RESULT_KEYS: tuple[str, ...] = (*COMMAND_TRACKING_SUMMARY_KEYS, COMMAND_HANDOFF_SELECTED_KEY)
 
 #: A CSV row's role: the scored policy's episode (classified) or the follow profile's reference (never classified).
 POLICY_ROLE = "policy"

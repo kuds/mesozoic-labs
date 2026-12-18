@@ -356,6 +356,12 @@ class TestApplyStageGate:
         assert results["publication_gate_passed"] is True
         assert results["gate_failures"] == []
 
+    def test_pilot_is_logged_without_a_failed_panel(self, caplog):
+        with caplog.at_level(logging.INFO):
+            results = self._apply({"curriculum_kwargs": {"gate_kind": "none/v1"}}, {}, None)
+        assert results["publication_gate_passed"] is False
+        assert "curriculum gate: Pilot" in caplog.text and "FAIL" not in caplog.text
+
     def test_verdict_keys_are_always_written(self):
         """Absent keys would turn a gate failure into a KeyError at the check."""
         results = self._apply(
@@ -1444,9 +1450,9 @@ def test_record_stage_replays_handles_uppercase_sac_algorithm(tmp_path, monkeypa
     assert loaded_with == ["SAC"]
 
 
-def test_admitted_stance_v2_stage_result_uses_rederived_statistics_over_tampered_result_block(tmp_path):
+def test_judge_stage_uses_rederived_statistics_over_tampered_result_block(tmp_path):
     """Regression (B5): tampered summary numbers in report['result'] must not leak into stage_result."""
-    from environments.shared.reporting.stage_artifacts import admitted_stance_v2_stage_result
+    from environments.shared.reporting.stage_artifacts import judge_stage
 
     from .stance_v2_helpers import V2_CURRICULUM, stage_record, v2_report
 
@@ -1458,8 +1464,8 @@ def test_admitted_stance_v2_stage_result_uses_rederived_statistics_over_tampered
     report["result"]["clean_fraction"] = 1.0
     report["statue"]["mean_reward"] = 99999.0
 
-    stage_result = admitted_stance_v2_stage_result(V2_CURRICULUM, report, stage=1, stage_dir=stage_dir)
-    assert stage_result
+    passed, _, stage_result = judge_stage(V2_CURRICULUM, {}, stage=1, stage_dir=stage_dir, stance_report=report)
+    assert passed
     assert stage_result["stance_clean_count"] == 39
     assert stage_result["stance_n_episodes"] == 40
     assert stage_result["stance_clean_fraction"] == pytest.approx(39 / 40)

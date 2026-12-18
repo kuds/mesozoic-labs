@@ -66,6 +66,26 @@ def test_only_actual_seeded_resets_are_reserved():
     assert seed_role_collisions(curriculum_seed_roles(42), selection_seeds=[2042]) == []
 
 
+@pytest.mark.parametrize("seed", [2082, 3082])
+def test_recovery_reserves_the_declared_panel_and_any_longer_freeze(tmp_path, stable_provenance, monkeypatch, seed):
+    from environments.shared.harnesses import freeze_recovery_gate as freeze
+
+    recovery = load_all_stages(MODEL)["recover"]
+    validate_curriculum_seeds(seed, 1, [recovery])
+    longer = {**recovery["curriculum_kwargs"], "min_eval_episodes": 41}
+    with pytest.raises(ValueError, match=f"training seed {seed}"):
+        validate_curriculum_seeds(seed, 1, [{"curriculum_kwargs": longer}])
+
+    run = tmp_path / "run"
+    initialize_result_bundle(run, model_id=MODEL, algorithm="PPO", seed=seed, parallel_envs=1, evaluation_seeds=[101])
+    stage = run / "stages" / "recover"
+    with pytest.raises(freeze.GateResolutionError, match=f"training seed {seed}"):
+        freeze.freeze_recovery_gate(stage, model_id=MODEL, episodes=41)
+    monkeypatch.setattr(freeze, "load_stage_config", lambda *_: {"curriculum_kwargs": longer})
+    with pytest.raises(freeze.GateResolutionError, match=f"training seed {seed}"):
+        freeze.freeze_recovery_gate(stage, model_id=MODEL)
+
+
 def test_no_training_rank_can_start_on_checkpoint_or_handoff_selection_seeds():
     stages = load_all_stages(MODEL)
     with pytest.raises(ValueError, match="handoff_selection reuses the training seed 2042"):

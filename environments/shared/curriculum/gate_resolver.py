@@ -1,28 +1,7 @@
-"""The gate resolver: frozen, atomic gate resolution (stage 1b, W5).
+"""Freeze recovery thresholds, null panels and the decision procedure in one hashed record.
 
-STAGE1_SPLIT_PLAN §5: before a stage whose gate compares against measured
-null baselines may advance anything, three things are frozen together into
-one atomic artifact — the **capability spec** (the gate kind and its
-thresholds, normative), the **null manifest** (each null controller's
-measured panel on the registered seeds, evidential), and the **decision
-procedure** (which statistics, at what level, on what panel sizes,
-predeclared).  ``gate_resolution.json`` is that artifact.
-
-The enforcement rules are the module's whole point, and every one fails
-closed:
-
-* **Missing resolution blocks advancement.**  "We have not measured the
-  nulls" is a blocked gate, never a skipped criterion.
-* **A stale resolution blocks advancement.**  The resolution records the
-  task fingerprint it was measured under; a different current fingerprint
-  (changed config, plant, backend, schedule implementation) means every
-  frozen baseline describes a different task, and the error demands
-  recalibration rather than proceeding.
-* **The paired criterion consumes the frozen panel, not a fresh roll.**
-  ``paired_differences_from_resolution`` aligns the policy's per-seed
-  outcomes against the null manifest's recorded per-seed outcomes, so the
-  gate's superiority claim always references baselines that were measured
-  once, on declared seeds, and cannot drift between evaluations.
+A missing or stale resolution blocks advancement. Certification pairs the policy
+with the recorded null outcomes on identical seeds. Selection uses separate draws.
 """
 
 from __future__ import annotations
@@ -47,6 +26,7 @@ from .recovery_gate import (
 #: v2 (decision D-D33): the resolution names its model by ``species`` and
 #: ``embodiment`` (from the task fingerprint, v3).  A v1 resolution is refused.
 GATE_RESOLUTION_SCHEMA = "mesozoic.gate-resolution/v2"
+REQUIRED_PAIRED_NULLS = ("zero_action", "brace")
 
 if TYPE_CHECKING:
     from ..recovery_calibration import RecoveryCalibration
@@ -271,19 +251,18 @@ def paired_differences_from_resolution(
     return _paired_differences(policy_successes_by_seed, _frozen_outcomes(resolution, null_controller_id), frozen=True)
 
 
-def required_paired_nulls(resolution: Mapping[str, Any]) -> tuple[str, ...]:
-    """Every certified model needs both the passive statue and the quiet hold brace."""
-    judge = resolution.get("evaluation_spec")
+def required_paired_nulls(judge: object, *, source: str | Path = "evaluation_spec") -> tuple[str, ...]:
+    """Both calibration profiles and frozen judges require the statue and the quiet Hold brace."""
     if not isinstance(judge, Mapping):
         raise GateResolutionError("missing recovery evaluation_spec; re-freeze under a current calibration")
     required = judge.get("required_paired_nulls")
     if (
         not isinstance(required, list)
-        or len(required) != 2
+        or len(required) != len(REQUIRED_PAIRED_NULLS)
         or not all(isinstance(name, str) for name in required)
-        or set(required) != {"brace", "zero_action"}
+        or set(required) != set(REQUIRED_PAIRED_NULLS)
     ):
-        raise GateResolutionError("recovery requires paired comparisons against both zero_action and brace")
+        raise GateResolutionError(f"{source} must require unique zero_action and brace paired nulls")
     return tuple(required)
 
 
@@ -330,8 +309,8 @@ def _resolution_model_id(
 
 def validate_current_recovery_judge(
     resolution: Mapping[str, Any], *, stage_dir: str | Path | None = None, expected_model_id: ModelId | None = None
-) -> RecoveryCalibration:
-    """Compare the full frozen judge against the measured model at every certification entry point."""
+) -> tuple[RecoveryCalibration, dict[str, dict[int, bool]]]:
+    """Return the current calibration and checked null outcomes for this evaluation."""
     from ..recovery_calibration import load_recovery_calibration
     from ..recovery_evidence import verified_schedules
 
@@ -348,20 +327,21 @@ def validate_current_recovery_judge(
         raise GateResolutionError("frozen recovery capability_spec differs from the current calibration; re-freeze")
     if resolution.get("task_sha256") != calibration.profile["task_sha256"]:
         raise GateResolutionError("frozen recovery task differs from the current calibration; re-freeze")
-    for controller_id in required_paired_nulls(resolution):
-        _frozen_outcomes(resolution, controller_id)
+    nulls = {}
+    for controller_id in required_paired_nulls(judge):
+        nulls[controller_id] = _frozen_outcomes(resolution, controller_id)
         entry = resolution["null_manifest"][controller_id]
         if entry.get("safe_set") != calibration.safe_set:
             raise GateResolutionError(
                 f"frozen null {controller_id!r} was measured under a different safe set; re-freeze"
             )
     start = resolution["decision_procedure"]["panel_seed_start"]
-    count = resolution["null_manifest"]["zero_action"]["n_episodes"]
+    count = len(nulls["zero_action"])
     try:
         verified_schedules(resolution, range(start, start + count), dwell_steps=calibration.thresholds.dwell_steps)
     except (TypeError, ValueError, KeyError) as exc:
         raise GateResolutionError(f"invalid frozen recovery schedules: {exc}") from exc
-    return calibration
+    return calibration, nulls
 
 
 def evaluate_recovery_gate_from_resolution(
@@ -372,18 +352,12 @@ def evaluate_recovery_gate_from_resolution(
     expected_model_id: ModelId | None = None,
     expected_resolution_sha256: str | None = None,
 ):
-    """The full W5 path: load the frozen resolution, pair, judge.
-
-    This is the only supported way to produce an advancing recover-gate
-    verdict: thresholds come from the frozen capability spec, the paired
-    differences come from the frozen null manifest, and both absence and
-    staleness have already blocked upstream.
-    """
+    """Judge the trained policy against the frozen paired nulls for this task."""
     resolution = require_gate_resolution(stage_dir, current_task_sha256=current_task_sha256)
     if expected_resolution_sha256 is not None and resolution["resolution_sha256"] != expected_resolution_sha256:
         raise GateResolutionError("the frozen resolution changed while checking the recovery evidence")
-    validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=expected_model_id)
-    return _evaluate_recovery_comparisons(resolution, policy_successes_by_seed, selection_nulls=None)
+    _, nulls = validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=expected_model_id)
+    return _evaluate_recovery_comparisons(resolution, policy_successes_by_seed, nulls, frozen=True)
 
 
 def evaluate_recovery_selection(
@@ -391,50 +365,32 @@ def evaluate_recovery_selection(
     policy_successes_by_seed: Mapping[int, bool],
     null_successes_by_controller: Mapping[str, Mapping[int, bool]],
 ):
-    """The frozen gate's verdict on a SELECTION panel: the handoff choice's ranking input (decision D-D80).
-
-    The same thresholds, comparison family and combination as
-    :func:`evaluate_recovery_gate_from_resolution`, but paired against the
-    required nulls rolled on the selection seeds
-    (*null_successes_by_controller*, each over exactly the policy panel's
-    seeds) rather than the frozen null manifest, which pairs only the
-    certification seeds.  It ranks candidates and certifies nothing: the
-    chosen pair is then judged on the frozen panel through the resolver's
-    own entry point.  Raises :class:`GateResolutionError` on a missing null
-    or a seed set that does not pair.
-    """
+    """Rank candidates using the same comparisons on separate selection seeds."""
     return _evaluate_recovery_comparisons(
-        resolution, policy_successes_by_seed, selection_nulls=null_successes_by_controller
+        resolution, policy_successes_by_seed, null_successes_by_controller, frozen=False
     )
 
 
 def _evaluate_recovery_comparisons(
     resolution: Mapping[str, Any],
     policy_successes_by_seed: Mapping[int, bool],
+    nulls: Mapping[str, Mapping[int, bool]],
     *,
-    selection_nulls: Mapping[str, Mapping[int, bool]] | None,
+    frozen: bool,
 ) -> RecoveryGateResult:
-    """Selection and certification differ only in which paired null panels they consume."""
     thresholds = thresholds_from_resolution(resolution)
-    required = required_paired_nulls(resolution)
     if thresholds.min_paired_success_delta_lcb is None:
         raise GateResolutionError("the calibrated recovery comparison family requires a paired success threshold")
     _validate_panel(policy_successes_by_seed)
     outcomes = tuple(outcome for _seed, outcome in sorted(policy_successes_by_seed.items()))
     results: list[tuple[str, RecoveryGateResult]] = []
-    for controller_id in required:
-        if selection_nulls is None:
-            paired = paired_differences_from_resolution(
-                resolution, policy_successes_by_seed, null_controller_id=controller_id
+    for controller_id in required_paired_nulls(resolution.get("evaluation_spec")):
+        null_by_seed = nulls.get(controller_id)
+        if null_by_seed is None:
+            raise GateResolutionError(
+                f"required paired null {controller_id!r} was not rolled on the selection panel ({sorted(nulls)})"
             )
-        else:
-            null_by_seed = selection_nulls.get(controller_id)
-            if null_by_seed is None:
-                raise GateResolutionError(
-                    f"required paired null {controller_id!r} was not rolled on the selection panel "
-                    f"({sorted(selection_nulls)})"
-                )
-            paired = _paired_differences(policy_successes_by_seed, null_by_seed, frozen=False)
+        paired = _paired_differences(policy_successes_by_seed, null_by_seed, frozen=frozen)
         results.append(
             (controller_id, evaluate_recovery_gate(RecoveryPanel(outcomes, paired_null_differences=paired), thresholds))
         )

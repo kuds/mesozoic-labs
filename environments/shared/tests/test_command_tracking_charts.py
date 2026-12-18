@@ -991,7 +991,7 @@ class TestTheWiring:
         )
         assert figures.index("staged_artifacts(") < figures.index("write_command_tracking_figures(")
         judge = inspect.getsource(train_base._post_training_command_verdict)
-        assert judge.index("evaluate_stage_gate(") < judge.index("write_command_tracking_figures(")
+        assert judge.index("judge_stage(") < judge.index("write_command_tracking_figures(")
         # The CLI judge stages its figures and publishes them atomically, as the notebook path does.
         assert judge.index("staged_artifacts(stage_dir)") < judge.index("write_command_tracking_figures(")
         assert "figures_dir(staging, create=True)" in judge and "figures_dir(stage_dir)" not in judge
@@ -1005,7 +1005,6 @@ class TestTheWiring:
 
         monkeypatch.setattr(stage_artifacts, "_write_command_tracking_report", lambda **kwargs: report)
         monkeypatch.setattr(gates, "evaluate_stage_gate", lambda *args, **kwargs: (passed, []))
-        monkeypatch.setattr(stage_artifacts, "admitted_command_tracking_stage_result", lambda *args, **kwargs: {})
         copied: list[Path] = []
         real_copy = file_io.atomic_copy
 

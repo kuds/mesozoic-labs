@@ -38,7 +38,7 @@ from ..run_layout import (
     StageLayout,
 )
 from ..run_tree import CERTIFY
-from ..seed_plan import seed_role_collisions, stage_seed_conflicts
+from ..seed_plan import paired_panel_seeds, recovery_seed_collisions, seed_role_collisions, stage_seed_conflicts
 from ..stage_manifest import StageManifestError, find_stage_dir, resolve_stage_key, retired_stage_dir_note
 from .errors import ResultBundleError
 from .inventory import final_evaluation_pair
@@ -1289,6 +1289,7 @@ def _validate_recovery_panel_evidence(
     *,
     stage: "int | str",
     panel_seed_start: int,
+    provenance: Mapping[str, Any],
     model_id: ModelId,
     task_sha256: "str | None",
     stage_summary: Mapping[str, Any],
@@ -1298,12 +1299,13 @@ def _validate_recovery_panel_evidence(
     env_kwargs: Mapping[str, Any],
 ) -> None:
     """Re-derive a ``recover_quality/v1`` pass from its frozen resolution and policy panel CSV."""
+    from ..curriculum.checkpoints import recorded_handoff_choice
     from ..curriculum.gate_resolver import (
         GateResolutionError,
         evaluate_recovery_gate_from_resolution,
         require_gate_resolution,
     )
-    from ..curriculum.gate_schema import same_threshold
+    from ..recovery_calibration import recovery_spec_conflicts
     from ..recovery_evidence import read_policy_recovery_panel
 
     kind = RECOVERY_GATE_KIND
@@ -1327,18 +1329,11 @@ def _validate_recovery_panel_evidence(
     spec = resolution.get("capability_spec")
     if not isinstance(spec, Mapping):
         raise ResultBundleError(f"stage {stage} gate_resolution.json carries no capability_spec")
-    for key in (
-        "min_recovery_success_lcb",
-        "recovery_t_recover_steps",
-        "recovery_dwell_steps",
-        "min_paired_success_delta_lcb",
-        "min_eval_episodes",
-    ):
-        if key in curriculum and not same_threshold(curriculum[key], spec.get(key)):
-            raise ResultBundleError(
-                f"stage {stage} declares {key} = {curriculum[key]!r} but its frozen gate_resolution.json was "
-                f"resolved at {spec.get(key)!r}"
-            )
+    for key in recovery_spec_conflicts(curriculum, spec):
+        raise ResultBundleError(
+            f"stage {stage} declares {key} = {curriculum[key]!r} but its frozen gate_resolution.json was "
+            f"resolved at {spec.get(key)!r}"
+        )
 
     if not certified_hash or not certified_normalization:
         raise ResultBundleError(f"stage {stage} {kind} requires a certified checkpoint and VecNormalize pair")
@@ -1352,6 +1347,22 @@ def _validate_recovery_panel_evidence(
             horizon=horizon,
             panel_seed_start=panel_seed_start,
         )
+        count = len(successes_by_seed)
+        selection_start = HANDOFF_SELECTION_SEED_START
+        choice, problem = recorded_handoff_choice(layout.checkpoints)
+        if problem:
+            raise GateResolutionError(f"invalid recovery handoff: {problem}")
+        if choice is not None:
+            selection_start = choice["selection_seed_start"]
+            if type(selection_start) is not int or selection_start < 0:
+                raise GateResolutionError("invalid recovery selection seed")
+            _, ranking = paired_panel_seeds(count, panel_seed_start, selection_start)
+            if choice["plan"]["seeds"] != list(ranking):
+                raise GateResolutionError(
+                    "recovery handoff seeds disagree with the frozen panel size or selection start"
+                )
+        if collisions := recovery_seed_collisions(provenance, panel_seed_start, count, selection_start):
+            raise GateResolutionError("recovery panel is not held out: " + "; ".join(collisions))
         result = evaluate_recovery_gate_from_resolution(
             stage_dir,
             current_task_sha256=task_sha256,
@@ -1844,6 +1855,7 @@ def validate_evaluation_evidence(
                 stage_dir,
                 curriculum,
                 stage=stage,
+                provenance=provenance,
                 panel_seed_start=certification_panel_seed,
                 model_id=summary_model_id,
                 task_sha256=task_sha256,

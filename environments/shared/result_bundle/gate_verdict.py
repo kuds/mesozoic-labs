@@ -50,6 +50,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
+from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_STAGE_RESULT_KEYS
 from ..curriculum.hold_panel import HOLD_STAGE_RESULT_KEYS
 from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
 from ..file_io import atomic_write_text
@@ -66,11 +67,10 @@ GATE_VERDICT_SCHEMA = "mesozoic.gate-verdict/v2"
 #: ``curriculum.gate_schema.gate_config_view`` returns, and nothing else.
 _GATE_CONFIG_KEYS = frozenset({"gate_kind", "gate_schema_version", "thresholds"})
 
-#: The ``stage_result`` projection: the keys the retired JAX stage writer
-#: (``save_jax_stage_artifacts``, D-D17) persisted into ``stage_result.json``
-#: plus the SB3-side handoff and gate
-#: fields, so a verdict carries the numbers the gate was judged on without
-#: dragging in per-episode arrays or callbacks.
+# Rejudging a checkpoint replaces this entire subset, even when the new
+# report is missing or refused.
+GATE_MEASUREMENT_KEYS = (*HOLD_STAGE_RESULT_KEYS, *RECOVERY_SUMMARY_KEYS, *COMMAND_TRACKING_STAGE_RESULT_KEYS)
+
 _PERSISTED_STAGE_RESULT_KEYS = (
     "stage",
     "name",
@@ -111,32 +111,7 @@ _PERSISTED_STAGE_RESULT_KEYS = (
     "best_model_success_rate",
     "best_model_course_eligible_starts",
     "best_model_course_completions",
-    # Both floor-contact Hold protocols. Retain each protocol's original
-    # denominator key and the optional statue reference beside the panel.
-    *HOLD_STAGE_RESULT_KEYS,
-    *RECOVERY_SUMMARY_KEYS,
-    # command_tracking/v1 (decision D-D61): the profile, each judged family's
-    # episode and success counts and bounds (the walk profile's cruise and stand
-    # families, the follow profile's one family and its paired reference
-    # bound) and the handoff name the panel scored, re-derived from the
-    # admitted report by _apply_stage_gate and the CLI curriculum's
-    # post-training judge (reporting.command_tracking_report.COMMAND_TRACKING_STAGE_RESULT_KEYS).
-    "command_profile",
-    "command_n_episodes",
-    "command_cruise_episodes",
-    "command_cruise_successes",
-    "command_cruise_success_lcb",
-    "command_cruise_survival_lcb",
-    "command_stand_episodes",
-    "command_stand_successes",
-    "command_stand_success_fraction",
-    "command_stand_falls",
-    "command_follow_episodes",
-    "command_follow_successes",
-    "command_follow_success_lcb",
-    "command_follow_survival_lcb",
-    "command_paired_delta_lcb",
-    "command_handoff_selected",
+    *GATE_MEASUREMENT_KEYS,
     "model_path",
     "vecnorm_path",
     "plant_identity",

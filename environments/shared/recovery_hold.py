@@ -157,6 +157,7 @@ def measure_hold_reference(stage_dir: Path) -> dict[str, Any]:
 
 def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, calibration_id: str) -> dict[str, Any]:
     """Assemble and verify the complete measured judge. Re-run this derivation when loading it."""
+    from .curriculum.gate_resolver import REQUIRED_PAIRED_NULLS
     from .recovery_calibration import CAPABILITY_KEYS, PROFILE_SCHEMA
 
     raw = json.loads(measurement)
@@ -211,7 +212,7 @@ def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, cal
         "safe_set": safe,
         "recovery_env_kwargs": config["env_kwargs"],
         "capability_spec": {key: config["curriculum_kwargs"][key] for key in sorted(CAPABILITY_KEYS)},
-        "required_paired_nulls": ["zero_action", "brace"],
+        "required_paired_nulls": list(REQUIRED_PAIRED_NULLS),
         "plant_identity": identity["plant_identity"],
         "task_sha256": identity["task_sha256"],
         "provenance": {

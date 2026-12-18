@@ -11,11 +11,15 @@ from typing import Any
 
 import numpy as np
 
+from .command_frame import COMMAND_MODE_NONE, COMMAND_MODES
 from .config import read_recorded_stage_config
 from .curriculum.gate_schema import positive_gate_count
 from .file_io import read_json_object
 from .model_id import ModelId
 from .run_layout import stage_file
+from .task_fingerprint import TASK_FINGERPRINT_SCHEMA
+
+DRIFT_ANCHOR = {True: "command event start", False: "spawn", None: "unknown"}
 
 
 def root_height_label(model_id: ModelId) -> str:
@@ -32,12 +36,24 @@ def root_height_label(model_id: ModelId) -> str:
 def command_reference(record: Mapping[str, Any], diag: Mapping[str, Any]) -> bool | None:
     """Whether a managed rollout uses the active command for heading and drift, if recorded."""
     fingerprint = record.get("task_fingerprint")
-    if isinstance(fingerprint, Mapping) and "command" in fingerprint:
-        return isinstance(fingerprint["command"], Mapping)
+    if isinstance(fingerprint, Mapping):
+        if "command" in fingerprint:
+            command = fingerprint["command"]
+            if command is None:
+                return False
+            return True if isinstance(command, Mapping) else None
+        # The current fingerprint omits both keys when commands are disabled.
+        env = fingerprint.get("env")
+        if (
+            fingerprint.get("schema") == TASK_FINGERPRINT_SCHEMA
+            and isinstance(env, Mapping)
+            and "command_mode" not in env
+        ):
+            return False
     weights = record.get("reward_weights")
     mode = weights.get("command_mode") if isinstance(weights, Mapping) else None
-    if isinstance(mode, str):
-        return mode != "none"
+    if isinstance(mode, str) and mode in COMMAND_MODES:
+        return mode != COMMAND_MODE_NONE
     tracking = np.asarray(diag.get("tracking_in_tolerance", []))
     if tracking.dtype.kind in "bfiu" and np.isfinite(tracking).any():
         return True

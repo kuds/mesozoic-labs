@@ -512,7 +512,9 @@ class TestPlotDiagnosticsGraphs:
                 assert _drawn(ax) and not notes, title
         plt.close("all")
 
-    def test_behavior_training_plot_keeps_rollout_path_and_both_displacement_references(self, tmp_path):
+    @pytest.mark.parametrize("tracked", [True, False])
+    def test_behavior_training_plot_keeps_rollout_path_and_both_displacement_references(self, tmp_path, tracked):
+        from environments.shared.scripts.compare_run_diagnostics import Run
         from environments.shared.visualization import plot_diagnostics_graphs
 
         np.savez(
@@ -522,11 +524,13 @@ class TestPlotDiagnosticsGraphs:
             drift_distance=[0.012, 0.011],
             xy_displacement_m=[0.025, 0.037],
             heading_alignment=[0.9, 0.95],
-            tracking_in_tolerance=[0.8, 0.9],
+            tracking_in_tolerance=[0.8, 0.9] if tracked else [np.nan, np.nan],
         )
+        # Supply a conflicting current task to guard against configuration drift.
+        mode = "none" if tracked else "heading_and_speed"
         _, figure = plot_diagnostics_graphs(
             [("follow_direction", tmp_path)],
-            {"follow_direction": {"name": "Follow"}},
+            {"follow_direction": {"name": "Follow", "env_kwargs": {"command_mode": mode}}},
             model_id=ModelId("tyrannosaurus_rex", "anatomical"),
             algorithm="ppo",
             show=False,
@@ -535,10 +539,14 @@ class TestPlotDiagnosticsGraphs:
         path = panels["Episode XY path to date"]
         assert path.get_ylabel() == "Mean over rollout steps (m)"
         np.testing.assert_allclose(path.lines[0].get_ydata(), [0.03021, 0.04])
-        assert "requested heading" in panels["Heading Alignment"].lines[0].get_label()
+        heading = "requested heading" if tracked else "heading reference unknown"
+        assert heading in panels["Heading Alignment"].lines[0].get_label()
         lines = {line.get_label().split(" · ")[-1]: line for line in panels["XY displacement"].lines}
         np.testing.assert_allclose(lines["from reset"].get_ydata(), [0.025, 0.037])
-        np.testing.assert_allclose(lines["from command event start"].get_ydata(), [0.012, 0.011])
+        anchor = Run("recorded", tmp_path).drift_anchor
+        assert anchor == ("command event start" if tracked else "unknown")
+        drift = "from command event start" if tracked else "drift anchor unknown"
+        np.testing.assert_allclose(lines[drift].get_ydata(), [0.012, 0.011])
 
     def test_handles_empty_diagnostics(self, tmp_path):
         matplotlib.use("Agg")
@@ -758,7 +766,7 @@ class TestPlotStanceDiagnostics:
         assert fig is not None
         assert save_path.exists()
         panels = _panels(fig)
-        assert "Drift (m)" in panels
+        assert "drift anchor unknown" in panels["Drift (m)"].lines[0].get_label()
         assert "Legacy angular velocity · source varies" in panels
         assert "legacy threshold unknown" in panels["Touch support by side"].lines[0].get_label()
 

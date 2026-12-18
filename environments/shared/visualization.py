@@ -19,11 +19,13 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .config import read_recorded_stage_config
 from .direction_commands import stand_weights_of
 from .model_id import ModelId
 from .run_layout import RunLayout, StageLayout, stage_file
 from .species_names import model_display_name
 from .stage_manifest import StageManifestError, stage_display_name, stage_label
+from .training_diagnostics import DRIFT_ANCHOR, command_reference
 from .training_diagnostics import termination_fraction_keys as termination_fraction_keys
 
 logger = logging.getLogger(__name__)
@@ -103,6 +105,9 @@ def _smooth(values, window: int = 50):
     return smoothed
 
 
+_HEADING_REFERENCE = {True: "requested heading", False: "spawn heading", None: "heading reference unknown"}
+
+
 def plot_training_curves(
     stage_dirs: StageDirs,
     stage_configs: dict[int | str, dict[str, Any]],
@@ -119,7 +124,6 @@ def plot_training_curves(
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from .config import read_recorded_stage_config
     from .evaluation_history import recorded_survival, recorded_training_screens
     from .training_diagnostics import recorded_timing
 
@@ -135,6 +139,7 @@ def plot_training_curves(
         for index, (stage_num, stage_dir) in enumerate(stage_dirs):
             stage_dir = Path(stage_dir)
             config = stage_configs[stage_num]
+            record = read_recorded_stage_config(stage_dir) or {}
             color = f"C{index % 10}"
             label = f"Stage {stage_num}: {stage_display_name(stage_num, config['name'])}"
 
@@ -147,8 +152,7 @@ def plot_training_curves(
                             diag["timesteps"], np.degrees(diag["tilt_angle"]), ".-", label=label, color=color
                         )
                     if "timesteps" in diag and _has_finite(diag, "forward_vel"):
-                        live = _command_reference(stage_dir, config, diag)
-                        reference = "requested heading" if live else "spawn heading"
+                        reference = _HEADING_REFERENCE[command_reference(record, diag)]
                         panels["velocity"].plot(
                             diag["timesteps"], diag["forward_vel"], ".-", label=f"{label} · {reference}", color=color
                         )
@@ -165,7 +169,6 @@ def plot_training_curves(
                     continue
                 masks = recorded_survival(data, horizon)
 
-            record = read_recorded_stage_config(stage_dir) or {}
             cur = _mapping(record.get("curriculum", config.get("curriculum_kwargs", {})))
             timesteps = screens.timesteps
             for key, mean, std, threshold in (
@@ -303,20 +306,8 @@ def _tracking_weight(command_config: Any) -> float:
     return float(value)
 
 
-def _command_reference(stage_dir: str | Path, stage_config: Mapping[str, Any], diag: Mapping[str, Any]) -> bool:
-    """Whether managed training measures progress relative to the active request.
-
-    Prefer the recorded task over a supplied configuration, which can
-    describe the current checkout. Earlier recordings lack a fingerprint.
-    """
-    from .config import read_recorded_stage_config
-    from .training_diagnostics import command_reference
-
-    recorded = command_reference(read_recorded_stage_config(stage_dir) or {}, diag)
-    if recorded is not None:
-        return recorded
-    mode = stage_config.get("env_kwargs", {}).get("command_mode")
-    return isinstance(mode, str) and mode != "none"
+def _drift_label(live: bool | None) -> str:
+    return "drift anchor unknown" if live is None else f"from {DRIFT_ANCHOR[live]}"
 
 
 def plot_diagnostics_graphs(
@@ -526,8 +517,8 @@ def plot_diagnostics_graphs(
                     continue
                 color = palette(_stage_style_index(stage_num, model_id) % 10)
 
-                live = _command_reference(stage_dir, stage_configs[stage_num], diag)
-                reference = "requested heading" if live else "reset heading"
+                live = command_reference(read_recorded_stage_config(stage_dir) or {}, diag)
+                reference = _HEADING_REFERENCE[live]
                 if _has_finite(diag, "heading_alignment"):
                     ha = diag["heading_alignment"]
                     axes2["heading"].plot(ts, ha, label=f"{label} · {reference}", color=color)
@@ -548,14 +539,13 @@ def plot_diagnostics_graphs(
                 from_reset = _has_finite(diag, "xy_displacement_m")
                 if from_reset:
                     axes2["drift"].plot(ts, diag["xy_displacement_m"], label=f"{label} · from reset", color=color)
-                if (live or not from_reset) and _has_finite(diag, "drift_distance"):
-                    origin = "command event start" if live else "reset"
+                if (live is not False or not from_reset) and _has_finite(diag, "drift_distance"):
                     axes2["drift"].plot(
                         ts,
                         diag["drift_distance"],
-                        label=f"{label} · from {origin}",
+                        label=f"{label} · {_drift_label(live)}",
                         color=color,
-                        linestyle="--" if live else "-",
+                        linestyle="--" if live is not False else "-",
                     )
 
         axes2["heading"].set_xlabel("Timesteps")
@@ -844,8 +834,8 @@ def plot_stance_diagnostics(
                     continue
                 timesteps = diag["timesteps"]
                 stage_name = stage_display_name(stage_num, stage_configs.get(stage_num, {}).get("name"))
-                live = _command_reference(stage_dir, stage_configs.get(stage_num, {}), diag)
-                labels["drift_distance"] = "from command event start" if live else "from spawn"
+                live = command_reference(read_recorded_stage_config(stage_dir) or {}, diag)
+                labels["drift_distance"] = _drift_label(live)
                 for axis, (title, keys) in zip(axes.flat[: len(panels)], panels, strict=True):
                     for key in keys:
                         if not recorded(diag, key):
@@ -901,15 +891,6 @@ def _gate_progress_groups(keys: Sequence[str]) -> dict[str, list[str]]:
     return {name: groups[name] for name in GATE_PROGRESS_PANELS if groups[name]}
 
 
-def _records_a_live_command(stage_dir: "str | Path") -> bool:
-    """Whether *stage_dir*'s recorded ``stage_config.json`` task has a command section (a live-command stage)."""
-    from .config import read_recorded_stage_config
-
-    record = read_recorded_stage_config(stage_dir) or {}
-    fingerprint = record.get("task_fingerprint")
-    return isinstance(fingerprint, dict) and isinstance(fingerprint.get("command"), dict)
-
-
 def plot_gate_progress(
     stage_dir: "str | Path",
     *,
@@ -921,13 +902,9 @@ def plot_gate_progress(
 ) -> Any:
     """One figure of a stage's ``gate_progress.npz``: a panel per group it holds, against millions of steps.
 
-    1. ``mean_reward``, with the run's zero-action (statue) reward when its
-       ``zero_action_baseline.json`` covers the model and the stage runs no
-       live command, and ``full_horizon_fraction`` on a twin axis (that
-       baseline is the hold's statue, so on a live-command stage, whose
-       *live_command* is true or, when ``None``, whose recorded
-       ``stage_config.json`` task has a command section, it would compare
-       the locomote stage with another task; decision D-D62);
+    1. ``mean_reward`` and ``full_horizon_fraction`` on twin axes. Show the
+       model's zero-action reward only for a known command-free task.
+       Without *live_command*, use the recorded task.
     2. the signed per-foot pad and whole-foot centres of pressure
        (``<label>_sole_cop_fore_aft``, ``<label>_foot_cop_fore_aft``), with
        each declared bar at plus and minus;
@@ -975,8 +952,8 @@ def plot_gate_progress(
                 axis.plot(steps, rows["mean_reward"], ".-", label="mean reward", color="C0")
                 statue = None
                 if live_command is None:
-                    live_command = _records_a_live_command(stage_dir)
-                if model_id is not None and not live_command:
+                    live_command = command_reference(read_recorded_stage_config(stage_dir) or {}, {})
+                if model_id is not None and live_command is False:
                     from .curriculum.baseline_watch import read_zero_action_baseline
 
                     statue = read_zero_action_baseline(RunLayout.for_stage(stage_dir).run_dir, model_id)
@@ -1096,7 +1073,6 @@ def _command_tracking_history(stage_dir: Path) -> "tuple[Any, Any] | None":
 
 def _recorded_cruise_ramp(stage_dir: "str | Path") -> "tuple[float, int] | None":
     """The cruise ramp ``(start_fraction, timesteps)`` *stage_dir*'s recorded task declares; ``None`` without one."""
-    from .config import read_recorded_stage_config
 
     record = read_recorded_stage_config(stage_dir) or {}
     fingerprint = record.get("task_fingerprint")
@@ -1131,7 +1107,7 @@ def _recorded_same_stage_resumes(stage_dir: "str | Path") -> list[tuple[str, int
     ``<label>_final.zip``) restarts the counter and seeds nothing.  A record
     that names no algorithm or stage is not held to them.
     """
-    from .config import RESUME_SESSIONS_KEY, read_recorded_stage_config
+    from .config import RESUME_SESSIONS_KEY
     from .policy_loading import _PERIODIC_CHECKPOINT_RE
 
     record = read_recorded_stage_config(stage_dir) or {}

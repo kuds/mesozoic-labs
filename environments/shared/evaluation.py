@@ -181,27 +181,13 @@ def eval_policy_quality(
         "max_forward_velocity",
         "mean_max_tilt_angle",
         "max_tilt_angle",
-    ):
-        if key in agg:
-            result[f"eval_{key}"] = round(agg[key], 4)
-
-    # Spinning detection
-    for key in (
-        "mean_mean_pelvis_angular_velocity",
-        "mean_max_pelvis_angular_velocity",
-        "mean_mean_pelvis_yaw_velocity",
-        "mean_max_pelvis_yaw_velocity",
-        "max_pelvis_angular_velocity",
-        "max_pelvis_yaw_velocity",
         "mean_max_root_abs_gyro_z_rad_s",
         "max_root_abs_gyro_z_rad_s",
         "mean_max_root_gyro_norm_rad_s",
         "max_root_gyro_norm_rad_s",
     ):
         if key in agg:
-            # Simplify key: mean_mean_pelvis_angular_velocity → eval_mean_pelvis_angular_velocity
-            clean_key = key.replace("mean_mean_", "mean_")
-            result[f"eval_{clean_key}"] = round(agg[key], 4)
+            result[f"eval_{key}"] = round(agg[key], 4)
 
     # Heading stability
     for key in (

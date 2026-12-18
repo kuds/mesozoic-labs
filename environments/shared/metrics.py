@@ -76,8 +76,6 @@ class LocomotionMetrics:
     _rewards: list[float] = field(default_factory=list)
     _heading_alignments: list[float] = field(default_factory=list)
     _outcome: TaskOutcome = field(default_factory=TaskOutcome)
-    _pelvis_angular_velocities: list[float] = field(default_factory=list)
-    _pelvis_yaw_velocities: list[float] = field(default_factory=list)
     _distance_traveled: float | None = None
     _xy_displacement_m: float | None = None
     _reward_components: dict[str, list[float]] = field(default_factory=dict)
@@ -99,8 +97,6 @@ class LocomotionMetrics:
         self._rewards.clear()
         self._heading_alignments.clear()
         self._outcome = TaskOutcome()
-        self._pelvis_angular_velocities.clear()
-        self._pelvis_yaw_velocities.clear()
         self._distance_traveled = self._xy_displacement_m = None
         self._reward_components.clear()
         self._stance_metrics.clear()
@@ -137,12 +133,6 @@ class LocomotionMetrics:
 
         if self.success_keys:
             self._outcome.record(info, self.success_keys)
-
-        if "pelvis_angular_vel" in info:
-            self._pelvis_angular_velocities.append(float(info["pelvis_angular_vel"]))
-
-        if "pelvis_yaw_vel" in info:
-            self._pelvis_yaw_velocities.append(float(info["pelvis_yaw_vel"]))
 
         # These are cumulative snapshots. Only the endpoint describes a whole episode.
         self._distance_traveled = info.get("distance_traveled")
@@ -228,18 +218,6 @@ class LocomotionMetrics:
         if self.success_keys and (success := self._outcome.success()) is not None:
             result["success_rate"] = success
             result["total_successes"] = float(self._outcome.events)
-
-        # --- Pelvis angular velocity (spinning detection) ---
-        if self._pelvis_angular_velocities:
-            angvel = np.array(self._pelvis_angular_velocities)
-            result["mean_pelvis_angular_velocity"] = float(np.mean(angvel))
-            result["max_pelvis_angular_velocity"] = float(np.max(angvel))
-            result["std_pelvis_angular_velocity"] = float(np.std(angvel))
-
-        if self._pelvis_yaw_velocities:
-            yaw = np.array(self._pelvis_yaw_velocities)
-            result["mean_pelvis_yaw_velocity"] = float(np.mean(np.abs(yaw)))
-            result["max_pelvis_yaw_velocity"] = float(np.max(np.abs(yaw)))
 
         # --- Distance traveled (cumulative XY path length) ---
         if self._distance_traveled is not None:

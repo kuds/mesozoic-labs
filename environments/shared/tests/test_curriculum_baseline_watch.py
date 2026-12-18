@@ -233,6 +233,7 @@ class TestBuilder:
         matplotlib.use("Agg")
         import numpy as np
 
+        from environments.shared.task_fingerprint import TASK_FINGERPRINT_SCHEMA
         from environments.shared.visualization import plot_gate_progress
 
         _write_baseline(tmp_path)
@@ -246,8 +247,10 @@ class TestBuilder:
             return any(str(label).startswith("zero action") for label in labels)
 
         assert statue_drawn(live_command=False) and not statue_drawn(live_command=True)
-        # Without the flag, the recorded task decides: a command section means a live stage.
+        assert not statue_drawn()
         record = stage_dir / "stage_config.json"
+        record.write_text(json.dumps({"task_fingerprint": {"schema": TASK_FINGERPRINT_SCHEMA, "env": {}}}))
+        assert statue_drawn()
         record.write_text(json.dumps({"task_fingerprint": {"command": {"schema": "x", "config": {}}}}))
         assert not statue_drawn()
         record.write_text(json.dumps({"task_fingerprint": {"command": None}}))

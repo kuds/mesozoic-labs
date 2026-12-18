@@ -237,7 +237,8 @@ class TestEvalPolicyQuality:
                         "root_gyro_z_rad_s": z,
                         "pelvis_yaw_vel": z,
                         "root_abs_gyro_z_rad_s": abs(z),
-                        "root_gyro_norm_rad_s": abs(z),
+                        "root_gyro_norm_rad_s": abs(z) + 1,
+                        "pelvis_angular_vel": abs(z) + 1,
                         "standard_touch_threshold_n": 0.1,
                         "touch_min_window_s": 0.02,
                         "land_diagnostics_revision": 2,
@@ -247,8 +248,9 @@ class TestEvalPolicyQuality:
             for z in (-1.0, 9.0)
         ]
         result = eval_policy_quality(model, env, n_episodes=2)
-        assert result["eval_max_pelvis_yaw_velocity"] == 9
-        assert result["eval_mean_max_pelvis_yaw_velocity"] == 5
+        assert not any(key.endswith(("pelvis_yaw_velocity", "pelvis_angular_velocity")) for key in result)
+        assert result["eval_max_root_gyro_norm_rad_s"] == 10
+        assert result["eval_mean_max_root_gyro_norm_rad_s"] == result["eval_mean_root_gyro_norm_rad_s"] == 6
         assert result["eval_max_root_abs_gyro_z_rad_s"] == 9
         assert result["eval_mean_max_root_abs_gyro_z_rad_s"] == 5
         assert result["eval_mean_root_gyro_z_rad_s"] == 4
