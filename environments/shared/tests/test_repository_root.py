@@ -270,14 +270,13 @@ def _root_computations() -> tuple[set[tuple[str, str | None]], set[str]]:
     return computations, bootstraps
 
 
-#: The one computation, and the five "root + configs" anchors CU-8c left under their own names
+#: The one computation, and the four "root + configs" anchors CU-8c left under their own names
 #: (two of them, stage_manifest._CONFIGS_DIR and recovery_calibration.CONFIGS_ROOT, are patched by
 #: tests; folding them is not in the row).
 ALLOWED_ROOT_COMPUTATIONS = {
     ("environments/shared/paths.py", "REPOSITORY_ROOT"),
     ("environments/shared/behavior_certification.py", "RULES_PATH"),
     ("environments/shared/recovery_calibration.py", "CONFIGS_ROOT"),
-    ("environments/shared/scripts/stance_quality_baseline.py", "CONFIG_ROOT"),
     ("environments/shared/species_names.py", "_MANIFEST_PATH"),
     ("environments/shared/stage_manifest.py", "_CONFIGS_DIR"),
 }

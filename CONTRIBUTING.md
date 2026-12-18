@@ -396,10 +396,9 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    `test_statue_constant_freshness.py` checks) and each bar their comments
    say was measured on the statue, on the 40-seed panel the stage files cite:
    `python -m environments.shared.scripts.zero_action_baseline --model-id <species> robot --episodes 40`
-   (with `--stage 2` it scores the locomote stage, under its live command)
-   and `python -m environments.shared.scripts.stance_quality_baseline <reset_noise_scale> 40 --model-id <species> robot`,
-   with the robot hold file's `reset_noise_scale` (the tool's default is
-   0.05; the notebook's zero-action preflight scores the same 40 episodes).
+   measures standing reward, survival and touch contact using the robot's
+   configured reset noise. Add `--noise <scale>` to test a different level
+   or `--stage 2` to score locomotion under its live command.
    Never copy the anatomical model's numbers (the Compsognathus
    robot's `hold.toml` still holds the anatomical reward target, as its
    comment says).

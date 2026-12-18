@@ -57,15 +57,55 @@ def test_no_standing_episodes_produce_strict_json_record():
     assert json.loads(json.dumps(record, allow_nan=False))["reward_mean_standing"] is None
 
 
-def test_terminal_failure_at_the_limit_does_not_set_the_standing_baseline():
+@pytest.mark.parametrize("horizon", [4, 1000])
+def test_terminal_failure_at_the_limit_does_not_set_the_standing_baseline(horizon):
     class LastStepFall(_StubEnv):
         def step(self, action):
-            return None, 1.0, True, True, {}
+            obs, reward, _, truncated, _ = super().step(action)
+            return obs, reward, truncated, truncated, {}
 
-    result = score(LastStepFall([1], horizon=1), episodes=1, seed=0)
-    assert result["n_standing"] == 0
+    result = score(LastStepFall([horizon], horizon=horizon), episodes=1, seed=0)
+    assert result["length_mean"] == horizon
+    assert result["n_standing"] == 0 and result["full_horizon_share"] == 0
     assert result["reward_mean_standing"] is None
     assert result["terminations"] == {"terminated": 1}
+    assert "standard_touch_all_feet_support_duty" not in result
+
+
+@pytest.mark.parametrize("quadruped", [False, True])
+def test_contact_and_reward_share_episodes_in_cli_and_preflight(tmp_path, monkeypatch, capsys, quadruped):
+    from environments.shared.scripts import zero_action_baseline as baseline
+
+    class TouchEnv(_StubEnv):
+        dt = 0.25
+
+        def step(self, action):
+            obs, reward, terminated, truncated, info = super().step(action)
+            # Four steps with all, partial, no and all feet down. Then a two-step fall with no feet down.
+            loaded = self._episode == 0 and self._step != 3
+            partial = self._step == 2
+            info["r_foot_contact"] = float(loaded)
+            info["l_foot_contact"] = 1.0 if loaded and (quadruped or not partial) else 0.1
+            if quadruped:
+                info["rr_foot_contact"] = info["rl_foot_contact"] = float(loaded and not partial)
+            return obs, reward, terminated, truncated, info
+
+    model = BRACHIOSAURUS_ALTITHORAX if quadruped else TYRANNOSAURUS_REX
+    monkeypatch.setattr(baseline, "build_env", lambda *_: TouchEnv([4, 2], horizon=4))
+    monkeypatch.setattr(
+        baseline, "statue_stance_verdict", lambda *a, **kw: {"gate_kind": "hold_quality_heading/v1", "passed": True}
+    )
+    baseline.main(["--model-id", model.species, model.embodiment, "--episodes", "2", "--noise", "0.05", "--seed", "7"])
+    output = capsys.readouterr().out
+    assert "reset_noise=0.05" in output
+    baseline.preflight([model], stage=1, episodes=2, seed=7, model_id=model, log_base=tmp_path, run_dir=None)
+    record = json.loads(next(tmp_path.rglob("*.json")).read_text())["results"][model.species][model.embodiment]
+    assert record["full_horizon_share"] == 0.5 and record["reward_mean_standing"] == 4
+    assert record["standard_touch_all_feet_support_duty"] == 0.25
+    assert record["standard_touch_unsupported_duty"] == 0.625
+    assert record["standard_touch_all_feet_switches_per_s"] == pytest.approx(4 / 3)
+    for text in (output, capsys.readouterr().out):
+        assert "All feet 25.00%" in text and "No feet 62.50%" in text and "1.33/s" in text
 
 
 def test_standing_episodes_produce_numeric_margin():

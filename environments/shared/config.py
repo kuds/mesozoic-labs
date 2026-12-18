@@ -225,10 +225,9 @@ _CONFIGS_DIR = _REPO_ROOT / "configs"
 #: the loader below reads, once :func:`_read_stage_toml` has resolved and
 #: removed the one other top-level key, ``extends``.  The trainers (the CLI
 #: and the notebook), the report scripts and the recovery harnesses go
-#: through :func:`load_stage_config`; the only library code that opens a
-#: stage TOML itself reads the ``[env]`` of a stage that extends nothing
-#: (``stance_quality_baseline`` hold's, ``train_behaviors`` locomote's),
-#: and ``stages.toml`` has its own reader in ``stage_manifest``.  Anything
+#: through :func:`load_stage_config`. ``train_behaviors`` reads only the
+#: ``[env]`` of a locomote stage that extends nothing. ``stages.toml``
+#: has its own reader in ``stage_manifest``. Anything
 #: else is rejected rather than ignored: a misspelled ``[environment]`` used
 #: to load as an empty ``[env]`` and the stage silently trained on
 #: constructor defaults (review CF4).  ``[jax]`` has been rejected too since
