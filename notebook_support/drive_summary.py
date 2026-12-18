@@ -24,13 +24,15 @@ from environments.shared.result_bundle import (
     load_provenance,
     renamed_stage_notes,
 )
-from environments.shared.result_scope import certification_fields, reported_run_kind
+from environments.shared.result_scope import canonical_stage_records, certification_fields, reported_run_kind
 from environments.shared.run_exclusions import excluded_run_reason
 from environments.shared.run_layout import ReportLayoutError, RunLayout
 from environments.shared.run_tree import CERTIFY, SCREEN, run_placement_error
 from environments.shared.species_names import model_ids
 from environments.shared.stage_manifest import (
+    StageManifestError,
     find_stage_dir,
+    load_stage_manifest,
     retired_stage_dir_message,
     stage_ref_from_dirname,
 )
@@ -100,7 +102,7 @@ def _scan_run(scan: DriveScan, model: ModelId, run: Path, relative: str) -> None
         with layout.reading_stages():
             _stage_notes(scan, layout)
             scan.rows.extend(_training_rows(model, layout, relative, record, provenance))
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, StageManifestError) as exc:
         # An unreadable CSV or redirected folder must not interrupt the scan.
         record["status"] = "canonical-conflict" if record["canonical"] else "legacy-conflict"
         if str(exc) not in record["errors"]:
@@ -195,10 +197,15 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
             )
     # Read the claim for this stage only. A published partial result can
     # contain a failed pilot and successful but uncertified stages.
-    deliverables = report["deliverables"] if summary else provenance.get("deliverables") or {}
-    checkpoints = provenance.get("selected_checkpoints") or {}
+    claims = report["deliverables"] if summary else provenance.get("deliverables") or {}
+    deliverables = canonical_stage_records(model, claims, field="deliverables")
+    checkpoints = canonical_stage_records(
+        model, provenance.get("selected_checkpoints") or {}, field="selected_checkpoints"
+    )
+    manifest = load_stage_manifest(model)
+    certified = {}
     for row in rows:
-        stage_key = str(row["stage"])
+        stage_key = manifest.resolve(row["stage"]).key
         selected = checkpoints.get(stage_key) or {}
         row.update(
             certification_fields(
@@ -213,8 +220,13 @@ def _training_rows(model: ModelId, layout: RunLayout, relative: str, report: Row
             selected_model_hash=selected.get("model_hash"),
             selected_normalization_hash=selected.get("normalization_hash"),
         )
-    certified = ", ".join(str(row["stage"]) for row in rows if row["certified"])
+        if row["certified"]:
+            certified[stage_key] = str(row["stage"])
+    # Display the primary under the same reference as its row. The recorded
+    # primary column keeps the original spelling from the bundle.
+    primary = common["bundle_recorded_primary_deliverable"]
+    primary_key = manifest.resolve(_stage_key(primary)).key if primary else ""
     for row in rows:
-        row["bundle_certified_deliverables"] = certified
-        row["bundle_primary_deliverable"] = report.get("primary_deliverable") if certified else ""
+        row["bundle_certified_deliverables"] = ", ".join(certified.values())
+        row["bundle_primary_deliverable"] = certified.get(primary_key, "")
     return rows

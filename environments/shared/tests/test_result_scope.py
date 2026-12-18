@@ -1,8 +1,14 @@
 """A gate measurement, publication and replication answer different questions."""
 
+import json
+
 import pytest
 
-from environments.shared.result_scope import certification_fields, reported_run_kind
+from environments.shared.result_bundle import write_artifact_manifest
+from environments.shared.result_scope import certification_fields, reported_run_kind, verified_delivery_labels
+from notebook_support.drive_summary import scan_logs
+
+from .result_bundle_helpers import VELOCIRAPTOR_MONGOLIENSIS, _complete_bundle
 
 
 def _scope(*seeds, **overrides):
@@ -60,3 +66,31 @@ def test_unknown_source_tree_cannot_establish_a_certification_kind(tmp_path):
     assert reported_run_kind(tmp_path / "detached", {}) is None
     assert reported_run_kind(tmp_path / "ppo" / "legacy", {}) == "certify"
     assert reported_run_kind(tmp_path / "ppo" / "copied", {"run_kind": "screen"}) == "screen"
+
+
+def test_drive_and_publication_join_numbered_stages_to_named_claims(tmp_path, stable_provenance):
+    pytest.importorskip("pandas")
+    run = VELOCIRAPTOR_MONGOLIENSIS.path(tmp_path) / "ppo" / "20261216_165502"
+    paths, _, _ = _complete_bundle(run, algorithm="PPO", backend="stable-baselines3")
+    summary = json.loads(paths["summary"].read_text(encoding="utf-8"))
+    provenance = summary["provenance"]
+    for field in ("deliverables", "selected_checkpoints"):
+        provenance[field]["hold"] = provenance[field].pop("1")
+    provenance["deliverables"]["locomote"] = provenance["deliverables"].pop("2")
+    provenance["primary_deliverable"] = "locomote"
+    paths["summary"].write_text(json.dumps(summary), encoding="utf-8")
+    paths["provenance"].write_text(json.dumps(provenance), encoding="utf-8")
+    write_artifact_manifest(run, status=summary["bundle_status"])
+
+    scan = scan_logs(tmp_path)
+    assert not scan.quarantined
+    hold = next(row for row in scan.rows if row["stage"] == 1)
+    assert hold["certified"]
+    assert hold["bundle_recorded_primary_deliverable"] == "locomote"
+    assert hold["bundle_primary_deliverable"] == "2"
+    assert hold["bundle_certified_deliverables"] == "1, 2"
+    checkpoint = provenance["selected_checkpoints"]["hold"]
+    assert hold["selected_model_hash"] == checkpoint["model_hash"]
+    assert hold["selected_normalization_hash"] == checkpoint["normalization_hash"]
+    labels = verified_delivery_labels(run, scan.audits[str(run)])
+    assert labels["1"].startswith(f"{hold['certification_status']}, 1 training seed")

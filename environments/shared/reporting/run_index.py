@@ -120,6 +120,8 @@ from ..result_bundle import (
     GATE_VERDICT_FILENAME,
     TRUNK_RECORD_NAME,
     ResultBundleError,
+    load_ancestor_records,
+    project_ancestor_records,
     read_bundle_status,
     read_gate_verdict,
 )
@@ -132,8 +134,9 @@ from ..result_bundle.inventory import (
     stage_id_for_directory,
     stage_inventory,
 )
-from ..result_schema import ResultSchemaError, validate_result_summary
-from ..result_scope import certification_fields, reported_run_kind
+from ..result_bundle.judgement import resolve_judgement
+from ..result_schema import ResultSchemaError, deliverable_chain, validate_result_summary
+from ..result_scope import canonical_stage_records, certification_fields, reported_run_kind
 from ..run_exclusions import excluded_run_reason
 from ..run_layout import INDEX_JSON_FILENAME as INDEX_JSON_FILENAME
 
@@ -1229,17 +1232,81 @@ def _published_stages(
         )
         if summary.get("bundle_status") != status:
             raise ResultSchemaError("bundle status disagrees with the manifest")
-        for key in ("run_id", "run_kind", "deliverables", "primary_deliverable", "selected_checkpoints"):
+        for key in ("run_id", "run_kind", "deliverables", "primary_deliverable", "selected_checkpoints", "ancestors"):
             if summary["provenance"].get(key) != provenance.get(key):
                 raise ResultSchemaError(f"{key} disagrees with {DEFAULT_PROVENANCE_NAME}")
-    except ResultSchemaError as exc:
-        warnings.append(f"{path.name} cannot support a certification claim ({exc})")
+        if model_id is not None and (provenance.get("ancestors") or (layout.run_dir / ANCESTORS_DIRNAME).exists()):
+            reused = load_ancestor_records(layout.run_dir, model_id=model_id)
+            if (provenance.get("ancestors") or {}) != project_ancestor_records(reused):
+                raise ResultSchemaError("reused stages disagree with the recorded ancestors")
+    except (ResultSchemaError, ResultBundleError, OSError) as exc:
+        reason = _without_run_path(exc, layout.run_dir)
+        warnings.append(f"{path.name} cannot support a certification claim ({reason})")
         return {}
     return dict(summary["stages"])
 
 
+def _unmatched_stages(
+    layout: RunLayout,
+    manifest: StageManifest,
+    published: Mapping[str, Any],
+    own: Mapping[str, dict[str, Any]],
+    cache: dict[Path, Mapping[str, Any] | None],
+    warnings: list[str],
+) -> set[str]:
+    """Validate the recorded bindings, reusing the verdicts the index already read.
+
+    The full audit also rehashes the files and replays episode evidence. A
+    historical stage predating snapshots may have only a summary verdict.
+    """
+    model = manifest.model_id
+    if model is None:
+        return set(published)
+    provenance: Mapping[str, Any] = layout.provenance or {}
+    selected = canonical_stage_records(
+        model, provenance.get("selected_checkpoints") or {}, field="selected_checkpoints"
+    )
+    records = canonical_stage_records(model, provenance.get("deliverables") or {}, field="deliverables")
+    unmatched: set[str] = set()
+    for stage_id, stage in published.items():
+        node = own.get(stage_id)
+        if node is None:
+            unmatched.add(stage_id)
+            warnings.append(f"{stage_id} has no matching stage directory for the result in summary.json")
+            continue
+        stage_dir = layout.stages_dir / node["dir"]
+        entry = manifest.by_id(stage_id)
+        try:
+            judgement = resolve_judgement(
+                stage_dir,
+                run_dir=layout.run_dir,
+                model_id=model,
+                entry=entry,
+                config=_cached(cache, stage_file(stage_dir, STAGE_CONFIG_FILENAME)) or {},
+                claim=stage,
+                require_snapshot=layout.uses_stages,
+                passed=stage["stage_passed"],
+                selected=selected.get(entry.key),
+                deliverable=records.get(entry.key),
+                read_verdict=lambda directory: cache.get(stage_file(directory, GATE_VERDICT_FILENAME)),
+            )
+            if layout.uses_stages and not judgement.fields.keys() <= stage.keys():
+                raise ResultBundleError("missing recorded gate identity")
+        except ResultBundleError as exc:
+            unmatched.add(stage_id)
+            reason = _without_run_path(exc, layout.run_dir)
+            warnings.append(f"{stage_id} has no matching stage verdict for the result in summary.json ({reason})")
+            continue
+        if node["passed"] is None and node["verdict"] == "not judged":
+            node["passed"] = stage["stage_passed"]
+            node["verdict"] = "PASS (summary)" if node["passed"] else "FAIL (summary)"
+            node["gate_kind"] = stage.get("gate_kind") or node["gate_kind"]
+    return unmatched
+
+
 def _deliverables(
-    provenance: Mapping[str, Any] | None,
+    layout: RunLayout,
+    cache: dict[Path, Mapping[str, Any] | None],
     manifest: StageManifest | None,
     stages: Mapping[str, Any],
     nodes: Sequence[dict[str, Any]],
@@ -1250,14 +1317,12 @@ def _deliverables(
     """Keep the recorded flag beside the scope in which it can count."""
     own = {node["id"]: node for node in nodes if node["dir"] is not None}
     published = {_key_id(key, manifest): stage for key, stage in stages.items()}
-    for stage_id, stage in published.items():
-        if stage_id in own:
-            node = own[stage_id]
-            if node["passed"] is None and node["verdict"] == "not judged":
-                node["passed"] = stage["stage_passed"]
-                node["verdict"] = "PASS (summary)" if node["passed"] else "FAIL (summary)"
-                node["gate_kind"] = stage.get("gate_kind") or node["gate_kind"]
-    recorded = (provenance or {}).get("deliverables")
+    unmatched = (
+        _unmatched_stages(layout, manifest, published, own, cache, warnings)
+        if manifest and published
+        else set(published)
+    )
+    recorded = (layout.provenance or {}).get("deliverables")
     if not isinstance(recorded, Mapping):
         return []
     rows = []
@@ -1268,27 +1333,25 @@ def _deliverables(
         stage = published.get(stage_id)
         node = own.get(stage_id, {})
         passed = node.get("passed")
-        if stage:
-            bindings = (
-                (node.get("checkpoint_sha256"), record.get("model_hash")),
-                (node.get("normalization_sha256"), record.get("normalization_hash")),
-                (node.get("gate_sha256"), stage.get("gate_sha256")),
-                (node.get("gate_kind"), stage.get("gate_kind")),
-            )
-            conflict = any(left and right and left != right for left, right in bindings)
-            if passed is not stage["stage_passed"] or conflict:
-                warnings.append(f"{stage_id} has no matching stage verdict for the result in summary.json")
-                # Keep the local verdict in the node table only. It cannot
-                # describe the selected checkpoint in the published record.
-                stage = None
-                passed = None
+        if stage_id in unmatched:
+            # Keep the local verdict in the node table only. It cannot
+            # describe the selected checkpoint in the published record.
+            stage = None
+            passed = None
+        blocked = False
+        if stage and unmatched and manifest:
+            for ancestor in deliverable_chain(manifest.by_id(stage_id), manifest):
+                if ancestor.id in unmatched:
+                    warnings.append(f"{stage_id} cannot certify because {ancestor.id} has conflicting evidence")
+                    blocked = True
+                    break
         scope = certification_fields(
             source="training",
             run_kind=kind,
             panel_passed=passed,
             gate_kind=node.get("gate_kind") or record.get("gate_kind"),
             deliverable=record,
-            publishable=stage is not None,
+            publishable=stage is not None and not blocked,
             excluded=excluded,
         )
         columns = published_stage_columns(stage) if stage else {}
@@ -1356,10 +1419,10 @@ def _run_summary(run_dir: Path, model_dir: Path, *, detail: bool = True) -> dict
     """Everything a report reads about a run, from its small records only; without *detail*, what an index row reads.
 
     Without *detail* (:func:`build_model_index`), skip certificates,
-    probes, ancestor contents and handoff path checks. Both views read
+    probes and external handoff file checks. Both views read
     recorded panel outcomes, publication summaries and text annotations.
     A certification requires an eligible run and a publishable summary
-    consistent with the recorded manifest status and deliverables.
+    consistent with the recorded verdicts, ancestors and deliverables.
     """
     provenance = read_json_object(run_dir / DEFAULT_PROVENANCE_NAME)
     layout = RunLayout(run_dir, provenance or {})
@@ -1429,7 +1492,7 @@ def _summarize(
         if excluded:
             kind = SCREEN
     stages = _published_stages(layout, model_id, status, warnings)
-    deliverables = _deliverables(provenance, manifest, stages, nodes, kind, excluded, warnings)
+    deliverables = _deliverables(layout, cache, manifest, stages, nodes, kind, excluded, warnings)
     notes = _summary_notes(layout, nodes, manifest)
     warnings.extend(notes)
     sealed = status is not None

@@ -955,6 +955,15 @@ def test_an_ancestor_record_beside_the_runs_own_stage_directory_stands_for_the_n
     [row] = [row for row in run_index.build_model_index(model_dir) if row["run_id"] == run_dir.name]
     assert row["state"] == "complete" and row["passed"] == ["locomote"] and row["certified"] == ["locomote"]
 
+    # A copied ancestor judgement can invalidate a previously sealed chain.
+    copied = run_dir / "ancestors/hold/gate_verdict.json"
+    record = json.loads(copied.read_text())
+    record["passed"] = False
+    copied.write_text(json.dumps(record))
+    assert run_index.build_run_index(run_dir)["certified"] == []
+    [row] = [row for row in run_index.build_model_index(model_dir) if row["run_id"] == run_dir.name]
+    assert row["passed"] == ["locomote"] and row["certified"] == []
+
 
 def test_a_trunk_directly_in_the_model_directory_is_linked(tmp_path):
     """A node reused from a command-line ``curriculum_<timestamp>`` run, which sits in the model directory: the
@@ -2489,3 +2498,7 @@ def test_a_different_handoff_cannot_borrow_a_published_reward_or_claim(tmp_path)
     assert hold["recorded_certified"] and not hold["certified"]
     assert "selected_model_mean_reward" not in hold and hold["panel_passed"] is None
     assert any("no matching stage verdict" in warning for warning in index["warnings"])
+    locomote = next(row for row in index["deliverables"] if row["id"] == "locomote")
+    assert locomote["panel_passed"] and not locomote["certified"]
+    assert not index["certified"]
+    assert any("locomote cannot certify because hold" in warning for warning in index["warnings"])

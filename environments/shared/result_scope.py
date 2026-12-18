@@ -12,7 +12,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from .result_schema import ResultSchemaError, validate_replication
+from .model_id import ModelId
+from .result_schema import ResultSchemaError, ordered_stage_entries, validate_replication
 from .run_tree import CERTIFY, QUICK_TEST, RUN_TREES, SCREEN, run_kind_of
 
 
@@ -21,6 +22,11 @@ def reported_run_kind(run: Path, provenance: Mapping[str, Any]) -> str | None:
     if "run_kind" not in provenance and run.parent.name not in RUN_TREES:
         return None
     return run_kind_of(run, provenance=provenance)
+
+
+def canonical_stage_records(model: ModelId, records: Mapping[str, Any], *, field: str) -> dict[str, Any]:
+    """Join bundle records by manifest key even when their serialized references differ."""
+    return {entry.key: records[key] for key, entry in ordered_stage_entries(records, model_id=model, field=field)}
 
 
 def certification_fields(
@@ -114,9 +120,12 @@ def verified_delivery_labels(run_dir: str | Path, report: Mapping[str, Any]) -> 
     kind = reported_run_kind(run, provenance)
     excluded = run_placement_error(run, provenance=provenance) or excluded_run_reason(run)
     summary = read_json_object(RunLayout(run, provenance=provenance).summary_json) or {}
+    model = ModelId.from_record(provenance)
+    stages = canonical_stage_records(model, summary.get("stages", {}), field="stages")
+    deliverables = canonical_stage_records(model, report["deliverables"], field="deliverables")
     labels = {}
-    for key, record in report["deliverables"].items():
-        stage = summary.get("stages", {}).get(key, {})
+    for key, record in deliverables.items():
+        stage = stages.get(key, {})
         scope = certification_fields(
             source="training",
             run_kind=kind,
