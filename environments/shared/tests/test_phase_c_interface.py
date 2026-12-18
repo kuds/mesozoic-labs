@@ -5,41 +5,11 @@ segment to every species' observation.  These tests pin what that must and
 must not have changed on the Gymnasium (SB3) side and in the backend-neutral
 contract code:
 
-* The **golden fixture** (``fixtures/phase_c_reset_golden.json``, captured at
-  7db7f8e by ``reset_golden.py``) is replayed on the current tree.  Its
-  ``reset`` half — qpos / qvel after ``reset(seed)``, the push-schedule
-  starts and directions, and the generator state the reset leaves behind —
-  is THE CONTRACT (decision D3: the seeded draw
-  stream is unchanged; decision D-C2: the compsognathus recovery
-  calibrations were restamped, not re-measured) and is compared exactly at
-  6 decimals; so is its ``second_reset`` record (an unseeded ``reset()``
-  after the trajectory, the way every later training episode starts), which
-  catches a draw the hook consumed and discarded.  Its ``observation``
-  record is a prefix contract (byte-inert except the trailing zeros).  Its
-  ``trajectory`` half (qpos after each zero-action step) crosses the
-  solver, so it is ADVISORY: ``assert_allclose(atol=1e-5)`` and skipped
-  unless the running MuJoCo is the fixture's (amendment A4).  The trex
-  captures were re-taken for trex physics r8 (plant_versions note 13) and
-  again for r9 (note 16; the fixture's ``recaptures`` record): each time
-  their reset halves were unchanged, which is what proves the revision drew
-  nothing extra, and only their observation and trajectory halves moved, as
-  dynamics edits must.  They and the anatomical compsognathus captures were
-  re-taken once more for the heading-free observation (note 18: trex policy
-  interface r14, compsognathus r4), an interface-only revision: the reset,
-  second-reset and trajectory halves re-took byte-identical and only the
-  observation half moved, and each record names the policy interface and
-  observation schema it was taken under.  The trex captures were re-taken
-  again for physics r10 (note 20, D-D44: the tail pitch springs preloaded):
-  their reset halves were unchanged again, and only their observation and
-  trajectory halves moved. The anatomical r3 feet change the deterministic floor-seating correction in
-  root z. The sampled pose before that correction, reset RNG state and push schedules still reproduce.
-  All four captures were re-taken for plant_versions note 24 (decision D-D59), which changed the draw
-  stream on purpose: the prey/target draws and the height-jitter draw left the reset, so each reset
-  half's qpos and qvel re-took equal at 6 decimals (the joint and velocity jitter are still the first
-  draws) while its generator state, its push schedules and the unseeded second reset moved; the
-  compsognathus trajectories re-took bit-identical (the prey removal moved no dynamics) and the T. rex
-  ones moved by at most 1.1e-3 (physics r12 removed the 0.2 kg head_bite box).  The fixture pins the
-  new stream from then on.
+* Replay the reset fixture for every recorded model and stage. Both the
+  seeded and subsequent unseeded resets must reproduce exactly at six
+  decimals, including the generator state. Each observation includes the
+  zero command segment. Trajectories depend on the MuJoCo solver and are
+  compared within 1e-5 only on the recorded version.
 * The command hook itself is pinned directly: under ``command_mode =
   "none"`` it touches ``np_random`` not at all, and it runs after every
   reset draw (the push schedule included) and before ``_get_obs``.
@@ -59,14 +29,8 @@ contract code:
   effective ``command_mode`` is ``"none"`` (amendment A1), and the
   ``command`` payload section is a live mode's controller manifest, passed
   exactly when the mode is live (amendment A9, as PR-9 carried it out).
-* The recovery-calibration restamp tool is idempotent and refuses a physics
-  change; the committed compsognathus calibrations load (decision D-C2).  Both
-  were re-measured for plant_versions note 24 (decision D-D59), which moved the
-  seeded push schedules, so neither recorded a restamp until decision D-D82
-  (R2) restamped both, not re-measured, when the recover stage id moved their
-  task digest; each profile is read off its measurement (the quiet posture,
-  safe-set thresholds and push screen), and the restamp and identity-migration
-  tests roll a committed profile back synthetically.
+* The committed Compsognathus profiles agree with their measurements.
+  Repeated restamps are idempotent and refuse a change of physics or task.
 
 Nothing here imports stable_baselines3, torch or jax, so the module runs in
 full in the shared legs of the test matrix (``.[test]`` only); the SB3 job
@@ -207,15 +171,7 @@ def test_golden_fixture_records_its_provenance():
     assert set(GOLDEN_KEYS) == {(model_id, stage) for model_id, stage, _, _ in reset_golden.DEFAULT_SPEC}
 
 
-#: Captures re-taken after 7db7f8e, each by a named plant revision of its model: the physics revision it was
-#: re-taken on, and the policy interface and observation schema its observation half was taken under (the last
-#: recapture, plant_versions note 18's heading-free observation, an interface-only revision).  Re-pinned 14, 14,
-#: 4 -> 15, 15, 5 by the identity migration (plant_versions note 19, decision D-D33), which refreshed each
-#: recapture's interface revision; no capture was re-taken.  The trex captures were re-taken on physics r10
-#: (plant_versions note 20, decision D-D44). The revised anatomical feet and recovery dynamics are captured
-#: on physics r3 / policy interface r6; the fixture records the measured deterministic root-height shift.
-#: All four were re-taken for plant_versions note 24 (decision D-D59: the prey and height-jitter reset draws
-#: removed, every model heading-free), the robot's for the first time.
+#: Each capture pins the physics revision, policy interface revision and observation schema.
 RECAPTURED = {
     (TYRANNOSAURUS_REX, "hold"): 12,
     (TYRANNOSAURUS_REX, "recover"): 12,
@@ -312,21 +268,14 @@ def test_reset_draw_stream_matches_the_pre_bump_golden(key):
 
 
 @pytest.mark.parametrize("key", GOLDEN_KEYS, ids=GOLDEN_IDS)
-def test_reset_observation_is_byte_inert_except_the_trailing_zeros(key):
+def test_reset_observation_matches_the_fixture_including_the_zero_command(key):
     golden = CAPTURES[key]
     current = _replay(key)
     for seed, record in golden["seeds"].items():
         before = np.asarray(record["observation"], dtype=np.float64)
         after = np.asarray(current["seeds"][seed]["observation"], dtype=np.float64)
-        if key in RECAPTURES:
-            # Re-taken after the bump, so the capture already ends in the
-            # command segment: the whole observation must reproduce.
-            np.testing.assert_array_equal(after, before, err_msg=f"{key} seed {seed}")
-            np.testing.assert_array_equal(before[-COMMAND_WIDTH:], np.zeros(COMMAND_WIDTH))
-            continue
-        assert after.shape == (before.shape[0] + COMMAND_WIDTH,)
-        np.testing.assert_array_equal(after[: before.shape[0]], before, err_msg=f"{key} seed {seed}")
-        np.testing.assert_array_equal(after[before.shape[0] :], np.zeros(COMMAND_WIDTH))
+        np.testing.assert_array_equal(after, before, err_msg=f"{key} seed {seed}")
+        np.testing.assert_array_equal(after[-COMMAND_WIDTH:], np.zeros(COMMAND_WIDTH))
 
 
 @pytest.mark.parametrize("key", GOLDEN_KEYS, ids=GOLDEN_IDS)
@@ -887,32 +836,12 @@ def test_a_record_written_before_pr9_rebuilds_its_stage_once_the_retired_keys_ar
 # ---------------------------------------------------------------------------
 
 CALIBRATED_MODELS = (COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT)
-#: Both profiles were re-measured for plant_versions note 24 (decision D-D59: the prey and height-jitter reset draws
-#: removed, so every push schedule moved), and neither recorded a restamp until decision D-D82 (R2, below): the
-#: robot's Phase C restamp and D-D33 identity migration described its earlier profile, so the restamp and migration
-#: tests below roll a committed profile back synthetically.  Per model: the physics and policy interface revisions it
-#: was measured on, its calibration_id suffix and its measurement artifact under environments/<species>/data/.
+#: Each measured profile pins the physics and interface revisions, calibration ID suffix and measurement file.
 MEASURED_PROFILES = {
     COMPSOGNATHUS_LONGIPES: (4, 7, "fixed-command-recovery-2026-11-v4", "recovery_calibration_anatomical_r4.json.gz"),
     COMPSOGNATHUS_LONGIPES_ROBOT: (2, 4, "fixed-command-recovery-2026-11-v2", "recovery_calibration_robot_r2.json.gz"),
 }
-#: The identity migration's recorded reason and the one schema it migrated from (decision D-D33).
-IDENTITY_MIGRATION_REASON = "plant_versions note 19 (D-D33)"
-PRE_D_D33_PROFILE_SCHEMA = "mesozoic.recovery-calibration/v1"
 CONFIGS_ROOT = Path(__file__).resolve().parents[3] / "configs"
-#: The species IDs a schema-v1 profile named the two models by, read from the one measurement recorded under them
-#: (data/recovery_calibration_v1.json measured both models, anatomical first), so no retired ID is written here.
-PRE_D_D33_SPECIES = dict(
-    zip(
-        CALIBRATED_MODELS,
-        json.loads(
-            (CONFIGS_ROOT.parent / "environments/compsognathus_longipes/data/recovery_calibration_v1.json").read_text(
-                encoding="utf-8"
-            )
-        )["provenance"]["arguments"]["species"],
-        strict=True,
-    )
-)
 #: The replaced identity a synthetic roll-back records: one interface revision behind, with a stand-in interface
 #: digest and task hash, and the commit a test passes explicitly so the result does not depend on the checkout.
 _PREVIOUS_INTERFACE_SHA256 = "sha256:" + "a" * 64
@@ -943,23 +872,6 @@ def _render(profile: dict[str, Any]) -> str:
     return json.dumps(profile, indent=2, ensure_ascii=False) + "\n"
 
 
-def _one_revision_behind(profile: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
-    """*profile* one interface revision behind (what a restamp finds after an interface-only revision), and the
-    replaced identity's fields, in the order a restamp entry records them."""
-    profile = copy.deepcopy(profile)
-    identity = dict(profile["plant_identity"])
-    identity["policy_interface_revision"] -= 1
-    identity["policy_interface_sha256"] = _PREVIOUS_INTERFACE_SHA256
-    profile["plant_identity"] = identity
-    profile["task_sha256"] = _PREVIOUS_TASK_SHA256
-    replaced = {
-        "previous_policy_interface_revision": identity["policy_interface_revision"],
-        "previous_policy_interface_sha256": _PREVIOUS_INTERFACE_SHA256,
-        "previous_task_sha256": _PREVIOUS_TASK_SHA256,
-    }
-    return profile, replaced
-
-
 def _write(model_id: ModelId, root: Path, profile: dict[str, Any]) -> Path:
     path = model_id.path(root) / "recovery_calibration.json"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -968,60 +880,22 @@ def _write(model_id: ModelId, root: Path, profile: dict[str, Any]) -> Path:
 
 
 def _pre_restamp_copy(model_id: ModelId, root: Path, reason: str) -> tuple[Path, dict[str, Any]]:
-    """The committed profile one interface revision behind, at the current schema, and the profile a restamp
-    recording *reason* at :data:`_RESTAMP_COMMIT` must turn it into (the committed one, its D-D82 entry kept, plus
-    that entry)."""
+    """Return a stale copy and its expected contents after one restamp."""
     committed = _committed_profile(model_id)[2]
-    behind, replaced = _one_revision_behind(committed)
-    expected = {
-        **committed,
-        "restamp_history": [
-            *committed["restamp_history"],
-            {"restamped_at_commit": _RESTAMP_COMMIT, **replaced, "reason": reason},
-        ],
-    }
-    return _write(model_id, root, behind), expected
-
-
-def _pre_migration_copy(model_id: ModelId, root: Path) -> tuple[Path, dict[str, Any]]:
-    """The committed profile as a schema-v1 profile one interface revision behind (what ``--migrate-identity``
-    found, decision D-D33), and the profile the migration must turn it into at :data:`_RESTAMP_COMMIT` (the
-    committed one, its D-D82 entry kept, plus the migration's entry).
-
-    The schema, the species ID of its date, the ``calibration_id`` it named and the measurement under that
-    species' directory are the v1 profile's; of the replaced plant identity, the tool reads only the physics digest
-    and the interface fields its entry records.
-    """
-    committed = _committed_profile(model_id)[2]
-    behind, replaced = _one_revision_behind(committed)
-    species = PRE_D_D33_SPECIES[model_id]
-    suffix = committed["calibration_id"].removeprefix(f"{model_id.species}-{model_id.embodiment}-")
-    profile: dict[str, Any] = {}
-    for key, value in behind.items():
-        if key == "schema":
-            profile[key] = PRE_D_D33_PROFILE_SCHEMA
-        elif key == "species":
-            profile[key] = species
-        elif key == "embodiment":
-            continue
-        elif key == "calibration_id":
-            profile[key] = f"{species}-{suffix}"
-        elif key == "provenance":
-            artifact = Path("environments", species, "data", Path(value["measurement_artifact"]).name)
-            profile[key] = {**value, "measurement_artifact": artifact.as_posix()}
-        else:
-            profile[key] = value
+    behind = copy.deepcopy(committed)
+    identity = behind["plant_identity"]
+    identity["policy_interface_revision"] -= 1
+    identity["policy_interface_sha256"] = _PREVIOUS_INTERFACE_SHA256
+    behind["task_sha256"] = _PREVIOUS_TASK_SHA256
     entry = {
         "restamped_at_commit": _RESTAMP_COMMIT,
-        "previous_identity": {
-            "schema": PRE_D_D33_PROFILE_SCHEMA,
-            "species": species,
-            "calibration_id": profile["calibration_id"],
-        },
-        **replaced,
-        "reason": IDENTITY_MIGRATION_REASON,
+        "previous_policy_interface_revision": identity["policy_interface_revision"],
+        "previous_policy_interface_sha256": _PREVIOUS_INTERFACE_SHA256,
+        "previous_task_sha256": _PREVIOUS_TASK_SHA256,
+        "reason": reason,
     }
-    return _write(model_id, root, profile), {**committed, "restamp_history": [*committed["restamp_history"], entry]}
+    expected = {**committed, "restamp_history": [*committed["restamp_history"], entry]}
+    return _write(model_id, root, behind), expected
 
 
 def _committed_copy(model_id: ModelId, root: Path) -> Path:
@@ -1099,10 +973,7 @@ def test_restamp_recovery_calibration_is_idempotent_and_refuses_a_physics_change
     from environments.shared.scripts import restamp_recovery_calibration as tool
 
     root = tmp_path / "configs"
-    # A committed profile one interface revision behind: a plain restamp must give back the committed bytes plus
-    # one entry naming the replaced identity (no previous_identity: only the D-D33 migration renamed a model),
-    # appended after the D-D82 entry the committed profile records.
-    # The recorded commit is passed explicitly so the replay does not depend on the checkout's HEAD.
+    # A single interface revision adds one history entry and leaves measured values alone.
     for model_id in CALIBRATED_MODELS:
         path, expected = _pre_restamp_copy(model_id, root, "r99 interface bump")
         assert (
@@ -1162,67 +1033,22 @@ def test_restamp_refuses_the_other_embodiments_profile_and_one_that_names_half_i
     path.write_text(_render(halved), encoding="utf-8")
     with pytest.raises(tool.RestampError, match="does not name its model.*embodiment"):
         tool.restamp_recovery_calibration(COMPSOGNATHUS_LONGIPES, path=path)
-    # A schema-v1 profile is the migration's, never a plain restamp's.
-    path, _ = _pre_migration_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "v1")
-    with pytest.raises(tool.RestampError, match="--migrate-identity migrates it"):
-        tool.restamp_recovery_calibration(COMPSOGNATHUS_LONGIPES_ROBOT, path=path)
 
 
-@pytest.mark.parametrize("model_id", CALIBRATED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_migrate_identity_rebuilds_the_committed_profile_from_a_schema_v1_form(model_id, tmp_path):
-    """``--migrate-identity`` (decision D-D33, plan section 3.5) turns the schema-v1 form of a committed profile
-    into that profile plus the migration's entry, byte for byte, and a second run is a byte no-op."""
+def test_recapture_and_restamp_refuse_obsolete_schemas(tmp_path):
     from environments.shared.scripts import restamp_recovery_calibration as tool
 
-    path, expected = _pre_migration_copy(model_id, tmp_path / "configs")
-    assert json.loads(path.read_text(encoding="utf-8"))["schema"] == PRE_D_D33_PROFILE_SCHEMA
-    assert (
-        tool.migrate_recovery_calibration_identity(
-            model_id, path=path, commit=_RESTAMP_COMMIT, reason=IDENTITY_MIGRATION_REASON
+    with pytest.raises(ValueError, match="recapture needs"):
+        reset_golden.recapture_fixture(
+            {**GOLDEN, "schema": "mesozoic.phase-c-reset-golden/v1"}, [(TYRANNOSAURUS_REX, "hold")], reason="test"
         )
-        is True
-    )
-    migrated = path.read_text(encoding="utf-8")
-    assert migrated == _render(expected)
-    assert tool.migrate_recovery_calibration_identity(model_id, path=path, reason=IDENTITY_MIGRATION_REASON) is False
-    assert path.read_text(encoding="utf-8") == migrated
 
-
-def test_migrate_identity_refuses_another_models_profile_and_a_changed_plant_or_task(tmp_path):
-    from environments.shared.scripts import restamp_recovery_calibration as tool
-
-    def refused(model_id: ModelId, path: Path, match: str) -> None:
-        before = path.read_bytes()
-        with pytest.raises(tool.RestampError, match=match):
-            tool.migrate_recovery_calibration_identity(model_id, path=path, reason=IDENTITY_MIGRATION_REASON)
-        assert path.read_bytes() == before  # never writes on a refusal
-
-    # The robot's schema-v1 profile offered for the anatomical model: the identity is the directory's, checked by
-    # the measured task and the physics digest, so the other embodiment's profile is refused (review H3).
-    path, _ = _pre_migration_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "robot")
-    refused(COMPSOGNATHUS_LONGIPES, path, "recovery_env_kwargs differ|not this model's")
-    path, _ = _pre_migration_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "physics")
-    profile = json.loads(path.read_text(encoding="utf-8"))
-    profile["plant_identity"]["physics_sha256"] = "sha256:" + "0" * 64
-    path.write_text(_render(profile), encoding="utf-8")
-    refused(COMPSOGNATHUS_LONGIPES_ROBOT, path, "not this model's")
-    path, _ = _pre_migration_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "task")
-    profile = json.loads(path.read_text(encoding="utf-8"))
-    profile["recovery_env_kwargs"]["perturbation_interval"] = 99.0
-    path.write_text(_render(profile), encoding="utf-8")
-    refused(COMPSOGNATHUS_LONGIPES_ROBOT, path, "recovery_env_kwargs differ")
-    # A schema-v1 profile that already names an embodiment is not guessed at.
-    path, _ = _pre_migration_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "half")
-    profile = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(_render({**profile, "embodiment": "robot"}), encoding="utf-8")
-    refused(COMPSOGNATHUS_LONGIPES_ROBOT, path, "already records an embodiment")
-    # A current-schema profile is migrated only when it is already the model's current one (a byte no-op).
-    path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "behind", IDENTITY_MIGRATION_REASON)
-    refused(COMPSOGNATHUS_LONGIPES_ROBOT, path, "only a schema-v1 profile")
-    # The CLI mode records its own reason, never the Phase C default.
-    with pytest.raises(SystemExit) as usage:
-        tool.main(["--migrate-identity", "--configs-root", str(tmp_path / "robot")])
-    assert usage.value.code == 2
+    model = COMPSOGNATHUS_LONGIPES_ROBOT
+    profile = {**_committed_profile(model)[2], "schema": "mesozoic.recovery-calibration/v1"}
+    path = _write(model, tmp_path, profile)
+    with pytest.raises(tool.RestampError, match="wrong recovery calibration schema"):
+        tool.restamp_recovery_calibration(model, path=path)
+    assert path.read_text(encoding="utf-8") == _render(profile)
 
 
 def test_restamp_recovery_calibration_records_the_given_reason(tmp_path):

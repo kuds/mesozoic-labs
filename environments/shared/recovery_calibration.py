@@ -24,10 +24,7 @@ from .model_id import ModelId
 from .plant_contract import current_plant_identity
 from .task_fingerprint import stage_task_fingerprint
 
-#: v2 (decision D-D33): a profile names its model by ``species`` and
-#: ``embodiment`` and lives at ``configs/<species>/<embodiment>/``.  A v1
-#: profile is refused; ``restamp_recovery_calibration --migrate-identity``
-#: migrates the committed ones.
+#: Profiles identify a model by both species and embodiment.
 PROFILE_SCHEMA = "mesozoic.recovery-calibration/v2"
 CONFIGS_ROOT = Path(__file__).resolve().parents[2] / "configs"
 SAFE_SET_KEYS = {"height_error_max_m", "tilt_max_rad", "planar_speed_max_mps", "min_foot_force_n"}

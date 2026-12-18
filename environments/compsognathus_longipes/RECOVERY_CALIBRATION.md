@@ -139,21 +139,12 @@ pads and digits a push rocks off the floor
 
 ### Identity migration (D-D33)
 
-Decision D-D33 renamed the species to `compsognathus_longipes` and made the
-two models its `anatomical` and `robot` embodiments, which moved no physics
-digest and no recovery `[env]`. Both profiles were therefore migrated in
-place, identity only, by
-`python -m environments.shared.scripts.restamp_recovery_calibration --migrate-identity`:
-schema v2 with `species` and `embodiment`, the current plant identity and
-task hashes, and the renamed `calibration_id`
-(`compsognathus_longipes-anatomical-fixed-command-recovery-2026-10-v2` and
-`compsognathus_longipes-robot-fixed-command-recovery-2026-09-v1`), with the
-recorded schema, species and `calibration_id` kept in `restamp_history`. The
-tool refuses a changed physics digest or a changed recovery `[env]`, and a
-second run is a byte no-op. `provenance.measurement_artifact` points to the
-measurement at its current path, whose recorded content, source paths and
-source hashes are those of the layout before D-D33. The profile bytes
-changed, so every recovery freeze made before the migration is refused.
+Decision D-D33 moved both profiles to schema v2, identifying each model by
+`compsognathus_longipes` and its `anatomical` or `robot` embodiment. This
+one-time migration updated the model and task hashes, calibration IDs and
+measurement paths. The physics, recovery environment and recorded measurements
+were unchanged. Earlier recovery freezes became invalid when the profile bytes
+changed.
 
 ### Restamp (D-D82)
 
