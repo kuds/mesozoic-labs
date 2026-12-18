@@ -14,6 +14,7 @@ from typing import Any
 from environments.shared.config import load_all_stages, read_stage_duration
 from environments.shared.evaluation import evaluate
 from environments.shared.notebook_runtime import display_stage_videos, halt
+from environments.shared.plant_contract import current_plant_identity
 from environments.shared.reporting import evaluate_stage_checkpoints, generate_stage_artifacts
 from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
 from environments.shared.result_bundle import validate_result_bundle
@@ -258,7 +259,6 @@ class Curriculum:
 
         # Capture immutable code, runtime, seed, and plant provenance before training.
         # Re-running this cell is safe when the identifying settings are unchanged.
-        from environments.shared.plant_contract import current_plant_identity
         from environments.shared.reporting.stage_artifacts import EVALUATION_PANEL_EPISODES
         from environments.shared.result_bundle import initialize_result_bundle
         from environments.shared.seed_plan import curriculum_seed_roles

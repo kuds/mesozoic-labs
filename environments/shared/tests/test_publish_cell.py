@@ -152,10 +152,11 @@ def _plant(model_id: ModelId) -> Any:
 
 def _use_fixture_publication(monkeypatch: pytest.MonkeyPatch) -> None:
     """Bind a real session to the synthetic panel and its recorded trainer, even without SB3 installed."""
-    from environments.shared import plant_contract, reporting, result_bundle
+    from environments.shared import reporting, result_bundle
+    from notebook_support.sb3 import curriculum
 
     initialize = result_bundle.initialize_result_bundle
-    monkeypatch.setattr(plant_contract, "current_plant_identity", _plant)
+    monkeypatch.setattr(curriculum, "current_plant_identity", _plant)
     monkeypatch.setattr(
         result_bundle, "initialize_result_bundle", lambda path, **kw: initialize(path, **{**kw, **FIXTURE_PROTOCOL})
     )

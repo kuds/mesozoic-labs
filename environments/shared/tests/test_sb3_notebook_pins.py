@@ -919,11 +919,12 @@ def _storage_namespace(tmp_path, monkeypatch, **knobs):
     """Execute-ready namespace for the storage cell, with ``initialize_result_bundle`` recorded instead of run."""
     import types
 
-    from environments.shared import plant_contract, result_bundle
+    from environments.shared import result_bundle
+    from notebook_support.sb3 import curriculum
 
     identity = {"species": "tyrannosaurus_rex", "embodiment": "anatomical", "test_identity": True}
     monkeypatch.setattr(
-        plant_contract, "current_plant_identity", lambda model_id: types.SimpleNamespace(to_dict=lambda: identity)
+        curriculum, "current_plant_identity", lambda model_id: types.SimpleNamespace(to_dict=lambda: identity)
     )
     calls: list = []
 

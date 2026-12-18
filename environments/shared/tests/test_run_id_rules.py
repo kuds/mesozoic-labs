@@ -63,10 +63,11 @@ def _storage_namespace(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, model_id: ModelId = VELOCIRAPTOR_MONGOLIENSIS, **knobs: Any
 ) -> tuple[dict[str, Any], list[tuple[Path, dict[str, Any]]]]:
     """Storage settings for *model_id*, with its provenance write recorded instead of run."""
-    from environments.shared import plant_contract, result_bundle
+    from environments.shared import result_bundle
+    from notebook_support.sb3 import curriculum
 
     monkeypatch.setattr(
-        plant_contract, "current_plant_identity", lambda model: SimpleNamespace(to_dict=lambda: model.record())
+        curriculum, "current_plant_identity", lambda model: SimpleNamespace(to_dict=lambda: model.record())
     )
     calls: list[tuple[Path, dict[str, Any]]] = []
 
