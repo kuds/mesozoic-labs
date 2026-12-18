@@ -51,12 +51,8 @@ CERTIFICATION_CODE = (
     "environments/shared/scripts/calibrate_recovery.py",
     "environments/shared/scripts/assemble_recovery_profile.py",
 )
-#: The statue baselines: re-running them is the only evidence for the
-#: statue-derived stage-1 gate constants (test_statue_constant_freshness.py).
-GATE_CONSTANT_EVIDENCE = (
-    "environments/shared/scripts/zero_action_baseline.py",
-    "environments/shared/scripts/stance_quality_baseline.py",
-)
+#: Source of the stage-1 gate constants checked by test_statue_constant_freshness.py.
+GATE_CONSTANT_EVIDENCE = ("environments/shared/scripts/zero_action_baseline.py",)
 #: Files coverage reads its settings from in preference to pyproject.toml
 #: (the latter two only when they hold a ``[coverage:*]`` section).
 COVERAGE_RCFILES = (".coveragerc", ".coveragerc.toml")

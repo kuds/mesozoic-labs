@@ -86,6 +86,7 @@ class TestWriteResultsCsv:
         # Metric columns in canonical order
         metric_section = fieldnames[hparam_end : hparam_end + len(CSV_METRIC_COLUMNS)]
         assert metric_section == CSV_METRIC_COLUMNS
+        assert "stage_passed" in fieldnames and not {"gate_reason", "gate_evaluable"} & set(fieldnames)
         # eval_* at the end
         assert fieldnames[-1] == "eval_spin"
 
@@ -114,7 +115,7 @@ class TestWriteResultsCsv:
 
     def test_append_expands_header(self, tmp_path):
         csv_path = tmp_path / "out.csv"
-        write_results_csv([{"stage": 1, "best_mean_reward": 10.0}], csv_path, append=True)
+        csv_path.write_text("stage,best_mean_reward,gate_evaluable,gate_reason\n1,10.0,True,failed\n")
         write_results_csv(
             [{"stage": 2, "best_mean_reward": 20.0, "ppo_lr": 0.001}],
             csv_path,
@@ -128,6 +129,8 @@ class TestWriteResultsCsv:
         # First row should have empty value for the new column
         assert result[0]["ppo_lr"] == ""
         assert result[1]["ppo_lr"] == "0.001"
+        assert (result[0]["gate_evaluable"], result[0]["gate_reason"]) == ("True", "failed")
+        assert result[1]["gate_evaluable"] == result[1]["gate_reason"] == ""
 
     @pytest.mark.parametrize("append", [False, True])
     def test_gs_uri_is_refused(self, append, tmp_path, monkeypatch):

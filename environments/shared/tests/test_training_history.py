@@ -1465,12 +1465,21 @@ class TestJudgeK3:
         assert "2 / 10" in th._k3_table(th.run_record(run, []))
         assert not th._k3_points(run)
         context = th._make_context([run], marks=[], smooth=5)
-        axis = th._exploration_figure(context, title="t", dpi=30, width=12.0).axes[1]
-        assert any("unverified" in text.get_text() for text in axis.texts)
-        assert not any(line.get_label().startswith("K3 bar") for line in axis.lines)
+        assert len(th._exploration_figure(context, title="t", dpi=30, width=12.0).axes) == 1
+        assert "judge_k3" not in th.summary([run], title="t", marks=[], smooth=1)["rules"]
+
+    @pytest.mark.parametrize("other", [{"species": "velociraptor_mongoliensis"}, {"stage": 2}, {"name": "locomote"}])
+    def test_a_matching_seed_cannot_attach_a_hold_judge_to_another_task(self, tmp_path, other):
+        stage = _stage(tmp_path)
+        config = stage / th.STAGE_CONFIG_FILENAME
+        config.write_text(json.dumps({**json.loads(config.read_text()), **other}))
+        run = th.load_run_history(stage, read_std=False, judged=self._judged(tmp_path))
+        assert run.k3 is None and any("--judged" in error for error in run.errors)
 
     def test_the_outcomes_page_draws_it_only_when_judge_files_are_named(self, tmp_path):
         stage = _stage(tmp_path)
+        config = stage / th.STAGE_CONFIG_FILENAME
+        config.write_text(json.dumps({**json.loads(config.read_text()), "stage": "stance"}))
         plain = th.load_run_history(stage, read_std=False)
         judged = th.load_run_history(stage, read_std=False, judged=self._judged(tmp_path))
         outcomes = th.PAGES[0]
@@ -1514,6 +1523,11 @@ class TestJudgeK3:
         # The final checkpoint's cell (K3's) is drawn whole, not cut at the axes' right edge.
         right = max(patch.get_x() + patch.get_width() for patch in strip.patches)
         assert right <= strip.get_xlim()[1]
+        figure = th._exploration_figure(th._make_context(runs, marks=[], smooth=5), title="t", dpi=30, width=12.0)
+        assert {label for label in figure.axes[1].get_legend_handles_labels()[1] if "judge " in label} == {
+            "a: judge joint-space falls",
+            "a: judge own-sigma falls",
+        }
 
     def test_the_json_html_and_table_carry_it(self, tmp_path, capsys):
         stage = _stage(tmp_path)
@@ -1531,6 +1545,10 @@ class TestJudgeK3:
         assert script.main([*argv, "--judged", "-"]) == 0
         document = json.loads((out / th.JSON_FILENAME).read_text(), parse_constant=_no_constant)
         assert document["runs"][0]["judge_k3"] is None
+        assert "judge_k3" not in document["rules"]
+        text = re.sub(r"<[^>]+>", "", (out / th.HTML_FILENAME).read_text(encoding="utf-8"))
+        assert "Leg actuator exploration noise" in text
+        assert "K3" not in text and "stance3" not in text and "stance5" not in text
         with pytest.raises(SystemExit):
             script.main([*argv, "--judged", str(judged), str(judged)])
 
@@ -2023,7 +2041,7 @@ class TestBodyPages:
         assert "not recorded in these files (parked_actuators)" in notes
         assert not any("saturated_actuator" in note for note in notes)
         exploration = th._exploration_figure(context, title="t", dpi=30, width=12.0)
-        assert any("no K3 source" in text.get_text() for text in exploration.axes[1].texts)
+        assert len(exploration.axes) == 1
 
     def test_an_absent_note_wraps_to_its_axis_not_to_the_figure(self):
         from matplotlib.figure import Figure
@@ -2153,10 +2171,17 @@ class TestExplorationAndK3:
         figure = th._exploration_figure(context, title="t", dpi=30, width=12.0)
         top, falls = figure.axes[:2]
         assert top.get_yscale() == "log" and "knee (r = l, tied)" in top.get_legend_handles_labels()[1]
-        assert any("stance3 line-2 floor 0.08" in text.get_text() for text in top.texts)
+        assert "T. rex stance3 0.08 (historical)" in top.get_legend_handles_labels()[1]
         assert [text.get_text() for text in falls.texts] == ["2/0"]  # the K3 checkpoint only, joint/own
         document = th.summary([run], title="t", marks=[], smooth=5)
         assert document["runs"][0]["judge_k3"]["checkpoints"][1]["joint_falls"] == 2
+        plain = th.load_run_history(stage, read_std=False, label="unjudged")
+        assert "reference" not in th.exploration_summary(plain)
+        for runs, expected_axes in (([plain], 1), ([run, plain], 2)):
+            figure = th._exploration_figure(th._make_context(runs, marks=[], smooth=5), title="t", dpi=30, width=12)
+            assert len(figure.axes) == expected_axes
+            assert figure.axes[0].get_xlim()[1] >= steps[-1] / 1e6
+            assert not any("stance3" in label for label in figure.axes[0].get_legend_handles_labels()[1])
 
 
 def test_page_17_draws_the_judges_falls_and_writes_them_at_k3s_checkpoints(tmp_path):

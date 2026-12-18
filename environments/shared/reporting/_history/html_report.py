@@ -175,11 +175,8 @@ def _k3_table(run: Mapping[str, Any]) -> str:
     skipped = "; ".join(f"{entry['file']}: {entry['why']}" for entry in k3.get("skipped") or [])
     parts = [
         f"<h3>{html.escape(str(run['label']))}: judge K3 readout</h3>",
-        f"<p>From <code>{html.escape(str(k3.get('source')))}</code>. K3, the stance5 replication judge's criterion "
-        f"({html.escape(str(k3.get('criteria_file')))}; the same K3 as stance3's to stance5's): "
-        f"{html.escape(str(k3.get('criterion')))}. A readout of the judge's records against K3's bars, never a "
-        "verdict: the scorer decides whether a run holds, under the criteria's missing-file and run-handling rules, "
-        "which are not applied here. Only verified panels appear on the plots."
+        f"<p>Source <code>{html.escape(str(k3.get('source')))}</code>. "
+        "Only verified panels appear on the plots."
         + (f" Skipped: {html.escape(skipped)}." if skipped else "")
         + (f" {html.escape(str(k3['why']))}." if k3.get("why") else "")
         + "</p>",

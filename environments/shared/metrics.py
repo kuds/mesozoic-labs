@@ -119,7 +119,21 @@ class LocomotionMetrics:
                 - ``alternation_ratio``: touchdown alternation
             reward: Total reward for this step.
         """
-        if "forward_vel" in info:
+        self.record_motion(info, reward)
+        # Include live tracking and any optional species terms, even if
+        # they have no dedicated rollout chart.
+        for key, value in with_terminal_reward(info).items():
+            if key.startswith("reward_"):
+                self._reward_components.setdefault(key, []).append(float(value))
+
+        stance_info = with_stance_diagnostics(info)
+        for key in STANCE_INFO_KEYS:
+            if key in stance_info:
+                self._stance_metrics.setdefault(key, []).append(float(stance_info[key]))
+
+    def record_motion(self, info: dict[str, Any], reward: float) -> None:
+        """Record kinematics and outcomes when the evaluator already collects reward terms and contacts."""
+        if info.get("forward_vel") is not None:
             self._forward_velocities.append(float(info["forward_vel"]))
         if "pelvis_height" in info:
             self._pelvis_heights.append(float(info["pelvis_height"]))
@@ -137,17 +151,6 @@ class LocomotionMetrics:
         # These are cumulative snapshots. Only the endpoint describes a whole episode.
         self._distance_traveled = info.get("distance_traveled")
         self._xy_displacement_m = info.get("xy_displacement_m")
-
-        # Include live tracking and any optional species terms, even if
-        # they have no dedicated rollout chart.
-        for key, value in with_terminal_reward(info).items():
-            if key.startswith("reward_"):
-                self._reward_components.setdefault(key, []).append(float(value))
-
-        stance_info = with_stance_diagnostics(info)
-        for key in STANCE_INFO_KEYS:
-            if key in stance_info:
-                self._stance_metrics.setdefault(key, []).append(float(stance_info[key]))
 
         # Capture termination reason from the final step
         self._termination_reason = (
@@ -167,7 +170,7 @@ class LocomotionMetrics:
                 "std_forward_velocity": float("nan"),
                 "max_forward_velocity": float("nan"),
                 "velocity_consistency": float("nan"),
-                "total_distance": float("nan"),
+                "signed_forward_progress_m": float("nan"),
                 "total_reward": float("nan"),
                 "mean_step_reward": float("nan"),
                 "episode_length": 0,
@@ -187,7 +190,6 @@ class LocomotionMetrics:
 
             # The active reference can turn. Neither XY path nor displacement is signed.
             result["signed_forward_progress_m"] = float(np.sum(fwd * self.dt))
-            result["total_distance"] = result["signed_forward_progress_m"]  # compatibility alias
 
         if len(self._pelvis_heights) == n:
             heights = np.array(self._pelvis_heights)

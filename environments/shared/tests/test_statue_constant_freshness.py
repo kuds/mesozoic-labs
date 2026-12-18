@@ -6,7 +6,7 @@ said so since issue #491, and forgetting is silent: training proceeds against
 a collapse floor and rail calibrated on a plant that no longer exists.  A
 reward-weight change at least leaves the statue's trajectory intact, but a
 plant revision moves the trajectory itself, so only a re-run of
-``zero_action_baseline.py`` / ``stance_quality_baseline.py`` is evidence.
+``zero_action_baseline.py`` is evidence.
 
 The cross-check is a repo test rather than a runtime hook because plants can
 only change through a PR: the manifest generator refuses a changed physics
@@ -75,7 +75,7 @@ def test_statue_derived_constants_record_the_plant_they_were_measured_on() -> No
             f"{toml_path}: statue constants were measured on physics "
             f"revision {recorded}, but the manifest is at revision {current}. "
             "Re-measure the statue on the current plant "
-            "(zero_action_baseline.py / stance_quality_baseline.py), "
+            "with zero_action_baseline.py, "
             "re-derive min_avg_reward and collapse_peak_floor_reference, and "
             "update this pin in the same commit."
         )

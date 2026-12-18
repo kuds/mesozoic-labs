@@ -37,10 +37,11 @@ from .curriculum.command_tracking_gate import (
 from .curriculum.manager import DEFAULT_MIN_EVAL_EPISODES
 from .curriculum.sb3_compat import BaseCallback as _BaseCallback
 from .curriculum.sb3_compat import EvalCallback as _EvalCallback
-from .curriculum.stance_gate import required_duty_episodes
+from .curriculum.stance_gate import StancePanel, required_duty_episodes, stance_panel_from_episode_duties
 from .diagnostics import with_terminal_reward
 from .episode_outcome import evaluation_terminations, is_fall_cause, survival_mask, survived_horizon, termination_cause
 from .gait.stance_metrics import SATURATED_ACTUATOR_COLUMNS
+from .metrics import LocomotionMetrics
 from .model_id import ModelId
 from .robot_eval import RobotEvaluation
 from .run_layout import EVAL_EPISODES_FILENAME
@@ -349,23 +350,10 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
     Stable-Baselines3 prints a success rate whenever an environment emits
     terminal ``info["is_success"]``.  The dinosaur environments keep emitting
-    that standard field, but this callback never collects it: no gate kind
-    reads an in-training success sample since decision D-D59 removed
-    ``min_success_rate`` and ``task_success/v1`` with the hunt nodes, so the
-    evaluation prints no success rate rather than a misleading ``0.00%``.  A
-    model's success event (its ``SUCCESS_KEYS``) is measured by the
-    post-training panels instead.
-
-    Mean forward velocity is also captured for every evaluation episode so
-    the plateau diagnostic can follow the Stage 2 locomote gate without
-    launching another evaluation pass.
-
-    Per-episode **unsupported duty** is captured the same way, for the
-    ``hold_quality/v1`` advancement gate.  It has to come from this pass
-    rather than from the small supplementary evaluation: the gate's bound is
-    specified at the full evaluation panel size, and reducing it to the
-    10-episode supplementary sample would throw away most of the power the
-    bound exists to provide.
+    that standard field. This callback records the model's declared course
+    outcome for the locomotion report without feeding SB3 a success rate.
+    The plateau and curriculum callbacks share each episode's velocity,
+    termination cause and post-settling unsupported duty.
 
     The duty signal is :func:`~environments.shared.stance_diagnostics.derive_stance_info`'s
     ``unsupported_duty`` at its default 0.1 N contact threshold -- deliberately
@@ -527,6 +515,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: The seed a command-free stage's evaluation env is reseeded with before every evaluation (D-D80; ``None``:
     #: not reseeded, each evaluation draws on from the last).  Ignored under a plan, which carries its own seed.
     evaluation_seed: "int | None" = None
+    locomotion_success_keys: tuple[str, ...] = ()
 
     def __init__(
         self,
@@ -663,8 +652,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         # nothing in between -- there was no way to ask WHEN a policy adopted
         # the pose it ended up with.
         self.evaluations_reward_terms: list[dict[str, float]] = []
-        self._episode_forward_sums: dict[int, float] = {}
-        self._episode_forward_counts: dict[int, int] = {}
+        self._episode_motion: dict[int, LocomotionMetrics] = {}
+        self.locomotion_reports: list[dict[str, Any]] = []
         self._current_eval_forward_velocities: list[float] = []
         self._episode_steps: dict[int, int] = {}
         self._episode_unsupported: dict[int, int] = {}
@@ -695,8 +684,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         self._reward_term_episodes = 0
 
     def _reset_forward_velocity_capture(self) -> None:
-        self._episode_forward_sums.clear()
-        self._episode_forward_counts.clear()
+        self._episode_motion.clear()
+        self.locomotion_reports.clear()
         self._current_eval_forward_velocities = []
         self._episode_steps.clear()
         self._episode_unsupported.clear()
@@ -1500,12 +1489,11 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             if math.isfinite(number):
                 self._reward_term_sums[key] = self._reward_term_sums.get(key, 0.0) + number
                 terms[key] = number
-        forward_vel = info.get("forward_vel")
-        if forward_vel is not None:
-            value = float(forward_vel)
-            if math.isfinite(value):
-                self._episode_forward_sums[env_index] = self._episode_forward_sums.get(env_index, 0.0) + value
-                self._episode_forward_counts[env_index] = self._episode_forward_counts.get(env_index, 0) + 1
+        if env_index not in self._episode_motion:
+            self._episode_motion[env_index] = LocomotionMetrics(
+                dt=self.control_dt, success_keys=self.locomotion_success_keys
+            )
+        self._episode_motion[env_index].record_motion(info, float(locals_.get("reward", 0.0)))
 
         # Duty is accumulated only after the settling window, because a policy
         # that corrects reset randomisation may legitimately move a foot doing
@@ -1535,9 +1523,9 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
 
         cause = None
         if locals_["done"]:
-            count = self._episode_forward_counts.pop(env_index, 0)
-            total = self._episode_forward_sums.pop(env_index, 0.0)
-            self._current_eval_forward_velocities.append(total / count if count == step_index + 1 else float("nan"))
+            motion = self._episode_motion.pop(env_index).compute()
+            self.locomotion_reports.append(motion)
+            self._current_eval_forward_velocities.append(motion.get("mean_forward_velocity", math.nan))
 
             measured = self._episode_measured.pop(env_index, 0)
             unsupported = self._episode_unsupported.pop(env_index, 0)
@@ -1761,8 +1749,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         try:
             continue_training = super()._on_step()
         finally:
-            # Off the env before any other callback steps it (the curriculum's own panels), and
-            # whether or not the evaluation raised.
+            # Detach the recorder even when evaluation raises.
             if evaluation_due:
                 self._end_pad_capture()
 
@@ -2110,6 +2097,33 @@ class _GateMetric:
         return self.value > self.threshold if self.ceiling else self.value < self.threshold
 
 
+def _evaluation_series(evaluation: StageAwareEvalCallback, attribute: str, index: int) -> Any | None:
+    history = getattr(evaluation, attribute, None) or []
+    return history[index] if index < len(history) else None
+
+
+def captured_stance_panel(evaluation: StageAwareEvalCallback, index: int, horizon: int) -> StancePanel | None:
+    """Use the same aligned episode sample for the plateau plot and the live hold gate."""
+    duties = _evaluation_series(evaluation, "evaluations_unsupported_duties", index)
+    lengths = _evaluation_series(evaluation, "evaluations_length", index)
+    rewards = _evaluation_series(evaluation, "evaluations_results", index)
+    causes = _evaluation_series(evaluation, "evaluations_termination_causes", index)
+    if duties is None or not len(duties) or lengths is None or rewards is None:
+        return None
+    if causes is not None and (len(causes) != len(duties) or not all(causes)):
+        return None
+    try:
+        return stance_panel_from_episode_duties(
+            episode_lengths=lengths,
+            episode_terminated=evaluation_terminations(causes),
+            episode_duties=duties,
+            episode_rewards=rewards,
+            horizon=horizon,
+        )
+    except (TypeError, ValueError):
+        return None
+
+
 class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
     """Warn once when the currently blocking evaluation gate stops moving.
 
@@ -2232,8 +2246,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
 
     def _series(self, attribute: str, index: int) -> Any | None:
         """One evaluation's per-episode series from the capture callback."""
-        history = getattr(self.eval_callback, attribute, None) or []
-        return history[index] if index < len(history) else None
+        return _evaluation_series(self.eval_callback, attribute, index)
 
     def _blank_causes(self, index: int) -> bool:
         """A resumed evaluation may explicitly mark its end causes as missing."""
@@ -2250,39 +2263,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             return None
         return survival_mask(lengths, self.horizon, terminated=terminated)
 
-    def _stance_panel(self, index: int) -> Any | None:
-        """This evaluation's hold panel, or ``None`` if it cannot be built.
-
-        Built with the same :mod:`~environments.shared.curriculum.stance_gate`
-        reduction the curriculum runs, so what this callback plots is what the
-        gate decides. Reducing the duties here independently is how the
-        TensorBoard curve came to disagree with the gate by 8x: the scalar
-        averaged every episode while the gate averages the full-horizon ones
-        only, and on a panel with 5 early failures at duty 0.60 among 35 clean
-        episodes at 0.01 that reads 0.084 against a 0.02 ceiling the policy
-        was actually clearing.
-        """
-        from .curriculum.stance_gate import stance_panel_from_episode_duties
-
-        duties = self._series("evaluations_unsupported_duties", index)
-        lengths = self._series("evaluations_length", index)
-        rewards = self._series("evaluations_results", index)
-        if duties is None or lengths is None or rewards is None or self._blank_causes(index):
-            return None
-        if not len(duties) or len(duties) != len(lengths) or len(duties) != len(rewards):
-            # Positional alignment is the whole contract; a mismatch pairs each
-            # duty with the wrong episode's length.
-            return None
-        try:
-            return stance_panel_from_episode_duties(
-                episode_lengths=[float(v) for v in lengths],
-                episode_terminated=evaluation_terminations(self._series("evaluations_termination_causes", index)),
-                episode_duties=[float(v) for v in duties],
-                episode_rewards=[float(v) for v in rewards],
-                horizon=self.horizon,
-            )
-        except (TypeError, ValueError):
-            return None
+    def _stance_panel(self, index: int) -> StancePanel | None:
+        return captured_stance_panel(self.eval_callback, index, self.horizon)
 
     def _full_horizon_mean(self, attribute: str, index: int) -> float | None:
         """Mean of a per-episode series over full-horizon episodes only.
@@ -2359,7 +2341,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         source = getattr(self, "eval_callback", None)
         nan = float("nan")
         out: dict[str, float] = {}
-        pads = self._eval_series("evaluations_foot_pad", index) or {}
+        pads = self._series("evaluations_foot_pad", index) or {}
         survived = self._survival(index)
         causes = self._series("evaluations_termination_causes", index)
         falls = None
@@ -2394,7 +2376,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
                 )
                 fraction = self._selected_mean(above, survived)
                 out[f"{metric}_over_bar_fraction"] = nan if fraction is None else fraction
-        leg_dc = self._eval_series("evaluations_leg_dc", index) or {}
+        leg_dc = self._series("evaluations_leg_dc", index) or {}
         extended = self._extensions()
         for pair in tuple(getattr(source, "leg_dc_pairs", ()) or ()):
             out[pair.key] = float(leg_dc.get(pair.key, nan))
@@ -2449,7 +2431,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         if thresholds is None or not self._extensions() or not records:
             return {}
         out = dict.fromkeys(screen_scalar_keys(thresholds), float("nan"))
-        entry = self._eval_series("evaluations_screen_v2", index)
+        entry = self._series("evaluations_screen_v2", index)
         if not isinstance(entry, Mapping):
             return out
         prefix = SCREEN_KEY_PREFIX
@@ -2472,8 +2454,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         """``full_horizon_term_<x>`` and ``fall_term_<x>`` per reward term of the evaluation (NaN: no such episode)."""
         if not self._extensions():
             return {}
-        terms = self._eval_series("evaluations_reward_terms", index) or {}
-        split = self._eval_series("evaluations_reward_terms_split", index) or {}
+        terms = self._series("evaluations_reward_terms", index) or {}
+        split = self._series("evaluations_reward_terms_split", index) or {}
         out: dict[str, float] = {}
         for kind in ("full_horizon", "fall"):
             values = split.get(kind) or {}
@@ -2662,7 +2644,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
             if math.isfinite(value):
                 self.logger.record(f"terminations/eval_{key[len(TERMINATION_KEY_PREFIX) :]}", value)
         command = self._command_family_scalars(index)
-        command.update(self._eval_series("evaluations_cruise", index) or {})
+        command.update(self._series("evaluations_cruise", index) or {})
         for key, value in command.items():
             if math.isfinite(value):
                 self.logger.record(f"diagnostics/eval_{key}", value, exclude=("stdout", "log"))
@@ -2708,12 +2690,6 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         if bilateral is not None:
             self.logger.record("diagnostics/eval_bilateral_support_duty", bilateral)
 
-    def _eval_series(self, name: str, index: int) -> Any:
-        series = getattr(self.eval_callback, name, None)
-        if not series or index >= len(series):
-            return None
-        return series[index]
-
     def _action_statistics(self, index: int) -> dict[str, float]:
         """Scalar summaries of the deterministic policy's action.
 
@@ -2725,8 +2701,8 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         reducing a matrix.
         """
         out: dict[str, float] = {}
-        dc = self._eval_series("evaluations_action_dc", index)
-        ac = self._eval_series("evaluations_action_ac_rms", index)
+        dc = self._series("evaluations_action_dc", index)
+        ac = self._series("evaluations_action_ac_rms", index)
         out["action_dc_rms"] = float(np.sqrt(np.mean(np.square(dc)))) if dc else float("nan")
         out["action_ac_rms"] = float(np.sqrt(np.mean(np.square(ac)))) if ac else float("nan")
         for key, name in (("action_delta", "evaluations_action_delta"), ("action_jerk", "evaluations_action_jerk")):
@@ -2796,7 +2772,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
 
     def _reward_term_scalars(self, index: int) -> dict[str, float]:
         """Per-episode mean of each reward term, flattened into the npz."""
-        terms = self._eval_series("evaluations_reward_terms", index)
+        terms = self._series("evaluations_reward_terms", index)
         if not terms:
             return {}
         return {f"term_{key[len('reward_') :]}": float(value) for key, value in terms.items()}
@@ -2820,7 +2796,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         self._bind_gate_progress()
         recorded = self._gate_progress
         known = [key for key in recorded if key.startswith(TERMINATION_KEY_PREFIX)]
-        causes = self._eval_series("evaluations_termination_causes", index)
+        causes = self._series("evaluations_termination_causes", index)
         if not causes:
             return dict.fromkeys(known, float("nan"))
         counts = Counter(str(cause) for cause in causes)
@@ -3044,7 +3020,7 @@ class StageGatePlateauCallback(_BaseCallback):  # type: ignore[misc]
         # the stage needs.  Gating the recording on the plateau metrics made
         # every recover run train dark (gap review EE1).
         self._record_stance_scalars(index, panel)
-        if panel is not None and self._eval_series("evaluations_cruise", index):
+        if panel is not None and self._series("evaluations_cruise", index):
             self._warn_cruise()
 
         metrics = self._metrics_for_evaluation(index, panel)

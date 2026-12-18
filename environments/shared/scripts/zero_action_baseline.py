@@ -1,29 +1,11 @@
-"""Measure zero action on a stage as a reference for training and evaluation.
+"""Measure reward, survival and foot contact under zero action.
 
-Zero action sends the model's home control values, which can include
-nonzero motor torques. On a passively stable plant that is a
-real policy, and on a balance stage it can be a *strong* one: the T-Rex
-stage-1 zero-action score beat both trained policies from the 2026-07-23/24
-runs on reward, on mean-minus-std, and on full-horizon survival.  Six million
-PPO steps produced something worse than ``np.zeros(21)`` and nothing in the
-pipeline noticed, because no run was ever compared against this floor.
+Zero action sends the model's home control values, which can include motor
+torques. Use the stage's reset noise by default, override it for one panel,
+or compare a range of noise levels on the same seeds.
 
-Run it before and after any plant or task change: the baseline re-anchors
-automatically. A passive controller may already stand for a full episode,
-or it may fall before the hold window opens. The stage's configured
-criteria determine whether a trained checkpoint qualifies.
-
-It is also how the stage-1 reset noise gets calibrated.  Too little and the
-plant survives on its own, leaving nothing for a policy to earn (T-Rex at
-``reset_noise_scale = 0.05`` scores 93% full-horizon); too much and the task
-stops being learnable.
-
-Usage (``--model-id`` repeats; with none, the four anatomical models below)::
-
-    python environments/shared/scripts/zero_action_baseline.py --model-id tyrannosaurus_rex anatomical
-    python environments/shared/scripts/zero_action_baseline.py --stage 2 \
-        --model-id tyrannosaurus_rex anatomical --model-id velociraptor_mongoliensis anatomical
-    python environments/shared/scripts/zero_action_baseline.py --model-id tyrannosaurus_rex anatomical --sweep-noise
+    python -m environments.shared.scripts.zero_action_baseline --episodes 40 --noise 0.05
+    python -m environments.shared.scripts.zero_action_baseline --model-id tyrannosaurus_rex anatomical --sweep-noise
 """
 
 import argparse
@@ -49,6 +31,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.plant_contract import current_plant_identity
 from environments.shared.result_bundle import read_bundle_status
 from environments.shared.species_names import add_model_id_argument, model_display_name, parsed_model_ids
+from environments.shared.stance_diagnostics import STANDARD_TOUCH_THRESHOLD_N, derive_stance_info, touch_rule_label
 
 #: Legacy stage numbers this script accepts; files resolve via the manifest.
 #: 1 hold, 2 locomote.  3 (the hunt) resolves to no stage since decision D-D59.
@@ -103,7 +86,9 @@ def _newest_stamped(directory: Path, suffix: str) -> Path | None:
 
 
 def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
-    """Roll out the zero action for *episodes* and summarise the outcome."""
+    """Average whole episodes equally, including falls in the touch diagnostics."""
+    if episodes < 1:
+        raise ValueError("episodes must be positive")
     if noise is not None:
         env.reset_noise_scale = noise
     action = np.zeros(env.action_space.shape, dtype=np.float32)
@@ -111,15 +96,22 @@ def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
     lengths: list[int] = []
     terminations: dict[str, int] = {}
     survived: list[bool] = []
+    contacts: list[tuple[float, float, float]] = []
     horizon = env.max_episode_steps
 
     for index in range(episodes):
         env.reset(seed=seed + index)
         total, steps = 0.0, 0
+        unsupported = 0.0
+        all_feet: list[float] = []
         while True:
             _, reward, terminated, truncated, info = env.step(action)
             total += float(reward)
             steps += 1
+            if touch := derive_stance_info(info):
+                unsupported += touch["unsupported_duty"]
+                # A quadruped can have both sides supported with only two feet down.
+                all_feet.append(touch.get("all_feet_support_duty", touch["bilateral_support_duty"]))
             if terminated or truncated:
                 reason = info.get("termination_reason") or ("terminated" if terminated else "truncated")
                 terminations[reason] = terminations.get(reason, 0) + 1
@@ -127,26 +119,20 @@ def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
         rewards.append(total)
         lengths.append(steps)
         survived.append(survived_horizon(steps, horizon, terminated=terminated))
+        if len(all_feet) == steps:
+            # Only adjacent samples in the same episode can record a transition.
+            changes = np.count_nonzero(np.diff(all_feet))
+            rate = changes / ((steps - 1) * env.dt) if steps > 1 else 0.0
+            contacts.append((sum(all_feet) / steps, unsupported / steps, rate))
 
     rewards_arr = np.asarray(rewards)
     lengths_arr = np.asarray(lengths)
     standing = np.asarray(survived, dtype=bool)
-    return {
+    result = {
         "reward_mean": float(rewards_arr.mean()),
         "reward_std": float(rewards_arr.std()),
-        # The gate a trained policy must clear: a fat failure tail shows up here
-        # while it hides in the mean.
         "reward_mean_minus_std": float(rewards_arr.mean() - rewards_arr.std()),
-        # Conditioned on the statue not falling over.  This is the number a
-        # stage-1 gate has to beat to mean anything, and it is much higher than
-        # the unconditional mean: the reward pays per step, so the episodes the
-        # do-nothing policy survives are worth far more than its average.  A
-        # gate set above ``reward_mean`` but below this one is cleared by a
-        # policy that has learned only "do not fall".
-        #
-        # ``None``, not NaN, when the statue never reaches the horizon: this
-        # dict is serialised straight into the baseline records the notebook
-        # writes to Drive, and NaN is not valid JSON.
+        # Keep the conditional reward absent when no episode survived.
         "reward_mean_standing": float(rewards_arr[standing].mean()) if standing.any() else None,
         "reward_std_standing": float(rewards_arr[standing].std()) if standing.any() else None,
         "n_standing": int(standing.sum()),
@@ -157,6 +143,17 @@ def score(env, episodes: int, seed: int, noise: float | None = None) -> dict:
         "episodes": int(rewards_arr.size),
         "reset_noise_scale": float(env.reset_noise_scale),
     }
+    # Incomplete readings would silently change the denominator.
+    if len(contacts) == episodes:
+        duty, unsupported_duty, switch_rate = np.mean(contacts, axis=0).tolist()
+        result.update(
+            standard_touch_threshold_n=STANDARD_TOUCH_THRESHOLD_N,
+            touch_min_window_s=float(env.dt),
+            standard_touch_all_feet_support_duty=duty,
+            standard_touch_unsupported_duty=unsupported_duty,
+            standard_touch_all_feet_switches_per_s=switch_rate,
+        )
+    return result
 
 
 def gate_margin(gate: float | None, floor: float | None) -> float | None:
@@ -173,7 +170,19 @@ def _standing_text(result: dict) -> str:
     return f"{result['reward_mean_standing']:.1f}"
 
 
-def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool) -> None:
+def _touch_summary(result: dict) -> str:
+    if "standard_touch_all_feet_support_duty" not in result:
+        return ""
+    rule = touch_rule_label(result["standard_touch_threshold_n"], result["touch_min_window_s"], reward=False)
+    return (
+        f"  Foot touch across all episodes ({rule})\n"
+        f"    All feet {result['standard_touch_all_feet_support_duty']:.2%}  ·  "
+        f"No feet {result['standard_touch_unsupported_duty']:.2%}\n"
+        f"    Changes into or out of all-feet contact  {result['standard_touch_all_feet_switches_per_s']:.2f}/s"
+    )
+
+
+def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool, noise: float | None = None) -> None:
     env = build_env(model_id, stage)
     try:
         label = f"{model_id} stage {stage}"
@@ -189,22 +198,21 @@ def report(model_id: ModelId, stage: int, episodes: int, seed: int, sweep: bool)
                 )
             return
 
-        result = score(env, episodes, seed)
+        result = score(env, episodes, seed, noise=noise)
         print(f"\n{label}: zero-action baseline ({episodes} episodes, reset_noise={env.reset_noise_scale})")
         print(f"  reward             {result['reward_mean']:.2f} +/- {result['reward_std']:.2f}")
         print(f"  reward mean-std    {result['reward_mean_minus_std']:.2f}")
         standing = (
-            "never reached the horizon"
+            "no surviving episodes"
             if result["n_standing"] == 0
             else f"{result['reward_mean_standing']:.2f} +/- {result['reward_std_standing']:.2f}"
         )
-        print(
-            f"  reward standing    {standing}"
-            f"   ({result['n_standing']} of {result['episodes']} episodes reached the horizon)"
-        )
+        print(f"  reward standing    {standing}   ({result['n_standing']} of {result['episodes']} episodes survived)")
         print(f"  episode length     {result['length_mean']:.1f} of {result['horizon']}")
         print(f"  full-horizon share {result['full_horizon_share']:.0%}")
         print(f"  terminations       {result['terminations']}")
+        if summary := _touch_summary(result):
+            print(summary)
         kind = load_stage_config(model_id, stage)["curriculum_kwargs"].get("gate_kind")
         if kind == STANCE_HEADING_GATE_KIND:
             print("  Zero action was measured at 0° only. Certification checks floor support at all six headings.")
@@ -393,8 +401,13 @@ def preflight(
         )
     for name, summary in summaries.items():
         stance_gate = results[name]["stance_gate"]
+        touch = _touch_summary(results[name])
+        if summary or touch:
+            lines.extend(["", f"{model_display_name(name)} — zero action at 0°"])
+        if touch:
+            lines.append(touch)
         if summary:
-            lines.extend(["", f"{model_display_name(name)} — zero action at 0°", f"  {summary}"])
+            lines.append(f"  {summary}")
         if stance_gate["passed"]:
             continue
         check = "0° hold check" if stance_gate["gate_kind"] == STANCE_HEADING_GATE_KIND else stance_gate["gate_kind"]
@@ -493,11 +506,17 @@ def main(argv: list[str]) -> None:
         default=PUBLICATION_SEED_START,
         help=f"first evaluation seed (default {PUBLICATION_SEED_START})",
     )
-    parser.add_argument("--sweep-noise", action="store_true", help="sweep reset_noise_scale instead of one point")
+    noise = parser.add_mutually_exclusive_group()
+    noise.add_argument("--noise", type=float, help="override the stage's reset_noise_scale")
+    noise.add_argument("--sweep-noise", action="store_true", help="sweep reset_noise_scale instead of one point")
     args = parser.parse_args(argv)
+    if args.episodes < 1:
+        parser.error("--episodes must be positive")
+    if args.noise is not None and (not np.isfinite(args.noise) or args.noise < 0):
+        parser.error("--noise must be finite and nonnegative")
 
     for model_id in parsed_model_ids(parser, args):
-        report(model_id, args.stage, args.episodes, args.seed, args.sweep_noise)
+        report(model_id, args.stage, args.episodes, args.seed, args.sweep_noise, args.noise)
 
 
 if __name__ == "__main__":

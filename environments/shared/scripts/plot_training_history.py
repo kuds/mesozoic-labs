@@ -12,17 +12,10 @@ set; several give the comparison set, one colour per seed (else per run) and
 one line style per ``--groups`` value.  Labels must be distinct.  On a
 comparison, a run that records no CoP band is counted against the edges the
 band-paying runs share; ``--reference-band`` gives the edges explicitly (for a
-single control run, say).  ``--judged`` names, per stage directory, a
-directory of that run's judge files (``judge_<steps>.json``,
-``judge_final.json``; ``-`` for none): the outcomes page then draws K3's
-inputs at each judged checkpoint (the stance3, stance4, stance5 and stance5
-replication judges' files, whose K3 is the same), as a readout of the stance5
-replication judge's K3 criterion, never a verdict, and page
-``17_exploration_k3`` draws K3's falls there beside the leg actuators' std
-(the JSON's ``exploration.leg_std_at_k3``).  The judge files are the report's
-only K3 source: without them page 17's K3 panel says so.  They are T. rex
-hold judges; no other model has one.  A run that is still training can be
-drawn from a copy of its stage directory at any point.
+single control run, say).  For historical T. rex hold runs, ``--judged`` adds verified
+offline noise tests to the outcomes and exploration pages. Each run takes a
+directory containing ``judge_<steps>.json`` or ``judge_final.json``, or ``-``
+to skip the comparison.
 
 Manual reports must stay outside every directory holding ``provenance.json``
 and outside each input stage's parent, even for copies without provenance.
@@ -118,10 +111,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         nargs="+",
         default=None,
         metavar="JUDGED_DIR",
-        help="one per STAGE_DIR ('-' for none): a directory of that run's judge files (judge_<steps>.json, "
-        "judge_final.json), read for K3's inputs (the stance3 to stance5 judges' files: the same K3), drawn as a "
-        "readout of the stance5 replication judge's K3 criterion, never a verdict, on the outcomes page and on "
-        "page 17_exploration_k3 (with the JSON's exploration.leg_std_at_k3); the report's only K3 source",
+        help="optional offline judge directory for each historical T. rex hold run ('-' to omit). "
+        "Verified noise panels appear on the outcomes and exploration pages.",
     )
     args = parser.parse_args(argv)
     stage_dirs = [path.resolve() for path in args.stage_dirs]

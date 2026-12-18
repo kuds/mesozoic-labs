@@ -302,7 +302,6 @@ _DIAGNOSTIC_KEYS = frozenset(
     {
         "diagnostics_plateau_window",
         "diagnostics_plateau_min_relative_variation",
-        "supplementary_episodes",
         "hold_report_episodes",
         "baseline_warn_after_budget_fraction",
         # The posture-drift advisory (curriculum/posture_watch.py): a warning

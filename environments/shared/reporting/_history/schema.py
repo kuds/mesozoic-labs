@@ -181,11 +181,7 @@ NOT_RECORDED: tuple[str, ...] = (
     "written since those columns were added; an older run's are absent series. The left-minus-right hip roll is "
     "each episode's left leg's mean minus its right leg's, both + abduction. A model without a head-tip site or a "
     "neck or head pitch hinge reads nan there. No gate reads them.",
-    "The evaluation episodes are the deterministic policy's, at yaw 0 on the evaluation env's own resets. The "
-    "judge's perturbation panels (its joint-noise falls, K3) and its verdicts are not in these files: the outcomes "
-    "page draws K3's inputs only from the judge files a caller names (--judged; the stance3, stance4, stance5 and "
-    "stance5 replication judges' files, whose K3 is the same), as a readout of the stance5 replication judge's K3 "
-    "criterion, never a verdict. The training falls are the stochastic training policy's.",
+    "Evaluation episodes use the deterministic policy. Training falls use the stochastic training policy.",
     "The saturating actuator and the saturation fraction itself are recorded per episode (saturated_actuator, "
     "saturated_actuator_fraction) only in ledgers written since those columns were added; an older run's are absent "
     "series, and its screen_v2_reasons lists max_actuator_saturation_fraction without naming the actuator. An episode "
@@ -199,9 +195,7 @@ NOT_RECORDED: tuple[str, ...] = (
     "(policy_probe.npz holds it per update where the run kept that file; the exploration page reads it there).",
     "The body columns (commands, tail and body posture, energy, drift and slip, joint stops, the centre of mass and "
     "momentum, base wrenches, head rate) are recorded per episode only in ledgers written since they were added; an "
-    "older run's are absent series, and a model without a part (no tail, no neck) reads nan there. K3 is read from "
-    "the judge's files only (--judged): the k3_panel.json a run wrote before the in-run K3 panel was retired "
-    "(2026-11-26) is not read. The normalization page reads only saved VecNormalize pickles.",
+    "older run's are absent series, and a model without a part (no tail, no neck) reads nan there.",
     "The per-rollout clip shares are the training rollouts' (sampled actions, and the policy's means at the same "
     "observations), from policy_probe.npz only where the run kept it and wrote its rollout_* arrays; an older run's "
     "are absent series. The JSON keeps each actuator's peak and last values; the per-rollout series are in the file.",

@@ -24,7 +24,7 @@ class TestCallbacksWithoutSB3:
             with pytest.raises(ImportError, match="stable-baselines3.*constraints.txt.*train"):
                 CurriculumCallback(
                     curriculum_manager=MagicMock(),
-                    eval_env=MagicMock(),
+                    eval_callback=MagicMock(),
                 )
 
     def test_stage_warmup_callback_raises_without_sb3(self):

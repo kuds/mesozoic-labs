@@ -16,18 +16,9 @@ Usage with CurriculumManager directly::
         manager.advance()
         new_config = manager.current_config()
 
-Usage with CurriculumCallback (SB3 integration)::
-
-    from environments.shared.curriculum import CurriculumManager, CurriculumCallback
-    from environments.shared.model_id import ModelId
-
-    manager = CurriculumManager(model_id=ModelId("velociraptor_mongoliensis", "anatomical"))
-    curriculum_cb = CurriculumCallback(manager, eval_env, eval_freq=50000)
-
-    model.learn(total_timesteps=500_000, callback=curriculum_cb)
-
-    if curriculum_cb.ready_to_advance:
-        manager.advance()
+With SB3, set ``log_path`` on a ``StageAwareEvalCallback`` and pass
+``[evaluator, CurriculumCallback(manager, evaluator)]`` to ``model.learn``.
+Training diagnostics and advancement share the evaluator's observations.
 
 The manager is separated from the SB3 callbacks so that a notebook or other
 non-SB3 training loop can drive the curriculum without importing SB3 at all:

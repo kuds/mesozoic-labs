@@ -1786,7 +1786,7 @@ HTML. Generating the JSON alone does not require the plotting libraries.
 
 | Page | What it draws, against the training step |
 |---|---|
-| Outcomes | Clean episodes (`screen_v2_clean`), falls (shorter than the horizon) and the mean return per evaluation, and the training falls per 262,144-step window of `train_episodes.csv` (`cause` not `truncated`; the stochastic policy's); with `--judged`, the stance5 replication judge's K3 readout (below) |
+| Outcomes | Clean episodes (`screen_v2_clean`), falls and mean return per evaluation. Training falls per 262,144 steps exclude timeouts, successes and terrain exits. Verified `--judged` files add historical K3 results. |
 | Saturation | The episodes per evaluation listing `max_actuator_saturation_fraction` in `screen_v2_reasons` (on a stage with no screen, the episodes whose `settled_saturated_actuator_fraction` exceeds 0.10, named by `settled_saturated_actuator`); those episodes by the actuator each names (`saturated_actuator`) and its sign; `saturated_actuator_fraction` (mean and worst episode) against the stage's `max_actuator_saturation_fraction` bar; `actuator_force_frac_max` against its limit of 1; and, per training rollout from `policy_probe.npz`, each actuator's share of sampled actions clipped at a bound and of the policy's means beyond one; and, per training rollout from `diagnostics.npz` (every model, PPO and SAC), each actuator's share of sampled actions at `\|action\| >= 0.99`, split by sign |
 | Whole-foot CoP | Per foot, the signed `<label>_foot_cop_fore_aft` with the reward band's edges; the full-horizon episodes with either foot's window mean outside the band; the report-only `max_foot_cop_fore_aft` |
 | Pad CoP and the pad rail | Per foot, the signed `<label>_sole_cop_fore_aft` with the pad band's edges; the rail's own `max_sole_cop_fore_aft` (mean and worst episode) against its bar; the full-horizon episodes over that bar; those outside the pad band |
@@ -1802,7 +1802,7 @@ HTML. Generating the JSON alone does not require the plotting libraries.
 | Tail and body (`14_tail_body`) | `tail_tip_chord_mean_deg` shaded from the lowest episode's window minimum to the highest's window maximum; the `tail_<n>_<pitch\|yaw>_mean_deg` hinges; `root_height_mean_m` and `root_height_min_m`; `root_pitch_mean_deg` and `root_roll_mean_deg`, each shaded over its episodes' window range |
 | Energy (`15_energy`) | Per actuator group (legs, tail, neck_head, other where present): absolute work (log), net work, peak power (log), torque RMS as a fraction of the force limit, command jitter; each leg's absolute work (log) |
 | Drift and slip (`16_drift_slip`) | `window_displacement_fore_aft_m` and `_lateral_m`; `window_path_length_m` beside `window_displacement_m`; `window_yaw_change_signed_deg`; per foot, `<label>_slip_m` and `<label>_site_travel_m` (log) |
-| Exploration and K3 (`17_exploration_k3`) | The leg actuators' exploration std over training (below) beside K3's noise falls from the judge files (`--judged`) |
+| Leg actuator exploration noise (`17_exploration_k3`) | Standard deviation of leg actions over training. Verified `--judged` files add a panel of historical noise tests. |
 | Normalization (`18_obs_normalization`) | The observation normalization's drift per checkpoint, from the VecNormalize pickles in `checkpoints/` (below) |
 | Body dynamics (`19_body_dynamics`) | The four MjData-derived extras: each limited joint's stop share and mean stop torque (only joints ever on a stop), the tail-base and neck-base pitch moment and load, the CoM's and capture point's toe and heel margins, the centroidal angular momentum RMS, the head's angular-rate RMS |
 | Gait ledger (`20_gait_ledger`) | The gait columns over the run's last 6 evaluations (`--gait-evaluations`), as text lines, and each per evaluation (its median): `window_yaw_change_signed_deg` (+ left) led by its same-sign share, since it runs from the settle step to the episode end and so includes steering toward the task's target ("magnitude includes target steering"); `window_displacement_lateral_m`; the `leg_q_<left>_minus_<right>_<joint>_deg` offsets (window-mean angle from home, + = left above right); the right-over-left `<foot>_leg_work_abs_j` and `<foot>_slip_m` ratios (per episode, then the median); `root_roll_mean_deg` (+ right side down); `saturated_actuator` and `saturated_actuator_fraction`; each `<joint>_stop_share`; `head_angular_rate_rms_dps`. Report-only flags on a locomote stage only, each bar a choice set on three seeds and three hand-built walks: VEER (same-sign share >= 0.8; only that half of the gait report's bar, with no turn-rate bar, so a consistent turn of any size fires it), ASYMMETRY (`<foot>_leg_work_abs_j` max/min > 1.3, a proxy for the gait report's leg-power bar), LEAN (\|roll\| > 2 deg), ON STOP (`<joint>_stop_share` > 0.05). The numbers, their trend and the rules are the JSON's per-run `gait_ledger` block; a column the ledger lacks is listed as absent, and a run with no full-horizon evaluation episode says so |
@@ -1915,46 +1915,18 @@ with a legend. The posture panels keep a least y span (0.05 m for the head
 tip, 1 degree for the pitches and hip rolls) with plain tick labels, so a
 near-constant series is not drawn at micrometre scale with an offset.
 
-`--judged` names, per stage directory (`-` for none), a directory of that
-run's judge files: `judge_<steps>.json` and `judge_final.json`, one per
-judged checkpoint, as the hold judges write them (their other panels,
-`judge_best.json`, `judge_quick_<steps>.json` and the like, are listed as
-not read). Only the stance3, stance4, stance5 and stance5 replication
-judges' files are read (`stance3-judge/v1`, `stance4-judge/v1`,
-`stance5-judge/v1`, `stance5r-judge/v1`: their criteria fix the same K3),
-each named by its own judge; a file of any other schema is skipped with
-its reason, since its K3 need not be this one. The outcomes page then
-gains a last panel: a readout of the
-stance5 replication judge's K3 criterion
-(`docs/investigations/stance_2026_10/stance5/replication/criteria.txt`,
-"CRITERIA, PER RUN", unchanged from stance3 and stance4: "K3, robustness at
-6,291,456 and at final: joint-space noise falls at most 2 of 20, and
-own-sigma falls at most 1 of 20"), labelled as such and never as a verdict.
-Its inputs are the judge's own perturbation panels on spawns 3042-3061 at
-each judged checkpoint (`noise_matched_control_joint` and
-`noise_matched_own`: `falls` of `n`), not the ledger's deterministic
-evaluations, which hold none of them. One run's panel draws both counts per
-judged checkpoint against K3's two bars (dashed and dotted), the
-checkpoints K3 reads (6,291,456 and the final, at the judge's recorded
-`checkpoint_num_timesteps`) filled and annotated `joint/own`; a comparison
-draws one strip per run, a cell per judged checkpoint with `joint/own`
-written in it, coloured by the joint-space falls and outlined at K3's
-checkpoints. A file that is not a full noise run, records another seed than
-the run's or lacks either panel is skipped with its reason. The JSON's
-`judge_k3` keeps every point, with `joint_within_bar` and `own_within_bar`
-at K3's checkpoints, withheld (null, with `within_bar_withheld`) where
-either panel is not K3's 20 episodes on spawns 3042-3061 or its `falls`
-disagrees with its listed episodes, as the scorers check them; the HTML
-lists them per run and the checkpoint table
-adds `judge joint` and `judge own` at a checkpoint judged at exactly that
-step. Whether a run holds stays the scorer's (`score_stance5r.py`, with the
-criteria's missing-file, refusal and run-handling rules, none of which is
-applied here). Without `--judged` (the stage-end report) the panel is not
-drawn.
+For historical anatomical T. rex Hold runs, `--judged` accepts one offline
+judge directory per run. Use `-` to skip a run. The reader accepts
+`judge_<steps>.json` and `judge_final.json` from the stance3 through stance5
+replication series. The outcomes and exploration plots require a matching
+training seed and checkpoint step, with consistent fall counts for all
+20 spawns (3042–3061) in both noise tests. The HTML table and `judge_k3`
+JSON explain rejected points. At 6,291,456 steps and the final checkpoint,
+the [original K3 criteria](investigations/stance_2026_10/stance5/replication/criteria.txt)
+allowed up to two joint-space falls and one own-sigma fall. The scorer
+determines the verdict.
 
-Pages 13 to 19 come after the hip roll page, so every earlier page keeps its
-name; they draw the body columns ("The body columns", above) and the judge
-files' K3 (page 17), report only. Older ledgers without body columns
+Pages 13 to 19 show additional diagnostics. Older ledgers without body columns
 show labelled absent panels. The captions and JSON's `absent` list the
 missing measurements. A column for a missing part (no tail, no neck) reads nan on
 every episode and its panel says "the model has no such part". The rail and
@@ -1966,36 +1938,16 @@ coloured by the actuator most of its episodes name); their absent note on
 an older ledger names `rail_actuators` and `parked_actuators`. A comparison draws a multi-column panel as one panel per
 column, a line per run.
 
-- **Exploration and K3** (`17_exploration_k3`). Above: each leg actuator's
-  `exp(log_std)` (the actuators named with a side, `r_`, `l_`, `fr_` and so
-  on, that drive no arm, claw or shoulder) on a log axis, from
-  `policy_probe.npz`'s `std_per_actuator` at every PPO update (float32),
-  else from the checkpoint zips; a left-right pair in one colour, drawn once
-  and marked tied when the two are bitwise equal throughout (as the
-  mirror-symmetric PPO keeps them); dashed, 0.08, the stance3 design's
-  line-2 floor on hip pitch, knee and ankle, a reference no stage applies.
-  The names need the run's physics, as the std page's do. A pair is drawn
-  right solid, left dashed, as on every other page (the specification
-  asked for left solid, right dashed; kept for consistency). Below: K3's
-  two noise tests at each checkpoint the judge files judged, where
-  `--judged` names them (filled markers with a dark edge: diamonds for the
-  joint-space falls, crosses for the own-sigma falls); K3's bars (in the
-  legend) where a point has 20 episodes, and `joint/own` written at K3's
-  checkpoints (6,291,456 and the final; stacked where two points share a
-  step), with `joint_within_bar` and `own_within_bar` in the JSON's
-  `judge_k3`, withheld where a panel is not 20 episodes on spawns
-  3042-3061. A comparison draws each run's mean leg std and its falls in
-  its colour. The JSON's `exploration` gives each leg actuator's std at
-  every judged K3 point (`leg_std_at_k3`): the point's own sigma where the
-  judge recorded it (`noise_matched_own`'s `sigma_vector`: `exp(log_std)`
-  of the very weights K3 rolled), else the last update at or before it,
-  which at a final point is the update before the last `train()`;
-  `std_source` says which. The checkpoint table adds `tail chord deg` and
-  `legs work J`, the row's evaluation's `tail_tip_chord_mean_deg` and
-  `legs_work_abs_j` (their means over its full-horizon episodes), where the
-  ledger has them. Without judge files the lower panel says so. A
-  `k3_panel.json` left in a stage directory by a run trained before the
-  in-run panel was retired (2026-11-26) is not read.
+- **Leg actuator exploration noise** (`17_exploration_k3`). Each line shows
+  `exp(log_std)` on a log scale, from `policy_probe.npz` at each PPO update
+  or from saved checkpoints. Left and right use dashed and solid lines.
+  Identical pairs share a line. Comparisons show the mean per run.
+  Only when every run has verified K3 results does the chart show the
+  historical 0.08 reference. The optional lower panel uses diamonds for
+  joint-space falls and crosses for own-sigma falls. For each verified
+  checkpoint, `exploration.leg_std_at_k3` uses the judge's `sigma_vector`
+  or the last available value at or before that step. The `std_source`
+  field identifies which. Old in-run `k3_panel.json` files are ignored.
 - **Normalization** (`18_obs_normalization`). From each periodic
   (`<prefix>_vecnormalize_<steps>_steps.pkl`) and the final
   (`<prefix>_final_vecnorm.pkl`) VecNormalize pickle in `checkpoints/`, the pairs

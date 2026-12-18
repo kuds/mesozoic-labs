@@ -78,8 +78,8 @@ def _bare_stage_aware_callback(
     callback.evaluations_forward_velocities = []
     callback.evaluations_unsupported_duties = []
     callback.evaluations_bilateral_duties = []
-    callback._episode_forward_sums = {}
-    callback._episode_forward_counts = {}
+    callback._episode_motion = {}
+    callback.locomotion_reports = []
     callback._current_eval_forward_velocities = []
     callback._episode_steps = {}
     callback._episode_unsupported = {}
@@ -132,6 +132,32 @@ class TestStageAwareEvalCallback:
         callback._log_success_callback({"i": 0, "done": True, "info": {"forward_vel": 3.0}}, {})
 
         assert callback._current_eval_forward_velocities == [2.0]
+
+    def test_motion_uses_the_same_episodes_as_the_screen(self):
+        callback = _bare_stage_aware_callback()
+        callback.control_dt = 0.02
+        callback.locomotion_success_keys = ("course_complete",)
+
+        def observe(worker, done, **info):
+            callback._log_success_callback({"i": worker, "done": done, "info": info, "reward": 1.0}, {})
+
+        observe(0, False, forward_vel=-3.0, course_eligible=True, course_complete=True)
+        observe(1, True, forward_vel=2.0, course_eligible=False, **{"TimeLimit.truncated": True})
+        observe(
+            0, True, forward_vel=1.0, distance_traveled=0.09, xy_displacement_m=0.03, **{"TimeLimit.truncated": True}
+        )
+        assert callback._current_eval_forward_velocities == [2.0, -1.0]
+        other, first = callback.locomotion_reports
+        assert "success_rate" not in other and first["success_rate"] == 1
+        assert first["elapsed_s"] == 0.04 and first["signed_forward_progress_m"] == pytest.approx(-0.04)
+        assert first["distance_traveled"] == 0.09 and first["xy_displacement_m"] == 0.03
+        assert first["termination_reason"] == "truncated"
+        callback._reset_forward_velocity_capture()
+        assert not callback.locomotion_reports
+        observe(0, False, forward_vel=2.0)
+        observe(0, True, **{"TimeLimit.truncated": True})
+        assert math.isnan(callback._current_eval_forward_velocities[0])
+        assert "mean_forward_velocity" not in callback.locomotion_reports[0]
 
     def test_prints_no_success_line(self, capsys):
         pytest.importorskip("stable_baselines3")

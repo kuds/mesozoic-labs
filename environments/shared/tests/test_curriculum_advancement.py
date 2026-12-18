@@ -1,10 +1,9 @@
 """Tests for environments.shared.curriculum.advancement."""
 
 import logging
-import re
-from unittest.mock import MagicMock, patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
-import numpy as np
 import pytest
 
 from environments.shared.curriculum import (
@@ -14,301 +13,82 @@ from environments.shared.curriculum import (
     StageWarmupCallback,
 )
 from environments.shared.curriculum.stance_gate import STANCE_GATE_KIND
-from environments.shared.model_id import ModelId
 
 
-class TestCallbackMethodsMocked:
-    """Test callback methods by constructing instances via __new__ and mocking."""
-
-    def test_on_step_returns_true_before_eval_freq(self):
-        """_on_step returns True when eval_freq hasn't been reached."""
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_freq = 10000
-        cb._last_eval_step = 0
-        cb.num_timesteps = 5000
-        assert cb._on_step() is True
-
-    def test_on_step_delegates_to_standalone(self):
-        """_on_step calls _on_step_standalone when eval_callback is None."""
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_freq = 10000
-        cb._last_eval_step = 0
-        cb.num_timesteps = 15000
-        cb.eval_callback = None
-        with patch.object(CurriculumCallback, "_on_step_standalone", return_value=True) as mock_standalone:
-            result = cb._on_step()
-        assert cb._last_eval_step == 15000
-        mock_standalone.assert_called_once()
-        assert result is True
-
-    def test_on_step_delegates_to_eval_callback_path(self):
-        """_on_step calls _on_step_with_eval_callback when eval_callback is set."""
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_freq = 10000
-        cb._last_eval_step = 0
-        cb.num_timesteps = 15000
-        cb.eval_callback = MagicMock()
-        with patch.object(CurriculumCallback, "_on_step_with_eval_callback", return_value=True) as mock_ecb:
-            result = cb._on_step()
-        mock_ecb.assert_called_once()
-        assert result is True
-
-    def test_log_locomotion_metrics_empty(self):
-        """_log_locomotion_metrics returns early on empty list."""
-        cb = object.__new__(CurriculumCallback)
-        cb._log_locomotion_metrics([])  # should not raise
-
-    def test_log_locomotion_metrics_with_data(self, caplog):
-        """_log_locomotion_metrics aggregates the reports and logs the metrics and terminations."""
-        cb = object.__new__(CurriculumCallback)
-        cb.curriculum_manager = MagicMock()
-        cb.curriculum_manager.current_stage = 1
-
-        mock_agg = {
-            "mean_mean_forward_velocity": 1.5,
-            "mean_signed_forward_progress_m": -10.0,
-            "mean_mean_pelvis_height": 0.3,
-            "termination_counts": {"timeout": 3, "fall": 1},
-        }
-
-        reports = [{"some": "report"}]
-        with (
-            patch("environments.shared.curriculum.advancement.LocomotionMetrics") as MockMetrics,
-            caplog.at_level(logging.INFO, logger="environments.shared.curriculum.advancement"),
-        ):
-            MockMetrics.aggregate_episodes.return_value = mock_agg
-            cb._log_locomotion_metrics(reports)
-
-        MockMetrics.aggregate_episodes.assert_called_once_with(reports)
-        messages = [record.getMessage() for record in caplog.records]
-        assert (
-            "Stage 1 locomotion: forward_velocity_mps=1.500, signed_forward_progress_m=-10.000, root_height_m=0.300"
-            in messages
-        )
-        assert "Stage 1 terminations (1 eps): fall=1, timeout=3" in messages
-
-    def test_no_success_sample_is_collected(self):
-        """No gate kind consumes task success since decision D-D59, so neither eval collects success flags."""
-        import inspect
-
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.evaluations_forward_velocities = [[1.0]]
-        cb.curriculum_manager = MagicMock()
-        cb.curriculum_manager.current_threshold = StageThreshold()
-        cb.curriculum_manager.should_advance.return_value = False
-        cb._read_latest_eval = MagicMock(return_value=([100.0], [1000.0], 1))
-        cb._run_supplementary_eval = MagicMock(return_value=([1.0], []))
-        cb._log_locomotion_metrics = MagicMock()
-
-        assert cb._on_step_with_eval_callback() is True
-
-        assert cb.curriculum_manager.should_advance.call_args.args == ([100.0], [1000.0], [1.0], None)
-        assert not hasattr(CurriculumCallback, "_success_rates_for_stage")
-        source = inspect.getsource(CurriculumCallback)
-        assert not {"success_flags", "ep_success", "bite_success", "successes"} & set(re.findall(r"\w+", source))
-
-    def test_forward_velocity_gate_prefers_main_eval_sample(self):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.evaluations_forward_velocities = [[1.0, 1.5], [2.0, 2.5]]
-
-        result = cb._forward_velocities_for_eval(2, [9.0])
-
-        assert result == [2.0, 2.5]
-
-    def test_forward_velocity_gate_supports_plain_eval_callback(self):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock(spec=[])
-
-        result = cb._forward_velocities_for_eval(1, [0.5, 0.75])
-
-        assert result == [0.5, 0.75]
-
-    def test_eval_callback_path_gates_on_main_eval_velocity_sample(self):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.evaluations_forward_velocities = [[1.0, 1.5, 2.0]]
-        cb.curriculum_manager = MagicMock()
-        cb.curriculum_manager.current_threshold = StageThreshold(min_avg_forward_vel=1.0)
-        cb.curriculum_manager.should_advance.return_value = False
-        cb._read_latest_eval = MagicMock(return_value=([100.0] * 3, [1000.0] * 3, 1))
-        cb._run_supplementary_eval = MagicMock(return_value=([9.0], []))
-        cb._log_locomotion_metrics = MagicMock()
-
-        assert cb._on_step_with_eval_callback() is True
-
-        cb.curriculum_manager.should_advance.assert_called_once_with(
-            [100.0] * 3,
-            [1000.0] * 3,
-            [1.0, 1.5, 2.0],
-            # No hold panel: this stage gates on reward_and_length/v1, so
-            # the hold capture is not consulted at all.
-            None,
-        )
-
-
-class TestEvalHorizon:
-    """Cleanup CU-10a: the hold panel's horizon is the one the evaluation env runs.
-
-    ``CurriculumManager`` re-reads the stage TOMLs, so a horizon taken from its
-    ``current_config()`` never saw an overridden ``env.max_episode_steps``: the
-    panel counted an episode as full against the TOML's horizon
-    (``stance_gate.py``, ``lengths >= horizon``).  ``train_curriculum`` now
-    passes the overridden stage config's horizon as ``eval_horizon``.
-    """
-
-    @staticmethod
-    def _callback(eval_horizon=None, *, toml_horizon=1000, duties=None):
-        """A hold-gated callback whose manager reads *toml_horizon* from the stage TOML."""
-        cb = object.__new__(CurriculumCallback)
-        cb.curriculum_manager = MagicMock()
-        cb.curriculum_manager.current_config.return_value = {"env_kwargs": {"max_episode_steps": toml_horizon}}
-        cb.curriculum_manager.current_threshold = StageThreshold(gate_kind=STANCE_GATE_KIND)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.evaluations_unsupported_duties = [duties or []]
-        if eval_horizon is not None:
-            cb.eval_horizon = eval_horizon
-        return cb
-
-    def test_an_override_below_the_toml_horizon_is_the_horizon(self):
-        assert self._callback(32, toml_horizon=1000)._eval_horizon() == 32
-
-    def test_an_override_above_the_toml_horizon_is_the_horizon(self):
-        assert self._callback(2000, toml_horizon=1000)._eval_horizon() == 2000
-
-    def test_unset_it_is_the_managers_toml_horizon(self):
-        cb = self._callback(toml_horizon=1000)
-        assert cb.eval_horizon is None
-        assert cb._eval_horizon() == 1000
-        cb.curriculum_manager.current_config.assert_called_once_with()
-
-    def test_episodes_that_reach_an_overridden_short_horizon_are_full(self):
-        """40 episodes of 32 steps under a 1,000-step TOML: every one is full and supplies its duty."""
-        cb = self._callback(32, toml_horizon=1000, duties=[0.0] * 40)
-
-        panel = cb._stance_panel_for_eval(1, [10.0] * 40, [32.0] * 40)
-
-        assert panel is not None
-        assert panel.full_horizon_fraction == 1.0
-        assert panel.n_duty_episodes == 40
-        assert panel.mean_unsupported_duty == 0.0
-
-    def test_an_episode_short_of_an_overridden_long_horizon_is_not_full(self):
-        """Above the TOML's 1,000 steps, an episode ending at 1,500 no longer counts as full."""
-        cb = self._callback(2000, toml_horizon=1000, duties=[0.0, 0.0])
-
-        panel = cb._stance_panel_for_eval(1, [10.0, 10.0], [1500.0, 2000.0])
-
-        assert panel is not None
-        assert panel.full_horizon_fraction == 0.5
-        assert panel.n_duty_episodes == 1
-
-    def test_the_constructor_takes_it_after_the_existing_parameters(self):
-        pytest.importorskip("stable_baselines3")
-        manager = MagicMock()
-        manager.current_config.return_value = {"env_kwargs": {"max_episode_steps": 1000}}
-
-        # A positional caller of the seven earlier parameters is unaffected.
-        positional = CurriculumCallback(manager, MagicMock(), 50000, 30, None, 10, 0)
-        assert positional.eval_horizon is None
-        assert positional._eval_horizon() == 1000
-
-        given = CurriculumCallback(curriculum_manager=manager, eval_env=MagicMock(), eval_horizon=32)
-        assert given.eval_horizon == 32
-        assert given._eval_horizon() == 32
-
-
-class _OneStepVecEnv:
-    """A one-env VecEnv stand-in whose every episode is one step ending with *info*."""
-
-    def __init__(self, info):
-        self.info = info
-
-    def reset(self):
-        return np.zeros((1, 1))
-
-    def step(self, action):
-        return np.zeros((1, 1)), np.array([1.0]), np.array([True]), [dict(self.info)]
-
-
-class TestSpeciesSuccessKeys:
-    """The supplementary and standalone evaluations' locomotion reports read the species' success keys.
-
-    Both used to loop over (bite_success, strike_success, food_reached), so an Allosaurus course_complete read 0.0.
-    No gate reads success since decision D-D59, so the keys reach the locomotion report only, never the gate.
-    """
-
-    CASES = [
-        (ModelId("allosaurus_fragilis", "anatomical"), "course_complete"),
+@pytest.fixture
+def panel():
+    """A resumed evaluator with one historical row. It has no environment to roll again."""
+    pytest.importorskip("stable_baselines3")
+    manager = MagicMock(current_stage=1, current_threshold=StageThreshold())
+    manager.should_advance.return_value = False
+    evaluation = SimpleNamespace(
+        log_path="evaluations",
+        evaluations_results=[[99.0]],
+        evaluations_length=[[1000]],
+        evaluations_forward_velocities=[[]],
+        evaluations_unsupported_duties=[[]],
+        evaluations_termination_causes=[[]],
+        horizon=32,
+        locomotion_reports=[],
+    )
+    callback = CurriculumCallback(manager, evaluation, success_keys=["course_complete"])
+    assert evaluation.locomotion_success_keys == ("course_complete",)
+    assert callback._on_step() is True
+    manager.should_advance.assert_not_called()
+    evaluation.evaluations_results.append([10.0, 20.0])
+    evaluation.evaluations_length.append([32, 32])
+    evaluation.evaluations_forward_velocities.append([1.0, 2.0])
+    evaluation.evaluations_unsupported_duties.append([0.1, 0.5])
+    evaluation.evaluations_termination_causes.append(["truncated", "fallen"])
+    evaluation.locomotion_reports = [
+        {"mean_forward_velocity": 1.0, "termination_reason": "truncated", "course_eligible": True, "success_rate": 1},
+        {"mean_forward_velocity": 2.0, "termination_reason": "fallen", "course_eligible": False},
     ]
+    return callback
 
-    @staticmethod
-    def _callback(info, success_keys, *, episodes=3):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_env = _OneStepVecEnv(info)
-        cb.model = MagicMock()
-        cb.model.predict.return_value = (np.zeros((1, 1)), None)
-        cb.supplementary_episodes = episodes
-        cb.n_eval_episodes = episodes
-        cb.curriculum_manager = MagicMock()
-        cb.curriculum_manager.current_stage = 3
-        cb.curriculum_manager.current_threshold = StageThreshold()
-        cb.curriculum_manager.should_advance.return_value = False
-        if success_keys is not None:
-            cb.success_keys = success_keys
-        return cb
 
-    @staticmethod
-    def _species_keys(model_id):
-        from environments.shared.species_registry import get_species_config
+def test_curriculum_requires_the_evaluator_to_record_episodes():
+    pytest.importorskip("stable_baselines3")
+    with pytest.raises(ValueError, match="log_path"):
+        CurriculumCallback(MagicMock(), SimpleNamespace(log_path=None))
 
-        return get_species_config(model_id).success_keys
 
-    @pytest.mark.parametrize(("model_id", "key"), CASES, ids=lambda case: str(case))
-    def test_the_supplementary_evaluation_reports_the_species_success(self, model_id, key):
-        cb = self._callback({"forward_vel": 0.0, key: 1.0}, self._species_keys(model_id))
+@pytest.mark.parametrize(
+    "kind", ["hold_quality_heading/v1", "command_tracking/v1", "recover_quality/v1", "hold_quality/v2"]
+)
+def test_post_training_panels_log_once_without_advancing(panel, kind, caplog):
+    panel.curriculum_manager.current_threshold = StageThreshold(gate_kind=kind)
+    with caplog.at_level(logging.INFO):
+        assert panel._on_step() is True
+        assert panel._on_step() is True
+    assert caplog.text.count("forward_velocity_mps=1.500") == 1
+    assert "Course completion 1/1 eligible starts" in caplog.text
+    assert "Stage 1 terminations (2 eps): fallen=1, truncated=1" in caplog.text
+    panel.curriculum_manager.should_advance.assert_not_called()
+    assert not panel.ready_to_advance
 
-        _, reports = cb._run_supplementary_eval()
 
-        assert [report["success_rate"] for report in reports] == [1.0, 1.0, 1.0]
+def test_live_gate_receives_each_new_evaluation_once(panel):
+    assert panel._on_step() is True
+    assert panel._on_step() is True
+    panel.curriculum_manager.should_advance.assert_called_once_with([10.0, 20.0], [32, 32], [1.0, 2.0], None)
 
-    @pytest.mark.parametrize(("model_id", "key"), CASES, ids=lambda case: str(case))
-    def test_the_standalone_evaluation_passes_no_success_to_the_gate(self, model_id, key):
-        cb = self._callback({"forward_vel": 0.0, key: 1.0}, self._species_keys(model_id))
-        cb._log_locomotion_metrics = MagicMock()
 
-        assert cb._on_step_standalone() is True
+@pytest.mark.parametrize("velocities", [[1.0], [1.0, float("nan")]])
+def test_velocity_gate_never_uses_a_partial_sample(panel, velocities):
+    panel.eval_callback.evaluations_forward_velocities[-1] = velocities
+    assert panel._on_step() is True
+    assert panel.curriculum_manager.should_advance.call_args.args[2] is None
 
-        rewards, lengths, _, stance_panel = cb.curriculum_manager.should_advance.call_args.args
-        assert (rewards, lengths, stance_panel) == ([1.0] * 3, [1.0] * 3, None)
-        (reports,) = cb._log_locomotion_metrics.call_args.args
-        assert [report["success_rate"] for report in reports] == [1.0, 1.0, 1.0]
 
-    def test_another_species_key_is_not_a_success(self):
-        cb = self._callback({"forward_vel": 0.0, "bite_success": 1.0, "course_complete": 0.0}, ["course_complete"])
-
-        _, reports = cb._run_supplementary_eval()
-
-        assert [report["success_rate"] for report in reports] == [0.0, 0.0, 0.0]
-
-    def test_without_species_keys_no_success_is_reported(self):
-        cb = self._callback({"forward_vel": 0.0, "course_complete": 1.0, "bite_success": 1.0}, None)
-        assert cb.success_keys is None
-
-        _, reports = cb._run_supplementary_eval()
-
-        assert reports and not any("success_rate" in report for report in reports)
-
-    def test_the_constructor_takes_them_after_the_existing_parameters(self):
-        pytest.importorskip("stable_baselines3")
-        manager = MagicMock()
-
-        positional = CurriculumCallback(manager, MagicMock(), 50000, 30, None, 10, 0, None)
-        assert positional.success_keys is None
-
-        given = CurriculumCallback(curriculum_manager=manager, eval_env=MagicMock(), success_keys=["course_complete"])
-        assert given.success_keys == ["course_complete"]
+def test_live_hold_uses_the_evaluated_horizon_and_excludes_a_last_step_fall(panel):
+    manager = panel.curriculum_manager
+    manager.current_threshold = StageThreshold(gate_kind=STANCE_GATE_KIND)
+    manager.should_advance.return_value = True
+    assert panel._on_step() is False and panel.ready_to_advance
+    stance = manager.should_advance.call_args.args[3]
+    assert stance.full_horizon_fraction == 0.5
+    assert stance.n_duty_episodes == 1 and stance.mean_unsupported_duty == 0.1
 
 
 class TestStageWarmupCallbackMocked:
@@ -564,109 +344,3 @@ class TestRewardRampCallbackMocked:
 
         inner = mock_venv.venv
         inner.env_method.assert_not_called()
-
-
-class TestReadLatestEval:
-    """Test CurriculumCallback._read_latest_eval npz reading logic."""
-
-    def test_returns_none_when_no_log_path(self):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock(spec=[])  # no log_path attr
-        cb._last_seen_n_evals = 0
-        rewards, lengths, n = cb._read_latest_eval()
-        assert rewards is None
-        assert lengths is None
-
-    def test_returns_none_when_npz_missing(self, tmp_path):
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.log_path = str(tmp_path / "evaluations")
-        cb._last_seen_n_evals = 0
-        rewards, lengths, n = cb._read_latest_eval()
-        assert rewards is None
-
-    def test_reads_latest_eval_from_npz(self, tmp_path):
-        import numpy as np
-
-        # Create a fake evaluations.npz
-        eval_rewards = np.array([[10.0, 20.0], [30.0, 40.0]])
-        eval_lengths = np.array([[100.0, 200.0], [300.0, 400.0]])
-        np.savez(
-            str(tmp_path / "evaluations.npz"),
-            results=eval_rewards,
-            ep_lengths=eval_lengths,
-        )
-
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.log_path = str(tmp_path / "evaluations")
-        cb._last_seen_n_evals = 0
-
-        rewards, lengths, n = cb._read_latest_eval()
-
-        assert rewards == [30.0, 40.0]  # last row
-        assert lengths == [300.0, 400.0]
-        assert n == 2
-        assert cb._last_seen_n_evals == 2
-
-    def test_no_new_eval_returns_none(self, tmp_path):
-        import numpy as np
-
-        eval_rewards = np.array([[10.0, 20.0]])
-        eval_lengths = np.array([[100.0, 200.0]])
-        np.savez(
-            str(tmp_path / "evaluations.npz"),
-            results=eval_rewards,
-            ep_lengths=eval_lengths,
-        )
-
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.log_path = str(tmp_path / "evaluations")
-        cb._last_seen_n_evals = 1  # Already seen
-
-        rewards, lengths, n = cb._read_latest_eval()
-        assert rewards is None
-
-
-class TestReadLatestEvalSuccesses:
-    """_read_latest_eval reads no successes array (decision D-D59: no gate kind consumes one)."""
-
-    def test_ignores_a_successes_array(self, tmp_path):
-        import numpy as np
-
-        np.savez(
-            str(tmp_path / "evaluations.npz"),
-            results=np.array([[10.0, 20.0], [30.0, 40.0]]),
-            ep_lengths=np.array([[100.0, 200.0], [300.0, 400.0]]),
-            successes=np.array([[0.0, 1.0], [1.0, 1.0]]),
-        )
-
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        # SB3's EvalCallback stores log_path as the "<dir>/evaluations"
-        # file prefix (np.savez appends ".npz").
-        cb.eval_callback.log_path = str(tmp_path / "evaluations")
-        cb._last_seen_n_evals = 0
-
-        assert cb._read_latest_eval() == ([30.0, 40.0], [300.0, 400.0], 2)
-
-    def test_reads_from_sb3_prefix_convention(self, tmp_path):
-        """The npz path is derived from SB3's file-prefix log_path, not a dir."""
-        import numpy as np
-
-        np.savez(
-            str(tmp_path / "evaluations.npz"),
-            results=np.array([[10.0, 20.0]]),
-            ep_lengths=np.array([[100.0, 200.0]]),
-        )
-
-        cb = object.__new__(CurriculumCallback)
-        cb.eval_callback = MagicMock()
-        cb.eval_callback.log_path = str(tmp_path / "evaluations")
-        cb._last_seen_n_evals = 0
-
-        rewards, lengths, n = cb._read_latest_eval()
-        assert rewards == [10.0, 20.0]
-        assert lengths == [100.0, 200.0]
-        assert n == 1

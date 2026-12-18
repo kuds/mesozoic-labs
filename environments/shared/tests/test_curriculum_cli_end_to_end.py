@@ -17,8 +17,7 @@ heading, so the target records a FAIL and the run still completes.
 
 The historical touch-duty hold also runs in process with its pre-D-D74
 curriculum to exercise the overridden 32-step horizon (cleanup CU-10a).
-``train_curriculum`` hands ``CurriculumCallback`` the horizon of the
-overridden stage config.  Until CU-10a the callback took it from the stage
+The curriculum reads the horizon directly from the stage evaluator.  Until CU-10a the callback took it from the stage
 TOML that ``CurriculumManager`` re-reads (1,000 steps), so no 32-step episode
 reached the horizon, none supplied an unsupported duty, and the gate could
 not pass.
@@ -62,10 +61,9 @@ MODEL_ID = ModelId("compsognathus_longipes", "robot")
 SCRIPT = REPO_ROOT / "environments" / "shared" / "train.py"
 LABEL = "cli-e2e"
 
-# Two 32-step PPO rollouts, one evaluation and one supplementary episode per stage.
+# Two 32-step PPO rollouts and one evaluation per stage.
 RUN_SHAPE = (
     "curriculum.timesteps=64",
-    "curriculum.supplementary_episodes=1",
     "env.max_episode_steps=32",
     "ppo.n_steps=32",
     "ppo.batch_size=32",
@@ -181,6 +179,8 @@ def test_the_cli_curriculum_trains_every_advancing_stage_and_records_it(ladder):
     _assert_succeeded(result)
     _assert_no_cloud_imports(result)
     assert "Curriculum training complete!" in result.stderr
+    # Each stage logs the same 30 episodes its one in-training evaluation ran.
+    assert re.findall(r"Stage (\d+) terminations \((\d+) eps\)", result.stderr) == [("1", "30"), ("2", "30")]
 
     manifest = load_stage_manifest(MODEL_ID)
     chain = [entry for entry in manifest.stages if entry in manifest.advancing_stages]

@@ -1148,10 +1148,8 @@ class TestPostEvalEpisodes:
         assert seen == {"quality": 4, "velocity": 2}
         assert panel["quality_eval_checkpoint"] == "final_model"
 
-    def test_the_panel_records_the_success_count_and_writes_no_evidence(self, tmp_path, monkeypatch):
-        """D-B12: the exact k / n beside the rounded rate, from the handoff pair; no evaluation_selected.csv is
-        written (the task_success/v1 evidence panel left with the gate, decision D-D59), and the panel is not
-        re-seeded or resized for it."""
+    def test_the_panel_records_course_counts_and_writes_no_evidence(self, tmp_path, monkeypatch):
+        """The diagnostic panel keeps the handoff pair's counts without reseeding or resizing the panel."""
         import inspect
 
         pytest.importorskip("stable_baselines3")
@@ -1199,7 +1197,8 @@ class TestPostEvalEpisodes:
         assert load_seeds == [None]
         assert "best_mean_forward_vel" not in panel and "best_mean_success_rate" not in panel
         assert panel["mean_forward_vel"] == 1.0
-        assert (panel["success_count"], panel["n_success_episodes"]) == (7, 10)
+        assert (panel["course_completions"], panel["course_eligible_starts"]) == (7, 10)
+        assert not {"success_count", "n_success_episodes"} & panel.keys()
         assert panel["mean_success_rate"] == pytest.approx(0.7)
         assert not {"selected_mean_reward", "selected_mean_episode_length"} & set(panel)
         eval_env.seed.assert_not_called()
@@ -1221,10 +1220,10 @@ class TestPostEvalEpisodes:
         monkeypatch.setattr(
             evaluation,
             "eval_policy",
-            lambda *a, n_episodes: ([1.0] * 3, [10] * 3, [0.0] * 3, [1.0, 0.0, 0.0], [0.0] * 3),
+            lambda *a, n_episodes: ([1.0] * 3, [10] * 3, [0.0] * 3, [1.0, 0.0, None], [0.0] * 3),
         )
         panel = train_base._post_training_eval_panels(
-            SimpleNamespace(model_id=VELOCIRAPTOR_MONGOLIENSIS, success_keys=[]),
+            SimpleNamespace(model_id=ALLOSAURUS_FRAGILIS, success_keys=["course_complete"]),
             MagicMock(),
             eval_env,
             tmp_path / "models",
@@ -1235,7 +1234,8 @@ class TestPostEvalEpisodes:
             command_mode="none",
         )
         assert panel["quality_eval_checkpoint"] == "final_model"
-        assert (panel["success_count"], panel["n_success_episodes"]) == (1, 3)
+        assert (panel["course_completions"], panel["course_eligible_starts"]) == (1, 2)
+        assert panel["mean_success_rate"] == 0.5
         eval_env.seed.assert_not_called()
         assert not (tmp_path / "evaluation_selected.csv").exists()
 

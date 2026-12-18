@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Replace `stance_quality_baseline` with
+  `python -m environments.shared.scripts.zero_action_baseline --noise 0.05 --episodes 40`.
+  Survival uses the model's horizon and excludes falls on the final step.
+- Pass the stage evaluator to `CurriculumCallback(manager, evaluator)`.
+  Diagnostics reuse its episodes. Remove `supplementary_episodes` from overrides.
+  Independent post-training checks still decide Hold and Locomote.
+- Use `signed_forward_progress_m` in place of `total_distance` and
+  `distance_traveled` for path length. Use `course_completions` and
+  `course_eligible_starts` for courses. New CSVs omit the empty
+  `gate_evaluable` and `gate_reason` columns. See `gate_verdict.json` for reasons.
+- Historical K3 charts require matching evidence and `--judged`.
+  To convert external v1 reset or recovery files with `--migrate-identity`,
+  use revision `c9e15436`. Current tools accept v2.
 - Live land commands measure heading from the integrated root pose. The
   new task fingerprint and `command_panel/v3` require fresh command
   evaluations. Historical reports retain their original measurements.
