@@ -14,9 +14,10 @@ WORKDIR /app
 COPY --chown=trainer:trainer checkout/ ./
 RUN --mount=type=secret,id=ca_bundle,mode=0444,target=/etc/ssl/certs/ca-certificates.crt --mount=type=cache,target=/root/.cache/pip python -m pip install -c constraints.txt -e '.[train,viz]' \
     && python -m pip check \
-    && install -d -o trainer -g trainer /app/logs
+    && install -d -o trainer -g trainer /app/logs \
+    && chown trainer:trainer /app
 USER trainer
 ARG REVISION
 LABEL org.opencontainers.image.revision=$REVISION
-RUN test "$(git rev-parse HEAD)" = "$REVISION" && test -z "$(git status --porcelain)"
+RUN test "$(git rev-parse HEAD)" = "$REVISION" && status=$(git status --porcelain) && test -z "$status"
 ENTRYPOINT ["python", "-m", "environments.shared.train"]
