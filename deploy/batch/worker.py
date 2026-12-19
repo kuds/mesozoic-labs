@@ -27,7 +27,7 @@ from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSessio
 
 from .authorize import check_folder, connect, destination
 from .drive import Drive
-from .parents import stage_parents
+from .parents import stage_parents, stage_replicates
 from .recipe import normalize
 from .storage import Storage
 
@@ -44,6 +44,10 @@ class WorkerSession(TrainingSession):
         self.saved_stage = self.config.stage_override
 
     def open_run(self):
+        # Auto selection already staged every certification sibling. Quick
+        # tests count other quick tests, never the certification parents.
+        if self.config.quick_test or self.config.trunk_from != "auto":
+            stage_replicates(self.storage.drive, self.storage.target, self.storage.run.parent)
         directory = super().open_run()
         if directory != self.storage.run:
             raise RuntimeError("Training and Drive run directories differ")

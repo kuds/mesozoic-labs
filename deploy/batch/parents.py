@@ -4,25 +4,47 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from environments.shared.file_io import read_json_object, sha256_hex
-from environments.shared.result_bundle import ANCESTOR_RECORD_NAME, ANCESTORS_DIRNAME, verify_artifact_manifest
-from environments.shared.run_layout import REPORTS_DIRNAME
+from environments.shared.result_bundle import (
+    ANCESTOR_RECORD_NAME,
+    ANCESTORS_DIRNAME,
+    DEFAULT_MANIFEST_NAME,
+    DEFAULT_PROVENANCE_NAME,
+    GATE_VERDICT_FILENAME,
+    verify_artifact_manifest,
+    verify_report_layout,
+)
+from environments.shared.run_layout import (
+    CONFIG_DIRNAME,
+    EVALUATION_DIRNAME,
+    PUBLICATION_DIRNAME,
+    REPORTS_DIRNAME,
+    STAGE_CONFIG_FILENAME,
+    STAGES_DIRNAME,
+    RunLayout,
+)
+from environments.shared.stage_manifest import is_positioned_stage
 
 from .authorize import FOLDER
 from .drive import is_owned
 from .recipe import valid_run_name
 
+_RECORDS = {DEFAULT_MANIFEST_NAME, DEFAULT_PROVENANCE_NAME, GATE_VERDICT_FILENAME, STAGE_CONFIG_FILENAME}
+_RECORD_DIRS = {STAGES_DIRNAME, PUBLICATION_DIRNAME, CONFIG_DIRNAME, EVALUATION_DIRNAME}
 
-def _download(drive, folder, local, *, top=False):
+
+def _download(drive, folder, local, *, top=False, records_only=False):
     for entry in drive.list(folder):
         name = entry["name"]
         if top and name == REPORTS_DIRNAME:
             continue  # Derived plots and videos are outside the seal and never needed for reuse.
+        if records_only and name not in _RECORDS and name not in _RECORD_DIRS and not is_positioned_stage(name):
+            continue
         path = local / name
         if not name or name in {".", ".."} or Path(name).name != name or path.exists() or not is_owned(entry):
             raise ValueError("Unsafe, duplicate or foreign entry in prerequisite archive")
         if entry["mimeType"] == FOLDER:
             path.mkdir()
-            _download(drive, entry["id"], path)
+            _download(drive, entry["id"], path, records_only=records_only)
         else:
             drive.download(entry["id"], path)
             if sha256_hex(path) != entry.get("sha256Checksum"):
@@ -42,14 +64,47 @@ def _sources(run, root):
         yield recorded.name
 
 
-def stage_parents(drive, parent_id, root, trunk_from):
-    """Copy the pinned lineage or all auto candidates. The trainer alone decides eligibility."""
+def _archives(drive, parent_id):
     archives = {}
     for entry in drive.list(parent_id):
         name = entry["name"]
         if entry["mimeType"] == FOLDER and is_owned(entry) and valid_run_name(name):
             archives.setdefault(name, []).append(entry["id"])
+    return archives
 
+
+def stage_replicates(drive, parent_id, root):
+    """Provide the shared seed counter with sibling records without loading unrelated policies."""
+    root.mkdir(parents=True, exist_ok=True)
+    for name, ids in _archives(drive, parent_id).items():
+        if len(ids) != 1 or (root / name).exists():
+            continue
+        with TemporaryDirectory(dir=root) as tmp:
+            run = Path(tmp) / "run"
+            run.mkdir()
+            try:
+                _download(drive, ids[0], run, top=True, records_only=True)
+                verify_report_layout(run)
+                # Verify just the downloaded records against their original manifest entries.
+                manifest = read_json_object(RunLayout(run).manifest_path)
+                if not manifest or manifest["run_id"] != name:
+                    raise ValueError("Sibling ID differs from the archived run ID")
+                entries = [
+                    item
+                    for item in manifest["files"]
+                    if item["path"] == DEFAULT_PROVENANCE_NAME
+                    or (item["path"].startswith(f"{STAGES_DIRNAME}/") and Path(item["path"]).name in _RECORDS)
+                ]
+                verify_artifact_manifest(run, prospective_manifest={**manifest, "files": entries})
+            except ValueError as exc:
+                print(f"Skipping invalid replication records for {name!r}: {exc}", flush=True)
+                continue
+            run.rename(root / name)
+
+
+def stage_parents(drive, parent_id, root, trunk_from):
+    """Copy the pinned lineage or all auto candidates. The trainer alone decides eligibility."""
+    archives = _archives(drive, parent_id)
     root.mkdir(parents=True, exist_ok=True)
     auto = trunk_from == "auto"
     pending = set(archives) if auto else {trunk_from}

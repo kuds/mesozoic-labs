@@ -2,11 +2,12 @@
 
 import pytest
 
-from deploy.batch.parents import stage_parents
+from deploy.batch.parents import stage_parents, stage_replicates
 from deploy.batch.storage import Storage
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared import task_fingerprint
 from environments.shared.ancestors import find_certified_ancestor, record_ancestor, select_trunk
+from environments.shared.replication import discover_replicates_for_run
 from environments.shared.reporting.stance_report import write_stance_heading_report
 from environments.shared.result_bundle import initialize_result_bundle, write_artifact_manifest
 from environments.shared.run_layout import RunLayout, stage_file
@@ -22,9 +23,11 @@ from environments.shared.tests.stance_heading_helpers import HEADING_CURRICULUM,
 from environments.shared.tests.stance_v2_helpers import TASK_SHA256
 
 
-def archive(drive, run, fixture):
+def archive(drive, run, fixture, *, seed=1, parent=None):
     # Place the shared flat checkpoint fixture in the managed run layout.
-    initialize_result_bundle(run, model_id=MODEL, algorithm="ppo", seed=1, run_id=run.name)
+    initialize_result_bundle(run, model_id=MODEL, algorithm="ppo", seed=seed, run_id=run.name)
+    if parent is not None:
+        record_ancestor(run, parent)
     stage = RunLayout(run).stages_dir / fixture.name
     for item in fixture.iterdir():
         destination = stage_file(stage, item.name)
@@ -53,7 +56,6 @@ def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk)
         current_gate_config=HEADING_CURRICULUM,
         plant_identity=trunk_plant(),
     )
-    record_ancestor(walk, parent)
     fixture = build_trunk_run(
         tmp_path / "fixtures",
         stage_dirname=stage_dirname(MODEL, 2),
@@ -63,7 +65,7 @@ def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk)
         task_sha256=LOCOMOTION_TASK,
         lineage={"load_mode": "initialize_next_stage", "parent_checkpoint_sha256": parent.model_sha256},
     )
-    archive(drive, walk, fixture)
+    archive(drive, walk, fixture, parent=parent)
     original.rename(tmp_path / "offline")  # No access to the original absolute paths.
 
     root = tmp_path / "fresh" / "ppo"
@@ -83,6 +85,10 @@ def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk)
     )
     assert selection.run_dir == root / walk.name, selection.describe()
     assert [node.source_run_dir for node in selection.selected.covered] == [root / hold.name, root / walk.name]
+    records = tmp_path / "records" / "ppo"
+    stage_replicates(drive, "target", records)
+    assert sorted(path.name for path in records.iterdir()) == [hold.name, walk.name]
+    assert not list(records.rglob("*.zip"))
 
 
 @pytest.mark.parametrize("problem", ["missing", "duplicate", "foreign", "changed", "unsafe", "renamed"])
@@ -121,3 +127,25 @@ def test_skip_bad_sibling_and_exclude_reports(tmp_path):
     stage_parents(drive, "target", root, "auto")
     assert list(root.iterdir()) == [root / run.name]
     assert not (root / run.name / "reports").exists()
+
+
+def test_replicate_discovery_uses_drive_metadata_without_downloading_weights(tmp_path, monkeypatch):
+    drive = FakeDrive()
+    recipe = {"algorithm": "PPO", "hyperparameters": {"learning_rate": 3e-4, "n_steps": 2048}}
+    sibling = build_trunk_run(tmp_path / "fixtures", seed=43, **recipe)
+    archive(drive, tmp_path / "original" / "seed-43", sibling, seed=43)
+
+    download = drive.download
+
+    def metadata_only(item, path):
+        assert not drive.entries[item]["name"].endswith((".zip", ".pkl"))
+        download(item, path)
+
+    monkeypatch.setattr(drive, "download", metadata_only)
+    root = MODEL.path(tmp_path / "fresh") / "ppo"
+    stage_replicates(drive, "target", root)
+    current = root / "seed-42"
+    build_trunk_run(current, seed=42, **recipe)
+    assert discover_replicates_for_run(current, model_id=MODEL, plant_identity=trunk_plant()) == {
+        "1": [{"run_id": "seed-43", "training_seed": 43}]
+    }

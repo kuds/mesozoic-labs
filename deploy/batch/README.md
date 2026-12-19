@@ -145,12 +145,15 @@ python -m deploy.batch.launch velociraptor_mongoliensis --behavior follow_direct
 
 `--behavior` and `--trunk-from` correspond to the notebook's `BEHAVIOR` and
 `ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Pinning a run
-downloads only that archive and its ancestors. Keep the original Hold run
+limits checkpoint downloads to that archive and its ancestors. Keep the original Hold run
 available when using a Locomotion run that reused it. Omitting the parent
 uses `auto`, which downloads the species' eligible Batch archives to let the
 [shared trainer](../../docs/SB3_TRAINING.md) select a compatible chain.
 The worker verifies each archive's evidence and skips derived reports and
 videos. Pin a run to limit transfers and control which seed lineage is used.
+For seed replication, the shared counter sees the records of other Batch
+archives available at startup in the same run tree. Refresh the Drive
+summary for jobs that finish later.
 
 Only private, app-created archives in the authorized `ppo` folder are
 available. A Colab-only run or a quick test cannot supply a Batch parent.
