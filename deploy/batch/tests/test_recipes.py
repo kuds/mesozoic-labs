@@ -33,6 +33,8 @@ def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypat
     monkeypatch.setattr(worker, "Storage", Mock(return_value=storage))
     monkeypatch.setattr(worker, "read_bundle_status", lambda _: "complete")
     monkeypatch.setattr(worker, "verify_artifact_manifest", Mock())
+    monkeypatch.setattr(worker, "verify_reports", Mock())
+    monkeypatch.setattr(worker, "publish_counts", Mock())
 
     targets = {worker.destination(species, k): k for k in ("certify", "quick_test")}
     worker.run(
@@ -59,6 +61,10 @@ def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypat
         args.extend(["--checkpoint-every", "10000"])
     cli.run(species, "anatomical", args)
     batch, terminal = sessions
+    if quick:
+        worker.publish_counts.assert_not_called()
+    else:
+        worker.publish_counts.assert_called_once_with(storage, species)
     notebook = TrainingSession(tmp_path, in_colab=True)
     notebook.configure_form(
         {},

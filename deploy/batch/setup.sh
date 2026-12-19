@@ -20,6 +20,8 @@ fi
 account="$worker@${PROJECT_ID}.iam.gserviceaccount.com"
 member="serviceAccount:$account"
 marker=meso-batch-training
+tmp=$(mktemp -d)
+trap 'rm -f "$tmp/diagnostics" "$tmp/lifecycle.json"; rmdir "$tmp"' EXIT
 
 cloud() {
     gcloud "$@" --project="$PROJECT_ID" --quiet --verbosity=error
@@ -29,13 +31,15 @@ cloud() {
 exists() {
     local expected=$1 result
     shift
-    if result=$(cloud "$@" 2>&1); then
+    # Artifact Registry prints repository size and encryption to stderr even on success.
+    if result=$(cloud "$@" 2>"$tmp/diagnostics"); then
         if [[ $result != "$expected" ]]; then
             echo "Refusing to reuse a resource without the expected ownership marker or type." >&2
             exit 1
         fi
         return 0
     fi
+    result+=$(<"$tmp/diagnostics")
     if [[ $result == *NOT_FOUND* || $result == *"not found: 404."* || $result == *"HTTPError 404:"* ]]; then
         return 1
     fi
@@ -62,8 +66,7 @@ if [[ -n $bucket ]]; then
     fields='labels.managed_by,projectNumber,location.lower()'
     fields+=',iamConfiguration.uniformBucketLevelAccess.enabled,iamConfiguration.publicAccessPrevention'
     if ! exists "$expected" storage buckets describe "$bucket" --raw --format="value($fields)"; then
-        lifecycle=$(mktemp)
-        trap 'rm -f "$lifecycle"' EXIT
+        lifecycle="$tmp/lifecycle.json"
         printf '{"rule":[{"action":{"type":"Delete"},"condition":{"age":14,"matchesPrefix":["%srecovery/"]}}]}\n' \
             "$prefix" > "$lifecycle"
         cloud storage buckets create "$bucket" --location="$region" --labels="managed_by=$marker" \

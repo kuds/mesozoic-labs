@@ -12,6 +12,10 @@ MOCK = """
 exec 3>&1
 gcloud() {
     echo "$*" >&3
+    if [[ "$1 $2 $3" == "artifacts repositories describe" && "$STATE" == "owned" ]]; then
+        echo "Encryption: Google-managed key" >&2
+        echo "Repository Size: 100MB" >&2
+    fi
     if [[ "$1 $2" == "projects describe" ]]; then echo 123; return; fi
     if [[ "$1 $2 $3" == "storage buckets describe" ]]; then
         case "$STATE" in

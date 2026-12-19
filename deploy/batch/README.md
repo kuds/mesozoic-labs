@@ -111,8 +111,11 @@ During training, one compressed ZIP per save goes under
 `mesozoic-labs/recovery/<species>/anatomical/<tree>/<run_id>/`.
 Snapshots omit live TensorBoard events and retain earlier policy pairs for
 reports, so they grow over time. One last ZIP preserves the finished files
-before publication in case the VM stops mid-upload. Each ZIP is limited to
-8 GiB compressed and expanded. On new buckets, only recovery objects become
+before publication in case the VM stops mid-upload. If a recovery ZIP would
+exceed 8 GiB compressed or expanded, the worker warns, keeps earlier backups
+and tries again at the next save. An oversized finished run still uploads
+file by file. If that transfer stops after writing files, use a fresh run ID.
+On new buckets, only recovery objects become
 eligible for deletion after 14 days. Soft delete can extend billed retention.
 Setup leaves existing lifecycle rules unchanged.
 
@@ -123,9 +126,32 @@ all recovery uploads. A lost VM or interrupted transfer requires a fresh run.
 inventories. Publication moves the verified folder into the selected tree
 and trashes redundant recovery objects. Drive trash counts toward quota.
 
-On either backend a failed gate preserves evidence and exits nonzero.
-A failed backup stops training after retries. Resume from the last verified
-save, or use a fresh run ID if the first save never completed.
+On both backends a failed gate preserves evidence and exits nonzero.
+Complete runs must pass a fresh check of the report page, index and expected
+media before publication, including on a sealed retry. A reporting failure
+or backup transfer error stops the task. Resume from the last verified save,
+or use a fresh run ID if the first save never completed.
+
+## Count seeds after parallel runs
+
+Each sealed run keeps the counts it saw during training. After a certification
+run publishes, Batch checks the available sibling records again and writes
+a separate JSON snapshot under `mesozoic-labs/replication/<species>/anatomical/ppo/`
+in GCS or beside the run folders on Drive. Each stage counts distinct certified
+training seeds of the same recipe. Failed gates and quick tests cannot add a seed.
+
+The filename contains the number of runs scanned and a content hash. An older
+worker can finish writing last. For a current GCS count, use an operator shell
+with Application Default Credentials, the training dependencies and `GCS_BUCKET`.
+Optionally list specific run IDs to limit the comparison to one experiment.
+
+```sh
+python -m deploy.batch.replication velociraptor_mongoliensis
+python -m deploy.batch.replication velociraptor_mongoliensis "$RUN_A" "$RUN_B"
+```
+
+If the run was published but the recount failed, repeat the first command
+with `--save` to save the full snapshot without rerunning training.
 
 ## Submit one Batch job
 
