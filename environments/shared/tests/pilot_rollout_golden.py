@@ -401,8 +401,8 @@ def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     payload["plant"] = {**task["plant"], "policy_interface_sha256": _POLICY_AT_CAPTURE[policy]}
     if task["species"] in {"tyrannosaurus_rex", "dibothrosuchus_elaphros"}:
         # Only Dibothrosuchus Hold overrode the two MJX defaults at capture.
-        dibo_hold = task["species"] == "dibothrosuchus_elaphros" and task["stage"] == 1
-        gate, weight = (1.0, 0.8) if dibo_hold else (0.0, 0.0)
+        dibothrosuchus_elaphros_hold = task["species"] == "dibothrosuchus_elaphros" and task["stage"] == 1
+        gate, weight = (1.0, 0.8) if dibothrosuchus_elaphros_hold else (0.0, 0.0)
         mjx = {"foot_contact_gate": gate, "foot_contact_weight": weight}
         assert mjx.keys().isdisjoint(task["env"])
         payload["env"] = task["env"] | mjx
