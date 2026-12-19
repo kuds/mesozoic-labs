@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Catalog schema 6 adds `stages[].pass_criteria` alongside the structured
+  `advancement_gate`. Use the certified primary deliverable for headlines.
+  The result-level `max_average_forward_velocity` field is gone.
+- Read Hold thresholds with `StanceV2Thresholds.from_curriculum` in place of
+  `StageThreshold.stance_v2_thresholds`. Foot sensor reports use the model's
+  grouped sensors and gravity.
 - Standalone `train` uses one sample for quality, velocity, distance and course
   outcomes. `--post-eval-episodes` sets the total (default 50, zero skips it).
   In `metrics.json`, use `post_eval_episodes` for its size and

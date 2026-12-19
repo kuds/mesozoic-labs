@@ -19,6 +19,7 @@ from environments.shared.curriculum.gate_schema import (
     GateSchemaError,
     validate_gate_config,
 )
+from environments.shared.curriculum.stance_gate_v2 import STANCE_V2_THRESHOLD_KEYS, StanceV2Thresholds
 from environments.shared.model_id import ModelId
 
 _GATE = {"gate_schema_version": GATE_SCHEMA_VERSION, "gate_kind": "reward_and_length/v1"}
@@ -155,19 +156,14 @@ class TestStanceQualityV2Declaration:
         with pytest.raises(GateSchemaError, match=rf"{key} must be a number of at least"):
             thresholds_from_configs({1: {"curriculum_kwargs": dict(floors, **{key: value})}})
 
-    def test_every_v2_key_reaches_the_threshold(self):
-        """The manager copies each key of the kind onto a v2 stage's threshold: one left out drops its bar there."""
-        from environments.shared.curriculum import StageThreshold
-        from environments.shared.curriculum.stance_gate_v2 import STANCE_V2_THRESHOLD_KEYS
-
+    def test_every_v2_key_reaches_the_post_training_gate(self):
         whole = {"max_hop_or_fall_episodes": 1, "required_consecutive": 3, "max_settle_touchdowns": 2}
         # The window peak's floor is the body weight (WINDOW_HOP_KEY_FLOORS), refused under it at config load.
         floored = {"max_window_peak_floor_force_bw": 2.0}
         block = {**_STANCE_V2, **{key: 0.5 for key in STANCE_V2_THRESHOLD_KEYS - set(_STANCE_V2)}, **whole, **floored}
-        threshold = thresholds_from_configs({1: {"curriculum_kwargs": block}})[1]
-        assert STANCE_V2_THRESHOLD_KEYS <= set(threshold)
-        copied = StageThreshold(**threshold).stance_v2_thresholds()
-        assert all(getattr(copied, key) == block[key] for key in STANCE_V2_THRESHOLD_KEYS), copied
+        assert _validate(block) == "hold_quality/v2"
+        thresholds = StanceV2Thresholds.from_curriculum(block)
+        assert all(getattr(thresholds, key) == block[key] for key in STANCE_V2_THRESHOLD_KEYS)
 
     @pytest.mark.parametrize(
         "missing",
@@ -200,51 +196,11 @@ class TestStanceQualityV2Declaration:
             "max_sole_corner_lift_m"
         }
 
-    def test_the_v2_keys_reach_the_threshold_and_the_manager_refuses_the_kind(self):
-        from environments.shared.curriculum import CurriculumManager, StageThreshold
-
-        thresholds = thresholds_from_configs({1: {"curriculum_kwargs": dict(_STANCE_V2, max_sole_corner_lift_m=0.006)}})
-        assert thresholds[1]["gate_kind"] == "hold_quality/v2"
-        assert thresholds[1]["min_clean_hold_lcb"] == 0.80 and thresholds[1]["max_sole_corner_lift_m"] == 0.006
-        threshold = StageThreshold(**thresholds[1])
-        copied = threshold.stance_v2_thresholds()
-        assert copied.min_clean_hold_lcb == 0.80 and copied.settle_steps == 200
-        assert copied.max_sole_corner_lift_m == 0.006 and copied.min_sole_contacts is None
-        assert copied.min_avg_reward is None and copied.min_full_horizon_fraction is None
-        manager = CurriculumManager(
-            model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=thresholds
-        )
-        assert not manager.should_advance([1e9] * 40, [1000.0] * 40)
-
-    def test_every_v2_key_is_copied_onto_the_threshold(self):
-        """Each key the kind consumes reaches :class:`StageThreshold` and its :meth:`stance_v2_thresholds` copy.
-
-        The shared keys are copied for every kind; the rest come from
-        ``_STANCE_V2_COPIED_KEYS``, so a key added to the kind but not to the
-        tuple would reach the offline judge and silently miss the copy the
-        in-training screen reads.
-        """
-        from dataclasses import fields
-
-        from environments.shared.curriculum import StageThreshold
-        from environments.shared.curriculum.manager import _STANCE_V2_COPIED_KEYS
-        from environments.shared.curriculum.stance_gate_v2 import STANCE_V2_THRESHOLD_KEYS
-
-        shared = {
-            "min_eval_episodes",
-            "settle_steps",
-            "min_avg_reward",
-            "min_full_horizon_fraction",
-            "required_consecutive",
-        }
-        assert len(set(_STANCE_V2_COPIED_KEYS)) == len(_STANCE_V2_COPIED_KEYS)
-        assert set(_STANCE_V2_COPIED_KEYS) == STANCE_V2_THRESHOLD_KEYS - shared
-        assert STANCE_V2_THRESHOLD_KEYS <= {spec.name for spec in fields(StageThreshold)}
-
-    def test_an_unpopulated_threshold_cannot_be_field_copied_into_a_gate(self):
-        from environments.shared.curriculum import StageThreshold
-
-        with pytest.raises(ValueError, match="never populated"):
-            StageThreshold(gate_kind="hold_quality/v2").stance_v2_thresholds()
-        # The bar's own default is +inf: no bound clears it.
-        assert StageThreshold().min_clean_hold_lcb == float("inf")
+    def test_only_the_post_training_gate_reads_v2_criteria(self):
+        block = dict(_STANCE_V2, max_sole_corner_lift_m=0.006)
+        fields = thresholds_from_configs({1: {"curriculum_kwargs": block}})[1]
+        assert fields == {"gate_kind": "hold_quality/v2", "min_eval_episodes": 40, "settle_steps": 200}
+        thresholds = StanceV2Thresholds.from_curriculum(block)
+        assert thresholds.min_clean_hold_lcb == 0.80 and thresholds.max_sole_corner_lift_m == 0.006
+        assert thresholds.min_sole_contacts is None
+        assert thresholds.min_avg_reward is None and thresholds.min_full_horizon_fraction is None

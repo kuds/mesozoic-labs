@@ -24,158 +24,6 @@ export interface SpeciesVideo {
   configHash: string | null;
 }
 
-export interface AdvancementGate {
-  /** Declared curriculum gate kind; none/v1 marks a non-advancing pilot. */
-  gateKind: string | null;
-  /** Measured gate kind a none/v1 pilot is waiting on (recover_quality/v1). */
-  pendingGateKind: string | null;
-  minAverageReward: number | null;
-  minAverageEpisodeLength: number | null;
-  minAverageForwardVelocity: number | null;
-  /** hold_quality/v1 criteria; null on every other gate kind. */
-  minFullHorizonFraction: number | null;
-  maxUnsupportedDuty: number | null;
-  maxUnsupportedDutyUcb: number | null;
-  /** recover_quality/v1 criteria; null on every other gate kind. */
-  minRecoverySuccessLcb: number | null;
-  minPairedSuccessDeltaLcb: number | null;
-  recoveryTRecoverSteps: number | null;
-  recoveryDwellSteps: number | null;
-  /** hold_quality/v2 bar (the binomial LCB95 on clean episodes; the six-heading certificate's per-heading and
-   * grouped bar too) and settle window; null on every other gate kind. */
-  minCleanStanceLcb: number | null;
-  settleSteps: number | null;
-  /** hold_quality/v2 statue-relative reward rail (a fraction of the statue panel's mean); null when undeclared. */
-  minAverageRewardStatueRatio: number | null;
-  /** hold_quality/v2 panel rail: the most episodes that may end early or fail a hop-or-fall criterion; null when undeclared. */
-  maxHopOrFallEpisodes: number | null;
-  /** hold_quality/v2 per-episode criteria the stage declares (the six-heading certificate's too), in report
-   * order; empty on every other gate kind. */
-  stanceEpisodeCriteria: StanceEpisodeCriterion[];
-  /** command_tracking/v1 bars (decision D-D61): the profile's families, the gait clause and the gate's tolerance
-   * overrides as the stage declares them; null on every other gate kind. */
-  commandTracking: CommandTrackingGate | null;
-  minEvaluationEpisodes: number;
-  requiredConsecutive: number;
-}
-
-/**
- * The command_tracking/v1 gait clause's bars, in the order the gate scores them and the catalog renders them
- * (command_tracking_gate.GAIT_CRITERIA, which test_website_command_criteria_follow_the_gate pins this list to).
- */
-export const COMMAND_GAIT_CRITERIA = [
-  'min_alternation_index',
-  'min_pair_alternation_index',
-  'max_simultaneous_fraction',
-  'max_hop_flight_fraction',
-  'min_lead_swaps_per_stride',
-  'max_foot_contact_fraction',
-  'max_phantom_support_fraction',
-  'max_flight_fraction',
-  'min_limb_duty',
-] as const;
-
-/** The command_tracking/v1 per-gate tolerance overrides, in command_tracking_gate.TOLERANCE_OVERRIDE_KEYS order. */
-export const COMMAND_TOLERANCE_OVERRIDES = [
-  'gate_velocity_tolerance',
-  'gate_yaw_rate_tolerance',
-  'gate_heading_tolerance',
-  'gate_stop_speed_tolerance',
-  'gate_stop_yaw_rate_tolerance',
-] as const;
-
-export type CommandGaitCriterionKey = (typeof COMMAND_GAIT_CRITERIA)[number];
-export type CommandToleranceOverrideKey = (typeof COMMAND_TOLERANCE_OVERRIDES)[number];
-
-/** One declared gait-clause bar: its TOML key (min_* a floor, max_* a ceiling) and its value. */
-export interface CommandGaitCriterion {
-  key: CommandGaitCriterionKey;
-  bar: number;
-}
-
-/** One declared gate tolerance override: its TOML key and its value. */
-export interface CommandToleranceOverride {
-  key: CommandToleranceOverrideKey;
-  value: number;
-}
-
-/**
- * A command_tracking/v1 stage's declared bars. The walk profile (every committed locomote stage since decision D-D62)
- * fills the cruise and stand fields, the follow profile the follow fields; the other profile's read null.
- */
-export interface CommandTrackingGate {
-  profile: string;
-  minCruiseEpisodes: number | null;
-  minStandEpisodes: number | null;
-  minCruiseSurvivalLcb: number | null;
-  minCruiseSuccessLcb: number | null;
-  minCruiseTrackingFraction: number | null;
-  minCruiseSpeedRatio: number | null;
-  minStandHoldFraction: number | null;
-  minStandSuccessFraction: number | null;
-  maxStandFalls: number | null;
-  maxStandDisplacementM: number | null;
-  minStandAllLimbSupportFraction: number | null;
-  maxStandTouchdownRate: number | null;
-  minFollowEpisodes: number | null;
-  minFollowCommandEpisodes: number | null;
-  minFollowHorizonS: number | null;
-  minFollowSurvivalLcb: number | null;
-  minFollowSuccessLcb: number | null;
-  minFollowTrackingFraction: number | null;
-  minFollowEventSettleFraction: number | null;
-  minFollowStopSettleFraction: number | null;
-  minFollowTurnSettleFraction: number | null;
-  minFollowCourseFraction: number | null;
-  followCourseDistanceM: number | null;
-  minFollowReferenceDeltaLcb: number | null;
-  /** 2 (a biped's clause) or 4 (a quadruped's). */
-  gaitLimbs: number | null;
-  gaitCriteria: CommandGaitCriterion[];
-  toleranceOverrides: CommandToleranceOverride[];
-}
-
-/**
- * The hold_quality/v2 per-episode criteria, in the order the gate scores and
- * reports them (stance_gate_v2.EPISODE_CRITERION_KEYS, which
- * test_website_stance_criteria_follow_the_gate pins this list to).
- */
-export const STANCE_V2_EPISODE_CRITERIA = [
-  'min_all_feet_support',
-  'max_touchdown_rate',
-  'max_window_displacement_m',
-  'min_foot_load_share',
-  'max_actuator_saturation_fraction',
-  'max_settle_airborne_substeps',
-  'max_settle_peak_floor_force_bw',
-  'min_foot_load_share_windowed',
-  'max_foot_contact_fraction',
-  'max_phantom_support_fraction',
-  'max_nonfoot_load_fraction',
-  'max_settle_stance_width_change_m',
-  'min_support_geom_duty',
-  'min_support_geom_coverage',
-  'max_sole_tilt_deg',
-  'max_sole_tilt_excess_deg',
-  'max_sole_corner_lift_m',
-  'min_sole_contacts',
-  'max_episode_yaw_change_deg',
-  'max_settle_touchdowns',
-  'max_sole_cop_fore_aft',
-  'max_window_airborne_substeps',
-  'max_window_peak_floor_force_bw',
-  'max_foot_cop_fore_aft',
-  'min_foot_load_share_statue_ratio',
-] as const;
-
-export type StanceEpisodeCriterionKey = (typeof STANCE_V2_EPISODE_CRITERIA)[number];
-
-/** One declared hold_quality/v2 criterion: its TOML key (min_* a floor, max_* a ceiling) and its bar. */
-export interface StanceEpisodeCriterion {
-  key: StanceEpisodeCriterionKey;
-  bar: number;
-}
-
 export interface PlantLayerContract {
   schema: string;
   revision: number;
@@ -212,7 +60,7 @@ export interface SpeciesStage {
   recipe: string | null;
   /** Distinct-seed runs a deliverable needs before it stops being provisional (plan §4.5, D-B9; default 1). */
   certificationSeeds: number;
-  advancementGate: AdvancementGate;
+  passCriteria: string;
   video: SpeciesVideo | null;
 }
 
@@ -263,7 +111,7 @@ export interface HeadlineMetric {
   unit: HeadlineUnit;
 }
 
-/** One published behavior checkpoint of a schema-4 result, in manifest order. */
+/** One published behavior checkpoint, in manifest order. */
 export interface ResultDeliverable {
   stageId: string;
   /** The summary's stage key ("2" for a numbered stage, the id otherwise). */
@@ -294,12 +142,9 @@ export interface PublishedResult {
   totalTimesteps: number;
   totalTrainingTime: string | null;
   finalAverageReward: number | null;
-  /** Fastest stage velocity the summary reports; headlineFor's headline only for a result without deliverables. */
-  maxAverageForwardVelocity: number | null;
   provenance: ResultProvenance;
-  /** Never synthesized; the catalog publishes no result without one (decision D-D63 retired schema 2). */
   deliverables: ResultDeliverable[];
-  primaryDeliverable: string | null;
+  primaryDeliverable: ResultDeliverable;
   targetDeliverable: string | null;
   stages: ResultStage[];
 }
@@ -368,94 +213,8 @@ interface RawStage {
   warm_start_from: string | null;
   recipe: string | null;
   certification_seeds: number;
-  advancement_gate: {
-    gate_kind: string | null;
-    pending_gate_kind: string | null;
-    min_avg_reward: number | null;
-    min_avg_episode_length: number | null;
-    min_avg_forward_velocity: number | null;
-    min_full_horizon_fraction: number | null;
-    max_unsupported_duty: number | null;
-    max_unsupported_duty_ucb: number | null;
-    min_recovery_success_lcb: number | null;
-    min_paired_success_delta_lcb: number | null;
-    recovery_t_recover_steps: number | null;
-    recovery_dwell_steps: number | null;
-    min_eval_episodes: number;
-    required_consecutive: number;
-    // hold_quality/v2 and hold_quality_heading/v1 share these keys.
-    // Command tracking also uses the two contact thresholds noted below.
-    min_clean_hold_lcb?: number | null;
-    settle_steps?: number | null;
-    min_avg_reward_statue_ratio?: number | null;
-    min_all_feet_support?: number | null;
-    max_touchdown_rate?: number | null;
-    max_window_displacement_m?: number | null;
-    min_foot_load_share?: number | null;
-    max_actuator_saturation_fraction?: number | null;
-    max_settle_airborne_substeps?: number | null;
-    max_settle_peak_floor_force_bw?: number | null;
-    min_foot_load_share_windowed?: number | null;
-    max_foot_contact_fraction?: number | null;
-    max_phantom_support_fraction?: number | null;
-    max_nonfoot_load_fraction?: number | null;
-    max_settle_stance_width_change_m?: number | null;
-    min_support_geom_duty?: number | null;
-    min_support_geom_coverage?: number | null;
-    max_sole_tilt_deg?: number | null;
-    max_sole_tilt_excess_deg?: number | null;
-    max_sole_corner_lift_m?: number | null;
-    min_sole_contacts?: number | null;
-    max_episode_yaw_change_deg?: number | null;
-    max_settle_touchdowns?: number | null;
-    max_sole_cop_fore_aft?: number | null;
-    max_hop_or_fall_episodes?: number | null;
-    max_window_airborne_substeps?: number | null;
-    max_window_peak_floor_force_bw?: number | null;
-    max_foot_cop_fore_aft?: number | null;
-    min_foot_load_share_statue_ratio?: number | null;
-    // command_tracking/v1 (species_catalog._COMMAND_TRACKING_EXPORTED_KEYS): exported, declared or null, on a
-    // stage that declares the kind and on no other, so optional here. Its gait clause shares
-    // max_foot_contact_fraction and max_phantom_support_fraction with the hold keys above.
-    profile?: string | null;
-    min_cruise_episodes?: number | null;
-    min_stand_episodes?: number | null;
-    min_cruise_survival_lcb?: number | null;
-    min_cruise_success_lcb?: number | null;
-    min_cruise_tracking_fraction?: number | null;
-    min_cruise_speed_ratio?: number | null;
-    min_stand_hold_fraction?: number | null;
-    min_stand_success_fraction?: number | null;
-    max_stand_falls?: number | null;
-    max_stand_displacement_m?: number | null;
-    min_stand_all_limb_support_fraction?: number | null;
-    max_stand_touchdown_rate?: number | null;
-    min_follow_episodes?: number | null;
-    min_follow_command_episodes?: number | null;
-    min_follow_horizon_s?: number | null;
-    min_follow_survival_lcb?: number | null;
-    min_follow_success_lcb?: number | null;
-    min_follow_tracking_fraction?: number | null;
-    min_follow_event_settle_fraction?: number | null;
-    min_follow_stop_settle_fraction?: number | null;
-    min_follow_turn_settle_fraction?: number | null;
-    min_follow_course_fraction?: number | null;
-    follow_course_distance_m?: number | null;
-    min_follow_reference_delta_lcb?: number | null;
-    gait_limbs?: number | null;
-    min_alternation_index?: number | null;
-    min_pair_alternation_index?: number | null;
-    max_simultaneous_fraction?: number | null;
-    max_hop_flight_fraction?: number | null;
-    min_lead_swaps_per_stride?: number | null;
-    max_flight_fraction?: number | null;
-    min_limb_duty?: number | null;
-    gate_velocity_tolerance?: number | null;
-    gate_yaw_rate_tolerance?: number | null;
-    gate_heading_tolerance?: number | null;
-    gate_stop_speed_tolerance?: number | null;
-    gate_stop_yaw_rate_tolerance?: number | null;
-  };
+  advancement_gate: Record<string, unknown>;
+  pass_criteria: string;
   video: {
     path: string;
     algorithm: string;
@@ -535,7 +294,6 @@ interface RawResult {
   total_timesteps: number;
   total_training_time: string | null;
   final_avg_reward: number | null;
-  max_average_forward_velocity: number | null;
   provenance: {
     model_revision_status: 'current' | 'historical';
     verification_status: 'verified' | 'unverified';
@@ -545,7 +303,7 @@ interface RawResult {
     config_hash: string | null;
   };
   deliverables: RawResultDeliverable[];
-  primary_deliverable: string | null;
+  primary_deliverable: string;
   target_deliverable: string | null;
   stages: RawResultStage[];
 }
@@ -625,7 +383,7 @@ const catalog = generatedCatalog as RawCatalog;
 // The adapter maps the catalog key for key, so a regenerated JSON of another
 // schema would be read through stale field names; refuse it at module load
 // (build time) rather than render undefined fields (decision D-A8).
-if (catalog.schema_version !== 5) throw new Error(`Generated catalog schema_version must be 5, got ${catalog.schema_version}`);
+if (catalog.schema_version !== 6) throw new Error(`Generated catalog schema_version must be 6, got ${catalog.schema_version}`);
 
 function adaptSuccessMetric(metric: RawSuccessMetric): SuccessMetric {
   return {
@@ -644,69 +402,6 @@ function adaptDeliverableMetric(metric: RawDeliverableMetric): DeliverableMetric
     key: metric.key,
     label: metric.label,
     definition: metric.definition,
-  };
-}
-
-/** Read a gate's declared thresholds in scoring order, preserving zero limits. */
-function declaredCriteria<K extends StanceEpisodeCriterionKey | CommandGaitCriterionKey>(
-  gate: RawStage['advancement_gate'],
-  keys: readonly K[],
-): {key: K; bar: number}[] {
-  const criteria: {key: K; bar: number}[] = [];
-  for (const key of keys) {
-    const bar = gate[key];
-    if (bar !== undefined && bar !== null) criteria.push({key, bar});
-  }
-  return criteria;
-}
-
-function adaptStanceEpisodeCriteria(gate: RawStage['advancement_gate']): StanceEpisodeCriterion[] {
-  // The contact thresholds also occur on command stages as part of the gait clause.
-  if (gate.gate_kind !== 'hold_quality/v2' && gate.gate_kind !== 'hold_quality_heading/v1') return [];
-  return declaredCriteria(gate, STANCE_V2_EPISODE_CRITERIA);
-}
-
-/** A command_tracking/v1 stage's declared bars, the gait clause and the overrides in gate order; null on a stage of
- * any other kind. */
-function adaptCommandTrackingGate(gate: RawStage['advancement_gate']): CommandTrackingGate | null {
-  if (gate.gate_kind !== 'command_tracking/v1') return null;
-  if (gate.profile === undefined || gate.profile === null) {
-    throw new Error('Generated catalog has a command_tracking/v1 gate without its profile');
-  }
-  const toleranceOverrides: CommandToleranceOverride[] = [];
-  for (const key of COMMAND_TOLERANCE_OVERRIDES) {
-    const value = gate[key];
-    if (value !== undefined && value !== null) toleranceOverrides.push({key, value});
-  }
-  return {
-    profile: gate.profile,
-    minCruiseEpisodes: gate.min_cruise_episodes ?? null,
-    minStandEpisodes: gate.min_stand_episodes ?? null,
-    minCruiseSurvivalLcb: gate.min_cruise_survival_lcb ?? null,
-    minCruiseSuccessLcb: gate.min_cruise_success_lcb ?? null,
-    minCruiseTrackingFraction: gate.min_cruise_tracking_fraction ?? null,
-    minCruiseSpeedRatio: gate.min_cruise_speed_ratio ?? null,
-    minStandHoldFraction: gate.min_stand_hold_fraction ?? null,
-    minStandSuccessFraction: gate.min_stand_success_fraction ?? null,
-    maxStandFalls: gate.max_stand_falls ?? null,
-    maxStandDisplacementM: gate.max_stand_displacement_m ?? null,
-    minStandAllLimbSupportFraction: gate.min_stand_all_limb_support_fraction ?? null,
-    maxStandTouchdownRate: gate.max_stand_touchdown_rate ?? null,
-    minFollowEpisodes: gate.min_follow_episodes ?? null,
-    minFollowCommandEpisodes: gate.min_follow_command_episodes ?? null,
-    minFollowHorizonS: gate.min_follow_horizon_s ?? null,
-    minFollowSurvivalLcb: gate.min_follow_survival_lcb ?? null,
-    minFollowSuccessLcb: gate.min_follow_success_lcb ?? null,
-    minFollowTrackingFraction: gate.min_follow_tracking_fraction ?? null,
-    minFollowEventSettleFraction: gate.min_follow_event_settle_fraction ?? null,
-    minFollowStopSettleFraction: gate.min_follow_stop_settle_fraction ?? null,
-    minFollowTurnSettleFraction: gate.min_follow_turn_settle_fraction ?? null,
-    minFollowCourseFraction: gate.min_follow_course_fraction ?? null,
-    followCourseDistanceM: gate.follow_course_distance_m ?? null,
-    minFollowReferenceDeltaLcb: gate.min_follow_reference_delta_lcb ?? null,
-    gaitLimbs: gate.gait_limbs ?? null,
-    gaitCriteria: declaredCriteria(gate, COMMAND_GAIT_CRITERIA),
-    toleranceOverrides,
   };
 }
 
@@ -737,6 +432,11 @@ function adaptDeliverable(deliverable: RawResultDeliverable): ResultDeliverable 
 }
 
 function adaptResult(result: RawResult): PublishedResult {
+  const deliverables = result.deliverables.map(adaptDeliverable);
+  const primaryDeliverable = deliverables.find((entry) => entry.stageKey === result.primary_deliverable);
+  if (!primaryDeliverable?.certified) {
+    throw new Error(`Published result ${result.summary_path} names no certified primary deliverable`);
+  }
   return {
     summaryPath: result.summary_path,
     algorithm: result.algorithm,
@@ -749,7 +449,6 @@ function adaptResult(result: RawResult): PublishedResult {
     totalTimesteps: result.total_timesteps,
     totalTrainingTime: result.total_training_time,
     finalAverageReward: result.final_avg_reward,
-    maxAverageForwardVelocity: result.max_average_forward_velocity,
     provenance: {
       modelRevisionStatus: result.provenance.model_revision_status,
       verificationStatus: result.provenance.verification_status,
@@ -758,8 +457,8 @@ function adaptResult(result: RawResult): PublishedResult {
       modelHash: result.provenance.model_hash,
       configHash: result.provenance.config_hash,
     },
-    deliverables: result.deliverables.map(adaptDeliverable),
-    primaryDeliverable: result.primary_deliverable,
+    deliverables,
+    primaryDeliverable,
     targetDeliverable: result.target_deliverable,
     stages: result.stages.map((stage) => ({
       id: stage.id,
@@ -785,6 +484,39 @@ function adaptResult(result: RawResult): PublishedResult {
       currentGateKind: stage.current_gate_kind,
       gateRetired: stage.gate_retired,
     })),
+  };
+}
+
+function adaptStage(stage: RawStage): SpeciesStage {
+  if (typeof stage.pass_criteria !== 'string' || !stage.pass_criteria.trim()) {
+    throw new Error(`Generated catalog is missing pass criteria for ${stage.config_path}`);
+  }
+  return {
+    id: stage.id,
+    position: stage.position,
+    number: stage.number,
+    label: stage.label,
+    name: stage.name,
+    title: stage.title,
+    description: stage.description,
+    configPath: stage.config_path,
+    timesteps: stage.timesteps,
+    deliverable: stage.deliverable,
+    warmStartFrom: stage.warm_start_from,
+    recipe: stage.recipe,
+    certificationSeeds: stage.certification_seeds,
+    passCriteria: stage.pass_criteria,
+    video: stage.video === null ? null : {
+      path: stage.video.path,
+      algorithm: stage.video.algorithm,
+      backend: stage.video.backend,
+      backendVersion: stage.video.backend_version,
+      modelRevisionStatus: stage.video.model_revision_status,
+      verificationStatus: stage.video.verification_status,
+      repositoryCommit: stage.video.repository_commit,
+      modelHash: stage.video.model_hash,
+      configHash: stage.video.config_hash,
+    },
   };
 }
 
@@ -824,54 +556,7 @@ function adaptSpecies(raw: RawSpecies): Species {
     },
     successMetrics: raw.success_metrics.map(adaptSuccessMetric),
     deliverableMetrics: raw.deliverable_metrics.map(adaptDeliverableMetric),
-    stages: raw.stages.map((stage) => ({
-      id: stage.id,
-      position: stage.position,
-      number: stage.number,
-      label: stage.label,
-      name: stage.name,
-      title: stage.title,
-      description: stage.description,
-      configPath: stage.config_path,
-      timesteps: stage.timesteps,
-      deliverable: stage.deliverable,
-      warmStartFrom: stage.warm_start_from,
-      recipe: stage.recipe,
-      certificationSeeds: stage.certification_seeds,
-      advancementGate: {
-        gateKind: stage.advancement_gate.gate_kind,
-        pendingGateKind: stage.advancement_gate.pending_gate_kind,
-        minAverageReward: stage.advancement_gate.min_avg_reward,
-        minAverageEpisodeLength: stage.advancement_gate.min_avg_episode_length,
-        minAverageForwardVelocity: stage.advancement_gate.min_avg_forward_velocity,
-        minFullHorizonFraction: stage.advancement_gate.min_full_horizon_fraction,
-        maxUnsupportedDuty: stage.advancement_gate.max_unsupported_duty,
-        maxUnsupportedDutyUcb: stage.advancement_gate.max_unsupported_duty_ucb,
-        minRecoverySuccessLcb: stage.advancement_gate.min_recovery_success_lcb,
-        minPairedSuccessDeltaLcb: stage.advancement_gate.min_paired_success_delta_lcb,
-        recoveryTRecoverSteps: stage.advancement_gate.recovery_t_recover_steps,
-        recoveryDwellSteps: stage.advancement_gate.recovery_dwell_steps,
-        minCleanStanceLcb: stage.advancement_gate.min_clean_hold_lcb ?? null,
-        settleSteps: stage.advancement_gate.settle_steps ?? null,
-        minAverageRewardStatueRatio: stage.advancement_gate.min_avg_reward_statue_ratio ?? null,
-        maxHopOrFallEpisodes: stage.advancement_gate.max_hop_or_fall_episodes ?? null,
-        stanceEpisodeCriteria: adaptStanceEpisodeCriteria(stage.advancement_gate),
-        commandTracking: adaptCommandTrackingGate(stage.advancement_gate),
-        minEvaluationEpisodes: stage.advancement_gate.min_eval_episodes,
-        requiredConsecutive: stage.advancement_gate.required_consecutive,
-      },
-      video: stage.video === null ? null : {
-        path: stage.video.path,
-        algorithm: stage.video.algorithm,
-        backend: stage.video.backend,
-        backendVersion: stage.video.backend_version,
-        modelRevisionStatus: stage.video.model_revision_status,
-        verificationStatus: stage.video.verification_status,
-        repositoryCommit: stage.video.repository_commit,
-        modelHash: stage.video.model_hash,
-        configHash: stage.video.config_hash,
-      },
-    })),
+    stages: raw.stages.map(adaptStage),
     historicalResults,
     featuredResult: historicalResults[0] ?? null,
   };
@@ -892,16 +577,6 @@ export function successMetricForBackend(species: Species, backend: TrainingBacke
   return metric;
 }
 
-/** The certified primary deliverable of a result, or null for one without deliverables (a retired ladder summary). */
-export function primaryDeliverableOf(result: PublishedResult): ResultDeliverable | null {
-  if (result.deliverables.length === 0) return null;
-  const primary = result.deliverables.find((deliverable) => deliverable.stageKey === result.primaryDeliverable);
-  if (!primary) {
-    throw new Error(`Published result ${result.summaryPath} names no primary among its deliverables`);
-  }
-  return primary;
-}
-
 /** A headline metric's value in its unit: 97% / 3.47 m/s / 0.02, or a dash when unrecorded. */
 export function formatHeadlineValue(metric: HeadlineMetric): string {
   if (metric.value === null) return '—';
@@ -910,28 +585,9 @@ export function formatHeadlineValue(metric: HeadlineMetric): string {
   return metric.value.toFixed(2);
 }
 
-/**
- * The one statistic that headlines a published result on the landing page.
- *
- * A schema-4 result headlines its primary deliverable's first gate-kind
- * metric (a locomote stage its velocity; hold and recover name the metric with no
- * value until a later phase — decisions D-A9 and D-B15), and a provisional
- * primary — fewer certifying runs than the current config's
- * certification_seeds — says so with its count (plan §4.5, decision D-B11),
- * so a one-seed pass never headlines as settled.  A result without
- * deliverables headlines the fastest stage velocity it reports; the catalog
- * publishes none since decision D-D63 retired the schema-2 ladder summaries,
- * whose stage-3 "Task success" headline left with the hunt nodes (decision
- * D-D59).
- */
+/** Headline the primary deliverable's first metric and flag provisional results. */
 export function headlineFor(result: PublishedResult): {label: string; value: string} {
-  const primary = primaryDeliverableOf(result);
-  if (primary === null) {
-    return {
-      label: 'Max. avg. forward velocity',
-      value: result.maxAverageForwardVelocity === null ? '—' : `${result.maxAverageForwardVelocity.toFixed(2)} m/s`,
-    };
-  }
+  const primary = result.primaryDeliverable;
   const provisional = primary.provisional
     ? ` (provisional, ${primary.replicationCount} of ${primary.certificationSeeds} seeds)`
     : '';

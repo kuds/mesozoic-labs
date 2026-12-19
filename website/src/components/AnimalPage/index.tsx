@@ -73,12 +73,7 @@ function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
             <h2 id="run">Published run</h2>
             <p>{result.algorithm} · {result.date} · {result.provenance.modelRevisionStatus} model · {result.provenance.verificationStatus}</p>
           </div>
-          <p>
-            <strong>{headline.value}</strong> {headline.label}
-            {result.deliverables.length === 0 && (result.provenance.evaluationEpisodes === null
-              ? ' · Evaluation count unrecorded'
-              : ' · ' + result.provenance.evaluationEpisodes + ' evaluations')}
-          </p>
+          <p><strong>{headline.value}</strong> {headline.label}</p>
           <a href={REPO + '/blob/main/' + result.summaryPath}>Run record</a>
         </section>
       )}

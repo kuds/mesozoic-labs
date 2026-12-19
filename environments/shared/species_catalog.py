@@ -104,11 +104,8 @@ CATALOG_PAGE_BLOCKS = {
 #: (test_readme_species_summary_rows_keep_anchors_and_resolve).
 SITE_MODEL_PAGE_URL = "https://mesozoiclabs.com/docs/models/{species}/{embodiment}"
 
-#: The catalog JSON's schema.  5 (decision D-D33): a top-level ``models`` list,
-#: one entry per (species, embodiment) in manifest order, each naming its
-#: ``species``, ``embodiment``, ``species_display_name`` and model
-#: ``display_name``; the ``species`` list with its ``id`` and ``aliases`` is gone.
-CATALOG_SCHEMA_VERSION = 5
+#: Version 6 publishes stage pass criteria and drops the retired velocity headline.
+CATALOG_SCHEMA_VERSION = 6
 
 ALLOWED_CAPABILITY_STATUSES = {"implemented", "experimental", "in_progress", "planned", "not_started"}
 DEFAULT_STAGE_THRESHOLD = StageThreshold()
@@ -506,16 +503,7 @@ def _stage_config_path(model_id: ModelId, stage_ref: "int | str", configs_dir: "
     return model_id.path(root) / entry.config_file
 
 
-#: The ``hold_quality/v2`` keys the catalog exports beside the shared ones,
-#: on a stage that declares the kind -- or the six-heading certificate
-#: (D-D32), which declares the same keys -- and on no other.  Exported only there
-#: so a stage on any other kind exports exactly the keys it always did: no
-#: committed stage declares v2 yet, and the website adapter
-#: (``website/src/data/species.ts`` ``RawStage.advancement_gate``) declares
-#: exactly the keys the catalog exports, which
-#: ``test_website_adapter_declares_every_exported_key`` pins both ways -- the
-#: first stage to adopt v2 therefore cannot regenerate the catalog without
-#: also teaching the site these keys and its ``formatGate`` the v2 arm below.
+# Preserve gate-specific keys in the structured data, including unset thresholds.
 _STANCE_V2_EXPORTED_KEYS = tuple(
     sorted(
         STANCE_V2_THRESHOLD_KEYS
@@ -524,19 +512,11 @@ _STANCE_V2_EXPORTED_KEYS = tuple(
 )
 
 
-#: The ``command_tracking/v1`` keys the catalog exports beside the shared
-#: ones on a stage that declares the kind (decision D-D61), and on no other:
-#: both profiles' keys, declared or null, so the published gate is the one the
-#: post-stage judge enforces.  Like the v2 keys, the first committed stage to
-#: declare the kind cannot regenerate the catalog without teaching the website
-#: adapter (``website/src/data/species.ts`` ``RawStage.advancement_gate``)
-#: these keys and its ``formatGate`` this arm, which
-#: ``test_website_adapter_declares_every_exported_key`` pins both ways.
 _COMMAND_TRACKING_EXPORTED_KEYS = tuple(sorted(COMMAND_TRACKING_THRESHOLD_KEYS - {"required_consecutive"}))
 
 
 def _advancement_gate(entry: Any, curriculum: dict[str, Any]) -> dict[str, Any]:
-    """The stage's effective early-advancement gate as the catalog exports it."""
+    """The stage's effective pass criteria as the catalog exports it."""
     gate = {
         # The declared gate KIND drives rendering: a none/v1
         # pilot must read as "non-advancing", never as an empty
@@ -679,6 +659,7 @@ def _build_stages(
         curriculum = stage_config["curriculum_kwargs"]
         config_path = _stage_config_path(model_id, entry.reference, configs_dir)
         name = str(stage_config["name"])
+        gate = _advancement_gate(entry, curriculum)
         stages.append(
             {
                 "id": entry.id,
@@ -711,7 +692,8 @@ def _build_stages(
                 # DAG keys — it is a property of publication, not of the
                 # gate, and enters no gate digest.
                 "certification_seeds": _declared_certification_seeds(curriculum, stage=entry.reference),
-                "advancement_gate": _advancement_gate(entry, curriculum),
+                "advancement_gate": gate,
+                "pass_criteria": _format_advancement_gate(gate),
                 "video": video_by_stage.get(entry.id),
             }
         )
@@ -783,13 +765,6 @@ def current_gate_kinds(model_id: ModelId, configs_dir: "Path | str | None" = Non
     """
     manifest, configs = _load_manifest_and_configs(model_id, configs_dir)
     return {entry.id: configs[entry.reference]["curriculum_kwargs"].get("gate_kind") for entry in manifest.stages}
-
-
-def _max_reported_velocity(stage_summaries: list[dict[str, Any]]) -> int | float | None:
-    reported_velocities = [
-        stage["avg_forward_vel"] for stage in stage_summaries if stage["avg_forward_vel"] is not None
-    ]
-    return max(reported_velocities) if reported_velocities else None
 
 
 def _refuse_excluded_run(provenance: Any, *, relative_path: str) -> None:
@@ -873,7 +848,6 @@ def _build_result(model_id: ModelId, relative_path: str) -> dict[str, Any]:
         key: validated_provenance[key]
         for key in ("model_revision_status", "verification_status", "evaluation_episodes", *PROVENANCE_IDENTIFIERS)
     }
-    max_average_forward_velocity = _max_reported_velocity(stage_summaries)
     return {
         "summary_path": relative_path,
         "algorithm": summary["algorithm"],
@@ -888,12 +862,6 @@ def _build_result(model_id: ModelId, relative_path: str) -> dict[str, Any]:
         ),
         "total_training_time": summary.get("total_training_time"),
         "final_avg_reward": summary.get("final_avg_reward"),
-        # The fastest reported stage velocity.  The website headlines a result
-        # by its primary deliverable (below), and by this only for a result
-        # without one, which schema 5 never publishes (decision D-D63 retired
-        # the schema-2 ladder summaries that had none). The stage-3
-        # task-success headline left with the hunt nodes (decision D-D59).
-        "max_average_forward_velocity": max_average_forward_velocity,
         "provenance": provenance,
         # Per-deliverable publication (schema 4 onward).
         "deliverables": deliverables,
@@ -1284,21 +1252,6 @@ def build_catalog(
         raise CatalogError(f"plant/species manifest coverage mismatch; missing={missing}, unknown={unknown}")
 
     return {
-        # v3 (2026-08-23): stage rows carry manifest identity (id / position /
-        # label, nullable legacy number) and gate kinds, and species with a
-        # semantic stage (trex recovery) list it in curriculum order.  The
-        # nullable "number" is shape-breaking for a consumer that assumed an
-        # integer, hence the bump.
-        # v4 (2026-09-12, decision D-A8): stage rows carry the recipe DAG
-        # (deliverable / warm_start_from / recipe), result rows publish
-        # per-deliverable certification with a gate-kind headline
-        # (deliverables / primary_deliverable / target_deliverable, [] and
-        # nulls for every schema-2/3 ladder summary), per-stage result rows
-        # carry recipe / deliverable, and species carry deliverable_metrics
-        # beside the untouched success_metrics.  The website adapter guards
-        # on this number, hence the bump.
-        # v5 (decision D-D33): one entry per model under "models", named by
-        # species and embodiment, with no id or aliases.
         "schema_version": CATALOG_SCHEMA_VERSION,
         "manifest_path": manifest_path.relative_to(REPOSITORY_ROOT).as_posix(),
         "plant_manifest": {
@@ -1724,7 +1677,7 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                 f"| Model | `{model['path']}` |",
                 "",
                 "| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | "
-                "SB3 early-advancement gate |",
+                "Stage pass criteria |",
                 "|---|---|---|---|---:|---:|",
             ]
         )
@@ -1741,7 +1694,7 @@ def render_readme_species(catalog: dict[str, Any], *, page_dir: str = ".") -> st
                 f"| {stage_headings[stage['id']]} | {_format_recipe(stage)} | "
                 f"{_format_warm_start(stage, stage_headings)} | {stage['description']} | "
                 f"{_format_millions(stage['timesteps'])} | "
-                f"{_format_advancement_gate(stage['advancement_gate'])} |"
+                f"{stage['pass_criteria']} |"
             )
         lines.extend(["", "**Backend-specific success semantics:**"])
         for metric in entry["success_metrics"]:

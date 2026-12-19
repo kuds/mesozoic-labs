@@ -1041,8 +1041,8 @@ Both stages need instruments that separate *standing* from *not yet fallen*, and
    > divide by the mass of the animal's kinematic subtree**, or it will report a false 0.57 on a
    > plant standing in perfect equilibrium and fire on every species that carries prey or food.
    > *(Since decision D-D59, 2026-11-23, no scene carries prey or food; the subtree rule stands.)*
-   > `environments/shared/scripts/foot_sensor_report.py` does this by summing only the subtrees
-   > containing actuated joints; reuse that rather than `mj_getTotalmass`.
+   > `environments/shared/scripts/foot_sensor_report.py` uses `Morphology.body_weight_n`,
+   > which combines the animal's subtree mass with the model's vertical gravity.
    >
    > The diagnostic would still fire — on the **policy's** 1460 N, at 1.74× body weight. That is
    > consistent with intermittent ground contact rather than a steady stance, and so with §1.5,
