@@ -88,12 +88,12 @@ drift_penalty_weight = 0.3             # hold.toml:8
 spin_penalty_weight = 0.1              # hold.toml:9
 speed_penalty_weight = 0.3             # hold.toml:10
 alive_bonus = 1.5                      # hold.toml:12
-energy_penalty_weight = 0.05           # hold.toml:15
-gait_stability_weight = 0.05           # hold.toml:16
-posture_weight = 1.5                   # hold.toml:18
-nosedive_weight = 1.0                  # hold.toml:19
-smoothness_weight = 0.1                # hold.toml:21
-height_weight = 1.0                    # hold.toml:29
+energy_penalty_weight = 0.05           # hold.toml:13
+gait_stability_weight = 0.05           # hold.toml:14
+posture_weight = 1.5                   # hold.toml:16
+nosedive_weight = 1.0                  # hold.toml:17
+smoothness_weight = 0.1                # hold.toml:19
+height_weight = 1.0                    # hold.toml:27
 
 [ppo]
 learning_rate = 6e-5

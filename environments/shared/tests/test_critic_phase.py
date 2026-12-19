@@ -204,14 +204,14 @@ def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
     assert hyperparameters_sha256(stance, "PPO") == (
         "sha256:9d1598a6b2a96a1f87412bb0398abb49d1f23430aa72462f03cbcd68ab5d7a2e"
     )
-    # Compare the same recipe on the archived r10/r15 plant and the current
-    # r12/r18 plant. Shared observation and action methods moved the policy hash.
+    # Both use today's constructor defaults without the retired MJX settings.
+    # The plant identities come from the archived r10/r15 and current r12/r18 models.
     archived = stage_task_fingerprint(
         TYRANNOSAURUS_REX, 1, stage_config=stance, plant_identity=archived_plant_identity()
     )
-    assert archived["task_sha256"] == "sha256:a2c78b967ec8b4f8b26d2b2903f0ec70876565930589942bd851ff513175e86d"
+    assert archived["task_sha256"] == "sha256:1f4ac7eb076a2d1153e8acd948528d05eb6b77be495737f3e659a637de0f2fb1"
     assert stage_task_fingerprint(TYRANNOSAURUS_REX, 1, stage_config=stance)["task_sha256"] == (
-        "sha256:ffb311f5ec689931dc4c21243ccb7c10fab74a5d985d16185f14b77a1b4b828b"
+        "sha256:479cbf6eb2e589ee56e1684822ade702948cd6695729302da46845b80db723be"
     )
     assert stance["curriculum_kwargs"]["collapse_peak_floor_reference"] == 3766.6
     assert configs[2] == committed[2]

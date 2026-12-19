@@ -84,19 +84,7 @@ LOAD_MODES = ("resume_same_stage", "initialize_next_stage")
 #: strands every recorded one.
 FINGERPRINT_BACKEND = "stable-baselines3"
 
-#: Constructor params excluded from the effective env config: they select
-#: presentation, not task.  ``render_mode`` is the only such param across
-#: all five species constructors (``CompsognathusLongipesRobotEnv`` inherits
-#: ``CompsognathusLongipesEnv``'s, and ``CompsognathusLongipesAnatomicalEnv`` repeats it in
-#: full, its hold-quality reward kwargs added, because this helper reads
-#: defaults from the signature and a ``**kwargs`` pass-through would hide
-#: them; every other defaulted param shapes
-#: reward, termination, reset, horizon, or the push schedule, except
-#: trex's and dibothrosuchus's ``foot_contact_weight`` /
-#: ``foot_contact_gate``, which only the retired MJX reward read and which
-#: stay hashed), and it is
-#: the same exclusion ``save_stage_config`` applies when it records the
-#: effective config into ``stage_config.json``.
+#: Match save_stage_config. Presentation is independent of the task.
 NON_TASK_ENV_PARAMS = frozenset({"render_mode"})
 
 

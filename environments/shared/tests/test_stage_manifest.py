@@ -1333,9 +1333,6 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-#: The T-Rex keys recover.toml writes out with hold's values rather than
-#: inheriting them (the cleanup plan's CU-13 row).
-TYRANNOSAURUS_REX_REDECLARED_ENV_KEYS = ["foot_contact_gate", "foot_contact_weight", "foot_contact_saturation_force"]
 #: The T-Rex [env] keys recover.toml overrides with ITS OWN value, in place
 #: (decision D-D27): the settled stance-width capture moves before the first
 #: push, which lands at 200 +- 50 steps.
@@ -1399,7 +1396,7 @@ class TestRecoveryStageConfig:
     def test_the_file_declares_only_its_deltas(self, model_id):
         recovery = _raw_stage_toml(model_id, "recover")
         stance = _raw_stage_toml(model_id, "hold")
-        redeclared = TYRANNOSAURUS_REX_REDECLARED_ENV_KEYS if model_id == TYRANNOSAURUS_REX else []
+        redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
         overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
         assert list(recovery) == ["extends", "stage", "env", "ppo", "curriculum"]
         assert list(recovery["stage"]) == ["name", "description"]
