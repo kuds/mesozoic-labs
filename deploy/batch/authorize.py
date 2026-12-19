@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import secrets
 import subprocess
 from getpass import getpass
@@ -14,18 +15,13 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaInMemoryUpload
 
-from environments.shared.run_tree import run_tree_name
-from environments.shared.species_names import require_model_id, species_ids
+from environments.shared.species_names import species_ids
 
-from .picker import choose_folders
+from .picker import ZIP_TYPES, choose_items
+from .recipe import MAX_ARCHIVE_BYTES, destination, valid_run_name
 
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 FOLDER = "application/vnd.google-apps.folder"
-
-
-def destination(species: str, kind: str) -> str:
-    model = require_model_id(species, "anatomical")
-    return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()
 
 
 def connect(config):
@@ -35,15 +31,39 @@ def connect(config):
     return build("drive", "v3", credentials=creds, cache_discovery=False).files()
 
 
+def _private_item(files, file_id, label, extra_fields):
+    fields = f"name,mimeType,trashed,ownedByMe,shared,driveId,{extra_fields}"
+    item = files.get(fileId=file_id, fields=fields).execute(num_retries=4)
+    if (
+        item.get("driveId")
+        or item.get("ownedByMe") is not True
+        or item.get("shared") is not False
+        or item.get("trashed") is not False
+    ):
+        raise ValueError(f"Choose a private item in your own My Drive for {label}")
+    return item
+
+
 def check_folder(files, folder_id, label):
-    fields = "name,mimeType,trashed,ownedByMe,shared,driveId,capabilities(canAddChildren)"
-    folder = files.get(fileId=folder_id, fields=fields).execute(num_retries=4)
-    if folder.get("driveId") or not folder.get("ownedByMe") or folder.get("shared") is not False:
-        raise ValueError(f"Choose a private folder in your own My Drive for {label}")
-    if folder["trashed"] or folder["mimeType"] != FOLDER or not folder["capabilities"]["canAddChildren"]:
+    folder = _private_item(files, folder_id, label, "capabilities(canAddChildren)")
+    if folder["mimeType"] != FOLDER or not folder["capabilities"]["canAddChildren"]:
         raise ValueError(f"A writable folder is required for {label}")
     if label != "recovery" and folder["name"] != Path(label).name:
         raise ValueError(f"Choose the matching run tree for {label}")
+
+
+def check_colab_file(files, file_id, run_id):
+    name = f"{run_id}.zip"
+    item = _private_item(files, file_id, name, "size,sha256Checksum")
+    digest = item.get("sha256Checksum") or ""
+    if (
+        item.get("name") != name
+        or item.get("mimeType") not in ZIP_TYPES
+        or not 0 < int(item.get("size") or 0) <= MAX_ARCHIVE_BYTES
+        or not re.fullmatch("[0-9a-f]{64}", digest)
+    ):
+        raise ValueError(f"Choose the verified Colab export named {name}")
+    return digest
 
 
 def verify(files, targets):
@@ -68,11 +88,49 @@ def verify(files, targets):
         files.update(fileId=probe, body={"trashed": True}).execute()
 
 
+def _selection(creds, key, app_id, species, exports):
+    names = ["recovery"] + [destination(s, k) for s in dict.fromkeys(species) for k in ("quick_test", "certify")]
+    selected = choose_items(creds.token, key, app_id, [*names, *exports])
+    targets = {name: selected[name] for name in names}
+    config = {
+        "targets": targets,
+        "oauth": {
+            "client_id": creds.client_id,
+            "client_secret": creds.client_secret,
+            "refresh_token": creds.refresh_token,
+        },
+    }
+    files = connect(config)
+    if exports:
+        runs = {}
+        for label, (tree, run_id) in exports.items():
+            file_id = selected[label]
+            digest = check_colab_file(files, file_id, run_id)
+            runs.setdefault(targets[tree], {})[run_id] = {"id": file_id, "sha256": digest}
+        config["colab_runs"] = runs
+    verify(files, targets)
+    return config
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("species", choices=species_ids(), nargs="+")
     parser.add_argument("--client", required=True, type=Path, help="Desktop OAuth JSON outside the checkout")
+    parser.add_argument(
+        "--colab-run",
+        action="append",
+        default=[],
+        metavar="SPECIES/RUN_ID",
+        help="Select this Colab prerequisite ZIP in Drive. Repeat for each run.",
+    )
     args = parser.parse_args()
+    exports = {}
+    for spec in args.colab_run:
+        species, _, run_id = spec.partition("/")
+        label = f"{spec}.zip"
+        if species not in args.species or not valid_run_name(run_id) or label in exports:
+            parser.error("Use distinct --colab-run SPECIES/RUN_ID values for the selected species")
+        exports[label] = (destination(species, "certify"), run_id)
     project = os.environ["PROJECT_ID"]
     if args.client.resolve().is_relative_to(Path(__file__).resolve().parents[2]):
         parser.error("Keep the OAuth client outside the repository")
@@ -93,17 +151,7 @@ def main():
     )
     if not creds.refresh_token or (creds.granted_scopes and set(creds.granted_scopes) != set(SCOPES)):
         raise ValueError("Expected offline drive.file access")
-    names = ["recovery"] + [destination(s, k) for s in dict.fromkeys(args.species) for k in ("quick_test", "certify")]
-    targets = choose_folders(creds.token, key, app_id, names)
-    config = {
-        "targets": targets,
-        "oauth": {
-            "client_id": creds.client_id,
-            "client_secret": creds.client_secret,
-            "refresh_token": creds.refresh_token,
-        },
-    }
-    verify(connect(config), targets)
+    config = _selection(creds, key, app_id, args.species, exports)
     subprocess.run(
         ["gcloud", "secrets", "versions", "add", "meso-drive", "--project", project, "--data-file=-"],
         input=json.dumps(config).encode(),

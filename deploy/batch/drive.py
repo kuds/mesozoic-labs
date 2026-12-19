@@ -10,7 +10,7 @@ from googleapiclient.http import MediaIoBaseDownload, MediaIoBaseUpload
 
 from environments.shared.file_io import sha256_hex
 
-from .authorize import FOLDER
+from .authorize import FOLDER, check_colab_file
 
 _FIELDS = "id,name,mimeType,md5Checksum,sha256Checksum,size,parents,appProperties"
 _RETRIES = 4
@@ -23,8 +23,9 @@ def is_owned(entry: dict) -> bool:
 
 
 class Drive:
-    def __init__(self, files):
+    def __init__(self, files, colab_runs=None):
         self.files = files
+        self.colab_runs = colab_runs or {}
         self._ids: list[str] = []
 
     def list(self, parent: str) -> list[dict]:
@@ -91,6 +92,17 @@ class Drive:
                 while not done:
                     _, done = transfer.next_chunk(num_retries=_RETRIES)
             temp.replace(path)
+
+    def download_colab(self, run_id, pin, path):
+        """Only read the private file selected for this version of the secret."""
+        try:
+            if check_colab_file(self.files, pin["id"], run_id) != pin["sha256"]:
+                raise ValueError("Colab export changed since authorization")
+            self.download(pin["id"], path)
+        except HttpError as exc:
+            if exc.resp.status == 404:
+                raise ValueError("Colab export is no longer accessible") from None
+            raise
 
     def _check_owner(self, file_id):
         entry = self.files.get(fileId=file_id, fields="appProperties").execute(num_retries=_RETRIES)

@@ -1,4 +1,4 @@
-"""Materialize private Batch archives as siblings for the shared curriculum reader."""
+"""Materialize private Batch and selected Colab runs for the shared curriculum reader."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -25,6 +25,7 @@ from environments.shared.run_layout import (
 from environments.shared.stage_manifest import is_positioned_stage
 
 from .authorize import FOLDER
+from .colab import unpack_run
 from .drive import is_owned
 from .recipe import valid_run_name
 
@@ -32,12 +33,16 @@ _RECORDS = {DEFAULT_MANIFEST_NAME, DEFAULT_PROVENANCE_NAME, GATE_VERDICT_FILENAM
 _RECORD_DIRS = {STAGES_DIRNAME, PUBLICATION_DIRNAME, CONFIG_DIRNAME, EVALUATION_DIRNAME}
 
 
+def _record_part(name):
+    return name in _RECORDS or name in _RECORD_DIRS or is_positioned_stage(name)
+
+
 def _download(drive, folder, local, *, top=False, records_only=False):
     for entry in drive.list(folder):
         name = entry["name"]
         if top and name == REPORTS_DIRNAME:
             continue  # Derived plots and videos are outside the seal and never needed for reuse.
-        if records_only and name not in _RECORDS and name not in _RECORD_DIRS and not is_positioned_stage(name):
+        if records_only and not _record_part(name):
             continue
         path = local / name
         if not name or name in {".", ".."} or Path(name).name != name or path.exists() or not is_owned(entry):
@@ -70,7 +75,51 @@ def _archives(drive, parent_id):
         name = entry["name"]
         if entry["mimeType"] == FOLDER and is_owned(entry) and valid_run_name(name):
             archives.setdefault(name, []).append(entry["id"])
+    for name, pin in drive.colab_runs.get(parent_id, {}).items():
+        if not valid_run_name(name):
+            raise ValueError("Invalid authorized Colab run ID")
+        archives.setdefault(name, []).append(pin)
     return archives
+
+
+def _verify_records(run):
+    """Verify only the staged records against their original manifest entries."""
+    verify_report_layout(run)
+    manifest = read_json_object(RunLayout(run).manifest_path)
+    if not manifest:
+        raise ValueError("Missing replication manifest")
+    entries = [
+        item
+        for item in manifest["files"]
+        if item["path"] == DEFAULT_PROVENANCE_NAME
+        or (item["path"].startswith(f"{STAGES_DIRNAME}/") and Path(item["path"]).name in _RECORDS)
+    ]
+    verify_artifact_manifest(run, prospective_manifest={**manifest, "files": entries})
+    return manifest
+
+
+def _stage(drive, source, run, target, *, records_only=False):
+    names = None
+    if isinstance(source, str):
+        _download(drive, source, run, top=True, records_only=records_only)
+    else:
+        archive = run.parent / "export.zip"
+        drive.download_colab(target.name, source, archive)
+        names = unpack_run(
+            archive,
+            source["sha256"],
+            run,
+            target,
+            include=(lambda path: all(map(_record_part, path.parts))) if records_only else None,
+        )
+    manifest = _verify_records(run) if records_only else verify_artifact_manifest(run)
+    if manifest["run_id"] != target.name:
+        raise ValueError("Prerequisite does not match the archived run ID")
+    if names is not None:
+        declared = {item["path"] for item in manifest["files"]}
+        seal = RunLayout(run).manifest_path.relative_to(run).as_posix()
+        if DEFAULT_PROVENANCE_NAME not in declared or names != declared | {seal}:
+            raise ValueError("Colab export must contain only the manifest and its declared evidence")
 
 
 def stage_replicates(drive, parent_id, root):
@@ -83,19 +132,7 @@ def stage_replicates(drive, parent_id, root):
             run = Path(tmp) / "run"
             run.mkdir()
             try:
-                _download(drive, ids[0], run, top=True, records_only=True)
-                verify_report_layout(run)
-                # Verify just the downloaded records against their original manifest entries.
-                manifest = read_json_object(RunLayout(run).manifest_path)
-                if not manifest or manifest["run_id"] != name:
-                    raise ValueError("Sibling ID differs from the archived run ID")
-                entries = [
-                    item
-                    for item in manifest["files"]
-                    if item["path"] == DEFAULT_PROVENANCE_NAME
-                    or (item["path"].startswith(f"{STAGES_DIRNAME}/") and Path(item["path"]).name in _RECORDS)
-                ]
-                verify_artifact_manifest(run, prospective_manifest={**manifest, "files": entries})
+                _stage(drive, ids[0], run, root / name, records_only=True)
             except ValueError as exc:
                 print(f"Skipping invalid replication records for {name!r}: {exc}", flush=True)
                 continue
@@ -113,7 +150,7 @@ def stage_parents(drive, parent_id, root, trunk_from):
         name = pending.pop()
         if len(archives.get(name, ())) != 1:
             if not auto:
-                raise ValueError(f"Missing or ambiguous prerequisite {name!r} in the authorized PPO folder")
+                raise ValueError(f"Missing or ambiguous prerequisite {name!r} among authorized Batch and Colab runs")
             print(f"Skipping ambiguous prerequisite {name!r}", flush=True)
             continue
         target = root / name
@@ -123,9 +160,7 @@ def stage_parents(drive, parent_id, root, trunk_from):
             run = Path(tmp) / "run"
             run.mkdir()
             try:
-                _download(drive, archives[name][0], run, top=True)
-                if verify_artifact_manifest(run)["run_id"] != name:
-                    raise ValueError("Prerequisite folder does not match the archived run ID")
+                _stage(drive, archives[name][0], run, target)
                 sources = set(_sources(run, root))
             except ValueError as exc:
                 if not auto:

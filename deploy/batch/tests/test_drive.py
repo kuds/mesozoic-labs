@@ -102,3 +102,21 @@ def test_move_and_trash_only_marked_entries():
         drive.trash("item")
     drive.trash("item")
     assert [json.loads(r[2]) for r in requests if r[1] == "PATCH"] == [{"name": "final"}, {"trashed": True}]
+
+
+@pytest.mark.parametrize("change", [{}, {"shared": True}, {"sha256Checksum": "b" * 64}, None])
+def test_colab_download_rechecks_the_private_pin(tmp_path, change):
+    from deploy.batch.tests.test_authorize import EXPORT
+
+    pin = {"id": "chosen", "sha256": EXPORT["sha256Checksum"]}
+    metadata = {**EXPORT, **change} if change is not None else ({"status": "404"}, "{}")
+    drive, requests = client(metadata, ({"status": "200", "content-length": "4"}, b"data"))
+    path = tmp_path / "export"
+    if change == {}:
+        drive.download_colab("hold", pin, path)
+        assert path.read_bytes() == b"data"
+    else:
+        with pytest.raises(ValueError):
+            drive.download_colab("hold", pin, path)
+        assert not path.exists() and len(requests) == 1
+    assert all(request[1] == "GET" for request in requests)

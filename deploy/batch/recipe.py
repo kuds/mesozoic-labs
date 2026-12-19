@@ -1,10 +1,19 @@
 """Batch inputs shared by the lightweight launcher and the training worker."""
 
 import re
+from pathlib import Path
 
+from environments.shared.run_tree import run_tree_name
 from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 from notebook_support.sb3.session import TrainingConfig
+
+MAX_ARCHIVE_BYTES = 8 * 1024**3  # Bound each Colab transfer and its uncompressed copy on the worker.
+
+
+def destination(species: str, kind: str) -> str:
+    model = require_model_id(species, "anatomical")
+    return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()
 
 
 def valid_run_name(name):

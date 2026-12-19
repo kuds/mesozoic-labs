@@ -25,10 +25,10 @@ from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-from .authorize import check_folder, connect, destination
+from .authorize import check_folder, connect
 from .drive import Drive
 from .parents import stage_parents, stage_replicates
-from .recipe import normalize
+from .recipe import destination, normalize
 from .storage import Storage
 
 
@@ -206,7 +206,7 @@ def main():
             labels.add(destination(args.species, "certify"))
         for label in labels:
             check_folder(files, targets[label], label)
-        run(Drive(files), targets, **vars(args))
+        run(Drive(files, config.get("colab_runs")), targets, **vars(args))
     except (GoogleAuthError, HttpError) as exc:
         raise SystemExit(f"Drive request failed ({type(exc).__name__}). Check authorization and quota.") from None
 

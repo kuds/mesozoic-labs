@@ -1,4 +1,4 @@
-"""Grant drive.file access to existing folders from a local, short-lived Picker page."""
+"""Grant drive.file access to folders and optional Colab exports from a short-lived local page."""
 
 import json
 import re
@@ -7,17 +7,18 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+ZIP_TYPES = ("application/zip", "application/x-zip-compressed", "application/octet-stream")
 _HOST = "127.0.0.1:8765"
 _PAGE = """<!doctype html>
-<meta charset="utf-8"><title>Mesozoic Labs · Drive folders</title>
+<meta charset="utf-8"><title>Mesozoic Labs · Drive access</title>
 <style>body{font:16px system-ui;margin:3rem}button{display:block;padding:.5rem;margin:.5rem 0}</style>
-<h1>Choose existing Drive folders</h1>
-<p>Choose each exact path below. Use a separate private recovery folder outside the logs tree.</p>
-<main></main><button id="save" disabled>Use selected folders</button>
+<h1>Choose items in My Drive</h1>
+<p>Check each species and name. Use a separate private recovery folder outside the logs tree.</p>
+<main></main><button id="save" disabled>Use selected items</button>
 <p id="status">Loading Google Picker…</p>
 <script src="https://apis.google.com/js/api.js"></script>
 <script>
-const [token, key, app, targets] = __CONFIG__;
+const [token, key, app, targets, zipTypes] = __CONFIG__;
 const selected = new Map(), save = document.querySelector('#save'), note = document.querySelector('#status');
 gapi.load('picker', () => {
   note.textContent = '';
@@ -26,20 +27,21 @@ gapi.load('picker', () => {
     document.querySelector('main').append(button);
     button.textContent = path;
     button.onclick = () => {
-      const folders = new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(true)
-        .setMimeTypes('application/vnd.google-apps.folder');
+      const archive = path.endsWith('.zip');
+      const view = new google.picker.DocsView().setIncludeFolders(true).setSelectFolderEnabled(!archive)
+        .setMimeTypes(archive ? zipTypes : 'application/vnd.google-apps.folder');
       new google.picker.PickerBuilder().setAppId(app).setDeveloperKey(key).setOAuthToken(token)
-        .setTitle('Choose ' + path).addView(folders).setCallback(event => {
+        .setTitle('Choose ' + path).addView(view).setCallback(event => {
           if (event.action !== google.picker.Action.PICKED) return;
-          const folder = event.docs[0];
-          if (path !== 'recovery' && folder.name !== path.split('/').pop()) {
-            note.textContent = 'Select the folder named ' + path.split('/').pop();
+          const item = event.docs[0];
+          if (path !== 'recovery' && item.name !== path.split('/').pop()) {
+            note.textContent = 'Select ' + path.split('/').pop();
             return;
           }
-          selected.set(path, folder.id);
+          selected.set(path, item.id);
           button.textContent = path + ' ✓';
           const duplicate = new Set(selected.values()).size !== selected.size;
-          note.textContent = duplicate ? 'Choose a different folder for each destination.' : '';
+          note.textContent = duplicate ? 'Choose a different item for each selection.' : '';
           save.disabled = duplicate || selected.size !== targets.length;
         }).build().setVisible(true);
     };
@@ -111,11 +113,11 @@ def _handler(path: str, page: bytes, targets: list[str], selected: dict[str, str
     return Handler
 
 
-def choose_folders(access_token: str, api_key: str, app_id: str, targets: list[str]) -> dict[str, str]:
+def choose_items(access_token: str, api_key: str, app_id: str, targets: list[str]) -> dict[str, str]:
     if not targets or not all(targets) or len(set(targets)) != len(targets):
-        raise ValueError("Expected distinct folder targets")
+        raise ValueError("Expected distinct Drive targets")
     path = "/" + secrets.token_urlsafe(32)
-    config = json.dumps([access_token, api_key, app_id, targets]).replace("<", r"\u003c")
+    config = json.dumps([access_token, api_key, app_id, targets, ",".join(ZIP_TYPES)]).replace("<", r"\u003c")
     page = _PAGE.replace("__CONFIG__", config).encode()
     selected: dict[str, str] = {}
     with HTTPServer(("127.0.0.1", 8765), _handler(path, page, targets, selected)) as server:
@@ -125,6 +127,6 @@ def choose_folders(access_token: str, api_key: str, app_id: str, targets: list[s
         while not selected:
             server.timeout = deadline - time.monotonic()
             if server.timeout <= 0:
-                raise TimeoutError("Drive folder selection expired. Run authorization again.")
+                raise TimeoutError("Drive selection expired. Run authorization again.")
             server.handle_request()
     return selected
