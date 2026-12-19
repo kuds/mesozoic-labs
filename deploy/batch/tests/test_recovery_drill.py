@@ -7,6 +7,8 @@ from pathlib import Path
 import pytest
 
 from deploy.batch import worker
+from deploy.batch.gcs import GCSStorage
+from deploy.batch.tests.fake_bucket import FakeBucket
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared.curriculum.checkpoints import newest_intact_periodic_pair
 from environments.shared.file_io import sha256_file
@@ -19,25 +21,28 @@ class Interrupted(BaseException):
 
 
 @pytest.mark.skipif(os.getenv("MESO_RECOVERY_DRILL") != "1", reason="trains 30k PPO steps")
-def test_continue_from_second_save(tmp_path, monkeypatch):
+@pytest.mark.parametrize("backend,store", [(FakeDrive, worker.Storage), (FakeBucket, GCSStorage)])
+def test_continue_from_second_save(tmp_path, monkeypatch, backend, store):
     species = "velociraptor_mongoliensis"
     tree = worker.destination(species, "quick_test")
     # With no certified parents, the quick test begins at Hold. After a
     # restart the worker must resume Hold even though the target is Follow.
-    targets = {"recovery": "backup", tree: "target", worker.destination(species, "certify"): "full"}
-    drive = FakeDrive()
+    client = backend()
+    targets = None
+    if isinstance(client, FakeDrive):
+        targets = {"recovery": "backup", tree: "target", worker.destination(species, "certify"): "full"}
     saved = []
-    snapshot = worker.Storage.snapshot
+    snapshot = store.snapshot
 
-    def stop_after_save(storage, step, final=False):
-        snapshot(storage, step, final)
+    def stop_after_save(storage, step):
+        snapshot(storage, step)
         saved.append(step)
         if len(saved) >= 2:
             raise Interrupted
 
     # Baseline evaluation runs separately in the image smoke test.
     monkeypatch.setattr(session.TrainingSession, "baseline", lambda self: setattr(self, "_phase", "baseline"))
-    monkeypatch.setattr(worker.Storage, "snapshot", stop_after_save)
+    monkeypatch.setattr(store, "snapshot", stop_after_save)
     monkeypatch.setattr(curriculum, "log_directory", lambda *args, **kwargs: root)
     monkeypatch.setattr(worker, "training_logs_root", lambda: root)
 
@@ -45,7 +50,7 @@ def test_continue_from_second_save(tmp_path, monkeypatch):
         root = tmp_path / ("replacement" if resume else "first")
         with pytest.raises(Interrupted):
             worker.run(
-                drive,
+                client,
                 targets,
                 species=species,
                 behavior="follow_direction",
@@ -68,4 +73,7 @@ def test_continue_from_second_save(tmp_path, monkeypatch):
             assert continued["resume_checkpoint_sha256"] == digest
             assert Path(continued["resume_load_path"]).is_relative_to(root)
             assert continued["timesteps"] == 30_000
-    assert not drive.list("target")  # Unsealed checkpoints must stay out of notebook results.
+    # Unsealed checkpoints must stay out of notebook results.
+    assert not client.list("target" if targets else "mesozoic-labs/logs/")
+    if isinstance(client, FakeBucket):
+        assert client.list(f"mesozoic-labs/recovery/{tree}/test-recovery/")

@@ -14,7 +14,7 @@ from .authorize import FOLDER
 from .drive import is_owned
 
 
-def _files(root):
+def run_files(root):
     for path in sorted(root.rglob("*")):
         if path.is_symlink():
             raise ValueError("Symlinks are not valid run artifacts")
@@ -24,7 +24,7 @@ def _files(root):
 
 class Storage:
     def __init__(self, drive, recovery_id, target_id, run_dir: Path, identity: dict):
-        self.drive = drive
+        self.client = drive
         self.recovery = recovery_id
         self.target = target_id
         self.run = run_dir
@@ -32,25 +32,25 @@ class Storage:
         self.previous = None
 
     def _check_target(self):
-        if self.run.name in self.drive.colab_runs.get(self.target, {}):
+        if self.run.name in self.client.colab_runs.get(self.target, {}):
             raise FileExistsError("Run ID already belongs to an authorized Colab run")
-        if any(x["name"] == self.run.name for x in self.drive.list(self.target)):
+        if any(x["name"] == self.run.name for x in self.client.list(self.target)):
             raise FileExistsError("Already archived. Never overwrite a published run.")
 
     def open(self, resume: bool):
         self._check_target()
-        matches = [x for x in self.drive.list(self.recovery) if x["name"] == self.run.name]
+        matches = [x for x in self.client.list(self.recovery) if x["name"] == self.run.name]
         if not resume:
             if matches:
                 raise FileExistsError("Run ID in use. Use resume or choose a fresh ID.")
-            self.folder = self.drive.mkdir(self.recovery, self.run.name)
-            matches = [x for x in self.drive.list(self.recovery) if x["name"] == self.run.name]
+            self.folder = self.client.mkdir(self.recovery, self.run.name)
+            matches = [x for x in self.client.list(self.recovery) if x["name"] == self.run.name]
         if len(matches) != 1 or not is_owned(matches[0]) or matches[0]["mimeType"] != FOLDER:
             raise ValueError("Missing, ambiguous or foreign recovery folder")
         self.folder = matches[0]["id"]
 
     def _objects(self):
-        return {x["id"]: x for x in self.drive.list(self.folder) if is_owned(x)}
+        return {x["id"]: x for x in self.client.list(self.folder) if is_owned(x)}
 
     def snapshot(self, step: int, final: bool = False):
         """Upload immutable files first. A verified inventory commits a recovery point."""
@@ -65,12 +65,12 @@ class Storage:
         inventory = {}
         with TemporaryDirectory() as tmp:
             local = Path(tmp) / "copy"
-            for name, path in _files(self.run):
+            for name, path in run_files(self.run):
                 # Freeze each file before transmission (TensorBoard can flush in the background).
                 shutil.copyfile(path, local)
                 digest = sha256_hex(local)
                 if digest not in blobs:
-                    blobs[digest] = self.drive.upload(self.folder, digest, local)
+                    blobs[digest] = self.client.upload(self.folder, digest, local)
                     uploaded += local.stat().st_size
                 inventory[name] = [blobs[digest], digest]
             if not inventory:
@@ -78,7 +78,7 @@ class Storage:
             record = {"identity": self.identity, "step": step, "final": final, "files": inventory}
             local.write_text(json.dumps(record, sort_keys=True))
             label = f"snapshot-{time.time_ns()}-{sha256_hex(local)}.json"
-            record_id = self.drive.upload(self.folder, label, local)
+            record_id = self.client.upload(self.folder, label, local)
             uploaded += local.stat().st_size
         print(
             f"Verified Drive snapshot at {step:,} steps "
@@ -98,7 +98,7 @@ class Storage:
                 and entry["mimeType"] != FOLDER
                 and (entry["name"].startswith("snapshot-") or entry["name"] == entry.get("sha256Checksum"))
             ):
-                self.drive.trash(key)
+                self.client.trash(key)
 
     def restore(self):
         """Verify a complete snapshot in isolation before making it visible to the CLI."""
@@ -116,7 +116,7 @@ class Storage:
                 folder = Path(tmp)
                 try:
                     index = folder / "index"
-                    self.drive.download(entry["id"], index)
+                    self.client.download(entry["id"], index)
                     if not entry["name"].endswith(f"-{sha256_hex(index)}.json"):
                         raise ValueError("Damaged inventory")
                     record = json.loads(index.read_bytes())
@@ -132,7 +132,7 @@ class Storage:
                             raise ValueError("Foreign or missing object")
                         dest = root / relative
                         dest.parent.mkdir(parents=True, exist_ok=True)
-                        self.drive.download(file_id, dest)
+                        self.client.download(file_id, dest)
                         if sha256_hex(dest) != digest:
                             raise ValueError("Corrupt recovery file")
                         keep.add(file_id)
@@ -152,12 +152,12 @@ class Storage:
         """Resume a partial archive only if every staged item belongs to this sealed run."""
         pending = {}
         if existing is None:
-            folder = self.drive.mkdir(parent, name)
+            folder = self.client.mkdir(parent, name)
         else:
             if existing["mimeType"] != FOLDER or not is_owned(existing):
                 raise ValueError("Unexpected archive folder")
             folder = existing["id"]
-            for item in self.drive.list(folder):
+            for item in self.client.list(folder):
                 if not is_owned(item) or item["name"] in pending:
                     raise ValueError("Foreign or duplicate item in archive")
                 pending[item["name"]] = item
@@ -168,7 +168,7 @@ class Storage:
             if path.is_dir():
                 self._stage(path, folder, path.name, item)
             elif item is None:
-                self.drive.upload(folder, path.name, path)
+                self.client.upload(folder, path.name, path)
             elif item.get("sha256Checksum") != sha256_hex(path) or item.get("size") != str(path.stat().st_size):
                 raise ValueError("Staged file differs from the sealed run")
         if pending:
@@ -178,12 +178,12 @@ class Storage:
     def publish(self):
         """Move a fully uploaded folder into the model tree in a single Drive operation."""
         self._check_target()
-        matches = [x for x in self.drive.list(self.folder) if x["name"] == "archive"]
+        matches = [x for x in self.client.list(self.folder) if x["name"] == "archive"]
         if len(matches) > 1:
             raise ValueError("Ambiguous archive folder")
         stage = self._stage(self.run, self.folder, "archive", matches[0] if matches else None)
         self._check_target()
-        self.drive.move(stage, self.folder, self.target, self.run.name)
+        self.client.move(stage, self.folder, self.target, self.run.name)
         print("Verified run archived on Drive", flush=True)
         try:
             self._prune(self._objects(), set())

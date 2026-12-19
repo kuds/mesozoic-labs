@@ -8,7 +8,17 @@ from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
 from notebook_support.sb3.session import TrainingConfig
 
-MAX_ARCHIVE_BYTES = 8 * 1024**3  # Bound each Colab transfer and its uncompressed copy on the worker.
+MAX_ARCHIVE_BYTES = 8 * 1024**3  # Bound each ZIP transfer and its uncompressed copy on the worker.
+
+
+def validate_bucket(name: str) -> None:
+    if (
+        not re.fullmatch("[a-z0-9][a-z0-9-]{1,61}[a-z0-9]", name)
+        or name.startswith("goog")
+        or "google" in name
+        or "g00gle" in name
+    ):
+        raise ValueError("Use a bare GCS_BUCKET name of 3–63 lowercase letters, digits or hyphens")
 
 
 def destination(species: str, kind: str) -> str:

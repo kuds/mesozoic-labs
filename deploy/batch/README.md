@@ -31,19 +31,39 @@ settings, downloaded credentials and job configuration outside the checkout.
 Check CPU quota and billing alerts in the selected project. One worker needs
 four regional CPUs, a boot disk and outbound HTTPS for Google APIs.
 
-As a project administrator, run `deploy/batch/setup.sh`. It enables APIs,
-creates a private Docker repository, an empty secret and a worker service
-account. It refuses unmarked resources with colliding names. On an IAM
-propagation error, wait and repeat the command. The worker can report to
-Batch, write logs, pull images from this repository and read this secret.
-
-Only trusted operators should submit images or jobs. A job can use the worker's
-Drive access. The publisher needs Artifact Registry Writer on this repository.
+Choose one storage backend. Setup enables its APIs and creates a private
+Docker repository and a worker account. It refuses unmarked resources with
+colliding names. On an IAM propagation error, wait and repeat the command.
+Only trusted operators should supply training files, images or jobs. Each
+job has the worker's storage access and can load serialized policies.
+The publisher needs Artifact Registry Writer on this repository.
 The submitter needs Batch Job Editor and Service Account User on the worker
-account, plus Logs Viewer to read logs. The authorizer needs permission to
-describe the project and add versions of the secret.
+account, plus Logs Viewer to read logs.
 
-## Authorize personal Drive
+### Cloud Storage
+
+For unattended training, choose a globally unique name for a dedicated private
+bucket. Use 3–63 lowercase letters, digits or hyphens. With `PROJECT_ID` set,
+run as a project administrator from the repository root with Python 3.12.
+
+```sh
+unset SECRET_VERSION
+export GCS_BUCKET=your-unique-bucket-name
+deploy/batch/setup.sh
+```
+
+Setup checks the project, region, ownership label, uniform bucket access and
+public access prevention on reuse. It grants the `meso-gcs-batch` worker
+Object Viewer and Object Creator on the `mesozoic-labs/` managed folder.
+Review any existing broader grants separately. The VM uses its service
+account directly. No keys, Drive consent or secrets are needed.
+
+### Authorize personal Drive
+
+For Drive, unset `GCS_BUCKET` and run `deploy/batch/setup.sh` as a project
+administrator. This sets up the `meso-batch` worker and an empty secret.
+The authorizer needs permission to describe the project and add versions
+of the secret.
 
 1. In the same project, configure Google Auth Platform with the
    [drive.file scope](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
@@ -79,28 +99,41 @@ pair before reporting. Full runs use the shared checkpoint default. The
 quick test requests 50,000 steps per trained stage and saves every 10,000
 steps. Each stage starts its own checkpoint counter.
 
-The worker uploads changed files under their content hashes in a private
-per-run recovery folder. A checksummed inventory written last makes the
-snapshot available for recovery. It keeps two generations. Allow for the save
-interval plus the next progress update and upload time when estimating lost
-work. If backup fails after retries, the worker stops and the last verified
-inventory remains usable. Resume only from a trusted private folder on a fresh
-VM with the same image, run ID, seed, species, behavior and run kind.
+**Cloud Storage** mirrors the Colab run as individual files under
+`gs://$GCS_BUCKET/mesozoic-labs/logs/<species>/anatomical/<tree>/<run_id>/`.
+The tree is `ppo` for certification and `ppo_quick_test` for quick tests.
+After reporting, each file uploads once in its original location, including
+TensorBoard events, CSVs, videos and checkpoints. The worker verifies each
+transfer and writes `publication/artifact_manifest.json` last. Only then can
+other jobs discover the run. A retry reuses identical files and refuses conflicts.
 
-After the trainer seals a bundle, the worker verifies it and stages the entire
-run, including reports and media, outside the notebook search path. It moves
-the verified folder to the selected run tree, then trashes redundant recovery
-objects. Drive trash counts toward quota. Check your available space before
-launching concurrent jobs. A failed gate archives evidence and exits nonzero.
-If the last transfer failed after sealing, resume can finish publication without
-retraining. A task interrupted before its first verified save needs a new ID.
+During training, one compressed ZIP per save goes under
+`mesozoic-labs/recovery/<species>/anatomical/<tree>/<run_id>/`.
+Snapshots omit live TensorBoard events and retain earlier policy pairs for
+reports, so they grow over time. One last ZIP preserves the finished files
+before publication in case the VM stops mid-upload. Each ZIP is limited to
+8 GiB compressed and expanded. On new buckets, only recovery objects become
+eligible for deletion after 14 days. Soft delete can extend billed retention.
+Setup leaves existing lifecycle rules unchanged.
+
+Use `--final-only` for a short GCS job you can afford to restart. It skips
+all recovery uploads. A lost VM or interrupted transfer requires a fresh run.
+
+**Drive** uploads changed files by content hash and keeps two recovery
+inventories. Publication moves the verified folder into the selected tree
+and trashes redundant recovery objects. Drive trash counts toward quota.
+
+On either backend a failed gate preserves evidence and exits nonzero.
+A failed backup stops training after retries. Resume from the last verified
+save, or use a fresh run ID if the first save never completed.
 
 ## Submit one Batch job
 
 Use an authenticated operator shell with the same project and region as setup.
-Set `SECRET_VERSION` to the number printed by the authorization step. Publishing
+Keep `GCS_BUCKET` set for Cloud Storage. For Drive, export `SECRET_VERSION`
+with the number printed by the authorization step. Publishing
 builds the current commit for Linux AMD64, runs the offline smoke test, then
-pushes to the private registry. Save the digest and version outside the repo
+pushes to the private registry. Save the digest and storage settings outside the repo
 for recovery.
 
 ```sh
@@ -114,8 +147,8 @@ Add `--submit` to start a billable task. Record the job ID printed by that
 invocation. New previews generate their own IDs. Each job uses one standard
 `e2-standard-4` in the default network, with a 36-hour task limit and zero
 automatic retries. It needs outbound internet access. Check the Batch job's
-**Logs** for the run ID, digest, verified steps, transfer size and time,
-training outcome and archive confirmation.
+**Logs** for the run ID, digest, verified steps, training outcome and
+publication confirmation.
 
 ```sh
 gcloud batch jobs describe "$JOB_ID" --project "$PROJECT_ID" --location "$REGION" --format='value(status.state)'
@@ -123,8 +156,9 @@ python -m deploy.batch.launch --resume "$JOB_ID"
 ```
 
 Resume checks the previous job in Google Cloud even in preview. Use the
-most recent failed or cancelled job ID with the original digest and secret
-version. Confirm a backup exists and no archive was published. Add `--submit`
+most recent failed or cancelled job ID with the original digest and bucket
+or Drive secret version. Confirm a backup exists and no manifest was published.
+Add `--submit`
 to start a fresh VM. The next job ID is fixed so concurrent attempts to
 replace the same job collide. Keep the job records until recovery is complete.
 A failed gate with an archived run is a result and needs no replacement.
@@ -133,7 +167,7 @@ A failed gate with an archived run is a result and needs no replacement.
 
 Full runs train one behavior per job. Hold is the default. After each
 prerequisite certifies and finishes archiving, use its **run ID** from the
-Drive folder or worker logs. The Batch job ID includes an extra attempt
+run folder or worker logs. The Batch job ID includes an extra attempt
 suffix and is only used for `--resume`. Preview each job before adding
 `--submit`.
 
@@ -161,10 +195,9 @@ parent download.
 
 ## Use a Colab run as a prerequisite
 
-Selecting a folder with `drive.file` does not grant access to its existing
-files. Export each required Colab run once and select its ZIP in Google
-Picker. Only use runs you trained and trust. The worker reads the ZIP and
-leaves the original run in place.
+Export each trusted Colab prerequisite once. The worker reads the ZIP and
+leaves the original run in place. Keep each run ID unique across imports
+and Batch results.
 
 In a fresh [training notebook](../../notebooks/sb3_training.ipynb) on
 `main`, run setup, mount My Drive and add this cell. Set the species and
@@ -184,11 +217,22 @@ python -m deploy.batch.colab "$tree/$hold" --output-dir "$base/batch-imports/$sp
 
 For Follow Direction, include the Locomotion folder as another argument
 if it came from Colab. Include its separate Hold run if that also came from
-Colab. A Batch archive is already available through the authorized folder.
+Colab. Published Batch runs are already available on the same backend.
 The helper verifies each manifest and copies only sealed evidence, up to
 8 GiB per ZIP. Wait for Drive to finish syncing.
 
-On the authorization computer, repeat [Drive authorization](#authorize-personal-drive)
+**Cloud Storage** users can copy each export from an authenticated shell
+with access to the ZIP and permission to create objects. Set `EXPORT_DIR`
+to the directory containing the ZIP.
+
+```sh
+species=velociraptor_mongoliensis
+hold=20260102_030405
+gcloud storage cp --no-clobber "$EXPORT_DIR/$hold.zip" \
+  "gs://$GCS_BUCKET/mesozoic-labs/imports/$species/anatomical/ppo/$hold.zip"
+```
+
+**Drive** users should repeat [Drive authorization](#authorize-personal-drive)
 with the printed `--colab-run` arguments. Select each ZIP alongside the usual
 folders. Include all species and exports needed by the new secret version.
 
@@ -198,28 +242,27 @@ hold=20260102_030405
 python -m deploy.batch.authorize --client "$OAUTH_CLIENT_FILE" "$species" --colab-run "$species/$hold"
 ```
 
-Use the new `SECRET_VERSION` and an image built with this feature. Launch
-as above with `--behavior locomote --trunk-from "$hold"` or use `auto`.
-Keep the ZIPs private and unchanged through any resumes. Each version pins
-their Drive IDs and SHA-256 checksums. Duplicate run IDs are ambiguous.
+Use the new `SECRET_VERSION` for Drive. Each version pins the exports'
+Drive IDs and SHA-256 checksums.
 
+On either backend, launch with `--behavior locomote --trunk-from "$hold"`
+or use `auto`. Keep the ZIPs private and unchanged through any resumes.
 Pinning limits which Batch checkpoints are downloaded. To count sibling
-seeds, full runs also fetch small Batch records and each selected Colab ZIP
-for this species. Select only the exports you need. Refresh the Drive summary
-for runs that finish later.
+seeds, full runs also fetch small Batch records and each available Colab ZIP
+for this species. Import only the exports you need.
 
 ## Prove recovery before scaling
 
 For offline checks use a Python 3.12 training environment with
 `.[train,viz,test]`, the project constraints and the Batch requirements.
 Run `python -m pytest deploy/batch/tests`. Set `MESO_RECOVERY_DRILL=1`
-to include a real PPO interruption and resume through an in-memory Drive.
+to exercise real PPO interruption and resume with in-memory Drive and GCS.
 It interrupts Hold during a Follow Direction quick test, checks the recorded
 20,000-step checkpoint hash and remaining budget, then verifies a 30,000-step
 save. It skips the baseline covered by the image smoke test and stops before
 the training gate.
 
-For the live pilot, use one species and a private My Drive destination.
+For a live pilot, use one species and the default recovery settings.
 
 1. Submit a quick test. Wait for the second verified snapshot in the Batch
    logs. Cancel that job with
@@ -229,7 +272,8 @@ For the live pilot, use one species and a private My Drive destination.
    budget and a later verified save. Look for one archived folder under
    `ppo_quick_test`. A retry of an interrupted archive reuses matching files.
    Conflicting files stop publication.
-3. In the [Colab notebook](../../docs/SB3_TRAINING.md), set the original
+3. For GCS, copy the complete run directory into the corresponding local or
+   Drive logs tree first. In the [Colab notebook](../../docs/SB3_TRAINING.md), set the original
    species, anatomical Hold, `MODE="view"` and `REPORT_DIR` to the archived
    run. Check the summary, charts and replays. Run the
    [bundle audit](../../docs/RESULT_BUNDLES.md) and refresh the Drive summary

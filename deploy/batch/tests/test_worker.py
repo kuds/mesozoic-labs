@@ -11,7 +11,7 @@ def test_upload_failure_is_fatal_to_training(monkeypatch):
     session = worker.WorkerSession.__new__(worker.WorkerSession)
     monkeypatch.setattr(session, "_save", Mock(side_effect=OSError("private error details")))
     callback = progress_sink(lambda row: session.observe("hold", row))
-    with pytest.raises(SystemExit, match="Drive checkpoint failed") as exc:
+    with pytest.raises(SystemExit, match="Cloud checkpoint failed") as exc:
         callback({"steps": 100_000})
     assert "private" not in str(exc.value)
 

@@ -26,9 +26,11 @@ from environments.shared.stage_manifest import load_stage_manifest, stage_label,
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from .authorize import check_folder, connect
+from .bucket import Bucket
 from .drive import Drive
+from .gcs import GCSStorage
 from .parents import stage_parents, stage_replicates
-from .recipe import destination, normalize
+from .recipe import destination, normalize, validate_bucket
 from .storage import Storage
 
 
@@ -47,10 +49,10 @@ class WorkerSession(TrainingSession):
         # Auto selection already staged every certification sibling. Quick
         # tests count other quick tests, never the certification parents.
         if self.config.quick_test or self.config.trunk_from != "auto":
-            stage_replicates(self.storage.drive, self.storage.target, self.storage.run.parent)
+            stage_replicates(self.storage.client, self.storage.target, self.storage.run.parent)
         directory = super().open_run()
         if directory != self.storage.run:
-            raise RuntimeError("Training and Drive run directories differ")
+            raise RuntimeError("Training and storage run directories differ")
         return directory
 
     def prepare(self, **kwargs):
@@ -62,7 +64,7 @@ class WorkerSession(TrainingSession):
         try:
             self._save(stage, row)
         except Exception as exc:  # noqa: BLE001 - any lost backup must escape the display error handler
-            raise SystemExit(f"Drive checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
+            raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
 
     def _save(self, stage, row):
         # A quick test can train several nodes, each with its own step counter.
@@ -122,7 +124,20 @@ def _finished(session, run_dir):
     return status
 
 
-def run(drive, targets, *, species, seed, run_id, kind, image, behavior=None, trunk_from=None, resume=False):
+def run(
+    client,
+    targets,
+    *,
+    species,
+    seed,
+    run_id,
+    kind,
+    image,
+    behavior=None,
+    trunk_from=None,
+    resume=False,
+    final_only=False,
+):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,44}[a-z0-9]", run_id):
         raise ValueError("Expected a unique Batch run ID")
     if kind not in ("certify", "quick_test"):
@@ -155,7 +170,12 @@ def run(drive, targets, *, species, seed, run_id, kind, image, behavior=None, tr
         behavior=behavior,
         trunk_from=trunk_from,
     )
-    storage = Storage(drive, targets["recovery"], targets[tree], run_dir, identity)
+    if isinstance(client, Bucket):
+        storage = GCSStorage(client, run_dir, identity, final_only=final_only)
+    else:
+        if final_only:
+            raise ValueError("--final-only requires Cloud Storage")
+        storage = Storage(client, targets["recovery"], targets[tree], run_dir, identity)
     storage.open(resume)
     saved, sealed = storage.restore() if resume else (0, False)
     if not sealed:
@@ -164,7 +184,7 @@ def run(drive, targets, *, species, seed, run_id, kind, image, behavior=None, tr
             print(f"Restored {run_id} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
         if config.trunk_from:
             tree = destination(species, "certify")
-            stage_parents(drive, targets[tree], training_logs_root() / tree, config.trunk_from)
+            stage_parents(client, targets[tree] if targets else tree, training_logs_root() / tree, config.trunk_from)
         session = WorkerSession(storage, config, saved)
         try:
             session.run()
@@ -175,6 +195,7 @@ def run(drive, targets, *, species, seed, run_id, kind, image, behavior=None, tr
             if status := _finished(session, run_dir):
                 verify_artifact_manifest(run_dir)
                 print(f"Training outcome: {status}", flush=True)
+                # Preserve the exact bytes for retry if publication is interrupted.
                 storage.snapshot(session.saved, final=True)
                 storage.publish()
     else:
@@ -193,11 +214,20 @@ def main():
     parser.add_argument("--trunk-from")
     parser.add_argument("--seed", type=int, default=TrainingConfig.seed)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--final-only", action="store_true")
     args = parser.parse_args()
     logging.getLogger("googleapiclient.http").setLevel(logging.ERROR)
     # Drop the secret from the environment before any training subprocesses run.
-    config = json.loads(os.environ.pop("MESO_DRIVE"))
+    secret = os.environ.pop("MESO_DRIVE", None)
+    bucket = os.environ.pop("GCS_BUCKET", None)
+    if (secret is None) == (bucket is None):
+        parser.error("Set exactly one of GCS_BUCKET or MESO_DRIVE")
     try:
+        if bucket is not None:
+            validate_bucket(bucket)
+            run(Bucket.connect(bucket), None, **vars(args))
+            return
+        config = json.loads(secret)
         files = connect(config)
         targets = config["targets"]
         args.behavior, args.trunk_from = normalize(args.species, args.behavior, args.trunk_from)
@@ -208,7 +238,7 @@ def main():
             check_folder(files, targets[label], label)
         run(Drive(files, config.get("colab_runs")), targets, **vars(args))
     except (GoogleAuthError, HttpError) as exc:
-        raise SystemExit(f"Drive request failed ({type(exc).__name__}). Check authorization and quota.") from None
+        raise SystemExit(f"Storage request failed ({type(exc).__name__}). Check authorization and quota.") from None
 
 
 if __name__ == "__main__":
