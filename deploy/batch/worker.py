@@ -56,6 +56,10 @@ class WorkerSession(TrainingSession):
                 raise ValueError("Invalid final policy pair")
             step = row["steps"]
         else:
+            # A spent budget with no final pair is not resumable. Keep the
+            # previous snapshot until the trainer publishes the final pair.
+            if row["steps"] >= next(node.budget for node in self.plan if node.id == stage):
+                return
             if row["steps"] - self.saved < self.config.checkpoint_interval:
                 return
             ref = load_stage_manifest(self.model_id).resolve(stage).reference

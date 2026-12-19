@@ -52,3 +52,15 @@ def test_gate_failure_still_archives_and_fails(tmp_path, monkeypatch):
 def test_refuse_unsafe_run_path(run_id):
     with pytest.raises(ValueError, match="run ID"):
         worker.run(None, {}, species="test", seed=42, run_id=run_id, kind="certify", image="unit")
+
+
+def test_last_periodic_save_waits_for_the_final_pair(monkeypatch):
+    session = worker.WorkerSession.__new__(worker.WorkerSession)
+    session.plan = [Mock(id="hold", budget=50_000)]
+    session.saved = 40_000
+    session.storage = Mock()
+    session.observe("hold", {"steps": 50_000})
+    session.storage.snapshot.assert_not_called()
+    monkeypatch.setattr(worker, "checkpoint_pair_problem", lambda *args: None)
+    session.observe("hold", {"steps": 57_344, "latest_checkpoint": "stage1_final.zip"})
+    session.storage.snapshot.assert_called_once_with(57_344)
