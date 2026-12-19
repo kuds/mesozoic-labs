@@ -80,6 +80,7 @@ def run(drive, targets, *, species, seed, run_id, kind, image, resume=False):
     if kind not in ("certify", "quick_test"):
         raise ValueError("Only certification and quick tests are supported")
     tree = destination(species, kind)
+    print(f"Run {run_id} · {tree} · seed {seed} · {image}", flush=True)
     config = TrainingConfig(
         species=species,
         embodiment="anatomical",
@@ -110,8 +111,9 @@ def run(drive, targets, *, species, seed, run_id, kind, image, resume=False):
         finally:
             # A failed gate also writes a manifest and exits nonzero. Preserve
             # the evidence without hiding the training failure from Batch.
-            if read_bundle_status(run_dir):
+            if status := read_bundle_status(run_dir):
                 verify_artifact_manifest(run_dir)
+                print(f"Training outcome: {status}", flush=True)
                 storage.snapshot(session.saved, final=True)
                 storage.publish()
     else:
