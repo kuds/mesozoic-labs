@@ -3,13 +3,13 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from environments.shared.ancestors import ANCESTOR_COPIED_FILES
 from environments.shared.file_io import read_json_object, sha256_hex
 from environments.shared.result_bundle import (
     ANCESTOR_RECORD_NAME,
     ANCESTORS_DIRNAME,
     DEFAULT_MANIFEST_NAME,
     DEFAULT_PROVENANCE_NAME,
-    GATE_VERDICT_FILENAME,
     verify_artifact_manifest,
     verify_report_layout,
 )
@@ -18,7 +18,6 @@ from environments.shared.run_layout import (
     EVALUATION_DIRNAME,
     PUBLICATION_DIRNAME,
     REPORTS_DIRNAME,
-    STAGE_CONFIG_FILENAME,
     STAGES_DIRNAME,
     RunLayout,
 )
@@ -31,27 +30,35 @@ from .bucket import Bucket
 from .drive import is_owned
 from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
 
-_RECORDS = {DEFAULT_MANIFEST_NAME, DEFAULT_PROVENANCE_NAME, GATE_VERDICT_FILENAME, STAGE_CONFIG_FILENAME}
-_RECORD_DIRS = {STAGES_DIRNAME, PUBLICATION_DIRNAME, CONFIG_DIRNAME, EVALUATION_DIRNAME}
+_RECORD_DIRS = {STAGES_DIRNAME, CONFIG_DIRNAME, EVALUATION_DIRNAME}
 
 
-def _record_part(name):
-    return name in _RECORDS or name in _RECORD_DIRS or is_positioned_stage(name)
+def _record_path(path):
+    """Only the small records used for gate, lineage and replication checks."""
+    if path.parts[0] == ANCESTORS_DIRNAME:
+        return (len(path.parts) <= 2 and not path.suffix) or path.name in {ANCESTOR_RECORD_NAME, *ANCESTOR_COPIED_FILES}
+    if path.parts[0] == PUBLICATION_DIRNAME:
+        return len(path.parts) == 1 or path.name in {DEFAULT_MANIFEST_NAME, "summary.json"}
+    if path.parts[0] == STAGES_DIRNAME:
+        return all(
+            name in ANCESTOR_COPIED_FILES or name in _RECORD_DIRS or is_positioned_stage(name) for name in path.parts
+        )
+    return path.as_posix() == DEFAULT_PROVENANCE_NAME
 
 
-def _download(drive, folder, local, *, top=False, records_only=False):
+def _download(drive, folder, local, *, root, records_only=False):
     for entry in drive.list(folder):
         name = entry["name"]
-        if top and name == REPORTS_DIRNAME:
+        if local == root and name == REPORTS_DIRNAME:
             continue  # Derived plots and videos are outside the seal and never needed for reuse.
-        if records_only and not _record_part(name):
-            continue
         path = local / name
         if not name or name in {".", ".."} or Path(name).name != name or path.exists() or not is_owned(entry):
             raise ValueError("Unsafe, duplicate or foreign entry in prerequisite archive")
+        if records_only and not _record_path(path.relative_to(root)):
+            continue
         if entry["mimeType"] == FOLDER:
             path.mkdir()
-            _download(drive, entry["id"], path, records_only=records_only)
+            _download(drive, entry["id"], path, root=root, records_only=records_only)
         else:
             drive.download(entry["id"], path)
             if sha256_hex(path) != entry.get("sha256Checksum"):
@@ -92,12 +99,7 @@ def _verify_records(run):
     manifest = read_json_object(RunLayout(run).manifest_path)
     if not manifest:
         raise ValueError("Missing replication manifest")
-    entries = [
-        item
-        for item in manifest["files"]
-        if item["path"] == DEFAULT_PROVENANCE_NAME
-        or (item["path"].startswith(f"{STAGES_DIRNAME}/") and Path(item["path"]).name in _RECORDS)
-    ]
+    entries = [item for item in manifest["files"] if _record_path(Path(item["path"]))]
     verify_artifact_manifest(run, prospective_manifest={**manifest, "files": entries})
     return manifest
 
@@ -105,13 +107,13 @@ def _verify_records(run):
 def _stage(client, source, run, target, *, records_only=False):
     names = None
     if isinstance(source, str):
-        _download(client, source, run, top=True, records_only=records_only)
+        _download(client, source, run, root=run, records_only=records_only)
     elif isinstance(client, Bucket) and gcs.MANIFEST in source:
         for name, entry in source.items():
             rel = relative_path(name)
             if any(parent.as_posix() in source for parent in rel.parents):
                 raise ValueError("Conflicting object paths in prerequisite")
-            if rel.parts[0] == REPORTS_DIRNAME or (records_only and not all(map(_record_part, rel.parts))):
+            if rel.parts[0] == REPORTS_DIRNAME or (records_only and not _record_path(rel)):
                 continue
             path = run / rel
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -131,7 +133,7 @@ def _stage(client, source, run, target, *, records_only=False):
             archive,
             run,
             colab=True,
-            include=(lambda path: all(map(_record_part, path.parts))) if records_only else None,
+            include=_record_path if records_only else None,
         )
         check_identity(run, target, colab=True)
     manifest = _verify_records(run) if records_only else verify_artifact_manifest(run)
@@ -144,10 +146,12 @@ def _stage(client, source, run, target, *, records_only=False):
             raise ValueError("Colab export must contain only the manifest and its declared evidence")
 
 
-def stage_replicates(drive, parent_id, root):
+def stage_replicates(drive, parent_id, root, *, run_ids=None):
     """Provide the shared seed counter with sibling records without loading unrelated policies."""
     root.mkdir(parents=True, exist_ok=True)
     for name, ids in _archives(drive, parent_id).items():
+        if run_ids is not None and name not in run_ids:
+            continue
         if len(ids) != 1 or (root / name).exists():
             continue
         with TemporaryDirectory(dir=root) as tmp:

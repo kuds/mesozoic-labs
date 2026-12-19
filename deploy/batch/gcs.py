@@ -17,6 +17,15 @@ ROOT = "mesozoic-labs"
 MANIFEST = f"{PUBLICATION_DIRNAME}/{DEFAULT_MANIFEST_NAME}"
 
 
+def _warn_oversize(step, final):
+    action = (
+        "Publishing files directly. If interrupted after any file uploads, start with a fresh run ID."
+        if final
+        else "Training continues. Recovery requires a previous verified snapshot or a fresh run ID."
+    )
+    print(f"WARNING: Skipped oversized GCS recovery ZIP at {step:,} steps. {action}", flush=True)
+
+
 def archives(bucket, tree):
     """Only a manifest published last makes a run visible to sibling discovery."""
     prefix = f"{ROOT}/logs/{tree}/"
@@ -56,35 +65,41 @@ class GCSStorage:
         if not resume and self.client.list(self.recovery):
             raise FileExistsError("Recovery data already exists. Use resume or choose a fresh ID.")
 
-    def snapshot(self, step, final=False):
-        if self.final_only:
-            return
+    def _snapshot_files(self, final):
         # A multi-stage quick test can already have a sealed prerequisite.
         # Its declared files and generated media must survive a restart.
         manifest = read_json_object(self.run / MANIFEST) if not final else None
         sealed = {item["path"] for item in manifest["files"]} if manifest else set()
+        for name, file in run_files(self.run):
+            parts = Path(name).parts
+            events = "tensorboard" in parts or file.name.startswith("events.out.tfevents")
+            if not final and ((not manifest and parts[0] == REPORTS_DIRNAME) or (events and name not in sealed)):
+                continue
+            yield name, file
+
+    def snapshot(self, step, final=False):
+        if self.final_only:
+            return
+        files = list(self._snapshot_files(final))
+        if not files:
+            raise ValueError("Cannot snapshot an empty run")
+        # Avoid compressing a multi-GiB tree that cannot be restored, especially
+        # on every subsequent save. A later save can fit again after pruning.
+        if sum(file.stat().st_size for _, file in files) > MAX_ARCHIVE_BYTES:
+            _warn_oversize(step, final)
+            return
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "snapshot.zip"
-            remaining = MAX_ARCHIVE_BYTES
             with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=1) as archive:
                 archive.comment = json.dumps(dict(identity=self.identity, step=step, final=final)).encode()
-                for name, file in run_files(self.run):
-                    parts = Path(name).parts
-                    events = "tensorboard" in parts or file.name.startswith("events.out.tfevents")
-                    if not final and (
-                        (not manifest and parts[0] == REPORTS_DIRNAME) or (events and name not in sealed)
-                    ):
-                        continue
-                    remaining -= file.stat().st_size
-                    if remaining < 0:
-                        raise ValueError("Recovery snapshot exceeds the size limit")
+                for name, file in files:
                     archive.write(file, name)
-            if not archive.filelist:
-                raise ValueError("Cannot snapshot an empty run")
-            if path.stat().st_size > MAX_ARCHIVE_BYTES:
-                raise ValueError("Recovery snapshot exceeds the size limit")
+            size = path.stat().st_size
+            if size > MAX_ARCHIVE_BYTES or sum(item.file_size for item in archive.filelist) > MAX_ARCHIVE_BYTES:
+                _warn_oversize(step, final)
+                return
             self.client.upload(f"{self.recovery}{time.time_ns()}-{step}.zip", path)
-            print(f"Verified GCS snapshot at {step:,} steps ({path.stat().st_size:,} bytes)", flush=True)
+            print(f"Verified GCS snapshot at {step:,} steps ({size:,} bytes)", flush=True)
 
     def restore(self):
         if self.run.exists():
@@ -114,9 +129,13 @@ class GCSStorage:
                 except (ValueError, KeyError):
                     print("Invalid GCS snapshot. Trying the previous verified copy.", flush=True)
                     continue
+                # Retraining from a periodic backup cannot reproduce the exact bytes
+                # of immutable files that were already staged for publication.
+                if not record["final"] and self.client.list(self.prefix):
+                    raise RuntimeError("Partial upload without a sealed snapshot. Start with a fresh run ID.")
                 folder.rename(self.run)
                 return record["step"], record["final"]
-        raise RuntimeError("No verified recovery snapshot available")
+        raise RuntimeError("No verified recovery snapshot available. Start with a fresh run ID.")
 
     def publish(self):
         files = dict(run_files(self.run))

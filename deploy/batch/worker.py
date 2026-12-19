@@ -31,6 +31,8 @@ from .drive import Drive
 from .gcs import GCSStorage
 from .parents import stage_parents, stage_replicates
 from .recipe import destination, normalize, validate_bucket
+from .replication import publish_counts
+from .reports import verify_reports
 from .storage import Storage
 
 
@@ -178,7 +180,31 @@ def run(
         storage = Storage(client, targets["recovery"], targets[tree], run_dir, identity)
     storage.open(resume)
     saved, sealed = storage.restore() if resume else (0, False)
-    if not sealed:
+
+    def publish(status, step):
+        verify_artifact_manifest(run_dir)
+        if status == "complete":
+            verify_reports(run_dir, config, sealed=sealed)
+        print(f"Training outcome: {status}", flush=True)
+        if not sealed:
+            # Only freeze a publication that has passed its checks. Otherwise
+            # resume can still judge the last saved policy pair and retry reporting.
+            storage.snapshot(step, final=True)
+        storage.publish()
+        if kind == "certify":
+            try:
+                publish_counts(storage, species)
+            except Exception as exc:
+                print(
+                    f"Run published. Replication refresh failed ({type(exc).__name__}). Recount separately.", flush=True
+                )
+                if status == "complete":
+                    raise
+
+    if sealed:
+        status = read_bundle_status(run_dir)
+        publish(status, saved)
+    else:
         if resume:
             config = _resume_config(config, run_dir)
             print(f"Restored {run_id} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
@@ -190,18 +216,14 @@ def run(
             session.run()
             session.report()
         finally:
-            # A failed gate also writes a manifest and exits nonzero. Preserve
-            # the evidence without hiding the training failure from Batch.
-            if status := _finished(session, run_dir):
-                verify_artifact_manifest(run_dir)
-                print(f"Training outcome: {status}", flush=True)
-                # Preserve the exact bytes for retry if publication is interrupted.
-                storage.snapshot(session.saved, final=True)
-                storage.publish()
-    else:
-        verify_artifact_manifest(run_dir)
-        storage.publish()
-    if read_bundle_status(run_dir) != "complete":
+            # Only a failed gate may publish on an exceptional exit. A complete
+            # manifest can predate both the report and a reporting exception.
+            status = _finished(session, run_dir)
+            if status in ("partial", "failed"):
+                publish(status, session.saved)
+        if status == "complete":
+            publish(status, session.saved)
+    if status != "complete":
         raise RuntimeError("Run did not certify")
 
 
