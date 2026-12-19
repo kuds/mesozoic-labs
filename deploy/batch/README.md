@@ -127,3 +127,34 @@ version. Confirm a backup exists and no archive was published. Add `--submit`
 to start a fresh VM. The next job ID is fixed so concurrent attempts to
 replace the same job collide. Keep the job records until recovery is complete.
 A failed gate with an archived run is a result and needs no replacement.
+
+## Prove recovery before scaling
+
+For offline checks use a Python 3.12 training environment with
+`.[train,viz,test]`, the project constraints and the Batch requirements.
+Run `python -m pytest deploy/batch/tests`. Set `MESO_RECOVERY_DRILL=1`
+to include a real PPO interruption and resume through an in-memory Drive.
+It checks the recorded 20,000-step checkpoint hash, remaining budget and
+the next 30,000-step save. It skips the baseline covered by the image smoke
+test and stops before the training gate.
+
+For the live pilot, use one species and a private My Drive destination.
+
+1. Submit a quick test. Wait for the second verified snapshot in the Batch
+   logs. Cancel that job with
+   `gcloud batch jobs cancel "$JOB_ID" --project "$PROJECT_ID" --location "$REGION"`.
+   Wait for `CANCELLED`, then submit the resume command above.
+2. Check the replacement logs for the same run ID, restored step, remaining
+   budget and a later verified save. Look for one archived folder under
+   `ppo_quick_test`. A retry of an interrupted archive reuses matching files.
+   Conflicting files stop publication.
+3. In the [Colab notebook](../../docs/SB3_TRAINING.md), set the original
+   species, anatomical Hold, `MODE="view"` and `REPORT_DIR` to the archived
+   run. Check the summary, charts and replays. Run the
+   [bundle audit](../../docs/RESULT_BUNDLES.md) and refresh the Drive summary
+   from the full tree. Check that a failed gate still appears as failed.
+4. For a full baseline, omit `--quick-test` and start a fresh job. Change
+   just the species for another baseline. Use `--seed` for replicates.
+   Compare throughput, elapsed time, peak RAM, transfer times, storage and
+   actual charges before running two jobs together. Seven concurrent workers
+   require at least 28 regional vCPUs. Budget alerts do not stop jobs.

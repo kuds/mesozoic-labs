@@ -4,6 +4,15 @@ import pytest
 
 from deploy.batch import authorize
 
+PRIVATE = {
+    "name": "ppo",
+    "capabilities": {"canAddChildren": True},
+    "trashed": False,
+    "mimeType": authorize.FOLDER,
+    "ownedByMe": True,
+    "shared": False,
+}
+
 
 def test_destinations_match_the_managed_cli():
     species = "velociraptor_mongoliensis"
@@ -14,12 +23,7 @@ def test_destinations_match_the_managed_cli():
 @pytest.mark.parametrize("corrupt", [True, False])
 def test_round_trip_trashes_only_its_own_probe(corrupt):
     files = Mock()
-    files.get.return_value.execute.return_value = {
-        "name": "ppo",
-        "capabilities": {"canAddChildren": True},
-        "trashed": False,
-        "mimeType": authorize.FOLDER,
-    }
+    files.get.return_value.execute.return_value = PRIVATE
     files.create.return_value.execute.return_value = {"id": "probe"}
     files.get_media.return_value.execute.side_effect = lambda: (
         b"" if corrupt else files.create.call_args.kwargs["media_body"].getbytes(0, 32)
@@ -37,12 +41,16 @@ def test_round_trip_trashes_only_its_own_probe(corrupt):
 
 def test_wrong_destination_stops_before_upload():
     files = Mock()
-    files.get.return_value.execute.return_value = {
-        "name": "ppo_screen",
-        "capabilities": {"canAddChildren": True},
-        "trashed": False,
-        "mimeType": authorize.FOLDER,
-    }
+    files.get.return_value.execute.return_value = {**PRIVATE, "name": "ppo_screen"}
     with pytest.raises(ValueError, match="matching"):
         authorize.verify(files, {"test/ppo": "second"})
+    files.create.assert_not_called()
+
+
+@pytest.mark.parametrize("change", [{"ownedByMe": False}, {"shared": True}, {"driveId": "shared-drive"}])
+def test_refuse_shared_or_unowned_folders(change):
+    files = Mock()
+    files.get.return_value.execute.return_value = {**PRIVATE, **change}
+    with pytest.raises(ValueError, match="private"):
+        authorize.verify(files, {"recovery": "folder"})
     files.create.assert_not_called()

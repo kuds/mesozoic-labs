@@ -81,7 +81,8 @@ def test_retention_preserves_shared_and_foreign_files(active):
     assert sum(e["name"].startswith("snapshot-") for e in drive.list(parent) if e["id"] != foreign) == 2
 
 
-def test_interrupted_publication_stays_outside_the_logs_tree(active, monkeypatch):
+@pytest.mark.parametrize("damage", ["none", "extra", "changed", "duplicate"])
+def test_interrupted_publication_stays_outside_the_logs_tree(active, monkeypatch, damage):
     drive, store, _ = active
     upload = drive.upload
 
@@ -95,8 +96,21 @@ def test_interrupted_publication_stays_outside_the_logs_tree(active, monkeypatch
         store.publish()
     assert not drive.list("target")
     monkeypatch.setattr(drive, "upload", upload)
+    stage = drive.child(store.folder, "archive")
+    item = drive.child(stage, "config")
+    if damage != "none":
+        if damage == "changed":
+            drive.entries[item]["sha256Checksum"] = "changed"
+        else:
+            drive.mkdir(stage, "extra" if damage == "extra" else "config")
+        with pytest.raises(ValueError):
+            store.publish()
+        assert not drive.list("target")
+        return
     store.publish()
-    assert len(drive.list("target")) == 1
+    assert drive.child("target", "trial") == stage
+    assert drive.child(stage, "config") == item
+    assert not drive.list(store.folder)
 
 
 def test_recover_and_publish_full_tree_without_overwriting(active, tmp_path):
