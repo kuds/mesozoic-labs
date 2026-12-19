@@ -69,3 +69,27 @@ credentials and folder mapping to a new Secret Manager version. Save the
 version number for submission. To expand coverage, repeat with **all** desired
 species IDs separated by spaces, selecting the same recovery folder. Keep the
 previous secret version enabled until its jobs have finished.
+
+## Recovery and publication
+
+Each worker runs the managed session for a single anatomical PPO Hold. The
+training directory stays local. Between training steps, a synchronous observer
+checks for a new intact policy and normalization pair. It also saves the final
+pair before reporting. Full runs use the shared checkpoint default. The
+50,000-step quick test saves every 10,000 steps to exercise recovery.
+
+The worker uploads changed files under their content hashes in a private
+per-run recovery folder. A checksummed inventory written last makes the
+snapshot available for recovery. It keeps two generations. Allow for the save
+interval plus the next progress update and upload time when estimating lost
+work. If backup fails after retries, the worker stops and the last verified
+inventory remains usable. Resume only from a trusted private folder on a fresh
+VM with the same image, run ID, seed, species and run kind.
+
+After the trainer seals a bundle, the worker verifies it and stages the entire
+run, including reports and media, outside the notebook search path. It moves
+the verified folder to the selected run tree, then trashes redundant recovery
+objects. Drive trash counts toward quota. Check your available space before
+launching concurrent jobs. A failed gate archives evidence and exits nonzero.
+If the last transfer failed after sealing, resume can finish publication without
+retraining. A task interrupted before its first verified save needs a new ID.
