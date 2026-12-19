@@ -22,6 +22,9 @@ class Interrupted(BaseException):
 def test_continue_from_second_save(tmp_path, monkeypatch):
     species = "velociraptor_mongoliensis"
     tree = worker.destination(species, "quick_test")
+    # With no certified parents, the quick test begins at Hold. After a
+    # restart the worker must resume Hold even though the target is Follow.
+    targets = {"recovery": "backup", tree: "target", worker.destination(species, "certify"): "full"}
     drive = FakeDrive()
     saved = []
     snapshot = worker.Storage.snapshot
@@ -43,8 +46,9 @@ def test_continue_from_second_save(tmp_path, monkeypatch):
         with pytest.raises(Interrupted):
             worker.run(
                 drive,
-                {"recovery": "backup", tree: "target"},
+                targets,
                 species=species,
+                behavior="follow_direction",
                 seed=42,
                 run_id="test-recovery",
                 kind="quick_test",

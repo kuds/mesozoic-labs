@@ -1,10 +1,11 @@
-"""Run one anatomical PPO Hold session using the existing notebook/CLI workflow."""
+"""Run one anatomical PPO behavior using the existing notebook/CLI workflow."""
 
 import argparse
 import json
 import logging
 import os
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from google.auth.exceptions import GoogleAuthError
@@ -12,25 +13,35 @@ from googleapiclient.errors import HttpError
 
 from environments.shared.curriculum.checkpoints import checkpoint_pair_problem, newest_intact_periodic_pair
 from environments.shared.paths import REPOSITORY_ROOT, training_logs_root
-from environments.shared.result_bundle import read_bundle_status, verify_artifact_manifest
+from environments.shared.result_bundle import (
+    read_bundle_status,
+    read_gate_verdict,
+    read_trunk_record,
+    unjudged_stage_dir,
+    verify_artifact_manifest,
+)
 from environments.shared.run_layout import RunLayout, StageLayout
+from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from .authorize import check_folder, connect, destination
 from .drive import Drive
+from .parents import stage_parents
+from .recipe import normalize
 from .storage import Storage
 
 
 class WorkerSession(TrainingSession):
     """Use the synchronous progress observer between environment steps."""
 
-    def __init__(self, storage, config):
+    def __init__(self, storage, config, saved=0):
         super().__init__(REPOSITORY_ROOT, display_inline=False)
         self.runtime = Runtime()
         self.storage = storage
-        self.saved = 0
+        self.saved = saved
         self.configure(config)
+        self.saved_stage = self.config.stage_override
 
     def open_run(self):
         directory = super().open_run()
@@ -50,6 +61,11 @@ class WorkerSession(TrainingSession):
             raise SystemExit(f"Drive checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
 
     def _save(self, stage, row):
+        # A quick test can train several nodes, each with its own step counter.
+        if stage != self.saved_stage:
+            self.saved_stage = stage
+            self.saved = 0
+            print(f"Training stage: {stage}", flush=True)
         if row.get("latest_checkpoint"):
             policy = Path(row["latest_checkpoint"])
             if checkpoint_pair_problem(policy, policy.with_name(policy.stem + "_vecnorm.pkl")):
@@ -74,16 +90,46 @@ class WorkerSession(TrainingSession):
         self.saved = step
 
 
-def run(drive, targets, *, species, seed, run_id, kind, image, resume=False):
+def _resume_config(config, run_dir):
+    # Automatic selection is done only once. A later job may have published
+    # a different candidate since this run's checkpoint was taken.
+    recorded = read_trunk_record(run_dir)
+    if recorded is None or config.trunk_from not in ("auto", recorded):
+        raise ValueError("Missing or mismatched prerequisite run in recovery snapshot")
+    _, trunk = normalize(config.species, config.behavior, recorded)
+    model = require_model_id(config.species, config.embodiment)
+    chain = load_stage_manifest(model).chain_for(config.behavior)
+    interrupted = next((node.id for node in chain if unjudged_stage_dir(run_dir, model_id=model, entry=node)), None)
+    return replace(config, trunk_from=trunk, stage_override=interrupted)
+
+
+def _finished(session, run_dir):
+    status = read_bundle_status(run_dir)
+    if status == "partial":
+        # Quick tests seal an intermediate partial bundle after each passing
+        # prerequisite. Publish a partial only if a later gate actually failed.
+        layout = RunLayout(run_dir)
+        for node in load_stage_manifest(session.model_id).chain_for(session.config.behavior):
+            path = stage_paths(layout, session.model_id, node.reference)[0]
+            verdict = read_gate_verdict(path)
+            if verdict and not verdict["passed"]:
+                return status
+        return None
+    return status
+
+
+def run(drive, targets, *, species, seed, run_id, kind, image, behavior=None, trunk_from=None, resume=False):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,44}[a-z0-9]", run_id):
         raise ValueError("Expected a unique Batch run ID")
     if kind not in ("certify", "quick_test"):
         raise ValueError("Only certification and quick tests are supported")
+    behavior, trunk_from = normalize(species, behavior, trunk_from)
     tree = destination(species, kind)
-    print(f"Run {run_id} · {tree} · seed {seed} · {image}", flush=True)
+    print(f"Run {run_id} · {tree} · {behavior} · seed {seed} · {image}", flush=True)
     config = TrainingConfig(
         species=species,
         embodiment="anatomical",
+        behavior=behavior,
         seed=seed,
         run_id=run_id,
         run_kind=kind,
@@ -91,27 +137,38 @@ def run(drive, targets, *, species, seed, run_id, kind, image, resume=False):
         auto_disconnect=False,
         mode="resume" if resume else "train",
         checkpoint_every=10_000 if kind == "quick_test" else None,
-        trunk_from="",
+        trunk_from=trunk_from,
     )
     run_dir = training_logs_root() / tree / run_id
     if run_dir.exists():
         raise FileExistsError("Worker requires a fresh local run directory")
-    identity = dict(image=image, tree=tree, seed=seed, interval=config.checkpoint_interval, run_id=run_id)
+    identity = dict(
+        image=image,
+        tree=tree,
+        seed=seed,
+        interval=config.checkpoint_interval,
+        run_id=run_id,
+        behavior=behavior,
+        trunk_from=trunk_from,
+    )
     storage = Storage(drive, targets["recovery"], targets[tree], run_dir, identity)
-    session = WorkerSession(storage, config)
     storage.open(resume)
-    sealed = False
-    if resume:
-        session.saved, sealed = storage.restore()
-        print(f"Restored {run_id} at {session.saved:,} steps", flush=True)
+    saved, sealed = storage.restore() if resume else (0, False)
     if not sealed:
+        if resume:
+            config = _resume_config(config, run_dir)
+            print(f"Restored {run_id} at {saved:,} steps ({config.stage_override or behavior})", flush=True)
+        if config.trunk_from:
+            tree = destination(species, "certify")
+            stage_parents(drive, targets[tree], training_logs_root() / tree, config.trunk_from)
+        session = WorkerSession(storage, config, saved)
         try:
             session.run()
             session.report()
         finally:
             # A failed gate also writes a manifest and exits nonzero. Preserve
             # the evidence without hiding the training failure from Batch.
-            if status := read_bundle_status(run_dir):
+            if status := _finished(session, run_dir):
                 verify_artifact_manifest(run_dir)
                 print(f"Training outcome: {status}", flush=True)
                 storage.snapshot(session.saved, final=True)
@@ -128,6 +185,8 @@ def main():
     for flag in ("species", "run-id", "image"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--kind", default="certify", choices=("certify", "quick_test"))
+    parser.add_argument("--behavior")
+    parser.add_argument("--trunk-from")
     parser.add_argument("--seed", type=int, default=TrainingConfig.seed)
     parser.add_argument("--resume", action="store_true")
     args = parser.parse_args()
@@ -137,7 +196,11 @@ def main():
     try:
         files = connect(config)
         targets = config["targets"]
-        for label in ("recovery", destination(args.species, args.kind)):
+        args.behavior, args.trunk_from = normalize(args.species, args.behavior, args.trunk_from)
+        labels = {"recovery", destination(args.species, args.kind)}
+        if args.trunk_from:
+            labels.add(destination(args.species, "certify"))
+        for label in labels:
             check_folder(files, targets[label], label)
         run(Drive(files), targets, **vars(args))
     except (GoogleAuthError, HttpError) as exc:
