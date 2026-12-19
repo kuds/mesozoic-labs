@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import numpy as np
 
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
-from environments.shared.heading_observation import heading_free_root_segments
 from environments.shared.reward_functions import (
     ACTION_SATURATION_RAMP_START,
     reward_action_saturation,
@@ -251,41 +250,11 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         }
         self._body_ground_geoms = set(self._root_subtree_geoms()) - foot_geoms
 
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """The soft-cubic residual about the home ctrl, its cube taken as two multiplications.
-
-        ``residual**3`` would go through numpy's ``power``, whose float32 and float64 results depend on the SIMD
-        code the machine dispatches: a tenth of the float32 cubes differ in their last bit between an AVX-512 host
-        and one without.  The stiff servos carry that bit into the root velocities, 1e-9 to 1e-8 relative at the
-        first step and up to 2e-7 by the fifth, past the portable pilot replay's 1e-9 tolerance.  Products are
-        rounded the same way everywhere.
-        """
-        residual = np.clip(action, -1.0, 1.0)
+    def _shape_residual(self, residual: np.ndarray) -> np.ndarray:
+        # Multiplications keep pilot replays stable across NumPy SIMD implementations of power.
         slope = self.residual_linear_slope
         cube = residual * residual * residual
-        residual = np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * cube, residual)
-        lo, hi = self.model.actuator_ctrlrange.T
-        span = np.where(residual < 0, self._home_ctrl - lo, hi - self._home_ctrl)
-        return cast(np.ndarray, self._home_ctrl + residual * span)
-
-    def _get_obs(self) -> np.ndarray:
-        gravity, velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[:3])
-        sensors = self.data.sensordata
-        return np.asarray(
-            np.concatenate(
-                (
-                    self.data.qpos[7:],
-                    self.data.qvel[6:],
-                    gravity,
-                    sensors[self._sensor_gyro_start : self._sensor_gyro_start + 3],
-                    velocity,
-                    sensors[self._sensor_accel_start : self._sensor_accel_start + 3],
-                    self._foot_contact_forces(),
-                    self._command,
-                )
-            ),
-            dtype=np.float32,
-        )
+        return np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * cube, residual)
 
     def _reset_episode_state(self) -> None:
         """Clear whether a live command's course is complete, and the action history.

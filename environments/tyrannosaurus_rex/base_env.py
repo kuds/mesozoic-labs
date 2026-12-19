@@ -77,7 +77,7 @@ from environments.shared.direction_commands import (
     DirectionCommandConfig,
     DirectionCommandState,
 )
-from environments.shared.heading_observation import body_to_world, heading_free_root_segments, world_to_heading
+from environments.shared.heading_observation import body_to_world, world_to_heading
 from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
@@ -127,14 +127,7 @@ def progress_quality(velocity_error: float, yaw_rate_error: float, command_speed
 
 
 class TyrannosaurusRexEnv(BaseDinoEnv):
-    """Tyrannosaurus rex bipedal locomotion environment.
-
-    The species base (decision D-D33): the task, the rewards and the hashed
-    policy-interface methods (``_get_obs``, ``_scale_action``,
-    ``_cache_ids``), shared by every embodiment of the species.  An
-    embodiment subclass (``anatomical/env.py``) sets ``embodiment`` and
-    ``MODEL_PATH``; this class is never instantiated itself.
-    """
+    """Tyrannosaurus rex bipedal locomotion environment."""
 
     #: Set by each embodiment subclass: its embodiment and its MJCF.
     embodiment: str
@@ -145,7 +138,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     #: (decision D-D59).
     SUCCESS_KEYS: tuple[str, ...] = ()
 
-    action_mapping = "home-keyframe-residual/v1"
     # SB3 only since policy interface r14 (configs/plant_versions.toml note
     # 18, decision D-D31): the heading-free observation has no frozen MJX
     # builder, so the T-Rex left the D-D17 core and its mjx_config.py
@@ -973,23 +965,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         )
         return float(quality)
 
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """Map normalized residual actions around the XML home controls.
-
-        The two halves are scaled independently so the mapping preserves the
-        actuator endpoints while making action zero exactly the named home
-        control, even when that control is not the range midpoint.
-        """
-        residual = np.clip(action, -1.0, 1.0)
-        ctrl_range = self.model.actuator_ctrlrange
-        ctrl_min = ctrl_range[:, 0]
-        ctrl_max = ctrl_range[:, 1]
-
-        below_home = residual * (self._home_ctrl - ctrl_min)
-        above_home = residual * (ctrl_max - self._home_ctrl)
-        scaled = self._home_ctrl + np.where(residual < 0.0, below_home, above_home)
-        return np.asarray(scaled)
-
     def _filter_action(self, action: np.ndarray) -> np.ndarray:
         """Keep the policy's own clipped command, then low-pass it as the base class does.
 
@@ -1006,49 +981,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         self._policy_action = np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
         self._policy_action_step = self._step_count + 1
         return super()._filter_action(action)
-
-    def _get_obs(self) -> np.ndarray:
-        """Construct the bipedal-heading-free/v1 observation vector (59 values).
-
-        No channel carries the world heading: the pelvis orientation is
-        projected gravity and the pelvis linear velocity is expressed in the
-        gravity-aligned heading frame, both from the free root's own
-        quaternion qpos[3:7] (environments/shared/heading_observation.py),
-        never from the orientation sensor, which is still zero when the
-        constructor calls this before any forward pass.  The command is the
-        last block (command_frame.command_slice reads obs[-3:]).
-        """
-        # Joint positions (exclude root freejoint: first 7 values)
-        qpos = self.data.qpos[7:].copy()
-
-        # Joint velocities (exclude root freejoint: first 6 values)
-        qvel = self.data.qvel[6:].copy()
-
-        # Pelvis state from sensors, already in their own site frame (never rotated again)
-        pelvis_gyro = self.data.sensordata[self._sensor_gyro_start : self._sensor_gyro_start + 3].copy()
-        pelvis_accel = self.data.sensordata[self._sensor_accel_start : self._sensor_accel_start + 3].copy()
-
-        # Foot contact (from touch sensors)
-        foot_contact = np.array(self._foot_contact_forces())
-
-        # Heading-free root block: projected gravity and the root's world
-        # linear velocity (free joint qvel[0:3]) in the heading frame.
-        gravity, heading_velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[0:3])
-
-        obs = np.concatenate(
-            [
-                qpos,  # Joint positions
-                qvel,  # Joint velocities
-                gravity,  # Projected gravity (unit down vector, pelvis frame)
-                pelvis_gyro,  # Angular velocity
-                heading_velocity,  # Linear velocity (forward, left, up)
-                pelvis_accel,  # Accelerometer
-                foot_contact,  # Foot contacts (2)
-                self._command,  # Body-relative command (v_x, v_y, yaw_rate), pre-scaled; zeros unless command_mode != "none"
-            ]
-        ).astype(np.float32)
-
-        return obs
 
     def _progress_quality(
         self, state: DirectionCommandState, metrics: dict[str, Any], means: np.ndarray | None

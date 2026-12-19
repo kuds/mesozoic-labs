@@ -83,7 +83,6 @@ import numpy as np
 
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
-from environments.shared.heading_observation import heading_free_root_segments
 from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
@@ -98,14 +97,7 @@ from environments.shared.reward_step_gates import RewardStepGate, paid_on_stand_
 
 
 class VelociraptorMongoliensisEnv(BaseDinoEnv):
-    """Velociraptor locomotion environment.
-
-    The species base (decision D-D33): the task, the rewards and the hashed
-    policy-interface methods (``_get_obs``, ``_scale_action``,
-    ``_cache_ids``), shared by every embodiment of the species.  An
-    embodiment subclass (``anatomical/env.py``) sets ``embodiment`` and
-    ``MODEL_PATH``; this class is never instantiated itself.
-    """
+    """Velociraptor locomotion environment."""
 
     #: Set by each embodiment subclass: its embodiment and its MJCF.
     embodiment: str
@@ -124,7 +116,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     # species' next policy-interface revision.  The heading-free observation
     # (r13) and the per-site foot channels (r14) have no MJX builder either.
     supported_training_backends = ("stable-baselines3",)
-    action_mapping = "home-keyframe-residual/v1"
     # 2.0 m on the r4 plant, scaled by the footprint radius (every animal
     # geom's horizontal reach from the root plus its bounding radius, at the
     # home keyframe: 0.776 -> 0.901 m on the life-size plant of physics r5),
@@ -584,86 +575,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # this checkpoint-stranding change adds (note 22); the plant contract
         # records each channel's sensor in the foot_contact segment.
         self._foot_observation_groups = tuple((address,) for group in self._foot_sensor_groups for address in group)
-
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """Map normalized residual actions around the XML home controls.
-
-        The home pose is not generally the midpoint of an actuator's control
-        range.  A piecewise-linear mapping therefore preserves all three
-        policy-interface anchors:
-
-        * ``-1`` maps to the actuator minimum,
-        * ``0`` maps exactly to the home-keyframe control, and
-        * ``+1`` maps to the actuator maximum.
-
-        Reward terms continue to receive the normalized residual ``action``
-        from :meth:`step`; only the command sent to MuJoCo is transformed.
-        """
-        residual = np.clip(action, -1.0, 1.0)
-        ctrl_range = self.model.actuator_ctrlrange
-        ctrl_min = ctrl_range[:, 0]
-        ctrl_max = ctrl_range[:, 1]
-
-        below_home = residual * (self._home_ctrl - ctrl_min)
-        above_home = residual * (ctrl_max - self._home_ctrl)
-        scaled = self._home_ctrl + np.where(residual < 0.0, below_home, above_home)
-        return np.asarray(scaled)
-
-    def _get_obs(self) -> np.ndarray:
-        """Construct the bipedal-heading-free/v1 observation vector (67 values since policy interface r15).
-
-        Since policy interface r13 (the maintainer's decision of 2026-11-06) no channel carries the
-        world heading: the pelvis orientation is projected gravity and the
-        pelvis linear velocity is expressed in the gravity-aligned heading
-        frame, both from the free root's own quaternion qpos[3:7]
-        (environments/shared/heading_observation.py), never from the
-        orientation sensor, which is still zero when the constructor calls
-        this before any forward pass.  The T-Rex's layout (D-D31), on this
-        species' joints and feet, with one foot-contact channel per
-        load-bearing site (``_foot_observation_groups``) since policy
-        interface r14 (the maintainer's decision of 2026-11-08), and no prey
-        channels since r15 (decision D-D59; r14 carried the prey direction
-        and distance before the command, 71 values).
-        """
-        # Joint positions (exclude root freejoint: first 7 values are pos + quat)
-        qpos = self.data.qpos[7:].copy()
-
-        # Joint velocities (exclude root freejoint: first 6 values are lin + ang vel)
-        qvel = self.data.qvel[6:].copy()
-
-        # Pelvis state from sensors, already in their own site frame (never rotated again)
-        pelvis_gyro = self.data.sensordata[self._sensor_gyro_start : self._sensor_gyro_start + 3].copy()
-        pelvis_accel = self.data.sensordata[self._sensor_accel_start : self._sensor_accel_start + 3].copy()
-
-        # Foot contact, one channel per touch sensor (MTP pad, digit III,
-        # digit IV; right foot first), each its group's sum in the pinned
-        # group[0] + sum(rest) order of BaseDinoEnv._foot_contact_forces.
-        sensordata = self.data.sensordata
-        foot_contact = np.array(
-            [
-                sensordata[group[0]] + sum(sensordata[index] for index in group[1:])
-                for group in self._foot_observation_groups
-            ]
-        )
-
-        # Heading-free root block: projected gravity and the root's world
-        # linear velocity (free joint qvel[0:3]) in the heading frame.
-        gravity, heading_velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[0:3])
-
-        obs = np.concatenate(
-            [
-                qpos,  # Joint positions
-                qvel,  # Joint velocities
-                gravity,  # Projected gravity (unit down vector, pelvis frame)
-                pelvis_gyro,  # Angular velocity
-                heading_velocity,  # Linear velocity (forward, left, up)
-                pelvis_accel,  # Accelerometer
-                foot_contact,  # Foot contacts (6: per site)
-                self._command,  # Body-relative command (v_x, v_y, yaw_rate), pre-scaled; zeros unless command_mode != "none"
-            ]
-        ).astype(np.float32)
-
-        return obs
 
     def reward_step_gates(self) -> tuple[RewardStepGate, ...]:
         """The settle window of the floor-impact charge (decision D-D83), declared while its weight is in use.

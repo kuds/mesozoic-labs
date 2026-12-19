@@ -28,7 +28,6 @@ PORTABLE_FLOAT_SIGNIFICANT_DIGITS = 12
 MODEL_IDENTITY_ATTRIBUTE = "_mesozoic_plant_identity"
 _MISSING_IDENTITY = object()
 
-_ACTION_MAPPING_MIDPOINT = "midpoint/v1"
 _ACTION_MAPPING_HOME_KEYFRAME_RESIDUAL = "home-keyframe-residual/v1"
 # home-keyframe-residual/v1 with the clipped residual of selected actuators
 # shaped to b = s*a + (1 - s)*a**3 before the same piecewise-affine span: the
@@ -41,4 +40,3 @@ _HOME_KEYFRAME_ACTION_MAPPINGS = (
     _ACTION_MAPPING_HOME_KEYFRAME_RESIDUAL,
     _ACTION_MAPPING_HOME_KEYFRAME_RESIDUAL_SOFTCUBIC,
 )
-_MIDPOINT_ACTION_MAPPING_DESCRIPTION = "clip[-1,1]-then-affine-to-ordered-ctrlrange/v1"

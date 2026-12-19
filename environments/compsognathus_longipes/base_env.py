@@ -2,7 +2,7 @@
 
 Actions are normalized residuals about the gravity-preloaded ``home`` controls. Both
 embodiments read the repository's heading-free bipedal layout (``bipedal-heading-free/v1``,
-:meth:`CompsognathusLongipesEnv._get_obs`): joint state, projected gravity, the pelvis
+:meth:`BaseDinoEnv._get_obs`): joint state, projected gravity, the pelvis
 gyro, the heading-frame root velocity, the pelvis accelerometer and the two foot
 channels, followed by the 3-dim body-relative command segment (BEHAVIOR_RECIPES_PLAN
 §4.6; zeros under ``command_mode = "none"``). That is 51 values on the anatomical model
@@ -16,7 +16,7 @@ simulation baselines, not onboard policies.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import mujoco
 import numpy as np
@@ -24,20 +24,11 @@ import numpy as np
 from environments.compsognathus_longipes.model import pelvis_subtree_body_ids
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
-from environments.shared.heading_observation import heading_free_root_segments
 from environments.shared.stance_diagnostics import derive_stance_info
 
 
 class CompsognathusLongipesEnv(BaseDinoEnv):
-    """Balance, push recovery and locomotion.
-
-    The species base (decision D-D33): the task, the rewards and the hashed
-    policy-interface methods both embodiments share, on the linear
-    home-keyframe residual the robot keeps and the heading-free observation
-    both read.  An embodiment subclass (``anatomical/env.py``,
-    ``robot/env.py``) sets ``embodiment``, ``MODEL_PATH`` and
-    ``nominal_pelvis_height``; this class is never instantiated itself.
-    """
+    """Balance, push recovery and locomotion."""
 
     #: Set by each embodiment subclass: its embodiment, its MJCF and the
     #: home-keyframe pelvis height the default healthy_z_range is scaled from.
@@ -57,7 +48,6 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
     #: other, and its touch sensors count sole-on-sole force as support.
     FOOT_OBSERVATION_FLOOR_GEOMS: tuple[tuple[str, ...], ...] | None = None
     supported_training_backends = ("stable-baselines3",)
-    action_mapping = "home-keyframe-residual/v1"
     _camera_distance = 1.15
     _camera_azimuth = 135
     _camera_elevation = -18
@@ -188,53 +178,6 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
         self._contact_threshold = self.body_mass * abs(float(self.model.opt.gravity[2])) * 0.04
         self._actuated_qpos = self.model.jnt_qposadr[self.model.actuator_trnid[:, 0]].copy()
         self._init_gait_state(contact_threshold=self._contact_threshold)
-
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        residual = np.clip(action, -1.0, 1.0)
-        minimum, maximum = self.model.actuator_ctrlrange.T
-        return cast(
-            np.ndarray,
-            self._home_ctrl
-            + np.where(residual < 0, residual * (self._home_ctrl - minimum), residual * (maximum - self._home_ctrl)),
-        )
-
-    def _get_obs(self) -> np.ndarray:
-        """The bipedal-heading-free/v1 observation (51 values anatomical, policy interface r7; 41 robot, r4).
-
-        No channel carries the world heading: projected gravity replaces the
-        pelvis quaternion and the root's world linear velocity is expressed
-        in the gravity-aligned heading frame, both from the free root's own
-        quaternion qpos[3:7] (environments/shared/heading_observation.py).
-        The gyro and accelerometer stay in their own site frame.  The two
-        foot channels are the touch sensors, or, where the embodiment names
-        floor-contact geoms (``FOOT_OBSERVATION_FLOOR_GEOMS``, the robot),
-        their normal force against the floor alone.  The command is the last
-        block (command_frame.command_slice reads obs[-3:]).  The anatomical
-        model's layout since its policy interface r4 (D-D31) without the
-        target direction and distance; the robot read the world-frame
-        bipedal-target/v1 layout through its policy interface r3.
-        """
-        sensors = self.data.sensordata
-        gravity, heading_velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[0:3])
-        if self._foot_observation_floor_geoms is None:
-            foot_contact = np.array(self._foot_contact_forces())
-        else:
-            foot_contact = np.array(self._foot_floor_contact_forces())
-        return np.asarray(
-            np.concatenate(
-                [
-                    self.data.qpos[7:],
-                    self.data.qvel[6:],
-                    gravity,
-                    sensors[self._sensor_gyro_start : self._sensor_gyro_start + 3],
-                    heading_velocity,
-                    sensors[self._sensor_accel_start : self._sensor_accel_start + 3],
-                    foot_contact,
-                    self._command,  # Body-relative command (v_x, v_y, yaw_rate), pre-scaled; zeros unless command_mode != "none"
-                ]
-            ),
-            dtype=np.float32,
-        )
 
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         position = self.data.xpos[self.pelvis_id]

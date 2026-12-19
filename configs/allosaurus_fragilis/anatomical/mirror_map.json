@@ -3,7 +3,7 @@
  "species": "allosaurus_fragilis",
  "embodiment": "anatomical",
  "physics_sha256": "sha256:3b1bd4864b15df805a2d2001078e96d596585a547f4d317eacb1cfea56e8f933",
- "policy_interface_sha256": "sha256:fe4bfb134423fa0f26d26b5befdf21bcbd99b21f48d14b0a74e37ebcc790b4ce",
+ "policy_interface_sha256": "sha256:65f595d8135991e1ab320732934f8c26ccc0d0de4e1ee78b05e01e95d8bccf76",
  "observation_schema": "bipedal-heading-free/v1",
  "reflection": "world xz-plane, S = diag(1, -1, 1): a body pose (p, R) maps to (S p, S R S)",
  "convention": "(M x)[index] = sign * x[mirror_index]; each map is a signed permutation and an involution",

@@ -62,26 +62,19 @@ from typing import Any
 import mujoco
 import numpy as np
 
-from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
-from environments.shared.heading_observation import heading_free_root_segments
+from environments.shared.quadruped_locomotion import QuadrupedLocomotionEnv
 
 
-class BrachiosaurusAltithoraxEnv(BaseDinoEnv):
-    """Brachiosaurus quadrupedal locomotion environment.
-
-    The species base (decision D-D33): the task, the rewards and the hashed
-    policy-interface methods (``_get_obs``, ``_scale_action``,
-    ``_cache_ids``), shared by every embodiment of the species.  An
-    embodiment subclass (``anatomical/env.py``) sets ``embodiment`` and
-    ``MODEL_PATH``; this class is never instantiated itself.
-    """
+class BrachiosaurusAltithoraxEnv(QuadrupedLocomotionEnv):
+    """Brachiosaurus quadrupedal locomotion environment."""
 
     #: Set by each embodiment subclass: its embodiment and its MJCF.
     embodiment: str
     MODEL_PATH: Path
     #: The species' training labels (species_registry.get_species_config).
     HEIGHT_LABEL = "Torso height"
+    TARGET_TORSO_HEIGHT_M = 1.2  # Standing height in the home keyframe.
     #: No success event: the food reach, its only one, was removed with the
     #: hunt (decision D-D59).
     SUCCESS_KEYS: tuple[str, ...] = ()
@@ -93,7 +86,6 @@ class BrachiosaurusAltithoraxEnv(BaseDinoEnv):
     # (interface_implementations.sb3_sensor_cache) as it does for every
     # SB3-only species.
     supported_training_backends = ("stable-baselines3",)
-    action_mapping = "home-keyframe-residual/v1"
     _camera_distance = 5.0
     _camera_azimuth = 135
     _camera_elevation = -20
@@ -286,188 +278,6 @@ class BrachiosaurusAltithoraxEnv(BaseDinoEnv):
             (self._sensor_rr_foot, self._sensor_rr_meta),
             (self._sensor_rl_foot, self._sensor_rl_meta),
         )
-
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """Map normalized residual actions around the XML home controls.
-
-        The two halves are scaled independently so the mapping preserves the
-        actuator endpoints while making action zero exactly the named home
-        control, even when that control is not the range midpoint.  Under the
-        inherited midpoint mapping, "do nothing" dragged all four knees up to
-        0.35 rad away from the standing pose — the statue that §6 of
-        PLANT_VALIDATION_AND_STAGE1_OBJECTIVE.md measured falling on 40 of 40
-        episodes was never commanding the home stance at all.
-        """
-        residual = np.clip(action, -1.0, 1.0)
-        ctrl_range = self.model.actuator_ctrlrange
-        ctrl_min = ctrl_range[:, 0]
-        ctrl_max = ctrl_range[:, 1]
-
-        below_home = residual * (self._home_ctrl - ctrl_min)
-        above_home = residual * (ctrl_max - self._home_ctrl)
-        scaled = self._home_ctrl + np.where(residual < 0.0, below_home, above_home)
-        return np.asarray(scaled)
-
-    def _get_obs(self) -> np.ndarray:
-        """Construct the quadrupedal-heading-free/v1 observation vector (81 values since policy interface r12).
-
-        No channel carries the world heading: the torso orientation is
-        projected gravity and the torso linear velocity is expressed in the
-        gravity-aligned heading frame, both from the free root's own
-        quaternion qpos[3:7] (environments/shared/heading_observation.py),
-        never from the orientation sensor, which is still zero when the
-        constructor calls this before any forward pass.  The bipeds' layout
-        (D-D31) on the torso, with the four per-leg foot channels.  Policy
-        interface r11 and earlier observed the torso quaternion, the
-        world-frame torso linear velocity and the food direction and
-        distance instead (86 values).
-        """
-        # Joint positions (exclude root freejoint: first 7 values are pos + quat)
-        qpos = self.data.qpos[7:].copy()
-
-        # Joint velocities (exclude root freejoint: first 6 values are lin + ang vel)
-        qvel = self.data.qvel[6:].copy()
-
-        # Torso state from sensors, already in their own site frame (never rotated again)
-        torso_gyro = self.data.sensordata[self._sensor_gyro_start : self._sensor_gyro_start + 3].copy()
-        torso_accel = self.data.sensordata[self._sensor_accel_start : self._sensor_accel_start + 3].copy()
-
-        # Foot contacts: per-leg pad + meta totals, keeping the observation
-        # width at four values while reporting the force each leg transmits.
-        foot_contact = np.array(self._foot_contact_forces())
-
-        # Heading-free root block: projected gravity and the root's world
-        # linear velocity (free joint qvel[0:3]) in the heading frame.
-        gravity, heading_velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[0:3])
-
-        obs = np.concatenate(
-            [
-                qpos,  # Joint positions
-                qvel,  # Joint velocities
-                gravity,  # Projected gravity (unit down vector, torso frame)
-                torso_gyro,  # Angular velocity
-                heading_velocity,  # Linear velocity (forward, left, up)
-                torso_accel,  # Accelerometer
-                foot_contact,  # Foot contacts (4)
-                self._command,  # Body-relative command (v_x, v_y, yaw_rate), pre-scaled; zeros unless command_mode != "none"
-            ]
-        ).astype(np.float32)
-
-        return obs
-
-    def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
-        """Compute reward and breakdown for logging."""
-        info: dict[str, Any] = {}
-
-        torso_pos = self.data.xpos[self.torso_id]
-        # The forward reference: the spawn's heading under command_mode "none",
-        # the commanded heading under a live command (BaseDinoEnv._forward_reference_2d).
-        forward_ref_2d = self._forward_reference_2d()
-        vel_2d = self.data.qvel[0:2]
-
-        # 1-1c. Forward velocity (along the forward reference), backward velocity penalty and drift penalty
-        reward_forward, reward_backward, reward_drift = self._progress_terms(
-            info, vel_2d, forward_ref_2d, torso_pos[:2]
-        )
-
-        # 2. Alive bonus (shared helper)
-        reward_alive = self._reward_alive()
-        info["reward_alive"] = reward_alive
-
-        # 3. Energy penalty (shared helper)
-        reward_energy = self._reward_energy(action)
-        info["reward_energy"] = reward_energy
-
-        # 4. Gait stability (penalize high angular velocity of torso)
-        reward_gait_stability, gait_instability = self._compute_angular_velocity_penalty(
-            self.gait_stability_weight, max_angvel=5.0
-        )
-        info["gait_instability"] = gait_instability
-        info["reward_gait"] = reward_gait_stability
-
-        # 5. Tail stability
-        reward_tail, tail_instability = self._compute_tail_stability(self.tail_tip_site_id, self.tail_stability_weight)
-        info["tail_instability"] = tail_instability
-        info["reward_tail"] = reward_tail
-
-        # 6. Posture reward (continuous tilt penalty)
-        torso_quat = self.data.sensordata[self._sensor_quat_start : self._sensor_quat_start + 4]
-        reward_posture, tilt_angle = self._compute_posture_reward(torso_quat, self.posture_weight)
-        info["tilt_angle"] = tilt_angle
-        info["reward_posture"] = reward_posture
-
-        # 7. Nosedive penalty
-        reward_nosedive = self._nosedive_term(info, torso_quat)
-
-        # 8. Height maintenance reward
-        torso_height = self._clearance(torso_pos)
-        info["pelvis_height"] = torso_height
-        min_z = self.healthy_z_range[0]
-        target_z = 1.2  # Brachiosaurus natural standing torso height (from XML keyframe)
-        height_frac = float(np.clip((torso_height - min_z) / (target_z - min_z), 0.0, 1.0))
-        reward_height = self.height_weight * height_frac
-        info["reward_height"] = reward_height
-
-        # 9. Gait symmetry (reward alternating diagonal pair contacts).
-        # Substep-MIN aggregated -- see BaseDinoEnv._aggregated_foot_contact_forces.
-        fr_contact, fl_contact, rr_contact, rl_contact = self._aggregated_foot_contact_forces()
-        info["r_foot_contact"] = float(fr_contact)
-        info["l_foot_contact"] = float(fl_contact)
-        info["rr_foot_contact"] = float(rr_contact)
-        info["rl_foot_contact"] = float(rl_contact)
-
-        reward_gait_sym, alternation_ratio = self._compute_quadruped_gait_symmetry(
-            float(fr_contact),
-            float(fl_contact),
-            float(rr_contact),
-            float(rl_contact),
-            self.gait_symmetry_weight,
-        )
-        info["alternation_ratio"] = alternation_ratio
-        info["reward_gait_symmetry"] = reward_gait_sym
-
-        # 10. Action smoothness (shared helper)
-        reward_smoothness, action_delta = self._reward_action_smoothness(action)
-        info["action_delta"] = action_delta
-        info["reward_smoothness"] = reward_smoothness
-
-        # 11-12. Heading alignment and lateral velocity penalty
-        reward_heading, reward_lateral = self._heading_terms(info, torso_quat, forward_ref_2d, vel_2d)
-
-        # Torso angular velocity (for spinning detection in shared diagnostics)
-        info.update(self._root_gyro_info())
-
-        # 13. Spin penalty
-        reward_spin, spin_instability = self._compute_angular_velocity_penalty(self.spin_penalty_weight)
-        info["spin_instability"] = spin_instability
-        info["reward_spin"] = reward_spin
-
-        # 14-14b. Speed penalty above its threshold, idle penalty below its own
-        reward_speed, reward_idle = self._speed_terms(info, vel_2d)
-
-        # Total reward
-        total_reward = (
-            reward_forward
-            + reward_backward
-            + reward_drift
-            + reward_alive
-            + reward_energy
-            + reward_gait_stability
-            + reward_tail
-            + reward_posture
-            + reward_nosedive
-            + reward_height
-            + reward_gait_sym
-            + reward_smoothness
-            + reward_heading
-            + reward_lateral
-            + reward_spin
-            + reward_speed
-            + reward_idle
-        )
-        info["reward_total"] = total_reward
-
-        return total_reward, info
 
     def _is_terminated(self) -> tuple[bool, dict[str, Any]]:
         """Check if episode should terminate."""

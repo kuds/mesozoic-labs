@@ -12,7 +12,11 @@ canonical_mujoco_version = "3.10.0"
 # Schema 2 (decision D-D33, note 19) holds one [plants.<species>.<embodiment>]
 # table per model.
 
-# Two shared-interface changes drive the policy revisions below.
+# 29. All nine models share BaseDinoEnv observation assembly and home-relative
+# action scaling. The policy fingerprint tracks the new method names and
+# tokens, including the touch-sensor and residual-shaping helpers. The layouts,
+# control values, physics and visuals are unchanged.
+
 #
 # 1. Admitting a second quadruped (dibothrosuchus) required
 #    mjx_env.build_mjx_observation to dispatch on the registered root body
@@ -647,7 +651,7 @@ canonical_mujoco_version = "3.10.0"
 # and recurved unguals over the specimen-scale r5 mechanical model.
 [plants.velociraptor_mongoliensis.anatomical]
 physics_revision = 6
-policy_interface_revision = 15
+policy_interface_revision = 16
 visual_revision = 7
 observation_schema = "bipedal-heading-free/v1"
 
@@ -943,7 +947,7 @@ observation_schema = "bipedal-heading-free/v1"
 #     walking trials and evaluation-only transfers of archived r10 policies.
 [plants.tyrannosaurus_rex.anatomical]
 physics_revision = 12
-policy_interface_revision = 17
+policy_interface_revision = 18
 visual_revision = 6
 observation_schema = "bipedal-heading-free/v1"
 
@@ -1064,7 +1068,7 @@ observation_schema = "bipedal-heading-free/v1"
 # profile through the withers and the base of the neck.
 [plants.brachiosaurus_altithorax.anatomical]
 physics_revision = 7
-policy_interface_revision = 12
+policy_interface_revision = 13
 visual_revision = 6
 observation_schema = "quadrupedal-heading-free/v1"
 
@@ -1079,7 +1083,7 @@ observation_schema = "quadrupedal-heading-free/v1"
 # Visual r4 revises the skull roof, cervical armor and deforming axial surface.
 [plants.dibothrosuchus_elaphros.anatomical]
 physics_revision = 4
-policy_interface_revision = 11
+policy_interface_revision = 12
 visual_revision = 4
 observation_schema = "quadrupedal-heading-free/v1"
 
@@ -1187,13 +1191,13 @@ observation_schema = "quadrupedal-heading-free/v1"
 # and paired passive flexors. New gravity-preload targets change the action mapping.
 [plants.compsognathus_longipes.anatomical]
 physics_revision = 4
-policy_interface_revision = 7
+policy_interface_revision = 8
 visual_revision = 4
 observation_schema = "bipedal-heading-free/v1"
 
 [plants.compsognathus_longipes.robot]
 physics_revision = 2
-policy_interface_revision = 4
+policy_interface_revision = 5
 visual_revision = 2
 observation_schema = "bipedal-heading-free/v1"
 
@@ -1239,7 +1243,7 @@ observation_schema = "bipedal-heading-free/v1"
 #     (hold.toml).
 [plants.allosaurus_fragilis.anatomical]
 physics_revision = 3
-policy_interface_revision = 3
+policy_interface_revision = 4
 visual_revision = 2
 observation_schema = "bipedal-heading-free/v1"
 
@@ -1284,7 +1288,7 @@ observation_schema = "bipedal-heading-free/v1"
 #     their ordering. Re-train from hold on the new plant, including its changed IMU and body indices.
 [plants.triceratops_horridus.robot]
 physics_revision = 2
-policy_interface_revision = 2
+policy_interface_revision = 3
 visual_revision = 2
 observation_schema = "quadrupedal-heading-free/v1"
 
@@ -1292,6 +1296,6 @@ observation_schema = "quadrupedal-heading-free/v1"
 # The 100 Hz heading-free policy sees the four pad loads and the locomotion command.
 [plants.triceratops_horridus.anatomical]
 physics_revision = 1
-policy_interface_revision = 1
+policy_interface_revision = 2
 visual_revision = 1
 observation_schema = "quadrupedal-heading-free/v1"
