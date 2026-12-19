@@ -213,13 +213,14 @@ class TestRegistration:
         v2_block = {**BLOCK, "gate_kind": STANCE_GATE_V2_KIND, "hold_probe_spawn_yaw_deg": [90.0]}
         assert validate_gate_config(1, v2_block) == STANCE_GATE_V2_KIND
 
-    def test_the_manager_copies_the_v2_keys_and_refuses_the_kind_in_training(self, caplog):
-        from environments.shared.curriculum.manager import CurriculumManager, StageThreshold
+    def test_the_manager_preserves_the_heading_kind_and_refuses_it_in_training(self, caplog):
+        from environments.shared.curriculum.manager import CurriculumManager
 
-        fields = thresholds_from_configs({1: {"curriculum_kwargs": {**BLOCK, "required_consecutive": 1}}})
+        block = {**BLOCK, "required_consecutive": 1}
+        fields = thresholds_from_configs({1: {"curriculum_kwargs": block}})
         assert fields[1]["gate_kind"] == STANCE_HEADING_GATE_KIND
-        assert fields[1]["min_clean_hold_lcb"] == 0.80 and fields[1]["max_sole_corner_lift_m"] == 0.006
-        assert StageThreshold(**fields[1]).stance_v2_thresholds() == thresholds(required_consecutive=1)
+        assert "min_clean_hold_lcb" not in fields[1] and "max_sole_corner_lift_m" not in fields[1]
+        assert StanceV2Thresholds.from_curriculum(block).max_sole_corner_lift_m == 0.006
         manager = CurriculumManager(
             model_id=ModelId("velociraptor_mongoliensis", "anatomical"), stage_thresholds=fields
         )

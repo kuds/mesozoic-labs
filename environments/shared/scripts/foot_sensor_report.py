@@ -1,24 +1,9 @@
 """Cross-check foot touch sensors against ``mj_contactForce`` and body weight.
 
-A MuJoCo touch sensor sums only contacts on geoms belonging to its site's OWN
-body, so a sensor mounted on a parent segment silently misses everything the
-child geoms carry.  That has already produced two under-reads in this
-repository -- the T-Rex repair (``aa87445``) and the raptor repair
-(``aa3395c``) -- and it is invisible from the reward trace, because a sensor
-reading zero looks exactly like a foot that is genuinely off the ground.
-
-Two independent checks, both of which must hold on a settled plant:
-
-* **sensor / contact = 1** -- the touch sensors see every floor contact.
-* **contact / weight = 1** -- total floor reaction equals body weight.  This is
-  a physics invariant at rest (and for the time-average of any periodic
-  motion), so a deviation is an accounting bug rather than a policy result.
-
-The weight denominator is the mass of the ANIMAL's kinematic subtree, not
-``mj_getTotalmass``, which counts every body of the scene: when the scenes
-carried a prey or food body (the T-Rex prey was 65.45 kg of a 151.17 kg model
-total), dividing by the model mass reported a false 0.57 on a plant standing in
-perfect equilibrium.
+A touch sensor misses contacts on child bodies. On a settled animal standing
+on a horizontal floor, the grouped foot sensors should sum to the vertical
+floor reaction, which should equal the animal's weight. Use the animal's
+subtree for both the contact selection and weight to exclude scenery.
 
 Usage (``--model-id`` repeats; with none, every model in the species manifest)::
 
@@ -39,89 +24,50 @@ if (_repo_root := str(Path(__file__).resolve().parents[3])) not in sys.path:
     sys.path.insert(0, _repo_root)
 
 from environments.shared.config import build_env
+from environments.shared.floor_contact.morphology import Morphology
+from environments.shared.floor_contact.reduction import classify_floor_contacts
 from environments.shared.model_id import ModelId
 from environments.shared.species_names import add_model_id_argument, model_ids, parsed_model_ids
 
-#: Sensor attribute names to try, in order, per species.
-_FOOT_SENSOR_ATTRS = (
-    ("_sensor_r_foot", "_sensor_l_foot"),
-    ("_sensor_fr_foot", "_sensor_fl_foot", "_sensor_rr_foot", "_sensor_rl_foot"),
-)
 
-
-def _foot_sensor_sum(env) -> float | None:
-    """Sum the species' foot touch sensors, including any digit sensors."""
-    if hasattr(env, "_foot_contact_forces"):
-        forces = env._foot_contact_forces()
-        # The base class now defines this method for every species, returning
-        # () when no _foot_sensor_groups are declared -- an empty tuple means
-        # "no sensors", not "0.0 N of contact", so fall through instead of
-        # reporting a spurious sensor-vs-force disagreement.
-        if forces:
-            return float(np.sum(forces))
-    for group in _FOOT_SENSOR_ATTRS:
-        if all(hasattr(env, attr) for attr in group):
-            return float(sum(env.data.sensordata[getattr(env, attr)] for attr in group))
-    return None
-
-
-def _floor_normal_force(env) -> tuple[float, int]:
-    """Total vertical floor reaction over every floor contact."""
+def _floor_vertical_force(env, morphology: Morphology) -> tuple[float, int]:
+    """Measure the force on the animal directly from MuJoCo, independently of the sensors."""
     import mujoco
 
-    ground = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_GEOM, "floor")
-    total, count = 0.0, 0
-    for i in range(env.data.ncon):
-        contact = env.data.contact[i]
-        if ground != -1 and ground not in (contact.geom1, contact.geom2):
-            continue
-        force = np.zeros(6)
+    contacts = env.data.contact
+    other, on_floor, _, _ = classify_floor_contacts(morphology, contacts.geom)
+    indices = np.flatnonzero(on_floor)
+    force = np.empty(6)
+    total = 0.0
+    for i in indices:
         mujoco.mj_contactForce(env.model, env.data, i, force)
-        frame = np.asarray(contact.frame).reshape(3, 3)
-        total += abs(float((frame.T @ force[:3])[2]))
-        count += 1
-    return total, count
-
-
-def _animal_weight(env) -> float:
-    """Weight of the animal's kinematic subtree, excluding every other body of the scene."""
-
-    model = env.model
-    root_body = model.body_rootid[1] if model.nbody > 1 else 0
-    # The animal is the subtree containing the actuated joints; every other
-    # rooted subtree is scenery.
-    actuated_roots = {int(model.body_rootid[model.jnt_bodyid[model.actuator_trnid[a, 0]]]) for a in range(model.nu)}
-    if not actuated_roots:
-        actuated_roots = {int(root_body)}
-    mass = sum(float(model.body_mass[i]) for i in range(model.nbody) if int(model.body_rootid[i]) in actuated_roots)
-    return mass * 9.81
+        contact = contacts[i]
+        vertical = float((contact.frame.reshape(3, 3).T @ force[:3])[2])
+        # MuJoCo reports the force on geom2. Reverse it when the animal is geom1.
+        total += vertical if contact.geom2 == other[i] else -vertical
+    return total, len(indices)
 
 
 def report(model_id: ModelId, settle_steps: int = 200) -> dict:
-    # The stage-1 plant exactly as training builds it, minus the reset noise:
-    # the invariants below hold on a SETTLED plant, and a jittered start would
-    # turn a physics identity into a distribution.
-    env = build_env(model_id, 1, reset_noise_scale=0.0)
-    try:
+    with build_env(model_id, 1, reset_noise_scale=0.0) as env:
         env.reset(seed=0)
         zero = np.zeros(env.action_space.shape)
         for _ in range(settle_steps):
             env.step(zero)
 
-        sensors = _foot_sensor_sum(env)
-        contact, n_contacts = _floor_normal_force(env)
-        weight = _animal_weight(env)
+        morphology = Morphology.from_env(env, model_id)
+        sensors = sum(env._foot_contact_forces())
+        contact, n_contacts = _floor_vertical_force(env, morphology)
+        weight = morphology.body_weight_n
         return {
             **model_id.record(),
             "sensor_total_n": sensors,
             "contact_total_n": contact,
             "n_floor_contacts": n_contacts,
             "animal_weight_n": weight,
-            "sensor_over_contact": (sensors / contact) if (sensors is not None and contact) else None,
+            "sensor_over_contact": sensors / contact if contact else None,
             "contact_over_weight": (contact / weight) if weight else None,
         }
-    finally:
-        env.close()
 
 
 def main() -> int:
@@ -135,13 +81,17 @@ def main() -> int:
     bad = []
     for model_id in parsed_model_ids(parser, args):
         r = report(model_id, args.settle_steps)
-        s = "n/a" if r["sensor_total_n"] is None else f"{r['sensor_total_n']:10.1f}"
         soc = "  n/a" if r["sensor_over_contact"] is None else f"{r['sensor_over_contact']:9.3f}"
         cow = "  n/a" if r["contact_over_weight"] is None else f"{r['contact_over_weight']:8.3f}"
-        print(f"{str(model_id):36} {s} {r['contact_total_n']:10.1f} {r['animal_weight_n']:10.1f} {soc} {cow}")
-        if r["sensor_over_contact"] is not None and not 0.95 <= r["sensor_over_contact"] <= 1.05:
+        print(
+            f"{str(model_id):36} {r['sensor_total_n']:10.1f} {r['contact_total_n']:10.1f} {r['animal_weight_n']:10.1f} {soc} {cow}"
+        )
+        if r["sensor_over_contact"] is None or r["contact_over_weight"] is None:
+            bad.append(f"{model_id}: zero floor reaction or weight prevents the cross-check")
+            continue
+        if not 0.95 <= r["sensor_over_contact"] <= 1.05:
             bad.append(f"{model_id}: touch sensors see {r['sensor_over_contact']:.1%} of measured floor contact")
-        if r["contact_over_weight"] is not None and not 0.95 <= r["contact_over_weight"] <= 1.05:
+        if not 0.95 <= r["contact_over_weight"] <= 1.05:
             bad.append(f"{model_id}: floor reaction is {r['contact_over_weight']:.1%} of body weight")
 
     if bad:

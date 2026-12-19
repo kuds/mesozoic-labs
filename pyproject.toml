@@ -210,7 +210,6 @@ omit = [
     # Hand-run studies that feed no gate. Coverage includes zero_action_baseline.py
     # because it measures the statue-derived stage-1 gate constants.
     "environments/shared/scripts/stance_duty_validation.py",
-    "environments/shared/scripts/foot_sensor_report.py",
 ]
 
 [tool.coverage.report]

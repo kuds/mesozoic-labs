@@ -36,21 +36,25 @@ test('a species label shown on a robot page drops its reference recording of the
   assert.deepEqual({...studyLabel(INTERPRETATIONS.tyrannosaurus_rex, 'robot', 'locomote')}, {title: walk.title, description: walk.description});
 });
 
-test('overlapping contact thresholds stay with the stage that declares them', () => {
-  const model = requireModel('velociraptor_mongoliensis', 'anatomical');
-  const raw = modelOf(model.species, model.embodiment);
-  for (const id of ['hold', 'locomote', 'follow_direction']) {
-    const gate = model.stages.find(stage => stage.id === id).advancementGate;
-    const source = raw.stages.find(stage => stage.id === id).advancement_gate;
-    const isHold = id === 'hold';
-    if (isHold) assert.equal(gate.commandTracking, null);
-    else assert.equal(gate.stanceEpisodeCriteria.length, 0, id);
-    const criteria = isHold ? gate.stanceEpisodeCriteria : gate.commandTracking.gaitCriteria;
-    for (const key of ['max_foot_contact_fraction', 'max_phantom_support_fraction']) {
-      assert.equal(typeof source[key], 'number');
-      assert.equal(criteria.find(row => row.key === key)?.bar, source[key], id + ' ' + key);
+test('every model shows each stage’s generated pass criteria unchanged', () => {
+  for (const raw of CATALOG.models) {
+    const model = requireModel(raw.species, raw.embodiment);
+    for (const stage of raw.stages) {
+      assert.equal(model.stages.find(row => row.id === stage.id).passCriteria, stage.pass_criteria, stage.config_path);
     }
   }
+});
+
+test('the catalog rejects blank criteria and results without a certified primary', () => {
+  const model = structuredClone(CATALOG.models[0]);
+  const read = () => load('data/species.ts', {'./species.generated.json': {default: {...CATALOG, models: [model]}}});
+  model.historical_results = [{primary_deliverable: '1', deliverables: []}];
+  assert.throws(read, /no certified primary deliverable/);
+  model.historical_results[0].deliverables.push({stage_key: '1', certified: false, headline: []});
+  assert.throws(read, /no certified primary deliverable/);
+  model.historical_results = [];
+  model.stages[0].pass_criteria = ' ';
+  assert.throws(read, /missing pass criteria/);
 });
 
 test('the Allosaurus and Compsognathus robot labels describe the floor load check at six headings', () => {

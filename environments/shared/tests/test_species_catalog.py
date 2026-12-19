@@ -15,7 +15,6 @@ from typing import Any, cast
 import pytest
 
 from environments.shared.curriculum.gate_schema import GATE_KINDS
-from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERION_KEYS
 from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
 from environments.shared.model_id import ModelId
 from environments.shared.result_schema import certified_deliverables
@@ -38,7 +37,6 @@ from environments.shared.species_catalog import (
     _deliverable_headline,
     _format_deliverable,
     _format_verdict,
-    _max_reported_velocity,
     _validate_result_summary,
     build_catalog,
     check_catalog,
@@ -85,16 +83,9 @@ def _models(catalog: dict[str, Any]) -> dict[ModelId, dict[str, Any]]:
 
 
 def test_catalog_derives_current_model_and_stage_facts() -> None:
-    """Pins the catalog schema and the per-species model/stage facts.
-
-    Re-pinned 3 -> 4 on 2026-09-12 (decision D-A8): stage rows carry the
-    recipe DAG and result rows publish per-deliverable certification, and
-    the website adapter guards on this number, so the bump is the contract.
-    Re-pinned 4 -> 5 on 2026-10-11 (decision D-D33): the rows are the models,
-    each naming its species and embodiment.
-    """
+    """Pin the schema consumed by the site and the model and stage facts."""
     catalog = build_catalog()
-    assert catalog["schema_version"] == 5
+    assert catalog["schema_version"] == 6
     models = _models(catalog)
 
     assert {
@@ -420,7 +411,7 @@ def _command_walk_gate(*, biped: bool, flight_cap: bool) -> dict[str, Any]:
     )
 
 
-def test_catalog_exports_effective_early_advancement_gates() -> None:
+def test_catalog_exports_effective_stage_gates() -> None:
     catalog = build_catalog()
     models = _models(catalog)
 
@@ -905,11 +896,6 @@ def test_shared_result_errors_remain_catalog_errors() -> None:
         )
 
 
-def test_max_reported_velocity_preserves_negative_values_and_missing_data() -> None:
-    assert _max_reported_velocity([{"avg_forward_vel": -2.0}, {"avg_forward_vel": -0.5}]) == -0.5
-    assert _max_reported_velocity([{"avg_forward_vel": None}]) is None
-
-
 def test_committed_catalog_is_current() -> None:
     check_catalog()
 
@@ -1323,7 +1309,7 @@ def test_a_summary_without_deliverables_is_not_published_and_no_stage3_headline(
     assert [deliverable["stage_key"] for deliverable in row["deliverables"]] == ["1", "2"]
     assert (row["primary_deliverable"], row["target_deliverable"]) == ("2", "2")
     assert "stage3_success_rate" not in row
-    assert row["max_average_forward_velocity"] == 3.47
+    assert "max_average_forward_velocity" not in row
     assert [stage["id"] for stage in row["stages"]] == ["hold", "locomote"]
     assert all({"recipe", "deliverable"} <= set(stage) for stage in row["stages"])
 
@@ -1473,9 +1459,7 @@ def test_v4_partial_summary_publishes_certified_deliverables(tmp_path: Path, mon
             "unit": "percent",
         },
     ]
-    # The ladder velocity is untouched by the per-deliverable rows, and no stage-3 headline exists (D-D59).
     assert "stage3_success_rate" not in result
-    assert result["max_average_forward_velocity"] == 3.47
     # The exported provenance is the same six-key identity/status surface a
     # v2 row exports: the validated block's deliverables map, primary and
     # target are published only through the rows above, never duplicated
@@ -1718,12 +1702,7 @@ def test_a_deliverable_certified_under_the_retired_task_success_gate_is_fatal_na
 def test_a_stance_v2_stage_exports_and_renders_its_own_criteria() -> None:
     """hold_quality/v2 (D-D23): its keys are exported on a v2 stage and on no other, and rendered by key.
 
-    A historical stage on the touch-based hold gate exports
-    exactly the keys it always did, and the website adapter declares the v2
-    keys as optional (it pins the exported keys both ways); the v2 rendering
-    names the bound, the per-episode criteria under their TOML keys, both
-    rails as "reward rail", and where the verdict comes from -- and no
-    consecutive-passes tail, since the manager refuses the kind.
+    Compare a historical gate with its floor-truth successor, including optional reward rails.
     """
     from environments.shared.species_catalog import _advancement_gate, _format_advancement_gate
     from environments.shared.stage_manifest import load_stage_manifest
@@ -1988,7 +1967,7 @@ def test_readme_species_table_renders_recipe_edges() -> None:
     """The SPECIES table gains Recipe and Warm-start-from columns (D-A10), parent named by its row label."""
     rendered = render_readme_species(build_catalog())
     assert (
-        "| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | SB3 early-advancement gate |"
+        "| Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |"
         in rendered
     )
     assert "| 1 — Hold | hold (deliverable) | — |" in rendered
@@ -2250,15 +2229,7 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
     assert rendered.count("### Tyrannosaurus rex (Anatomical) (PPO") == 2
 
 
-# ── Website adapter pins (WS4, decisions D-A8, D-A10, D-A13) ──────────────
-#
-# The site's TypeScript is not imported by any Python test runner, and the
-# Docusaurus build does not type-check, so the adapter's contract with the
-# generated catalog is pinned here as SOURCE TEXT: a catalog key the site
-# never declares, a schema bump the site does not guard, or a gate phrase
-# the two renderers spell differently fails this file, which runs on every
-# website/src/** PR.
-
+# Check the adapter and TSX consumers even in Python-only CI.
 WEBSITE_SRC = REPOSITORY_ROOT / "website" / "src"
 
 
@@ -2320,13 +2291,7 @@ def test_website_adapter_pins_the_catalog_schema_version() -> None:
 def test_website_adapter_declares_every_exported_key(tmp_path: Path, monkeypatch: Any) -> None:
     """Every key the catalog exports per row is declared by the matching Raw* TS type, and vice versa.
 
-    Two-sided: an exported key the adapter never declares is a field the
-    site silently drops (the seven gate keys were, before WS4 — D-A13), and
-    a declared key the catalog no longer exports is a field the site reads
-    as undefined.  The result, deliverable and provenance pins take the
-    historical fixture's row (no summary is committed since decision D-D59)
-    AND a partial fixture under the current gate kinds, so the six-key
-    provenance projection holds for the first summary committed.
+    Use fixtures for complete and partial results while the catalog has no published summaries.
     """
     source = _website_source("data/species.ts")
     catalog = build_catalog()
@@ -2355,10 +2320,6 @@ def test_website_adapter_declares_every_exported_key(tmp_path: Path, monkeypatch
         "RawCatalog": (_ts_block(source, "interface RawCatalog "), exported([catalog])),
         "RawSpecies": (species_block, exported(models)),
         "RawStage": (stage_block, exported(stage_rows)),
-        "RawStage.advancement_gate": (
-            _ts_block(stage_block, "advancement_gate:"),
-            exported([stage["advancement_gate"] for stage in stage_rows]),
-        ),
         "RawStage.video": (_ts_block(stage_block, "video:"), exported(videos)),
         "RawResult": (result_block, exported([*results, v4_result])),
         "RawResult.provenance": (
@@ -2394,185 +2355,25 @@ def test_website_adapter_declares_every_exported_key(tmp_path: Path, monkeypatch
     assert mismatches == {}, f"(undeclared, stale) keys per Raw type: {mismatches}"
 
 
-def test_website_gate_formatter_mirrors_python() -> None:
-    """formatGate in SpeciesCatalog/index.tsx renders the same phrases, in the same branch order, as _format_advancement_gate.
+def test_stage_pass_criteria_are_shared_by_markdown_and_the_website() -> None:
+    from environments.shared.species_catalog import _format_advancement_gate
 
-    Both renderers are pinned against one phrase list, so a criterion added
-    to one and not the other fails here whichever side moved.  The branch
-    order pin (none/v1, then recover_quality/v1, then hold_quality/v2,
-    then the six-heading certificate, then command_tracking/v1, then the generic path) keeps the
-    frozen-verdict sentence on the recover row, the floor-truth report
-    sentence on the v2 hold row, and the consecutive-passes tail off all
-    three, on both sides.  The hold_quality/v2 rails are rendered as
-    "reward rail" so the generic path's "reward ≥ " stays unique to it.
-    task_success/v1's branch and the generic path's success-rate criterion
-    left with the gate and min_success_rate (decision D-D59), on both sides.
-    The command_tracking/v1 branch, which every locomote stage takes since decision
-    D-D62, delegates to ``_format_command_tracking_gate`` and
-    ``formatCommandTrackingGate``, whose phrases and order are pinned the same way.
-    """
-    python_source = (REPOSITORY_ROOT / "environments/shared/species_catalog.py").read_text(encoding="utf-8")
-    python_body = python_source.split("def _format_advancement_gate(", 1)[1].split("\ndef ", 1)[0]
-    tsx_source = _website_source("components/SpeciesCatalog/index.tsx")
-    tsx_body = "function formatGate(" + _ts_block(tsx_source, "function formatGate(")
-    # The command_tracking/v1 branch delegates to one function on each side (decisions D-D61 and D-D62).
-    python_command = python_source.split("def _format_command_tracking_gate(", 1)[1].split("\ndef ", 1)[0]
-    tsx_command = _ts_block(tsx_source, "function formatCommandTrackingGate(")
+    catalog = build_catalog()
+    for model in catalog["models"]:
+        for stage in model["stages"]:
+            assert stage["pass_criteria"] == _format_advancement_gate(stage["advancement_gate"])
+            assert stage["pass_criteria"].strip()
 
-    phrases = [
-        "non-advancing pilot (gate_kind none/v1); never advances",
-        " pending calibration (P5)",
-        "recovery success LCB95 ≥ ",
-        "paired Δ vs each required frozen null LCB95 ≥ ",
-        "re-entry ≤ ",
-        "-step dwell",
-        "verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
-        "reward rail ≥ ",
-        "clean hold episodes LCB95 ≥ ",
-        " over ≥ ",
-        "episodes (settle ",
-        "an episode is clean when it reaches the horizon with ",
-        " × the statue's",
-        "verdict from the floor-truth hold_gate_report.json on the handoff pair (post-stage; fail-closed ",
-        "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ ",
-        "at every heading, clean hold episodes LCB95 ≥ ",
-        " over the same seeds",
-        " at every heading",
-        " × the statue's at the same heading",
-        "handoff chosen by the gated statistic on a separate selection grid; ",
-        "verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed ",
-        "handoff chosen by the gated statistic on a separate selection panel",
-        "reward ≥ ",
-        "episode length ≥ ",
-        "avg. velocity ≥ ",
-        " m/s",
-        "full-horizon episodes ≥ ",
-        "unsupported duty ≤ ",
-        "unsupported duty 95% upper bound ≤ ",
-        " episodes/evaluation",
-        " consecutive passes",
-    ]
-    missing = {
-        phrase: [side for side, body in (("python", python_body), ("tsx", tsx_body)) if phrase not in body]
-        for phrase in phrases
-    }
-    assert {phrase: sides for phrase, sides in missing.items() if sides} == {}
-    command_phrases = [
-        # The walk profile (every committed locomote stage since decision D-D62).
-        "cruise episodes (a non-zero reset command) success LCB95 ≥ ",
-        " and survival LCB95 ≥ ",
-        " over ≥ ",
-        "a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + ",
-        "|error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) ",
-        "and holds it 1 s, stays in tolerance on ≥ ",
-        " of its steps after the settle (its velocity ",
-        "and yaw-rate errors read on that window's means), makes ≥ ",
-        " × the commanded speed along the heading after 2 s and passes the ",
-        "stand episodes (an exactly zero command) over ≥ ",
-        " hold the stop (it settles, and holds on ≥ ",
-        " of the steps after 1 s) and ≤ ",
-        " fall",
-        "stand displacement after 1 s ≤ ",
-        "all feet supporting after 1 s on ≥ ",
-        "stand touchdowns after 1 s ≤ ",
-        # The follow profile.
-        "command-following episodes success LCB95 ≥ ",
-        " episodes of ≥ ",
-        "an episode succeeds when it survives, stays in tolerance on ≥ ",
-        " of its steps, settles ≥ ",
-        " of its commands, ≥ ",
-        " of its stops and ≥ ",
-        " of its turns (each where the schedule draws ",
-        " episodes exposed to each of stops and turns",
-        "course ≥ ",
-        "paired Δ success vs the parent policy LCB95 ≥ ",
-        # Both.
-        "gait clause (",
-        "tolerances overridden for the gate: ",
-        "handoff chosen by the gated statistic on a separate selection panel; verdict from ",
-        "command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
-    ]
-    missing = {
-        phrase: [side for side, body in (("python", python_command), ("tsx", tsx_command)) if phrase not in body]
-        for phrase in command_phrases
-    }
-    assert {phrase: sides for phrase, sides in missing.items() if sides} == {}
-    for body in (python_command, tsx_command):
-        # The follow branch first, then the walk's; the gait clause, the overrides and the source close both.
-        follow, walk = body.index("command-following episodes"), body.index("cruise episodes (a non-zero")
-        assert follow < walk < body.index("gait clause (") < body.index("tolerances overridden")
-        assert body.index("tolerances overridden") < body.index("handoff chosen by the gated statistic")
-        assert " consecutive passes" not in body and "episodes/evaluation" not in body
-
-    for body in (python_body, tsx_body):
-        for retired in ("task_success/v1", "task success", "min_success_rate", "minSuccessRate"):
-            assert retired not in body, retired
-        none_branch = body.index("none/v1")
-        recovery_branch = body.index("recover_quality/v1")
-        stance_v2_branch = body.index("hold_quality/v2")
-        heading_branch = body.index("hold_quality_heading/v1")
-        command_branch = body.index("command_tracking/v1")
-        # Anchored on a phrase ONLY the generic path emits: "reward ≥ " would
-        # resolve inside a branch that rendered its rail with the same words.
-        generic_path = body.index("avg. velocity ≥ ")
-        assert none_branch < recovery_branch < stance_v2_branch < heading_branch < command_branch < generic_path
-        # The certificate's sentences belong to its own branch.
-        assert heading_branch < body.index("seeds clean at all six headings") < generic_path
-        assert heading_branch < body.index("verdict from the six-heading hold_heading_report.json") < generic_path
-        # The floor-truth sentences belong to the hold_quality/v2 branch.
-        assert stance_v2_branch < body.index("clean hold episodes LCB95 ≥ ") < generic_path
-        assert stance_v2_branch < body.index("verdict from the floor-truth hold_gate_report.json") < generic_path
-        # The consecutive-passes tail belongs to the generic path only.
-        assert body.index(" consecutive passes") > generic_path
-        assert body.index("verdict from the frozen gate_resolution.json") < stance_v2_branch
-        # The floor-truth rail is "reward rail ≥ "; the plain criterion is generic, rendered after every rail
-        # (comments, which name the phrase to explain the rule, are not renderings).
-        assert stance_v2_branch < body.index("reward rail ≥ ") < generic_path
-        code = "\n".join(line for line in body.splitlines() if not line.lstrip().startswith(("#", "//")))
-        assert code.index("reward ≥ ") > code.rindex("reward rail ≥ ")
-
-
-def test_website_stance_criteria_follow_the_gate() -> None:
-    """species.ts lists the hold_quality/v2 per-episode criteria in the gate's own order.
-
-    The site renders a v2 stage's criteria from ``STANCE_V2_EPISODE_CRITERIA``
-    as the catalog renders them from ``stance_gate_v2.EPISODE_CRITERION_KEYS``,
-    so the two lists must be one list: a criterion the gate adds that the site
-    never lists is a declared bar the site drops from the published gate.
-    """
-    source = _website_source("data/species.ts")
-    block = source.split("export const STANCE_V2_EPISODE_CRITERIA = [", 1)[1].split("] as const;", 1)[0]
-    assert re.findall(r"'([a-z0-9_]+)'", block) == list(EPISODE_CRITERION_KEYS)
-
-
-def test_website_command_criteria_follow_the_gate() -> None:
-    """species.ts lists the command_tracking/v1 gait bars and tolerance overrides in the gate's own order.
-
-    The site renders a command stage's gait clause from ``COMMAND_GAIT_CRITERIA`` and its overrides from
-    ``COMMAND_TOLERANCE_OVERRIDES`` as the catalog renders them from ``command_tracking_gate.GAIT_CRITERIA`` and
-    ``TOLERANCE_OVERRIDE_KEYS``, so each pair must be one list (decision D-D62: every locomote stage declares the kind).
-    """
-    from environments.shared.curriculum.command_tracking_gate import GAIT_CRITERIA, TOLERANCE_OVERRIDE_KEYS
-
-    source = _website_source("data/species.ts")
-    gait = source.split("export const COMMAND_GAIT_CRITERIA = [", 1)[1].split("] as const;", 1)[0]
-    overrides = source.split("export const COMMAND_TOLERANCE_OVERRIDES = [", 1)[1].split("] as const;", 1)[0]
-    assert re.findall(r"'([a-z0-9_]+)'", gait) == [key for key, _, _ in GAIT_CRITERIA]
-    assert re.findall(r"'([a-z0-9_]+)'", overrides) == [key for key, _ in TOLERANCE_OVERRIDE_KEYS]
-    adapter = _ts_block(source, "function adaptCommandTrackingGate(")
-    assert "gate.gate_kind !== 'command_tracking/v1'" in adapter
-    assert "commandTracking: adaptCommandTrackingGate(stage.advancement_gate)" in source
+    robot_hold = _models(catalog)[TRICERATOPS_HORRIDUS_ROBOT]["stages"][0]
+    assert "max_window_displacement_m ≤ 0.0008" in robot_hold["pass_criteria"]
+    catalog["models"][0]["stages"][0]["pass_criteria"] = "Published gate description"
+    assert "| Published gate description |" in render_readme_species(catalog)
+    assert "passCriteria: stage.pass_criteria" in _website_source("data/species.ts")
+    assert "{stage.passCriteria}" in _website_source("components/SpeciesCatalog/index.tsx")
 
 
 def test_website_replication_formatter_mirrors_python() -> None:
-    """formatReplication in SpeciesCatalog/index.tsx renders the same phrases as _format_replication.
-
-    ``{count} run(s) of {N} seed(s)`` plus ``provisional`` (plan §4.5, D-B11) is
-    pinned on both sides so the catalog page's line and the site's Runs column
-    cannot drift; ``headlineFor`` carries the same count-of-N phrase into the landing
-    headline of a provisional primary.  The gate-formatter pin above keeps its
-    own anchors: this test reads only the replication formatters.
-    """
+    """Keep the replication counts and provisional flag consistent on both surfaces."""
     python_source = (REPOSITORY_ROOT / "environments/shared/species_catalog.py").read_text(encoding="utf-8")
     python_body = _python_function_code(python_source, "_format_replication")
     tsx_source = _website_source("components/SpeciesCatalog/index.tsx")
@@ -2623,17 +2424,9 @@ def test_animal_page_uses_catalog_stage_and_result_identity() -> None:
     assert "headline.value" in page and "headline.label" in page
     assert "result.provenance.modelRevisionStatus" in page and "result.provenance.verificationStatus" in page
 
-    # The stage-3 task-success headline left with the hunt nodes (decision D-D59): nothing reads it, and a ladder
-    # result headlines its fastest stage velocity through the same adapter.
-    readers = sorted(
-        path.relative_to(WEBSITE_SRC).as_posix()
-        for path in WEBSITE_SRC.rglob("*.ts*")
-        if "stage3SuccessRate" in path.read_text(encoding="utf-8")
-        or "stage3_success_rate" in path.read_text(encoding="utf-8")
-    )
-    assert readers == []
     adapter = _website_source("data/species.ts")
-    assert "label: 'Max. avg. forward velocity'" in adapter and "result.maxAverageForwardVelocity" in adapter
+    assert "result.primaryDeliverable" in adapter
+    assert "maxAverageForwardVelocity" not in adapter
 
 
 def test_a_committed_result_of_a_run_that_never_counts_is_refused(tmp_path: Path, monkeypatch: Any) -> None:

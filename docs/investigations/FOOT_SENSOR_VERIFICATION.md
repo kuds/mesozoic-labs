@@ -56,8 +56,8 @@ It is not. **841 N is exactly right.** The T-Rex animal masses 85.72 kg, so its 
 The 1483 N figure that makes 841 N look low is `mj_getTotalmass`, which includes the **65.45 kg
 prey body** — 43% of the 151.17 kg model total. Any GRF diagnostic must divide by the mass of
 the *animal's* kinematic subtree, or it reports a false 0.57 on a plant standing in perfect
-equilibrium. `foot_sensor_report.py` does this by summing only the subtrees containing
-actuated joints.
+equilibrium. `foot_sensor_report.py` uses `Morphology.body_weight_n` for the weight of the
+animal's subtree under the model's gravity.
 
 So the diagnostic would fire — but on the **policy's** 1460 N, at 1.74× body weight, not on the
 statue. For strictly periodic motion the time-averaged GRF must equal body weight, so a
