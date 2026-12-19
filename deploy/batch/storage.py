@@ -52,6 +52,8 @@ class Storage:
 
     def snapshot(self, step: int, final: bool = False):
         """Upload immutable files first. A verified inventory commits a recovery point."""
+        start = time.monotonic()
+        uploaded = 0
         objects = self._objects()
         blobs = {
             x["sha256Checksum"]: x["id"]
@@ -67,6 +69,7 @@ class Storage:
                 digest = sha256_hex(local)
                 if digest not in blobs:
                     blobs[digest] = self.drive.upload(self.folder, digest, local)
+                    uploaded += local.stat().st_size
                 inventory[name] = [blobs[digest], digest]
             if not inventory:
                 raise ValueError("Cannot snapshot an empty run")
@@ -74,7 +77,12 @@ class Storage:
             local.write_text(json.dumps(record, sort_keys=True))
             label = f"snapshot-{time.time_ns()}-{sha256_hex(local)}.json"
             record_id = self.drive.upload(self.folder, label, local)
-        print(f"Verified Drive snapshot at {step:,} steps (sealed={final})", flush=True)
+            uploaded += local.stat().st_size
+        print(
+            f"Verified Drive snapshot at {step:,} steps "
+            f"(sealed={final}, {uploaded:,} bytes uploaded, {time.monotonic() - start:.1f}s to verify)",
+            flush=True,
+        )
         # Never prune before the latest upload succeeds. Never touch files outside this run.
         keep = {record_id, *(item[0] for item in inventory.values())}
         if self.previous is not None:

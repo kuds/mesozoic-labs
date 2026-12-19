@@ -93,3 +93,37 @@ objects. Drive trash counts toward quota. Check your available space before
 launching concurrent jobs. A failed gate archives evidence and exits nonzero.
 If the last transfer failed after sealing, resume can finish publication without
 retraining. A task interrupted before its first verified save needs a new ID.
+
+## Submit one Batch job
+
+Use an authenticated operator shell with the same project and region as setup.
+Set `SECRET_VERSION` to the number printed by the authorization step. Publishing
+builds the current commit for Linux AMD64, runs the offline smoke test, then
+pushes to the private registry. Save the digest and version outside the repo
+for recovery.
+
+```sh
+export REGION=${REGION:-us-central1}
+gcloud auth configure-docker "$REGION-docker.pkg.dev"
+IMAGE_DIGEST=$(deploy/batch/publish.sh) && export IMAGE_DIGEST
+python -m deploy.batch.launch velociraptor_mongoliensis --quick-test
+```
+
+Add `--submit` to start a billable task. Record the job ID printed by that
+invocation. New previews generate their own IDs. Each job uses one standard
+`e2-standard-4` in the default network, with a 36-hour task limit and zero
+automatic retries. It needs outbound internet access. Check the Batch job's
+**Logs** for the run ID, digest, verified steps, transfer size and time,
+training outcome and archive confirmation.
+
+```sh
+gcloud batch jobs describe "$JOB_ID" --project "$PROJECT_ID" --location "$REGION" --format='value(status.state)'
+python -m deploy.batch.launch --resume "$JOB_ID"
+```
+
+Resume checks the previous job in Google Cloud even in preview. Use the
+most recent failed or cancelled job ID with the original digest and secret
+version. Confirm a backup exists and no archive was published. Add `--submit`
+to start a fresh VM. The next job ID is fixed so concurrent attempts to
+replace the same job collide. Keep the job records until recovery is complete.
+A failed gate with an archived run is a result and needs no replacement.
