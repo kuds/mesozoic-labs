@@ -19,6 +19,7 @@ def cli(monkeypatch):
     monkeypatch.delenv("REGION", raising=False)
     monkeypatch.setenv("IMAGE_DIGEST", DEPLOY.digest)
     monkeypatch.setenv("SECRET_VERSION", DEPLOY.version)
+    monkeypatch.delenv("GCS_BUCKET", raising=False)
     cloud = Mock()
     monkeypatch.setattr(launch.subprocess, "check_output", cloud)
 
@@ -34,6 +35,58 @@ def test_default_is_an_offline_preview(cli, capsys):
     cli(SPECIES).assert_not_called()
     output = capsys.readouterr().out
     assert "Preview only" in output and "hold" in output and "certify" in output and "seed 42" in output
+    assert "Google Drive" in output and "recovery checkpoints" in output
+
+
+@pytest.fixture
+def gcs(cli, monkeypatch):
+    monkeypatch.delenv("SECRET_VERSION")
+    monkeypatch.setenv("GCS_BUCKET", "test-bucket")
+    return cli
+
+
+def test_gcs_launch_and_resume_preserve_bucket_and_recipe(gcs, capsys):
+    cloud = gcs(SPECIES, "--behavior", "follow", "--trunk-from", "walk", "--submit")
+    body = json.loads(cloud.call_args.kwargs["input"])
+    task = body["taskGroups"][0]["taskSpec"]
+    assert task["environment"] == {"variables": {"GCS_BUCKET": "test-bucket"}}
+    assert "meso-drive" not in cloud.call_args.kwargs["input"]
+    account = body["allocationPolicy"]["serviceAccount"]
+    assert account["email"].startswith("meso-gcs-batch@")
+    assert account["scopes"] == ["https://www.googleapis.com/auth/cloud-platform"]
+    output = capsys.readouterr().out
+    assert "Cloud Storage" in output and "recovery checkpoints" in output and "test-bucket" not in output
+    cloud.return_value = json.dumps({**body, "status": {"state": "CANCELLED"}})
+    gcs("--resume", body["labels"]["run"] + "-0", "--submit")
+    launch._commands(body).append("--resume")
+    assert json.loads(cloud.call_args.kwargs["input"]) == body
+
+
+def test_final_only_forbids_resume(gcs, capsys):
+    cloud = gcs(SPECIES, "--final-only", "--submit")
+    original = json.loads(cloud.call_args.kwargs["input"])
+    assert "--final-only" in launch._commands(original)
+    assert "no resume" in capsys.readouterr().out
+    cloud.return_value = json.dumps({**original, "status": {"state": "FAILED"}})
+    with pytest.raises(SystemExit):
+        gcs("--resume", original["labels"]["run"] + "-0", "--submit")
+    assert cloud.call_args.args[0][3] == "describe"
+    assert "no recovery checkpoints" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "bucket, version, flags",
+    [("test-bucket", "3", []), (None, None, []), ("gs://invalid", None, []), (None, "3", ["--final-only"])],
+)
+def test_storage_selection_fails_closed(cli, monkeypatch, bucket, version, flags):
+    cloud = cli(SPECIES)
+    if version is None:
+        monkeypatch.delenv("SECRET_VERSION")
+    if bucket is not None:
+        monkeypatch.setenv("GCS_BUCKET", bucket)
+    with pytest.raises(SystemExit):
+        cli(SPECIES, *flags, "--submit")
+    cloud.assert_not_called()
 
 
 def test_submit_one_pinned_task(cli):
@@ -59,8 +112,8 @@ def test_submit_one_pinned_task(cli):
     assert vm["serviceAccount"]["email"].startswith("meso-batch@")
 
 
-def previous(state):
-    original = launch.job(DEPLOY, SPECIES, 60, "quick_test", RUN)
+def previous(state, deploy=DEPLOY):
+    original = launch.job(deploy, SPECIES, 60, "quick_test", RUN)
     del original["labels"]["behavior"]  # Existing Hold jobs predate the behavior switch.
     assert "--behavior" not in launch._commands(original) and "--trunk-from" not in launch._commands(original)
     return json.dumps({**original, "status": {"state": state}})
@@ -105,7 +158,9 @@ def test_submit_and_resume_later_stage(cli, capsys, requested, behavior, parent)
         assert launch._commands(original) == [*command, "--resume"]
 
 
-@pytest.mark.parametrize("flag", [("--behavior", "hold"), ("--trunk-from", "auto"), ("--trunk-from", "")])
+@pytest.mark.parametrize(
+    "flag", [("--behavior", "hold"), ("--trunk-from", "auto"), ("--trunk-from", ""), ("--final-only",)]
+)
 def test_resume_refuses_stage_overrides_before_lookup(cli, flag):
     cloud = cli(SPECIES)
     with pytest.raises(SystemExit):
@@ -151,11 +206,19 @@ def test_resume_refuses_nonrecoverable_jobs(cli, state):
     cloud.assert_called_once()
 
 
-@pytest.mark.parametrize("change", [{"digest": "sha256:" + "f" * 64}, {"version": "2"}])
-def test_resume_refuses_deployment_changes(monkeypatch, change):
-    monkeypatch.setattr(launch.Deployment, "gcloud", Mock(return_value=previous("FAILED")))
+@pytest.mark.parametrize(
+    "original, change",
+    [
+        (DEPLOY, {"digest": "sha256:" + "f" * 64}),
+        (DEPLOY, {"version": "2"}),
+        (replace(DEPLOY, version=None, bucket="test-bucket"), {"bucket": "another-bucket"}),
+        (replace(DEPLOY, version=None, bucket="test-bucket"), {"bucket": None, "version": "3"}),
+    ],
+)
+def test_resume_refuses_deployment_changes(monkeypatch, original, change):
+    monkeypatch.setattr(launch.Deployment, "gcloud", Mock(return_value=previous("FAILED", original)))
     with pytest.raises(ValueError, match="original deployment"):
-        launch.replacement(replace(DEPLOY, **change), RUN + "-0")
+        launch.replacement(replace(original, **change), RUN + "-0")
 
 
 @pytest.mark.parametrize("change", [{"project": ""}, {"region": "../"}, {"digest": "latest"}, {"version": "latest"}])

@@ -24,10 +24,12 @@ from environments.shared.run_layout import (
 )
 from environments.shared.stage_manifest import is_positioned_stage
 
+from . import gcs
+from .archives import check_identity, relative_path, unpack_run
 from .authorize import FOLDER
-from .colab import unpack_run
+from .bucket import Bucket
 from .drive import is_owned
-from .recipe import valid_run_name
+from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
 
 _RECORDS = {DEFAULT_MANIFEST_NAME, DEFAULT_PROVENANCE_NAME, GATE_VERDICT_FILENAME, STAGE_CONFIG_FILENAME}
 _RECORD_DIRS = {STAGES_DIRNAME, PUBLICATION_DIRNAME, CONFIG_DIRNAME, EVALUATION_DIRNAME}
@@ -70,6 +72,8 @@ def _sources(run, root):
 
 
 def _archives(drive, parent_id):
+    if isinstance(drive, Bucket):
+        return gcs.archives(drive, parent_id)
     archives = {}
     for entry in drive.list(parent_id):
         name = entry["name"]
@@ -98,20 +102,38 @@ def _verify_records(run):
     return manifest
 
 
-def _stage(drive, source, run, target, *, records_only=False):
+def _stage(client, source, run, target, *, records_only=False):
     names = None
     if isinstance(source, str):
-        _download(drive, source, run, top=True, records_only=records_only)
+        _download(client, source, run, top=True, records_only=records_only)
+    elif isinstance(client, Bucket) and gcs.MANIFEST in source:
+        for name, entry in source.items():
+            rel = relative_path(name)
+            if any(parent.as_posix() in source for parent in rel.parents):
+                raise ValueError("Conflicting object paths in prerequisite")
+            if rel.parts[0] == REPORTS_DIRNAME or (records_only and not all(map(_record_part, rel.parts))):
+                continue
+            path = run / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            client.download(entry, path)
+        check_identity(run, target)
     else:
         archive = run.parent / "export.zip"
-        drive.download_colab(target.name, source, archive)
-        names = unpack_run(
+        if isinstance(client, Bucket):
+            if not 0 < int(source["size"]) <= MAX_ARCHIVE_BYTES:
+                raise ValueError("Invalid Colab export size")
+            client.download(source, archive, allow_external=True)
+        else:
+            client.download_colab(target.name, source, archive)
+            if sha256_hex(archive) != source["sha256"]:
+                raise ValueError("Colab export failed checksum verification")
+        names, _ = unpack_run(
             archive,
-            source["sha256"],
             run,
-            target,
+            colab=True,
             include=(lambda path: all(map(_record_part, path.parts))) if records_only else None,
         )
+        check_identity(run, target, colab=True)
     manifest = _verify_records(run) if records_only else verify_artifact_manifest(run)
     if manifest["run_id"] != target.name:
         raise ValueError("Prerequisite does not match the archived run ID")
