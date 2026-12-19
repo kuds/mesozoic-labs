@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 from environments.dibothrosuchus_elaphros.anatomical.env import DibothrosuchusElaphrosAnatomicalEnv
+from environments.shared.config import build_env, load_stage_config
 from environments.shared.model_id import ModelId
 
 
@@ -190,8 +191,6 @@ class TestNoPreyNoSnap:
 
     def test_stance_pays_no_heading_term(self):
         """hold.toml sets heading_weight 0 since policy interface r11: the observation cannot see heading."""
-        from environments.shared.config import load_stage_config
-
         kwargs = load_stage_config(ModelId("dibothrosuchus_elaphros", "anatomical"), 1)["env_kwargs"]
         assert kwargs["heading_weight"] == 0.0
 
@@ -270,12 +269,7 @@ class TestResetStaysInsideTheHealthyEnvelope:
 
     def test_stage1_reset_never_spawns_out_of_bounds(self):
         """At the committed stage-1 noise, no seed starts already terminated."""
-        from environments.shared.config import load_stage_config
-
-        kwargs = load_stage_config(ModelId("dibothrosuchus_elaphros", "anatomical"), 1)["env_kwargs"]
-        kwargs = {k: v for k, v in kwargs.items() if k not in {"foot_contact_weight", "foot_contact_gate"}}
-        env = DibothrosuchusElaphrosAnatomicalEnv(**kwargs)
-        try:
+        with build_env(ModelId("dibothrosuchus_elaphros", "anatomical"), "hold") as env:
             low, high = env.healthy_z_range
             for seed in range(40):
                 env.reset(seed=seed)
@@ -283,5 +277,3 @@ class TestResetStaysInsideTheHealthyEnvelope:
                 assert low < trunk_z < high, f"seed {seed} spawned at {trunk_z:.3f} m, outside [{low}, {high}]"
                 terminated, info = env._is_terminated()
                 assert not terminated, f"seed {seed} starts terminated: {info.get('termination_reason')}"
-        finally:
-            env.close()

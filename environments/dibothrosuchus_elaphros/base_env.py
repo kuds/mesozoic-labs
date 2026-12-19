@@ -124,13 +124,6 @@ class DibothrosuchusElaphrosEnv(QuadrupedLocomotionEnv):
         idle_penalty_weight: float = 0.0,
         idle_velocity_threshold: float = 0.05,
         forward_vel_max: float = 3.0,
-        # Read only by the retired MJX reward, which gated its alive bonus on
-        # foot contact and paid a per-step grounded bonus; this env gets the
-        # same effect from snout-contact and body-contact termination.  They
-        # are accepted and stored (hold.toml sets them, and
-        # task_sha256 hashes them) but not read by _get_reward_info.
-        foot_contact_weight: float = 0.0,
-        foot_contact_gate: float = 0.0,
         nosedive_termination_threshold: float = 0.55,
         # Environment settings
         healthy_z_range: tuple[float, float] = (0.18, 0.55),
@@ -164,8 +157,6 @@ class DibothrosuchusElaphrosEnv(QuadrupedLocomotionEnv):
         self.idle_penalty_weight = idle_penalty_weight
         self.idle_velocity_threshold = idle_velocity_threshold
         self.forward_vel_max = forward_vel_max
-        self.foot_contact_weight = foot_contact_weight
-        self.foot_contact_gate = foot_contact_gate
         self.nosedive_termination_threshold = nosedive_termination_threshold
 
         # Natural forward pitch.  Measured: holding the home control vector for

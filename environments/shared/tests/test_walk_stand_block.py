@@ -61,13 +61,13 @@ _IDLE = (
     "the idle penalty is never paid at a live zero command (BaseDinoEnv._speed_terms, D-D62 (3)), so a stand step "
     "pays the hold stage's 0 with no stand weight (the block may name it only at 0)"
 )
-_UNREAD = "read by no reward since D-D17 retired the MJX trainer, its only reader; it stays hashed"
+
 #: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {},
     TYRANNOSAURUS_REX: {},
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
-    DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE, "foot_contact_weight": _UNREAD},
+    DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE},
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {},
@@ -113,7 +113,6 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "nosedive_termination_threshold": _TERMINATION,
         "idle_velocity_threshold": "the idle penalty's speed scale; the idle penalty is never paid at a zero command",
         "healthy_z_range": _TERMINATION,
-        "foot_contact_gate": _UNREAD,
     },
     COMPSOGNATHUS_LONGIPES: {},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
@@ -192,6 +191,12 @@ def _citations(model_id: ModelId) -> dict[str, dict[str, tuple[str, int]]]:
 
 def _toml_value(key: str, text: str) -> Any:
     return tomllib.loads(f"{key} = {text}")[key]
+
+
+@pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, DIBOTHROSUCHUS_ELAPHROS], ids=_ids)
+def test_constructors_drop_retired_mjx_reward_parameters(model_id):
+    params = inspect.signature(get_species_config(model_id).env_class).parameters
+    assert {"foot_contact_gate", "foot_contact_weight"}.isdisjoint(params)
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)

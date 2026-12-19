@@ -285,8 +285,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         idle_penalty_weight: float = 0.0,
         idle_velocity_threshold: float = 0.05,
         forward_vel_max: float = 8.0,
-        foot_contact_weight: float = 0.0,
-        foot_contact_gate: float = 0.0,
         bilateral_support_weight: float = 0.0,
         foot_contact_saturation_force: float = 100.0,
         foot_load_balance_weight: float = 0.0,
@@ -404,8 +402,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         self.idle_penalty_weight = idle_penalty_weight
         self.idle_velocity_threshold = idle_velocity_threshold
         self.forward_vel_max = forward_vel_max
-        self.foot_contact_weight = foot_contact_weight
-        self.foot_contact_gate = foot_contact_gate
         self.bilateral_support_weight = bilateral_support_weight
         self.foot_contact_saturation_force = foot_contact_saturation_force
         self.foot_load_balance_weight = foot_load_balance_weight

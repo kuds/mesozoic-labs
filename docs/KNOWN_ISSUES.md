@@ -1370,19 +1370,6 @@ robustness, **LOW** = cosmetic / QoL.
   separating if a species much smaller than Dibothrosuchus is ever added.
   (2026-07 Dibothrosuchus review)
 
-- **LOW** — the T-Rex and Dibothrosuchus SB3 envs accept
-  `foot_contact_weight` / `foot_contact_gate` (`tyrannosaurus_rex/base_env.py:195-196`,
-  `dibothrosuchus_elaphros/base_env.py:123-124`) and no SB3 reward reads them: they were
-  knobs of the MJX reward, which left with the JAX/MJX runtime (D-D17, cleanup
-  PR-B). They stay, with their six `[env]` keys (`configs/tyrannosaurus_rex/anatomical/hold.toml:13-14`,
-  `configs/tyrannosaurus_rex/anatomical/recover.toml:77-78`, `configs/dibothrosuchus_elaphros/anatomical/hold.toml:13-14`),
-  because `task_sha256` hashes the constructor defaults overlaid with `[env]`:
-  removing either moves the T-Rex and dibothrosuchus task digests (stripping the
-  dibothrosuchus keys moved its certified stance task from `083e2966` to
-  `abfb339f`, measured 2026-09-26). Do not delete them
-  ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §7). A typo'd weight
-  still does nothing; a loud rejection of unknown env kwargs must keep these two
-  names. (June §1.6)
 - **MEDIUM (perf)** — **In-training evaluation still runs serially.**
   A single environment runs at least 30 episodes per evaluation, or more
   when the gate requires them. The CLI and notebook default to an interval

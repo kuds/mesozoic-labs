@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Remove `foot_contact_gate` and `foot_contact_weight` from custom T. rex
+  and Dibothrosuchus configurations. Training ignored these MJX settings,
+  but removing them changes task IDs. Start fresh runs for the affected
+  tasks. The active `foot_contact_saturation_force` setting is unchanged.
 - Shared observation and action methods change the policy fingerprints of
   all nine models. Start fresh runs and regenerate recovery gates. Previous
   checkpoints still need their original checkout. The control values,

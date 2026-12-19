@@ -43,9 +43,7 @@ name = "recover"
 description = "Hold the stance against scheduled external pushes and recover from each"
 
 [env]
-# Written out with the hold's values rather than inherited, as the cleanup
-# plan's CU-13 row requires (its §4.2 and §7 keep the gate and weight
-# keys); test_stage_manifest.py pins all three equal to the hold's.
+# Keep the same saturation force as Hold for bilateral support.
 # The physics-r8 hold terms (neck_posture_reference, foot_flatness_*,
 # stance_width_*) are inherited on purpose, not pinned here: recovering
 # from a shove means returning to that stance, a level-footed one at the
@@ -64,8 +62,6 @@ description = "Hold the stance against scheduled external pushes and recover fro
 # priced only if it stamps; what a stepping recover policy's landings cost
 # is unmeasured (the pushed statue never steps, never passes 1.35 BW and is
 # never airborne, and no r8 recover policy exists).
-foot_contact_gate = 0.0
-foot_contact_weight = 0.0
 foot_contact_saturation_force = 350.0
 stance_width_settle_steps = 140                # Overrides the hold's 200 (D-D27): the settled width is captured before
                                                # the first push, which lands at 200 +- 50 steps (push_schedule:

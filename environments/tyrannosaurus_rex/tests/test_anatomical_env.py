@@ -8,6 +8,7 @@ import mujoco
 import numpy as np
 import pytest
 
+from environments.shared.config import build_env
 from environments.shared.model_id import ModelId
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
@@ -550,12 +551,7 @@ class TestStage1ResetStaysInsideTheHealthyEnvelope:
     """
 
     def test_stage1_reset_never_spawns_out_of_bounds(self):
-        from environments.shared.config import load_stage_config
-
-        kwargs = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), 1)["env_kwargs"]
-        kwargs = {k: v for k, v in kwargs.items() if k not in {"foot_contact_weight", "foot_contact_gate"}}
-        env = TyrannosaurusRexAnatomicalEnv(**kwargs)
-        try:
+        with build_env(ModelId("tyrannosaurus_rex", "anatomical"), "hold") as env:
             low, high = env.healthy_z_range
             for seed in range(3042, 3242):
                 env.reset(seed=seed)
@@ -563,23 +559,14 @@ class TestStage1ResetStaysInsideTheHealthyEnvelope:
                 assert low < pelvis_z < high, f"seed {seed} spawned at {pelvis_z:.4f} m, outside [{low}, {high}]"
                 terminated, info = env._is_terminated()
                 assert not terminated, f"seed {seed} starts terminated: {info.get('termination_reason')}"
-        finally:
-            env.close()
 
     def test_seed_3077_is_no_longer_terminal_on_the_first_step(self):
         """The specific seed that produced the first failure of a 40-episode panel."""
-        from environments.shared.config import load_stage_config
-
-        kwargs = load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), 1)["env_kwargs"]
-        kwargs = {k: v for k, v in kwargs.items() if k not in {"foot_contact_weight", "foot_contact_gate"}}
-        env = TyrannosaurusRexAnatomicalEnv(**kwargs)
-        try:
+        with build_env(ModelId("tyrannosaurus_rex", "anatomical"), "hold") as env:
             env.reset(seed=3077)
             assert float(env.data.qpos[2]) > env.healthy_z_range[0]
             _, _, terminated, _, _ = env.step(np.zeros(env.action_space.shape))
             assert not terminated, "seed 3077 must survive one zero-action step"
-        finally:
-            env.close()
 
 
 class TestSubstepContactAggregation:

@@ -399,7 +399,6 @@ _TRANSITION_REWARD_SETTINGS = frozenset(
         "height_target_tolerance",
         "neck_posture_tolerance",
         "neck_posture_reference",
-        "foot_contact_gate",
         "foot_contact_saturation_force",
         "foot_load_balance_min_support_force",
         "foot_load_balance_airborne_penalty",

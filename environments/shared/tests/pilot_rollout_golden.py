@@ -386,8 +386,8 @@ _POLICY_AT_CAPTURE = {
 def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     """Write the live task, or reproduce a frozen fixture with its original interface.
 
-    Only the pinned shared implementation can replay its predecessor. The
-    physics, effective parameters and commands still have to match exactly.
+    Only the pinned shared implementation can replay its predecessor. All
+    live parameters, physics and commands still have to match exactly.
     """
     from environments.shared.task_fingerprint import _task_digest
 
@@ -399,6 +399,13 @@ def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     policy = task["plant"]["policy_interface_sha256"]
     assert policy in _POLICY_AT_CAPTURE, f"unrecognised policy interface for replay: {policy}"
     payload["plant"] = {**task["plant"], "policy_interface_sha256": _POLICY_AT_CAPTURE[policy]}
+    if task["species"] in {"tyrannosaurus_rex", "dibothrosuchus_elaphros"}:
+        # Only Dibothrosuchus Hold overrode the two MJX defaults at capture.
+        dibo_hold = task["species"] == "dibothrosuchus_elaphros" and task["stage"] == 1
+        gate, weight = (1.0, 0.8) if dibo_hold else (0.0, 0.0)
+        mjx = {"foot_contact_gate": gate, "foot_contact_weight": weight}
+        assert mjx.keys().isdisjoint(task["env"])
+        payload["env"] = task["env"] | mjx
     return _task_digest(payload)
 
 
