@@ -12,7 +12,7 @@ RUN --mount=type=secret,id=ca_bundle,mode=0444,target=/etc/ssl/certs/ca-certific
 # build.sh supplies a clean, single-commit repository for the existing provenance checks.
 WORKDIR /app
 COPY --chown=trainer:trainer checkout/ ./
-RUN --mount=type=secret,id=ca_bundle,mode=0444,target=/etc/ssl/certs/ca-certificates.crt --mount=type=cache,target=/root/.cache/pip python -m pip install -c constraints.txt -e '.[train,viz]' \
+RUN --mount=type=secret,id=ca_bundle,mode=0444,target=/etc/ssl/certs/ca-certificates.crt --mount=type=cache,target=/root/.cache/pip python -m pip install -c constraints.txt -r deploy/batch/requirements.txt -e '.[train,viz]' \
     && python -m pip check \
     && install -d -o trainer -g trainer /app/logs \
     && chown trainer:trainer /app
