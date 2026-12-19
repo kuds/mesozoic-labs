@@ -179,10 +179,10 @@ RECAPTURED = {
     (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): 2,
 }
 RECAPTURED_INTERFACES = {
-    (TYRANNOSAURUS_REX, "hold"): (17, "bipedal-heading-free/v1"),
-    (TYRANNOSAURUS_REX, "recover"): (17, "bipedal-heading-free/v1"),
-    (COMPSOGNATHUS_LONGIPES, "recover"): (7, "bipedal-heading-free/v1"),
-    (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): (4, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "hold"): (18, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "recover"): (18, "bipedal-heading-free/v1"),
+    (COMPSOGNATHUS_LONGIPES, "recover"): (8, "bipedal-heading-free/v1"),
+    (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): (5, "bipedal-heading-free/v1"),
 }
 
 
@@ -847,9 +847,8 @@ CONFIGS_ROOT = Path(__file__).resolve().parents[3] / "configs"
 _PREVIOUS_INTERFACE_SHA256 = "sha256:" + "a" * 64
 _PREVIOUS_TASK_SHA256 = "sha256:" + "b" * 64
 _RESTAMP_COMMIT = "0" * 40
-#: The one restamp each committed profile records (decision D-D82, R2), restamped, not re-measured (D-C2's
-#: precedent): the recover stage id (was recovery) enters the recover task fingerprint, so only the task digest
-#: moved.  The reason it recorded, the commit the R2 branch started from, and per model the task digest it replaced.
+# The stage rename changed only the recovery task digest. The shared
+# observation and action methods later changed the policy and task digests.
 D_D82_RESTAMP_REASON = (
     "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest moves "
     "with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> recover_quality/v1 is the "
@@ -859,6 +858,20 @@ D_D82_RESTAMP_COMMIT = "d847cc7db17234e500332bc185d0a16b8f9de603"
 PRE_D_D82_TASK_SHA256 = {
     COMPSOGNATHUS_LONGIPES: "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
     COMPSOGNATHUS_LONGIPES_ROBOT: "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
+}
+SHARED_INTERFACE_COMMIT = "1cf95572abb361cee909ad5e77c23f3c541f37ca"
+SHARED_INTERFACE_REASON = (
+    "Observation assembly and home-relative action scaling moved to shared methods. The command "
+    "channels, actuator outputs, reset draws, recovery settings and physics are unchanged. The "
+    "fixed-action calibration panels do not use the observations."
+)
+MEASURED_INTERFACE_SHA256 = {
+    COMPSOGNATHUS_LONGIPES: "sha256:0c99a7965f6c7a0cc565ab1b5d247aecadd42a4d9e48aa81f0b2c00a6f7728ad",
+    COMPSOGNATHUS_LONGIPES_ROBOT: "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+}
+POST_D_D82_TASK_SHA256 = {
+    COMPSOGNATHUS_LONGIPES: "sha256:0738056fa9c5263f44bda87ff2ade0a303f7ed125b69a76240e1db2143bc9f8e",
+    COMPSOGNATHUS_LONGIPES_ROBOT: "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
 }
 
 
@@ -907,10 +920,7 @@ def _committed_copy(model_id: ModelId, root: Path) -> Path:
 
 @pytest.mark.parametrize("model_id", CALIBRATED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_committed_recovery_profiles_load_and_agree_with_their_measurements(model_id, tmp_path):
-    """Each committed profile was measured on its model's current plant (plant_versions note 24), records one
-    restamp, decision D-D82's (R2: the recover stage id moved its task digest; nothing was re-measured), restamps
-    nothing more, and is read off the measurement it names: the quiet safe set and height reference, the selection
-    rule's multiple and the push the selected zero-command held-out panel was rolled under."""
+    """Verify both restamps, the original measurement and an idempotent replay."""
     from environments.shared.recovery_calibration import load_recovery_calibration
     from environments.shared.scripts import restamp_recovery_calibration as tool
 
@@ -919,19 +929,29 @@ def test_committed_recovery_profiles_load_and_agree_with_their_measurements(mode
     assert load_recovery_calibration(model_id).profile == profile
     identity = current_plant_identity(model_id)
     assert profile["plant_identity"] == identity.to_dict()
-    assert (identity.physics_revision, identity.policy_interface_revision) == (physics, interface)
+    assert (identity.physics_revision, identity.policy_interface_revision) == (physics, interface + 1)
+    assert identity.policy_interface_sha256 != MEASURED_INTERFACE_SHA256[model_id]
     assert profile["calibration_id"] == f"{model_id.species}-{model_id.embodiment}-{suffix}"
     assert profile["capability_spec"]["gate_kind"] == "recover_quality/v1"
+    measured_interface = {
+        "previous_policy_interface_revision": interface,
+        "previous_policy_interface_sha256": MEASURED_INTERFACE_SHA256[model_id],
+    }
     assert profile["restamp_history"] == [
         {
+            **measured_interface,
             "restamped_at_commit": D_D82_RESTAMP_COMMIT,
-            "previous_policy_interface_revision": interface,
-            "previous_policy_interface_sha256": identity.policy_interface_sha256,
             "previous_task_sha256": PRE_D_D82_TASK_SHA256[model_id],
             "reason": D_D82_RESTAMP_REASON,
-        }
+        },
+        {
+            **measured_interface,
+            "restamped_at_commit": SHARED_INTERFACE_COMMIT,
+            "previous_task_sha256": POST_D_D82_TASK_SHA256[model_id],
+            "reason": SHARED_INTERFACE_REASON,
+        },
     ]
-    assert profile["task_sha256"] != PRE_D_D82_TASK_SHA256[model_id]
+    assert profile["task_sha256"] not in (PRE_D_D82_TASK_SHA256[model_id], POST_D_D82_TASK_SHA256[model_id])
     provenance = profile["provenance"]
     assert provenance["measurement_artifact"] == f"environments/{model_id.species}/data/{artifact_name}"
     raw = gzip.decompress((CONFIGS_ROOT.parent / provenance["measurement_artifact"]).read_bytes())
@@ -990,7 +1010,6 @@ def test_restamp_recovery_calibration_is_idempotent_and_refuses_a_physics_change
     for model_id in CALIBRATED_MODELS:
         after = (model_id.path(root) / "recovery_calibration.json").read_bytes()
         assert after == before[model_id], model_id
-        assert len(json.loads(after)["restamp_history"]) == 2  # the committed D-D82 entry and the r99 one
 
     # A physics change needs a real recalibration, not a restamp.
     path = COMPSOGNATHUS_LONGIPES.path(root) / "recovery_calibration.json"
@@ -1051,31 +1070,17 @@ def test_recapture_and_restamp_refuse_obsolete_schemas(tmp_path):
     assert path.read_text(encoding="utf-8") == _render(profile)
 
 
-def test_restamp_recovery_calibration_records_the_given_reason(tmp_path):
+def test_restamp_recovery_calibration_records_the_given_reason(tmp_path, monkeypatch):
     """A later interface-only revision must name its own reason; the Phase C text is only the default."""
     from environments.shared.scripts import restamp_recovery_calibration as tool
     from environments.shared.scripts.restamp_recovery_calibration import RESTAMP_REASON
 
-    root = tmp_path / "named"
-    path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, root, "r99 bump")
-    assert (
-        tool.main(
-            ["--model-id", "compsognathus_longipes", "robot", "--configs-root", str(root), "--reason", "r99 bump"]
-        )
-        == 0
-    )
-    history = json.loads(path.read_text(encoding="utf-8"))["restamp_history"]
-    assert [item["reason"] for item in history] == [D_D82_RESTAMP_REASON, "r99 bump"]
-    assert history[-1]["previous_task_sha256"] == _PREVIOUS_TASK_SHA256
-
-    path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "default", RESTAMP_REASON)
-    assert (
-        tool.main(["--model-id", "compsognathus_longipes", "robot", "--configs-root", str(tmp_path / "default")]) == 0
-    )
-    assert [item["reason"] for item in json.loads(path.read_text(encoding="utf-8"))["restamp_history"]] == [
-        D_D82_RESTAMP_REASON,
-        RESTAMP_REASON,
-    ]
+    monkeypatch.setattr(tool, "current_commit", lambda: _RESTAMP_COMMIT)
+    args = ["--model-id", "compsognathus_longipes", "robot", "--configs-root", str(tmp_path)]
+    for flags, reason in ((["--reason", "r99 bump"], "r99 bump"), ([], RESTAMP_REASON)):
+        path, expected = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path, reason)
+        assert tool.main([*args, *flags]) == 0
+        assert path.read_text(encoding="utf-8") == _render(expected)
 
     path, _ = _pre_restamp_copy(COMPSOGNATHUS_LONGIPES_ROBOT, tmp_path / "blank", "unused")
     with pytest.raises(tool.RestampError, match="non-empty"):

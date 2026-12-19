@@ -197,138 +197,33 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         "fingerprint_tool_version": 2,
         "generated_with": {"mujoco": "3.10.0", "float_significant_digits": 12},
     }
-    # Two schemas since the target-free revision: every biped on one heading-free layout rooted at the pelvis,
-    # every quadruped on one rooted at the torso.
-    expected_observation_schemas = {
-        ALLOSAURUS_FRAGILIS: "bipedal-heading-free/v1",
-        VELOCIRAPTOR_MONGOLIENSIS: "bipedal-heading-free/v1",
-        TYRANNOSAURUS_REX: "bipedal-heading-free/v1",
-        BRACHIOSAURUS_ALTITHORAX: "quadrupedal-heading-free/v1",
-        DIBOTHROSUCHUS_ELAPHROS: "quadrupedal-heading-free/v1",
-        COMPSOGNATHUS_LONGIPES: "bipedal-heading-free/v1",
-        COMPSOGNATHUS_LONGIPES_ROBOT: "bipedal-heading-free/v1",
-        TRICERATOPS_HORRIDUS: "quadrupedal-heading-free/v1",
-        TRICERATOPS_HORRIDUS_ROBOT: "quadrupedal-heading-free/v1",
+    # Policy, physics, visual and observation layout. See configs/plant_versions.toml for each revision.
+    biped = "bipedal-heading-free/v1"
+    quadruped = "quadrupedal-heading-free/v1"
+    expected = {
+        ALLOSAURUS_FRAGILIS: (4, 3, 2, biped),
+        VELOCIRAPTOR_MONGOLIENSIS: (16, 6, 7, biped),
+        TYRANNOSAURUS_REX: (18, 12, 6, biped),
+        BRACHIOSAURUS_ALTITHORAX: (13, 7, 6, quadruped),
+        DIBOTHROSUCHUS_ELAPHROS: (12, 4, 4, quadruped),
+        COMPSOGNATHUS_LONGIPES: (8, 4, 4, biped),
+        COMPSOGNATHUS_LONGIPES_ROBOT: (5, 2, 2, biped),
+        TRICERATOPS_HORRIDUS: (2, 1, 1, quadruped),
+        TRICERATOPS_HORRIDUS_ROBOT: (3, 2, 2, quadruped),
     }
-    # The T-Rex is at physics r5 for the theropod stance correction: the home
-    # keyframe moved off a near-straight knee onto a 135 deg one and the leg
-    # ctrlranges were re-centred on it, so both the compiled dynamics and the
-    # control interface changed. Its visual revision is deliberately NOT bumped
-    # -- the visual layer fingerprints geom/site/material/camera definitions,
-    # all of which are body-local and unchanged by a pose edit.
-    #
-    # The three home-keyframe-residual species then took one more policy bump
-    # for the bounded reset height (plant_versions note 5); brachiosaurus does
-    # not carry home_reset and so stayed at r3 for that one.
-    # Ground settling at reset (note 6) then bumped ALL FOUR, brachiosaurus
-    # included: settling applies to every species regardless of keyframe style.
-    # Brachiosaurus then took a physics bump (leg servo kp doubled so the
-    # animal can statically carry its own weight) and a policy bump (migrated
-    # to the home-keyframe-residual mapping the other species use) for the
-    # stance repair in plant_versions note 7, and one more bump of each for
-    # the foot-sensor repair in note 8 (pad sites enlarged, meta sensors
-    # appended, pad + meta summed per leg on both backends; the physics layer
-    # fingerprints nsite/nsensor, so new sites move it even though dynamics
-    # are unchanged).
-    # The perturbation engine (note 11) bumped every policy revision once
-    # more: reset/step learned to derive and apply push schedules, and the
-    # interface hash covers reset's source through home_reset on all four
-    # species. Physics and visual are untouched — no MJCF edit, and with
-    # perturbation off (every stage but recover) the episode is
-    # bit-identical to the previous plant.
-    # Phase C (BEHAVIOR_RECIPES_PLAN §4.6, plant_versions note 12) bumped
-    # every policy revision once more: the 3-dim command segment is appended
-    # to all six observations. Physics and visual are again untouched.
-    # T-Rex physics r8 (plant_versions note 13) re-sized the hip-roll servos
-    # (kp 150 -> 600): PHYSICS only, policy and visual unchanged.
-    # Velociraptor then took one bump of all three for its stance repair
-    # (plant_versions note 14): springref at the standing pose, flat toes at
-    # 0.5 mm contact, a gravity-preloaded home ctrl, and metatarsus + digit-4
-    # touch sites and sensors summed into the foot observation (which made it
-    # SB3-only).
-    # The anatomical compsognathus then took one bump of all three (plant_versions
-    # note 15): a one-density tail, a metatarsus capsule 4 mm short of the MTP and
-    # digit II medial on both feet (physics, visual, and the regenerated home
-    # preload), and the soft-cubic leg residual of CompsognathusLongipesAnatomicalEnv.
-    # The robot is untouched.
-    # T-Rex physics r9 (plant_versions note 16) switched the friction cone to
-    # elliptic: PHYSICS only, policy and visual unchanged. Velociraptor r4,
-    # brachiosaurus r5 and dibothrosuchus r2 (note 17) did the same.
-    # The heading-free observation (note 18) bumped the T-Rex's and the
-    # anatomical compsognathus's policy revisions once more (projected
-    # gravity, heading-frame velocity, pelvis-frame target; the T-Rex SB3-only
-    # with it): POLICY only, physics and visual unchanged, the robot untouched.
-    # The binomial rename (plant_versions note 19, decision D-D33) bumped every
-    # policy revision once more: the hashed methods' qualnames moved to the
-    # species base classes. POLICY only, physics and visual unchanged.
-    # T-Rex physics r10 (plant_versions note 20, decision D-D44) preloaded the
-    # tail pitch springs: PHYSICS only, policy and visual unchanged.
-    # Velociraptor heading-free observations (plant_versions note 21,
-    # the maintainer's decision of 2026-11-06): POLICY only, physics and visual unchanged.
-    # The velociraptor's life-size plant (note 22, the maintainer's decision of
-    # 2026-11-08): PHYSICS, POLICY and VISUAL.
-    # The reconstructed Compsognathus anatomy changes the hindlimb, foot
-    # contacts, passive flexor and home preload: physics/visual r3, policy r6.
-    # Brachiosaurus and dibothrosuchus declared SB3-only when the frozen MJX
-    # interface core was removed (plant_versions note 23): POLICY only,
-    # physics and visual unchanged.
-    # The target-free revision (the prey, food and course targets out of every
-    # scene, the hunt-only claw collision, bite box and snap box out of the
-    # bodies, every observation heading-free) bumped all three on all seven.
-    # The 60 cm Triceratops has revised mass and hardware placement. The fixed jaw and lids
-    # change the policy's body inventory while preserving the observation and action widths.
-    # The Allosaurus stands on position servos (note 28): physics and policy r3, visual unchanged.
-    expected_policy_revisions = {
-        ALLOSAURUS_FRAGILIS: 3,
-        VELOCIRAPTOR_MONGOLIENSIS: 15,
-        TYRANNOSAURUS_REX: 17,
-        BRACHIOSAURUS_ALTITHORAX: 12,
-        DIBOTHROSUCHUS_ELAPHROS: 11,
-        COMPSOGNATHUS_LONGIPES: 7,
-        COMPSOGNATHUS_LONGIPES_ROBOT: 4,
-        TRICERATOPS_HORRIDUS: 1,
-        TRICERATOPS_HORRIDUS_ROBOT: 2,
-    }
-    expected_physics_revisions = {
-        ALLOSAURUS_FRAGILIS: 3,
-        VELOCIRAPTOR_MONGOLIENSIS: 6,
-        TYRANNOSAURUS_REX: 12,
-        BRACHIOSAURUS_ALTITHORAX: 7,
-        DIBOTHROSUCHUS_ELAPHROS: 4,
-    }
-    expected_visual_revisions = {
-        ALLOSAURUS_FRAGILIS: 2,
-        VELOCIRAPTOR_MONGOLIENSIS: 7,
-        TYRANNOSAURUS_REX: 6,
-        BRACHIOSAURUS_ALTITHORAX: 6,
-        DIBOTHROSUCHUS_ELAPHROS: 4,
-    }
-    for revisions in (expected_physics_revisions, expected_visual_revisions):
-        revisions.update(
-            {
-                COMPSOGNATHUS_LONGIPES: 4,
-                COMPSOGNATHUS_LONGIPES_ROBOT: 2,
-                TRICERATOPS_HORRIDUS: 1,
-                TRICERATOPS_HORRIDUS_ROBOT: 2,
-            }
-        )
-    # Every table pins every model (review M4): a new model fails here, naming the table.
-    for name, table in (
-        ("expected_policy_revisions", expected_policy_revisions),
-        ("expected_observation_schemas", expected_observation_schemas),
-        ("expected_physics_revisions", expected_physics_revisions),
-        ("expected_visual_revisions", expected_visual_revisions),
-    ):
-        assert set(table) == set(_models(catalog)) == set(model_ids()), name
+    models = _models(catalog)
+    assert set(expected) == set(models) == set(model_ids())
     digest_pattern = re.compile(r"sha256:[0-9a-f]{64}")
-    for model_id, entry in _models(catalog).items():
+    for model_id, entry in models.items():
         plant = entry["model"]["plant_contract"]
         assert digest_pattern.fullmatch(plant["bundle_sha256"])
         assert digest_pattern.fullmatch(plant["source_closure_sha256"])
-        assert plant["policy_interface"]["revision"] == expected_policy_revisions[model_id]
-        assert plant["policy_interface"]["observation_schema"] == expected_observation_schemas[model_id]
-        assert plant["physics"]["revision"] == expected_physics_revisions[model_id]
-        assert plant["visual"]["revision"] == expected_visual_revisions[model_id]
+        assert (
+            plant["policy_interface"]["revision"],
+            plant["physics"]["revision"],
+            plant["visual"]["revision"],
+            plant["policy_interface"]["observation_schema"],
+        ) == expected[model_id], model_id
         for layer in ("policy_interface", "physics", "visual"):
             assert digest_pattern.fullmatch(plant[layer]["sha256"])
 

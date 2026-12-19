@@ -165,6 +165,11 @@ renamed the recorded `configs/compsognathus_longipes/<embodiment>/stance.toml` t
 tokens of recorded sources; the measured task is unchanged, and the test that pins them explains each one.
 The profile bytes changed, so every recover-gate freeze made before the restamp is refused.
 
+Plant note 29 moved the observation and action methods to the shared base
+class. Both profiles record a second interface update, to anatomical r8
+and robot r5. The fixed-action measurements, physics and reset draws are
+unchanged. Regenerate frozen recovery gates for the new task identities.
+
 ## Disturbance definition
 
 The existing shared scheduler derives a nominal capture-velocity scale:

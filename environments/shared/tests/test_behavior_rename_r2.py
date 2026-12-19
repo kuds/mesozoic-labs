@@ -467,49 +467,16 @@ class TestPreRenameFolders:
         refuse_pre_rename_run(run, model_id=TYRANNOSAURUS_REX, chain=chain)
 
 
-class TestRestampedRecoveryCalibrations:
-    """Item 8: the two Compsognathus recovery calibrations (the recover stage's) were restamped, not re-measured:
-    the stage id enters the task fingerprint, so the task digest moved with the task otherwise unchanged, and the
-    gate kind is the same gate under its new name."""
+@pytest.mark.parametrize("embodiment", ["anatomical", "robot"])
+def test_recovery_calibration_requires_the_current_stage_id(embodiment):
+    from environments.shared.recovery_calibration import load_recovery_calibration
 
-    REASON = (
-        "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest "
-        "moves with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> recover_quality/v1 "
-        "is the same gate under its new name, thresholds unchanged; restamped, not re-measured (D-C2's precedent)"
-    )
-    RESTAMPS = {
-        "anatomical": {
-            "restamped_at_commit": "d847cc7db17234e500332bc185d0a16b8f9de603",
-            "previous_policy_interface_revision": 7,
-            "previous_policy_interface_sha256": (
-                "sha256:0c99a7965f6c7a0cc565ab1b5d247aecadd42a4d9e48aa81f0b2c00a6f7728ad"
-            ),
-            "previous_task_sha256": "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
-            "reason": REASON,
-        },
-        "robot": {
-            "restamped_at_commit": "d847cc7db17234e500332bc185d0a16b8f9de603",
-            "previous_policy_interface_revision": 4,
-            "previous_policy_interface_sha256": (
-                "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a"
-            ),
-            "previous_task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
-            "reason": REASON,
-        },
-    }
-    TASK_SHA256 = {
-        "anatomical": "sha256:0738056fa9c5263f44bda87ff2ade0a303f7ed125b69a76240e1db2143bc9f8e",
-        "robot": "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
-    }
-
-    @pytest.mark.parametrize("embodiment", ["anatomical", "robot"])
-    def test_the_calibration_loads_for_the_recover_stage(self, embodiment):
-        from environments.shared.recovery_calibration import load_recovery_calibration
-
-        calibration = load_recovery_calibration(ModelId("compsognathus_longipes", embodiment))
-        assert calibration.profile["capability_spec"]["gate_kind"] == "recover_quality/v1"
-        assert calibration.profile["restamp_history"] == [self.RESTAMPS[embodiment]]
-        assert calibration.profile["task_sha256"] == self.TASK_SHA256[embodiment]
+    model_id = ModelId("compsognathus_longipes", embodiment)
+    calibration = load_recovery_calibration(model_id, "recover")
+    assert calibration.profile["capability_spec"]["gate_kind"] == "recover_quality/v1"
+    with pytest.raises(StageManifestError) as excinfo:
+        load_recovery_calibration(model_id, "recovery")
+    assert str(excinfo.value) == f"{model_id} has no stage 'recovery': {STAGE_ID_POINTERS['recovery']}"
 
 
 class TestBehaviorRuns:

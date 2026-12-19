@@ -603,29 +603,29 @@
    "anatomical": {
     "recover": {
      "mujoco_version": "3.10.0",
-     "numpy_version": "2.5.3",
+     "numpy_version": "2.3.5",
      "observation_includes_command_segment": true,
      "observation_schema": "bipedal-heading-free/v1",
      "physics_revision": 4,
      "physics_sha256": "sha256:ec45aaed63f1cfdb35cdc906269bb718bc42fe3c91cacff38ac35050f5373594",
-     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
-     "policy_interface_revision": 7,
-     "reason": "plant_versions note 24 (D-D59): the prey and height-jitter reset draws removed, the prey body removed (dynamics bit-identical), heading-free observation without target channels",
-     "source_commit": "e3cccca"
+     "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+     "policy_interface_revision": 8,
+     "reason": "The shared observation and home-relative action methods change the policy interface revision. Reset draws, observations and zero-action trajectories are unchanged.",
+     "source_commit": "1cf9557"
     }
    },
    "robot": {
     "recover": {
      "mujoco_version": "3.10.0",
-     "numpy_version": "2.5.3",
+     "numpy_version": "2.3.5",
      "observation_includes_command_segment": true,
      "observation_schema": "bipedal-heading-free/v1",
      "physics_revision": 2,
      "physics_sha256": "sha256:985be04067e699a17f855ddc65af5f30354fca7d2a082d02261c9ec91dea255b",
-     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
-     "policy_interface_revision": 4,
-     "reason": "plant_versions note 24 (D-D59): the prey and height-jitter reset draws removed, the prey body removed (dynamics bit-identical), heading-free observation without target channels",
-     "source_commit": "e3cccca"
+     "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+     "policy_interface_revision": 5,
+     "reason": "The shared observation and home-relative action methods change the policy interface revision. Reset draws, observations and zero-action trajectories are unchanged.",
+     "source_commit": "1cf9557"
     }
    }
   },
@@ -633,27 +633,27 @@
    "anatomical": {
     "recover": {
      "mujoco_version": "3.10.0",
-     "numpy_version": "2.5.3",
+     "numpy_version": "2.3.5",
      "observation_includes_command_segment": true,
      "observation_schema": "bipedal-heading-free/v1",
      "physics_revision": 12,
      "physics_sha256": "sha256:fbb083ed88d2f4fedefc4a7f6b59f543c9aa6bd2fae3ac95fd6f20110ef57ca0",
-     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
-     "policy_interface_revision": 17,
-     "reason": "plant_versions note 24 (D-D59): the prey and height-jitter reset draws removed, T-Rex physics r12 (head_bite removed), policy interface r17 (heading-free, no target channels)",
-     "source_commit": "e3cccca"
+     "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+     "policy_interface_revision": 18,
+     "reason": "The shared observation and home-relative action methods change the policy interface revision. Reset draws, observations and zero-action trajectories are unchanged.",
+     "source_commit": "1cf9557"
     },
     "hold": {
      "mujoco_version": "3.10.0",
-     "numpy_version": "2.5.3",
+     "numpy_version": "2.3.5",
      "observation_includes_command_segment": true,
      "observation_schema": "bipedal-heading-free/v1",
      "physics_revision": 12,
      "physics_sha256": "sha256:fbb083ed88d2f4fedefc4a7f6b59f543c9aa6bd2fae3ac95fd6f20110ef57ca0",
-     "platform": "Linux-6.18.44-fc-v726-x86_64-with-glibc2.39",
-     "policy_interface_revision": 17,
-     "reason": "plant_versions note 24 (D-D59): the prey and height-jitter reset draws removed, T-Rex physics r12 (head_bite removed), policy interface r17 (heading-free, no target channels)",
-     "source_commit": "e3cccca"
+     "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+     "policy_interface_revision": 18,
+     "reason": "The shared observation and home-relative action methods change the policy interface revision. Reset draws, observations and zero-action trajectories are unchanged.",
+     "source_commit": "1cf9557"
     }
    }
   }

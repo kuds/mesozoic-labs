@@ -110,14 +110,10 @@ def test_settled_statue_keeps_the_metatarsus_four_millimetres_off_the_floor(seed
 
 
 def test_robot_plant_identity_is_the_committed_manifest_entry():
-    """The robot's revisions and the digests the committed manifest records for them.  D-D26 confined physics r2 to
-    build_anatomical and policy r3 to CompsognathusLongipesAnatomicalEnv, so the robot kept physics 1 / visual 1 and
-    moved its policy interface only by the rename's qualnames (r3, plant_versions note 19).  The target's removal
-    (decision D-D59) moved both plants together: the robot's scene lost the prey body (physics 2, visual 2) and its
-    observation became heading-free, with floor-contact foot channels (policy interface 4)."""
+    """Plant note 29 moves only the robot's policy interface from r4 to r5."""
     committed = json.loads(GENERATED_MANIFEST_PATH.read_text())["plants"]["compsognathus_longipes"]["robot"]
     identity = current_plant_identity(ModelId("compsognathus_longipes", "robot"), verify_generated=False)
-    assert (identity.physics_revision, identity.policy_interface_revision, identity.visual_revision) == (2, 4, 2)
+    assert (identity.physics_revision, identity.policy_interface_revision, identity.visual_revision) == (2, 5, 2)
     assert identity.physics_sha256 == committed["physics"]["sha256"]
     assert identity.policy_interface_sha256 == committed["policy_interface"]["sha256"]
     assert identity.visual_sha256 == committed["visual"]["sha256"]

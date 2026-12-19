@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Shared observation and action methods change the policy fingerprints of
+  all nine models. Start fresh runs and regenerate recovery gates. Previous
+  checkpoints still need their original checkout. The control values,
+  observations and quadruped rewards retain their previous arithmetic.
 - Retired `widen_checkpoint` and its automatic suggestions. Train a fresh
   root for an incompatible policy interface. Previously widened runs keep
   their lineage and remain subject to the usual identity checks.

@@ -136,6 +136,18 @@ archive's `mesozoic_widen_lineage`. The conversion report
 The conversion conveyed no certificate. Reuse requires the usual identity
 checks and a passing verdict for the current task.
 
+## Shared observation and action methods
+
+All nine policy revisions in plant note 29 include the move to
+`BaseDinoEnv._get_obs` and `BaseDinoEnv._scale_action`. Each model also
+hashes the residual-shaping method and its active sensor reader. The
+Compsognathus robot reads floor contacts. Other models use touch sensors.
+Action zero commands the home keyframe on every model.
+
+The numerical layout and control mapping are unchanged. The method names
+and tokens changed, so existing checkpoints require their original
+checkout. Start fresh runs on the new interface.
+
 ## Training backend and runtime binding
 
 The policy fingerprint includes normalized executable code plus portable, quantized synthetic observation probes.

@@ -60,11 +60,16 @@ EDITED_SINCE_MEASUREMENT = {
     # _reward_weight_in_use), read by the CI guard and the notebook's CRITIC_PHASE switch; step(), reset() and the
     # reward never call them, so every digest is unchanged and both profiles re-assemble (--check).
     # Yaw and command changes apply only to live commands. The new root gyro is diagnostic only.
-    "environments/shared/base_env.py": "edc7558ed7b4a808d945a48c550f4754aafc77bd25d58202e5ea6992fcc948e6",
+    # The shared observation and home-relative control methods change policy identity.
+    # Recovery nulls use fixed commands. The reset and zero-action traces and the
+    # controls for identical inputs are unchanged on both Compsognathus models.
+    "environments/shared/base_env.py": "1cdca2b0ecb017e1714cdb241e06c69b0dd143d97f038bf02ce00072c66d388c",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
-    "environments/compsognathus_longipes/base_env.py": "c9bfb7be6d28d76c11160d14040fda356578013e900971d936650c5013be9a6d",
+    # Both embodiments inherit observation and control mapping. The robot still
+    # reads floor contact and the anatomical model still reads per-foot touch sensors.
+    "environments/compsognathus_longipes/base_env.py": "e345e4833292b428d345b2e5e057724bee16b031c2ab5f320ab636fd935bd17c",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
     # lowbias32, hash_uniform01, push_schedule and external_push_force return the same bytes and dtypes as before
@@ -107,7 +112,9 @@ EDITED_SINCE_MEASUREMENT = {
     # 2026-12-16 (PR #773): action_saturation_threshold's default is reward_functions.ACTION_SATURATION_RAMP_START
     # (0.9, the same value) and its [0, 1) check is validate_action_saturation_threshold (the same check and message);
     # every digest is unchanged and both profiles re-assemble (--check).
-    "environments/compsognathus_longipes/anatomical/env.py": "3da3c25e8ebd972180045d63dfbca0a89e939a0d0a24cb3a03ebabbeaacbfaee",
+    # The anatomical residual hook keeps the same mask, slope and residual**3
+    # evaluation before applying the shared home-relative scaling.
+    "environments/compsognathus_longipes/anatomical/env.py": "990e120046854caf0fbba95402f824e4dec17655d05f47b4d5789a0b347d1d81",
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
@@ -126,12 +133,6 @@ EDITED_SINCE_MEASUREMENT = {
 RENAMED_SINCE_MEASUREMENT = {
     "configs/compsognathus_longipes/anatomical/stance.toml": "configs/compsognathus_longipes/anatomical/hold.toml",
     "configs/compsognathus_longipes/robot/stance.toml": "configs/compsognathus_longipes/robot/hold.toml",
-}
-#: The task digests the committed profiles recorded before decision D-D82 (R2) restamped them: the recover stage id
-#: (``recovery`` until then) enters the recover task fingerprint, so the digest moved with the task unchanged.
-PRE_RENAME_TASK_SHA256 = {
-    ANATOMICAL: "sha256:67cdf03c33e2d0573fae38182fe97eb8571ff89277e7fb0f5b78a8476246a7bc",
-    ROBOT: "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
 }
 
 
@@ -175,13 +176,10 @@ def test_each_committed_profile_reassembles_byte_for_byte(model_id):
         measurement_artifact=profile["provenance"]["measurement_artifact"],
         calibration_id=profile["calibration_id"],
     )
-    # Decision D-D82 (R2) restamped each profile once, not re-measured: the re-assembly is the committed profile
-    # less its restamp_history, and with the history carried over (as --check does) it is the committed bytes.
+    # Reassembly derives all measured fields. Only the restamp tool writes the
+    # history, verified alongside the reset traces in test_phase_c_interface.
     assert tool.render_profile(assembled) == _without_history(profile)
     assert tool.render_profile({**assembled, "restamp_history": profile["restamp_history"]}) == text
-    (restamp,) = profile["restamp_history"]
-    assert restamp["reason"].startswith("D-D82 (R2)")
-    assert restamp["previous_task_sha256"] == PRE_RENAME_TASK_SHA256[model_id] != profile["task_sha256"]
 
 
 def test_the_check_cli_passes_on_the_committed_profiles(capsys):

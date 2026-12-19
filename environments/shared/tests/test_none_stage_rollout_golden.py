@@ -141,7 +141,7 @@ BUILD_ENV = config.build_env
 @functools.lru_cache(maxsize=None)
 def _capture(model_id: ModelId, stage: str) -> golden.Captures:
     """One stage's capture on this tree, shared by the exact and the portable replay."""
-    return golden.capture(model_id, stage)
+    return golden.capture(model_id, stage, recorded_task=_stored(model_id, stage)["task_sha256"])
 
 
 def _stored(model_id: ModelId, stage: str, *, current: bool = False) -> dict[str, Any]:

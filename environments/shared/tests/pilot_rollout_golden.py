@@ -359,7 +359,59 @@ def _reset_state(env: Any, observation: Any, info: dict[str, Any]) -> dict[str, 
     }
 
 
-def capture_pilot(species: str, embodiment: str, recipe: str, run_seed: int, amplitude: float, steps: int) -> dict:
+# The shared observation and action methods changed all nine policy digests.
+# Pin both sides of this one move (323b342 -> 1cf9557) for historical replays.
+_POLICY_AT_CAPTURE = {
+    # allosaurus_fragilis/anatomical
+    "sha256:65f595d8135991e1ab320732934f8c26ccc0d0de4e1ee78b05e01e95d8bccf76": "sha256:fe4bfb134423fa0f26d26b5befdf21bcbd99b21f48d14b0a74e37ebcc790b4ce",
+    # brachiosaurus_altithorax/anatomical
+    "sha256:567b3ca1ec361a819ff66e8dd95d0b009174e3786e769ef70e2d94a59665440a": "sha256:c2a8ca187497af99de136b3f44c72b285f227d7be553672052bb8eb0edc5cd4e",
+    # compsognathus_longipes/anatomical
+    "sha256:f8dd399ebb419a083317b8d535ff5ecc8362cdee3a9278c2acf9d75446672f40": "sha256:0c99a7965f6c7a0cc565ab1b5d247aecadd42a4d9e48aa81f0b2c00a6f7728ad",
+    # compsognathus_longipes/robot
+    "sha256:97ce2da8ffdade14b3c4e91abbb3d1d4d6704cda7abfc5548c401575b95f9c6d": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+    # dibothrosuchus_elaphros/anatomical
+    "sha256:7076925f6368fda2b289f1ed559bca77da6708aacced201e865d8d7165c7bfdd": "sha256:30bd1a94ccea9305430d75eae4a743de7d1f7151fb937c5e83731608898e90d4",
+    # triceratops_horridus/anatomical
+    "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069",
+    # triceratops_horridus/robot
+    "sha256:e140fbe179d898ba98a550c326ce0892f35d1c88124e0c1f0e513d223d879ac9": "sha256:741698069f68086ecb5d65440bce0a646441df1dc40525d5159de08e232e1f8c",
+    # tyrannosaurus_rex/anatomical
+    "sha256:2850a37ebb73280288109d73641317f55787b06a6595f566c33c8b171e01c0b7": "sha256:74fd4d1843a1396de596fe0db615b4cd46dd53cbd865fd39380658cbec863de3",
+    # velociraptor_mongoliensis/anatomical
+    "sha256:b3c068d3e37a6a750f6ab7b86ae9b828a5ffe2b607d30aba30c8da36b056d5b9": "sha256:efa13e7f07202cc3dda48cebb124991531df345a35dc0ed6838fd4f95f14e196",
+}
+
+
+def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
+    """Write the live task, or reproduce a frozen fixture with its original interface.
+
+    Only the pinned shared implementation can replay its predecessor. The
+    physics, effective parameters and commands still have to match exactly.
+    """
+    from environments.shared.task_fingerprint import _task_digest
+
+    payload = task.copy()
+    live = payload.pop("task_sha256")
+    assert live == _task_digest(payload)
+    if recorded_task is None or recorded_task == live:
+        return str(live)
+    policy = task["plant"]["policy_interface_sha256"]
+    assert policy in _POLICY_AT_CAPTURE, f"unrecognised policy interface for replay: {policy}"
+    payload["plant"] = {**task["plant"], "policy_interface_sha256": _POLICY_AT_CAPTURE[policy]}
+    return _task_digest(payload)
+
+
+def capture_pilot(
+    species: str,
+    embodiment: str,
+    recipe: str,
+    run_seed: int,
+    amplitude: float,
+    steps: int,
+    *,
+    recorded_task: str | None = None,
+) -> dict:
     """One pilot's record: its task digest and both episodes."""
     env = build_pilot_env(species, embodiment, recipe, run_seed)
     try:
@@ -413,7 +465,7 @@ def capture_pilot(species: str, embodiment: str, recipe: str, run_seed: int, amp
             "run_seed": run_seed,
             "action_amplitude": amplitude,
             "steps": steps,
-            "task_sha256": env.task_fingerprint["task_sha256"],
+            "task_sha256": rollout_task_sha256(env.task_fingerprint, recorded_task),
             "episodes": episodes,
         }
     finally:
