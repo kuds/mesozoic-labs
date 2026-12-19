@@ -76,3 +76,7 @@ htmlcov/
 # MuJoCo
 *.mjb
 MUJOCO_LOG.TXT
+
+# Local Google client downloads belong outside the checkout.
+client_secret*.json
+application_default_credentials.json

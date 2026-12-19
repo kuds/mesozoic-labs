@@ -1,0 +1,3 @@
+# Container and operator. Keep Google packages out of the training dependencies.
+google-api-python-client>=2.160,<3
+google-auth-oauthlib>=1.2,<2
