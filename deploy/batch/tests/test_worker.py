@@ -64,3 +64,18 @@ def test_last_periodic_save_waits_for_the_final_pair(monkeypatch):
     monkeypatch.setattr(worker, "checkpoint_pair_problem", lambda *args: None)
     session.observe("hold", {"steps": 57_344, "latest_checkpoint": "stage1_final.zip"})
     session.storage.snapshot.assert_called_once_with(57_344)
+
+
+def test_expired_drive_access_stops_before_training(monkeypatch, capsys):
+    monkeypatch.setenv("MESO_DRIVE", '{"targets": {}, "oauth": {}}')
+    monkeypatch.setattr(
+        "sys.argv", ["worker", "--species", "velociraptor_mongoliensis", "--run-id", "test", "--image", "offline"]
+    )
+    monkeypatch.setattr(worker, "connect", Mock(side_effect=worker.GoogleAuthError("private details")))
+    train = Mock()
+    monkeypatch.setattr(worker, "run", train)
+    with pytest.raises(SystemExit, match="Check authorization") as error:
+        worker.main()
+    train.assert_not_called()
+    assert "MESO_DRIVE" not in worker.os.environ
+    assert "private details" not in str(error.value) + str(capsys.readouterr())

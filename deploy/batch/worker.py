@@ -17,7 +17,7 @@ from environments.shared.run_layout import RunLayout, StageLayout
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
-from .authorize import connect, destination
+from .authorize import check_folder, connect, destination
 from .drive import Drive
 from .storage import Storage
 
@@ -135,7 +135,11 @@ def main():
     # Drop the secret from the environment before any training subprocesses run.
     config = json.loads(os.environ.pop("MESO_DRIVE"))
     try:
-        run(Drive(connect(config)), config["targets"], **vars(args))
+        files = connect(config)
+        targets = config["targets"]
+        for label in ("recovery", destination(args.species, args.kind)):
+            check_folder(files, targets[label], label)
+        run(Drive(files), targets, **vars(args))
     except (GoogleAuthError, HttpError) as exc:
         raise SystemExit(f"Drive request failed ({type(exc).__name__}). Check authorization and quota.") from None
 

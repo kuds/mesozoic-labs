@@ -25,7 +25,7 @@ FOLDER = "application/vnd.google-apps.folder"
 
 def destination(species: str, kind: str) -> str:
     model = require_model_id(species, "anatomical")
-    return str(model.path(Path()) / run_tree_name("ppo", run_kind=kind))
+    return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()
 
 
 def connect(config):
@@ -35,13 +35,20 @@ def connect(config):
     return build("drive", "v3", credentials=creds, cache_discovery=False).files()
 
 
+def check_folder(files, folder_id, label):
+    fields = "name,mimeType,trashed,ownedByMe,shared,driveId,capabilities(canAddChildren)"
+    folder = files.get(fileId=folder_id, fields=fields).execute(num_retries=4)
+    if folder.get("driveId") or not folder.get("ownedByMe") or folder.get("shared") is not False:
+        raise ValueError(f"Choose a private folder in your own My Drive for {label}")
+    if folder["trashed"] or folder["mimeType"] != FOLDER or not folder["capabilities"]["canAddChildren"]:
+        raise ValueError(f"A writable folder is required for {label}")
+    if label != "recovery" and folder["name"] != Path(label).name:
+        raise ValueError(f"Choose the matching run tree for {label}")
+
+
 def verify(files, targets):
     for label, folder_id in targets.items():
-        folder = files.get(fileId=folder_id, fields="name,mimeType,trashed,capabilities(canAddChildren)").execute()
-        if folder["trashed"] or folder["mimeType"] != FOLDER or not folder["capabilities"]["canAddChildren"]:
-            raise ValueError(f"A writable folder is required for {label}")
-        if label != "recovery" and folder["name"] != Path(label).name:
-            raise ValueError(f"Choose the matching run tree for {label}")
+        check_folder(files, folder_id, label)
     # Test server-side moves using only a new disposable object.
     payload = secrets.token_bytes(32)
     current = targets["recovery"]

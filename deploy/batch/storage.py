@@ -146,17 +146,40 @@ class Storage:
                 print("Incomplete Drive snapshot. Trying the previous verified copy.", flush=True)
         raise RuntimeError("No verified recovery snapshot available")
 
+    def _stage(self, local, parent, name, existing=None):
+        """Resume a partial archive only if every staged item belongs to this sealed run."""
+        pending = {}
+        if existing is None:
+            folder = self.drive.mkdir(parent, name)
+        else:
+            if existing["mimeType"] != FOLDER or not is_owned(existing):
+                raise ValueError("Unexpected archive folder")
+            folder = existing["id"]
+            for item in self.drive.list(folder):
+                if not is_owned(item) or item["name"] in pending:
+                    raise ValueError("Foreign or duplicate item in archive")
+                pending[item["name"]] = item
+        for path in sorted(local.iterdir()):
+            item = pending.pop(path.name, None)
+            if path.is_symlink():
+                raise ValueError("Symlinks are not valid run artifacts")
+            if path.is_dir():
+                self._stage(path, folder, path.name, item)
+            elif item is None:
+                self.drive.upload(folder, path.name, path)
+            elif item.get("sha256Checksum") != sha256_hex(path) or item.get("size") != str(path.stat().st_size):
+                raise ValueError("Staged file differs from the sealed run")
+        if pending:
+            raise ValueError("Unexpected files in archive")
+        return folder
+
     def publish(self):
-        """Move a fresh, fully uploaded folder into the model tree in a single Drive operation."""
+        """Move a fully uploaded folder into the model tree in a single Drive operation."""
         self._check_target()
-        stage = self.drive.mkdir(self.folder, f"archive-{time.time_ns()}")
-        folders = {Path(): stage}
-        for name, path in _files(self.run):
-            parent = Path(name).parent
-            for node in reversed((parent, *parent.parents)):
-                if node not in folders:
-                    folders[node] = self.drive.mkdir(folders[node.parent], node.name)
-            self.drive.upload(folders[parent], path.name, path)
+        matches = [x for x in self.drive.list(self.folder) if x["name"] == "archive"]
+        if len(matches) > 1:
+            raise ValueError("Ambiguous archive folder")
+        stage = self._stage(self.run, self.folder, "archive", matches[0] if matches else None)
         self._check_target()
         self.drive.move(stage, self.folder, self.target, self.run.name)
         print("Verified run archived on Drive", flush=True)
