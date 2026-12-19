@@ -79,7 +79,7 @@ LOAD_MODES = ("resume_same_stage", "initialize_next_stage")
 
 #: The backend string every stage task fingerprint is derived under
 #: (:func:`stage_task_fingerprint`): training, the reuse rule, the recover
-#: freeze, the recovery calibration and the widen tool all present it.  It enters
+#: freeze and the recovery calibration all present it.  It enters
 #: every ``task_sha256``, so changing it moves every committed digest and
 #: strands every recorded one.
 FINGERPRINT_BACKEND = "stable-baselines3"

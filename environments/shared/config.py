@@ -701,7 +701,7 @@ def read_recorded_stage_config(stage_dir: str | Path) -> dict[str, Any] | None:
     accepted, as the writer writes it.  Callers that must refuse a bad record
     read the file themselves: :func:`record_stage_duration`, the result-bundle
     writer, audit, evidence and ancestor readers, the recover-gate identity
-    check, the stage-results builder and the backfill and widen tools.
+    check, the stage-results builder and the verdict backfill tool.
     """
     return read_json_object(stage_file(stage_dir, STAGE_CONFIG_FILENAME))
 
@@ -891,8 +891,8 @@ def refuse_occupied_stage_dir(stage_dir: str | Path, *, task_load_mode: str | No
             f"{task_load_mode!r}); refusing to overwrite it. A judged node is never trained further in place, not "
             "even by a same-stage resume (--load-mode resume_same_stage, the notebook's MANUAL_LOAD_MODE): its "
             "final pair, and the handoff pair the verdict hashes, would no longer match the verdict. Training it "
-            "further is a new attempt in a fresh run directory (a new --output-dir for train or curriculum, a "
-            "--to-stage-dir in a new run for widen_checkpoint, a new RUN_ID in the notebook); curriculum "
+            "further is a new attempt in a fresh run directory (a new --output-dir for train or curriculum, or "
+            "a new RUN_ID in the notebook). Use curriculum "
             "--trunk-from or the notebook's TRUNK_FROM can name this run there to reuse its certified nodes."
         )
     raise StageDirectoryOccupiedError(
@@ -929,24 +929,9 @@ LOAD_LINEAGE_KEYS = ("load_path", "load_mode", "parent_checkpoint_sha256", "pare
 #: §4.7 branch 3).
 RESUME_LINEAGE_KEYS = ("resume_load_path", "resume_checkpoint_sha256")
 
-#: Run-block keys a WIDENED root records its parent under
-#: (``environments/shared/scripts/widen_checkpoint.py``; BEHAVIOR_RECIPES_PLAN
-#: §4.6 "Widening instead of retraining", decision D-C8): the parent archive
-#: as given, that file's sha256, its VecNormalize sidecar's sha256, the task
-#: digest the parent recorded (``None`` when it carried none), the parent's
-#: ``policy_interface_sha256`` and ``policy_interface_revision`` (the
-#: interface it was trained under, one revision behind), the parent run's
-#: id (its provenance ``run_id``, else its directory name — ``ancestors
-#: .run_id_for`` semantics) and ``widened_by`` (tool version and the commit
-#: the widening ran at).  A widened root records its parent HERE, NOT under
-#: :data:`LOAD_LINEAGE_KEYS`: ``ancestors._check_chain`` refuses a root that
-#: entered under ``initialize_next_stage``, and the result-bundle audit binds
-#: ``parent_run_id`` to an ``ancestors/`` record — a widened checkpoint is
-#: the same policy under a wider interface, not a warm-start across an edge.
-#: These keys are provenance the audit ignores; no reader consumes them
-#: (``ancestors._recorded_load_lineage``, ``_recorded_kept_lineage`` and the
-#: audit read only :data:`LOAD_LINEAGE_KEYS`).  The archive carries the same parent
-#: hashes under its ``mesozoic_widen_lineage`` attribute.
+#: Archived conversions recorded the original policy here. Run exclusions
+#: still check these fields. They describe the root's provenance separately
+#: from a training edge recorded in LOAD_LINEAGE_KEYS.
 WIDEN_LINEAGE_KEYS = (
     "widened_from_path",
     "widened_from_checkpoint_sha256",

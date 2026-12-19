@@ -42,12 +42,9 @@ Design contract:
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Mapping
+from typing import Any, Mapping
 
 import numpy as np
-
-if TYPE_CHECKING:  # pragma: no cover - typing only; SB3 is never imported at runtime here
-    from stable_baselines3.common.running_mean_std import RunningMeanStd
 
 COMMAND_SEGMENT_NAME = "command"
 COMMAND_WIDTH = 3
@@ -182,29 +179,3 @@ def require_command_identity(obs_rms: Any, *, artifact: str, command_mode: str) 
         "D-D60, so these statistics were saved before it, or edited; their commands would not mean what they mean "
         "to every other stage's policy. Use a checkpoint saved under the identity rule."
     )
-
-
-def pad_running_stats(obs_rms: Any, width: int = COMMAND_WIDTH) -> "RunningMeanStd":
-    """A NEW running-statistics object with *width* identity dims appended.
-
-    The widen tool's primitive: ``mean`` gains zeros, ``var`` gains ones,
-    ``count`` is carried — the appended slice is born at identity, exactly as
-    :func:`hold_command_identity` leaves it.  The padded object is built
-    from the input's own class (``type(obs_rms)(shape=...)``) so this module
-    never imports stable_baselines3 at module level.
-    """
-    mean, var = _running_stats(obs_rms)
-    if width < 1:
-        raise ValueError("width must be a positive number of dims")
-    padded_shape = (mean.shape[0] + int(width),)
-    padded: RunningMeanStd
-    try:
-        padded = type(obs_rms)(shape=padded_shape)
-    except TypeError:
-        from stable_baselines3.common.running_mean_std import RunningMeanStd
-
-        padded = RunningMeanStd(shape=padded_shape)
-    padded.mean = np.concatenate([np.asarray(mean, dtype=np.float64), np.zeros(int(width), dtype=np.float64)])
-    padded.var = np.concatenate([np.asarray(var, dtype=np.float64), np.ones(int(width), dtype=np.float64)])
-    padded.count = obs_rms.count
-    return padded

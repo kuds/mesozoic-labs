@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- Retired `widen_checkpoint` and its automatic suggestions. Train a fresh
+  root for an incompatible policy interface. Previously widened runs keep
+  their lineage and remain subject to the usual identity checks.
 - Catalog schema 6 adds `stages[].pass_criteria` alongside the structured
   `advancement_gate`. Use the certified primary deliverable for headlines.
   The result-level `max_average_forward_velocity` field is gone.

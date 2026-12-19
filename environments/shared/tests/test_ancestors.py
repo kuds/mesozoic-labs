@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -1196,16 +1197,6 @@ class TestSelectTrunk:
         assert selection.considered == () and selection.run_dir is None
         assert "nothing (the root is trained here)" in selection.describe()
 
-    def test_the_widen_parameter_left_with_the_notebook_knob(self):
-        """Decision D-D14: the notebook's WIDEN_FROM was select_trunk's only ``widen_from`` caller; both are gone.
-
-        A root widened on the command line is judged in its new run: the chain loop judges the widened root before consulting a trunk."""
-        import inspect
-
-        from environments.shared.ancestors import select_trunk
-
-        assert "widen_from" not in inspect.signature(select_trunk).parameters
-
     def test_a_run_that_reused_its_stance_is_followed_to_the_source(self, tmp_path, fixture_tasks):
         source = tmp_path / "20260901_000000"
         build_trunk_run(source)
@@ -1234,75 +1225,28 @@ class TestSelectTrunk:
         assert support.provisional
         assert "replication 2 of 3 required seed(s) - provisional" in selection.describe()
 
-    def test_an_older_interface_parent_is_reported_as_a_widen_candidate(self, tmp_path, fixture_tasks):
+    @pytest.mark.parametrize(
+        ("task", "reason"),
+        [(OTHER_TASK, "judged under task"), (STANCE_TASK, "observation_dim")],
+    )
+    def test_a_pre_command_checkpoint_is_refused(self, tmp_path, fixture_tasks, task, reason):
+        """Even if a verdict claims the current task, the checkpoint must match the interface."""
         from environments.shared.command_frame import COMMAND_WIDTH
 
-        current = trunk_plant()
-        older_plant = make_plant_identity(
-            species="tyrannosaurus_rex",
-            embodiment="anatomical",
-            model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-            policy_interface_revision=current.policy_interface_revision - 2,
-            observation_dim=current.observation_dim - COMMAND_WIDTH,
+        old = trunk_plant()
+        current = replace(
+            old,
+            policy_interface_revision=old.policy_interface_revision + 1,
+            observation_dim=old.observation_dim + COMMAND_WIDTH,
         )
-        older = tmp_path / "20260815_205206"
-        # Judged under its own (older) task, as a real pre-bump run is: rule 3 refuses it.
-        build_trunk_run(older, plant=older_plant, task_sha256=OTHER_TASK)
-        failed_older = tmp_path / "20260810_000000"
-        build_trunk_run(failed_older, plant=older_plant, task_sha256=OTHER_TASK, passed=False)
-        # Older interface but behind a physics bump: the widen gate would refuse it, so no hint.
-        physics_bumped = make_plant_identity(
-            species="tyrannosaurus_rex",
-            embodiment="anatomical",
-            model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-            policy_interface_revision=current.policy_interface_revision - 2,
-            observation_dim=current.observation_dim - COMMAND_WIDTH,
-            physics_sha256="sha256:" + "f" * 64,
-        )
-        build_trunk_run(tmp_path / "20260601_000000", plant=physics_bumped, task_sha256=OTHER_TASK)
-        # Older interface but not exactly COMMAND_WIDTH narrower: not widenable either.
-        wrong_width = make_plant_identity(
-            species="tyrannosaurus_rex",
-            embodiment="anatomical",
-            model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-            policy_interface_revision=current.policy_interface_revision - 1,
-            observation_dim=current.observation_dim - 7,
-        )
-        build_trunk_run(tmp_path / "20260501_000000", plant=wrong_width, task_sha256=OTHER_TASK)
+        stage_dir = build_trunk_run(tmp_path / "old", plant=old, task_sha256=task)
+        (stage_dir / "plant_identity.json").unlink()
 
         selection = _select(tmp_path, plant_identity=current)
 
         assert selection.run_dir is None
-        assert [
-            (parent.run_dir.name, parent.stage_id, parent.revision_gap) for parent in selection.older_interface
-        ] == [("20260815_205206", "hold", 2)]
-        text = selection.describe()
-        assert "older-interface parent: run 20260815_205206" in text
-        assert f"policy interface r{current.policy_interface_revision - 2}" in text
-        # D-D14: the hint names the command-line tool and the bound this parent needs, never the deleted knobs.
-        assert "python -m environments.shared.scripts.widen_checkpoint --max-revision-gap 2" in text
-        assert "WIDEN_FROM" not in text and "WIDEN_MAX_REVISION_GAP" not in text
-
-    def test_an_older_interface_parent_identified_only_by_its_checkpoint_is_still_reported(
-        self, tmp_path, fixture_tasks
-    ):
-        from environments.shared.command_frame import COMMAND_WIDTH
-
-        current = trunk_plant()
-        older_plant = make_plant_identity(
-            species="tyrannosaurus_rex",
-            embodiment="anatomical",
-            model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-            policy_interface_revision=current.policy_interface_revision - 1,
-            observation_dim=current.observation_dim - COMMAND_WIDTH,
-        )
-        older = tmp_path / "20260815_205206"
-        stage_dir = build_trunk_run(older, plant=older_plant, task_sha256=OTHER_TASK)
-        (stage_dir / "plant_identity.json").unlink()  # the archive's own identity attribute remains
-
-        selection = _select(tmp_path, plant_identity=current)
-
-        assert [parent.run_dir.name for parent in selection.older_interface] == ["20260815_205206"]
+        assert "refused old: hold:" in selection.describe()
+        assert reason in selection.describe()
 
     @pytest.mark.parametrize("relative", ["01_hold", "01_hold/config", "01_hold/evaluation"])
     def test_a_redirected_stage_refuses_that_run_only(self, tmp_path, fixture_tasks, relative):
@@ -1353,31 +1297,15 @@ class TestSelectTrunk:
         assert "refused 20260910_000000: hold: unreadable:" in selection.describe()
 
     def test_a_plant_identity_that_names_no_model_refuses_that_run_only(self, tmp_path, fixture_tasks):
-        """No neighbour aborts the scan (decision D-D33): a run whose ``plant_identity.json`` names an embodiment
-        outside the vocabulary is listed as refused and gives no older-interface hint, while a well-formed
-        older-interface sibling is still reported."""
-        from environments.shared.command_frame import COMMAND_WIDTH
-
-        current = trunk_plant()
-        older_plant = make_plant_identity(
-            species="tyrannosaurus_rex",
-            embodiment="anatomical",
-            model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-            policy_interface_revision=current.policy_interface_revision - 2,
-            observation_dim=current.observation_dim - COMMAND_WIDTH,
-        )
-        build_trunk_run(tmp_path / "20260815_205206", plant=older_plant, task_sha256=OTHER_TASK)
+        usable = tmp_path / "20260815_205206"
+        build_trunk_run(usable)
         malformed = tmp_path / "20260901_000000"
-        stage_dir = build_trunk_run(malformed, plant=older_plant, task_sha256=OTHER_TASK)
-        identity = json.loads((stage_dir / "plant_identity.json").read_text())
-        identity["embodiment"] = "exoskeleton"
-        (stage_dir / "plant_identity.json").write_text(json.dumps(identity))
+        build_trunk_run(malformed, plant=replace(trunk_plant(), embodiment="exoskeleton"))
 
-        selection = _select(tmp_path, plant_identity=current)
+        selection = _select(tmp_path)
 
-        assert selection.run_dir is None
-        assert [parent.run_dir.name for parent in selection.older_interface] == ["20260815_205206"]
-        assert next(c.refusal for c in selection.candidates if c.run_dir == malformed) is not None
+        assert selection.run_dir == usable
+        assert "refused 20260901_000000: hold: invalid plant identity metadata" in selection.describe()
 
     def test_a_run_of_another_algorithm_species_or_backend_is_refused_before_the_rules(self, tmp_path, fixture_tasks):
         ppo = tmp_path / "20260901_000000"

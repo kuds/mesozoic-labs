@@ -6,9 +6,7 @@ loader PR, SB3's own ``constant_fn`` lambdas before 2.7) is pickled BY VALUE
 with its code object, and ``PPO.load`` calls it while rebuilding the policy's
 optimizer. Bytecode compiled by one Python minor version executed by another
 segfaults the interpreter (3.12 <-> 3.13 reproduced both ways with torch
-held constant), which is what killed the Colab kernel twice inside the widen
-tool's self-verification on 2026-09-19 (KNOWN_ISSUES, "SB3 archives are
-bound to the interpreter that saved them").
+held constant).
 
 The fixtures under ``fixtures/sb3_archives/`` are such closure-bearing
 archives saved under Python 3.12 and 3.13 (``make_fixtures.py`` regenerates
@@ -57,7 +55,6 @@ from environments.shared.curriculum.schedules import (
     CosineSchedule,
     LinearSchedule,
     _ConstantSchedule,
-    schedule_members_from_hyperparameters,
 )
 from environments.shared.model_id import ModelId
 from environments.shared.policy_loading import (
@@ -206,42 +203,6 @@ def test_train_base_factories_return_the_classes():
 
     assert isinstance(linear_schedule(3e-4, 1e-5), LinearSchedule)
     assert isinstance(cosine_schedule(3e-4, 1e-5), CosineSchedule)
-
-
-def test_schedule_members_from_hyperparameters_mirrors_prepare_alg_kwargs(tmp_path):
-    from environments.shared.config import load_stage_config
-    from environments.shared.train_base import _prepare_alg_kwargs
-
-    config = load_stage_config(TYRANNOSAURUS_REX, "hold")
-    block = config["ppo_kwargs"]
-    assert block.get("learning_rate_end") is not None, "the T-Rex hold trains under an LR decay (the Drive parents)"
-    prepared, _, _ = _prepare_alg_kwargs(dict(config), "ppo", 0, tmp_path, False)
-    members = schedule_members_from_hyperparameters("ppo", block)
-    assert isinstance(members["learning_rate"], LinearSchedule)
-    assert (members["learning_rate"].initial, members["learning_rate"].final) == (
-        prepared["learning_rate"].initial,
-        prepared["learning_rate"].final,
-    )
-    assert members["clip_range"] == prepared["clip_range"]
-    assert "clip_range_vf" not in members or members["clip_range_vf"] == prepared.get("clip_range_vf")
-    # The mapping itself: an end value makes a decay, cosine by name, SAC has no clip range.
-    assert schedule_members_from_hyperparameters("ppo", {"learning_rate": 1e-3}) == {"learning_rate": 1e-3}
-    cosine = schedule_members_from_hyperparameters(
-        "ppo", {"learning_rate": 1e-3, "learning_rate_end": 1e-4, "lr_schedule": "cosine", "clip_range": 0.2}
-    )
-    assert isinstance(cosine["learning_rate"], CosineSchedule) and cosine["clip_range"] == 0.2
-    clipped = schedule_members_from_hyperparameters(
-        "PPO", {"clip_range": 0.2, "clip_range_end": 0.1, "clip_range_vf": 10.0}
-    )
-    assert isinstance(clipped["clip_range"], LinearSchedule) and clipped["clip_range_vf"] == 10.0
-    assert schedule_members_from_hyperparameters("sac", {"learning_rate": 1e-3, "clip_range": 0.2}) == {
-        "learning_rate": 1e-3
-    }
-    # The trainer applies no decay mapping to a [sac] table; neither does the helper.
-    assert schedule_members_from_hyperparameters("sac", {"learning_rate": 1e-3, "learning_rate_end": 1e-4}) == {
-        "learning_rate": 1e-3
-    }
-    assert schedule_members_from_hyperparameters("sac", None) == {}
 
 
 # ── the replacement rule ─────────────────────────────────────────────────────
@@ -435,68 +396,6 @@ def test_bytecode_outside_the_schedule_members_is_refused_across_interpreters_on
         assert model.mesozoic_test_callable(2.0) == 1.0
 
 
-def test_the_widen_tool_restates_a_parents_schedules_from_its_recorded_hyperparameters(tmp_path):
-    pytest.importorskip("stable_baselines3")
-    from stable_baselines3.common.save_util import load_from_zip_file, save_to_zip_file
-
-    from environments.shared.scripts import widen_checkpoint as widen
-
-    name = next(n for n in FIXTURE_NAMES if MANIFEST[n]["algorithm"] == "ppo")
-    stage_dir = tmp_path / "01_hold"
-    stage_dir.mkdir()
-    (stage_dir / "stage_config.json").write_text(
-        json.dumps(
-            {
-                "hyperparameters": {"learning_rate": 3e-5, "learning_rate_end": 1e-5, "clip_range": 0.2},
-                "run": {"seed": 44, "n_envs": 4, "timesteps": 11_001_856},
-            }
-        )
-    )
-    parent = widen._ParentSource(
-        model_zip=FIXTURES / name,
-        vecnorm_pkl=tmp_path / "unused.pkl",
-        handoff_name="robust_best_model",
-        declared_algorithm="ppo",
-        seed=44,
-        n_envs=4,
-        timesteps=11_001_856,
-        duration_seconds=None,
-        run_id="20260815_205206",
-        stage_dir=stage_dir,
-    )
-    current_block = {"learning_rate": 9e-5, "learning_rate_end": 2e-5, "clip_range": 0.15}
-    objects, source = widen._parent_schedule_objects(parent, "ppo", current_block)
-    assert source == "parent_stage_config"
-    assert set(objects) == {"learning_rate", "lr_schedule", "clip_range"}
-    assert isinstance(objects["learning_rate"], LinearSchedule)
-    assert (objects["learning_rate"].initial, objects["learning_rate"].final) == (3e-5, 1e-5)
-    assert objects["lr_schedule"] is objects["learning_rate"]
-    assert objects["clip_range"] == 0.2
-    # Read through SB3's serializer with those objects and written back: the copy is bytecode-free
-    # and loads bare on any interpreter (only its spaces, arrays and class references are pickled).
-    data, params, pytorch_variables = load_from_zip_file(str(FIXTURES / name), device="cpu", custom_objects=objects)
-    out = tmp_path / "widened.zip"
-    save_to_zip_file(str(out), data=data, params=params, pytorch_variables=pytorch_variables)
-    assert inspect_sb3_archive(out).bytecode_members == frozenset()
-    # The explicit --model/--vecnorm form (or a parent recorded before the hyperparameters block existed) falls
-    # back to the CURRENT stage config's algorithm block, never to an inference placeholder.
-    bare = widen._ParentSource(**{**parent.__dict__, "stage_dir": None})
-    objects, source = widen._parent_schedule_objects(bare, "ppo", current_block)
-    assert source == "current_stage_config"
-    assert isinstance(objects["learning_rate"], LinearSchedule)
-    assert (objects["learning_rate"].initial, objects["learning_rate"].final) == (9e-5, 2e-5)
-    assert objects["clip_range"] == 0.15
-    (stage_dir / "stage_config.json").write_text(json.dumps({"run": {"seed": 44, "n_envs": 4, "timesteps": 1}}))
-    objects, source = widen._parent_schedule_objects(parent, "ppo", current_block)
-    assert source == "current_stage_config" and objects["clip_range"] == 0.15
-    # Nothing to re-state when the archive stores its schedules by reference.
-    resaved = tmp_path / "by_reference.zip"
-    model = load_sb3_model(FIXTURES / name, algorithm="ppo", device="cpu", learning_rate=LinearSchedule(1e-3, 1e-4))
-    model.save(str(resaved))
-    clean = widen._ParentSource(**{**parent.__dict__, "model_zip": resaved})
-    assert widen._parent_schedule_objects(clean, "ppo", current_block) == ({}, None)
-
-
 # ── the pin: no bare algorithm-class load anywhere but the loader ───────────
 
 #: Receivers whose ``.load(...)`` is an SB3 algorithm load: the classes themselves (also as attributes, as in
@@ -621,7 +520,6 @@ def test_the_known_load_sites_call_the_loader():
         # Four since the task_success/v1 evidence roll left with the gate (decision D-D59).
         "environments/shared/reporting/stage_artifacts.py": 4,
         "environments/shared/harnesses/freeze_recovery_gate.py": 1,
-        "environments/shared/scripts/widen_checkpoint.py": 1,
         "environments/shared/behavior_checkpoint.py": 1,
     }
     for name, count in expected.items():
@@ -1292,7 +1190,6 @@ def test_the_preflight_prints_flushed_immediately_before_its_one_load():
         assert not [node for node in ast.walk(function) if isinstance(node, (ast.Raise, ast.Try))], function.name
         for name in (
             "train_stage",
-            "widen_checkpoint",
             "evaluate_stage_checkpoints",
             "generate_stage_artifacts",
             "learn",
@@ -1733,16 +1630,10 @@ def _assert_unchanged(model: Any, algorithm: str, snapshot: tuple[dict[str, Any]
 
 
 def test_the_command_probe_constants_are_one_definition():
-    """The widen tool and the behavior preparation bind policy_loading's objects; the probe defaults to them."""
+    """Pin the probe defaults shared by training and behavior preparation."""
     import inspect
 
-    pytest.importorskip("numpy")
-    from environments.shared.scripts import widen_checkpoint as widen_module
-
     assert (policy_loading.VERIFICATION_ROLLOUT_SEED, policy_loading.ACTION_DELTA_ATOL) == (3042, 1e-6)
-    assert widen_module.VERIFICATION_ROLLOUT_SEED is policy_loading.VERIFICATION_ROLLOUT_SEED
-    assert widen_module.ACTION_DELTA_ATOL is policy_loading.ACTION_DELTA_ATOL
-    assert widen_module._OPTIMIZER_MEMBERS is policy_loading._OPTIMIZER_MEMBERS
     parameters = inspect.signature(policy_loading.assert_command_blind).parameters
     assert list(parameters) == ["model", "normalizer", "seed", "atol", "prepare"]
     assert parameters["seed"].default is policy_loading.VERIFICATION_ROLLOUT_SEED
@@ -1988,9 +1879,7 @@ def test_the_probe_draws_the_behavior_preparations_rows_and_moves_no_state(algor
 
 @pytest.mark.parametrize("message,blind", [("actions", None), ("values", "mlp_extractor.policy_net.0.weight")])
 def test_the_probe_vector_catches_a_command_the_uniform_rows_miss(message, blind):
-    """The widen tool's probe command is checked after the uniform rows, in its own words: here the normalizer hands
-    the policy the zero command's inputs for the uniform rows, so only the probe vector reaches the live columns --
-    the actor's, or the critic's alone when the actor's are zeroed -- and its actions or values are refused."""
+    """Only the fixed probe vector reaches the live columns when the normalizer hides the random commands."""
     torch = pytest.importorskip("torch")
     model, normalizer = _command_model("ppo")
     try:

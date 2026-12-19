@@ -117,84 +117,24 @@ the `reward` lines are rounded and cannot see a change of a few ulp.
 
 ### Widening a checkpoint across a policy-interface bump
 
-A policy-interface revision normally strands every checkpoint minted under the previous one (see "Checkpoints and legacy
-artifacts" below). The Phase C revision (BEHAVIOR_RECIPES_PLAN §4.6 "Widening instead of retraining") is the one
-exception the repo tools: it appended a 3-dim body-relative command segment at the END of every species' observation
-and changed nothing else, so a policy trained one interface-only revision behind is the same function under the new
-interface once the first layer of every network that reads the observation gains three zero columns. That mapping is
-done by `environments/shared/scripts/widen_checkpoint.py`, never by hand and never by re-labelling:
+Start a fresh run if the checkpoint's policy interface or physics differs
+from the current plant. Keep the old archive, normalization sidecar and
+provenance together. To reproduce a historical conversion, use a checkout
+matching the original study.
 
-```bash
-python -m environments.shared.scripts.widen_checkpoint --species tyrannosaurus_rex --embodiment anatomical --stage hold \
-    --from-stage-dir <parent run>/stages/01_hold --to-stage-dir <new run>/stages/01_hold \
-    [--label L] [--parent-run-id ID] [--max-revision-gap N]
-# or the explicit pair: --model <zip> --vecnorm <pkl> --algorithm ppo|sac --seed S --n-envs N --timesteps T
-```
+The retired Phase C converter handled one change. Three command inputs
+were appended to the observation, with unchanged physics and actions.
+It padded the networks with zero weights and the normalization statistics
+with mean zero and variance one. Subsequent physics revisions exclude
+those original parents on every model that made the transition. Models
+introduced later already include commands.
 
-Use `<parent run>/01_hold` for a parent with the older flat layout. Keep
-the parent run's `provenance.json` with its stages. Before widening, initialize
-the destination using `MODE = "preflight"` in the notebook. This records
-the current layout so the tool can find the stage's checkpoint directory.
-
-- **The identity gate.** The parent archive's recorded plant identity must be the current plant at most
-  `max_revision_gap` interface-only revisions behind (default 1 — exactly r → r+1, the Phase C bump alone;
-  `--max-revision-gap N` on the CLI, `max_revision_gap=N` in the API; decision D-C17): same `species` and
-  `embodiment`, `physics_sha256`, `nq` / `nv` / `nu` and `action_dim`,
-  `1 <= current - parent.policy_interface_revision <= max_revision_gap` and `observation_dim + 3 == current`.
-  Anything else is refused with every differing field named; a parent further behind than the bound is refused with
-  both revisions, the measured gap, the bound and the flag named. The fields other than the revision apply whatever
-  the bound, so the tool is scoped to the Phase C bump — three appended observation dims with the physics and the
-  action mapping untouched — and a bound above 1 can only cross fingerprint-only intermediate revisions (there is
-  no ladder of intermediate manifests to walk: the widening is applied once, against the checkout's manifest).
-  Setting N > 1 asserts, from `configs/plant_versions.toml`'s numbered notes, that the intermediate bumps changed
-  nothing the widening cannot bridge; the report records `revision_gap` / `max_revision_gap`. The two certified
-  T-Rex hold runs of 2026-08 are r11 archives, two revisions behind r13 across the fingerprint-only r11 → r12 bump
-  (note 11, the perturbation engine): refused under the default, widened under `--max-revision-gap 2`
-  (`docs/KNOWN_ISSUES.md`, the Phase C entry). A bump that changed action meaning at fixed dimensions (the biped
-  home-residual examples above) is not widenable and still needs fresh checkpoints. Before the first write, the tool checks
-  the parent archive's task fingerprint against the requested model, stage and plant.
-  Both the archive and its VecNormalize sidecar must carry the same plant identity.
-  If either identity is missing, use the original checkout for historical inspection.
-- **What is written.** Into a fresh stage directory accepted by `stage_paths`, outside
-  the parent's run: `checkpoints/<handoff>.zip` + `checkpoints/<handoff>_vecnorm.pkl` under the parent's own handoff name
-  (`robust_best_model` or `best_model`, exactly one; a parent whose recorded `handoff_choice.json` chose its
-  final pair, a locomote stage or since decision D-D80 a six-heading hold or a recover stage, gets that one pair as
-  `checkpoints/<stage_label>_final.*`), byte-identical `checkpoints/<stage_label>_final.*` copies (what the
-  SB3 notebook's JUDGE branch fires on), `config/stage_config.json` whose run block carries the parent's `seed` / `n_envs`
-  / `timesteps` (and `duration_seconds` when recorded), `hyperparameters_sha256`, the optional `label` and the eight
-  `config.WIDEN_LINEAGE_KEYS` (`widened_from_path`, `widened_from_checkpoint_sha256`,
-  `widened_from_normalization_sha256`, `widened_from_task_sha256`, `widened_from_policy_interface_sha256`,
-  `widened_from_policy_interface_revision`, `widened_from_run_id`, `widened_by`) — never the `LOAD_LINEAGE_KEYS`, a
-  widened node is a root — plus `config/plant_identity.json`, `config/task_fingerprint.json` and
-  `evaluation/widen_report.json`. Both
-  artifacts are re-stamped with the CURRENT plant identity and the stage's CURRENT task fingerprint (the parent's
-  `mesozoic_task_lineage` is kept), and the archive gains a `mesozoic_widen_lineage` attribute recording the parent
-  hashes, the parent identity, the padded tensors and the commit.
-- **What is not written.** No `gate_verdict.json`, `provenance.json`, `gate_resolution.json`, `evaluations.npz`,
-  `metrics.json` or periodic checkpoints: a widened checkpoint carries no certificate and is re-paneled under the
-  current gate before it certifies. It is refused into an occupied or non-empty target, or into a run whose
-  result bundle is `complete` (or whose manifest cannot be read), and a parent whose `gate_verdict.json` did not
-  pass is refused, as is one whose `stage_config.json` declares a gate kind decision D-D82 renamed.
-- **The identity rule.** The sidecar's `obs_rms` gains the three dims at mean 0 / variance 1 with the count carried
-  (`command_frame.pad_running_stats`) — the identity every stage holds the command slice at while it trains, which
-  `load_vecnorm_stats(command_mode=)` requires of a live node's load (decision D-D60). Under `"none"` the command is
-  zero, so the widened statistics normalise it to exactly zero and the zero columns see exactly zero input.
-- **Self-verification.** Before returning, the tool checks that every padded column is exactly zero, that both
-  widened artifacts validate against the current identity through the ordinary loaders, and that over a seeded
-  200-step rollout of the real environment the widened policy's deterministic actions match the parent's within
-  `1e-6` both with the command slice zero and with `COMMAND_PROBE_VECTOR` in it (the measured deltas are recorded in
-  `widen_report.json`); the files' hashes are unchanged by the verification. Any failure deletes the target directory.
-
-Use the [training configuration](SB3_TRAINING.md) to preflight a fresh
-timestamp ID (`YYYYMMDD_HHMMSS`) with the parent's original seed, the
-intended model and algorithm, and `TRUNK_FROM = ""`. The default Drive root
-is `/content/drive/MyDrive/mesozoic-labs/logs`. Once preflight has recorded
-the new run's identity, run the widening command with
-`--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/stages/01_hold`
-and supply `--label` if using a run label. Keep that run ID, switch to
-`MODE = "train"` and select **Run all**. The trainer checks the seed (D-C14)
-and judges the widened root before consulting any trunk (D-C13 as amended by cleanup ROW-4/6's decision 6 (b)).
-`docs/KNOWN_ISSUES.md` lists the pre-Phase-C checkpoints this applies to.
+[Archived widened roots](RESULT_BUNDLES.md#archived-widened-roots) retain
+their lineage in `stage_config.json` (`config.WIDEN_LINEAGE_KEYS`) and the
+archive's `mesozoic_widen_lineage`. The conversion report
+`widen_report.json` records the revision gap and verification results.
+The conversion conveyed no certificate. Reuse requires the usual identity
+checks and a passing verdict for the current task.
 
 ## Training backend and runtime binding
 
@@ -273,8 +213,8 @@ see environment code patched in a live process so that the compiled model change
 compare the physics digest of every environment they are given instead: `validate_environment_plant` (above) for the
 environments training's `make_env` builds with a plant identity and those the evaluation paths build, and
 `validate_compiled_plant` for the behavior environments and for every environment `config.build_env` builds, which is
-how the frozen recover gate (its nulls, brace and policy panel), the recovery calibration, the zero-action baseline,
-`widen_checkpoint` and the report scripts get theirs. `build_env` reads the identity with `verify_generated=False`; the
+how the frozen recover gate (its nulls, brace and policy panel), the recovery calibration, the zero-action baseline
+and the report scripts get theirs. `build_env` reads the identity with `verify_generated=False`; the
 callers that certify compare it with the committed manifest in their own calls. A process that patches environment code
 and builds environments another way calls `clear_plant_identity_cache()`.
 

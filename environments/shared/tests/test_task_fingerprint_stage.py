@@ -2,7 +2,7 @@
 
 ``task_fingerprint.stage_task_fingerprint`` is how every site derives a
 stage's task digest: ``train_base.train`` and ``train_curriculum``,
-``ancestors.select_trunk``, the recover-gate freeze, the widen tool, the recovery
+``ancestors.select_trunk``, the recover-gate freeze, the recovery
 calibration and its restamp script, and the SB3 notebook's chain loop.  These
 tests hold it to the committed digests (the golden snapshot and both recovery
 profiles) in every form a caller uses, keep ``FINGERPRINT_BACKEND`` defined

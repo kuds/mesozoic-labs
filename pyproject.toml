@@ -176,7 +176,7 @@ source = ["environments"]
 # up across jobs.
 relative_files = true
 # Everything under scripts/ and harnesses/ counts, including the recover
-# certification code (the freeze producer, widen_checkpoint, the verdict
+# certification code (the freeze producer and verdict
 # backfill), unless it is named below with its reason (cleanup CU-9). Name
 # files one by one: a `*` may stand only for the species directory, and a
 # file a test imports by name is not omitted (digest_snapshot.py is the one

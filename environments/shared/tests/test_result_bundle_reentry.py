@@ -1,15 +1,7 @@
 """``environments.shared.result_bundle.reentry``: what a notebook session re-entering a run is refused.
 
-Consolidation PR-14a. A run whose ``artifact_manifest.json`` records ``complete`` is immutable
-(docs/RESULT_BUNDLES.md), so a session that would judge or train a node into it is refused before anything
-is trained or written, and a reuse-only session passes; a root widened on the command line keeps its parent's
-seed (decision D-C14) and is judged before any trunk may stand in for it (decision D-C13; the trunk refusal the
-resolve cell made for it stays exported and tested here, although since cleanup ROW-4/6 the chain loop judges
-such a root first and the notebook no longer calls it). Cleanup ROW-4/6 adds the resume check against the trunk
-``trunk_run.json`` records (decision 4 (a)) and the two helpers the chain loop calls to judge a node this run
-trained but never judged before any trunk (decision 6 (b)): its loop directory, and rule 4 of the reuse rule
-applied to it. Every check reads the run directory only, so the cases below also assert the directory
-is byte-identical afterwards. No SB3, torch or IPython: these run in the shared test matrix.
+Exercise immutability, parent and trunk identity, and archived widened roots.
+The checks must leave the run directory byte-identical.
 """
 
 from __future__ import annotations
@@ -290,11 +282,10 @@ class TestWidenedRoot:
         with pytest.raises(ResultBundleError, match="01_hold.*set SEED = 44"):
             refuse_widened_seed_mismatch(tmp_path, seed=42)
 
-    def test_the_key_is_the_one_the_widen_tool_writes(self):
+    def test_the_archived_run_id_key_is_part_of_the_lineage(self):
         assert WIDENED_FROM_RUN_ID in WIDEN_LINEAGE_KEYS, "config.WIDEN_LINEAGE_KEYS renamed: the guards go blind"
 
-    def test_a_provenance_minted_under_another_seed_names_the_remedy_that_works(self, tmp_path):
-        """The storage cell may have minted the run before the root was widened into it: no SEED fixes that run."""
+    def test_conflicting_recorded_seeds_require_a_new_run(self, tmp_path):
         _widened_root(tmp_path)
         (tmp_path / DEFAULT_PROVENANCE_NAME).write_text(json.dumps({"training_seed": 42}))
         before = _snapshot_files(tmp_path)
@@ -303,8 +294,7 @@ class TestWidenedRoot:
                 refuse_widened_seed_mismatch(tmp_path, seed=seed)
             message = str(excinfo.value)
             assert "records training_seed 42" in message and "keeps that run's seed 44" in message
-            assert "no SEED fixes this run" in message
-            assert "--to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold" in message
+            assert "Choose a new run id and train the root there" in message
         assert _snapshot_files(tmp_path) == before
         # A provenance minted under the parent's seed is the normal re-entry: only SEED is checked.
         (tmp_path / DEFAULT_PROVENANCE_NAME).write_text(json.dumps({"training_seed": 44}))
@@ -533,9 +523,7 @@ class TestUnjudgedStageDir:
         assert unjudged_stage_dir(tmp_path, model_id=TYRANNOSAURUS_REX, entry=LOCOMOTION) is not None
 
     def test_a_root_widened_beside_its_ancestor_record_is_refused(self, tmp_path):
-        """``widen_checkpoint`` into a run that already took the root from a trunk: the record would stand in for the
-        widened root, which would never be judged (what D-C13 refused before ROW-4/6), and judging it beside the
-        record would make the bundle refuse it as both trained and reused. Refused, naming a new run id."""
+        """Judging both versions would record one node as trained and reused."""
         stage_dir = _widened_root(tmp_path, seed=42)
         for name in ("stage1_final.zip", "stage1_final_vecnorm.pkl"):
             (stage_dir / "models").mkdir(exist_ok=True)

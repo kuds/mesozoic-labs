@@ -1406,7 +1406,7 @@ def validate_result_summary(
     if not stage_entries:
         raise ResultSchemaError(f"stages in {label} must record at least one stage")
 
-    # A widened root (``scripts/widen_checkpoint.py``; RESULT_BUNDLES.md) never
+    # An archived widened root (RESULT_BUNDLES.md) never
     # trained in this run: its training curve, and so the best EvalCallback
     # panel ``best_eval_reward`` summarizes, is the parent run's, and its
     # deliverable record names that run. It is the one canonical stage whose

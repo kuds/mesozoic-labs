@@ -132,7 +132,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("ancestor", STAGE_CONFIG_FILENAME, "ancestor_record"),
     ("ancestor", "task_fingerprint.json", "ancestor_record"),
     ("ancestor", "plant_identity.json", "ancestor_record"),
-    # Stage level.  config.save_stage_config (train_base.train, and scripts/widen_checkpoint for a widened root).
+    # Stage configuration and fingerprints.
     ("stage", STAGE_CONFIG_FILENAME, "config"),
     ("stage", "plant_identity.json", "fingerprint"),
     ("stage", "task_fingerprint.json", "fingerprint"),
@@ -174,8 +174,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     # Named before decision D-D82 renamed them (gate_schema.RENAMED_ARTIFACT_NAMES): listed, never read (D-D82 as
     # amended 2026-12-10 (R3) (vi)).
     *(("stage", old, "renamed") for old in RENAMED_ARTIFACT_NAMES),
-    # Report-only sidecars include the handoff step used by saturation_summary, scripts/widen_checkpoint's report and the
-    # stage_result.json the JAX stage writer (save_jax_stage_artifacts) wrote until decision D-D17 retired it.
+    # Keep archived widening and JAX reports in the inventory.
     ("stage", "handoff_in_training.json", "report_only"),
     ("stage", "widen_report.json", "report_only"),
     ("stage", "stage_result.json", "report_only"),

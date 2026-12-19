@@ -224,16 +224,13 @@ root-first. At each node it does exactly one of three things:
    directory) whose certified ancestors cover
    the most of the chain root-first, the greatest run directory name on a
    tie (the newest timestamp id; a custom `run_id` such as `my_run` sorts
-   after every timestamp). The selection prints
-   the run it chose, the replication each reused node rests on, the runs it
-   refused with the rule that refused them (the first 20; the selection
-   object holds every run scanned), and any run whose root passed under an
-   older policy interface as a candidate for the command-line widen tool
-   (`widen_checkpoint --max-revision-gap N`).
+   after every timestamp). The trainer prints the selected run, the
+   replication count for each reused node and the reasons for the first
+   20 refusals. The selection object keeps every run scanned.
 2. **Judge** a node that was trained but never gated (the notebook only:
    its final checkpoint exists but `gate_verdict.json` does not, because the
    resume step finished its budget, the runtime stopped before its verdict,
-   or the command-line widen tool wrote a widened root into the run), even
+   or the run contains a previously widened root), even
    when a trunk run certifies it: the loop does not consult the trunk for an
    ancestor its run holds trained but unjudged, and judges such an ancestor
    only on the parent resolved here (cleanup decision 6 (b); a run that
@@ -494,8 +491,8 @@ A screen pins a screen trunk as
 `../<algorithm>_screen/<id>` or by its absolute path, since a bare `trunk_from`
 id resolves in `<algorithm>/`. The trainer checks the tree during automatic trunk selection,
 replicate discovery and pinned trunk validation. Keep checkpoints from
-screens out of certification runs when using `CHECKPOINT_PATH`, the widen
-tool or a command-line `--load`. Those operations do not enforce this rule.
+screens out of certification runs when using `CHECKPOINT_PATH` or a
+command-line `--load`. Those operations do not enforce this rule.
 Check that the run directory contains
 `<algorithm>_screen/` before training a screen, especially on branches cut
 before the screen tree was introduced on 2026-11-24.
@@ -518,7 +515,7 @@ run tree, whether the run is new or re-entered, and every other run of that
 id under `<LOG_BASE>`, of any model and either algorithm (a run of the id
 under the other algorithm alone is named, not refused). These rules cover
 the notebook's `run_id` only: a run directory named on the command line
-(`--output-dir`, or `widen_checkpoint --to-stage-dir` below) is not checked,
+(`--output-dir`) is not checked,
 so name it by the same rule. A run whose bundle
 is `complete` is immutable: a session that would judge or train a node into
 it is refused before anything is trained or written (in the workflow, or
@@ -528,11 +525,11 @@ the refusal names the remedy — a fresh
 `run_id` with `trunk_from` set to the complete run, which reuses its
 certified nodes across runs.
 
-For a checkpoint trained on an older policy interface, see the
-[checkpoint widening procedure](https://github.com/kuds/mesozoic-labs/blob/main/docs/PLANT_CONTRACT.md).
-Run the command-line tool before opening the new run. Select its new `run_id`,
-the parent's `SEED` and `"trunk_from": ""`. The trainer checks the original seed
-before writing and judges the widened root before consulting any trunk.
+If the checkpoint's policy interface or physics no longer matches the
+model, start a fresh run with `"trunk_from": ""`. For historical studies,
+see the [plant contract](https://github.com/kuds/mesozoic-labs/blob/main/docs/PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump).
+The trainer still checks the original seed of an archived widened root
+and judges it before consulting any trunk.
 
 With `"trunk_from": "auto"`, the trainer selects the run in the certification
 tree whose certified ancestors cover the longest prefix of the chain. A tie

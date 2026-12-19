@@ -1109,7 +1109,7 @@ cell refuses a `RUN_ID` that names a run only in another tree; since
 trees for the same `ALGORITHM` and a new id with characters other than
 letters, digits, `_` and `-`, and it prints a banner naming every run of
 an explicit id: [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#run-ids)). Nothing
-refuses a certification run that loads, resumes or widens a screen's
+refuses a certification run that loads or resumes a screen's
 checkpoint, so a certification run never trains from one.*
 
 Status 2026-09-23: sessions 1, 2 and 3 are done and certified (rows below;
@@ -1702,40 +1702,13 @@ Notes:
   names it (the optional session 7; since consolidation PR-14a the notebook
   refuses an in-place session into a complete run before training). Session 2 (compsognathus widen)
   ran on `25132fc`, which carries the fix, and wrote its bundle in one pass.
-- Sessions 1 and 2 widened through the notebook's `WIDEN_FROM` knob and widen
-  cell, which left with consolidation PR-14a (D-D14). A widen is now a
-  command-line step into a run id the notebook has not opened yet: `python -m
-  environments.shared.scripts.widen_checkpoint ... --to-stage-dir
-  <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/01_hold` (`<new run id>` a new
-  timestamp id `YYYYMMDD_HHMMSS` that no run uses yet, `--max-revision-gap N`
-  for a parent more than one revision behind, `--label` when the session sets
-  `RUN_LABEL`; on Colab, the three steps of
-  [PLANT_CONTRACT.md](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
-  — section 1, a scratch cell that mounts Drive, never the storage cell, then
-  the tool from `/content/mesozoic-labs` — before the storage cell runs for
-  that id), then the notebook with `RUN_ID` set to that new run id, `SEED` to the
-  parent's recorded `run.seed` and `TRUNK_FROM = ""`. The storage cell
-  refuses any other `SEED` before it writes anything (D-C14), so nothing is
-  minted under a wrong seed, and its `Run directory:` line reads "re-entering
-  run" with the widened root's directory; since ROW-4/6 the chain loop judges
-  the widened root before it consults any trunk (D-C13, amended by the cleanup
-  plan's decision 6 (b); the resolve cell no longer refuses a trunk), and
-  refuses a root widened into a run that already holds it as an `ancestors/`
-  record when the root is an ancestor of `BEHAVIOR`'s node, naming a new run
-  id.
-- A widened root is judged in its new run and every node below it trains
-  there (T-Rex `stand` = re-panel stance, then recovery 3M, at the time; T-Rex
-  `walk` would train locomotion 8M instead). Since decision D-D35 (2026-10-16)
-  that chain is `recover`, and `stand` was stance only on every model (its
-  label was `stance` from decision D-D38, which refuses `stand`, and is `hold`
-  since decision D-D82), as it
-  always was for velociraptor, brachiosaurus and dibothrosuchus (no recover
-  node).
-- Otherwise leave `TRUNK_FROM = "auto"`.
-- A parent `gate_verdict.json` is optional for widening (the r11 and r1 parents
-  have none; backfilling first is NOT needed); the parent stage directory must
-  hold `stage_config.json` with a run block and a stamped VecNormalize sidecar.
-  The widened node gets no verdict, so the chain loop JUDGES it in the new run.
+- Sessions 1 and 2 converted their parents through the historical
+  `WIDEN_FROM` notebook cell (removed in consolidation PR-14a, D-D14).
+  The original parents had no stage verdict. Each new root was judged
+  before the child trained. Both the notebook converter and its CLI
+  successor are retired. For [historical conversions](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
+  use a checkout from the study. For a current plant whose interface
+  or physics differs from its parent, train a fresh root.
 - Any chain can be split across Colab sessions on purpose: a later `locomote`
   session reuses a certified hold automatically (session 5 relies on this).
 - **Fallback (not needed)**: the widened seed-44 panel passed the duty rail
@@ -1841,9 +1814,9 @@ closed, each with a comment) is the cleanup plan's §2 row 19, and G1..G4 are su
    `provenance.json` and stops at the bundle-verification cell (§8, "Verify the
   result bundle"; KNOWN_ISSUES, LOW); and
    per-node artifacts are written immediately.
-8. Two seeds at a stance bar of two is reachable only by widening the r11
-   parents or training fresh r13 seeds; backfilling the r11 verdicts does
-   nothing for reuse (rules 3 and 6 refuse pre-Phase-C archives).
+8. To meet a two-seed stance requirement, certify two seeds on the same
+   current task. Backfilling an r11 verdict leaves the task and plant
+   mismatches in place (rules 3 and 6).
 9. A collapse backstop whose floor sits below what the untrained or the
    warm-started policy already scores arms on initialisation and ends the stage
    at the first exploration dip, and no run record says it stopped early
@@ -1925,8 +1898,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
    D-D76)? (c) Keep a new id to ASCII letters (`café_s42` is refused)?
    (d) Make a new id start with a letter or digit (`-s42` is allowed)?
    (e) Search the trees under the ids D-D33 retired, which the rules skip,
-   and give `widen_checkpoint --to-stage-dir` and the command line's
-   `--output-dir`, which check no id, the same check?
+   and give the command line's `--output-dir` the same check?
 7. **Each species' robot design (D-D75).** Two species have a robot
    model: the Compsognathus, revision B, and the Triceratops, the 60 cm
    design its build adopted (the build's D41); the T. rex's 75 cm and 60 cm
@@ -2093,7 +2065,7 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
 2. Read this file; then [CONSOLIDATION_PLAN_2026_09.md](CONSOLIDATION_PLAN_2026_09.md)
    if touching code, [BEHAVIOR_RECIPES_PLAN.md](BEHAVIOR_RECIPES_PLAN.md) §4–§6
    for the design and decision ids, and the Phase C entry of
-   [KNOWN_ISSUES.md](KNOWN_ISSUES.md) ("Training / RL") before any widen session.
+   [KNOWN_ISSUES.md](KNOWN_ISSUES.md) ("Training / RL") for the historical checkpoint conversions.
 3. Continue with the next PR in the order the plans set: the deferred cleanup of
    [CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §3.1 item 5, then the consolidation sequence of
    [section 4](#4-consolidation-the-remaining-prs) from PR-8, on the session branch, one PR at a time,
@@ -2202,8 +2174,8 @@ the seed-42 columns stay empty with a pointer to `20260914_123816`.
 | Bundle layout, `gate_verdict.json`, `ancestors/` records | [RESULT_BUNDLES.md](RESULT_BUNDLES.md) |
 | The Drive tree, each model's run reports and run index, the run-ID and placement rules | [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md); `environments/shared/scripts/run_report.py`, `environments/shared/reporting/run_index.py` |
 | The locomote warm-start noise scan (D-D72) | `environments/shared/scripts/warm_start_noise_scan.py` |
-| Plant identities and the widen contract | [PLANT_CONTRACT.md](PLANT_CONTRACT.md), `configs/plant_versions.toml` |
-| Reuse rules 1–7, trunk selection, widen and backfill tools | `environments/shared/ancestors.py` (`find_certified_ancestor`, `select_trunk`); `environments/shared/scripts/widen_checkpoint.py`, `environments/shared/scripts/backfill_gate_verdict.py` |
+| Plant identities and historical conversions | [PLANT_CONTRACT.md](PLANT_CONTRACT.md), `configs/plant_versions.toml` |
+| Reuse rules 1–7, trunk selection and verdict backfill | `environments/shared/ancestors.py` (`find_certified_ancestor`, `select_trunk`); `environments/shared/scripts/backfill_gate_verdict.py` |
 | Gate digests and task fingerprints | `environments/shared/curriculum/gate_schema.py` (`gate_config_view`, `gate_config_sha256`), `environments/shared/task_fingerprint.py` (`stage_task_fingerprint`, the stage-level helper every derivation site calls, and `FINGERPRINT_BACKEND`; `derive_stage_task_fingerprint` beneath it) |
 | Policy loading: SB3 archive loads, the VecNormalize sidecar lookup and the SB3 import helper | `environments/shared/policy_loading.py` (`load_sb3_model`, `load_sb3_checkpoint`, `resolve_vecnorm_path`) |
 | One `stage_config.json` reader, the repository root, the sha256 pattern and the record field validators | `environments/shared/config.py` (`read_recorded_stage_config`, over `file_io.read_json_object`); `environments/shared/paths.py` (`REPOSITORY_ROOT`; `plant_contract.constants` binds it and is the patch point); `environments/shared/record_fields.py` (`SHA256_DIGEST_PATTERN`, `is_sha256_digest`, the validators) |

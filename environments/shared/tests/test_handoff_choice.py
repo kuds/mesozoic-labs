@@ -394,27 +394,6 @@ def test_two_saves_of_one_policy_are_one_pair_whatever_their_save_times(tmp_path
     assert best["same_pair_as"] == "robust_best_model" and best["checkpoint_sha256"] != robust["checkpoint_sha256"]
 
 
-def test_widening_requires_a_current_choice_on_every_choosing_kind(tmp_path):
-    """A hold parent with no record (certified before D-D80) is refused, as its judge refuses it; a current record
-    is followed; a record that no longer ranks the stage's pairs refuses; a locomote stage's choice is required as
-    before."""
-    from environments.shared.scripts.widen_checkpoint import WidenError, _refuse_unchosen_command_handoff
-
-    stance = {"curriculum": dict(HEADING_CURRICULUM)}
-    handoff_pair(tmp_path)
-    with pytest.raises(WidenError, match="hold_quality_heading/v1 stage.*there is none"):
-        _refuse_unchosen_command_handoff(tmp_path, stance)
-    heading_choice(tmp_path)
-    _refuse_unchosen_command_handoff(tmp_path, stance)  # a valid, current record
-    _pair(tmp_path / "models", "stage1_final", "late")
-    with pytest.raises(WidenError, match="hold_quality_heading/v1 stage.*no longer|cannot be honored"):
-        _refuse_unchosen_command_handoff(tmp_path, stance)
-    walk = tmp_path / "locomote"
-    handoff_pair(walk)
-    with pytest.raises(WidenError, match="there is none"):
-        _refuse_unchosen_command_handoff(walk, {"curriculum": {"gate_kind": "command_tracking/v1"}})
-
-
 def test_the_selection_verdict_is_the_frozen_gate_verdict_on_the_same_outcomes(tmp_path):
     """The same outcomes paired against the same null give the frozen path's verdict, whatever the seed block."""
     stage_dir = _stage_dir(tmp_path, chosen=False)

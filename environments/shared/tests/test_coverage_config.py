@@ -2,7 +2,7 @@
 
 Until CU-9, ``[tool.coverage.run] omit`` in pyproject.toml held the blanket
 ``*/scripts/*`` and ``environments/shared/harnesses/*``, which kept the
-recover gate's freeze producer, ``widen_checkpoint.py`` and
+recover gate's freeze producer and
 ``backfill_gate_verdict.py`` out of the union that ``fail_under`` gates on.
 These tests keep the list explicit:
 
@@ -45,7 +45,6 @@ DIGEST_SNAPSHOT = "environments/shared/harnesses/digest_snapshot.py"
 #: gate's chain that lives outside the library: each must be measured.
 CERTIFICATION_CODE = (
     "environments/shared/harnesses/freeze_recovery_gate.py",
-    "environments/shared/scripts/widen_checkpoint.py",
     "environments/shared/scripts/backfill_gate_verdict.py",
     "environments/shared/scripts/restamp_recovery_calibration.py",
     "environments/shared/scripts/calibrate_recovery.py",

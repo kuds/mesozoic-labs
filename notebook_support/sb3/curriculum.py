@@ -160,8 +160,7 @@ class Curriculum:
         # holds one named 'stance screen LTSB s52'). Neither refusal writes anything, and the
         # banner below names every other run of the id, so re-entering a run of this model whose
         # id another model's run also has (the 2026-10-27 run itself) says so. A run directory
-        # named on the command line (--output-dir, widen_checkpoint --to-stage-dir) is held to
-        # none of this.
+        # supplied to the CLI with --output-dir bypasses this notebook check.
         _session_trees = run_tree_names(ALGORITHM)
         _namesakes = [
             (
@@ -208,10 +207,7 @@ class Curriculum:
         # may pin either; "auto" scans <algo>/ only).
         refuse_uncertified_trunk(TRUNK_FROM, log_dir=MODEL_ID.path(LOG_BASE) / ALGORITHM.lower(), run_dir=_run_dir)
 
-        # D-C14: a root widened into this run on the command line (widen_checkpoint
-        # --to-stage-dir) keeps its parent run's seed, and the provenance minted below
-        # publishes training_seed = SEED, so any other SEED refuses here: before anything
-        # is written. RUN_DIR and the memo move only once the provenance accepts the run.
+        # Verify the parent seed of an archived widened root before writing training provenance.
         from environments.shared.result_bundle import read_bundle_status, refuse_widened_seed_mismatch
         from environments.shared.run_layout import RunLayout
 
@@ -468,16 +464,8 @@ class Curriculum:
             if requirements := reporting.render_hold_requirements(STAGE_CONFIGS[entry.reference]):
                 print("\n" + requirements)
 
-        # TRUNK_FROM = "auto" (decision D-A25): now that the chain and RETRAIN_FROM are
-        # known, pick the trunk run — the run under LOG_BASE/<species>/<embodiment>/<algo>, the
-        # certification tree, whatever RUN_KIND says (a screen builds on certified ancestors, and
-        # no screen or quick test is a candidate), whose
-        # certified ancestors cover the most of this chain root-first under the §4.2
-        # rule, the greatest run directory name on a tie (the newest timestamp id) —
-        # and print the choice, what it rests on, every run
-        # refused and why, and any older-interface parent the command-line widen tool
-        # could widen. The chain loop then reuses from TRUNK_DIR exactly as for a
-        # hand-picked run.
+        # Select the longest certified prefix of this chain from the certification tree.
+        # The selection explains why it accepted or refused each run.
         if AUTO_TRUNK:
             from environments.shared.ancestors import select_trunk
 
@@ -562,17 +550,8 @@ class Curriculum:
         TRUNK_DIR = self.trunk_dir
 
         # SB3 archive load preflight (KNOWN_ISSUES "Training / RL": SB3 archives are bound to the interpreter that saved them)
-        # An SB3 archive's schedule members (learning_rate / lr_schedule / clip_range) are cloudpickled closures that
-        # carry the bytecode of the Python that SAVED the archive, and a bare PPO.load executes them while it rebuilds
-        # the optimizer: under another Python minor version the kernel dies with no traceback. Colab's image moved from
-        # Python 3.12.13 (the August 2026 runs) to 3.13.15 (already the image of the 2026-09-14/15 runs), and the first
-        # sessions that loaded an archive saved under the older image died exactly there, inside the widen tool's
-        # self-verification. Every load in this repository goes through policy_loading.load_sb3_model, which supplies
-        # those members instead of unpickling them; policy_loading.sb3_archive_load_preflight proves that path on a REAL
-        # archive before anything is trained: the trunk run's root handoff when there is one, else a throwaway model
-        # saved by this very runtime. It flushes its print before the load, so a kernel death here is attributable to
-        # the load. A failure raises and halts Run all before any training (the infrastructure cell and its disconnect
-        # helper come later).
+        # Loading a pickled schedule from another Python version can crash the kernel.
+        # Test the shared loader on the trunk's root handoff or a temporary model before training.
         from environments.shared.policy_loading import sb3_archive_load_preflight
 
         return {"archive": sb3_archive_load_preflight(MODEL_ID, CHAIN[0].reference, trunk_dir=TRUNK_DIR)}
@@ -1194,9 +1173,7 @@ class Curriculum:
         #       run that certified it (A10); the target node is never reused across runs (D-A18).
         #       A node RUN_DIR holds trained but unjudged (and not as an ancestors/ record) never comes from
         #       the trunk (decision 6 (b)): JUDGE below takes it, the RESUME cell does, or rule 4 refuses it.
-        #   (2) JUDGE — trained (an intact final pair; the RESUME cell spent
-        #       its budget, or the command-line widen tool wrote a widened root) but never
-        #       judged: evaluate, then gate it like a trained node.
+        #   (2) JUDGE — evaluate an intact final pair with no verdict, including a previously widened root.
         #   (3) TRAIN — otherwise, from the parent's handoff along the declared edge
         #       ("initialize_next_stage"); a root loads nothing.
         # A frozen-null gate kind (recover) freezes its resolution BEFORE the node
