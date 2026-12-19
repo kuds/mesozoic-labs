@@ -72,11 +72,12 @@ previous secret version enabled until its jobs have finished.
 
 ## Recovery and publication
 
-Each worker runs the managed session for a single anatomical PPO Hold. The
+Each worker runs the managed session for one anatomical PPO behavior. The
 training directory stays local. Between training steps, a synchronous observer
 checks for a new intact policy and normalization pair. It also saves the final
 pair before reporting. Full runs use the shared checkpoint default. The
-50,000-step quick test saves every 10,000 steps to exercise recovery.
+quick test requests 50,000 steps per trained stage and saves every 10,000
+steps. Each stage starts its own checkpoint counter.
 
 The worker uploads changed files under their content hashes in a private
 per-run recovery folder. A checksummed inventory written last makes the
@@ -84,7 +85,7 @@ snapshot available for recovery. It keeps two generations. Allow for the save
 interval plus the next progress update and upload time when estimating lost
 work. If backup fails after retries, the worker stops and the last verified
 inventory remains usable. Resume only from a trusted private folder on a fresh
-VM with the same image, run ID, seed, species and run kind.
+VM with the same image, run ID, seed, species, behavior and run kind.
 
 After the trainer seals a bundle, the worker verifies it and stages the entire
 run, including reports and media, outside the notebook search path. It moves
@@ -128,15 +129,54 @@ to start a fresh VM. The next job ID is fixed so concurrent attempts to
 replace the same job collide. Keep the job records until recovery is complete.
 A failed gate with an archived run is a result and needs no replacement.
 
+## Train locomotion and follow direction
+
+Full runs train one behavior per job. Hold is the default. After each
+prerequisite certifies and finishes archiving, use its **run ID** from the
+Drive folder or worker logs. The Batch job ID includes an extra attempt
+suffix and is only used for `--resume`. Preview each job before adding
+`--submit`.
+
+```sh
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior hold
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior locomote --trunk-from "$HOLD_RUN_ID"
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior follow_direction --trunk-from "$LOCOMOTE_RUN_ID"
+```
+
+`--behavior` and `--trunk-from` correspond to the notebook's `BEHAVIOR` and
+`ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Pinning a run
+limits checkpoint downloads to that archive and its ancestors. Keep the original Hold run
+available when using a Locomotion run that reused it. Omitting the parent
+uses `auto`, which downloads the species' eligible Batch archives to let the
+[shared trainer](../../docs/SB3_TRAINING.md) select a compatible chain.
+The worker verifies each archive's evidence and skips derived reports and
+videos. Pin a run to limit transfers and control which seed lineage is used.
+For seed replication, the shared counter sees the records of other Batch
+archives available at startup in the same run tree. Refresh the Drive
+summary for jobs that finish later.
+
+Only private, app-created archives in the authorized `ppo` folder are
+available. A Colab-only run or a quick test cannot supply a Batch parent.
+The trainer checks the gate, policy, normalization and lineage before reuse.
+A missing certified prerequisite stops a full run. As in Colab, a quick
+test can train missing prerequisites in order. Use `--trunk-from ""` with
+`--quick-test` to exercise the chain from scratch. A failed gate stops it.
+
+Resume uses the parent recorded in `trunk_run.json`, even if a new candidate
+has appeared. It continues the interrupted stage and preserves the original
+target. Publishing a sealed result again after a transfer failure needs no
+parent download.
+
 ## Prove recovery before scaling
 
 For offline checks use a Python 3.12 training environment with
 `.[train,viz,test]`, the project constraints and the Batch requirements.
 Run `python -m pytest deploy/batch/tests`. Set `MESO_RECOVERY_DRILL=1`
 to include a real PPO interruption and resume through an in-memory Drive.
-It checks the recorded 20,000-step checkpoint hash, remaining budget and
-the next 30,000-step save. It skips the baseline covered by the image smoke
-test and stops before the training gate.
+It interrupts Hold during a Follow Direction quick test, checks the recorded
+20,000-step checkpoint hash and remaining budget, then verifies a 30,000-step
+save. It skips the baseline covered by the image smoke test and stops before
+the training gate.
 
 For the live pilot, use one species and a private My Drive destination.
 

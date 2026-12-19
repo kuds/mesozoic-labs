@@ -1,0 +1,30 @@
+"""Batch inputs shared by the lightweight launcher and the training worker."""
+
+import re
+
+from environments.shared.species_names import require_model_id
+from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
+from notebook_support.sb3.session import TrainingConfig
+
+
+def valid_run_name(name):
+    return name != "auto" and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", name) is not None
+
+
+def normalize(species, behavior=None, trunk_from=None):
+    manifest = load_stage_manifest(require_model_id(species, "anatomical"))
+    try:
+        target = manifest.resolve_behavior(TrainingConfig.behavior if behavior is None else behavior)
+    except StageManifestError as exc:
+        raise ValueError(str(exc)) from exc
+    if target.id not in {"hold", "locomote", "follow_direction"}:
+        raise ValueError("Batch supports hold, locomote and follow_direction")
+    if not target.warm_start_from:
+        if trunk_from not in (None, "", "auto"):
+            raise ValueError("Hold starts from scratch and takes no parent run")
+        return target.id, ""
+    if trunk_from is None:
+        trunk_from = TrainingConfig.trunk_from
+    if trunk_from not in ("", "auto") and not valid_run_name(trunk_from):
+        raise ValueError("Use a parent run ID or auto for --trunk-from, without a path")
+    return target.id, trunk_from

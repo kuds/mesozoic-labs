@@ -1,4 +1,4 @@
-"""Plan or submit one CPU Hold job. Deployment values come from the operator's shell."""
+"""Plan or submit one anatomical PPO stage. Deployment values come from the operator's shell."""
 
 import argparse
 import json
@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 from environments.shared.species_names import species_ids
 from notebook_support.sb3.session import TrainingConfig
+
+from .recipe import normalize
 
 
 @dataclass(frozen=True)
@@ -57,9 +59,12 @@ class Deployment:
         )
 
 
-def job(deploy, species, seed, kind, run_id, *, resume=False):
+def job(deploy, species, seed, kind, run_id, *, behavior=None, trunk_from=None, resume=False):
     if species not in species_ids() or kind not in {"quick_test", "certify"} or not 0 <= seed < 2**32 - 1000:
         raise ValueError("Invalid species, seed or run kind")
+    behavior, trunk_from = normalize(species, behavior, trunk_from)
+    if behavior != "hold" and kind == "certify" and not trunk_from:
+        raise ValueError("Certification needs a prerequisite run ID or auto")
     command = [
         "-m",
         "deploy.batch.worker",
@@ -74,6 +79,9 @@ def job(deploy, species, seed, kind, run_id, *, resume=False):
         "--image",
         deploy.digest,
     ]
+    # Keep the original command for Hold so a replacement can use its pinned image.
+    if behavior != TrainingConfig.behavior:
+        command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
     if resume:
         command.append("--resume")
     task = {
@@ -94,9 +102,19 @@ def job(deploy, species, seed, kind, run_id, *, resume=False):
             ],
             "serviceAccount": {"email": f"meso-batch@{deploy.project}.iam.gserviceaccount.com"},
         },
-        "labels": {"species": species, "seed": str(seed), "kind": kind, "run": run_id},
+        "labels": {"species": species, "behavior": behavior, "seed": str(seed), "kind": kind, "run": run_id},
         "logsPolicy": {"destination": "CLOUD_LOGGING"},
     }
+
+
+def _commands(spec):
+    return spec["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["commands"]
+
+
+def _trunk(spec):
+    # Parent run IDs may exceed the length or character limits of Batch labels.
+    command = _commands(spec)
+    return command[command.index("--trunk-from") + 1] if "--trunk-from" in command else None
 
 
 def replacement(deploy, previous):
@@ -113,19 +131,34 @@ def replacement(deploy, previous):
     container = task["runnables"][0]["container"]
     if labels["run"] != run_id or container["imageUri"] != deploy.image or secret != deploy.secret:
         raise ValueError("Use the original deployment and secret version")
-    spec = job(deploy, labels["species"], int(labels["seed"]), labels["kind"], run_id, resume=True)
+    spec = job(
+        deploy,
+        labels["species"],
+        int(labels["seed"]),
+        labels["kind"],
+        run_id,
+        behavior=labels.get("behavior"),
+        trunk_from=_trunk(old),
+        resume=True,
+    )
+    expected = _commands(spec)
+    if container["commands"] not in (expected, expected[:-1]):
+        raise ValueError("Previous worker command does not match its recipe")
     return f"{run_id}-{int(attempt) + 1}", spec
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("species", choices=species_ids(), nargs="?")
+    parser.add_argument("--behavior", help="hold (default), locomote or follow_direction (follow)")
+    parser.add_argument("--trunk-from", help="Prerequisite run ID or auto (default for later stages)")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--quick-test", action="store_true")
     parser.add_argument("--resume", metavar="JOB_ID")
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
     args = parser.parse_args()
-    if args.resume and (args.species or args.seed is not None or args.quick_test):
+    controls = (args.species, args.seed, args.behavior, args.trunk_from)
+    if args.resume and (args.quick_test or any(value is not None for value in controls)):
         parser.error("Resume uses the settings of the original job")
     if not args.resume and not args.species:
         parser.error("Select a species or use --resume")
@@ -142,10 +175,21 @@ def main():
             run_id = "meso-" + secrets.token_hex(10)
             job_id = run_id + "-0"
             seed = TrainingConfig.seed if args.seed is None else args.seed
-            spec = job(deploy, args.species, seed, "quick_test" if args.quick_test else "certify", run_id)
-    except (KeyError, ValueError) as exc:
+            spec = job(
+                deploy,
+                args.species,
+                seed,
+                "quick_test" if args.quick_test else "certify",
+                run_id,
+                behavior=args.behavior,
+                trunk_from=args.trunk_from,
+            )
+    except (IndexError, KeyError, ValueError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
-    print(f"Job {job_id} · {spec['labels']['species']} · {spec['labels']['kind']} · seed {spec['labels']['seed']}")
+    labels = spec["labels"]
+    print(f"Job {job_id} · {labels['species']} · {labels['behavior']} · {labels['kind']} · seed {labels['seed']}")
+    if (trunk := _trunk(spec)) is not None:
+        print(f"Prerequisite run: {trunk or 'reuse disabled'}")
     if args.submit:
         deploy.gcloud("submit", job_id, "--config=-", data=json.dumps(spec))
         print("Submitted. Check the job status before resuming.")

@@ -57,6 +57,7 @@ def test_refuse_unsafe_run_path(run_id):
 def test_last_periodic_save_waits_for_the_final_pair(monkeypatch):
     session = worker.WorkerSession.__new__(worker.WorkerSession)
     session.plan = [Mock(id="hold", budget=50_000)]
+    session.saved_stage = "hold"
     session.saved = 40_000
     session.storage = Mock()
     session.observe("hold", {"steps": 50_000})
@@ -79,3 +80,66 @@ def test_expired_drive_access_stops_before_training(monkeypatch, capsys):
     train.assert_not_called()
     assert "MESO_DRIVE" not in worker.os.environ
     assert "private details" not in str(error.value) + str(capsys.readouterr())
+
+
+@pytest.mark.parametrize("stage", ["locomote", "follow_direction"])
+def test_new_stage_starts_its_own_checkpoint_cadence(tmp_path, stage, monkeypatch):
+    session = worker.WorkerSession.__new__(worker.WorkerSession)
+    session.model_id = worker.require_model_id("velociraptor_mongoliensis", "anatomical")
+    session.plan = [Mock(id=stage, budget=50_000)]
+    session.config = Mock(checkpoint_interval=10_000)
+    session.storage = Mock(run=tmp_path)
+    session.saved_stage = "hold"
+    session.saved = 50_000
+    lookup = Mock(return_value=((10_000, None, None), []))
+    monkeypatch.setattr(worker, "newest_intact_periodic_pair", lookup)
+    session.observe(stage, {"steps": 10_000})
+    assert session.saved_stage == stage
+    assert lookup.call_args.args[1] == ("stage2" if stage == "locomote" else stage)
+    session.storage.snapshot.assert_called_once_with(10_000)
+
+
+def test_resume_keeps_original_auto_selection(tmp_path, monkeypatch):
+    from environments.shared.result_bundle import record_trunk_run
+
+    drive = FakeDrive()
+    species = "velociraptor_mongoliensis"
+    tree = worker.destination(species, "certify")
+    options = dict(species=species, behavior="follow", seed=42, run_id="trial", kind="certify", image="unit")
+    stage = Mock()
+    monkeypatch.setattr(worker, "stage_parents", stage)
+    monkeypatch.setattr(worker, "training_logs_root", lambda: root)
+    targets = {"recovery": "backup", tree: "certified"}
+
+    def interrupt(session):
+        run = session.storage.run
+        if session.action == "train":
+            run.mkdir(parents=True)
+            record_trunk_run(run, trunk_dir=run.parent / "walk-run", log_dir=run.parent)
+            session.storage.snapshot(100_000)
+        else:
+            assert session.saved == 100_000 and session.saved_stage == "follow_direction"
+            assert session.config.trunk_from == "walk-run"
+        raise InterruptedError
+
+    monkeypatch.setattr(worker.WorkerSession, "run", interrupt)
+    for resume in (False, True):
+        root = tmp_path / str(resume)
+        with pytest.raises(InterruptedError):
+            worker.run(drive, targets, **options, resume=resume)
+        stage.assert_called_with(drive, "certified", root / tree, "walk-run" if resume else "auto")
+    root = tmp_path / "changed"
+    for changes in ({"behavior": "locomote"}, {"trunk_from": "other"}):
+        with pytest.raises(RuntimeError, match="original"):
+            worker.run(drive, targets, **{**options, **changes}, resume=True)
+    assert not drive.list("certified")
+
+
+def test_intermediate_quick_test_bundle_is_not_published(tmp_path, monkeypatch):
+    session = Mock(model_id=worker.require_model_id("velociraptor_mongoliensis", "anatomical"))
+    session.config.behavior = "follow_direction"
+    monkeypatch.setattr(worker, "read_bundle_status", lambda _: "partial")
+    read = Mock(side_effect=[{"passed": True}, None, None, {"passed": True}, {"passed": False}])
+    monkeypatch.setattr(worker, "read_gate_verdict", read)
+    assert worker._finished(session, tmp_path) is None
+    assert worker._finished(session, tmp_path) == "partial"

@@ -33,7 +33,7 @@ def cli(monkeypatch):
 def test_default_is_an_offline_preview(cli, capsys):
     cli(SPECIES).assert_not_called()
     output = capsys.readouterr().out
-    assert "Preview only" in output and "certify" in output and "seed 42" in output
+    assert "Preview only" in output and "hold" in output and "certify" in output and "seed 42" in output
 
 
 def test_submit_one_pinned_task(cli):
@@ -60,7 +60,10 @@ def test_submit_one_pinned_task(cli):
 
 
 def previous(state):
-    return json.dumps({**launch.job(DEPLOY, SPECIES, 60, "quick_test", RUN), "status": {"state": state}})
+    original = launch.job(DEPLOY, SPECIES, 60, "quick_test", RUN)
+    del original["labels"]["behavior"]  # Existing Hold jobs predate the behavior switch.
+    assert "--behavior" not in launch._commands(original) and "--trunk-from" not in launch._commands(original)
+    return json.dumps({**original, "status": {"state": state}})
 
 
 @pytest.mark.parametrize("state", ["CANCELLED", "FAILED"])
@@ -72,6 +75,71 @@ def test_resume_preserves_recipe_and_only_allows_one_successor(cli, state):
     assert describe.args[0][3:5] == ["describe", RUN + "-1"]
     assert submit.args[0][3:5] == ["submit", RUN + "-2"]
     assert json.loads(submit.kwargs["input"]) == launch.job(DEPLOY, SPECIES, 60, "quick_test", RUN, resume=True)
+
+
+@pytest.mark.parametrize(
+    ("requested", "behavior", "parent"),
+    [
+        ("locomote", "locomote", None),
+        ("locomote", "locomote", ""),
+        ("follow", "follow_direction", "Locomote_42"),
+        ("follow_direction", "follow_direction", "auto"),
+    ],
+)
+def test_submit_and_resume_later_stage(cli, capsys, requested, behavior, parent):
+    flags = ["--trunk-from", parent] if parent is not None else []
+    if parent == "":
+        flags.append("--quick-test")
+    cloud = cli(SPECIES, "--behavior", requested, *flags, "--submit")
+    original = json.loads(cloud.call_args.kwargs["input"])
+    assert original["labels"]["behavior"] == behavior
+    command = launch._commands(original)
+    expected = "auto" if parent is None else parent
+    assert command[-4:] == ["--behavior", behavior, "--trunk-from", expected]
+    output = capsys.readouterr().out
+    assert behavior in output and (expected or "reuse disabled") in output
+    for attempt in range(2):
+        cloud.return_value = json.dumps({**original, "status": {"state": "FAILED"}})
+        cli("--resume", f"{original['labels']['run']}-{attempt}", "--submit")
+        original = json.loads(cloud.call_args.kwargs["input"])
+        assert launch._commands(original) == [*command, "--resume"]
+
+
+@pytest.mark.parametrize("flag", [("--behavior", "hold"), ("--trunk-from", "auto"), ("--trunk-from", "")])
+def test_resume_refuses_stage_overrides_before_lookup(cli, flag):
+    cloud = cli(SPECIES)
+    with pytest.raises(SystemExit):
+        cli("--resume", RUN + "-0", *flag, "--submit")
+    cloud.assert_not_called()
+
+
+def test_resume_rejects_inconsistent_behavior(cli):
+    cloud = cli(SPECIES)
+    original = launch.job(DEPLOY, SPECIES, 60, "certify", RUN, behavior="locomote")
+    original["labels"]["behavior"] = "follow_direction"
+    cloud.return_value = json.dumps({**original, "status": {"state": "FAILED"}})
+    with pytest.raises(SystemExit):
+        cli("--resume", RUN + "-0", "--submit")
+    cloud.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("behavior", "parent"),
+    [
+        ("walk", "auto"),
+        ("recover", "auto"),
+        ("hold", "parent"),
+        ("locomote", ""),
+        ("locomote", "../other"),
+        ("follow", "/tmp/run"),
+        ("follow_direction", "--submit"),
+    ],
+)
+def test_invalid_recipe_never_submits(cli, behavior, parent):
+    cloud = cli(SPECIES)
+    with pytest.raises(SystemExit):
+        cli(SPECIES, "--behavior", behavior, "--trunk-from", parent, "--submit")
+    cloud.assert_not_called()
 
 
 @pytest.mark.parametrize("state", ["RUNNING", "CANCELLATION_IN_PROGRESS", "SUCCEEDED"])
