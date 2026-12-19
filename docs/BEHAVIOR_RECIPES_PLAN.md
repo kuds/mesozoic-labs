@@ -805,6 +805,10 @@ turn the stance re-panel below from a near-reproduction into a fresh roll of
 a 2-of-3 seed-sensitive certificate. It stays queued for a revision that
 already plans a trunk re-certification.
 
+> The following conversion procedure is historical. The writer has been
+> retired. See [archived widened roots](RESULT_BUNDLES.md#archived-widened-roots)
+> for current guidance.
+
 **Widening instead of retraining.** A tool `widen_checkpoint` maps an SB3
 checkpoint plus VecNormalize sidecar from revision r to r+1: it pads the
 first `Linear` of `policy_net` and `value_net` with zero columns (net_arch

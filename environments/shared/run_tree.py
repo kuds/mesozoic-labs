@@ -32,8 +32,8 @@ that pins a screen or a quick test (:func:`refuse_uncertified_trunk`). The noteb
 to identify other runs with the same ID and show the settings that reach them.
 
 The tree guards those two scans and the pinned trunk only. When starting a
-certification run, check that a manually selected checkpoint (``CHECKPOINT_PATH``,
-``widen_checkpoint`` or ``--load``) came from a certification run. The tree guards
+certification run, check that a manually selected checkpoint (``CHECKPOINT_PATH``
+or ``--load``) came from a certification run. The tree guards
 do not check those paths. The screens trained before ``RUN_KIND`` existed sit in
 ``<algo>/``. :mod:`environments.shared.run_exclusions` keeps the nine r10 hold
 screens among them out of every count.

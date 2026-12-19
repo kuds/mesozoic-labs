@@ -113,7 +113,6 @@ if TYPE_CHECKING:
         EntCoefDecayCallback,
         LinearSchedule,
         _ConstantSchedule,
-        schedule_members_from_hyperparameters,
     )
 else:
     from typing import Any
@@ -157,7 +156,6 @@ else:
             "EntCoefDecayCallback",
             "LinearSchedule",
             "_ConstantSchedule",
-            "schedule_members_from_hyperparameters",
         ),
     }
 
@@ -199,7 +197,6 @@ __all__ = [
     "StageThreshold",
     "StageWarmupCallback",
     "_ConstantSchedule",
-    "schedule_members_from_hyperparameters",
     "build_baseline_progress_callback",
     "build_hop_watch_callback",
     "build_posture_drift_watch_callback",

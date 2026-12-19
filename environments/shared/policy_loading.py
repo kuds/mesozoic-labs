@@ -1,24 +1,10 @@
 """Load an SB3 checkpoint together with the VecNormalize statistics it trained under.
 
-Two loaders live here, with the SB3 import helper and the VecNormalize
-sidecar resolver that the trainer, the evaluator and the stage artifacts
-share. :func:`load_sb3_model` is the ONE way the repository
-opens an SB3 model archive (``PPO.load`` / ``SAC.load`` are never called
-bare outside this module; ``test_policy_loading`` pins it): it reads the
-archive's ``data`` JSON without unpickling anything, supplies the model's
-schedule members through SB3's ``custom_objects`` so their cloudpickled
-bytecode is never executed, and refuses an archive whose other members
-carry bytecode from another Python minor version. SB3 stores a model's
-``learning_rate`` / ``lr_schedule`` / ``clip_range`` through cloudpickle,
-which pickles a closure BY VALUE with its code object; ``PPO.load`` then
-CALLS that closure (``_setup_model`` sets the optimizer's initial learning
-rate from it), and bytecode compiled by Python 3.12 executed by Python
-3.13 -- or the reverse -- segfaults the interpreter with no traceback. That
-killed the Colab kernel twice on 2026-09-19 inside the widen tool's
-self-verification (KNOWN_ISSUES, "SB3 archives are bound to the
-interpreter that saved them"). The stage config, not the archive, is the
-source of truth for the schedules: a training load passes them in and an
-inference load never needs them.
+Use :func:`load_sb3_model` for every SB3 archive. SB3 can execute saved
+schedule closures while rebuilding an optimizer. Bytecode from a different
+Python minor version can crash the interpreter. The loader inspects the
+archive's JSON first, substitutes the stage's schedules or safe inference
+defaults and refuses other members with incompatible bytecode.
 
 :func:`load_sb3_checkpoint` is the one loading path the offline report
 scripts and the hold gate report share.
@@ -55,20 +41,11 @@ each caller (:func:`resolve_vecnorm_path` raises :class:`PolicyLoadError`,
 ``evaluation.evaluate`` and ``train_base._load_vecnorm_into_envs`` raise
 ``FileNotFoundError``, each with its own escape hatch).
 
-:func:`neutralize_command_columns` and :func:`assert_command_blind` are the
-one command-column primitive (consolidation PR-10). A policy trained under
-``command_mode = "none"`` saw constant-zero command inputs, so the weights
-that read them keep their random initial values, and a live command would
-turn them into action noise. The first zeroes those columns in every layer
-that reads the observation, with their optimizer moments; the second proves
-on seeded observations that the actions and values are unchanged on zero
-commands and do not move with live ones. ``train_base`` calls them when a
-live node warm-starts from a parent that never saw a command, and the
-behavior preparation for its walker. The widen tool's self-verification
-shares the probe's seed and tolerance (:data:`VERIFICATION_ROLLOUT_SEED`,
-:data:`ACTION_DELTA_ATOL`), the optimizer table
-(:data:`_OPTIMIZER_MEMBERS`) and ``command_frame.COMMAND_PROBE_VECTOR``; it
-binds the first three from here.
+A policy trained only with zero commands retains random command weights.
+Warm starts and behavior preparation use :func:`neutralize_command_columns`
+to zero them and their optimizer moments. :func:`assert_command_blind`
+checks that the parent's actions and values survive this change and remain
+independent of live commands.
 
 SB3 is imported inside the functions, per the repository's lazy-SB3
 convention, so the module stays importable without it; no project module is
@@ -873,26 +850,9 @@ def sb3_archive_load_preflight(
 
 # ── the command columns of a never-live parent (consolidation PR-10) ─────────
 
-#: The command-blindness probe's seed (:func:`assert_command_blind`), which is
-#: also the widen tool's verification rollout seed (BEHAVIOR_RECIPES_PLAN §4.6
-#: "Exact transfer"; the widen tool binds this object).
 VERIFICATION_ROLLOUT_SEED = 3042
-#: Action-equality tolerance (amendment A13b), shared the same way: neutralized
-#: or zero-padded command columns are an exact-zero pin, while actions may
-#: differ by summation order, so they are compared allclose and the measured
-#: delta is recorded.
+#: Allow for roundoff in policy outputs. Command weights must be exactly zero.
 ACTION_DELTA_ATOL = 1e-6
-#: Optimizer members per algorithm and the ``params['policy']`` key prefix
-#: their state indices count along (SB3 2.9.0: ``policy.optimizer`` over the
-#: whole PPO policy; SAC's ``actor.optimizer`` / ``critic.optimizer`` over
-#: ``actor.*`` / ``critic.*`` -- ``critic_target`` has no optimizer and
-#: ``ent_coef_optimizer`` touches no observation).  A member's name is also its
-#: attribute path on a loaded model; the widen tool pads a saved archive's
-#: moments by this same table (it binds this object).
-_OPTIMIZER_MEMBERS: dict[str, dict[str, str]] = {
-    "ppo": {"policy.optimizer": ""},
-    "sac": {"actor.optimizer": "actor.", "critic.optimizer": "critic."},
-}
 #: How many seeded synthetic observations :func:`assert_command_blind` draws.
 _COMMAND_PROBE_OBSERVATIONS = 64
 
@@ -935,18 +895,10 @@ def _command_input_widths(model: Any, algorithm: str, observation_dim: int) -> d
 def neutralize_command_columns(model: Any, *, observation_dim: int) -> list[str]:
     """Zero a loaded policy's command columns and their optimizer moments, in place; return the zeroed names.
 
-    A parent trained under ``command_mode = "none"`` saw constant-zero command
-    inputs, so the weights that read them never received a gradient: a live
-    child warm-started from it would react to commands it was never taught.
-    In each first layer that reads the observation the columns of the
-    observation's trailing command slice (``command_frame.command_slice``) --
-    in a SAC Q network, whose input is the observation followed by the action,
-    the ones just before the action -- are set to exactly zero, and so is the
-    same block of every per-element tensor the optimizers of
-    :data:`_OPTIMIZER_MEMBERS` hold for those weights (Adam's moments; the
-    scalar ``step`` is left alone), so the first update carries no history
-    into them.  Nothing else changes, so on zero commands the policy computes
-    exactly what the parent computed.
+    Zero every input layer's command slice and the corresponding optimizer
+    moments. Preserve the scalar optimizer step. SAC critics read the
+    observation followed by the action, so the command slice ends before
+    the action columns.
 
     A layer that is not a ``Linear`` reading ``observation_dim`` inputs (plus
     the action, for a SAC Q network), an optimizer tensor shaped unlike its
@@ -959,15 +911,13 @@ def neutralize_command_columns(model: Any, *, observation_dim: int) -> list[str]
     ``params['policy']`` names.  Prove the result with
     :func:`assert_command_blind`, passing this call as its *prepare*.
     """
-    from operator import attrgetter
-
     import torch
 
     from environments.shared.command_frame import command_slice
 
     algorithm = _command_model_algorithm(model)
     columns = command_slice(observation_dim)
-    optimizers = [attrgetter(member)(model) for member in _OPTIMIZER_MEMBERS[algorithm]]
+    optimizers = (model.policy.optimizer,) if algorithm == "ppo" else (model.actor.optimizer, model.critic.optimizer)
     layers, moments = [], []
     for name, width in _command_input_widths(model, algorithm, observation_dim).items():
         layer = model.policy.get_submodule(name)
@@ -1010,9 +960,9 @@ def assert_command_blind(
     reference is taken BEFORE ``prepare()`` runs, so the probe also proves
     that the preparation changed nothing on zero commands (the parent's own
     outputs).  Then the same rows carry uniform commands in ``[-1, 1]`` from
-    the same generator, and then ``command_frame.COMMAND_PROBE_VECTOR`` (the
-    widen tool's probe), and the actions and values must stay within *atol*
-    of the reference; otherwise :class:`PolicyLoadError` names the delta.
+    the same generator, followed by ``command_frame.COMMAND_PROBE_VECTOR``.
+    If actions or values move by more than *atol*, :class:`PolicyLoadError`
+    reports the delta.
     *normalizer* is the ``VecNormalize`` the model trains under: its
     statistics are read, never updated, nothing is stepped and no global RNG
     is drawn.

@@ -4,8 +4,8 @@
   ``config.refuse_occupied_stage_dir`` refuses a same-stage resume into a directory holding
   ``gate_verdict.json``, so ``train --load ... --load-mode resume_same_stage`` cannot rewrite the final pair and
   the handoff pair a verdict hashes; the notebook's manual-node step refuses such a directory before it writes.
-* A complete result bundle is immutable (``docs/RESULT_BUNDLES.md``): ``backfill_gate_verdict``,
-  ``widen_checkpoint`` and ``harnesses/freeze_recovery_gate`` refuse to write into one, ``--force`` or
+* A complete result bundle is immutable (``docs/RESULT_BUNDLES.md``): ``backfill_gate_verdict``
+  and ``harnesses/freeze_recovery_gate`` refuse to write into one, ``--force`` or
   ``--replace`` or not; the freeze harness never re-freezes a judged node's resolution either.
 * A report tool never writes into a run (``result_bundle.refuse_output_inside_run``): ``stance_gate_report``'s
   ``--out-dir`` is refused inside a run directory or the checkpoint's stage directory, as ``episode_trace_report``'s,
@@ -490,39 +490,6 @@ class TestStanceGateReportOutDir:
         model = ["--model", str(models / "robust_best_model.zip"), "--vecnorm", str(models / "x_vecnorm.pkl")]
         with pytest.raises(self.Loaded):
             self._main(tool, monkeypatch, tmp_path / "scratch" / "fresh_audit", *model)
-
-
-@pytest.mark.parametrize(
-    ("manifest", "refusal"),
-    [
-        ("complete", "holds a complete result bundle, which is immutable"),
-        # A manifest that cannot be read has an unknown status: never treated as writable.
-        (None, r"bundle status of .* is unknown, so nothing is written there: .*Restore a readable"),
-    ],
-)
-def test_widen_refuses_a_target_in_a_complete_run(tmp_path, manifest, refusal):
-    """A widened root is written into a fresh run of its own; a complete run's manifest never listed it."""
-    pytest.importorskip("stable_baselines3")
-    pytest.importorskip("torch")
-    from environments.shared.scripts.widen_checkpoint import WidenError, widen_checkpoint
-    from environments.shared.stage_manifest import stage_dirname
-
-    from .test_widen_checkpoint import MODEL_ID, STAGE, build_narrow_parent
-
-    parent = build_narrow_parent(tmp_path / "parent", "ppo")
-    published = tmp_path / "logs" / "20260102_000000"
-    if manifest is None:
-        published.mkdir(parents=True)
-        (published / "artifact_manifest.json").write_text("{not json")
-    else:
-        _write_manifest(published, manifest)
-    before = _digests(published)
-    target = published / stage_dirname(MODEL_ID, STAGE)
-
-    with pytest.raises(WidenError, match=refusal):
-        widen_checkpoint(model_id=MODEL_ID, stage=STAGE, target_stage_dir=target, parent_stage_dir=parent["stage_dir"])
-
-    assert not target.exists() and _digests(published) == before
 
 
 class _Rolled(RuntimeError):

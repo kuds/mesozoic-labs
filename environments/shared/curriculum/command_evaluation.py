@@ -45,7 +45,7 @@ them (:func:`recorded_command_families`).  An extra key of the record, not a
 sidecar file: every reader of ``evaluations.npz`` reads its keys by name,
 and the families travel wherever the record does (the publish copy, the
 resume, the result bundle).  A widened checkpoint carries no record, so
-no families either: ``widen_checkpoint`` never writes ``evaluations.npz``,
+no families either. Archived conversions lack ``evaluations.npz``,
 and the widened node is re-paneled before it certifies.  Under
 command_mode "none" the key is never written.
 """

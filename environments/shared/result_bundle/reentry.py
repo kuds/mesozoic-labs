@@ -20,13 +20,10 @@ naming the way out:
   one-write form the chain loop (before a node's first write, for what the
   prediction cannot see without the reuse rule), the manual and the resume
   cells call.
-* **A root widened on the command line** (``widen_checkpoint --to-stage-dir
-  <run>/<stage_dirname(model_id, root)>``; decision D-D14 removed the notebook's
-  widen cell) records ``widened_from_run_id`` in its ``stage_config.json`` run
-  block and keeps its parent run's ``seed``, while the provenance the storage
-  cell mints publishes ``training_seed = SEED`` (decision D-C14):
-  :func:`refuse_widened_seed_mismatch` (the storage cell, before
-  ``initialize_result_bundle``) refuses another ``SEED``.  The chain loop judges a widened root before consulting a trunk.
+* **An archived widened root** keeps its parent's seed. Before creating
+  provenance, :func:`refuse_widened_seed_mismatch` checks the stage's
+  recorded seed against the session and any existing provenance. The
+  chain loop judges the root before consulting a trunk.
 * **The trunk a run's ancestor records came through** (cleanup ROW-4/6,
   decision 4 (a)): ``trunk_run.json`` records the trunk a session resolved
   for the run and is fixed once the run holds an ``ancestors/`` record, the
@@ -66,10 +63,7 @@ from .trunk_record import _names_trunk, ancestor_record_ids, read_trunk_record, 
 if TYPE_CHECKING:
     from ..stage_manifest import StageEntry
 
-#: The run-block key that marks a stage directory as a root ``widen_checkpoint``
-#: wrote (one of ``config.WIDEN_LINEAGE_KEYS``, pinned by
-#: ``test_result_bundle_reentry.py``; ``result_schema`` keys its widened-root
-#: rules on the same field).
+#: An archived widened root carries this lineage key in its run block.
 WIDENED_FROM_RUN_ID = "widened_from_run_id"
 
 
@@ -322,15 +316,8 @@ def _run_block(stage_dir: Path) -> "dict[str, Any] | None":
 def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
     """Refuse a *seed* other than the ``run.seed`` a widened root of *run_dir* kept from its parent (D-C14).
 
-    Every stage directory of the run whose run block records
-    ``widened_from_run_id`` is checked; a run with none (every fresh run, and
-    every run the notebook trained itself) passes, and so does a directory
-    that does not exist yet.  Called by the storage cell before
-    ``initialize_result_bundle``, so a refused pass writes nothing.  The
-    storage cell may have minted the run's ``provenance.json`` on an earlier
-    pass, before the root was widened into the run: one that records another
-    ``training_seed`` can never publish the widened root whatever *seed* is,
-    and is refused with the remedy that works (widen again into a new run id).
+    Called before initializing the bundle. An existing training seed that
+    conflicts with the parent's seed rules out publishing the root in this run.
     """
     run_path = Path(run_dir)
     if not run_path.is_dir():
@@ -355,11 +342,8 @@ def refuse_widened_seed_mismatch(run_dir: "str | Path", *, seed: int) -> None:
         if minted is not None and minted != recorded:
             raise ResultBundleError(
                 f"{held} that keeps that run's seed {recorded}, but {run_path / DEFAULT_PROVENANCE_NAME} records "
-                f"training_seed {minted!r}: it was minted under another SEED before the root was widened into this "
-                "run, so this run can never publish the widened root (decision D-C14). The storage cell refused "
-                "before writing anything, but no SEED fixes this run: widen the parent again into a run id no run "
-                f"uses yet (widen_checkpoint --to-stage-dir <LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/"
-                f"{stage.name}), then set RUN_ID to that id and SEED = {recorded}."
+                f"training_seed {minted!r}. This run cannot publish the widened root. Changing SEED cannot "
+                "repair the recorded mismatch. Nothing was written. Choose a new run id and train the root there."
             )
         if recorded != seed:
             raise ResultBundleError(
@@ -466,12 +450,8 @@ def unjudged_stage_dir(run_dir: "str | Path", *, model_id: ModelId, entry: "Stag
     ROW-4/6 that took the trunk's copy over its own): that record is the
     node in this run, and judging the directory too would make the next
     bundle write refuse ("recorded both as trained in this run and as reused
-    ancestors").  A root widened into the run beside such a record
-    (``widen_checkpoint`` into a run that already took that root from a
-    trunk) is refused with :class:`ResultBundleError` instead: the record
-    would stand in for it and it would never be judged, which D-C13 refused
-    before ROW-4/6.  Reads nothing else (that directory's
-    ``stage_config.json`` run block, only then) and writes nothing.
+    ancestors"). If the same root is both widened and reused, raise
+    :class:`ResultBundleError` so the record cannot silently replace it.
     """
     run_path = Path(run_dir)
     stage_dir = stage_paths(RunLayout(run_path), model_id, entry.reference)[0]
@@ -485,14 +465,9 @@ def unjudged_stage_dir(run_dir: "str | Path", *, model_id: ModelId, entry: "Stag
         if run is not None and WIDENED_FROM_RUN_ID in run:
             raise ResultBundleError(
                 f"{stage_dir} holds {entry.id!r} widened from run {run[WIDENED_FROM_RUN_ID]!r} and not judged yet, "
-                f"but this run already holds {entry.id!r} as a reused ancestor ({record}): that record stays the node "
-                "in this run (the chain loop takes it while a trunk certifies the node, and a bundle refuses a node "
-                "both trained in this run and reused), so the widened root would never be judged into this run's "
-                "bundle (decision D-C13, as amended by decision 6 (b)). Nothing has been judged or trained. A root is "
-                f"widened into a run id no run uses yet: move {stage_dir.name} out of this run, widen the parent again "
-                "with widen_checkpoint --to-stage-dir "
-                f"<LOG_BASE>/<species>/<embodiment>/<algo>/<new run id>/{stage_dir.name}, "
-                "then set RUN_ID to that new run id."
+                f"but this run already holds {entry.id!r} as a reused ancestor ({record}). A bundle cannot "
+                "contain both versions. Nothing has been judged or trained. Choose a new run id and train "
+                "the root there."
             )
         return None
     return stage_dir

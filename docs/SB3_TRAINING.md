@@ -91,9 +91,8 @@ provenance, checkpoint pairs and manifest intact.
 
 For land training, the policy and normalization file must both identify the
 plant. Resume and warm-start checkpoints must carry an intact v3 task
-fingerprint. Checkpoints without this metadata require their original
-checkout. [Checkpoint widening](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
-still supports the documented change in observation width for identified pairs.
+fingerprint. Use the original checkout for checkpoints with missing metadata
+or an incompatible [policy interface](PLANT_CONTRACT.md).
 
 For swimmers, use an archive that records the species, behavior and plant
 fingerprint. Run the fin swimmer example with
@@ -403,13 +402,11 @@ ancestors. A saved SAC policy lacks the replay buffer needed to continue in plac
 
 Keep the checkpoint and its normalization sidecar together. If the budget is
 spent and no final pair survives, start a new attempt with a fresh `run_id`.
-For a [policy from an older interface](PLANT_CONTRACT.md), use the
-[`widen_checkpoint` command](../environments/shared/scripts/widen_checkpoint.py)
-when the change is supported. Use a fresh destination and the original seed.
-The default `--max-revision-gap` is one. Run `MODE = "preflight"` with a fresh
-`RUN_ID` and an empty `TRUNK_FROM` first. Widen into `stages/01_hold` inside
-that run, then select `MODE = "train"` and **Run all** to judge
-the widened stage before consulting a trunk.
+
+For a previously widened root in a compatible managed run, keep the original seed
+and checkpoint pair. If the pair is intact and has no verdict, the notebook
+evaluates it before consulting a trunk. For an incompatible policy interface,
+start a fresh run.
 
 ### Repair media and publish a bundle
 

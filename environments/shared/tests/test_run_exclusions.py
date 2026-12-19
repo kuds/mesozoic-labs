@@ -1,13 +1,9 @@
 """Tests for environments.shared.run_exclusions: the r10 T. rex hold screen runs never count (the maintainer's
 stance-landing decision of 2026-11-06).
 
-The nine screen runs trained the landed hold recipe on branch commits, so their task, gate, plant and recipe digests
-equal a new certification seed's: every rule replicate discovery and reuse apply would accept them.  These tests pin
-the one rule that keeps them out, at every call site (replicate discovery for a sibling and for the run itself, reuse
-rule 9 directly and through a followed record, trunk selection, the older-interface widening hint, the widening tool,
-the result-bundle audit and the species catalog), on each of its four rules (the run's provenance commit, the stage
-directory's recorded commit, the verdict's handoff checkpoint, a load of a screen's checkpoint the stage records), and
-that the same files at another commit, or without the load, still count, so the rule alone excludes them.  The judged-run directories are ``ancestors_helpers.build_trunk_run``'s.
+The nine screen runs match certification task, gate, plant and recipe digests.
+Check that replication, ancestor reuse, result audits and the catalog exclude
+screens by commit, handoff or lineage, while valid runs remain eligible.
 """
 
 from __future__ import annotations
@@ -54,7 +50,6 @@ from .ancestors_helpers import (
     build_trunk_run,
     trunk_plant,
 )
-from .reporting_helpers import make_plant_identity
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 STANCE_ENTRY = load_stage_manifest(TYRANNOSAURUS_REX).by_id("hold")
@@ -393,75 +388,6 @@ def test_trunk_selection_passes_over_a_screen_run(tmp_path, fixture_tasks):
     assert refused.refusal is not None and "reuse rule 9" in refused.refusal[1]
 
 
-def test_the_older_interface_hint_never_offers_a_screen_run(tmp_path, fixture_tasks):
-    from environments.shared.command_frame import COMMAND_WIDTH
-
-    current = trunk_plant()
-    older_plant = make_plant_identity(
-        species="tyrannosaurus_rex",
-        embodiment="anatomical",
-        model_path="environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
-        policy_interface_revision=current.policy_interface_revision - 1,
-        observation_dim=current.observation_dim - COMMAND_WIDTH,
-    )
-    for name in ("20260815_000000", "20260816_000000"):
-        build_trunk_run(tmp_path / name, plant=older_plant, task_sha256=OTHER_TASK)
-    _set_stage_commit(tmp_path / "20260816_000000" / "01_hold", SCREEN_COMMIT)
-    chain, configs = _chain_and_configs()
-
-    selection = select_trunk(
-        tmp_path, model_id=TYRANNOSAURUS_REX, chain=chain, stage_configs=configs, plant_identity=current
-    )
-
-    assert [parent.run_dir.name for parent in selection.older_interface] == ["20260815_000000"]
-
-
-# ------------------------------------------------------------------------------------------------- widening
-
-
-def test_widening_refuses_a_screen_parent_stage_directory(tmp_path):
-    pytest.importorskip("stable_baselines3")
-    from environments.shared.scripts.widen_checkpoint import WidenError, _resolve_parent
-
-    run = tmp_path / "stance7_r10LTSBpc_s42"
-    stage_dir = build_trunk_run(run)
-    arguments: dict[str, Any] = dict(
-        model_zip=None,
-        vecnorm_pkl=None,
-        algorithm=None,
-        seed=None,
-        n_envs=None,
-        timesteps=None,
-        parent_run_id=None,
-    )
-    # Not excluded: refused later, for the run block the fixture leaves short.
-    with pytest.raises(WidenError, match="n_envs") as other:
-        _resolve_parent(parent_stage_dir=stage_dir, **arguments)
-    assert "never widened" not in str(other.value)
-    _write(run / "provenance.json", {"run_id": run.name, "repository_commit": SCREEN_COMMIT})
-    with pytest.raises(WidenError, match="never widened"):
-        _resolve_parent(parent_stage_dir=stage_dir, **arguments)
-
-
-def test_widening_refuses_a_screen_handoff_given_as_an_explicit_pair(tmp_path, monkeypatch):
-    pytest.importorskip("stable_baselines3")
-    from environments.shared.scripts.widen_checkpoint import WidenError, _resolve_parent
-
-    stage_dir = build_trunk_run(tmp_path / "run")
-    _exclude(monkeypatch, sha256_file(stage_dir / "models" / "robust_best_model.zip"))
-    with pytest.raises(WidenError, match="never widened"):
-        _resolve_parent(
-            parent_stage_dir=None,
-            model_zip=stage_dir / "models" / "robust_best_model.zip",
-            vecnorm_pkl=stage_dir / "models" / "robust_best_model_vecnorm.pkl",
-            algorithm="ppo",
-            seed=1,
-            n_envs=4,
-            timesteps=1000,
-            parent_run_id=None,
-        )
-
-
 # ------------------------------------------------------------------------------------------------- results
 
 
@@ -487,8 +413,7 @@ def test_the_bundle_audit_and_the_catalog_refuse_a_screen_result():
 
 
 def test_rule_d_reads_every_digest_path_and_run_id_key_the_stage_record_has():
-    """The lineage keys save_stage_config records for a --load, an edge resume and a widened root: every digest,
-    path and run-id key among them is one rule (d) reads, so a renamed key fails here."""
+    """Rule (d) covers load and resume records as well as archived widened roots."""
     from environments.shared.config import LOAD_LINEAGE_KEYS, RESUME_LINEAGE_KEYS, WIDEN_LINEAGE_KEYS
 
     recorded = {*LOAD_LINEAGE_KEYS, *RESUME_LINEAGE_KEYS, *WIDEN_LINEAGE_KEYS}

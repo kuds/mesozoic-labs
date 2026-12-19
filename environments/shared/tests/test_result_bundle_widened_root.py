@@ -1,15 +1,8 @@
 """A widened root joins the run bundle without a training curve of its own.
 
-``scripts/widen_checkpoint.py`` writes a ROOT stage directory that never
-trained in its run (RESULT_BUNDLES.md: the run block carries the parent's seed,
-budget and the ``widened_from_*`` lineage). The chain loop JUDGES it: the
-30-episode final evaluation and the selected-checkpoint panel are measured
-here, but there is no ``evaluations.npz``, so ``build_stage_results_from_eval_data``
-leaves ``best_eval_*`` as ``""`` (unmeasured). The bundle writer's canonical
-summary rule rejected that on 2026-09-20 (session 1 of NEXT_STEPS.md died at
-its first bundle write, right after the hold stage passed its gate): a null
-``best_eval_reward`` is accepted only for a stage whose deliverable record
-names ``widened_from_run_id``; a root that trained here still needs its curve.
+The parent owns the training curve. An archived widened root has a final
+evaluation and a selected-checkpoint panel. Only its recorded
+``widened_from_run_id`` permits an unmeasured ``best_eval_reward``.
 """
 
 from __future__ import annotations

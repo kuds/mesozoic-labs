@@ -32,7 +32,6 @@ from environments.shared.command_frame import (
     command_identity_gap,
     command_slice,
     hold_command_identity,
-    pad_running_stats,
     require_command_identity,
     validate_command_mode,
     zero_command,
@@ -195,36 +194,6 @@ def test_the_identity_helpers_refuse_a_dict_and_a_short_mean():
             helper(SimpleNamespace(mean=np.zeros(2), var=np.ones(2), count=1.0))
         with pytest.raises(ValueError, match="ndarray mean and var"):
             helper(SimpleNamespace(mean=[0.0] * 5, var=[1.0] * 5, count=1.0))
-
-
-def test_pad_running_stats_appends_an_identity_slice_and_carries_count():
-    sb3_rms = pytest.importorskip("stable_baselines3.common.running_mean_std")
-    parent = sb3_rms.RunningMeanStd(shape=(OBS_DIM,))
-    parent.mean[:] = np.linspace(-1.0, 1.0, OBS_DIM)
-    parent.var[:] = 3.0
-    parent.count = 8e6
-    parent_mean = parent.mean.copy()
-    parent_var = parent.var.copy()
-
-    padded = pad_running_stats(parent)
-    assert isinstance(padded, sb3_rms.RunningMeanStd)
-    assert padded is not parent
-    assert padded.mean.shape == (OBS_DIM + COMMAND_WIDTH,)
-    assert padded.var.shape == (OBS_DIM + COMMAND_WIDTH,)
-    np.testing.assert_array_equal(padded.mean[:OBS_DIM], parent_mean)
-    np.testing.assert_array_equal(padded.var[:OBS_DIM], parent_var)
-    np.testing.assert_array_equal(padded.mean[OBS_DIM:], 0.0)
-    np.testing.assert_array_equal(padded.var[OBS_DIM:], 1.0)
-    assert padded.count == 8e6
-    # The parent is untouched: the widen tool must be able to keep it for lineage.
-    np.testing.assert_array_equal(parent.mean, parent_mean)
-    assert parent.mean.shape == (OBS_DIM,)
-    # Born at identity: holding the padded slice changes nothing.
-    before = (padded.mean.copy(), padded.var.copy())
-    assert command_identity_gap(padded) == 0.0
-    assert hold_command_identity(padded) is False
-    np.testing.assert_array_equal(padded.mean, before[0])
-    np.testing.assert_array_equal(padded.var, before[1])
 
 
 @pytest.mark.parametrize("mode", list(COMMAND_MODES) + ["bogus"])

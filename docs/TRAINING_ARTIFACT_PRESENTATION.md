@@ -2085,9 +2085,9 @@ then travel wherever the record does: the publish copy, a same-stage
 resume (which seeds them with the rest of the history, scores the prior
 record on them, and reads a record written before they were kept as the
 plan's) and the result bundle. So the sidecar and `progress.json` score
-each evaluation without replaying the command plan. A widened checkpoint
-carries no record, and so no families: `widen_checkpoint` never writes
-`evaluations.npz`, and the widened node is re-paneled before it certifies.
+each evaluation without replaying the command plan. Archived widened roots did
+not inherit `evaluations.npz` or its command families. They require a new
+panel before certification.
 A command-free stage's record has no such key, and its sidecar is the
 pooled one, byte for byte as before.
 

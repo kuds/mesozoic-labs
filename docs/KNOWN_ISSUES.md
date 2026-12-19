@@ -589,21 +589,12 @@ robustness, **LOW** = cosmetic / QoL.
   **Update (2026-09-28):** nor does a PASS always certify a clean stance: the
   certified seed-44 stance `20260920_010912` hops to rebalance in 6 of 40
   episodes (the stance-gate HIGH at the end of this section).
-- **MEDIUM (operational)** — **every checkpoint trained before the Phase C
-  interface revision is refused as a trunk, every `gate_resolution.json`
-  frozen before it is stale, and the two recipes below (the D-A22 re-judge
-  and the D-B16 republish) are DEAD for pre-Phase-C runs — the only path is
-  the command-line `widen_checkpoint` into a NEW run id that the notebook then
-  judges (decision D-D14; the notebook's widen cell and knobs, which the two
-  widen sessions used, left with consolidation PR-14a); the one certified
-  stance parent that needed widening (`20260815_205206`, seed 44, an r11
-  archive two revisions behind r13, hence a revision gap of 2, decision
-  D-C17) was widened on 2026-09-20 as `20260920_010912`; seed 42 is already
-  certified at r13 by `20260914_123816`** (BEHAVIOR_RECIPES_PLAN §4.6,
-  decisions D-C8–D-C14 and D-C17;
-  [PLANT_CONTRACT.md](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
-  holds the widen command, the three Colab steps, the identity gate and what
-  the tool writes). Phase C appended a 3-dim command segment to every species'
+- **MEDIUM (operational)** — **Pre-Phase-C checkpoints cannot supply a
+  trunk or a current recovery calibration.** Start a fresh run and train a
+  new root. The re-judging and republication procedures below cannot update
+  the identity of an old archive. See the [plant contract](PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump)
+  for historical conversions (D-C8–D-C14 and D-C17).
+  Phase C appended a three-dimensional command segment to each model's
   observation (`policy_interface_revision` T-Rex 12 → 13, velociraptor 9 → 10,
   brachiosaurus 7 → 8, dibothrosuchus 6 → 7, both Compsognathus models
   1 → 2). The task payload carries the plant's
@@ -617,55 +608,29 @@ robustness, **LOW** = cosmetic / QoL.
   `gate_resolution.json` frozen before Phase C, the 2026-08-28 T-Rex freeze
   included, records a pre-Phase-C `task_sha256`, which
   `require_gate_resolution` refuses ("Recalibrate — re-measure the null
-  panels under the current task"), so each is re-frozen from a widened
-  handoff. The two recipes die for these runs: the re-judge path in the
-  storage cell, where `initialize_result_bundle` raises `run directory already
-  belongs to a different run: {'plant_identity': …}` against the session's r13
-  identity (the missing `certification_panel` role refuses these two runs the
-  same way, D-B17), and, with `provenance.json` removed, in
-  `validate_model_plant` before any panel rolls (`backfill_gate_verdict.py
-  --force` could at best mint a verdict under the old task hash, which rule 3
-  refuses); the republish path in the audit (`stage <N> config
-  plant_identity does not match provenance.json`). The remedy: widen on the
-  command line before the notebook's storage cell has opened the new run id,
-  then run the notebook with `RUN_ID` set to that id, `SEED` to the parent's
-  recorded `run.seed` (D-C14) and `TRUNK_FROM = ""`; the chain loop judges the
-  widened root before it consults any trunk (D-C13 as amended by ROW-4/6's
-  decision 6 (b)) on a fresh 40-episode panel (seeds 3042–3081) under the
-  current gate. Never by pointing `RUN_ID` at the old run: for a pre-Phase-C
-  run the storage cell refuses the directory, and for a same-plant run whose
-  verdict rule 3 or 7 refuses the chain loop raises "mint a fresh RUN_ID"
-  (D-C13).
-  Inventory: the two certified stance parents are `20260810_145546` (seed
-  42) and `20260815_205206` (seed 44) — and BOTH are policy-interface **r11**
-  archives (`sha256:96ef13…`;
-  [investigations/TREX_STAGE1_GATE_PASS_RUN_2026_08.md](investigations/TREX_STAGE1_GATE_PASS_RUN_2026_08.md),
-  [investigations/TREX_STAGE1_SEED43_REPLICATE_2026_08.md](investigations/TREX_STAGE1_SEED43_REPLICATE_2026_08.md)),
-  not r12: T-Rex went r11 → r12 on 2026-08-16 (commit `8795e28`, the
-  perturbation engine entering the interface fingerprint; `observation_dim`
-  stayed 61, physics r7 and `action_dim` 15 unchanged, no tensor moved) after
-  both had trained, and an archive's identity is stamped at training time.
+  panels under the current task"). Recalibrate from a current handoff.
+  Re-entering an old run fails the provenance check. Removing provenance
+  leaves the plant mismatch in the checkpoint itself, and backfilling
+  the old verdict still leaves the old task hash.
+  Both certified T. rex stance parents, `20260810_145546` (seed 42) and
+  `20260815_205206` (seed 44), were trained on policy interface r11
+  ([first pass](investigations/TREX_STAGE1_GATE_PASS_RUN_2026_08.md),
+  [replication](investigations/TREX_STAGE1_SEED43_REPLICATE_2026_08.md)).
   The 2026-09-17 Drive survey
   ([investigations/DRIVE_RUN_SURVEY_2026_09.md](investigations/DRIVE_RUN_SURVEY_2026_09.md))
   found no `gate_verdict.json` in either parent's `stage1/` (the 2026-08
-  verdicts live only in the run-level records), and widening needs none (a
-  parent verdict, if present, must record `passed = true`). Under the default
-  bound `widen_checkpoint` refuses both parents with
-  `policy_interface_revision: parent=11, current=13 (gap 2 exceeds
-  max_revision_gap=1; pass --max-revision-gap 2 / max_revision_gap=2 …)`.
-  For compatible, identified pairs use `--max-revision-gap 2` (decision D-C17),
-  which for T-Rex r11 → r13 crosses `configs/plant_versions.toml`'s note 11
-  (the perturbation engine) and note 12 (the command segment); the widened
-  stage's `widen_report.json` then records `revision_gap: 2` /
-  `max_revision_gap: 2` and its run block
-  `widened_from_policy_interface_revision: 11`; a hand re-stamp of the archive
-  is never the path. The three r12 stance PASSes on the log tree —
+  verdicts live only in the run-level records). The retired converter
+  crossed two revisions for the seed-44 r11 parent. The perturbation
+  engine changed the fingerprint at r12 (commit `8795e28`) while physics r7,
+  61 observations and 15 actions stayed fixed. The command segment arrived
+  at r13 (`configs/plant_versions.toml`, notes 11 and 12). The conversion
+  report recorded `revision_gap: 2` and `max_revision_gap: 2`. The run
+  recorded `widened_from_policy_interface_revision: 11`.
+  The three r12 stance passes on the log tree —
   `20260816_180603`, `20260817_165515`, `20260818_134249`
   ([investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md](investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)
-  §2.1) — carry r12 identities and widen under the default bound, but they
-  are not the certified, published parents; widening one is a first
-  certification under the new hash with its own `run.seed`. Replicates count
-  only among siblings judged under the SAME `task_sha256`: session 1 of
+  §2.1) — were separate from the certified, published parents. Replicates
+  count only among siblings judged under the same `task_sha256`. Session 1 of
   [NEXT_STEPS.md](NEXT_STEPS.md) §3 widened the seed-44 parent on 2026-09-20 as
   `20260920_010912` (re-panel identical to the r11 certificate, recovery
   certified 2026-09-21, bundle `complete` with T-Rex stance at replication 2,
@@ -680,11 +645,9 @@ robustness, **LOW** = cosmetic / QoL.
   restamped profile (`environments/compsognathus_longipes/RECOVERY_CALIBRATION.md`);
   the anatomical profile has since been re-measured on physics r2 (D-D26,
   2026-10-07), which refuses every anatomical freeze made before it.
-  **Update (2026-10-06):** moot for the T. rex since its physics revision
-  r7 → r8 (D-D24): the plant contract refuses every T-Rex checkpoint, the r13
-  `20260914_123816` and the widened `20260920_010912` included, and no widen
-  crosses a physics revision, so every T-Rex node retrains from a fresh r8
-  stance and its recovery re-freezes on that stance.
+  **Update (2026-10-06)** — The T. rex move from physics r7 to r8 (D-D24)
+  invalidated both `20260914_123816` and the widened `20260920_010912` for
+  reuse. The converter could never bridge a change in physics.
 - **MEDIUM (operational)** — **SB3 archives are bound to the interpreter that
   saved them; only `policy_loading.load_sb3_model` opens one safely, and the
   Colab image moves without notice.** SB3 stores a model's `learning_rate`,
@@ -718,7 +681,7 @@ robustness, **LOW** = cosmetic / QoL.
   through `load_sb3_model`, which supplies the schedule members through SB3's
   `custom_objects` instead of unpickling them and refuses an archive whose
   other members carry another interpreter's bytecode; archives saved since
-  carry no bytecode; the widen tool re-states a parent's schedules (the
+  carry no bytecode; the former converter re-stated the parent's schedules (the
   2026-09-20 widen report of the r11 parent reads `parent_stage_config`); and
   the notebook's load preflight loads a real archive, the trunk run's root
   handoff when there is one, through
@@ -3858,9 +3821,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   `run_kind` `certify` there, and both scans treat them as certification runs
   (the pilots' recorded PPO digest differs from `main`'s, D-D36, so today they
   match no landed recipe). And nothing refuses a certification run that
-  loads, resumes or widens a later screen's checkpoint: the manual node's
-  `MANUAL_LOAD_PATH`, `widen_checkpoint` into `<algo>/` and a command-line
-  `--load` record the load in `stage_config.json`, but rule (d) of
+  loads or resumes a later screen's checkpoint. The manual node's
+  `MANUAL_LOAD_PATH` and a command-line `--load` record the load in
+  `stage_config.json`, but rule (d) of
   `run_exclusions.py` reads only the runs it names. Fix: have rule (d) count
   a load path through a `<algo>_screen/` directory for a run of `<algo>/`,
   and add an older screen to the ledger once its digests can match a landed

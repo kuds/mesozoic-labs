@@ -1,4 +1,4 @@
-"""Runs that never count: not as certified, replicates, reusable ancestors, widening parents or committed results.
+"""Runs that never count: not as certified, replicates, reusable ancestors or committed results.
 
 The maintainer's stance-landing decision of 2026-11-06 (cited by date until the
 next records change assigns its decision id; its record is §30 of
@@ -38,9 +38,8 @@ a new run that loads a screen's weights lets one count:
     :data:`EXCLUDED_HANDOFF_SHA256` (``checkpoint_sha256``, in its
     ``sha256:`` form);
 (d) a stage directory's ``stage_config.json`` ``run`` block records a load
-    from one of them (the load-lineage keys ``config.save_stage_config``
-    writes for a ``--load``, a same-stage resume or a widened root): a
-    checkpoint digest (``parent_checkpoint_sha256``,
+    from one of them, including same-stage resumes and archived widened
+    roots. Look for a checkpoint digest (``parent_checkpoint_sha256``,
     ``resume_checkpoint_sha256``, ``widened_from_checkpoint_sha256``) in
     :data:`EXCLUDED_HANDOFF_SHA256` or :data:`EXCLUDED_CHECKPOINT_SHA256`, a
     path (``load_path``, ``resume_load_path``, ``widened_from_path``) with a
@@ -71,22 +70,17 @@ copies of these records, which a test holds both lists to, are
 on a missing or malformed file: an unreadable record decides nothing, and the
 callers' own rules still apply to it.
 
-The callers: :func:`environments.shared.replication.discover_replicates` and
-``discover_replicates_for_run`` (an excluded sibling is skipped, an excluded
-run counts no replicate), :mod:`environments.shared.ancestors` (reuse rule 9,
-and the older-interface widening hint), ``scripts/widen_checkpoint.py`` (an
-excluded parent is refused), the result-bundle audit (rule (a) and
-:func:`excluded_provenance_reasons` on the bundle's provenance, (b) and (d) on
-every stage config it hashes) and the species catalog (the same provenance
-reading on a committed summary): an excluded run is never a promotable or
-committed result, nor is one whose provenance records a screen as an ancestor.
+Replication skips excluded siblings and counts no replicates for an excluded
+run. Reuse rule 9 refuses excluded ancestors. The result-bundle audit checks
+provenance and the stage configs it hashes, and the catalog checks provenance
+on committed summaries. A screen recorded as an ancestor disqualifies the run.
 A screen, pilot or other experiment trained with the SB3 notebook's
 ``RUN_KIND = "screen"`` lives under ``<algo>_screen/``, outside the tree trunk
 selection and replicate discovery scan (:mod:`environments.shared.run_tree`),
 so this ledger keeps only the screens trained before that knob existed.  The
 tree covers those two scans and a certification run's pinned trunk only: rule
 (d) reads the runs named here, so nothing refuses a certification run that
-loads, resumes or widens a later screen's checkpoint, and a certification run
+loads or resumes a later screen's checkpoint, and a certification run
 never trains from one.
 """
 

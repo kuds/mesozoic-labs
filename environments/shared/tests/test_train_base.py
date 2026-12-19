@@ -538,33 +538,23 @@ class TestPrepareAlgKwargs:
         assert kwargs["clip_range"](1.0) == pytest.approx(0.2)
         assert kwargs["clip_range"](0.0) == pytest.approx(0.05)
 
-    @pytest.mark.parametrize("missing,other", [("learning_rate", "clip_range"), ("clip_range", "learning_rate")])
-    def test_a_missing_start_is_rejected_for_training_but_skipped_in_an_archive(self, tmp_path, missing, other):
-        from environments.shared.curriculum.schedules import schedule_members_from_hyperparameters
-
+    @pytest.mark.parametrize("missing", ["learning_rate", "clip_range"])
+    def test_a_missing_start_is_rejected_for_training(self, tmp_path, missing):
         config = self._make_config(learning_rate_end=0.0, clip_range_end=0.0)
         block = config["ppo_kwargs"]
         del block[missing]
         with pytest.raises(ValueError, match=rf"{missing}_end requires a starting {missing}"):
             _prepare_alg_kwargs(config, "ppo", 1, tmp_path, False)
-        restored = schedule_members_from_hyperparameters("ppo", block)
-        assert missing not in restored
-        assert restored[other](1) == pytest.approx(block[other])
-        assert restored[other](0) == 0.0
 
-    def test_cosine_learning_rate_keeps_linear_clipping_in_training_and_reconstruction(self, tmp_path):
-        from environments.shared.curriculum.schedules import schedule_members_from_hyperparameters
-
+    def test_cosine_learning_rate_keeps_linear_clipping(self, tmp_path):
         config = self._make_config(
             learning_rate_end=1e-5, lr_schedule="cosine", clip_range_end=0.05, clip_range_vf=0.3, ent_coef_end=0.001
         )
         prepared, _, _ = _prepare_alg_kwargs(config, "ppo", 1, tmp_path, False)
         assert set(prepared) == {"learning_rate", "clip_range", "clip_range_vf", "verbose", "batch_size"}
-        restored = schedule_members_from_hyperparameters("ppo", config["ppo_kwargs"])
-        for kwargs in (prepared, restored):
-            assert kwargs["learning_rate"](0.25) == pytest.approx(cosine_schedule(3e-4, 1e-5)(0.25))
-            assert kwargs["clip_range"](0.25) == pytest.approx(linear_schedule(0.2, 0.05)(0.25))
-            assert kwargs["clip_range_vf"] == 0.3
+        assert prepared["learning_rate"](0.25) == pytest.approx(cosine_schedule(3e-4, 1e-5)(0.25))
+        assert prepared["clip_range"](0.25) == pytest.approx(linear_schedule(0.2, 0.05)(0.25))
+        assert prepared["clip_range_vf"] == 0.3
 
     def test_existing_schedule_without_an_end_is_passed_through(self, tmp_path):
         schedule = linear_schedule(3e-4, 1e-5)
@@ -1493,7 +1483,6 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
                 candidates=(candidate,),
                 selected=candidate,
                 support=(),
-                older_interface=(),
             )
 
         monkeypatch.setattr(ancestors_module, "select_trunk", select)
@@ -1539,7 +1528,6 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
                 candidates=(),
                 selected=None,
                 support=(),
-                older_interface=(),
             ),
         )
         asked: list[str] = []

@@ -343,14 +343,6 @@ class TestBehaviorKnob:
             "SOURCE_SELECTION",
         ):
             assert name not in assigns, f"{name} left with the certified library (consolidation PR-4/PR-5)"
-        # D-D14: widening is the command-line tool's job; the notebook's widen knobs left with the widen cell
-        # (consolidation PR-14a). D-C17's fail-closed bound of 1 stays the tool's default (--max-revision-gap),
-        # pinned here for the shared matrix too: test_widen_checkpoint.py is SB3-gated at module level.
-        from environments.shared.scripts.widen_checkpoint import DEFAULT_MAX_REVISION_GAP
-
-        for name in ("WIDEN_FROM", "WIDEN_MAX_REVISION_GAP"):
-            assert name not in assigns, f"{name} left the notebook with the widen cell (D-D14)"
-        assert DEFAULT_MAX_REVISION_GAP == 1
         # One behavior a session (2026-11-28): "auto" left, and the default is the hold stage alone.
         assert assigns["BEHAVIOR"].value == "hold"
 
@@ -385,24 +377,10 @@ class TestBehaviorKnob:
             ):
                 assert token not in src, f"cell {index} still names {token!r}: the certified library left with PR-5"
 
-    def test_the_widen_cell_and_its_knobs_are_gone_from_every_cell(self):
-        """Decision D-D14 (consolidation PR-14a): widening is the command-line tool's job. No cell, markdown
-        included, names the deleted knobs or calls the tool, and no copy of the old widen-seed remedy (restart the
-        runtime or delete the memo, then delete the stray directory) survives."""
+    def test_the_notebook_never_recommends_deleting_a_run_on_seed_mismatch(self):
         for index, src in enumerate(_all_cell_sources()):
-            for token in (
-                "WIDEN_FROM",
-                "WIDEN_MAX_REVISION_GAP",
-                "widen_checkpoint(",
-                "del _ACTIVE_RUN_ID",
-                "stray directory",
-                "restart the runtime (or",
-            ):
+            for token in ("del _ACTIVE_RUN_ID", "stray directory", "restart the runtime (or"):
                 assert token not in src, f"cell {index} still names {token!r}"
-        for index, src in enumerate(_code_cells()):
-            assert "environments.shared.scripts.widen_checkpoint" not in src, (
-                f"code cell {index} imports the widen tool"
-            )
 
     def test_the_label_knob_reaches_every_training_call(self):
         """D-A21: every ``train_stage`` call outside the definition threads ``label=RUN_LABEL or None``."""
@@ -1027,8 +1005,7 @@ class TestStorageCellRerun:
         assert "RUN_DIR" not in namespace
 
     def test_a_widened_root_under_another_seed_refuses_before_anything_is_written(self, tmp_path, monkeypatch):
-        """D-C14 without the widen cell: a root widened on the command line keeps its parent's seed, and the storage
-        cell refuses another SEED before ``initialize_result_bundle`` and before it moves RUN_DIR or the memo."""
+        """A previously widened root must keep its parent's seed, checked before writing provenance."""
         from environments.shared.result_bundle import ResultBundleError
 
         run_dir = tmp_path / "logs" / "tyrannosaurus_rex" / "anatomical" / "ppo" / "20260924_000000"
@@ -1049,7 +1026,7 @@ class TestStorageCellRerun:
         with pytest.raises(ValueError, match="run preflight"):
             execute_storage(namespace)
         assert not (run_dir / "provenance.json").exists()
-        # With a preflighted destination, the tool writes the widened node into stages/.
+        # A managed run with the original seed can be reopened.
         run_dir = run_dir.with_name("preflighted")
         namespace["RUN_ID"] = run_dir.name
         config_dir = run_dir / "stages" / "01_hold" / "config"
@@ -1256,7 +1233,6 @@ class TestAutoTrunk:
         assert _keyword_source(src, select, "plant_identity") == "PLANT_IDENTITY"
         assert _keyword_source(src, select, "exclude") == "(RUN_DIR,)", "this run is never its own trunk"
         assert _keyword_source(src, select, "retrain_from") == "RETRAIN_NODE", "D-A19 bounds what is consulted"
-        assert "widen_from" not in _keyword_names(select), "D-D14: no widen session is special-cased"
         assert _keyword_source(src, select, "algorithm") == "ALGORITHM", "a SAC run never trunks a PPO chain"
         body = _branch_source(src, auto_if.body)
         assert "TRUNK_DIR = TRUNK_SELECTION.run_dir" in body
@@ -1279,7 +1255,6 @@ class TestAutoTrunk:
         assert "MODEL_ID.path(LOG_BASE) / ALGORITHM.lower()" in body, "a selection for another log directory is refused"
         assert "TRUNK_DIR = _selection.run_dir" in body
         assert len(_raises(auto_if, "RuntimeError")) == 1
-        assert "WIDEN_FROM" not in src, "D-D14: widening is the command-line tool's; no widen session is special-cased"
 
     def test_the_resolve_cell_ends_with_the_complete_run_refusal_then_the_trunk_record(self):
         """The guard on a bound ``RUN_DIR`` is last, once ``TRUNK_DIR`` is final. It refuses a run written before
@@ -1854,66 +1829,12 @@ class TestJudgeBranch:
             "JUDGE needs the final checkpoint AND its sidecar"
         )
 
-    def test_the_loop_judges_a_root_widened_on_the_command_line(self):
-        """What the command-line widen tool relies on downstream (decision D-D14): the loop REUSE-refuses a
-        verdict-less directory (printed, never silent), reads no verdict, and takes the JUDGE branch on the
-        ``<stage_label>_final`` pair the tool wrote, under a trunk too: it judges the widened root before it consults
-        any trunk (cleanup ROW-4/6, decision 6 (b), which replaced D-C13's resolve-cell refusal; executed:
-        TestJudgeFirst)."""
-        from environments.shared.scripts.widen_checkpoint import FORBIDDEN_OUTPUT_FILES
-
-        assert "gate_verdict.json" in FORBIDDEN_OUTPUT_FILES, "the tool never mints a verdict: the loop must judge"
-        src, loop = _chain_loop()
-        judge_if = _judge_if(src, loop)
-        test = ast.get_source_segment(src, judge_if.test) or ""
-        assert "verdict is None" in test and "final_stem" in test and "final_vecnorm" in test
         final_assign = next(
             node for node in loop.body if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "final_stem"
         )
         assert "stage_label(stage)" in ast.unparse(final_assign.value) and "_final" in ast.unparse(
             final_assign.value
-        ), "JUDGE keys on <stage_label>_final — the byte-identical copies widen_checkpoint writes (D-C9)"
-        # Reuse of the widened directory is refused by the library (no verdict) and the loop prints the reason.
-        handler = next(
-            node
-            for node in ast.walk(loop)
-            if isinstance(node, ast.ExceptHandler)
-            and node.type is not None
-            and ast.unparse(node.type) == "AncestorReuseError"
-        )
-        assert _calls(handler, "print")
-
-    def test_the_widen_tool_documents_how_the_notebook_judges_its_output(self, capsys):
-        """D-D14 made the command line the widen path: ``--to-stage-dir``'s help names the run directory the storage
-        cell resolves for ``RUN_ID`` and the knobs the judging session sets."""
-        from environments.shared.scripts import widen_checkpoint as widen_module
-
-        with pytest.raises(SystemExit) as excinfo:
-            widen_module.main(["--help"])
-        assert excinfo.value.code == 0
-        help_text = " ".join(capsys.readouterr().out.split())
-        for phrase in (
-            "<LOG_BASE>/<species>/<embodiment>/<algo>/<new run",
-            "id>/stages/01_hold",
-            "unused timestamp ID",
-            'ADVANCED = {"run_id": "<new run id>", "trunk_from": ""}',
-            "SEED to the parent seed",
-            "YYYYMMDD_HHMMSS",
-        ):
-            assert phrase in help_text, phrase
-        doc = " ".join((widen_module.__doc__ or "").split())
-        for phrase in (
-            "D-D14",
-            "--label",
-            "/content/mesozoic-labs",
-            "D-C13",
-            "D-C14",
-            "YYYYMMDD_HHMMSS",
-            'MODE = "preflight"',
-            "Leave the training step for after the checkpoint has been widened.",
-            "/content/drive/MyDrive/mesozoic-labs/logs",
-        ):
-            assert phrase in doc, phrase
+        ), "JUDGE needs the saved <stage_label>_final pair"
 
 
 class TestChainLoop:
@@ -2587,10 +2508,7 @@ class TestJudgeFirst:
     def test_executed_a_widened_root_under_a_trunk_passes_the_resolve_cell_and_is_judged(
         self, tmp_path, monkeypatch, capsys
     ):
-        """D-C13 as amended by decision 6 (b): the resolve cell no longer refuses a trunk over a root widened into
-        this run on the command line; the chain loop judges the widened root (rule 4 passes it as a root: it records
-        no load lineage) before it consults the trunk, on the ``<stage_label>_final`` pair the tool wrote, and records
-        nothing."""
+        """For an intact widened root, judge the saved final pair before consulting the trunk."""
         finals: dict = {}
         widened = {"seed": 42, "n_envs": 4, "widened_from_run_id": "20260815_205206"}
         namespace, asked, recorded, judged, trained = self._loop(
@@ -2622,10 +2540,7 @@ class TestJudgeFirst:
 
     @pytest.mark.parametrize("trunk", [True, False], ids=["trunk", "no-trunk"])
     def test_executed_a_widened_root_the_run_holds_as_an_ancestor_record_is_refused(self, tmp_path, monkeypatch, trunk):
-        """The widen tool does not refuse a run that already took the root from a trunk: a root widened there would
-        be neither judged (the record stays the node in the run, which D-C13 refused before ROW-4/6) nor judgeable
-        (the bundle refuses a node both trained and reused). Refused before the trunk is asked or anything is judged,
-        recorded or trained, with or without a trunk, naming a new run id."""
+        """An archived root with both a final pair and a reuse record is ambiguous even without a trunk."""
         from environments.shared.result_bundle import ResultBundleError
 
         def prepare(run_dir):
@@ -3713,7 +3628,7 @@ class TestResumeCell:
         )
         assert "Nothing to resume" in capsys.readouterr().out
 
-    def test_the_guide_covers_resuming_and_widening(self):
+    def test_the_guide_covers_resuming_and_archived_roots(self):
         section = GUIDE.split("### Resume an interrupted PPO stage")[1].split("###")[0]
         for phrase in (
             "trunk_run.json",
@@ -3725,8 +3640,7 @@ class TestResumeCell:
             "newest intact periodic checkpoint",
             "normalization sidecar",
             "intact final pair",
-            "widen_checkpoint",
-            "--max-revision-gap",
+            "previously widened root",
             "original seed",
             "before consulting a trunk",
         ):
@@ -3739,17 +3653,7 @@ def _preflight_cell() -> tuple[str, ast.Module]:
 
 
 class TestArchiveLoadPreflightCell:
-    """The cell that proves SB3 archives load on this runtime before anything is trained.
-
-    Two Colab sessions on 2026-09-19 died inside the widen tool's self-verification because the runtime image had
-    moved to another Python minor version and a bare ``PPO.load`` executed the parent archive's cloudpickled
-    schedule bytecode. The preflight used to live in the infrastructure cell and loaded a throwaway model saved by
-    the same interpreter, so it could never see the fault. It runs right after the RESOLVE cell, on the trunk run's
-    real root handoff (else a throwaway), through ``policy_loading.load_sb3_model`` -- the one loader every
-    repository load goes through -- with the print flushed first so a kernel death is attributable. (Until
-    consolidation PR-14a it loaded the WIDEN_FROM parent's handoff first; D-D14 moved widening to the command
-    line.) Since cleanup CU-6 the cell is one call of ``policy_loading.sb3_archive_load_preflight``, whose load,
-    flushed print, archive choice and temporary directory test_policy_loading.py pins and executes."""
+    """Try the trunk archive through the shared SB3 loader before training on this runtime."""
 
     def test_the_preflight_follows_the_resolve_cell(self):
         src, tree = _preflight_cell()
@@ -3784,8 +3688,7 @@ class TestArchiveLoadPreflightCell:
         assert not _calls(tree, "load_sb3_model") and not _calls(tree, "print")
         # No bare algorithm load anywhere in the cell: the loader is the path under test.
         assert not re.search(r"\b(PPO|SAC|AlgoClass|alg_cls)\.load\(", src)
-        # D-D14 took the WIDEN_FROM parent's branch with the widen cell; a trunk without a pair falls back.
-        assert "WIDEN_FROM" not in src and not _raises(tree, "RuntimeError")
+        assert not _raises(tree, "RuntimeError")
 
     def test_the_preflight_trains_nothing_writes_nothing_and_reads_only_earlier_names(self):
         import builtins
@@ -3793,7 +3696,6 @@ class TestArchiveLoadPreflightCell:
         src, tree = _preflight_cell()
         for name in (
             "train_stage",
-            "widen_checkpoint",
             "evaluate_stage_checkpoints",
             "generate_stage_artifacts",
             "learn",
@@ -4146,7 +4048,6 @@ class TestNotebookBehaviorSelection:
         assert namespace["MODEL_ID"] == ModelId("velociraptor_mongoliensis", "anatomical")
         assert namespace["N_ENVS"] == 4 and namespace["SEED"] == 42
         assert namespace["RUN_ID"] == "", "a fresh run by default (consolidation PR-14a)"
-        assert "WIDEN_FROM" not in namespace and "WIDEN_MAX_REVISION_GAP" not in namespace
         assert "COMMAND_TERRAIN_BEHAVIOR" not in namespace
         assert not [name for name in namespace if name.startswith("BEHAVIOR_")]
         namespace["BEHAVIOR"] = "hold"

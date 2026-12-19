@@ -19,7 +19,7 @@ production environments:
   the trainer's warm start and resume, its statistics loader,
   ``load_sb3_checkpoint`` (with the old model or only the old statistics),
   ``evaluation.evaluate``, the certified-ancestor rule behind a manual
-  ``TRUNK_FROM`` and ``TRUNK_FROM = "auto"``, the widen tool's identity gate
+  ``TRUNK_FROM`` and ``TRUNK_FROM = "auto"``,
   and the behavior preparation and resume (with the old walker, or a current
   walker beside only the old statistics).
 
@@ -291,9 +291,8 @@ def test_pre_migration_pair_is_refused_by_the_loaders(model_id, pre_migration, t
     _refused(excinfo, model_id)
 
 
-def test_pre_migration_pair_is_refused_as_a_trunk_and_by_the_widen_gate(pre_migration, tmp_path, monkeypatch):
+def test_pre_migration_pair_is_refused_as_a_trunk(pre_migration, tmp_path, monkeypatch):
     from environments.shared.ancestors import AncestorReuseError, find_certified_ancestor, select_trunk
-    from environments.shared.scripts.widen_checkpoint import identity_gate_errors
     from environments.shared.stage_manifest import load_stage_manifest
 
     model_id, old = pre_migration["model_id"], pre_migration["identity"]
@@ -333,10 +332,6 @@ def test_pre_migration_pair_is_refused_as_a_trunk_and_by_the_widen_gate(pre_migr
     ((candidate),) = selection.candidates
     assert candidate.coverage == 0 and candidate.refusal is not None and candidate.refusal[0] == "hold"
     assert "policy_interface_revision" in candidate.refusal[1] and "observation_dim" in candidate.refusal[1]
-
-    # Widening cannot migrate a reframed observation: the width moved by -1, not by a command segment.
-    problems = identity_gate_errors(old, current)
-    assert f"observation_dim: parent={old.observation_dim} + 3 != current={current.observation_dim}" in problems
 
 
 def test_pre_migration_walker_is_refused_by_the_behavior_preparation(pre_migration):

@@ -924,28 +924,6 @@ class NodeSupport:
 
 
 @dataclass(frozen=True)
-class OlderInterfaceParent:
-    """A run whose ROOT node passed its gate under an older policy interface.
-
-    Never a trunk (rule 3 refuses it: its task digest carries the old plant),
-    but the run the command-line ``python -m
-    environments.shared.scripts.widen_checkpoint`` (with ``--max-revision-gap``
-    set to :attr:`revision_gap`) can widen into a new run's root
-    (BEHAVIOR_RECIPES_PLAN §4.6, decisions D-C13, D-C17 and D-D14).
-    """
-
-    run_dir: Path
-    run_id: str
-    stage_id: str
-    policy_interface_revision: int
-    current_policy_interface_revision: int
-
-    @property
-    def revision_gap(self) -> int:
-        return self.current_policy_interface_revision - self.policy_interface_revision
-
-
-@dataclass(frozen=True)
 class TrunkSelection:
     """The outcome of :func:`select_trunk`: which run, if any, the chain reuses its ancestors from."""
 
@@ -956,7 +934,6 @@ class TrunkSelection:
     candidates: tuple[TrunkCandidate, ...]
     selected: "TrunkCandidate | None"
     support: tuple[NodeSupport, ...]
-    older_interface: tuple[OlderInterfaceParent, ...]
     #: Why no run was consulted at all (nothing to reuse, or the log directory could not be listed), else None.
     skipped: "str | None" = None
 
@@ -1004,14 +981,6 @@ class TrunkSelection:
             lines.append(
                 f"  ... and {len(refused) - _DESCRIBE_REFUSALS} more refused run(s); TRUNK_SELECTION.candidates lists every run"
             )
-        for parent in self.older_interface:
-            lines.append(
-                f"  older-interface parent: run {parent.run_id} ({parent.run_dir.name}) passed {parent.stage_id!r} under "
-                f"policy interface r{parent.policy_interface_revision}; this checkout is "
-                f"r{parent.current_policy_interface_revision}. Widen it into a new run instead of retraining the "
-                f"root: python -m environments.shared.scripts.widen_checkpoint --max-revision-gap {parent.revision_gap} "
-                "(its --help gives the recipe)."
-            )
         lines.append("  Pin another run with TRUNK_FROM = '<run id>'; TRUNK_FROM = '' trains every node here.")
         return "\n".join(lines)
 
@@ -1020,81 +989,6 @@ def _recorded_seed(stage_config: "Mapping[str, Any] | None") -> "int | None":
     run_block = stage_config.get("run") if isinstance(stage_config, Mapping) else None
     seed = run_block.get("seed") if isinstance(run_block, Mapping) else None
     return seed if isinstance(seed, int) and not isinstance(seed, bool) else None
-
-
-def _recorded_plant_identity(stage_dir: Path, run_dir: Path) -> "dict[str, Any] | None":
-    """The plant identity a stage recorded: its sidecar, the run's, else the handoff checkpoint's attribute."""
-    identity = read_json_object(stage_file(stage_dir, "plant_identity.json")) or read_json_object(
-        run_dir / "plant_identity.json"
-    )
-    if identity is not None:
-        return identity
-    from .curriculum.checkpoints import select_handoff_checkpoint
-    from .plant_contract import MODEL_IDENTITY_ATTRIBUTE
-    from .task_fingerprint import read_checkpoint_attribute
-
-    try:
-        handoff = select_handoff_checkpoint(stage_file(stage_dir, "models"))
-    except OSError:
-        return None
-    if handoff is None:
-        return None
-    attribute = read_checkpoint_attribute(Path(handoff[1] + ".zip"), MODEL_IDENTITY_ATTRIBUTE)
-    return dict(attribute) if isinstance(attribute, Mapping) else None
-
-
-def _older_interface_root(
-    run_dir: Path, run_id: str, *, model_id: ModelId, root: "StageEntry", plant_identity: "PlantIdentity"
-) -> "OlderInterfaceParent | None":
-    """*run_dir*'s root node passed under an older policy interface that ``widen_checkpoint`` can bridge, else None.
-
-    The hint is only offered when every field the widen tool's identity gate
-    checks besides the revision agrees with the current plant: same model
-    (species and embodiment), ``physics_sha256``, ``nq``/``nv``/``nu`` and ``action_dim``, and an
-    observation exactly ``COMMAND_WIDTH`` narrower (decision D-C17).  A run
-    behind a physics bump is an older plant, not a widen candidate, and a
-    run that never counts (reuse rule 9) is never offered for widening.
-    """
-    from .command_frame import COMMAND_WIDTH
-    from .plant_contract import PlantIdentity
-    from .result_bundle import GateVerdictError, read_gate_verdict
-    from .run_exclusions import excluded_run_reason
-    from .stage_manifest import stage_paths
-
-    candidates = stage_paths(RunLayout(run_dir), model_id, root.reference)
-    stage_dir = next((path for path in candidates if path.is_dir()), None)
-    if stage_dir is None or excluded_run_reason(run_dir, stage_dir) is not None:
-        return None
-    try:
-        verdict = read_gate_verdict(stage_dir)
-    except (GateVerdictError, OSError):
-        return None
-    if verdict is None or verdict.get("passed") is not True or verdict.get("stage_id") != root.id:
-        return None
-    identity = _recorded_plant_identity(stage_dir, run_dir)
-    if identity is None:
-        return None
-    try:
-        recorded = PlantIdentity.from_mapping(identity)
-    except (KeyError, TypeError, ValueError):
-        return None
-    current = int(plant_identity.policy_interface_revision)
-    if (
-        recorded.model_id != plant_identity.model_id
-        or int(recorded.policy_interface_revision) >= current
-        or recorded.physics_sha256 != plant_identity.physics_sha256
-        or (recorded.nq, recorded.nv, recorded.nu) != (plant_identity.nq, plant_identity.nv, plant_identity.nu)
-        or recorded.action_dim != plant_identity.action_dim
-        or recorded.observation_dim + COMMAND_WIDTH != plant_identity.observation_dim
-    ):
-        return None
-    return OlderInterfaceParent(
-        run_dir=run_dir,
-        run_id=run_id,
-        stage_id=root.id,
-        policy_interface_revision=int(recorded.policy_interface_revision),
-        current_policy_interface_revision=current,
-    )
 
 
 def _node_support(
@@ -1243,13 +1137,10 @@ def select_trunk(
     one the loop's own ``find_certified_ancestor`` call accepts as
     ``TRUNK_DIR``.
 
-    Nothing is copied or written.  The result names every run scanned with
-    its coverage or first refusal, the replication each covered node rests
-    on (informative — a provisional ancestor is reused and labelled, never
-    refused; §4.5 makes replication provenance, not a gate), and any run
-    whose root passed under an older policy interface (a candidate for the
-    command-line ``widen_checkpoint``, D-C13/D-C17/D-D14).  With
-    *retrain_from* naming the root there is nothing to reuse.
+    The scan is read-only. It reports each run's coverage or first refusal
+    and the replication count for each selected node. Provisional ancestors
+    remain eligible for reuse. When *retrain_from* names the root, every
+    node trains here.
 
     A run whose ``provenance.json`` names another model, *algorithm* or
     *backend*, or whose root ``stage_config.json`` records another
@@ -1289,7 +1180,6 @@ def select_trunk(
             candidates=(),
             selected=None,
             support=(),
-            older_interface=(),
             skipped=skipped,
         )
 
@@ -1318,15 +1208,13 @@ def select_trunk(
             candidates=(),
             selected=None,
             support=(),
-            older_interface=(),
             skipped=f"{root_dir} could not be listed: {exc}",
         )
     if limit is not None:
         runs = runs[:limit]
-    root_entry = context[0][0] if context else None
+    root_entry = considered[0]
 
     candidates: list[TrunkCandidate] = []
-    older: list[OlderInterfaceParent] = []
     for run_dir in runs:
         try:
             run_id = run_id_for(run_dir)
@@ -1335,13 +1223,9 @@ def select_trunk(
         covered: list[CertifiedAncestor] = []
         refusal: "tuple[str, str] | None" = None
         parent_sha256: "str | None" = None
-        mismatch = (
-            _identity_mismatch(run_dir, root=root_entry, model_id=model_id, algorithm=algorithm, backend=backend)
-            if root_entry is not None
-            else None
-        )
+        mismatch = _identity_mismatch(run_dir, root=root_entry, model_id=model_id, algorithm=algorithm, backend=backend)
         if mismatch is not None:
-            refusal = (context[0][0].id, mismatch)
+            refusal = (root_entry.id, mismatch)
         else:
             for entry, task_sha256, gate_config in context:
                 try:
@@ -1366,15 +1250,6 @@ def select_trunk(
                 covered.append(ancestor)
                 parent_sha256 = ancestor.model_sha256
         candidates.append(TrunkCandidate(run_dir=run_dir, run_id=run_id, covered=tuple(covered), refusal=refusal))
-        if not covered and root_entry is not None and mismatch is None:
-            try:
-                hint = _older_interface_root(
-                    run_dir, run_id, model_id=model_id, root=root_entry, plant_identity=plant_identity
-                )
-            except (OSError, ReportLayoutError):
-                hint = None
-            if hint is not None:
-                older.append(hint)
 
     selected = max(
         (candidate for candidate in candidates if candidate.coverage),
@@ -1411,7 +1286,6 @@ def select_trunk(
         candidates=tuple(candidates),
         selected=selected,
         support=tuple(support),
-        older_interface=tuple(older),
     )
     logger.info("%s", selection.describe())
     return selection

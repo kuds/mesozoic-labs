@@ -256,56 +256,6 @@ CLI resume into a fresh directory records its own session. A curriculum node
 never resumes, and a Ctrl-C saves it, so it records the one session that
 trained it.
 
-A stage directory written by `environments/shared/scripts/widen_checkpoint.py`
-(BEHAVIOR_RECIPES_PLAN §4.6 "Widening instead of retraining"; decisions D-C8,
-D-C9) is a ROOT that never trained: its run block carries the parent's `seed`
-/ `n_envs` / `timesteps` (and `duration_seconds` when the parent stage
-directory recorded one), `hyperparameters_sha256`, an optional `label`, and
-the eight `config.WIDEN_LINEAGE_KEYS` —
-`widened_from_path`, `widened_from_checkpoint_sha256`,
-`widened_from_normalization_sha256`, `widened_from_task_sha256`,
-`widened_from_policy_interface_sha256`,
-`widened_from_policy_interface_revision`, `widened_from_run_id` (the parent
-run's provenance `run_id`, else its directory name; in the explicit
-`--model` / `--vecnorm` form the `--parent-run-id` given, else `null`) and
-`widened_by` (tool version and commit) — and NONE of the
-`LOAD_LINEAGE_KEYS`. The chain loop JUDGES such a root, so its stage result
-carries the 30-episode final evaluation and the selected-checkpoint panel but
-no `evaluations.npz` curve: `summary.json` records its `best_eval_reward` /
-`best_eval_std` / `best_eval_step` as `null`, and the `provenance.deliverables`
-record copies `widened_from_run_id` from the run block, which is the one case
-`validate_result_summary` accepts a null canonical `best_eval_reward` for (the
-curve is the parent run's; a root that trained here still needs its own).
-The `LOAD_LINEAGE_KEYS` rule:
-`ancestors._check_chain` refuses a root that entered under
-`initialize_next_stage`, and the audit binds `parent_run_id` to an
-`ancestors/` record, so the widen keys are provenance the audit ignores and
-no reader consumes. The same parent digests sit in the archive's
-`mesozoic_widen_lineage` attribute; both artifacts are re-stamped with the
-current plant identity and the stage's current task fingerprint (the
-parent's `mesozoic_task_lineage`, when present, is kept). The report in
-`evaluation/widen_report.json` (`mesozoic.widen-report/v2`; since 2026-09-19 also
-`schedule_members_restated`, a member-name to `repr` map of the parent's
-cloudpickled schedule members the tool re-stated so the widened archive
-carries no interpreter-specific bytecode, and `schedule_members_source`,
-which names where the values came from: the parent's recorded
-`hyperparameters` block, else the current stage config's algorithm block;
-the map is empty when the parent stored them by reference) records the parent
-paths and digests, the from/to observation widths, the padded tensors and
-their columns, the inserted-at map (SAC critics), the optimizer members
-padded, the max |padded column| (0.0), the max action delta on zero and on
-probe commands over the seeded 200-step rollout, the inherited
-`num_timesteps`, the commit and the library versions. It also records
-`revision_gap`, the current interface revision minus the parent revision,
-and `max_revision_gap` (the `--max-revision-gap` bound it was admitted
-under, default 1; decision D-C17 — a gap above 1 is only reachable across
-fingerprint-only bumps, since every width and physics field is still
-gated). The tool writes the parent's own handoff name plus byte-identical
-`<stage_label>_final.*` copies
-(so the notebook JUDGE branch fires) and never writes `gate_verdict.json`,
-`provenance.json`, `gate_resolution.json`, `evaluations.npz`, `metrics.json`
-or periodic checkpoints — the widened node is re-paneled before it certifies.
-
 The training records in a completed bundle are immutable. Start a new run ID
 to change a checkpoint, stage result, seed role or other captured experiment
 setting. The
@@ -347,6 +297,30 @@ VecNormalize sidecar, evaluation evidence, a stage config, a gate verdict, an
 ancestor record, `trunk_run.json` (a fact about the run, which the export
 does not regenerate) — changed after publication, the export refuses and
 names the file; that bundle needs a new run ID.
+
+### Archived widened roots
+
+Some older runs added three command inputs to an existing root policy.
+The converter has been retired. To reproduce a conversion for a private
+archive, use a historical checkout compatible with the archive and keep
+its checks intact. The model, physics, joint dimensions and action space
+must match. The only observation change allowed is the three command
+inputs. The recorded interface revision gap must also be admissible.
+For a new run, train the root under the current interface.
+
+An archived root retains its parent's seed and training budget. Its
+`stage_config.json` run block records the parent under `WIDEN_LINEAGE_KEYS`,
+separately from warm-start lineage. The archive keeps the parent digests
+in `mesozoic_widen_lineage`. The original `evaluation/widen_report.json`
+records the conversion, revision gap and action comparison. It remains
+a report-only artifact.
+
+The notebook checks the seed against the parent and any existing
+provenance. It refuses a root also recorded as a reused ancestor. It
+judges the final pair before certification. The parent owns the training
+curve, so the widened root has no `evaluations.npz`. A canonical summary
+can leave `best_eval_reward`, `best_eval_std` and `best_eval_step` null
+when the deliverable record in `provenance` names `widened_from_run_id`.
 
 ## Source of truth
 
@@ -593,7 +567,7 @@ The bundle writer adds the **finalization** fields (result schema v4 onward):
   `stage_config.json` and its `gate_verdict.json`; a run whose stage loaded,
   resumed or widened one of their checkpoints is one too) is never counted as a
   replicate and counts no replicate of its own; it is never a reusable ancestor
-  (reuse rule 9 in `environments/shared/ancestors.py`), a widening parent or a
+  (reuse rule 9 in `environments/shared/ancestors.py`) or a
   promotable result (the audit and the species catalog refuse its provenance,
   and a result whose provenance records one of them as an ancestor).
   `environments.shared.replication.discover_replicates_for_run`
@@ -763,10 +737,9 @@ run used the VM's disk, even after Drive is enabled again. Standalone report too
 inside a run (`result_bundle.refuse_output_inside_run`:
 `stance_gate_report.py --out-dir`, `episode_trace_report.py --out-dir`,
 `warm_start_noise_scan.py --out-dir`,
-`harnesses/recovery_offdist_panel.py --out`). `widen_checkpoint.py` refuses a
-target in a run whose bundle is `complete`, and
-`harnesses/freeze_recovery_gate.py` refuses such a run and a stage directory
-that holds `gate_verdict.json`, `--replace` or not.
+`harnesses/recovery_offdist_panel.py --out`).
+`harnesses/freeze_recovery_gate.py` refuses a run whose bundle is `complete`
+and a stage directory that holds `gate_verdict.json`, even with `--replace`.
 
 ## The cross-run table and offline judgements
 

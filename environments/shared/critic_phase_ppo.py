@@ -209,8 +209,7 @@ class CriticPhaseMlpExtractor(MlpExtractor):
     def widen_critic(self) -> None:
         """Give the critic's first layer the phase columns: its observation columns are the layer as it is, its
         phase columns exactly zero (the critic starts out reading no phase and learns to), with no random draw --
-        so a fresh model's every other parameter is the stock model's of the same seed (the widen tool's rule for
-        a new input: zero columns)."""
+        so a fresh model's every other parameter is the stock model's of the same seed."""
         first = self.value_net[0]
         if first.in_features != self.actor_input_dim:
             raise CriticPhaseError(f"the critic's first layer already reads {first.in_features} inputs")
