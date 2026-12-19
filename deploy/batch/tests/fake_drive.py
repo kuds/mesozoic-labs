@@ -12,6 +12,7 @@ class FakeDrive:
         self.entries = {}
         self.data = {}
         self.uploads = []
+        self.colab_runs = {}
 
     def list(self, parent):
         return [entry.copy() for entry in self.entries.values() if entry["parents"] == [parent]]
@@ -44,6 +45,9 @@ class FakeDrive:
         if file_id not in self.entries:
             raise FileNotFoundError(file_id)
         path.write_bytes(self.data[file_id])
+
+    def download_colab(self, run_id, pin, path):
+        self.download(pin["id"], path)
 
     def move(self, file_id, src_parent, dest_parent, new_name):
         entry = self.entries[file_id]

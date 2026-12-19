@@ -32,6 +32,8 @@ class Storage:
         self.previous = None
 
     def _check_target(self):
+        if self.run.name in self.drive.colab_runs.get(self.target, {}):
+            raise FileExistsError("Run ID already belongs to an authorized Colab run")
         if any(x["name"] == self.run.name for x in self.drive.list(self.target)):
             raise FileExistsError("Already archived. Never overwrite a published run.")
 

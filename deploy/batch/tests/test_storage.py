@@ -67,6 +67,14 @@ def test_refuse_second_writer_or_different_recipe(active, tmp_path):
         worker(drive, tmp_path / "changed", True, seed=43)[0].restore()
 
 
+def test_colab_id_reserved_even_when_the_original_folder_is_invisible(tmp_path):
+    drive = FakeDrive()
+    drive.colab_runs["target"] = {"trial": {"id": "import"}}
+    with pytest.raises(FileExistsError, match="Colab"):
+        worker(drive, tmp_path)
+    assert not drive.list("recovery")
+
+
 def test_retention_preserves_shared_and_foreign_files(active):
     drive, store, run = active
     parent = drive.child("recovery", run.name)

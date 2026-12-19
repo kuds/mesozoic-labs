@@ -144,20 +144,12 @@ python -m deploy.batch.launch velociraptor_mongoliensis --behavior follow_direct
 ```
 
 `--behavior` and `--trunk-from` correspond to the notebook's `BEHAVIOR` and
-`ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Pinning a run
-limits checkpoint downloads to that archive and its ancestors. Keep the original Hold run
-available when using a Locomotion run that reused it. Omitting the parent
-uses `auto`, which downloads the species' eligible Batch archives to let the
-[shared trainer](../../docs/SB3_TRAINING.md) select a compatible chain.
-The worker verifies each archive's evidence and skips derived reports and
-videos. Pin a run to limit transfers and control which seed lineage is used.
-For seed replication, the shared counter sees the records of other Batch
-archives available at startup in the same run tree. Refresh the Drive
-summary for jobs that finish later.
-
-Only private, app-created archives in the authorized `ppo` folder are
-available. A Colab-only run or a quick test cannot supply a Batch parent.
-The trainer checks the gate, policy, normalization and lineage before reuse.
+`ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Keep the
+original Hold run available when using a Locomotion run that reused it.
+Omitting the parent uses `auto`. The [shared trainer](../../docs/SB3_TRAINING.md)
+selects a compatible chain from private Batch archives and any selected Colab
+runs for this species. It checks the gate, policy, normalization and lineage
+before reuse. Quick tests and screens cannot supply certification parents.
 A missing certified prerequisite stops a full run. As in Colab, a quick
 test can train missing prerequisites in order. Use `--trunk-from ""` with
 `--quick-test` to exercise the chain from scratch. A failed gate stops it.
@@ -166,6 +158,55 @@ Resume uses the parent recorded in `trunk_run.json`, even if a new candidate
 has appeared. It continues the interrupted stage and preserves the original
 target. Publishing a sealed result again after a transfer failure needs no
 parent download.
+
+## Use a Colab run as a prerequisite
+
+Selecting a folder with `drive.file` does not grant access to its existing
+files. Export each required Colab run once and select its ZIP in Google
+Picker. Only use runs you trained and trust. The worker reads the ZIP and
+leaves the original run in place.
+
+In a fresh [training notebook](../../notebooks/sb3_training.ipynb) on
+`main`, run setup, mount My Drive and add this cell. Set the species and
+replace the example ID with the original Hold folder name.
+
+```bash
+%%bash
+set -eu
+cd /content/mesozoic-labs
+git sparse-checkout add deploy/batch
+species=velociraptor_mongoliensis
+hold=20260102_030405
+base=/content/drive/MyDrive/mesozoic-labs
+tree="$base/logs/$species/anatomical/ppo"
+python -m deploy.batch.colab "$tree/$hold" --output-dir "$base/batch-imports/$species"
+```
+
+For Follow Direction, include the Locomotion folder as another argument
+if it came from Colab. Include its separate Hold run if that also came from
+Colab. A Batch archive is already available through the authorized folder.
+The helper verifies each manifest and copies only sealed evidence, up to
+8 GiB per ZIP. Wait for Drive to finish syncing.
+
+On the authorization computer, repeat [Drive authorization](#authorize-personal-drive)
+with the printed `--colab-run` arguments. Select each ZIP alongside the usual
+folders. Include all species and exports needed by the new secret version.
+
+```sh
+species=velociraptor_mongoliensis
+hold=20260102_030405
+python -m deploy.batch.authorize --client "$OAUTH_CLIENT_FILE" "$species" --colab-run "$species/$hold"
+```
+
+Use the new `SECRET_VERSION` and an image built with this feature. Launch
+as above with `--behavior locomote --trunk-from "$hold"` or use `auto`.
+Keep the ZIPs private and unchanged through any resumes. Each version pins
+their Drive IDs and SHA-256 checksums. Duplicate run IDs are ambiguous.
+
+Pinning limits which Batch checkpoints are downloaded. To count sibling
+seeds, full runs also fetch small Batch records and each selected Colab ZIP
+for this species. Select only the exports you need. Refresh the Drive summary
+for runs that finish later.
 
 ## Prove recovery before scaling
 

@@ -2,6 +2,7 @@
 
 import pytest
 
+from deploy.batch.colab import export_run
 from deploy.batch.parents import stage_parents, stage_replicates
 from deploy.batch.storage import Storage
 from deploy.batch.tests.fake_drive import FakeDrive
@@ -23,7 +24,7 @@ from environments.shared.tests.stance_heading_helpers import HEADING_CURRICULUM,
 from environments.shared.tests.stance_v2_helpers import TASK_SHA256
 
 
-def archive(drive, run, fixture, *, seed=1, parent=None):
+def archive(drive, run, fixture, *, seed=1, parent=None, export_dir=None, status="complete"):
     # Place the shared flat checkpoint fixture in the managed run layout.
     initialize_result_bundle(run, model_id=MODEL, algorithm="ppo", seed=seed, run_id=run.name)
     if parent is not None:
@@ -33,21 +34,28 @@ def archive(drive, run, fixture, *, seed=1, parent=None):
         destination = stage_file(stage, item.name)
         destination.parent.mkdir(parents=True, exist_ok=True)
         item.rename(destination)
-    write_artifact_manifest(run, status="complete")
+    write_artifact_manifest(run, status=status)
+    if export_dir:
+        path = export_run(run, export_dir)
+        file_id = drive.upload("exports", path.name, path)
+        entry = drive.entries[file_id]
+        entry.pop("appProperties")  # Colab created this file outside the Batch app.
+        drive.colab_runs.setdefault("target", {})[run.name] = {"id": file_id, "sha256": entry["sha256Checksum"]}
+        return
     store = Storage(drive, "backup", "target", run, {})
     store.open(False)
     store.publish()
 
 
-@pytest.mark.parametrize("trunk", ["auto", "walk-run"])
-def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk):
+def _two_run_chain(tmp_path, colab_runs, hold_status="complete"):
     drive = FakeDrive()
-    original = tmp_path / "original"
+    original = MODEL.path(tmp_path / "original") / "ppo"
+    exports = tmp_path / "exports"
     hold, walk = original / "hold-run", original / "walk-run"
     manifest = load_stage_manifest(MODEL)
     fixture = heading_trunk_run(tmp_path / "fixtures")
     write_stance_heading_report(fixture, heading_report(fixture))
-    archive(drive, hold, fixture)
+    archive(drive, hold, fixture, export_dir=exports if hold.name in colab_runs else None, status=hold_status)
     parent = find_certified_ancestor(
         hold,
         model_id=MODEL,
@@ -65,10 +73,24 @@ def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk)
         task_sha256=LOCOMOTION_TASK,
         lineage={"load_mode": "initialize_next_stage", "parent_checkpoint_sha256": parent.model_sha256},
     )
-    archive(drive, walk, fixture, parent=parent)
+    archive(drive, walk, fixture, parent=parent, export_dir=exports if walk.name in colab_runs else None)
     original.rename(tmp_path / "offline")  # No access to the original absolute paths.
+    return drive, hold, walk, manifest
 
-    root = tmp_path / "fresh" / "ppo"
+
+@pytest.mark.parametrize("trunk", ["auto", "walk-run"])
+@pytest.mark.parametrize(
+    "colab_runs,hold_status",
+    [
+        ((), "complete"),
+        (("hold-run",), "partial"),  # A certified Hold stays eligible if a later stage stopped.
+        (("walk-run",), "complete"),
+        (("hold-run", "walk-run"), "complete"),
+    ],
+)
+def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk, colab_runs, hold_status):
+    drive, hold, walk, manifest = _two_run_chain(tmp_path, colab_runs, hold_status)
+    root = MODEL.path(tmp_path / "fresh") / "ppo"
     stage_parents(drive, "target", root, trunk)
     # Match the shared synthetic tasks while retaining the real ancestry, gate and hash checks.
     tasks = {1: TASK_SHA256, 2: LOCOMOTION_TASK}
@@ -85,10 +107,36 @@ def test_follow_direction_restores_a_two_run_chain(tmp_path, monkeypatch, trunk)
     )
     assert selection.run_dir == root / walk.name, selection.describe()
     assert [node.source_run_dir for node in selection.selected.covered] == [root / hold.name, root / walk.name]
-    records = tmp_path / "records" / "ppo"
+    records = MODEL.path(tmp_path / "records") / "ppo"
     stage_replicates(drive, "target", records)
     assert sorted(path.name for path in records.iterdir()) == [hold.name, walk.name]
     assert not list(records.rglob("*.zip"))
+
+
+def test_colab_locomotion_requires_separately_authorized_hold(tmp_path):
+    drive, hold, walk, _ = _two_run_chain(tmp_path, ("hold-run", "walk-run"))
+    del drive.colab_runs["target"][hold.name]
+    with pytest.raises(ValueError, match=hold.name):
+        stage_parents(drive, "target", MODEL.path(tmp_path / "fresh") / "ppo", walk.name)
+
+
+@pytest.mark.parametrize("problem", ["duplicate", "changed", "other-species", "quick-test"])
+def test_colab_pin_must_be_unique_unchanged_and_match_the_tree(tmp_path, problem):
+    drive = FakeDrive()
+    run = MODEL.path(tmp_path / "original") / "ppo" / "hold-run"
+    archive(drive, run, heading_trunk_run(tmp_path / "fixtures"), export_dir=tmp_path / "exports")
+    root = MODEL.path(tmp_path / "fresh") / "ppo"
+    if problem == "duplicate":
+        drive.mkdir("target", run.name)
+    elif problem == "changed":
+        drive.data[drive.colab_runs["target"][run.name]["id"]] += b"changed"
+    elif problem == "other-species":
+        root = tmp_path / "fresh" / "velociraptor_mongoliensis" / "anatomical" / "ppo"
+    else:
+        root = root.with_name("ppo_quick_test")
+    with pytest.raises(ValueError):
+        stage_parents(drive, "target", root, run.name)
+    assert not (root / run.name).exists()
 
 
 @pytest.mark.parametrize("problem", ["missing", "duplicate", "foreign", "changed", "unsafe", "renamed"])
