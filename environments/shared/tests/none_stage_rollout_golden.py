@@ -137,6 +137,7 @@ from environments.shared.tests.pilot_rollout_golden import (
     numerics_environment,
     plain,
     portable_environment,
+    rollout_task_sha256,
     typed,
 )
 
@@ -401,13 +402,13 @@ def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> Captures:
         env.close()
 
 
-def capture(model_id: ModelId, stage: str) -> Captures:
+def capture(model_id: ModelId, stage: str, *, recorded_task: str | None = None) -> Captures:
     """One stage's task digest, command mode, first-step info keys and all rollouts in both schemas."""
     from environments.shared.config import load_stage_config
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
     kwargs = load_stage_config(model_id, stage)["env_kwargs"] | CAPTURE_OVERRIDES.get((model_id, stage), {})
-    task = stage_task_fingerprint(model_id, stage, env_kwargs=kwargs)["task_sha256"]
+    task = rollout_task_sha256(stage_task_fingerprint(model_id, stage, env_kwargs=kwargs), recorded_task)
     records = {(kind, seed): rollout(model_id, stage, seed, kind) for kind in ACTION_KINDS for seed in SEEDS}
 
     def collect(*, current: bool) -> dict[str, Any]:
@@ -621,7 +622,7 @@ def check(fixture: dict[str, Any], specs: tuple[tuple[ModelId, str], ...] = REPL
         if expected is None:
             differences.append(f"{model_id} {stage}: not in the fixture")
             continue
-        pair = capture(model_id, stage)
+        pair = capture(model_id, stage, recorded_task=expected["task_sha256"])
         actual = pair.current if fixture["schema"] == DIAGNOSTICS_SCHEMA else pair.historical
         found = exact_differences(expected, actual) if exact else portable_differences(expected, actual)
         differences.extend(f"{model_id} {stage}: {text}" for text in found)

@@ -13,8 +13,6 @@ with Gymnasium from the species manifest.
 
 from __future__ import annotations
 
-from typing import cast
-
 import mujoco
 import numpy as np
 
@@ -55,12 +53,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     between the recipe's initial sigma and 0.20 is a constraint on
     log_std_init and on any entropy schedule.
 
-    The robot keeps CompsognathusLongipesEnv's linear residual and its digests: this
-    is policy interface r3 of the anatomical species only (D-D26).  Policy
-    interface r4 (D-D31) gave this class a heading-free ``_get_obs`` of its
-    own; since policy interface r7 it reads CompsognathusLongipesEnv's, the
-    same layout without the target direction and distance, which the robot
-    reads too.
+    Both embodiments share the observation layout. The robot uses linear residuals.
 
     The constructor adds the hold-quality reward terms on top of the
     inherited reward, every one inert at its default (bilateral support and
@@ -333,16 +326,10 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         mujoco.mj_kinematics(model, self._width_data)
         self._spawn_stance_width = self._stance_width_target = self._stance_width(self._width_data)
 
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        residual = np.clip(action, -1.0, 1.0)
+    def _shape_residual(self, residual: np.ndarray) -> np.ndarray:
+        # Preserve the original power operation. Repeated products can round differently.
         slope = self.residual_linear_slope
-        residual = np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * residual**3, residual)
-        minimum, maximum = self.model.actuator_ctrlrange.T
-        return cast(
-            np.ndarray,
-            self._home_ctrl
-            + np.where(residual < 0, residual * (self._home_ctrl - minimum), residual * (maximum - self._home_ctrl)),
-        )
+        return np.where(self._shaped_residual_mask, slope * residual + (1.0 - slope) * residual**3, residual)
 
     def _reset_episode_state(self) -> None:
         """The species' per-episode state, then the spawn's own stance-width target."""

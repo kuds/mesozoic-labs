@@ -1,10 +1,6 @@
 """Level-ground standing and command-driven walking for Triceratops horridus (decisions D32, D50-D53).
 
-The species base: the task, the rewards and every method the plant contract hashes (``_cache_ids``, ``_get_obs``,
-``_scale_action``), with the termination and the per-episode reset, shared by the species' embodiments, so a later
-anatomical model moves no qualname of the robot's.  An embodiment (``robot/env.py``) sets ``embodiment``,
-``MODEL_PATH``, ``FOOT_SUPPORT``, ``REWARD_PROBE`` and ``action_filter_cutoff_hz``; this class is never instantiated
-itself.
+The two embodiments share task, rewards, termination and per-episode reset.
 
 Observation (``quadrupedal-heading-free/v1``, 59 values on the robot; configs/plant_versions.toml note 25): the joint
 positions and velocities (``qpos[7:]``, ``qvel[6:]``), the torso's projected gravity from the free root's own
@@ -32,7 +28,6 @@ from environments.shared.actuation_delay import ACTUATION_DELAY_ENV_KEYS
 from environments.shared.base_env import BaseDinoEnv
 from environments.shared.direction_commands import DirectionCommandConfig
 from environments.shared.episode_physics import EPISODE_PHYSICS_ENV_KEYS
-from environments.shared.heading_observation import heading_free_root_segments
 from environments.shared.observation_noise import OBSERVATION_NOISE_ENV_KEYS
 from environments.shared.reward_functions import reward_target_centered_height
 
@@ -52,7 +47,6 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
     #: No success event: no course and no arrival (decision D50), as on six of the seven other models.
     SUCCESS_KEYS: tuple[str, ...] = ()
     supported_training_backends = ("stable-baselines3",)
-    action_mapping = "home-keyframe-residual/v1"
     #: The shared opt-in features this species forwards (decisions D32, D33, D37, D38), each off at ``None``, carved
     #: out of the task fingerprint while off (task_fingerprint.inert_opt_in_env_kwargs), so turning them on is the
     #: stage's choice and a stage that leaves them off hashes as before.
@@ -193,33 +187,6 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
         self._contact_threshold = 0.02 * self.body_mass * abs(float(self.model.opt.gravity[2]))
         soles = {self.model.geom(foot + "_sole").id for foot in FEET}
         self._body_ground_geoms = set(self._root_subtree_geoms()) - soles
-
-    def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """Each actuator's residual about its home control, scaled by the half range on its side of home."""
-        residual = np.clip(action, -1.0, 1.0)
-        lo, hi = self.model.actuator_ctrlrange.T
-        span = np.where(residual < 0, self._home_ctrl - lo, hi - self._home_ctrl)
-        return np.asarray(self._home_ctrl + residual * span)
-
-    def _get_obs(self) -> np.ndarray:
-        """The ``quadrupedal-heading-free/v1`` observation, float32, the command last."""
-        gravity, velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[:3])
-        sensors = self.data.sensordata
-        return np.asarray(
-            np.concatenate(
-                (
-                    self.data.qpos[7:],
-                    self.data.qvel[6:],
-                    gravity,
-                    sensors[self._sensor_gyro_start : self._sensor_gyro_start + 3],
-                    velocity,
-                    sensors[self._sensor_accel_start : self._sensor_accel_start + 3],
-                    self._foot_contact_forces(),
-                    self._command,
-                )
-            ),
-            dtype=np.float32,
-        )
 
     def _randomized_friction_geoms(self) -> np.ndarray:
         """The four capsule soles: ``randomize_friction`` writes the floor and the soles only, as the build writes

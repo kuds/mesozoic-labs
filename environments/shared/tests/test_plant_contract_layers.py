@@ -24,6 +24,8 @@ from environments.shared.plant_contract import (
 )
 from environments.shared.plant_contract.physics_layer import _option_payload
 from environments.shared.plant_contract.policy_layer import _policy_interface_payload
+from environments.shared.species_names import model_ids
+from environments.shared.species_registry import env_class
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
 
@@ -314,7 +316,7 @@ def test_compsognathus_longipes_records_its_soft_cubic_leg_residual():
         np.testing.assert_array_equal(mapping["residual_shaping"]["shaped"], legs)
         np.testing.assert_array_equal(mapping["residual_shaping"]["linear_slope"], np.where(legs, 0.1, 1.0))
         implementations = payload["interface_implementations"]
-        assert implementations["sb3_action_mapping"]["qualname"] == "CompsognathusLongipesAnatomicalEnv._scale_action"
+        assert implementations["residual_shaping"]["qualname"] == "CompsognathusLongipesAnatomicalEnv._shape_residual"
         # The sensor cache is the parent's, which the robot hashes too (the subclass builds its mask in __init__).
         assert implementations["sb3_sensor_cache"]["qualname"] == "CompsognathusLongipesEnv._cache_ids"
         assert set(implementations["home_reset"]) == {"sb3"}
@@ -406,83 +408,31 @@ def test_human_revision_counters_do_not_change_semantic_fingerprints(velocirapto
     assert revised == original
 
 
-#: Where each model's hashed SB3 interface methods sit, by qualname (plant_versions note 19, decision D-D33;
-#: review H1).  The four species define them on the species base ``<Species>Env``, so a later robot of the species
-#: moves none of the anatomical plant's qualnames.  The anatomical Compsognathus overrides two on its embodiment
-#: class (the soft-cubic residual, D-D26; the heading-free observation, D-D31); the robot inherits all three.
-#: Values are double-entered on purpose: a qualname move is a policy revision.
-SB3_INTERFACE_QUALNAMES: dict[ModelId, dict[str, str]] = {
-    ModelId("allosaurus_fragilis", "anatomical"): {
-        "sb3_observation": "AllosaurusFragilisEnv._get_obs",
-        "sb3_action_mapping": "AllosaurusFragilisEnv._scale_action",
-        "sb3_sensor_cache": "AllosaurusFragilisEnv._cache_ids",
-    },
-    VELOCIRAPTOR_MONGOLIENSIS: {
-        "sb3_observation": "VelociraptorMongoliensisEnv._get_obs",
-        "sb3_action_mapping": "VelociraptorMongoliensisEnv._scale_action",
-        "sb3_sensor_cache": "VelociraptorMongoliensisEnv._cache_ids",
-    },
-    TYRANNOSAURUS_REX: {
-        "sb3_observation": "TyrannosaurusRexEnv._get_obs",
-        "sb3_action_mapping": "TyrannosaurusRexEnv._scale_action",
-        "sb3_sensor_cache": "TyrannosaurusRexEnv._cache_ids",
-    },
-    BRACHIOSAURUS_ALTITHORAX: {
-        "sb3_observation": "BrachiosaurusAltithoraxEnv._get_obs",
-        "sb3_action_mapping": "BrachiosaurusAltithoraxEnv._scale_action",
-        "sb3_sensor_cache": "BrachiosaurusAltithoraxEnv._cache_ids",
-    },
-    ModelId("dibothrosuchus_elaphros", "anatomical"): {
-        "sb3_observation": "DibothrosuchusElaphrosEnv._get_obs",
-        "sb3_action_mapping": "DibothrosuchusElaphrosEnv._scale_action",
-        "sb3_sensor_cache": "DibothrosuchusElaphrosEnv._cache_ids",
-    },
-    COMPSOGNATHUS_LONGIPES: {
-        # One heading-free observation for both embodiments since the target-free revision (anatomical policy
-        # interface r7, robot r4): the anatomical override moved into the species base.
-        "sb3_observation": "CompsognathusLongipesEnv._get_obs",
-        "sb3_action_mapping": "CompsognathusLongipesAnatomicalEnv._scale_action",
-        "sb3_sensor_cache": "CompsognathusLongipesEnv._cache_ids",
-    },
-    ModelId("compsognathus_longipes", "robot"): {
-        "sb3_observation": "CompsognathusLongipesEnv._get_obs",
-        "sb3_action_mapping": "CompsognathusLongipesEnv._scale_action",
-        "sb3_sensor_cache": "CompsognathusLongipesEnv._cache_ids",
-    },
-    ModelId("triceratops_horridus", "anatomical"): {
-        "sb3_observation": "TriceratopsHorridusEnv._get_obs",
-        "sb3_action_mapping": "TriceratopsHorridusEnv._scale_action",
-        "sb3_sensor_cache": "TriceratopsHorridusAnatomicalEnv._cache_ids",
-    },
-    # The robot's policy interface remains on the original species base.
-    ModelId("triceratops_horridus", "robot"): {
-        "sb3_observation": "TriceratopsHorridusEnv._get_obs",
-        "sb3_action_mapping": "TriceratopsHorridusEnv._scale_action",
-        "sb3_sensor_cache": "TriceratopsHorridusEnv._cache_ids",
-    },
-}
-
-
-def test_the_qualname_table_covers_every_model():
-    from environments.shared.species_names import model_ids
-
-    assert set(SB3_INTERFACE_QUALNAMES) == set(model_ids()), (
-        "SB3_INTERFACE_QUALNAMES must name every manifest model's hashed interface methods"
-    )
-
-
-@pytest.mark.parametrize("model_id", list(SB3_INTERFACE_QUALNAMES), ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_the_hashed_interface_methods_sit_where_note_19_put_them(model_id):
-    from environments.shared.species_registry import env_class
-
-    env = env_class(model_id)(reset_noise_scale=0.0)
-    try:
+@pytest.mark.parametrize("model_id", model_ids(), ids=str)
+def test_model_policy_fingerprints_include_shared_methods_and_species_hooks(model_id):
+    with env_class(model_id)(reset_noise_scale=0.0) as env:
         version = load_plant_versions()[1][model_id]
         implementations = _policy_interface_payload(env.model, env, version)["interface_implementations"]
-        recorded = {key: value["qualname"] for key, value in implementations.items() if key.startswith("sb3_")}
-        assert recorded == SB3_INTERFACE_QUALNAMES[model_id]
+        assert implementations["sb3_observation"]["qualname"] == "BaseDinoEnv._get_obs"
+        assert implementations["sb3_action_mapping"]["qualname"] == "BaseDinoEnv._scale_action"
         assert implementations["home_reset"]["sb3"]["qualname"] == "BaseDinoEnv.reset"
-        if model_id.species != "compsognathus_longipes" and model_id != ModelId("triceratops_horridus", "anatomical"):
-            assert {name.split(".")[0] for name in recorded.values()} == {f"{model_id.species_pascal}Env"}
-    finally:
-        env.close()
+
+        # The anatomical Triceratops extends the species cache for its foot sensors.
+        cache = f"{model_id.species_pascal}Env"
+        if model_id == ModelId("triceratops_horridus", "anatomical"):
+            cache = "TriceratopsHorridusAnatomicalEnv"
+        assert implementations["sb3_sensor_cache"]["qualname"] == f"{cache}._cache_ids"
+        shaping = {
+            ModelId("allosaurus_fragilis", "anatomical"): "AllosaurusFragilisEnv",
+            COMPSOGNATHUS_LONGIPES: "CompsognathusLongipesAnatomicalEnv",
+        }.get(model_id, "BaseDinoEnv")
+        assert implementations["residual_shaping"]["qualname"] == f"{shaping}._shape_residual"
+        if model_id == ModelId("compsognathus_longipes", "robot"):
+            assert (
+                implementations["foot_floor_contact_observation"]["qualname"]
+                == "BaseDinoEnv._foot_floor_contact_forces"
+            )
+            assert "touch_observation" not in implementations
+        else:
+            assert implementations["touch_observation"]["qualname"] == "BaseDinoEnv._touch_forces"
+            assert "foot_floor_contact_observation" not in implementations

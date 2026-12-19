@@ -3,7 +3,7 @@
  "species": "velociraptor_mongoliensis",
  "embodiment": "anatomical",
  "physics_sha256": "sha256:be9a358f359e04a45ca323b902c1ca0cbf1761fc659dfccb7bb48381af354e09",
- "policy_interface_sha256": "sha256:efa13e7f07202cc3dda48cebb124991531df345a35dc0ed6838fd4f95f14e196",
+ "policy_interface_sha256": "sha256:b3c068d3e37a6a750f6ab7b86ae9b828a5ffe2b607d30aba30c8da36b056d5b9",
  "observation_schema": "bipedal-heading-free/v1",
  "reflection": "world xz-plane, S = diag(1, -1, 1): a body pose (p, R) maps to (S p, S R S)",
  "convention": "(M x)[index] = sign * x[mirror_index]; each map is a signed permutation and an involution",

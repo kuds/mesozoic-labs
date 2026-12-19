@@ -55,10 +55,10 @@
     "embodiment": "robot",
     "model_path": "environments/compsognathus_longipes/robot/assets/compsognathus_longipes_robot.xml",
     "physics_revision": 2,
-    "policy_interface_revision": 4,
+    "policy_interface_revision": 5,
     "visual_revision": 2,
     "source_closure_sha256": "sha256:e2dcaa9542e46ff061706f7b496dc654cf9a1cb71fb5516883ecfaa0501e0b09",
-    "policy_interface_sha256": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+    "policy_interface_sha256": "sha256:97ce2da8ffdade14b3c4e91abbb3d1d4d6704cda7abfc5548c401575b95f9c6d",
     "physics_sha256": "sha256:985be04067e699a17f855ddc65af5f30354fca7d2a082d02261c9ec91dea255b",
     "visual_sha256": "sha256:8178081384728f1a1808d18f5f34e5eee02ea76e055554753add89d13aaee49b",
     "nq": 19,
@@ -67,7 +67,7 @@
     "observation_dim": 41,
     "action_dim": 12
   },
-  "task_sha256": "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
+  "task_sha256": "sha256:40c3e7e68035d414c0aeb329068b6742f484e764553aab5d6f5c492b9e7e2577",
   "derived_push_manifest": {
     "root_body_id": 1.0,
     "subtree_mass_kg": 1.5856000000000003,
@@ -119,6 +119,13 @@
       "previous_policy_interface_sha256": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
       "previous_task_sha256": "sha256:f65caef892e66b0fd240c12948238136be723105654b070f07524c093beb125d",
       "reason": "D-D82 (R2): the recover stage id (was recovery) enters the recover task fingerprint, so its task digest moves with the task otherwise unchanged; capability_spec.gate_kind recovery_quality/v1 -> recover_quality/v1 is the same gate under its new name, thresholds unchanged; restamped, not re-measured (D-C2's precedent)"
+    },
+    {
+      "restamped_at_commit": "1cf95572abb361cee909ad5e77c23f3c541f37ca",
+      "previous_policy_interface_revision": 4,
+      "previous_policy_interface_sha256": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
+      "previous_task_sha256": "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
+      "reason": "Observation assembly and home-relative action scaling moved to shared methods. The command channels, actuator outputs, reset draws, recovery settings and physics are unchanged. The fixed-action calibration panels do not use the observations."
     }
   ]
 }

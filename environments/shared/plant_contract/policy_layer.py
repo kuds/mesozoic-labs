@@ -20,9 +20,7 @@ from ..command_frame import COMMAND_COMPONENTS, COMMAND_PROBE_VECTOR, COMMAND_SE
 from ..heading_observation import HEADING_FREE_FUNCTIONS, HEADING_FREE_ROOT_LABELS
 from .constants import (
     _ACTION_MAPPING_HOME_KEYFRAME_RESIDUAL,
-    _ACTION_MAPPING_MIDPOINT,
     _HOME_KEYFRAME_ACTION_MAPPINGS,
-    _MIDPOINT_ACTION_MAPPING_DESCRIPTION,
 )
 from .digests import _callable_semantics, _canonical_float, _module_function_semantics
 from .errors import PlantContractError
@@ -60,11 +58,9 @@ def declared_training_backends(env: Any, model_id: Any) -> tuple[str, ...]:
     return backends
 
 
-def _action_mapping_contract(model: mujoco.MjModel, env: Any) -> str | dict[str, Any]:
+def _action_mapping_contract(model: mujoco.MjModel, env: Any) -> dict[str, Any]:
     """Describe the species' normalized-action mapping."""
-    mode = str(getattr(env, "action_mapping", _ACTION_MAPPING_MIDPOINT))
-    if mode == _ACTION_MAPPING_MIDPOINT:
-        return _MIDPOINT_ACTION_MAPPING_DESCRIPTION
+    mode = getattr(env, "action_mapping", None)
     if mode not in _HOME_KEYFRAME_ACTION_MAPPINGS:
         raise PlantContractError(f"unsupported action mapping mode: {mode!r}")
 
@@ -422,6 +418,8 @@ def _policy_interface_payload(
     interface_implementations: dict[str, Any] = {
         "sb3_observation": _callable_semantics(env._get_obs),
         "sb3_action_mapping": _callable_semantics(env._scale_action),
+        "residual_shaping": _callable_semantics(env._shape_residual),
+        "home_reset": {"sb3": _callable_semantics(env.reset)},
         # _get_obs calls these helpers: hashing only its call site would leave
         # the frame arithmetic outside the digest.
         "heading_free_observation": _module_function_semantics(
@@ -435,11 +433,11 @@ def _policy_interface_payload(
         interface_implementations["foot_floor_contact_observation"] = _callable_semantics(
             env._foot_floor_contact_forces
         )
+    else:
+        interface_implementations["touch_observation"] = _callable_semantics(env._touch_forces)
     # Explicit capability declaration, never an import-error fallback.
     interface_implementations["supported_training_backends"] = list(backends)
     interface_implementations["sb3_sensor_cache"] = _callable_semantics(env._cache_ids)
-    if str(getattr(env, "action_mapping", _ACTION_MAPPING_MIDPOINT)) in _HOME_KEYFRAME_ACTION_MAPPINGS:
-        interface_implementations["home_reset"] = {"sb3": _callable_semantics(env.reset)}
     action_filter_cutoff = float(getattr(env, "action_filter_cutoff_hz", 0.0))
     if action_filter_cutoff > 0.0:
         # Conditional: species without the filter keep their fingerprint.

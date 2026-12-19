@@ -4,7 +4,6 @@ Base Gymnasium environment for MuJoCo dinosaur simulations.
 Provides the common lifecycle (init, step, reset, render, close) shared
 across all dinosaur species. Subclasses override species-specific methods:
   - _cache_ids()
-  - _get_obs()
   - _get_reward_info()
   - _is_terminated()
   - _reset_episode_state()
@@ -54,7 +53,7 @@ from .episode_start import ACTUATION_DELAY_STREAM_KEY as _ACTUATION_DELAY_STREAM
 from .episode_start import OBSERVATION_NOISE_STREAM_KEY as _OBSERVATION_NOISE_STREAM_KEY
 from .episode_start import EpisodeStartHook
 from .episode_start import feature_stream as _feature_stream
-from .heading_observation import body_to_world, root_quaternion, world_to_heading
+from .heading_observation import body_to_world, heading_free_root_segments, root_quaternion, world_to_heading
 from .observation_noise import ObservationNoise as _ObservationNoise
 from .observation_noise import resolve_observation_noise as _resolve_observation_noise
 from .reward_functions import check_height_tilt_termination as _check_height_tilt_pure
@@ -111,18 +110,11 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         the first sensor (the pad) plus the running sum of the rest.  That is
         the association the retired T-Rex and brachiosaurus overrides used,
         so the recorded forces, rewards and termination reasons stay
-        bit-identical; a plain ``sum(group)`` re-associates the T-Rex
-        four-sensor feet and moves the last bit of their forces.  The items
-        stay ``np.float64``: a per-item ``float()`` or ``.tolist()`` hands
-        ``sum()`` exact floats, which Python 3.12 and later add with
-        compensation (3.11 does not), and ``np.sum`` or ``math.fsum``
-        changes the association outright.  Kept an overridable METHOD under
-        this name: tests monkeypatch it to steer the contact-shaped rewards,
-        and the token-hashed ``_get_obs`` bodies (T-Rex, brachiosaurus,
-        compsognathus) call it by name, so a rename would move their policy
-        interface digests.  It stays the per-substep primitive: :meth:`step`
-        calls it once per physics substep to build the aggregated value
-        below.
+        bit-identical. Keep the summands as ``np.float64`` until after
+        addition. Python 3.12 and later use compensated summation for
+        Python floats, which can change the last bit of the result.
+        :meth:`step` calls this method once per physics substep to build
+        the aggregated value below.
 
     ``_aggregated_foot_contact_forces() -> tuple[float, ...]``
         The per-foot MIN across the ``frame_skip`` physics substeps of the
@@ -227,7 +219,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
 
     # Body-relative command frame (BEHAVIOR_RECIPES_PLAN §4.6).  The hook
     # contract: ``_command`` (float32[3], pre-scaled to [-1, 1]) is appended
-    # LAST by every species' _get_obs; reset() refreshes it exactly once per
+    # LAST by _get_obs; reset() refreshes it exactly once per
     # episode through ``_draw_episode_command()``, called after the push
     # block and before _get_obs, and step() advances it last through
     # ``_update_command()``.  Under command_mode "none" the hook returns
@@ -302,6 +294,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     _observation_noise_rng: "np.random.Generator | None" = None
     _observation_noise_active: "bool | None" = None
 
+    action_mapping = "home-keyframe-residual/v1"
     metadata = {
         "render_modes": ["human", "rgb_array"],
         "render_fps": 50,
@@ -464,7 +457,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         # enter the task fingerprint through the constructor signature, and the
         # controller's manifest is its command section; never the plant
         # interface.  Under "none" nothing is built or drawn and the segment is
-        # constant zero, appended LAST by each species' _get_obs (see the
+        # constant zero, appended LAST by _get_obs (see the
         # _command class attribute for the hook contract).
         self.command_mode = _validate_command_mode(command_mode, backend="stable-baselines3")
         self.command_config = command_config
@@ -734,7 +727,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         """Cache the named ``home`` keyframe as the reset pose and its controls as action zero.
 
         Sets ``home_keyframe_id``, ``_reset_keyframe_id`` (read by :meth:`reset`) and ``_home_ctrl`` (the
-        origin of the species' residual ``_scale_action``); *label* names the species in the error a model
+        origin of the shared residual ``_scale_action``); *label* names the species in the error a model
         without the keyframe raises.  Called from the ``_cache_ids`` of T-Rex, velociraptor, brachiosaurus
         and dibothrosuchus, which the policy interface digest does not token-hash; compsognathus inlines its
         own lookup because its ``_cache_ids`` is token-hashed.  Safe to call again: the behavior env re-runs
@@ -753,10 +746,6 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     @abstractmethod
     def _cache_ids(self):
         """Cache MuJoCo IDs for bodies, geoms, and sites."""
-
-    @abstractmethod
-    def _get_obs(self) -> np.ndarray:
-        """Construct the observation vector."""
 
     @abstractmethod
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
@@ -788,6 +777,32 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     _sensor_gyro_start: int = SENSOR_GYRO_START
     _sensor_accel_start: int = SENSOR_ACCEL_START
     _sensor_quat_start: int = SENSOR_QUAT_START
+
+    def _get_obs(self) -> np.ndarray:
+        """Heading-free observation with site-frame IMU readings and the command last.
+
+        The free root supplies the orientation even before the first forward pass.
+        Observation channels may split a foot into sites or isolate floor contact.
+        Rewards always use per-foot touch sensors.
+        """
+        sensors = self.data.sensordata
+        gravity, velocity = heading_free_root_segments(self.data.qpos, self.data.qvel[:3])
+        if self._foot_observation_floor_geoms is not None:
+            contacts = self._foot_floor_contact_forces()
+        else:
+            contacts = self._touch_forces(self._foot_observation_groups or self._foot_sensor_groups)
+        return np.concatenate(
+            [
+                self.data.qpos[7:],
+                self.data.qvel[6:],
+                gravity,
+                sensors[self._sensor_gyro_start : self._sensor_gyro_start + 3],
+                velocity,
+                sensors[self._sensor_accel_start : self._sensor_accel_start + 3],
+                contacts,
+                self._command,
+            ]
+        ).astype(np.float32)
 
     # ------------------------------------------------------------------
     # Shared reward helpers
@@ -1322,11 +1337,12 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         is the per-substep primitive; the contact-shaped rewards and info
         keys consume :meth:`_aggregated_foot_contact_forces` instead.
         """
-        sensordata = self.data.sensordata
-        return tuple(
-            float(sensordata[group[0]] + sum(sensordata[index] for index in group[1:]))
-            for group in self._foot_sensor_groups
-        )
+        return self._touch_forces(self._foot_sensor_groups)
+
+    def _touch_forces(self, groups: tuple[tuple[int, ...], ...]) -> tuple[float, ...]:
+        """Sum each touch group in the same pad-first order for observations and rewards."""
+        sensors = self.data.sensordata
+        return tuple(float(sensors[group[0]] + sum(sensors[i] for i in group[1:])) for group in groups)
 
     def _foot_floor_contact_forces(self) -> "tuple[float, ...]":
         """Per channel of ``_foot_observation_floor_geoms``: its geoms' summed floor-contact normal force, in N.
@@ -2248,21 +2264,16 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
 
         return obs, reward, terminated, truncated, info
 
+    def _shape_residual(self, residual: np.ndarray) -> np.ndarray:
+        """Shape a clipped residual before converting it to actuator units."""
+        return residual
+
     def _scale_action(self, action: np.ndarray) -> np.ndarray:
-        """Scale normalized action [-1, 1] to actuator control range.
-
-        Clips the incoming action to [-1, 1] first: SB3 already clips
-        before stepping, but direct callers (custom scripts, raw Gaussian
-        policy outputs) would otherwise command out-of-range ctrl values.
-        """
-        action = np.clip(action, -1.0, 1.0)
-        ctrl_range = self.model.actuator_ctrlrange
-        ctrl_min = ctrl_range[:, 0]
-        ctrl_max = ctrl_range[:, 1]
-
-        # Linear interpolation from [-1, 1] to [min, max]
-        scaled = ctrl_min + (action + 1.0) * 0.5 * (ctrl_max - ctrl_min)
-        return np.asarray(scaled)
+        """Map -1, 0 and +1 to the lower limit, home control and upper limit."""
+        residual = self._shape_residual(np.clip(action, -1.0, 1.0))
+        lo, hi = self.model.actuator_ctrlrange.T
+        span = np.where(residual < 0, self._home_ctrl - lo, hi - self._home_ctrl)
+        return np.asarray(self._home_ctrl + residual * span)
 
     def _is_truncated(self) -> bool:
         """Check if episode should be truncated (time limit)."""

@@ -451,7 +451,8 @@ SUPERSEDING = {
 @functools.lru_cache(maxsize=None)
 def _pilot_capture(spec: tuple[Any, ...]) -> dict[str, Any]:
     """One pilot's capture on this tree, shared by the exact and the portable replay."""
-    return pilot_rollout_golden.capture_pilot(*spec)
+    key = pilot_rollout_golden.pilot_key(*spec[:3])
+    return pilot_rollout_golden.capture_pilot(*spec, recorded_task=INTEGRATED["captures"][key]["task_sha256"])
 
 
 @pytest.mark.parametrize("spec", pilot_rollout_golden.PILOT_SPECS, ids=PILOT_IDS)

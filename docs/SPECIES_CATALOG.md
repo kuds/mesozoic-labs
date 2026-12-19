@@ -27,7 +27,7 @@ Swift Bipedal Predator. **Specialty:** Fast bipedal running.
 | Action dimension / actuators | 17 |
 | Generalized coordinates / velocities | nq=30, nv=29 |
 | Compiled dynamic model mass | 15.0 kg |
-| Plant contract revisions | policy r15; physics r6; visual r7 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r16; physics r6; visual r7 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -58,7 +58,7 @@ Apex Predator. **Specialty:** Heavy-bodied bipedal balance and walking.
 | Action dimension / actuators | 15 |
 | Generalized coordinates / velocities | nq=28, nv=27 |
 | Compiled dynamic model mass | 85.5 kg |
-| Plant contract revisions | policy r17; physics r12; visual r6 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r18; physics r12; visual r6 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -91,7 +91,7 @@ Gentle Giant Herbivore. **Specialty:** Long-necked quadrupedal walking.
 | Action dimension / actuators | 30 |
 | Generalized coordinates / velocities | nq=38, nv=37 |
 | Compiled dynamic model mass | 175.3 kg |
-| Plant contract revisions | policy r12; physics r7; visual r6 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r13; physics r7; visual r6 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/brachiosaurus_altithorax/anatomical/assets/brachiosaurus_altithorax_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -122,7 +122,7 @@ Gracile Erect-Limbed Crocodylomorph. **Specialty:** Erect-limbed quadrupedal wal
 | Action dimension / actuators | 27 |
 | Generalized coordinates / velocities | nq=35, nv=34 |
 | Compiled dynamic model mass | 8.6 kg |
-| Plant contract revisions | policy r11; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r12; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/dibothrosuchus_elaphros/anatomical/assets/dibothrosuchus_elaphros_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -153,7 +153,7 @@ Small Bipedal Theropod. **Specialty:** Small-bodied bipedal walking.
 | Action dimension / actuators | 14 |
 | Generalized coordinates / velocities | nq=24, nv=23 |
 | Compiled dynamic model mass | 1.0 kg |
-| Plant contract revisions | policy r7; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r8; physics r4; visual r4 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/compsognathus_longipes/anatomical/assets/compsognathus_longipes_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -186,7 +186,7 @@ Twelve-Servo Biped Prototype. **Specialty:** Servo-driven bipedal walking with f
 | Action dimension / actuators | 12 |
 | Generalized coordinates / velocities | nq=19, nv=18 |
 | Compiled dynamic model mass | 1.6 kg |
-| Plant contract revisions | policy r4; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r5; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/compsognathus_longipes/robot/assets/compsognathus_longipes_robot.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -219,7 +219,7 @@ Jurassic Tridactyl Theropod. **Specialty:** Level-ground walk along a commanded 
 | Action dimension / actuators | 10 |
 | Generalized coordinates / velocities | nq=19, nv=18 |
 | Compiled dynamic model mass | 1482.2 kg |
-| Plant contract revisions | policy r3; physics r3; visual r2 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r4; physics r3; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -250,7 +250,7 @@ Full-size three-horned herbivore. **Specialty:** Weight-bearing stance and comma
 | Action dimension / actuators | 26 |
 | Generalized coordinates / velocities | nq=33, nv=32 |
 | Compiled dynamic model mass | 5936.0 kg |
-| Plant contract revisions | policy r1; physics r1; visual r1 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r2; physics r1; visual r1 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
@@ -281,7 +281,7 @@ Twelve-Servo 60 cm Quadruped Prototype. **Specialty:** Servo-driven quadrupedal 
 | Action dimension / actuators | 12 |
 | Generalized coordinates / velocities | nq=27, nv=26 |
 | Compiled dynamic model mass | 15.5 kg |
-| Plant contract revisions | policy r2; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
+| Plant contract revisions | policy r3; physics r2; visual r2 ([details](PLANT_CONTRACT.md)) |
 | Model | `environments/triceratops_horridus/robot/assets/triceratops_horridus_robot.xml` |
 
 | Current stage | Recipe | Warm-start from | Objective | SB3 configured budget | Stage pass criteria |
