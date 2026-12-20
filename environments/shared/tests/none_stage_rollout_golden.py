@@ -173,6 +173,12 @@ COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset"
 #: (weight 0.5 -> 1.0, tolerance 0.20 -> 0.05); the capture keeps the old
 #: term the same way.
 CAPTURE_OVERRIDES = {
+    # The D-D61 T. rex Hold recording predates the Arm M reward.
+    (ModelId("tyrannosaurus_rex", "anatomical"), "hold"): {
+        "stance_terms_gate": "settle",
+        "stance_width_weight": 0.1,
+        "stance_width_reference": "settled",
+    },
     (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"): {
         "floor_impact_settle_threshold_bw": None,
         "leg_home_pose_weight": 0.5,

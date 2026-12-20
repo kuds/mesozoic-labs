@@ -126,11 +126,12 @@ Species notes:
       train --stage recover --algorithm ppo --load <hold_checkpoint>.zip --load-mode initialize_next_stage
   ```
 
-- **Hold.** The hold stage trains with mirror-symmetric PPO and extra hold terms (sideways lean, the settled leg pose,
-  front-to-back foot stagger and each foot's center of pressure); see
-  [mirror symmetry](https://mesozoiclabs.com/docs/training/mirror-symmetry). It passes on a hold-quality check of
-  the floor forces under each foot, rolled at six headings after the stage ends, not on reward. The catalog entry
-  lists its bars.
+- **Hold** uses MST-1 Arm M and [mirror-symmetric PPO](https://mesozoiclabs.com/docs/training/mirror-symmetry).
+  Lean, stagger and foot pressure depend on physical state from the first step. Width has zero reward weight.
+  The six-heading judge still checks the landing, including the change in spacing at step 200.
+- **Recover** keeps the settled width target at step 140, its 0.1 weight, the timed stance terms and the
+  scheduled pushes. Both stages default to the critic clock off. Explicitly opting in through the notebook
+  enables the clock for Recover alone on this chain.
 
 ## Task and rewards
 

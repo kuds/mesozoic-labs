@@ -29,12 +29,11 @@ from notebook_support.sb3.session import TrainingSession, log_directory
 
 
 def apply_critic_phase_switch(chain: Any, stage_configs: dict[Any, dict[str, Any]], env_class: Any) -> list[str]:
-    """The notebook's ``CRITIC_PHASE = True``: ``[ppo] critic_phase = true`` on the *chain* nodes that need it (D-D83).
+    """Opt in to the critic clock on chain nodes with timed rewards (D-D83).
 
-    A node needs it when its env, built from the node's own ``env_kwargs``, declares a reward term that reads the
-    episode step count (``reward_step_gates``). A node whose reward is step-free keeps a stock critic, because no
-    clock is left to explain. Writes *stage_configs* in place, prints which nodes the switch reached and which it did
-    not, and returns the ids of the nodes it set.
+    The default leaves the clock off for every stage. With the switch enabled, a node is eligible
+    when its env declares a term that reads the episode step count (``reward_step_gates``).
+    Update *stage_configs* in place, print the decision for each node and return the enabled ids.
     """
     from environments.shared.reward_step_gates import last_gated_step, stage_reward_step_gates
 

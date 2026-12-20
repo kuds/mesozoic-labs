@@ -65,6 +65,7 @@ def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embo
     cli = launches[0]
     assert not cli.display_inline and not cli.in_colab
     assert cli.config == form.config
+    assert cli.config.critic_phase is False
     assert cli.model_id == form.model_id
     assert cli.runtime is not form.runtime
 
@@ -72,6 +73,7 @@ def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embo
 @pytest.mark.parametrize(
     "settings,arguments",
     [
+        ({"CRITIC_PHASE": True}, ["--critic-phase"]),
         (
             {"MODE": "preflight", "BEHAVIOR": "recover", "RUN_KIND": "screen", "N_ENVS": 2, "TRUNK_FROM": ""},
             [

@@ -40,7 +40,11 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     land.add_argument("--manual-load-mode", choices=("initialize_next_stage", "resume_same_stage"))
     land.add_argument("--n-envs", type=int, help=f"Parallel environments (default {TrainingConfig.n_envs})")
     land.add_argument("--verbose", type=int, choices=(0, 1, 2))
-    land.add_argument("--critic-phase", action=argparse.BooleanOptionalAction)
+    land.add_argument(
+        "--critic-phase",
+        action=argparse.BooleanOptionalAction,
+        help="Opt in to the PPO critic clock for stages with timed rewards (default off)",
+    )
     land.add_argument(
         "--eval-episodes", type=int, help="Diagnostic episodes after training. Leaves gate panels unchanged."
     )

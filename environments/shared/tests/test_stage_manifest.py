@@ -1325,7 +1325,7 @@ RECOVERY_EXTENDS = {
     COMPSOGNATHUS_LONGIPES: ["stage", "env", "ppo", "sac"],
     COMPSOGNATHUS_LONGIPES_ROBOT: ["stage", "env", "ppo", "sac"],
 }
-#: The one ``[env]`` delta, in the order each recover.toml declares it.
+#: The added ``[env]`` keys, in the order each recover.toml declares them.
 PERTURBATION_KEYS = [
     "perturbation_capture_velocity_multiple",
     "perturbation_interval",
@@ -1333,10 +1333,14 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-#: The T-Rex [env] keys recover.toml overrides with ITS OWN value, in place
-#: (decision D-D27): the settled stance-width capture moves before the first
-#: push, which lands at 200 +- 50 steps.
-TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS = {"stance_width_settle_steps": 140}
+#: Recovery retains its timed stance rewards and captures the width before the
+#: first push (200 ± 50 steps), even though Arm M removed both from Hold.
+TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS = {
+    "stance_terms_gate": "settle",
+    "stance_width_weight": 0.1,
+    "stance_width_reference": "settled",
+    "stance_width_settle_steps": 140,
+}
 
 
 def _ordered(value):
@@ -1355,7 +1359,7 @@ def _raw_stage_toml(model_id, stage_id):
 
 
 class TestRecoveryStageConfig:
-    """The recover stage config is the hold stage's task plus exactly one delta, inherited through ``extends``.
+    """Recovery inherits Hold through ``extends`` and overrides only the declared settings.
 
     The resolved tables are pinned with their KEY ORDER.  Every golden digest
     hashes sorted JSON, so neither the digest snapshot nor ``--exact`` would
@@ -1407,7 +1411,7 @@ class TestRecoveryStageConfig:
         assert recovery["ppo"] == {"ent_coef_decay_timesteps": 2_000_000}
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_resolved_env_is_stance_plus_exactly_the_perturbation_block_in_order(self, model_id):
+    def test_resolved_env_preserves_parent_order_and_appends_only_the_perturbation_block(self, model_id):
         from environments.shared.config import load_stage_config
 
         stance = load_stage_config(model_id, "hold")

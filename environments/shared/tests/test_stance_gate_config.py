@@ -180,12 +180,15 @@ def test_the_followup_bars_are_declared(curriculum, key, bar):
     assert StanceV2Thresholds.from_curriculum(curriculum).declared()[key] == bar
 
 
-def test_the_settled_width_is_captured_where_the_settle_window_ends(stage, curriculum):
-    """stance_width_settle_steps and the gate's settle_steps name the same step: the reward's settled width is the
-    width the settle bars judge the episode to have settled at."""
+def test_arm_m_removes_the_width_reward_but_keeps_the_landing_test(stage, curriculum):
+    """The judge still limits spacing changes over the first 200 steps."""
     env = stage["env_kwargs"]
-    assert env["stance_width_reference"] == "settled"
-    assert env["stance_width_settle_steps"] == curriculum["settle_steps"]
+    assert env["stance_terms_gate"] == "state"
+    assert env["stance_width_weight"] == 0.0
+    assert env["stance_width_reference"] == "keyframe"
+    assert env["reset_noise_scale"] == 0.05
+    assert curriculum["settle_steps"] == 200
+    assert curriculum["max_settle_stance_width_change_m"] == 0.08
 
 
 def test_a_settle_re_seat_and_a_turn_are_refused(curriculum):

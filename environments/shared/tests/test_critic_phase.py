@@ -158,8 +158,8 @@ def test_the_recipe_digest_records_the_switch_when_a_table_writes_it():
     assert digests["absent"] == MAIN_RECIPE_DIGESTS[("hold", "PPO")]
     # Each moves the digest, an explicit false too: "absent" is the default, and the record says what the table said.
     assert len(set(digests.values())) == 3
-    # With the switch written on (the notebook's CRITIC_PHASE = True writes exactly this), the committed hold is
-    # the recipe the r10 phase-critic screens recorded (stance7_r10LTSBpc_*, run.hyperparameters_sha256).
+    # Explicitly writing the option reproduces the r10 phase-critic screens' PPO digest.
+    # The notebook skips Arm M Hold even when the global switch is enabled.
     assert digests["on"] == "sha256:c64211e8f84782e97a38141d3d2b6a7cc8f0e455b1a0524a32afb6b4a137a954"
 
 

@@ -14,8 +14,8 @@ failing:
 
 * each weight at a zero command is the hold stage's, or a listed difference whose values really differ;
 * the stand block restates no weight the locomote stage already pays;
-* each stand weight and each stand-term setting names the ``hold.toml`` line it was copied from
-  (``# hold.toml:N``), and that line holds the same key at the same value;
+* each stand weight and stand-term setting cites its source line in ``hold.toml`` (or ``recover.toml`` for the
+  T. rex's retained width settings), and that line holds the same key at the same value;
 * every setting is the hold stage's, or a listed difference;
 * the stand-term settings move no reward on a cruise step (their terms are at weight 0 there), and do move the
   reward on a stand step (the block runs them).
@@ -65,7 +65,9 @@ _IDLE = (
 #: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {},
-    TYRANNOSAURUS_REX: {},
+    TYRANNOSAURUS_REX: {
+        "stance_width_weight": "Arm M removed the width bonus from Hold alone. Walking keeps its zero-command bonus",
+    },
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
     DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE},
     COMPSOGNATHUS_LONGIPES: {},
@@ -83,6 +85,8 @@ _TERMINATION = "a termination on every step, cruise steps included; the locomote
 SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {"fall_penalty": _FALL, "forward_vel_max": _FORWARD_ONLY},
     TYRANNOSAURUS_REX: {
+        "stance_width_reference": "the stand block retains its settled width target, as in Recovery",
+        "stance_terms_gate": "lean, stagger and pressure retain the walk's 200-step settling window",
         "fall_penalty": _FALL,
         "forward_vel_max": _FORWARD_ONLY,
         "nosedive_termination_threshold": _TERMINATION,
@@ -132,8 +136,10 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
 }
 
-#: A locomote.toml line that cites the hold.toml line it copies: ``key = value  # hold.toml:N ...``.
-_CITATION = re.compile(r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^#]+?)\s*#\s*hold\.toml:(?P<line>\d+)\b")
+#: A locomote.toml line that cites the source it copies: ``key = value  # hold.toml:N ...``.
+_CITATION = re.compile(
+    r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^#]+?)\s*#\s*(?P<file>hold\.toml|recover\.toml):(?P<line>\d+)\b"
+)
 
 
 def _ids(model_id: ModelId) -> str:
@@ -176,16 +182,16 @@ def _is_weight(model_id: ModelId, name: str) -> bool:
     return numeric and (name.endswith("_weight") or name in STAND_WEIGHT_NAMES)
 
 
-def _citations(model_id: ModelId) -> dict[str, dict[str, tuple[str, int]]]:
-    """The locomote stage's cited lines by table: ``{"env": {key: (value, line)}, "stand_weights": {...}}``."""
-    tables: dict[str, dict[str, tuple[str, int]]] = {"env": {}, "stand_weights": {}}
+def _citations(model_id: ModelId) -> dict[str, dict[str, tuple[str, str, int]]]:
+    """The locomote stage's cited lines by table: ``{"env": {key: (value, file, line)}, "stand_weights": {...}}``."""
+    tables: dict[str, dict[str, tuple[str, str, int]]] = {"env": {}, "stand_weights": {}}
     table = None
     for line in (_model_dir(model_id) / "locomote.toml").read_text().splitlines():
         if line.startswith("["):
             table = {"[env]": "env", "[commands.stand_weights]": "stand_weights"}.get(line.strip())
             continue
         if table is not None and (match := _CITATION.match(line)):
-            tables[table][match["key"]] = (match["value"], int(match["line"]))
+            tables[table][match["key"]] = (match["value"], match["file"], int(match["line"]))
     return tables
 
 
@@ -234,16 +240,20 @@ def test_the_stand_block_restates_no_weight_the_walk_already_pays(model_id):
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_each_stand_weight_and_setting_names_its_stance_line(model_id):
-    """Every stand weight cites ``hold.toml:N``, as does every ``[env]`` setting the locomote stage declares for a
-    stand term, and line N of the model's hold.toml holds that key at that value (comments aside)."""
+    """Each cited line must name the same key and value. Only T. rex width settings come from Recovery."""
     cited = _citations(model_id)
-    assert set(cited["stand_weights"]) == set(_stand(model_id)), "every stand weight cites its hold.toml line"
-    stance_lines = (_model_dir(model_id) / "hold.toml").read_text().splitlines()
+    assert set(cited["stand_weights"]) == set(_stand(model_id)), "every stand weight cites its source"
+    sources = {"hold.toml": (_model_dir(model_id) / "hold.toml").read_text().splitlines()}
+    if model_id == TYRANNOSAURUS_REX:
+        sources["recover.toml"] = (_model_dir(model_id) / "recover.toml").read_text().splitlines()
+        assert "stance_width_reference" in cited["env"]
     for table in ("stand_weights", "env"):
-        for key, (value, number) in cited[table].items():
-            source = stance_lines[number - 1]
+        for key, (value, filename, number) in cited[table].items():
+            retained = model_id == TYRANNOSAURUS_REX and key in {"stance_width_reference", "stance_width_weight"}
+            assert filename == ("recover.toml" if retained else "hold.toml"), key
+            source = sources[filename][number - 1]
             match = re.match(rf"^{key}\s*=\s*(?P<value>[^#]+?)\s*(#|$)", source)
-            assert match, f"[{table}] {key} cites hold.toml:{number}, which reads {source!r}"
+            assert match, f"[{table}] {key} cites {filename}:{number}, which reads {source!r}"
             assert _toml_value(key, match["value"]) == _toml_value(key, value), (table, key, number)
 
 

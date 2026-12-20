@@ -4,8 +4,8 @@ Designed in the 2026-10-19 night continuation and screened from scratch as stanc
 (docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md §17.5 and §18.1, decision D-D39).
 It is off by default, and off it changes nothing: no reward, no info key, no trajectory, no task fingerprint
 and no recorded stage config.  On, it is -w (1 - exp(-(s/tol)^2)), s the right foot site's lead over the left along
-the gravity-aligned pelvis heading, paid only after stance_width_settle_steps (a live locomote stage pays it at a
-zero command through its stand block, decision D-D62), and exactly mirror-invariant.
+the gravity-aligned pelvis heading, and exactly mirror-invariant. These tests use the settle gate, which pays
+after stance_width_settle_steps. Arm M Hold pays from step 1 (test_anatomical_stance_terms_gate.py).
 
 Every test starts from the hold stage's env kwargs with the two stagger keys removed, so "off" means off whether
 or not the committed hold.toml turns the term on.
@@ -39,8 +39,9 @@ SCREENED = {"stance_stagger_weight": 0.30, "stance_stagger_tolerance_m": 0.045}
 
 @pytest.fixture(scope="module")
 def off_kwargs():
-    """The hold stage's env kwargs with the stagger keys removed."""
+    """Isolate stagger under the settle gate still used by Recovery."""
     kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
+    kwargs["stance_terms_gate"] = "settle"
     # The committed hold turns the CoP band on as well (the r10 LTSB recipe, the stance-landing decision of
     # 2026-11-06): "off" is both off, so the stagger-on run differs from it by exactly the stagger term, summed as
     # reward_total sums it.
