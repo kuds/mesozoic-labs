@@ -135,8 +135,10 @@ def validate_push_config(
     (two simultaneous pushes would sum to a force the derivation never
     calibrated).
     """
-    if capture_velocity_multiple < 0.0:
-        raise ValueError("perturbation_capture_velocity_multiple must be >= 0")
+    if not math.isfinite(capture_velocity_multiple) or capture_velocity_multiple < 0.0:
+        raise ValueError("perturbation_capture_velocity_multiple must be finite and nonnegative")
+    if not all(map(math.isfinite, (interval_s, duration_s, jitter_s))):
+        raise ValueError("perturbation interval, duration and jitter must be finite")
     if min(interval_s, duration_s) <= 0.0 or jitter_s < 0.0:
         raise ValueError("perturbation interval/duration must be > 0 and jitter >= 0")
     if direction != "uniform_horizontal":
@@ -156,6 +158,31 @@ def validate_push_config(
         "jitter_steps": jitter_steps,
         "duration_steps": duration_steps,
     }
+
+
+def home_floor_contacts(model: Any, data: Any, root_body: int) -> np.ndarray:
+    """XY contacts between the free-root animal and the floor at its forwarded home pose."""
+    import mujoco
+
+    roots = model.body_rootid[model.geom_bodyid]
+
+    def points(state: Any) -> np.ndarray:
+        return np.asarray(
+            [c.pos[:2] for c in state.contact if (roots[c.geom1], roots[c.geom2]) in ((0, root_body), (root_body, 0))]
+        ).reshape(-1, 2)
+
+    contacts = points(data)
+    if len(contacts) < 2:
+        # Tangent pads can round just above the plane (5.6e-17 m on anatomical
+        # Triceratops). Probe one representable root-height step lower on a
+        # scratch pose. An airborne animal must still fail calibration.
+        probe = mujoco.MjData(model)
+        probe.qpos[:] = data.qpos
+        z = model.jnt_qposadr[model.body_jntadr[root_body]] + 2
+        probe.qpos[z] = math.nextafter(probe.qpos[z], -math.inf)
+        mujoco.mj_fwdPosition(model, probe)
+        contacts = points(probe)
+    return contacts
 
 
 def derive_push_parameters(
@@ -190,7 +217,7 @@ def derive_push_parameters(
     """
     import mujoco
 
-    if capture_velocity_multiple <= 0.0:
+    if not math.isfinite(capture_velocity_multiple) or capture_velocity_multiple <= 0.0:
         raise ValueError("derive_push_parameters requires a positive capture_velocity_multiple")
 
     free_joints = [j for j in range(model.njnt) if model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE]
@@ -219,13 +246,9 @@ def derive_push_parameters(
     # the margin from the CoM's ground projection to the axis-aligned hull
     # of the contact points, taken conservatively as the smallest of the
     # four side margins.
-    floor_geoms = {g for g in range(model.ngeom) if model.geom_bodyid[g] == 0}
-    contact_points = [
-        np.asarray(c.pos[:2]) for c in data.contact if (int(c.geom1) in floor_geoms) != (int(c.geom2) in floor_geoms)
-    ]
-    if len(contact_points) < 2:
+    points = home_floor_contacts(model, data, root_body)
+    if len(points) < 2:
         raise ValueError("home keyframe has fewer than two floor contacts; support polygon is undefined")
-    points = np.stack(contact_points)
     margins = np.concatenate([points.max(axis=0) - com[:2], com[:2] - points.min(axis=0)])
     support_radius = float(margins.min())
     if support_radius <= 0.0:

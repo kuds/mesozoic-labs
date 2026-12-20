@@ -69,6 +69,17 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
     # adds nothing to the reward and writes no info key, and its settings
     # stay out of the task fingerprint.
     OPT_IN_TASK_KWARGS = (
+        (
+            "perturbation_capture_velocity_multiple",
+            0.0,
+            (
+                "perturbation_capture_velocity_multiple",
+                "perturbation_interval",
+                "perturbation_jitter",
+                "perturbation_duration",
+                "perturbation_direction",
+            ),
+        ),
         ("tracking_progress_fraction", 0.0, ("tracking_progress_fraction",)),
         ("support_conditioned_alive_fraction", 0.0, ("support_conditioned_alive_fraction",)),
         ("bilateral_support_weight", 0.0, ("bilateral_support_weight", "foot_contact_saturation_force")),
@@ -136,6 +147,11 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         floor_impact_threshold_bw: float = 1.4,
         airborne_substep_weight: float = 0.0,
         spin_penalty_weight: float = 0.0,
+        perturbation_capture_velocity_multiple: float = 0.0,
+        perturbation_interval: float = 2.0,
+        perturbation_jitter: float = 0.5,
+        perturbation_duration: float = 0.20,
+        perturbation_direction: str = "uniform_horizontal",
     ):
         # Gymnasium consumes max_episode_steps for its TimeLimit wrapper.
         # Keep the native walking horizon long enough to reach the course end:
@@ -203,6 +219,11 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
             healthy_z_range=healthy_z_range,
             max_tilt_angle=max_tilt_angle,
             reset_noise_scale=reset_noise_scale,
+            perturbation_capture_velocity_multiple=perturbation_capture_velocity_multiple,
+            perturbation_interval=perturbation_interval,
+            perturbation_jitter=perturbation_jitter,
+            perturbation_duration=perturbation_duration,
+            perturbation_direction=perturbation_direction,
             command_mode=command_mode,
             command_config=command_config,
             tracking_progress_fraction=tracking_progress_fraction,

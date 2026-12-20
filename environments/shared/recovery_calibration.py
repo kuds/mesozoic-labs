@@ -99,7 +99,7 @@ def load_recovery_calibration(
     ``configs/<species>/<embodiment>/recovery_calibration.json``, whose ``species``
     and ``embodiment`` both name the model (decision D-D33).
     """
-    from .recovery_hold import HOLD_REFERENCE_MODEL, hold_reference_profile
+    from .recovery_hold import hold_reference_profile, uses_fixed_command_calibration
 
     path = model_id.path(CONFIGS_ROOT) / "recovery_calibration.json"
     try:
@@ -110,7 +110,7 @@ def load_recovery_calibration(
     except (OSError, ValueError) as exc:
         hint = (
             " Collect a certified Hold reference with scripts.calibrate_recovery --hold-stage-dir before freezing."
-            if model_id == HOLD_REFERENCE_MODEL
+            if not uses_fixed_command_calibration(model_id)
             else ""
         )
         raise GateResolutionError(f"cannot load recovery calibration {path}: {exc}.{hint}") from exc
@@ -159,8 +159,7 @@ def load_recovery_calibration(
     fingerprint = stage_task_fingerprint(model_id, stage, env_kwargs=measured_env, plant_identity=plant_identity)
     if profile.get("task_sha256") != fingerprint["task_sha256"]:
         raise GateResolutionError(f"{path} measured task fingerprint changed; recalibrate the recover implementation")
-    if model_id == HOLD_REFERENCE_MODEL:
-        # Physics-r7 posture constants must not be re-stamped as a current calibration.
+    if not uses_fixed_command_calibration(model_id):
         # Recompute every limit from the archived quiet samples and current identities.
         try:
             artifact = profile["provenance"]["measurement_artifact"]
@@ -171,7 +170,7 @@ def load_recovery_calibration(
                 raise ValueError("expected the model's archived Hold measurement")
             payload = gzip.decompress((CONFIGS_ROOT.parent / relative).read_bytes())
             derived = hold_reference_profile(
-                payload, measurement_artifact=artifact, calibration_id=profile["calibration_id"]
+                payload, model_id=model_id, measurement_artifact=artifact, calibration_id=profile["calibration_id"]
             )
             if _canonical(profile) != _canonical(derived):
                 raise ValueError("profile differs from the measured Hold reference")

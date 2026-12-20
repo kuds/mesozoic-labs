@@ -95,16 +95,6 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
             raise ValueError("reset_noise_scale must be between 0 and 0.1 radians")
         if not np.isfinite(max_tilt_angle) or not 0 < max_tilt_angle < np.pi / 2:
             raise ValueError("max_tilt_angle must be between 0 and pi/2 radians")
-        if not np.isfinite(perturbation_capture_velocity_multiple) or perturbation_capture_velocity_multiple < 0:
-            raise ValueError("perturbation_capture_velocity_multiple must be finite and nonnegative")
-        if perturbation_capture_velocity_multiple > 0:
-            for name, value in (
-                ("perturbation_interval", perturbation_interval),
-                ("perturbation_jitter", perturbation_jitter),
-                ("perturbation_duration", perturbation_duration),
-            ):
-                if not np.isfinite(value):
-                    raise ValueError(f"{name} must be finite")
 
         self.forward_vel_max = forward_vel_max
         self.posture_weight = posture_weight

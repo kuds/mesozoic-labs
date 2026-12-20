@@ -26,7 +26,7 @@ from environments.shared.recovery_evaluation import (
     zero_action_controller,
 )
 from environments.shared.recovery_evidence import read_policy_recovery_panel
-from environments.shared.recovery_hold import HOLD_REFERENCE_MODEL
+from environments.shared.recovery_hold import uses_fixed_command_calibration
 from environments.shared.reporting import save_results_csv, write_stage_summary
 from environments.shared.reporting.summaries import _canonical_stage_summary
 from environments.shared.task_fingerprint import stage_task_fingerprint
@@ -117,9 +117,9 @@ def check_recovery(model: ModelId, stage: str, tmp_path: Path) -> None:
     n = limits.min_eval_episodes
     assert n == 40
     with build_env(model, stage) as env:
-        # T. rex has no current certified Hold calibration. Use the provisional
-        # diagnostic predicate at reset height and only the paired selection judge.
-        if model == HOLD_REFERENCE_MODEL:
+        # The scripted panel needs no learned Hold checkpoint. For models
+        # calibrated from Hold, use reset height only in this diagnostic.
+        if not uses_fixed_command_calibration(model):
             safe, height = DEFAULT_SAFE_SET, None
         else:
             profile = load_recovery_calibration(model, stage, env=env)
@@ -163,12 +163,11 @@ def check_recovery(model: ModelId, stage: str, tmp_path: Path) -> None:
     assert result.passed
     tied = evaluate_recovery_selection(resolution, outcomes, {**controls, "brace": outcomes})
     assert not tied.passed and any("brace: paired_success_delta_lcb" in failure for failure in tied.failures)
-    # 20/40 against two winless controls clears the T. rex 0.30 bar but misses
-    # both Compsognathus 0.50 bars. The paired bound clears all three targets.
+    # Check each declared target against the exact lower bound for 20/40.
     half = {seed: seed >= START + 20 for seed in outcomes}
     borderline = evaluate_recovery_selection(resolution, half, dict.fromkeys(controls, controls["zero_action"]))
     assert borderline.success_lcb == pytest.approx(beta.ppf(0.05, 20, 21))
-    assert borderline.passed is (model == HOLD_REFERENCE_MODEL)
+    assert borderline.passed == (beta.ppf(0.05, 20, 21) >= curriculum["min_recovery_success_lcb"])
 
     row = {
         "stage": stage,

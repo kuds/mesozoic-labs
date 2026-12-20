@@ -93,8 +93,12 @@ exclude = ["environments.*.tests", "environments.*.tests.*"]
 "environments.brachiosaurus_altithorax.anatomical" = ["assets/textures/*.png"]
 "environments.dibothrosuchus_elaphros.anatomical" = ["assets/textures/*.png"]
 "environments.triceratops_horridus.anatomical" = ["assets/adult_hide.png"]
-# Ship only runtime data. Loading a T. rex recovery profile also requires
-# the measured Hold samples used to reconstruct its safe set.
+# Certified Hold profiles require their archived samples at load time.
+"environments.allosaurus_fragilis" = ["data/*.json.gz"]
+"environments.brachiosaurus_altithorax" = ["data/*.json.gz"]
+"environments.dibothrosuchus_elaphros" = ["data/*.json.gz"]
+"environments.triceratops_horridus" = ["data/*.json.gz"]
+"environments.velociraptor_mongoliensis" = ["data/*.json.gz"]
 "environments.tyrannosaurus_rex" = ["data/*.json.gz"]
 "environments.compsognathus_longipes" = ["data/model_parameters.json"]
 "environments.shared" = ["data/plant_manifest.generated.json"]

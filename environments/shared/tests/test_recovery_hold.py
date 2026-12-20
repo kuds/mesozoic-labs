@@ -12,6 +12,7 @@ from environments.shared import recovery_hold as hold
 from environments.shared.curriculum.gate_resolver import GateResolutionError
 from environments.shared.curriculum.stance_heading_gate import HEADING_GRID_DEG
 from environments.shared.harnesses import freeze_recovery_gate
+from environments.shared.model_id import ModelId
 from environments.shared.reporting.stance_report import write_stance_heading_report
 from environments.shared.result_bundle.gate_verdict import write_gate_verdict
 from environments.shared.scripts import assemble_recovery_profile as assembler
@@ -19,17 +20,18 @@ from environments.shared.scripts import assemble_recovery_profile as assembler
 from .stance_heading_helpers import heading_report
 from .stance_v2_helpers import handoff_pair
 
-MODEL = hold.HOLD_REFERENCE_MODEL
+MODEL = ModelId("tyrannosaurus_rex", "anatomical")
+SETTLE_STEPS, HORIZON = 200, 1000
 
 
 @pytest.fixture(scope="module")
 def identity():
-    return hold._reference_identity()
+    return hold._reference_identity(MODEL)
 
 
 def test_certified_reference_checks_current_heading_panel_and_both_files(tmp_path, identity):
     with pytest.raises(ValueError, match="certified Hold"):
-        hold.measure_hold_reference(tmp_path)
+        hold.measure_hold_reference(tmp_path, model_id=MODEL)
     curriculum = hold.load_stage_config(MODEL, "hold")["curriculum_kwargs"]
     rewards = {(index, yaw): {"reward": 3000.0} for index in range(40) for yaw in HEADING_GRID_DEG}
     report = heading_report(tmp_path, curriculum, task_sha256=identity["hold_task_sha256"], defects=rewards)
@@ -54,6 +56,9 @@ def test_certified_reference_checks_current_heading_panel_and_both_files(tmp_pat
     )
     policy, normalization, source = hold._certified_pair(tmp_path, identity)
     assert (policy, normalization, source["algorithm"]) == (checkpoint, stats, "ppo")
+    other = ModelId("allosaurus_fragilis", "anatomical")
+    with pytest.raises(ValueError, match="allosaurus_fragilis"):
+        hold._certified_pair(tmp_path, {**identity, **other.record()})
     with pytest.raises(ValueError, match="another gate"):
         hold._certified_pair(tmp_path, {**identity, "hold_gate_sha256": "stale"})
     for path in (checkpoint, stats):
@@ -69,7 +74,7 @@ def test_certified_reference_checks_current_heading_panel_and_both_files(tmp_pat
 
 class QuietHold:
     perturbation_capture_velocity_multiple = 0.0
-    max_episode_steps = hold.HORIZON
+    max_episode_steps = HORIZON
     dt = 0.01
     action_space = None
     falls = False
@@ -80,11 +85,11 @@ class QuietHold:
 
     def step(self, action):
         self.step_number += 1
-        end = self.step_number == hold.HORIZON
+        end = self.step_number == HORIZON
         return None, 0, end and self.falls, end, {}
 
     def sample(self):
-        if self.step_number <= hold.SETTLE_STEPS:
+        if self.step_number <= SETTLE_STEPS:
             return [0.75, 0.4, 0.45, 0.0]
         return [1.0 + (-1) ** self.step_number * 0.01, 0.02, 0.03, 2.0]
 
@@ -101,10 +106,10 @@ def measured(identity):
         patch.setattr(hold, "build_env", lambda *a: nullcontext(env))
         patch.setattr(hold, "posture_sample", lambda env: env.sample())
         patch.setattr(freeze_recovery_gate, "policy_controller", lambda *a, **kw: lambda obs: None)
-        measurement = hold.measure_hold_reference(None)
+        measurement = hold.measure_hold_reference(None, model_id=MODEL)
         env.falls = True
         with pytest.raises(ValueError, match="step 1000"):
-            hold.measure_hold_reference(None)
+            hold.measure_hold_reference(None, model_id=MODEL)
     assert len(measurement["episodes"]) == 20
     assert sum(len(row["samples"]) for row in measurement["episodes"]) == 16000
     return {**measurement, "provenance": {"source_sha256": {}}}
@@ -168,3 +173,16 @@ def test_assembly_requires_the_complete_quiet_seed_block(edit, measured):
         assembler.assemble_recovery_profile(
             MODEL, json.dumps(edited).encode(), measurement_artifact="quiet.json.gz", calibration_id="test"
         )
+
+
+@pytest.mark.parametrize(
+    ("model", "settle"),
+    [
+        (MODEL, 200),
+        (ModelId("brachiosaurus_altithorax", "anatomical"), 100),
+        (ModelId("triceratops_horridus", "anatomical"), 75),
+        (ModelId("triceratops_horridus", "robot"), 24),
+    ],
+)
+def test_quiet_window_uses_the_selected_hold(model, settle):
+    assert hold._quiet_window(model) == (settle, 1000)
