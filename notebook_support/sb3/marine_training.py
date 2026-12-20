@@ -25,14 +25,20 @@ def timestep_budget(config: TrainingConfig) -> int:
     return swimmer_config.timestep_budget(config.species, config.behavior, config.total_timesteps)
 
 
+def run_tree(species: str, behavior: str) -> Path:
+    """Location of a swimmer's runs relative to the log root."""
+    if species not in SPECIES:
+        raise ValueError(f"Unknown marine species: {species}")
+    if behavior not in BEHAVIORS:
+        raise ValueError(f"Choose a behavior for {species} from {', '.join(BEHAVIORS)}.")
+    return Path("marine") / species / behavior
+
+
 def validate(config: TrainingConfig) -> None:
     """Reject unsupported models and training options before touching storage."""
-    if config.species not in SPECIES:
-        raise ValueError(f"Unknown marine species: {config.species}")
+    run_tree(config.species, config.behavior)
     if config.embodiment != "anatomical":
         raise ValueError(f"{config.species} has no {config.embodiment!r} embodiment. Choose anatomical.")
-    if config.behavior not in BEHAVIORS:
-        raise ValueError(f"Choose a behavior for {config.species} from {', '.join(BEHAVIORS)}.")
     if config.mode == "view":
         return
     if config.mode != "train":
@@ -246,14 +252,21 @@ def run_swimming(root: Path, output: Path, args: list[str], *, on_progress: Prog
 
 
 def train(
-    root: Path, log_base: Path, config: TrainingConfig, *, in_colab: bool, on_progress: ProgressObserver | None = None
+    root: Path,
+    log_base: Path,
+    config: TrainingConfig,
+    *,
+    in_colab: bool,
+    on_progress: ProgressObserver | None = None,
+    output: Path | None = None,
 ) -> Path:
     """Start a new run or evaluate a checkpoint into a fresh output directory."""
     validate(config)
     if config.mode != "train":
         raise ValueError("Viewing reports cannot start a training run.")
     ensure_sources(root, in_colab=in_colab, species=config.species)
-    output = log_base / "marine" / config.species / config.behavior / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    if output is None:
+        output = log_base / run_tree(config.species, config.behavior) / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     args = [
         config.species,
         "--behavior",

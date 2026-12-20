@@ -94,6 +94,7 @@ def test_colab_files_are_pinned_separately_from_write_targets(monkeypatch, runs)
         "recovery": "backup",
         f"{SPECIES}/anatomical/ppo_quick_test": "quick",
         f"{SPECIES}/anatomical/ppo": "full",
+        **{f"marine/keuppia_levante/{task}": task for task in ("hold", "locomote", "follow_direction", "recover")},
     }
     selected = {**targets, **{f"{SPECIES}/{run}.zip": run for run in runs}}
     choose = Mock(return_value=selected)
@@ -104,7 +105,7 @@ def test_colab_files_are_pinned_separately_from_write_targets(monkeypatch, runs)
     verify = Mock()
     monkeypatch.setattr(authorize, "verify", verify)
 
-    config = authorize._selection(Mock(), "key", "app", [SPECIES], exports)
+    config = authorize._selection(Mock(), "key", "app", [SPECIES, "keuppia_levante"], exports)
     assert choose.call_args.args[-1] == list(selected)
     verify.assert_called_once_with(files, targets)
     assert config["targets"] == targets

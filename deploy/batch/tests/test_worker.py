@@ -68,6 +68,7 @@ def test_last_periodic_save_waits_for_the_final_pair(monkeypatch):
 
 
 def test_expired_drive_access_stops_before_training(monkeypatch, capsys):
+    monkeypatch.delenv("GCS_BUCKET", raising=False)
     monkeypatch.setenv("MESO_DRIVE", '{"targets": {}, "oauth": {}}')
     monkeypatch.setattr(
         "sys.argv", ["worker", "--species", "velociraptor_mongoliensis", "--run-id", "test", "--image", "offline"]

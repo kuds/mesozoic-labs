@@ -4,8 +4,9 @@ import re
 from pathlib import Path
 
 from environments.shared.run_tree import run_tree_name
-from environments.shared.species_names import require_model_id
+from environments.shared.species_names import require_model_id, species_ids
 from environments.shared.stage_manifest import StageManifestError, load_stage_manifest
+from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import TrainingConfig
 
 MAX_ARCHIVE_BYTES = 8 * 1024**3  # Bound each ZIP transfer and its uncompressed copy on the worker.
@@ -21,7 +22,15 @@ def validate_bucket(name: str) -> None:
         raise ValueError("Use a bare GCS_BUCKET name of 3–63 lowercase letters, digits or hyphens")
 
 
-def destination(species: str, kind: str) -> str:
+def batch_species():
+    return (*species_ids(), *marine_training.SPECIES)
+
+
+def destination(species: str, kind: str, behavior: str = TrainingConfig.behavior) -> str:
+    if species in marine_training.SPECIES:
+        if kind != "screen":
+            raise ValueError("Swimmers use experimental screens. Use --total-timesteps 512 for a short run.")
+        return marine_training.run_tree(species, behavior).as_posix()
     model = require_model_id(species, "anatomical")
     return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()
 
@@ -31,6 +40,12 @@ def valid_run_name(name):
 
 
 def normalize(species, behavior=None, trunk_from=None):
+    if species in marine_training.SPECIES:
+        if trunk_from not in (None, ""):
+            raise ValueError("Swimmers use --checkpoint-path instead of --trunk-from")
+        behavior = TrainingConfig.behavior if behavior is None else behavior
+        marine_training.run_tree(species, behavior)
+        return behavior, ""
     manifest = load_stage_manifest(require_model_id(species, "anatomical"))
     try:
         target = manifest.resolve_behavior(TrainingConfig.behavior if behavior is None else behavior)
@@ -47,3 +62,51 @@ def normalize(species, behavior=None, trunk_from=None):
     if trunk_from not in ("", "auto") and not valid_run_name(trunk_from):
         raise ValueError("Use a parent run ID or auto for --trunk-from, without a path")
     return target.id, trunk_from
+
+
+SWIMMER_OPTIONS = {
+    "total_timesteps",
+    "checkpoint_every",
+    "checkpoint_path",
+    "eval_seeds",
+    "eval_workers",
+    "record_forces",
+    "allow_plant_change",
+}
+
+
+def screen_config(species, seed, behavior, options):
+    """Apply the notebook's parsing, defaults and validation before provisioning a VM."""
+    if not isinstance(options, dict) or options.keys() - SWIMMER_OPTIONS or species not in marine_training.SPECIES:
+        raise ValueError("Invalid swimmer options")
+    config = TrainingConfig.from_form(
+        **options,
+        species=species,
+        embodiment="anatomical",
+        seed=seed,
+        behavior=behavior,
+        use_google_drive=False,
+        auto_disconnect=False,
+    )
+    if not isinstance(config.checkpoint_path, str):
+        raise ValueError("Expected a swimmer checkpoint path")
+    marine_training.validate(config)
+    if config.checkpoint_path:
+        checkpoint_source(config)
+    return config
+
+
+def checkpoint_source(config):
+    """A trusted policy in a published run below logs/marine/<species>/."""
+    source, _, tail = config.checkpoint_path.partition("/")
+    run, _, file = tail.partition("/")
+    name = file.removesuffix(".zip")
+    if (
+        not valid_run_name(run)
+        or not (source == config.behavior or (source == "hold" and marine_training.timestep_budget(config) > 0))
+        or (name != source and not re.fullmatch(rf"checkpoints/{source}-[0-9]+", name))
+    ):
+        raise ValueError(
+            "Use --checkpoint-path BEHAVIOR/RUN_ID/BEHAVIOR.zip or a matching checkpoints/BEHAVIOR-STEP.zip"
+        )
+    return destination(config.species, "screen", source), run, name + ".zip"

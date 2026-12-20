@@ -21,7 +21,8 @@ only while installing packages.
 
 The named volume keeps the [managed CLI](../../docs/SB3_TRAINING.md) run
 after the container exits. Omit `--run-kind quick_test` for full training.
-A failed training gate returns a nonzero status and preserves its evidence.
+A failed land training gate returns a nonzero status and preserves its evidence.
+For swimming experiments, see [Run a swimmer](#run-a-swimmer).
 
 ## One-time Google Cloud setup
 
@@ -73,7 +74,9 @@ of the secret.
    Move to production and reauthorize before unattended use.
 2. In private My Drive, create a recovery folder outside the logs tree.
    Check that `mesozoic-labs/logs/<species>/anatomical/` contains folders
-   named `ppo_quick_test` and `ppo`. Create only missing folders.
+   named `ppo_quick_test` and `ppo` for land species. For each swimmer create
+   `mesozoic-labs/logs/marine/<species>/` with one folder per behavior
+   (`hold`, `locomote`, `follow_direction`, `recover`). Create only missing folders.
 3. On the computer with your browser, use Python 3.12 from the repository root.
 
 ```sh
@@ -93,7 +96,7 @@ previous secret version enabled until its jobs have finished.
 ## Recovery and publication
 
 Each worker runs the managed session for one anatomical PPO behavior. The
-training directory stays local. Between training steps, a synchronous observer
+training directory stays local. For land species, a synchronous observer
 checks for a new intact policy and normalization pair. It also saves the final
 pair before reporting. Full runs use the shared checkpoint default. The
 quick test requests 50,000 steps per trained stage and saves every 10,000
@@ -126,7 +129,7 @@ all recovery uploads. A lost VM or interrupted transfer requires a fresh run.
 inventories. Publication moves the verified folder into the selected tree
 and trashes redundant recovery objects. Drive trash counts toward quota.
 
-On both backends a failed gate preserves evidence and exits nonzero.
+On both backends a failed land gate preserves evidence and exits nonzero.
 Complete runs must pass a fresh check of the report page, index and expected
 media before publication, including on a sealed retry. A reporting failure
 or backup transfer error stops the task. Resume from the last verified save,
@@ -171,8 +174,8 @@ python -m deploy.batch.launch velociraptor_mongoliensis --quick-test
 
 Add `--submit` to start a billable task. Record the job ID printed by that
 invocation. New previews generate their own IDs. Each job uses one standard
-`e2-standard-4` in the default network, with a 36-hour task limit and zero
-automatic retries. It needs outbound internet access. Check the Batch job's
+`e2-standard-4` in the default network with zero automatic retries. The task
+limit is 36 hours, extended to 96 hours for full swimmer training. It needs outbound internet access. Check the Batch job's
 **Logs** for the run ID, digest, verified steps, training outcome and
 publication confirmation.
 
@@ -189,7 +192,57 @@ to start a fresh VM. The next job ID is fixed so concurrent attempts to
 replace the same job collide. Keep the job records until recovery is complete.
 A failed gate with an archived run is a result and needs no replacement.
 
-## Train locomotion and follow direction
+## Run a swimmer
+
+Both swimmers use the [same session as the notebook and CLI](../../examples/shared/SWIMMING.md).
+Preview a short Hold run for each species. Add `--submit` to launch.
+
+```sh
+python -m deploy.batch.launch nanaimoteuthis_haggarti --total-timesteps 32768
+python -m deploy.batch.launch keuppia_levante --total-timesteps 32768
+```
+
+Omit the budget for the species' full Hold recipe (11 million steps).
+`--behavior locomote`, `follow_direction` and `recover` each default to 512
+steps and can start from scratch. All four behaviors accept `--seed`,
+`--checkpoint-every`, `--eval-seeds "9001 8006"`, `--eval-workers` and
+`--record-forces` or `--no-record-forces`. Use `--total-timesteps 512` for
+one PPO update. The staged `--quick-test` and `--trunk-from` controls are
+for land species.
+
+To reuse a trusted Batch policy from the same species and storage backend,
+give its path relative to `logs/marine/<species>/`. Zero steps evaluate
+the policy alone. A positive budget adds training steps. Hold can also
+initialize another behavior. The same task and plant checks run on the VM.
+Use `--allow-plant-change` only for a deliberate comparison.
+
+```sh
+python -m deploy.batch.launch keuppia_levante --total-timesteps 0 \
+  --checkpoint-path "hold/$RUN_ID/hold.zip"
+python -m deploy.batch.launch keuppia_levante --behavior recover \
+  --checkpoint-path "hold/$RUN_ID/checkpoints/hold-16384.zip"
+```
+
+During training each observed periodic backup contains just the latest
+completed PPO archive. `--resume` continues from it with the remaining
+budget. As in the notebook, the new segment reports its own training and
+screens. `batch.json` records the original settings and completed steps
+before recovery. `--checkpoint-every 0` disables intermediate saves and
+screens. A sealed retry republishes the finished run without training.
+
+Results go to `mesozoic-labs/logs/marine/<species>/<behavior>/<run_id>/`.
+Read `reports/summary.md` for the leading policy and `screen.json` for
+the final policy. GCS publishes `reports/summary.json` last. A successful
+job means the experiment and publication finished. Swimmer screens do
+not certify land stages or enter certification counts.
+
+At the default interval of 16,384 steps, full Hold produces 671 intermediate
+screens plus the final one. Jobs at or above the full Hold budget request a
+100 GiB balanced boot disk and a 96-hour limit. Check throughput, storage
+growth and reporting time in a short run before committing to the full
+budget. The 8 GiB GCS recovery limit also applies to finished swimmer runs.
+
+## Train land locomotion and follow direction
 
 Full runs train one behavior per job. Hold is the default. After each
 prerequisite certifies and finishes archiving, use its **run ID** from the
