@@ -222,7 +222,7 @@ def brace_controller(env: Any, predict: Callable[[Any], np.ndarray]) -> Callable
 
 
 def posture_sample(env: Any) -> list[float]:
-    """Pelvis height, tilt, planar speed and minimum force across feet, all in SI units."""
+    """Pelvis height, tilt, planar speed and minimum bilateral foot force, all in SI units."""
     forces = env._foot_contact_forces()
     return [
         float(env.data.qpos[2]),
