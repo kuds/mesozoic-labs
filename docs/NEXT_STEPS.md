@@ -630,6 +630,14 @@ date (section 1's note of this date, and the note after D-D38's below).*
 `6ebb324c` (was `1a2fa8ca`); the steps below use it. Its task `2624c86a` and
 recipe `c64211e8` are unchanged.*
 
+**MST-1 results, 2026-12-19.** The nine 4M screens and three Arm M
+continuations are complete. The [Arm M decision review](investigations/TREX_HOLD_MST1.md)
+recommends 11M steps, reset noise 0.05, state-based stance rewards, zero
+width weight and the critic clock off for T. rex Hold. The reward, gate and
+notebook defaults remain unchanged. Keep certification paused pending a
+separate recipe change and validation. The older launch settings below
+describe the previous recipe.
+
 *2026-12-16 (decision D-D83): the T. rex hold certification pair below is
 paused and not to be launched yet. Screen MST-1 runs first: the hold on its
 recipe without the phase (`054ab483`, `CRITIC_PHASE = False`), seeds 42, 60
