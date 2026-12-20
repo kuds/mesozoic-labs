@@ -1,10 +1,12 @@
-"""The same physical counterexamples must fail every biped's configured hold check."""
+"""Biped Hold calibrations and the physical counterexamples every model must reject."""
 
+import math
 from dataclasses import replace
 
+import numpy as np
 import pytest
 
-from environments.shared.config import load_stage_config
+from environments.shared.config import build_env, load_stage_config
 from environments.shared.curriculum.stance_gate_v2 import (
     StanceV2Thresholds,
     classify_stance_episode,
@@ -12,12 +14,50 @@ from environments.shared.curriculum.stance_gate_v2 import (
     statue_reference,
 )
 from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_GATE_KIND
+from environments.shared.gait.morphology import Morphology
+from environments.shared.gait.recorder import SubstepContactRecorder
 from environments.shared.gait.stance_metrics import episode_stance_metrics
+from environments.shared.model_id import ModelId
 from environments.shared.species_names import model_entry, model_ids
 
 from .test_gait_stance_metrics import statue_trace
 
 BIPEDS = [mid for mid in model_ids() if model_entry(mid)["gait"] == "Bipedal"]
+
+# Control Hz, settling seconds, box-pad CoP limit, whole-foot CoP reward weight.
+CALIBRATION = {
+    ModelId("velociraptor_mongoliensis", "anatomical"): (100, 1, None, 0.0),
+    ModelId("tyrannosaurus_rex", "anatomical"): (100, 2, 0.80, 0.30),
+    ModelId("allosaurus_fragilis", "anatomical"): (100, 2, None, 0.0),
+    ModelId("compsognathus_longipes", "anatomical"): (50, 4, 0.70, 0.0),
+    ModelId("compsognathus_longipes", "robot"): (50, 4, 0.70, 0.0),
+}
+
+
+@pytest.mark.parametrize("model_id", BIPEDS, ids=str)
+def test_hold_pressure_measurements_match_the_feet_and_control_rate(model_id):
+    hz, settle_s, pad_limit, band_weight = CALIBRATION[model_id]
+    gate = load_stage_config(model_id, "hold")["curriculum_kwargs"]
+    thresholds = StanceV2Thresholds.from_curriculum(gate)
+    assert (gate["timesteps"], thresholds.min_eval_episodes) == (11_000_000, 40)
+    assert thresholds.max_sole_cop_fore_aft == pad_limit
+    with build_env(model_id, "hold") as env:
+        assert env.dt == pytest.approx(1 / hz)
+        assert env.max_episode_steps == 1000
+        assert thresholds.settle_steps * env.dt == pytest.approx(settle_s)
+        assert getattr(env, "stance_cop_band_weight", 0.0) == band_weight
+        with SubstepContactRecorder(env, Morphology.from_env(env, model_id)) as recorder:
+            env.reset(seed=3042)
+            action = np.zeros(env.model.nu)
+            _, reward, _, _, info = env.step(action)
+            recorder.end_step(action, reward)
+            trace = recorder.end_episode()
+
+    # Score one real step to check availability alone. An unavailable coordinate must stay NaN.
+    row = episode_stance_metrics(trace, settle_steps=0)
+    assert math.isnan(row.max_sole_cop_fore_aft) == (pad_limit is None)
+    assert math.isnan(row.max_foot_cop_fore_aft) == (band_weight == 0)
+    assert ("reward_stance_cop_band" in info) == (band_weight > 0)
 
 
 @pytest.mark.parametrize("model_id", BIPEDS, ids=str)
@@ -37,6 +77,7 @@ def test_biped_holds_require_sustained_load_on_each_foot(model_id):
         return {reason_key(reason) for reason in reasons}
 
     assert not failures()
+    assert not failures(min_foot_load_share=0.40, min_foot_load_share_windowed=0.35, all_feet_support=0.98)
     assert failures(min_foot_load_share_windowed=0.34) == {"min_foot_load_share_windowed"}
     assert "min_foot_load_share" in failures(min_foot_load_share=0.39, min_foot_load_share_windowed=0.39)
     assert failures(foot_on_foot_fraction=0.03) == {"max_foot_contact_fraction"}

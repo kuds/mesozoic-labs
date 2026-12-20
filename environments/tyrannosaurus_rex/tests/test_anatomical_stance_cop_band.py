@@ -803,7 +803,7 @@ def test_the_shared_reduction_is_pinned_on_contacts_that_straddle_its_thresholds
 #: and the left limb's largest substep force 0.104 N (its digit), a body and a prop on the floor, a sole on the other
 #: sole.  Step 2: the right foot carries 4e-10 N (the 1e-9 N load rule: no CoP), the left 5e-4 N on its digit (a CoP,
 #: not loaded).  Step 3: an empty substep, then the right sole alone at 0.1 N.  Each sole moves between substeps; the
-#: left one is turned 90 degrees about z.
+#: left one is turned 90 degrees about z. Step 4 grows the contact count mid-step. Step 5 is entirely airborne.
 FUSED_STEPS: tuple[Any, ...] = (
     (  # (geom1, geom2, normal force, world point), per substep
         [
@@ -819,6 +819,8 @@ FUSED_STEPS: tuple[Any, ...] = (
     ),
     ([(0, 4, 3e-4, (-0.02, 0.41, 0.0)), (0, 1, 4e-10, (0.01, 0.0, 0.0))], [(0, 4, 2e-4, (-0.01, 0.41, 0.0))]),
     ([], [(0, 1, 0.1, (0.01, 0.005, 0.0))]),
+    ([(0, 3, 0.8, (0.0, 0.34, 0.0))], [(0, 1, 0.23, (0.03, 0.0, 0.0))] * 131),
+    ([], []),
 )
 
 
@@ -956,16 +958,32 @@ def test_the_fused_reader_is_the_shared_reduction_on_contacts_that_straddle_its_
     reader = StepFootCop(SimpleNamespace(model=model, frame_skip=2), morphology)
     readings = []
     for step, substeps in enumerate(steps, start=1):
+        expected = _shared_reading(morphology, model, substeps)
         for substep, data in enumerate(substeps):
             reader.record(model, data, step, substep)
-        readings.append((reader.reading(step, model, substeps[-1]), _shared_reading(morphology, model, substeps)))
-    # A state read outside a recorded step: its current data as one substep.
-    readings.append((reader.reading(99, model, steps[0][0]), _shared_reading(morphology, model, steps[0][:1])))
+            # MuJoCo reuses these arrays immediately after the hook returns.
+            data.contact.geom.fill(0)
+            data.contact.pos.fill(0)
+            data.contact.efc_address.fill(-1)
+            data.efc_force.fill(0)
+            data.geom_xpos.fill(0)
+            data.geom_xmat.fill(0)
+        reading = reader.reading(step, model, substeps[-1])
+        assert reading.substeps == len(substeps)
+        readings.append((reading, expected))
+    # A different step and a hand pose at the same step both require a fresh instantaneous reading.
+    _, _, fresh = _fused_scene(cone, condims)
+    readings.append((reader.reading(99, model, fresh[0][0]), _shared_reading(morphology, model, fresh[0][:1])))
+    reader.record(model, fresh[0][0], 1, 0)
+    reader.forget()
+    readings.append((reader.reading(1, model, fresh[0][1]), _shared_reading(morphology, model, fresh[0][1:])))
+    assert readings[-2][0].substeps == readings[-1][0].substeps == 1
+    # Check after all the writes so a reused buffer cannot silently mutate a previous reading.
     for fused, shared in readings:
         for name, want in shared.items():
             got = getattr(fused, name)
             assert got.dtype == want.dtype and got.tobytes() == want.tobytes(), (name, got, want)
-    (first, _), (second, _), (third, _), _fallback = readings
+    (first, _), (second, _), (third, _) = readings[:3]
     assert first.pad_loaded.tolist() == [True, False]  # a 0.105 N sole contact passes 0.1 N, a 0.0999 N one does not
     assert first.foot_loaded.tolist() == [True, True]  # the 0.104 N limb is loaded at 0.1 N
     assert np.isnan(second.foot_cop[0]) and np.isnan(second.pad_cop[0])  # 4e-10 N: under the 1e-9 N load rule
