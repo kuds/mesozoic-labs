@@ -122,7 +122,9 @@ from ..diagnostics import with_terminal_reward
 from ..episode_outcome import survival_mask, survived_horizon
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text, read_json_object
 from ..gait.actuation import is_angular_position_control as _is_angular_position_control
-from ..gait.constants import SATURATION_ABS
+from ..gait.constants import LOAD_WINDOW_S, SATURATION_ABS
+from ..gait.quadruped_hold import QUADRUPED_HOLD_FIELDS, episode_quadruped_hold
+from ..gait.quadruped_hold import TEXT_FIELDS as QUADRUPED_TEXT_FIELDS
 from ..gait.stance_metrics import (
     STANCE_METRIC_FIELDS,
     STANCE_METRIC_FOOT_FIELDS,
@@ -263,7 +265,8 @@ def run_panel(
     :class:`~environments.shared.gait.stance_metrics.StanceEpisodeMetrics`
     per episode, measured with ``settle_steps``) and ``measurement`` (the
     :func:`~environments.shared.gait.constants.measurement_manifest` the
-    metrics mean what they mean under) to the result.  The recorder reads
+    metrics mean what they mean under) to the result. Quadrupeds also have
+    report-only ``quadruped_hold`` diagnostics on each episode. The recorder reads
     the physics and never writes it (the trajectory is bit-identical,
     ``test_gait_recorder.py``), so every other number in the result is the
     one an unrecorded panel would produce.  Without it the rollout is
@@ -301,6 +304,7 @@ def run_panel(
     recorder: Any = None
     measurement: dict[str, Any] | None = None
     stance_metrics: list[StanceEpisodeMetrics] = []
+    quadruped_hold: list[dict[str, float | str]] = []
     yaw_changes: list[float] = []
 
     try:
@@ -337,6 +341,7 @@ def run_panel(
             impulse=impulse,
             recorder=recorder,
             stance_metrics=stance_metrics,
+            quadruped_hold=quadruped_hold,
             spawn_yaw=spawn_yaw,
             # Only the heading probe reads the yaw; every other panel rolls exactly as before.
             yaw_changes=yaw_changes if spawn_yaw is not None else None,
@@ -407,6 +412,9 @@ def run_panel(
     if floor_truth:
         result["stance_metrics"] = stance_metrics
         result["measurement"] = measurement
+        for row, diagnostics in zip(result["episodes"], quadruped_hold, strict=True):
+            if diagnostics:
+                row["quadruped_hold"] = diagnostics
     if spawn_yaw is not None:
         result["yaw_changes"] = yaw_changes
     return result
@@ -633,6 +641,7 @@ def _roll_episodes(
     impulse: "RootImpulse | None" = None,
     recorder: Any = None,
     stance_metrics: "list[StanceEpisodeMetrics] | None" = None,
+    quadruped_hold: list[dict[str, float | str]] | None = None,
     spawn_yaw: "SpawnYaw | None" = None,
     yaw_changes: "list[float] | None" = None,
 ) -> None:
@@ -717,6 +726,15 @@ def _roll_episodes(
                         terminated=bool(terminated), truncated=bool(truncated), termination_reason=str(reason)
                     )
                     stance_metrics.append(episode_stance_metrics(trace, settle_steps=settle_steps))
+                    if quadruped_hold is not None:
+                        try:
+                            diagnostics = episode_quadruped_hold(trace, settle_steps=settle_steps)
+                        except Exception:  # Report-only telemetry must never change a verdict.
+                            logger.warning(
+                                "Quadruped Hold telemetry unavailable for seed %d", seed + index, exc_info=True
+                            )
+                            diagnostics = {}
+                        quadruped_hold.append(diagnostics)
                 break
         action_stats.reset_history()
         if yaw_changes is not None:
@@ -1373,6 +1391,8 @@ def _stance_v2_episode_rows(
         if reasons is not None:
             row["clean"] = not reasons[index]
             row["reasons"] = list(reasons[index])
+        if "quadruped_hold" in touch:
+            row["quadruped_hold"] = touch["quadruped_hold"]
         row.update(episode.as_row())
         rows.append(row)
     return rows
@@ -2456,6 +2476,49 @@ def _heading_table(headings: list[dict[str, Any]], *, compact: bool = False) -> 
     return lines
 
 
+def _quadruped_hold_lines(rows: list[dict[str, Any]]) -> list[str]:
+    """Describe the worst measured windows in the supplied policy rows."""
+    measured = [r for r in rows if isinstance(r.get("quadruped_hold"), Mapping) and r["quadruped_hold"]]
+    if not measured:
+        return []
+    lines = [f"Quadruped Hold · sliding {LOAD_WINDOW_S:g} s after settling (diagnostics only)"]
+    for key, label, reduce, spec in (
+        ("foot_load_share_sliding_min", "Lightest leg", min, ".2%"),
+        ("front_load_imbalance_sliding_max", "Front pair imbalance", max, ".2%"),
+        ("rear_load_imbalance_sliding_max", "Rear pair imbalance", max, ".2%"),
+        ("sole_cop_fore_aft_sliding_max", "Pad pressure (half-lengths)", max, ".3f"),
+    ):
+        candidates = [
+            (value, row) for row in measured if (value := _finite_number(row["quadruped_hold"].get(key))) is not None
+        ]
+        if not candidates:
+            if any(key in row["quadruped_hold"] for row in measured):
+                lines.append(f"  {label:<28}        n/a")
+            continue
+        value, row = reduce(candidates, key=lambda item: item[0])
+        diag = row["quadruped_hold"]
+        line = f"  {label:<28} {format(value, spec):>10}   seed {row.get('seed', 'n/a')}"
+        if "yaw_deg" in row:
+            line += f", yaw {_hold_number(row['yaw_deg'], '+g')}°"
+        if key == "foot_load_share_sliding_min":
+            leg = diag.get("lightest_foot_sliding") or ("no load" if value == 0 else "n/a")
+            line += f", {leg} at +{_hold_number(diag.get('lightest_foot_start_s'), '.2f')} s"
+            line += f", all down {_hold_number(diag.get('lightest_window_all_feet_support'), '.1%')}"
+        elif key == "sole_cop_fore_aft_sliding_max":
+            line += f", {diag.get('worst_sole_sliding') or 'n/a'} at +{_hold_number(diag.get('worst_sole_start_s'), '.2f')} s"
+            line += f", loaded {_hold_number(diag.get('worst_sole_loaded_fraction'), '.1%')}"
+        if len(candidates) < len(rows):
+            line += f"   ({len(candidates)}/{len(rows)} measured)"
+        lines.append(line)
+        if key == "foot_load_share_sliding_min":
+            shares = "   ".join(
+                f"{leg.upper()} {_hold_number(diag.get(f'{leg}_lightest_window_share'), '.1%')}"
+                for leg in ("fr", "fl", "rr", "rl")
+            )
+            lines.append(f"    Same second   {shares}")
+    return lines
+
+
 def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str, Any] | None = None) -> str:
     """Worst post-settle measurements across policy episodes, with recorded limits when supplied."""
     from .hold_requirements import format_hold_metric, hold_metric_label
@@ -2483,6 +2546,7 @@ def render_hold_extremes(rows: list[dict[str, Any]], *, thresholds: Mapping[str,
         if 0 < len(values) < len(rows):
             line += f"   ({len(values)}/{len(rows)} measured)"
         lines.append(line)
+    lines += _quadruped_hold_lines(rows)
     return "\n".join(lines)
 
 
@@ -2569,6 +2633,7 @@ def render_stance_heading_report(report: dict[str, Any]) -> str:
             f"{_fmt(pooled.get('clean_lcb'), '.4f')}   (NOT the statistic: the turns of a seed are not independent)"
         )
     lines += ["", "Full v2 decision at each heading", *_heading_table(headings)]
+    lines += _quadruped_hold_lines([row for heading in headings for row in heading.get("episode_evidence") or ()])
     failing = result.get("seed_failures") or []
     if failing:
         lines += ["", f"seeds not clean at every heading ({len(failing)}; first {min(len(failing), 10)} shown):"]
@@ -4280,7 +4345,16 @@ def _write_stance_v2_panel_evidence(directory: Path, report: dict[str, Any]) -> 
         }
         row.update(stamps)
         rows.append(row)
-    return atomic_write_csv(directory / HOLD_PANEL_CSV, (*STANCE_V2_PANEL_FIELDNAMES, *_support_columns(report)), rows)
+    return atomic_write_csv(
+        directory / HOLD_PANEL_CSV,
+        (*STANCE_V2_PANEL_FIELDNAMES, *_support_columns(report), *_quadruped_columns(rows)),
+        rows,
+    )
+
+
+def _quadruped_columns(rows: list[dict[str, Any]]) -> tuple[str, ...]:
+    """Append only applicable diagnostics, keeping the required certificate columns unchanged."""
+    return tuple(key for key in QUADRUPED_HOLD_FIELDS if any(key in row for row in rows))
 
 
 def _panel_episode_cells(episode: Mapping[str, Any], report: Mapping[str, Any]) -> dict[str, Any]:
@@ -4308,6 +4382,10 @@ def _panel_episode_cells(episode: Mapping[str, Any], report: Mapping[str, Any]) 
             row[name] = _float_cell(value)
     for name in STANCE_METRIC_FOOT_FIELDS:
         row[name] = _floats_cell(episode[name])
+    diagnostics = episode.get("quadruped_hold") or {}
+    for key in QUADRUPED_HOLD_FIELDS:
+        if key in diagnostics:
+            row[key] = diagnostics[key] if key in QUADRUPED_TEXT_FIELDS else _float_cell(diagnostics[key])
     return row
 
 
@@ -4380,7 +4458,9 @@ def _write_stance_heading_panel_evidence(directory: Path, report: Mapping[str, A
                 }
             )
     return atomic_write_csv(
-        directory / STANCE_HEADING_PANEL_CSV, (*STANCE_HEADING_PANEL_FIELDNAMES, *_support_columns(report)), rows
+        directory / STANCE_HEADING_PANEL_CSV,
+        (*STANCE_HEADING_PANEL_FIELDNAMES, *_support_columns(report), *_quadruped_columns(rows)),
+        rows,
     )
 
 

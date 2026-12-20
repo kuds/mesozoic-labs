@@ -103,3 +103,34 @@ python -m pytest environments/shared/tests/test_quadruped_hold_gates.py
 The test uses seed 3042 at −90° for both real failure controls. It also
 checks the 37 versus 38 completion boundary and a grid where every heading
 passes on its own but four different seeds fail across the grid.
+
+## Brief weight shifts
+
+A one-second shift can straddle two fixed blocks. The
+[sliding diagnostics](../TRAINING_ARTIFACT_PRESENTATION.md#quadruped-hold-over-one-second)
+also check each intervening start. The following controls use the existing
+Hold recipes and MuJoCo 3.10.0. All four episodes passed their current checks.
+
+| Model | Reset and heading | Normalized input | Lightest leg in a sliding second | Whole-hold minimum required |
+|---|---|---|---:|---:|
+| Brachiosaurus | 3042, −90° | Right front knee −0.20 | Left rear 6.07% | 12% |
+| Dibothrosuchus | 3042, −90° | Right front knee −0.02 | Right front 5.60% | 9% |
+| Adult Triceratops | 3083, +90° | Right front elbow +0.40 | Left rear 12.24% | 16% |
+| Triceratops robot | 3069, 0° | Zero input with the standing guide | Left rear 16.08% | 17% |
+
+The knee inputs hold at full amplitude from 2 to 3 seconds after settling.
+The elbow input holds from 2.5 to 3.5 seconds. Each has a 0.1-second ramp
+on either side. Other controls remain zero. The adult's fixed blocks read
+16.29%, missing most of the dip. The robot's dip starts at the first scored
+step even with zero input.
+
+On Brachiosaurus the right side carried 50.5% in the weakest second. The
+right front and left rear legs together carried only 17.0%. On Dibothrosuchus
+the right front pad stayed loaded. Its centre of pressure averaged 0.999 pad
+half-lengths from centre in the lightest second. The worst pressure window
+began 0.03 seconds later and scored 1.000. The whole-hold reading was 0.610.
+These controls demonstrate what the measurements detect. Establish how
+often learned policies do this before treating a dip as a failure.
+
+Run the [regressions](../../environments/shared/tests/test_quadruped_hold_gates.py)
+with `python -m pytest environments/shared/tests/test_quadruped_hold_gates.py`.

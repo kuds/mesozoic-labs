@@ -224,6 +224,22 @@ def _keys(feet: tuple[PadFoot, ...], names: tuple[str, ...], whole_foot: tuple[s
     return keys
 
 
+def box_sole_samples(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Box mask (F,), loaded mask (W,F), and absolute fore-aft pressure scores (W, number of boxes).
+
+    Only box soles resolve pressure across the pad. An unloaded step scores one,
+    as in the gate. Retain the mask to distinguish missing contact from edge load.
+    """
+    tilt = trace.sole_tilt_deg[window]
+    has_sole = np.isfinite(tilt).all(axis=0) & np.isfinite(trace.home_sole_tilt_deg)
+    box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
+    fore = np.abs(trace.sole_cop[window][:, box, 0])
+    loaded = np.isfinite(fore) & (trace.sole_contacts_mean[window][:, box] > 0)
+    loaded_all = np.zeros_like(tilt, dtype=bool)
+    loaded_all[:, box] = loaded
+    return box, loaded_all, np.where(loaded, fore, 1.0)
+
+
 def _gate_cop_per_foot(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``(box, loaded, per_foot)``: the gate's fore-aft CoP statistic per foot over ``window``.
 
@@ -236,18 +252,11 @@ def _gate_cop_per_foot(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray
     ``max_sole_cop_fore_aft`` bit for bit.  ``box`` is (F,), ``loaded`` is
     (W, F) (False off the box feet) and ``per_foot`` is (F,), NaN off them.
     """
-    n_feet = trace.n_feet
-    tilt = trace.sole_tilt_deg[window]
-    has_sole = np.isfinite(tilt).all(axis=0) & np.isfinite(trace.home_sole_tilt_deg)
-    box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
-    loaded_all = np.zeros((tilt.shape[0], n_feet), dtype=bool)
-    per_foot = np.full(n_feet, np.nan)
+    box, loaded, scores = box_sole_samples(trace, window)
+    per_foot = np.full(trace.n_feet, np.nan)
     if box.any():
-        fore = np.abs(trace.sole_cop[window][:, box, 0])
-        loaded = np.isfinite(fore) & (trace.sole_contacts_mean[window][:, box] > 0)
-        per_foot[box] = np.where(loaded, fore, 1.0).mean(axis=0)
-        loaded_all[:, box] = loaded
-    return box, loaded_all, per_foot
+        per_foot[box] = scores.mean(axis=0)
+    return box, loaded, per_foot
 
 
 def episode_pad_telemetry(trace: "EpisodeTrace", layout: PadLayout, *, settle_steps: int) -> dict[str, float]:

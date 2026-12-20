@@ -1934,6 +1934,15 @@ def test_a_real_evaluation_records_each_models_pads_and_leg_dc(model_id, tmp_pat
     )
     assert len(traces) == 2
     labels = traces[0].labels
+    # The short panel contains less than one scored second on every model. Keep a quadruped's
+    # applicable columns even here. They must not appear on bipeds or as gate progress fields.
+    sliding = callback.quadruped_hold_columns
+    assert bool(sliding) == (len(labels) == 4)
+    if sliding:
+        assert all(math.isnan(value) for value in callback._ledger.column("foot_load_share_sliding_min"))
+        assert callback._ledger.column("lightest_foot_sliding") == ["", ""]
+        assert ("sole_cop_fore_aft_sliding_max" in sliding) == bool(pad_feet)
+        assert not set(sliding).intersection(data.files)
     balance_keys = _balance_keys(model_id, labels)
     assert callback.foot_pad_keys == pad_keys
     assert callback.foot_rail_keys == rail_keys
@@ -2793,6 +2802,93 @@ class TestTheEvalEpisodeLedger:
         assert callback.__dict__.get("evaluations_screen_v2") == []
         assert callback.__dict__.get("evaluations_actuator_force_frac") == []
         assert callback.__dict__.get("evaluations_reward_terms_split") == []
+
+
+class TestQuadrupedHoldLedger:
+    def test_sliding_fields_are_distinct_from_foot_rails_and_gate_keys(self):
+        from environments.shared.curriculum.stance_gate_v2 import EPISODE_CRITERIA
+        from environments.shared.curriculum.stance_heading_gate import STANCE_HEADING_PANEL_FIELDNAMES
+        from environments.shared.gait.quadruped_hold import QUADRUPED_HOLD_FIELDS
+        from environments.shared.reporting import training_history
+        from environments.shared.visualization import _gate_progress_groups
+
+        columns = list(QUADRUPED_HOLD_FIELDS)
+        reserved = {key for criterion in EPISODE_CRITERIA for key in criterion[:2]} | set(
+            STANCE_HEADING_PANEL_FIELDNAMES
+        )
+        assert reserved.isdisjoint(columns)
+        assert not any(key.startswith(("min_", "max_")) or key.endswith(RAIL_SUFFIXES) for key in columns)
+        assert not any(_gate_progress_groups(columns).values())
+        assert training_history.foot_labels(columns) == [] and training_history.lr_columns(columns) == {}
+
+    def test_locomotion_keeps_the_regular_balance_columns_only(self):
+        pytest.importorskip("mujoco")
+        from environments.shared.config import build_env
+
+        callback = _bare_stage_aware_callback()
+        callback.stage = "locomote"
+        callback.model_id = BRACHIOSAURUS_ALTITHORAX
+        with build_env(callback.model_id, callback.stage) as env:
+            callback.eval_env = SimpleNamespace(envs=[env])
+            callback._resolve_foot_telemetry()
+        assert "fr_floor_load_share" in callback.balance_keys
+        assert not callback.quadruped_hold_columns
+
+    @pytest.mark.parametrize(
+        "model_id",
+        [ModelId("dibothrosuchus_elaphros", "anatomical"), ModelId("triceratops_horridus", "robot")],
+        ids=str,
+    )
+    def test_sliding_columns_preserve_old_rows(self, tmp_path, monkeypatch, model_id):
+        import csv
+
+        from environments.shared.episode_ledger import EpisodeLedger
+        from environments.shared.gait.quadruped_hold import episode_quadruped_hold
+
+        callback, data, traces, settle, _ = _real_evaluation(
+            model_id, tmp_path, monkeypatch, extra_steps=105, seed=3042
+        )
+        with (tmp_path / "eval_episodes.csv").open(newline="") as handle:
+            rows = list(csv.DictReader(handle))
+        columns = callback.quadruped_hold_columns
+        assert tuple(rows[0])[-len(columns) :] == columns
+        assert not set(columns).intersection(data.files)
+        for row, trace in zip(rows, traces, strict=True):
+            expected = episode_quadruped_hold(trace, settle_steps=settle)
+            assert row["lightest_foot_sliding"] in trace.labels
+            assert 0 < float(row["foot_load_share_sliding_min"]) <= 0.25
+            assert {key: row[key] for key in columns} == {key: str(value) for key, value in expected.items()}
+
+        old = tmp_path / "prior.csv"
+        old.write_text("timesteps,screen_v2_clean,rr_floor_load_share\n0,1,0.22\n")
+        ledger = EpisodeLedger(None, fixed_columns=())
+        assert ledger.seed_prior(old, max_timesteps=0) == 1
+        ledger.extend(rows)
+        before, *after = ledger.rows()
+        assert before["rr_floor_load_share"] == "0.22" and all(before[key] == "" for key in columns)
+        assert after == rows
+
+    def test_reduction_failure_preserves_the_screen_and_ledger_alignment(self, tmp_path, monkeypatch):
+        from environments.shared.gait import quadruped_hold
+
+        reduce = quadruped_hold.episode_quadruped_hold
+        calls = 0
+
+        def fail_once(trace, *, settle_steps):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise ValueError("failed sliding load reduction")
+            return reduce(trace, settle_steps=settle_steps)
+
+        monkeypatch.setattr(quadruped_hold, "episode_quadruped_hold", fail_once)
+        callback, _, _, _, _ = _real_evaluation(
+            BRACHIOSAURUS_ALTITHORAX, tmp_path, monkeypatch, extra_steps=105, seed=3042
+        )
+        first, second = callback._ledger.rows()
+        assert first["foot_load_share_sliding_min"] == "nan" and first["lightest_foot_sliding"] == ""
+        assert first["screen_v2_clean"] == 1 and float(first["fr_floor_load_share"]) > 0
+        assert second["lightest_foot_sliding"] and float(second["foot_load_share_sliding_min"]) > 0
 
 
 class TestTheExtensionsOnARealEvaluation:

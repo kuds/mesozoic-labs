@@ -101,6 +101,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#quadruped-hold-over-one-second)
+  on each leg, front and rear load imbalance, and pressure on box pads.
+  Periodic evaluations and the selected checkpoint use the same measurements.
+  Rewards and certification criteria are unchanged.
+
 - `python -m environments.shared.train --species SPECIES --embodiment EMBODIMENT run`
   uses the [same session as the SB3 notebook](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal).
   The terminal prints saved media paths and returns a failure status when
