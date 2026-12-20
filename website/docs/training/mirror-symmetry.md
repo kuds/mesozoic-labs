@@ -180,7 +180,16 @@ for robustness to action noise, so no stage enabled the options then. They were
 kept as tested building blocks for later hold and walking experiments, and
 for other species once they have a map.
 
-## The committed T. rex hold (the stance-landing decision of 2026-11-06)
+## The committed T. rex hold
+
+Arm M on physics r12 keeps mirror-KL PPO. Hold scores lean, stagger and foot
+pressure from the first step when the physical conditions allow it. It drops
+the width bonus. Recover retains the 140-step delay and the settled width
+target. The critic clock defaults to off across all species and stages.
+The notebook skips Hold even when the clock is requested because Arm M has
+no reward tied to elapsed steps.
+
+### Earlier r10 results
 
 Since the maintainer's stance-landing decision of 2026-11-06 the T. rex hold
 stage turns them on, in `configs/tyrannosaurus_rex/anatomical/hold.toml`, as
@@ -219,8 +228,7 @@ this recipe with the critic's episode phase on certified late checkpoints,
 6.7M to 10.8M steps, just above the zero-action statue on all four of their
 seeds; the same leg term without the mirror loss did not. The screens trained
 on a branch and were judged on an older version of the gate, so only seeds
-trained on this config count. As on the T. rex, the critic phase stays a
-launch switch. The first certification seed on this config trained with it off
+trained on this config count. The critic phase is optional on this stage. The first certification seed on this config trained with it off
 (`CRITIC_PHASE = False`) and certified on 2026-12-16, a late checkpoint at
 10.2M steps, so the second seed trains with it off too (decision D-D83):
 replication pairs runs by their recipe digest (`run.hyperparameters_sha256`). The locomote stage pays the hold's leg term on

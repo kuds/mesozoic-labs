@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- T. rex Hold now uses MST-1 Arm M. Stance scoring starts with the first
+  step and width has zero reward weight. Start a fresh Hold run on this
+  task. To continue a previous run, use its original checkout and clock
+  setting. The critic clock defaults to off across all species and stages.
+  Recover keeps its existing timed reward, pushes and gate.
 - Remove `foot_contact_gate` and `foot_contact_weight` from custom T. rex
   and Dibothrosuchus configurations. Training ignored these MJX settings,
   but removing them changes task IDs. Start fresh runs for the affected

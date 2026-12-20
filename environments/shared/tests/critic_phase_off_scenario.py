@@ -64,7 +64,14 @@ def pre_landing_stance(configs: dict[Any, Any]) -> None:
     stance = configs[1]
     for key in LTSB_ENV_KEYS:
         stance["env_kwargs"].pop(key, None)
-    stance["env_kwargs"].update(leg_home_pose_weight=0.5, leg_home_pose_tolerance=0.10)
+    # Restore the settled-width target from before MST-1 Arm M.
+    stance["env_kwargs"].pop("stance_terms_gate", None)
+    stance["env_kwargs"].update(
+        leg_home_pose_weight=0.5,
+        leg_home_pose_tolerance=0.10,
+        stance_width_weight=0.1,
+        stance_width_reference="settled",
+    )
     for key in LTSB_PPO_KEYS:
         stance["ppo_kwargs"].pop(key, None)
     stance["curriculum_kwargs"]["collapse_peak_floor_reference"] = 3766.6

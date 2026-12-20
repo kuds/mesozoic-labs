@@ -239,7 +239,7 @@ def test_the_training_env_refuses_an_env_it_cannot_phase():
 
 
 def test_the_tyrannosaurus_rex_env_s_counter_gates_and_horizon_through_create_vec_env():
-    """The real hold env through train_base.create_vec_env: k is the env's _step_count, settled turns 1 at the
+    """The pre-Arm M Hold through train_base.create_vec_env: k is the env's _step_count, settled turns 1 at the
     observation just before the first gated reward, and the horizon's truncation carries phase(1000)."""
     from environments.shared.config import load_all_stages
     from environments.shared.species_registry import get_species_config
@@ -247,6 +247,9 @@ def test_the_tyrannosaurus_rex_env_s_counter_gates_and_horizon_through_create_ve
 
     species = get_species_config(TYRANNOSAURUS_REX)
     configs = load_all_stages(TYRANNOSAURUS_REX)
+    configs[1]["env_kwargs"].update(
+        stance_terms_gate="settle", stance_width_weight=0.1, stance_width_reference="settled"
+    )
     venv = create_vec_env(species, configs, 1, 1, seed=3042, algorithm="ppo", gamma=0.98, critic_phase_gamma=0.98)
     assert type(venv) is CPP.CriticPhaseVecNormalize and venv.critic_phase == CP.CriticPhaseSpec(200, 0.98)
     assert type(create_vec_env(species, configs, 1, 1, seed=3042, algorithm="ppo", gamma=0.98)) is VecNormalize

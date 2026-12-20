@@ -567,7 +567,8 @@ def test_the_golden_was_captured_before_the_move():
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_replay_restores_only_inherited_pilot_settings(model_id):
-    """D-D62 copied the stand settings cited with ``# hold.toml:N`` into the locomote stage's ``[env]``.
+    """D-D62 copied the cited stand settings into the locomote stage's ``[env]``.
+    The T. rex's retained width reference now cites Recovery after Arm M changed Hold.
     Replay also restores the former gait weights for the two quadruped pilots. The task digests above
     check the effective settings against the original capture.
     """
@@ -578,7 +579,7 @@ def test_the_replay_restores_only_inherited_pilot_settings(model_id):
     for line in path.read_text().splitlines():
         if line.startswith("["):
             table = line.strip()
-        elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*hold\.toml:\d+", line):
+        elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*(?:hold|recover)\.toml:\d+", line):
             cited.add(line.split("=", 1)[0].strip())
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())

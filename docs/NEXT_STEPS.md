@@ -586,9 +586,15 @@ Nothing relies on a
 
 ## 3. Recommended training sessions
 
-All on `main`, `notebooks/sb3_training.ipynb`, notebook defaults unless stated
-(`N_ENVS = 4`, `TRUNK_FROM = "auto"`). Times are
-the measured Colab wall clock of the section 2 runs or scaled from them.
+Use [the SB3 notebook](../notebooks/sb3_training.ipynb) on a pinned revision
+of `main`. Leave `CRITIC_PHASE = False` for new runs across all species
+and stages (D-D84). A timed reward alone does not establish that a clock
+helps. Use the switch for a deliberate PPO comparison. Resume an existing
+run with its original revision and clock setting.
+
+Unless specified, use the notebook defaults (`N_ENVS = 4`,
+`TRUNK_FROM = "auto"`). Times come from the section 2 runs or are scaled
+from them.
 
 *2026-11-27: the next sessions, model by model (decision D-D78, which
 numbers the decisions this note cites;
@@ -630,16 +636,17 @@ date (section 1's note of this date, and the note after D-D38's below).*
 `6ebb324c` (was `1a2fa8ca`); the steps below use it. Its task `2624c86a` and
 recipe `c64211e8` are unchanged.*
 
-**MST-1 results, 2026-12-19.** The nine 4M screens and three Arm M
-continuations are complete. The [Arm M decision review](investigations/TREX_HOLD_MST1.md)
-recommends 11M steps, reset noise 0.05, state-based stance rewards, zero
-width weight and the critic clock off for T. rex Hold. The reward, gate and
-notebook defaults remain unchanged. Keep certification paused pending a
-separate recipe change and validation. The older launch settings below
-describe the previous recipe.
+**T. rex Hold now uses Arm M.** The [MST-1 review](investigations/TREX_HOLD_MST1.md)
+covers nine 4M screens and three 11M continuations. They inform the choice
+of recipe. Certification needs two fresh runs. The six-heading gate still
+checks the first 200 steps for safe settling even though the reward no
+longer changes at that boundary.
 
-*2026-12-16 (decision D-D83): the T. rex hold certification pair below is
-paused and not to be launched yet. Screen MST-1 runs first: the hold on its
+<details>
+<summary>Historical MST-1 screen settings and calibration before adoption</summary>
+
+*2026-12-16 (decision D-D83): the T. rex hold certification pair was
+paused for screen MST-1. The plan covered the hold on its
 recipe without the phase (`054ab483`, `CRITIC_PHASE = False`), seeds 42, 60
 and 80, 4M steps each, in two step-free arms. Arm M pays the lean, stagger
 and centre-of-pressure-band terms from step 1, each under only the gate its
@@ -647,8 +654,7 @@ state sets (the lean's two-foot support gate, the band's per-foot load guard;
 the stagger has none), and drops the width term, at reset noise 0.05. Arm M′
 pays the same three the same way and the width against the keyframe width
 from step 1, at reset noise 0.01. D-D83
-records the screen's pre-registered readings. The pair is launched after
-MST-1 is read, on the committed recipe or on an arm that passes.*
+records the screen's pre-registered readings. The results informed the choice of Arm M.*
 
 *2026-12-16: the arms' switch is the T. rex env's `stance_terms_gate`
 (`"settle"`, the default, or `"state"`, which pays the three terms from step
@@ -705,75 +711,63 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
     hold.curriculum.collapse_peak_floor_reference=4393.8 hold.curriculum.timesteps=4000000
 ```
 
-1. **T. rex** (physics r12, policy interface r17; `hold_quality_heading/v1`,
-   `certification_seeds = 2`; hold task `2624c86a`, gate `6ebb324c`, recipe
-   `c64211e8` with `CRITIC_PHASE = True`).
-   1. The hold certification on physics r12: two fresh runs in the
-      certification tree, one Colab L4 session each, for 11M steps (D-D70;
-      about 21h11m–21h31m on an L4). The first session's settings:
+</details>
+
+1. **T. rex** (physics r12, policy interface r18, `hold_quality_heading/v1`,
+   `certification_seeds = 2`).
+   1. Train two fresh 11M-step Hold runs from the same full `REPO_REF`
+      on `main` containing Arm M. Start with the following Colab settings.
 
       ```python
+      MODE = "train"
       SPECIES = "tyrannosaurus_rex"
       EMBODIMENT = "anatomical"
       ALGORITHM = "ppo"
       N_ENVS = 4
       BEHAVIOR = "hold"
       SEED = 44
-      RUN_ID = "trex_hold_r12_ltsb_s44"
+      RUN_ID = "trex_hold_r12_m_s44"
       RUN_KIND = "certify"
       TRUNK_FROM = ""
       RETRAIN_FROM = ""
-      CRITIC_PHASE = True
-      QUICK_TEST = False
+      CHECKPOINT_PATH = ""
+      CRITIC_PHASE = False
+      TOTAL_TIMESTEPS = ""
       ```
 
-      The second session is the same with `SEED = 43` and
-      `RUN_ID = "trex_hold_r12_ltsb_s43"`. The seeds are the r10 pair's,
-      which no run on r12 has used; any two seeds serve, one per run. Each
-      `RUN_ID` is new and explicit: `""` re-enters the run this runtime
-      resolved last, and the r10 ids name stranded runs, which the storage
-      cell refuses to re-enter. `REPO_REF` is one full SHA of `main` for both
-      runs and every resume, the one at the first launch, as the r10 pair
-      both ran on `820dbda`, so that no digest can move between the two runs.
-      `CRITIC_PHASE = True` on the launch and on every resume: a resume with
-      it off is refused, but a fresh launch with it off would train the
-      switch-off recipe `054ab483` without a warning. (The 2026-11-06 note's
-      block below is the r10 certification's record; the test that checked
-      it against the notebook is retired, the note of 2026-11-23 after it.)
-      Before training the resolve cell's `Critic phase on:` line names
-      `hold`; at the first checkpoint `01_hold/stage_config.json`
-      records `run.hyperparameters_sha256` `sha256:c64211e8…` and
-      `task_fingerprint.json` `2624c86a…`, else the run is stopped and
-      relaunched under a new `RUN_ID`. A seed the hop watch stops is
-      restarted on a new seed, not resumed. Each run is judged on its
-      six-heading certificate; then, as for the r10 pair: the fresh-seed
-      audit of each handoff pair on CPU at the same SHA, from the checkout
-      (`/content/mesozoic-labs` on Colab, Drive mounted in a cell of its
-      own), with `M` the model directory
-      `/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical`
-      (`python environments/shared/scripts/stance_gate_report.py --species
-      tyrannosaurus_rex --embodiment anatomical --model
-      M/ppo/<run_id>/01_hold/models/<selected>.zip --vecnorm
-      M/ppo/<run_id>/01_hold/models/<selected>_vecnorm.pkl --seed
-      7042 --out-dir M/reports/ppo/<run_id>.probes/fresh_seed_7042`, in the
-      run's own folder of report-only output, which the run index never
-      touches: [DRIVE_LAYOUT.md](DRIVE_LAYOUT.md#the-reports-tree)), a look
-      at the handoff's step in `01_hold/handoff_in_training.json` (since
-      decision D-D80 the handoff is the pair `01_hold/models/handoff_choice.json`
-      names, chosen by the certificate's statistic among `robust_best_model`,
-      `best_model` and the final pair: `<selected>` in the audit is its
-      `selected` field; a tie keeps the robust-best rule's order, which can
-      hand off a shallow early checkpoint) and for a
-      `01_hold/hop_watch.json` (written only when the hop watch trips), and
-      a records change with the outcome. The second run's bundle counts the
-      first as a replicate when their task, plant, gate and hyperparameter
-      digests are equal (decision D-B16; the 11M budget moves none of them,
-      D-D70) and the first's verdict is on Drive when the second publishes;
-      the first run's own bundle keeps replication 1, as
-      `trex_stance_r10_ltsb_s44`'s did (section 2; section 7's second
-      question). No r11 run counts toward it, run `20261121_175147` included
-      (step 4): its plant digests are physics r11's. No second r11 seed is
-      trained either: on `main` it would be refused like the first.
+      Repeat with `SEED = 43` and `RUN_ID = "trex_hold_r12_m_s43"`.
+      Keep the default 0.05 reset noise. Lean, stagger and foot pressure
+      start at step one under their physical conditions. Width has zero
+      reward weight and no target is captured during settling. The zero-action
+      baseline at 0° on seeds 3042–3081 is 4312.24 ± 39.04, with all 40
+      lasting 1,000 steps. The collapse reference is 4312.2.
+
+      Check the saved configuration and fingerprints under
+      `stages/01_hold/config/` for task `b7d362f8`, gate `6ebb324c` and
+      PPO `054ab483`. The notebook skips the clock for this stage even when
+      enabled. Check for a stop in `training/hop_watch.json`. Review
+      `checkpoints/handoff_choice.json` for the choice among robust-best,
+      mean-best and final, and `evaluation/handoff_in_training.json` for
+      its step. Read each six-heading verdict and verify that the published
+      results count two matching seeds. Keep the MST-1 screens separate.
+
+      Audit each selected pair on seeds 7042–7081 at the same revision
+      on CPU. In the example below, `M` is the model directory on Drive
+      (`/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical`).
+      Set `RUN_ID` for each audit. Read the selected checkpoint stem from
+      the choice file so the model and normalization statistics match.
+
+      ```bash
+      M=/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical
+      RUN_ID=trex_hold_r12_m_s44
+      PAIRS="$M/ppo/$RUN_ID/stages/01_hold/checkpoints"
+      SELECTED=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["selected"])' "$PAIRS/handoff_choice.json")
+      python -m environments.shared.scripts.stance_gate_report \
+        --species tyrannosaurus_rex --embodiment anatomical \
+        --model "$PAIRS/$SELECTED.zip" --vecnorm "$PAIRS/${SELECTED}_vecnorm.pkl" \
+        --seed 7042 --out-dir "$M/reports/ppo/$RUN_ID.probes/fresh_seed_7042"
+      ```
+
    2. The warm-start noise scan (D-D72) of the hold handoff the first locomote
       run will start from, once that hold is certified and published, as a CPU
       session of its own, never inside a training session: for example a
@@ -783,7 +777,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       the model directory of step 1, `python -m
       environments.shared.scripts.warm_start_noise_scan --species
       tyrannosaurus_rex --embodiment anatomical --stage-dir
-      M/ppo/<run_id>/01_hold --jobs <the runtime's CPU count> --out-dir
+      M/ppo/<run_id>/stages/01_hold --jobs <the runtime's CPU count> --out-dir
       M/reports/ppo/<run_id>.probes/noise_scan`, on Drive in the run's folder
       of report-only output, so a recycled runtime loses no finished scan
       (an out-dir on the runtime's own disk would go with it). The locomote
@@ -793,9 +787,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       `cruise_ramp_start_fraction`, 0.25), each episode's command the one the
       locomote stage's own command stream draws for its reset seed (ten stands on
       the default panel of 40 calibration seeds), and the parent prepared
-      as the locomote stage's warm start prepares it (its critic-phase inputs dropped,
-      since the locomote stage declares no `[ppo] critic_phase`, and its command
-      columns zeroed and proven blind); it counts the stands per command
+      as the locomote stage's warm start prepares it (clock off, command
+      columns zeroed and checked for command blindness). It counts stands per command
       family. The default grid has two passes (7 values in steps of 0.25,
       from 0.5 below the parent's largest learned `log_std`, rounded to
       0.125, to 1.0 above it, then one value 0.125 above the largest that
@@ -836,12 +829,10 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       new explicit `RUN_ID`, `TRUNK_FROM` pinned to one certified r12 hold
       run (for the locomote session the run whose handoff was scanned: with both seeds
       certified, `"auto"` picks the greater directory name on the tie, the
-      2026-11-08 note's inference) and `CRITIC_PHASE = False`: the committed
-      locomote and recover recipes declare no `[ppo] critic_phase`, and the warm
-      start drops the parent's phase inputs into them (the 2026-11-06 note
-      below). With the switch on, the warm start re-phases the critic instead
-      (D-D79 (3)), and the node trains under a recipe digest nobody committed
-      (`c0a3a291` on the T. rex locomote stage). The locomote session's tree and its place as
+      2026-11-08 note's inference) and `CRITIC_PHASE = False`. The Arm M
+      parent has no clock inputs to remove. Recover keeps its timed stance
+      rewards and settled width target at step 140. Its clock remains
+      optional. The locomote session's tree and its place as
       the locomote pilot are section 7's fourteenth question.
    4. Run `20261121_175147` (physics r11): D-D73 (2) seals it, and since
       #703 the seal is possible only as a record; whether that record is
@@ -907,12 +898,9 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       traces), for 11M steps (D-D70). Note 24 measured r6's dynamics
       bit-identical to r5's, so the 2026-11-09 note's noise-cliff figures
       should carry (inferred, not re-rolled); every r5 checkpoint is
-      stranded all the same. The port of the mirror-KL part of the T. rex's
-      LTSB hold recipe came first, by the maintainer's decision of
-      2026-12-14 (the note after step 3), so both seeds launch with
-      `CRITIC_PHASE = True`. Section 2 lists no r5 or r6 run; the model's
-      `reports/INDEX.md`, once built (above), lists any on Drive, with its
-      state.
+      stranded all the same. Keep mirror-KL and launch both
+      seeds with `CRITIC_PHASE = False` to match the first seed's PPO
+      recipe `18fa72a2`. Check the model's `reports/INDEX.md` for runs on Drive.
    2. The noise scan of the certified r6 hold before its first locomote run, as
       the T. rex's (`--species velociraptor_mongoliensis`), on the default
       grid; never the T. rex's −2.0 here, where the r5 statue stands 19/40
@@ -943,11 +931,10 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    4/4 seeds, and screen A, the same leg term on stock PPO, did not. The
    hold's task digest moved (`1763b3df`; the 2026-12-13 pair no longer
    matches the stage), the gate's did not (`091a95c2`), and the statue
-   reference is 3728.4 (floor 1677.8) with the rail kept at 1950. Launch
-   both seeds with `CRITIC_PHASE = True`, which records
-   `run.hyperparameters_sha256` `sha256:08ac74b7…` (`18fa72a2…` without
-   it); replication pairs runs only on equal digests. Then steps 1 and 2 as
-   written. The locomote stand block followed the leg term (D-D62 (2)), so
+   reference is 3728.4 (floor 1677.8) with the rail kept at 1950. The original
+   plan called for `CRITIC_PHASE = True` (`08ac74b7`). The first seed
+   used `False` (`18fa72a2`). Replication pairs runs on equal digests.
+   The locomote stand block followed the leg term (D-D62 (2)), so
    the locomote statue reference is 927.2 (floor 2225.3) and its task
    digest moved; step 3's 84.7% re-derives unchanged (6 or fewer stands at
    the matched reference walker's level), and the locomote stage still
@@ -965,9 +952,9 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    steps, 9.7 above the statue on the certificate panel, with no actuator
    saturated or parked and the left MTP pad loaded on every window step.
    Launch the second seed with `CRITIC_PHASE = False` as well, so that the
-   two pair. Switch both to `CRITIC_PHASE = True` if the second seed forms
-   a one-actuator command habit, fails, or hands off an early or sub-statue
-   checkpoint.*
+   two pair. If the second seed fails, saturates an actuator or hands
+   off an early or weak checkpoint, investigate before running a separate
+   matched clock experiment (D-D84).*
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
    r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.

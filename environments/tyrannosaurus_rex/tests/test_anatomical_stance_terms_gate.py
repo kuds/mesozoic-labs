@@ -1,11 +1,10 @@
 """The T. rex's stance_terms_gate: when the lateral lean bonus, the stagger penalty and the CoP band pay.
 
-"settle", the default and the committed behaviour, pays them from step stance_width_settle_steps + 1 (the
-stance-landing decision of 2026-11-06).  "state" pays them from step 1, each keeping only the gates its state sets:
-the lean's foot-support gate and the band's per-foot load guard (the stagger has none).  "state" is screen MST-1's
-step-free arm (decision D-D83 (5)).
+"settle", the constructor default used by Recovery and locomotion, pays them from step stance_width_settle_steps + 1.
+Hold uses MST-1 arm M (decision D-D83 (5)). Its "state" option pays the three terms from step 1, keeping the
+lean's foot-support gate and the band's per-foot load guard (the stagger has none).
 
-"settle" is an opt-in task option's off value, so it moves no task fingerprint and no recorded config.  "state"
+"settle" is an opt-in task option's off value, so it moves no task fingerprint. Explicit settings are recorded. "state"
 changes only when the three terms pay: no other term, no info key and no trajectory moves, and the env declares
 none of the three as a step gate.
 """
@@ -33,7 +32,10 @@ STEPS = 320
 def hold_kwargs():
     """The committed hold stage's env kwargs, which turn all three terms on."""
     kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
-    assert "stance_terms_gate" not in kwargs
+    assert kwargs["stance_terms_gate"] == "state"
+    assert kwargs["stance_width_weight"] == 0.0
+    assert kwargs["stance_width_reference"] == "keyframe"
+    assert kwargs["reset_noise_scale"] == 0.05
     assert all(kwargs[weight] > 0.0 for weight in ("lateral_lean_weight", "stance_stagger_weight"))
     assert kwargs["stance_cop_band_weight"] > 0.0
     return kwargs
@@ -43,8 +45,8 @@ def hold_kwargs():
 def rollout(hold_kwargs):
     """The hold under "settle" and under "state", same seed, same actions: per step (reward, info, qpos)."""
     envs = [
+        TyrannosaurusRexAnatomicalEnv(**{**hold_kwargs, "stance_terms_gate": "settle"}),
         TyrannosaurusRexAnatomicalEnv(**hold_kwargs),
-        TyrannosaurusRexAnatomicalEnv(**hold_kwargs, stance_terms_gate="state"),
     ]
     try:
         for env in envs:
@@ -81,38 +83,42 @@ def test_invalid_values_fail_fast(value):
         TyrannosaurusRexAnatomicalEnv(stance_terms_gate=value)
 
 
-def test_settle_moves_no_fingerprint_and_no_recorded_config_and_state_does(tmp_path, hold_kwargs):
-    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold")
+def test_only_state_changes_the_fingerprint_and_explicit_settings_are_recorded(tmp_path, hold_kwargs):
+    omitted = dict(hold_kwargs)
+    del omitted["stance_terms_gate"]
+    base = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=omitted)
     assert "stance_terms_gate" not in base["env"]
     explicit = {**hold_kwargs, "stance_terms_gate": "settle"}
     assert stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs=explicit) == base
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
+        if entry.id == "hold":
+            continue
         env_kwargs = {
             **load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"],
             "stance_terms_gate": "settle",
         }
         committed = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference)
         assert stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs=env_kwargs) == committed, entry.id
-    state = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold", env_kwargs={**hold_kwargs, "stance_terms_gate": "state"})
+    state = stage_task_fingerprint(TYRANNOSAURUS_REX, "hold")
     assert {k: v for k, v in state["env"].items() if k not in base["env"]} == {"stance_terms_gate": "state"}
     assert {k: v for k, v in state["env"].items() if k in base["env"]} == base["env"]
     assert state["task_sha256"] != base["task_sha256"]
-    # stage_config.json records the option only when it is on.
+    # stage_config.json preserves explicit settings, including a pinned constructor default.
     config = load_stage_config(TYRANNOSAURUS_REX, "hold")
-    path = save_stage_config(
-        tmp_path / "settle", "hold", config, "PPO", env_class=TyrannosaurusRexAnatomicalEnv, model_id=TYRANNOSAURUS_REX
-    )
-    assert "stance_terms_gate" not in json.loads(path.read_text())["reward_weights"]
-    config_on = {**config, "env_kwargs": {**hold_kwargs, "stance_terms_gate": "state"}}
-    path = save_stage_config(
-        tmp_path / "state",
-        "hold",
-        config_on,
-        "PPO",
-        env_class=TyrannosaurusRexAnatomicalEnv,
-        model_id=TYRANNOSAURUS_REX,
-    )
-    assert json.loads(path.read_text())["reward_weights"]["stance_terms_gate"] == "state"
+    for label, kwargs in (("omitted", omitted), ("settle", explicit), ("state", hold_kwargs)):
+        path = save_stage_config(
+            tmp_path / label,
+            "hold",
+            {**config, "env_kwargs": kwargs},
+            "PPO",
+            env_class=TyrannosaurusRexAnatomicalEnv,
+            model_id=TYRANNOSAURUS_REX,
+        )
+        weights = json.loads(path.read_text())["reward_weights"]
+        if label == "omitted":
+            assert "stance_terms_gate" not in weights
+        else:
+            assert weights["stance_terms_gate"] == label
 
 
 def test_state_pays_the_three_terms_from_step_one_and_changes_nothing_else(rollout):
@@ -146,9 +152,10 @@ def test_state_pays_the_three_terms_from_step_one_and_changes_nothing_else(rollo
     assert unsupported > 0
 
 
-def test_state_declares_none_of_the_three_terms(hold_kwargs):
+def test_state_declares_none_of_the_three_terms():
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"])
+        kwargs.pop("stance_terms_gate", None)
         settle_env = TyrannosaurusRexAnatomicalEnv(**kwargs)
         state_env = TyrannosaurusRexAnatomicalEnv(**kwargs, stance_terms_gate="state")
         keyframe_env = TyrannosaurusRexAnatomicalEnv(

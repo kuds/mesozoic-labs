@@ -22,9 +22,14 @@ from environments.shared.tests.reward_test_helpers import (
 )
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
-#: The hold follow-up's TyrannosaurusRexAnatomicalEnv kwargs (decision D-D27), all inert at their defaults.
-_FOLLOWUP_KEYS = frozenset(
+#: Exclude shaping added after r8 when reproducing its reward sum. The lean,
+#: stagger and pressure terms no longer stay silent during the first 200 steps.
+_POST_R8_KEYS = frozenset(
     {
+        "stance_terms_gate",
+        "lateral_lean_weight",
+        "stance_stagger_weight",
+        "stance_cop_band_weight",
         "stance_width_reference",
         "stance_width_settle_steps",
         "foot_terms_min_support_force",
@@ -481,7 +486,7 @@ class TestStageOneStanceRewardPrimitives:
             "foot_flatness_tolerance_deg",
             "stance_width_weight",
             "stance_width_tolerance_m",
-            *_FOLLOWUP_KEYS,
+            *_POST_R8_KEYS,
         }
         kwargs = {
             k: v
@@ -539,7 +544,7 @@ class TestStageOneStanceRewardPrimitives:
     def test_followup_defaults_leave_the_r8_total_bit_identical(self):
         """The D-D27 terms are opt-in: at their defaults the total is the physics-r8 (D-D24) sum, bit for bit.
 
-        On the shipped hold shaping minus the seven D-D27 keys, through the
+        On the r8 shaping with its width bonus enabled, through the
         real step (the 10 Hz filter included), summed in the order
         ``_get_reward_info`` summed before the terms existed.
         """
@@ -548,8 +553,9 @@ class TestStageOneStanceRewardPrimitives:
         kwargs = {
             k: v
             for k, v in load_stage_config(ModelId("tyrannosaurus_rex", "anatomical"), "hold")["env_kwargs"].items()
-            if k not in _FOLLOWUP_KEYS
+            if k not in _POST_R8_KEYS
         }
+        kwargs["stance_width_weight"] = 0.1
         r8_terms = (
             "reward_forward",
             "reward_backward",

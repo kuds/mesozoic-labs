@@ -72,9 +72,6 @@ from environments.shared.stage_manifest import load_stage_manifest
 #: without a recorded decision.
 STEP_GATE_ALLOWLIST: dict[str, dict[str, dict[str, int]]] = {
     "tyrannosaurus_rex/anatomical": {
-        "hold": dict.fromkeys(
-            ("reward_stance_width", "reward_lateral_lean", "reward_stance_stagger", "reward_stance_cop_band"), 200
-        ),
         "recover": dict.fromkeys(
             ("reward_stance_width", "reward_lateral_lean", "reward_stance_stagger", "reward_stance_cop_band"), 140
         ),
@@ -572,28 +569,32 @@ def test_the_velociraptor_mongoliensis_snapshots_see_its_settle_charge(stage: st
     pytest.fail(f"no snapshot's floor impact is charged differently at step {settle} and {settle + 1}: {charges}")
 
 
-def test_the_memory_check_sees_the_settled_latch() -> None:
-    """The T. rex hold's width latch at step 200 writes its target only at that step, which check 3 compares."""
-    env = _env(ModelId("tyrannosaurus_rex", "anatomical"), "hold")
-    snapshot = next(iter(_snapshots(env, 0)))
-    before = _score(snapshot, 199, memory=True).memory
-    at = _score(snapshot, 200, memory=True).memory
-    assert before["_stance_width_target"] != at["_stance_width_target"]
+def test_the_memory_check_sees_the_settled_latch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the pre-MST-1 Hold recipe as a positive control for the step-200 latch and step-gate guard."""
+    model_id = ModelId("tyrannosaurus_rex", "anatomical")
+    env = build_env(
+        model_id, "hold", stance_terms_gate="settle", stance_width_weight=0.1, stance_width_reference="settled"
+    )
+    try:
+        snapshot = next(iter(_snapshots(env, 0)))
+        before = _score(snapshot, 199, memory=True).memory
+        at = _score(snapshot, 200, memory=True).memory
+        assert before["_stance_width_target"] != at["_stance_width_target"]
+        monkeypatch.setattr(type(env), "reward_step_gates", lambda self: ())
+        with pytest.raises(AssertionError, match="step count|step-dependent memory"):
+            _check_step_free(model_id, "legacy hold", env)
+    finally:
+        env.close()
 
 
 #: Screen MST-1's arms on the T. rex hold (decision D-D83 (5)): the lean, stagger and CoP band terms paid from
 #: step 1 (stance_terms_gate "state"), with the width term dropped (M) or centred on the home keyframe at
 #: reset noise 0.01 (M') or 0.05 (M''). M's reference is moot at weight 0. "keyframe" avoids writing its target
-#: at step 200, which check 3 would see.
+#: at step 200, which check 3 would see. M is now the committed Hold, tested without overrides.
 _MST1_ARMS = {
-    "M": {"stance_terms_gate": "state", "stance_width_weight": 0.0, "stance_width_reference": "keyframe"},
-    "M-prime": {"stance_terms_gate": "state", "stance_width_reference": "keyframe", "reset_noise_scale": 0.01},
-    "M-double-prime": {
-        "stance_terms_gate": "state",
-        "stance_width_reference": "keyframe",
-        "stance_width_weight": 0.1,
-        "reset_noise_scale": 0.05,
-    },
+    "M": {},
+    "M-prime": {"stance_width_weight": 0.1, "reset_noise_scale": 0.01},
+    "M-double-prime": {"stance_width_weight": 0.1},
 }
 
 
@@ -627,7 +628,8 @@ def test_mst1_keeps_the_stock_critic_even_with_the_notebook_switch_on(arm: str) 
 @pytest.mark.parametrize(
     ("model_id", "behavior", "expected"),
     [
-        (ModelId("tyrannosaurus_rex", "anatomical"), "follow_direction", ["hold", "locomote", "follow_direction"]),
+        (ModelId("tyrannosaurus_rex", "anatomical"), "recover", ["recover"]),
+        (ModelId("tyrannosaurus_rex", "anatomical"), "follow_direction", ["locomote", "follow_direction"]),
         (ModelId("velociraptor_mongoliensis", "anatomical"), "hold", ["hold"]),
         (ModelId("brachiosaurus_altithorax", "anatomical"), "follow_direction", []),
         (ModelId("triceratops_horridus", "robot"), "hold", []),

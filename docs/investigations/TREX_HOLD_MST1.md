@@ -1,5 +1,11 @@
 # T. rex Hold after MST-1
 
+**Current recipe (D-D84).** T. rex Hold uses Arm M. Recover keeps its
+140-step settling rule and width bonus. Leave the critic clock off for new
+runs on every species and stage. The [certification plan](../NEXT_STEPS.md#3-recommended-training-sessions)
+uses fresh seeds 44 and 43. The review below records the evidence and
+recommendations before the recipe changed.
+
 **Recommendation for review, 19 December 2026.** Advance Arm M to a fresh
 11M-step Hold replication. Keep reset noise 0.05 and the critic clock off.
 Score stance from the first step, set the width reward weight to zero and

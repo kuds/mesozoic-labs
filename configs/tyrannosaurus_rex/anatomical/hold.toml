@@ -2,7 +2,9 @@
 name = "hold"
 description = "Learn to stand and balance without falling"
 
-[env]                                          # recover.toml inherits this table (`extends`), all but the keys it writes out (foot_contact_saturation_force and stance_width_settle_steps): an edit here moves recover's task too, and a reward-weight edit means re-measuring recover.toml's pushed-statue collapse_peak_floor_reference (1730.6 since physics r12; 1613.2 on r11; 1609.1 from the r10 LTSB recipe, the stance-landing decision of 2026-11-06; 1429.1 on physics r10, D-D44; 1329.1 from D-D27), as its note there says
+[env]
+# Recover extends this table. Its own file pins the original stance timing
+# and width incentive so the Arm M change applies only to Hold.
 forward_vel_weight = 0.0
 backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty — drift covers all horizontal directions equally
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit
@@ -133,71 +135,22 @@ foot_flatness_weight = 0.15                    # Prices each plantar pad's tilt 
                                                # load (foot_terms_min_support_force below), which costs it only
                                                # spawn steps. The 8.6 it misses is the reset's own hip-roll noise,
                                                # inside its 25.9 episode sd, and a policy that corrects its spawn
-                                               # wins part of it back (stance_width_weight below has the
-                                               # measurement). A constant +-0.05 hip-roll splay now costs the statue
+                                               # wins part of it back. On that plant a constant +-0.05
+                                               # hip-roll splay costs the statue
                                                # 3.7-5.2 per episode against 0.5 before (40 seeds), and 0.1 of
                                                # inward roll 19.0 against 2.0.
 foot_flatness_tolerance_deg = 3.0              # deg; a pad at 2 deg keeps 0.64 of its share, one at 5 deg 0.06.
                                                # Per unit weight on the same replays: 2 deg would double the
                                                # statue's shortfall (57 -> 110) for -4% to +10% hack cost; 4 deg
                                                # would cut the hacks' cost 7-17% (377-698 -> 315-583).
-stance_width_weight = 0.1                      # Gaussian on the planar (x-y) foot-site distance around the home
-                                               # keyframe's own 0.280 m (computed plant-side, so it tracks the XML).
-                                               # Planar, not lateral: a fore-aft stagger counts as width error too
-                                               # (feet 0.28 m apart laterally and 0.10 / 0.20 / 0.30 m fore-aft
-                                               # score 0.89 / 0.19 / 0.001), unlike the lateral stance_width column
-                                               # of stance_diagnostics.
-                                               # The same hold policies settled 0.314-0.388 m wide (means 0.344-0.347,
-                                               # +6.5 cm) where the r7 statue settled 0.218-0.337: the propped leg is
-                                               # what widens them, so this prices the exploit through a second,
-                                               # independent measurement. Same replays: it costs them 53.3 / 55.6 /
-                                               # 60.1 per episode, each again above its 29.0-35.6 gain. The hopper
-                                               # keeps its width (0.268-0.291) and gains 16.5 here, which its -714
-                                               # total deficit (mostly support and survival terms) swamps.
-                                               # The rest of this comment is the keyframe-target record (r8, D-D24);
-                                               # since D-D27 stance_width_reference below centres the term on the
-                                               # animal's own settled width, which the re-seat cannot buy. The r8
-                                               # statue earns 86.5 +/- 13.1 of the 100: its settled width is set by
-                                               # the reset's hip-roll noise (0.244-0.316 m on the stiff r8 hips), so
-                                               # the statue is not this term's optimum. A policy that reads its
-                                               # spawn wins part of the 13.5 back without a step: the best constant
-                                               # hip-roll offset per seed (+-0.03 / 0.05 / 0.10 on both legs) beats
-                                               # the statue on 36/40 seeds, by 15.2 per episode on average (width
-                                               # +8.7, flatness +4.2; +53.4 on the narrow-spawn seed 3074), which is
-                                               # the correction this term asks for. No constant offset in a hack
-                                               # direction pays: over 40 seeds 0.1 of inward roll on both legs loses
-                                               # 19.0 in all and 0.1 outward 16.0.
-stance_width_tolerance_m = 0.05                # m; between the statue's settled spread (at most 3.6 cm from home)
-                                               # and the hacks' +6.5 cm. Per unit weight: 0.04 would raise the
-                                               # statue's shortfall 135 -> 190 for 5-7% more hack cost; 0.06 or
-                                               # 0.08 would cut the hacks' cost 11% / 32-34%.
-stance_width_reference = "settled"             # Centres stance_width on the animal's OWN planar foot-site width at the
-                                               # end of the settle (stance_width_settle_steps) and pays it only after, in
-                                               # place of the keyframe's 0.280 m (D-D27). Both physics-r8 hold runs
-                                               # (20261006_185343 seed 42, 20261006_185704 seed 44) re-seated their feet in
-                                               # the settle by an amount the spawn set -- median settle width change 2.80 /
-                                               # 2.68 cm on seeds 3042-3081 against the statue's 0.64, the two seeds'
-                                               # per-seed changes correlating at rho 0.88 (0.91 on 7042-7081) -- and both
-                                               # ended at the keyframe width (0.279 / 0.283 m; the statue settles at
-                                               # 0.288-0.293), which the keyframe target paid: +12.5 per episode to seed 44
-                                               # over the statue. Re-scored exactly on the recorded panels (a trajectory
-                                               # does not depend on the reward): the statue earns 77.4 +/- 2.8 of the 80
-                                               # the window can pay (77.1 on 7042-7081, 76.5 on 5042-5081), and a quiet
-                                               # constant hip-roll re-seat (best of 4 per seed, 3042-3061) no longer gains
-                                               # width (+6.7 -> -2.0 per episode); seed 44's width advantage over the
-                                               # statue falls +12.5 -> +2.5 (+16.8 -> +3.4 on 5042-5081). A SPAWN reference
-                                               # was measured and rejected: the statue's own settle moves its width by up
-                                               # to 5.2 cm, so it scored 88.7 +/- 14.5 (25.0 at worst) and a policy could
-                                               # still farm a correction. What this gives up is pricing a stance widened
-                                               # DURING the settle: a constant +-0.15 hip-roll splay (3042-3061) went from
-                                               # -54.1 to -28.5 per episode against the statue, still below it, and stays
-                                               # priced by foot_flatness, the v2 sole bars, max_settle_stance_width_change_m
-                                               # and the floor_impact / airborne terms below. The statue pays 9.1 per
-                                               # episode for it (800 paid steps, not 1000).
-stance_width_settle_steps = 200                # Equal to [curriculum] settle_steps, the gate's settle window (a test pins
-                                               # the two equal). The statue's floor force is within 5% BW of its weight
-                                               # from step 44 (47 at most), so its width at 200 is its settled width.
-                                               # recover.toml moves it to 140, before its first push.
+# MST-1 Arm M. The judge still limits spacing change at step 200. The
+# training reward gives no incentive to re-seat the feet at the home width
+# or to capture a new width target during settling. Recover retains the
+# settled-width reward and uses the same 0.05 m tolerance (D-D27).
+stance_width_weight = 0.0
+stance_width_tolerance_m = 0.05
+stance_width_reference = "keyframe"
+stance_width_settle_steps = 200
 foot_terms_min_support_force = 168.0           # N, 0.20 body weight (840.9 N when sized; 0.200 of 839.0 N since the
                                                # head_bite box left, D-D59): a foot earns its foot_flatness share, and
                                                # the pair the stance_width term, only while its substep-MIN touch carries
@@ -404,26 +357,22 @@ reset_noise_scale = 0.05                       # Stage 1a operating point (PLANT
                                                # reward gate, which §9 retired: the statue is the reward optimum at
                                                # every noise level. Robustness is stage 1b's job, via perturbations,
                                                # not lucky-draw reset noise (§13).
-# The r10 LTSB hold recipe (the maintainer's stance-landing decision of 2026-11-06): the hold options below, off
-# by default in the env, are on here, with leg_home_pose 1.0 / 0.05 above and mirror-KL PPO in [ppo]. Three r10
-# screen runs of exactly this recipe with the critic phase on (stance7_r10LTSBpc_s42, _s60 and _s80, task 1e5964b6)
-# passed the six-heading certificate on branch commits; they never count as certified or as replicates
-# (run_exclusions.py), and two new seeds certify it on main. The statue-derived collapse reference in
-# [curriculum] moves with these keys. Arm L as #624 ships it (website/docs/training/mirror-symmetry.md): the
-# standing lateral-lean bonus on the centre of mass over the feet, paid after stance_width_settle_steps with both
-# feet loaded (base_env 8g; a locomote stage pays it at a zero command via its stand block, D-D62 (2)), and
-# the leg_home_pose term centred on the statue's settled leg pose (base_env._LEG_SETTLED_QPOS, physics r10's).
+# Arm M keeps the LTSB stance terms and their physical support checks.
+# They apply from step one. Lean requires both feet loaded, stagger has
+# no support gate, and the pressure band uses the per-foot load ramp.
+# The settled leg pose is a fixed target measured on the plant.
+stance_terms_gate = "state"
 lateral_lean_weight = 0.25
 lateral_lean_tolerance_m = 0.015
 leg_home_pose_reference = "settled"
 # The stance stagger penalty (base_env 8h; stance4's arm LTS, D-D39): -w (1 - exp(-(s/tol)^2)), s the right foot site's
-# lead over the left along the pelvis heading, paid after stance_width_settle_steps (a locomote stage: its stand block).
+# lead over the left along the pelvis heading.
 stance_stagger_weight = 0.30
 stance_stagger_tolerance_m = 0.045
 # The per-foot centre-of-pressure band (base_env 8i; stance5's arm LTSB, D-D40 3a-3d): -w mean_feet
 # (1 - g exp(-(u/0.357)^2)), u each foot's excess of its whole-foot CoP outside [-0.6, +0.4] or of its pad CoP
 # outside [-0.65, +0.65] (span half-lengths), g the load-share ramp (0 at a share <= 0.25, 1 at >= 0.35, linear between;
-# 0 for a foot unloaded or off its pad), paid after stance_width_settle_steps (a locomote stage: its stand block). Only
+# 0 for a foot unloaded or off its pad). Only
 # the weight is set here; the other seven band keys stay at their code defaults, as the screens trained them.
 stance_cop_band_weight = 0.30
 
@@ -503,9 +452,8 @@ target_kl = 0.03                        # Cap destabilising late PPO updates (ea
 # The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06): mirror-symmetric PPO
 # (environments/shared/mirror_kl_ppo.py) with the committed T. rex mirror map (mirror_map.json beside this file):
 # the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, as arm L ships them (#624); all
-# four keys written, as website/docs/training/mirror-symmetry.md asks. The schedules above are unchanged. The critic
-# phase stays a launch switch (the SB3 notebook's CRITIC_PHASE, the same decision): no committed stage sets
-# [ppo] critic_phase.
+# four keys written, as website/docs/training/mirror-symmetry.md asks. The schedules above are unchanged. The critic clock
+# defaults to off. Arm M has no timed rewards for the notebook switch to enable.
 symmetry = "mirror_kl"
 symmetry_kappa = 0.3
 symmetry_sigma_floor = 0.01
@@ -714,7 +662,7 @@ timesteps = 11000000
 # re-measured with it, heading_weight 0) keeps every bar. Its statue, rolled
 # through the certificate code itself (stance_gate_report.py --zero-action,
 # seeds 3042-3081, 2026-11-23), is clean on 40/40 seeds at all six headings
-# (bound 0.928), its reward 4372.7 at every heading; at 0 degrees its worst
+# (bound 0.928), its pre-MST-1 reward 4372.7 at every heading; at 0 degrees its worst
 # episode tilts a pad 1.607 degrees (bar 2.0), lifts a corner 2.7 mm (4.0),
 # turns 13.65 degrees (25), peaks at 1.212 BW after the grace (1.5), changes
 # its width 0.054 m (0.08), loads its lighter foot 0.4977 (0.4665 windowed)
@@ -993,9 +941,8 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # LTSB statue. The ratio rail below re-derives itself: 0.60 x the statue panel
                                         # each report rolls, about 2682 under LTSB, binds before this one.
                                         #
-                                        # Kept at 2260 on physics r12 (plant_versions note 24), whose statue scores
-                                        # 4372.74 +/- 30.63 with heading_weight 0 (collapse_peak_floor_reference
-                                        # below): 0.52 x it; the ratio rail, about 2624, still binds first.
+                                        # Arm M keeps the absolute rail at 2260. The 0.60 ratio rail
+                                        # binds first at about 2587 on the r12 zero-action panel.
                                         #
                                         # Why 0.60 and not §12's 0.89: the measured collapse (run 20260731_132102,
                                         # full-horizon 93% -> 7%) bottomed at 888 = 0.27 x statue, so 0.60 clears
@@ -1112,13 +1059,10 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
                                          # candidacy; past it a statue-level peak arms the floor legitimately, and
                                          # collapse_patience consecutive evaluations under half of it are a collapse
                                          # at either start. Untested on a full run at -1.5.
-# R12 (plant_versions note 24: the 0.2 kg head_bite box removed, the settled neck, tail and leg targets and
-# natural_pitch re-measured with it, heading_weight 0.1 -> 0), 2026-11-23, zero_action_baseline.py --model-id
-# tyrannosaurus_rex anatomical --episodes 40 --seed 3042, noise 0.05: 4372.74 +/- 30.63, 40/40 full horizon;
-# -97.9 against 4470.6, of which -99.6 is the heading term (the same panel with heading_weight 0.1 scores
-# 4472.31 +/- 30.80) and +1.7 the plant and its re-centred targets. Floor 0.45 x 4372.7 = 1967.7. The absolute
-# hold rail stays at its published 2260; the live 0.60 statue ratio also applies.
-collapse_peak_floor_reference = 4372.7
+# Arm M on physics r12, zero_action_baseline.py --model-id tyrannosaurus_rex anatomical
+# --episodes 40 --seed 3042, noise 0.05. All 40 reached the horizon, 4312.24 +/- 39.04.
+# The 0.45 floor is 1940.5. The earlier r12 reward scored 4372.74 +/- 30.63.
+collapse_peak_floor_reference = 4312.2
 # Previous calibrations: R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06):
                                          # the zero-action statue panel (zero_action_baseline.py, 40 episodes, seeds
                                          # 3042-3081, noise 0.05) on this config, physics r10: 4470.37 +/- 30.88,
@@ -1150,7 +1094,7 @@ collapse_peak_floor_reference = 4372.7
                                          # carried (min_avg_reward above has the figures). Re-measured on physics
                                          # r10 (plant_versions note 20): 3766.56 +/- 16.21, 40/40, 3.8 standard
                                          # errors over 3756.8, so it moved to 3766.6 and the rail to 2260.
-statue_constants_physics_revision = 12  # Re-measured without the head_bite box (4372.7; r11 4470.6).
+statue_constants_physics_revision = 12  # Arm M baseline measured on physics r12.
 hop_watch_max_unsupported_duty = 0.05    # Opt-in hop watch (curriculum/hop_watch.py, D-D27): from
                                          # hop_watch_after_timesteps on, an evaluation whose unsupported duty
                                          # (gate_progress.npz) is above this logs a warning, writes hop_watch.json
