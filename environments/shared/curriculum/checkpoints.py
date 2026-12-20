@@ -17,7 +17,7 @@ import numpy as np
 
 from ..evaluation_history import pooled_selection_score, recorded_causes, recorded_screen_rows, valid_screen_step
 from ..file_io import sha256_file
-from ..run_layout import FINAL_PAIR_SUFFIX
+from ..run_layout import FINAL_PAIR_SUFFIX, StageLayout
 from . import sb3_compat
 from .command_evaluation import (
     CommandEvaluationPlan,
@@ -439,7 +439,7 @@ def publish_staged_pair(staged: "str | Path", destination: "str | Path", *, zip_
         source.unlink(missing_ok=True)
 
 
-def checkpoint_pair_problem(zip_path: Path, vecnorm_path: Path) -> str | None:
+def checkpoint_pair_problem(zip_path: Path, vecnorm_path: Path, *, expected_plant: Any = None) -> str | None:
     """``None`` when an SB3 checkpoint zip and its VecNormalize sidecar can be loaded, else why not.
 
     A runtime reclaimed mid-write leaves a truncated or orphaned pair, and a pair
@@ -469,7 +469,12 @@ def checkpoint_pair_problem(zip_path: Path, vecnorm_path: Path) -> str | None:
         return f"bad/truncated checkpoint zip {zip_path.name} ({exc})"
     try:
         with open(vecnorm_path, "rb") as handle:
-            pickle.load(handle)
+            stats = pickle.load(handle)
+        if expected_plant is not None:
+            from ..plant_contract import MODEL_IDENTITY_ATTRIBUTE
+
+            if getattr(stats, "__dict__", {}).get(MODEL_IDENTITY_ATTRIBUTE) != expected_plant:
+                return f"VecNormalize sidecar {vecnorm_path.name} does not match the checkpoint plant"
     except Exception as exc:  # noqa: BLE001
         return f"VecNormalize sidecar {vecnorm_path.name} does not unpickle ({exc})"
     return None
@@ -538,6 +543,119 @@ def newest_intact_periodic_pair(
     return None, skipped
 
 
+def _stage_resume_candidate(source: Path, scratch: Path, name: str, checkpoint: Path) -> int:
+    """Snapshot one mutable pair, checking any recorded digests before using it."""
+    import shutil
+
+    from ..file_io import read_json_object
+    from ..plant_contract import MODEL_IDENTITY_ATTRIBUTE
+    from ..task_fingerprint import MODEL_TASK_ATTRIBUTE, read_checkpoint_attribute
+
+    model = scratch / f"{name}.zip"
+    stats = scratch / f"{name}_vecnorm.pkl"
+    for target in (model, stats):
+        shutil.copyfile(source / target.name, target)
+    choice_path = source / HANDOFF_CHOICE_FILENAME
+    if choice_path.exists():
+        # An interrupted source may have no choice yet. When one exists,
+        # check this pair independently of the other two candidates.
+        ranked = (read_json_object(choice_path) or {}).get("candidates")
+        matches = (
+            [c for c in ranked if isinstance(c, dict) and c.get("name") == name] if isinstance(ranked, list) else []
+        )
+        if len(matches) != 1 or _pair_digests(scratch, name) != (
+            matches[0].get("checkpoint_sha256"),
+            matches[0].get("normalization_sha256"),
+        ):
+            raise ValueError("pair does not match the source handoff record")
+    plant = read_checkpoint_attribute(checkpoint, MODEL_IDENTITY_ATTRIBUTE)
+    if problem := checkpoint_pair_problem(model, stats, expected_plant=plant):
+        raise ValueError(problem)
+    step = read_checkpoint_attribute(model, "num_timesteps")
+    if step is None or not valid_screen_step(step):
+        raise ValueError("missing or invalid checkpoint step")
+    if read_checkpoint_attribute(model, MODEL_IDENTITY_ATTRIBUTE) != plant:
+        raise ValueError("plant differs from the resumed checkpoint")
+    if read_checkpoint_attribute(model, MODEL_TASK_ATTRIBUTE) != read_checkpoint_attribute(
+        checkpoint, MODEL_TASK_ATTRIBUTE
+    ):
+        raise ValueError("task differs from the resumed checkpoint")
+    return int(step)
+
+
+def inherit_resume_bests(
+    eval_callback: Any,
+    callbacks: list[Any],
+    *,
+    checkpoint: Path,
+    vecnorm: Path,
+    destination: StageLayout,
+    max_timesteps: int,
+) -> None:
+    """Continue a periodic PPO pair in a fresh stage without importing a later winner or a prior choice."""
+    from tempfile import TemporaryDirectory
+
+    from ..policy_loading import _periodic_sidecar_checkpoint
+
+    models = checkpoint.resolve().parent
+    source = StageLayout(models.parent)
+    if (
+        source.checkpoints.resolve() != models
+        or vecnorm.resolve().parent != models
+        or _periodic_sidecar_checkpoint(str(vecnorm)) != checkpoint.stem
+    ):
+        logger.warning("Resume: no matching source stage for %s and %s; starting selection fresh", checkpoint, vecnorm)
+        return
+    candidates = handoff_candidates(models)
+    if not candidates:
+        logger.warning("Resume: no complete best pairs in %s; starting selection fresh", models)
+        return
+    # Seed aligned histories and cursors through the loaded step. The full
+    # record's maxima may belong to later, unreachable checkpoints.
+    seeded = seed_resume_eval_state(
+        eval_callback,
+        callbacks,
+        source.training / "evaluations.npz",
+        max_timesteps=max_timesteps,
+        eligible_candidates=(),
+        snapshot_path=destination.training / "evaluations.npz",
+    )
+    if not seeded:
+        logger.warning("Resume: no compatible evaluations through step %d; starting selection fresh", max_timesteps)
+        return
+    steps = eval_callback.evaluations_timesteps
+    results = eval_callback.evaluations_results
+    families = getattr(eval_callback, "evaluations_command_families", None)
+    robust = next((cb for cb in callbacks if isinstance(cb, RobustBestModelCallback)), None)
+    with TemporaryDirectory(prefix="resume_bests_") as tmp:
+        scratch = Path(tmp)
+        for name, _, _ in candidates:
+            try:
+                step = _stage_resume_candidate(models, scratch, name, checkpoint)
+                if step > max_timesteps or steps.count(step) != 1:
+                    raise ValueError(f"no unique evaluation at step {step} through step {max_timesteps}")
+                index = steps.index(step)
+                score: float | None
+                if name == "best_model":
+                    score = pooled_selection_score(np.asarray(results[index], dtype=float))
+                elif robust is not None:
+                    score = robust.prior_score(results[index], families[index] if families else None)
+                else:
+                    continue
+                if score is None or not np.isfinite(score):
+                    raise ValueError(f"no comparable score at step {step}")
+            except (OSError, ValueError) as exc:
+                logger.warning("Resume: skipping %s from %s: %s", name, models, exc)
+                continue
+            # publish_staged_pair consumes scratch files. Never pass the originals.
+            publish_staged_pair(scratch / name, destination.checkpoints / name, zip_last=True)
+            if name == "best_model":
+                eval_callback.best_mean_reward = score
+            elif robust is not None:
+                robust.best_score = score
+            logger.info("Resume: inherited %s and its normalizer at step %d (score %.3f)", name, step, score)
+
+
 def seed_resume_eval_state(
     eval_callback: Any,
     callbacks: "list[Any]",
@@ -545,6 +663,7 @@ def seed_resume_eval_state(
     *,
     max_timesteps: "int | None" = None,
     eligible_candidates: Sequence[str] | None = None,
+    snapshot_path: Path | None = None,
 ) -> int:
     """Seed eval history and best-model trackers from a prior session's record.
 
@@ -557,10 +676,12 @@ def seed_resume_eval_state(
     published ``evaluations.npz``. A best score can protect only a candidate
     with both files available to the handoff chooser. The trainer passes
     the candidate names from the resume plan. Standalone callbacks use
-    their own checkpoint directory.
+    their own checkpoint directory. A fresh continuation passes an empty
+    candidate list and a snapshot path to preserve the evaluation prefix
+    before publishing its independently verified pairs.
 
     * ``eval_callback.best_mean_reward`` and ``RobustBestModelCallback``'s
-      ``best_score`` — computed over the FULL prior record, so a best model
+      ``best_score`` — looked up in the FULL prior record, so a best model
       saved at any pre-crash point stays protected (on a live-command stage
       the robust score is the family-aware one on the families the record
       carries, or on this session's command panel for a record written
@@ -630,6 +751,7 @@ def seed_resume_eval_state(
             path,
         )
         return 0
+    snapshot: dict[str, np.ndarray] = {}
     try:
         with np.load(path) as data:
             rows = recorded_screen_rows(data)
@@ -638,45 +760,63 @@ def seed_resume_eval_state(
                 raise ValueError("invalid evaluation steps or incomplete rewards")
             timesteps = [int(value) for value in rows[0]]
             results = list(rows[1])
+            if snapshot_path is not None:
+                if timesteps != sorted(timesteps) or data["ep_lengths"].shape != rows[1].shape:
+                    raise ValueError("unordered evaluation steps or misaligned episode lengths")
+                snapshot = dict(data)
             ep_lengths = [np.asarray(row) for row in data["ep_lengths"]]
             successes = [np.asarray(row) for row in data["successes"]] if "successes" in data else None
             # Each evaluation's command families (a live stage's record, decision D-D62); None without them.
             families = recorded_command_families(data)
             causes = recorded_causes(data)
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile) as exc:
+    except (OSError, KeyError, TypeError, ValueError, zipfile.BadZipFile) as exc:
         logger.warning("Could not seed resume eval state from %s: %s", path, exc)
         return 0
     # Best trackers cover the FULL record — a pre-crash best_model.zip must
     # stay protected even when its evaluation postdates the resumed
     # checkpoint and is therefore dropped from the history below.
-    best_mean = max(pooled_selection_score(np.asarray(row, dtype=float)) for row in results)
+    model_dir = next(
+        (cb.model_dir for cb in callbacks if isinstance(cb, RobustBestModelCallback)),
+        getattr(eval_callback, "best_model_save_path", None),
+    )
+
+    def incumbent_rows(name: str) -> Sequence[int]:
+        # A better historical score may have lost its files before this
+        # session's first save. Protect the pair actually on disk. Legacy
+        # models and rewinds without an aligned row keep the prior fallback.
+        from ..task_fingerprint import read_checkpoint_attribute
+
+        if model_dir:
+            step = read_checkpoint_attribute(Path(model_dir) / f"{name}.zip", "num_timesteps")
+            if step is not None and valid_screen_step(step) and timesteps.count(step) == 1:
+                return [timesteps.index(step)]
+        return range(len(results))
+
     if eligible_candidates is None:
-        model_dir = next(
-            (cb.model_dir for cb in callbacks if isinstance(cb, RobustBestModelCallback)),
-            getattr(eval_callback, "best_model_save_path", None),
-        )
         eligible_candidates = [name for name, _, _ in handoff_candidates(model_dir)] if model_dir else []
     if "best_model" in eligible_candidates:
-        eval_callback.best_mean_reward = best_mean
+        eval_callback.best_mean_reward = max(
+            pooled_selection_score(np.asarray(results[i], dtype=float)) for i in incumbent_rows("best_model")
+        )
     for callback in callbacks:
         if isinstance(callback, RobustBestModelCallback) and "robust_best_model" in eligible_candidates:
             # A live stage's prior evaluations are scored by family (RobustBestModelCallback.prior_score): on the
             # families the record carries, else on this session's plan; a row of another episode count is not
             # scored.
+            indices = incumbent_rows("robust_best_model")
             scores = [
                 score
                 for score in (
-                    callback.prior_score(row, None if families is None else families[index])
-                    for index, row in enumerate(results)
+                    callback.prior_score(results[i], None if families is None else families[i]) for i in indices
                 )
                 if score is not None
             ]
-            if len(scores) < len(results):
+            if len(scores) < len(indices):
                 logger.warning(
                     "Resume: %d of %d prior evaluations at %s do not hold this session's %d-episode command panel; "
                     "the robust tracker is seeded from the other %d",
-                    len(results) - len(scores),
-                    len(results),
+                    len(indices) - len(scores),
+                    len(indices),
                     path,
                     len(callback.command_evaluation.families) if callback.command_evaluation is not None else 0,
                     len(scores),
@@ -688,8 +828,7 @@ def seed_resume_eval_state(
         if keep < len(results):
             logger.info(
                 "Resume: dropping %d prior evaluation(s) recorded after the resumed checkpoint "
-                "(step %s) so the republished history stays monotonic; the best trackers still "
-                "cover them.",
+                "(step %s) so the republished history stays monotonic.",
                 len(results) - keep,
                 f"{max_timesteps:,}",
             )
@@ -716,6 +855,12 @@ def seed_resume_eval_state(
         return 0
 
     seeded = len(results)
+    if snapshot_path is not None and seeded:
+        from ..file_io import atomic_savez
+
+        # A reclaim before the first new evaluation must leave the evidence
+        # for the copied pairs. Keep scalar metadata and trim all row arrays.
+        atomic_savez(snapshot_path, **{key: a[:seeded] if a.ndim else a for key, a in snapshot.items()})
     eval_callback.evaluations_timesteps = timesteps
     eval_callback.evaluations_results = results
     eval_callback.evaluations_length = ep_lengths
@@ -768,12 +913,7 @@ def seed_resume_eval_state(
         if isinstance(callback, (HopRegimeWatchCallback, PostureDriftWatchCallback, PostureTrendWatchCallback)):
             callback._last_seen = gate_rows
 
-    logger.info(
-        "Resume: seeded %d prior evaluations from %s (best mean %.1f)",
-        seeded,
-        path,
-        best_mean,
-    )
+    logger.info("Resume: seeded %d prior evaluations from %s", seeded, path)
     return seeded
 
 

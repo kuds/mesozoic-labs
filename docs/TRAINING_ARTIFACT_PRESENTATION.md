@@ -956,10 +956,22 @@ panel size, this file, `train_episodes.csv` and `policy_probe.npz` start
 again with the resumed session's rows. Each best-score tracker can carry a
 score forward only if its checkpoint pair is available in the same directory.
 
-A periodic PPO resume into a fresh directory continues the step counter
-and schedule with the loaded policy and normalization state. Evaluation
-history and best-score selection start in the new directory. To keep the
-old evaluation history, resume in the original stage directory.
+<a id="resume-evidence"></a>
+
+A same-stage PPO resume into a fresh directory continues the step counter
+and schedule from the numbered policy and its own normalization state.
+With the pair in its original stage and a complete best pair available,
+the trainer seeds the evaluation history through the loaded step. It
+copies each eligible `best_model` and `robust_best_model` ZIP together with
+its own `_vecnorm.pkl`. Each score comes from the unique evaluation at the
+saved policy's step. If the source recorded a handoff choice, both files
+must also match the hashes it recorded for that candidate.
+
+A missing, damaged, later or unverifiable pair leaves its slot open for
+the next evaluation. An incompatible or missing evaluation record prevents
+both imports. The source stays intact. Its final policy, numbered snapshots
+and handoff decision stay in the source directory. The new choice compares
+the available mean-best and robust-best pairs with the new final pair.
 
 Floats are written in full
 (`repr`), `nan` where not measured, and a column whose values the

@@ -458,6 +458,15 @@ to its matching normalization file. Set `MANUAL_LOAD_MODE` to
 for the selected stage's own checkpoint. A stage with a recorded verdict
 requires a fresh attempt.
 
+To continue PPO training in a fresh run, point to the numbered checkpoint
+and its matching VecNormalize file in the source stage. Leave the original
+stage together so the trainer can find its evaluation record and both
+best-model pairs. The new run can keep the previous mean-best and
+robust-best policies, each with its own statistics. A later evaluation
+replaces a pair only when it improves that pair's score. The handoff still
+compares those two candidates with the new final policy. See
+[resume evidence](TRAINING_ARTIFACT_PRESENTATION.md#resume-evidence).
+
 ### Set the budget for an experimental PPO run
 
 The two swimmers produce experimental reports outside the certified curriculum.
