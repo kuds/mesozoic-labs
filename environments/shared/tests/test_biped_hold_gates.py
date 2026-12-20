@@ -108,3 +108,30 @@ def test_biped_holds_require_sustained_load_on_each_foot(model_id):
     assert failures(settle_peak_floor_force_bw=thresholds.max_settle_peak_floor_force_bw + 0.01) == {
         "max_settle_peak_floor_force_bw"
     }
+
+
+def test_late_toe_loading_can_pass_the_episode_mean_pressure_limit():
+    from environments.shared.gait.hold_windows import episode_hold_windows
+
+    model = ModelId("compsognathus_longipes", "anatomical")
+    gate = load_stage_config(model, "hold")["curriculum_kwargs"]
+    with build_env(model, "hold") as env:
+        env.reset(seed=3042)
+        toes = [env.model.actuator(f"{side}_toe_act").id for side in ("r", "l")]
+        action = np.zeros(env.model.nu)
+        with SubstepContactRecorder(env, Morphology.from_env(env, model)) as recorder:
+            for step in range(1, 1001):
+                # Keep home through step 600, then ramp both toes toward the pad edge.
+                action[toes] = -0.49 * np.clip((step - 600) / 100, 0, 1)
+                _, reward, terminated, truncated, _ = env.step(action)
+                recorder.end_step(action, reward)
+                if terminated or truncated:
+                    break
+            trace = recorder.end_episode(terminated=terminated, truncated=truncated)
+    row = episode_stance_metrics(trace, settle_steps=gate["settle_steps"])
+    diagnostic = episode_hold_windows(trace, settle_steps=gate["settle_steps"])
+    assert row.length == 1000 and row.all_feet_support == 1
+    assert row.max_sole_cop_fore_aft < gate["max_sole_cop_fore_aft"]
+    assert diagnostic["sole_cop_fore_aft_sliding_max"] > 0.95
+    assert diagnostic["worst_sole_loaded_fraction"] == 1
+    assert diagnostic["worst_sole_start_s"] >= 8

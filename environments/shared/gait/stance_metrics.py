@@ -474,6 +474,31 @@ def _floats(values: Any) -> tuple[float, ...]:
     return tuple(float(value) for value in np.asarray(values, dtype=np.float64))
 
 
+def box_sole_samples(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Box mask (F,), loaded mask (W,F), and absolute fore-aft pressure scores (W, number of boxes).
+
+    Only box soles resolve pressure across the pad. An unloaded step scores one,
+    as in the gate. Retain the mask to distinguish missing contact from edge load.
+    """
+    tilt = trace.sole_tilt_deg[window]
+    has_sole = np.isfinite(tilt).all(axis=0) & np.isfinite(trace.home_sole_tilt_deg)
+    box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
+    fore = np.abs(trace.sole_cop[window][:, box, 0])
+    loaded = np.isfinite(fore) & (trace.sole_contacts_mean[window][:, box] > 0)
+    loaded_all = np.zeros_like(tilt, dtype=bool)
+    loaded_all[:, box] = loaded
+    return box, loaded_all, np.where(loaded, fore, 1.0)
+
+
+def gate_cop_per_foot(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return both masks and the gate's mean fore-aft CoP score per foot, NaN off box soles."""
+    box, loaded, scores = box_sole_samples(trace, window)
+    per_foot = np.full(trace.n_feet, np.nan)
+    if box.any():
+        per_foot[box] = scores.mean(axis=0)
+    return box, loaded, per_foot
+
+
 def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
     """The flatness metrics over the window, from the feet that have a sole (all NaN when none does).
 
@@ -500,12 +525,7 @@ def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
     mean_roll = finite_column_means(trace.sole_roll_deg[window][:, has_sole])
     mean_lift = finite_column_means(trace.sole_corner_lift[window][:, has_sole])
     mean_cop_outer = finite_column_means(np.abs(trace.sole_cop[window][:, has_sole, 1]))
-    box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
-    # A step with no loaded sole contact counts as on the edge: one with no floor force at all has no CoP (NaN),
-    # and one that only grazes the floor (every contact under CONTACT_THRESHOLD_N) has an unloaded pad's.
-    fore = np.abs(trace.sole_cop[window][:, box, 0])
-    loaded = np.isfinite(fore) & (trace.sole_contacts_mean[window][:, box] > 0)
-    mean_cop_fore = np.where(loaded, fore, 1.0).mean(axis=0)
+    box, _, fore = gate_cop_per_foot(trace, window)
     return {
         "max_sole_tilt_deg": float(mean_tilt.max()),
         "max_sole_tilt_excess_deg": float((mean_tilt - home).max()),
@@ -514,7 +534,7 @@ def _sole_metrics(trace: "EpisodeTrace", window: slice) -> dict[str, float]:
         "max_sole_corner_lift_m": finite_max(mean_lift),
         "min_sole_contacts": float(trace.sole_contacts_mean[window][:, has_sole].mean(axis=0).min()),
         "max_sole_cop_outer": finite_max(mean_cop_outer),
-        "max_sole_cop_fore_aft": float(mean_cop_fore.max()) if box.any() else NAN,
+        "max_sole_cop_fore_aft": float(fore[box].max()) if box.any() else NAN,
     }
 
 

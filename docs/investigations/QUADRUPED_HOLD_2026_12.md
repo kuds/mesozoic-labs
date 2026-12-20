@@ -107,7 +107,7 @@ passes on its own but four different seeds fail across the grid.
 ## Brief weight shifts
 
 A one-second shift can straddle two fixed blocks. The
-[sliding diagnostics](../TRAINING_ARTIFACT_PRESENTATION.md#quadruped-hold-over-one-second)
+[sliding diagnostics](../TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
 also check each intervening start. The following controls use the existing
 Hold recipes and MuJoCo 3.10.0. All four episodes passed their current checks.
 

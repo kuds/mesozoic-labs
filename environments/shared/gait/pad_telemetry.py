@@ -112,7 +112,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .reductions import NAN, check_settle, finite_column_means
-from .stance_metrics import whole_foot_cop
+from .stance_metrics import gate_cop_per_foot, whole_foot_cop
 
 if TYPE_CHECKING:
     from .morphology import Morphology
@@ -224,41 +224,6 @@ def _keys(feet: tuple[PadFoot, ...], names: tuple[str, ...], whole_foot: tuple[s
     return keys
 
 
-def box_sole_samples(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Box mask (F,), loaded mask (W,F), and absolute fore-aft pressure scores (W, number of boxes).
-
-    Only box soles resolve pressure across the pad. An unloaded step scores one,
-    as in the gate. Retain the mask to distinguish missing contact from edge load.
-    """
-    tilt = trace.sole_tilt_deg[window]
-    has_sole = np.isfinite(tilt).all(axis=0) & np.isfinite(trace.home_sole_tilt_deg)
-    box = has_sole & np.isfinite(trace.sole_corner_lift[window]).all(axis=0)
-    fore = np.abs(trace.sole_cop[window][:, box, 0])
-    loaded = np.isfinite(fore) & (trace.sole_contacts_mean[window][:, box] > 0)
-    loaded_all = np.zeros_like(tilt, dtype=bool)
-    loaded_all[:, box] = loaded
-    return box, loaded_all, np.where(loaded, fore, 1.0)
-
-
-def _gate_cop_per_foot(trace: "EpisodeTrace", window: slice) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """``(box, loaded, per_foot)``: the gate's fore-aft CoP statistic per foot over ``window``.
-
-    The same arrays and the same reduction as ``stance_metrics._sole_metrics``
-    (a foot is a box sole when its tilt and keyframe tilt are finite and its
-    corner lift is finite on every window step; a step counts as loaded when
-    its CoP is finite and a sole contact carries more than
-    ``CONTACT_THRESHOLD_N``; ``|CoP|`` on a loaded step, 1 on any other,
-    averaged over the window), so ``per_foot[box].max()`` is
-    ``max_sole_cop_fore_aft`` bit for bit.  ``box`` is (F,), ``loaded`` is
-    (W, F) (False off the box feet) and ``per_foot`` is (F,), NaN off them.
-    """
-    box, loaded, scores = box_sole_samples(trace, window)
-    per_foot = np.full(trace.n_feet, np.nan)
-    if box.any():
-        per_foot[box] = scores.mean(axis=0)
-    return box, loaded, per_foot
-
-
 def episode_pad_telemetry(trace: "EpisodeTrace", layout: PadLayout, *, settle_steps: int) -> dict[str, float]:
     """The pad fields of one recorded episode, keyed as :meth:`PadLayout.episode_keys` (all NaN for an empty window)."""
     settle = check_settle(settle_steps)
@@ -267,7 +232,7 @@ def episode_pad_telemetry(trace: "EpisodeTrace", layout: PadLayout, *, settle_st
     out = {key: NAN for key in layout.episode_keys()}
     if steps <= settle or not layout.feet:
         return out
-    box, loaded, per_foot = _gate_cop_per_foot(trace, window)
+    box, loaded, per_foot = gate_cop_per_foot(trace, window)
     signed = trace.sole_cop[window][:, :, 0]
     spanned, foot_cop, foot_loaded = whole_foot_cop(trace)
     for foot in layout.feet:
@@ -367,7 +332,7 @@ def pad_step_columns(trace: "EpisodeTrace", layout: PadLayout) -> dict[str, np.n
     out: dict[str, np.ndarray] = {}
     if not layout.feet:
         return out
-    box, loaded, _per_foot = _gate_cop_per_foot(trace, slice(0, steps))
+    box, loaded, _per_foot = gate_cop_per_foot(trace, slice(0, steps))
     spanned, foot_cop, foot_loaded = whole_foot_cop(trace)
     for foot in layout.feet:
         cop = np.full(steps, np.nan)

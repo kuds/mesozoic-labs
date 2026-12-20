@@ -328,7 +328,7 @@ class StepFootCop:
         _spanned, foot_cop, foot_loaded = normalized_foot_cop(
             foot_cop_m, leg_force_max, self._support_span, scale=self._span_scale
         )
-        # pad_telemetry._gate_cop_per_foot's loaded rule: a finite CoP and a sole contact above the threshold.
+        # stance_metrics.box_sole_samples's loaded rule: a finite CoP and a sole contact above the threshold.
         sole_contact = np.bincount(sole, normal > CONTACT_THRESHOLD_N, bins)[:n_feet] > 0
         pad_loaded = np.isfinite(pad_cop) & sole_contact
         if n_support:
