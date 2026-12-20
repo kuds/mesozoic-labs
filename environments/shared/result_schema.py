@@ -1162,9 +1162,9 @@ def validate_captured_provenance(
     the finalization fields it lacks.  A block that already carries a
     ``deliverables`` map with a certified entry (a finalized v4 partial run)
     keeps its real deliverables, checkpoints and primary; otherwise ONE
-    placeholder deliverable is synthesized, keyed on the model's last
-    manifest deliverable (currently ``"follow_direction"``) and stripped
-    from the returned record.
+    placeholder deliverable is synthesized for the recorded target, or
+    the deepest chain if no target has been recorded, and stripped from
+    the returned record.
     """
     provenance = _require_mapping(provenance, field=f"provenance in {result_path}")
     validate_provenance(provenance, result_path=result_path, canonical=False)
@@ -1212,14 +1212,19 @@ def validate_captured_provenance(
         manifest = _load_manifest_for(model_id, field=f"provenance in {result_path}")
         if not manifest.deliverables:
             raise ResultSchemaError(f"provenance in {result_path}: the {model_id} manifest declares no deliverable")
-        placeholder_entry = manifest.deliverables[-1]
+        # Independent branches may be appended after a longer chain.
+        # Recover starts at Hold, while Follow also requires Locomote.
+        target = candidate.get("target_deliverable")
+        placeholder_entry = (
+            _resolve_stage_ref(target, manifest, field="provenance.target_deliverable")
+            if target is not None
+            else max(manifest.deliverables, key=lambda entry: len(manifest.ancestors(entry.id)))
+        )
         placeholder_key = placeholder_entry.key
         if candidate.get("selected_model_path") is None:
             candidate["selected_model_path"] = "pending/model.bin"
         normalization_required = candidate.get("backend") == "stable-baselines3"
-        # The placeholder's chain ancestors get pending checkpoints too —
-        # hold and locomote on all current models, except those the block
-        # already carries as reused ancestors.
+        # Only synthesize pending checkpoints for ancestors not already reused.
         recorded_ancestors = candidate.get("ancestors")
         reused_ids = set()
         if isinstance(recorded_ancestors, Mapping):

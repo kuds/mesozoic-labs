@@ -1,11 +1,15 @@
 # Measuring a recovery reference on the current T. rex
 
-Recovery certification is blocked until a current, certified Hold policy supplies a measured
-profile. The [physics-r7 measurements](../../docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)
+With no registered profile, a managed Recover run measures its certified Hold
+parent before training. It saves the quiet samples with the frozen judge in the
+Recover stage's `config/` directory. Pin the same parent across training seeds.
+Use the optional procedure below to register a shared reference for the model.
+
+The [physics-r7 measurements](../../docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)
 remain historical diagnostics. The r12 pushed-statue reward serves the collapse monitor.
 It measures neither the settled Hold height nor limits for returning to a stable posture.
 
-## Measure and check the profile
+## Register a shared profile
 
 Use a trusted, complete Hold stage directory for `tyrannosaurus_rex/anatomical` with
 a passing six-heading certificate. Set `HOLD_STAGE` to that directory and `CALIBRATION_ID`

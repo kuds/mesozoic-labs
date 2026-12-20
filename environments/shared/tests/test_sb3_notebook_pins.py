@@ -1945,7 +1945,7 @@ class TestChainLoop:
         # Both branches feed the same post-training tail (panel, artifacts, bundle, gate).
         artifacts = _call(loop, "generate_stage_artifacts")
         assert artifacts in [node for stmt in loop.body for node in ast.walk(stmt)]
-        assert artifacts.lineno > judge_if.end_lineno, "artifacts are generated after the branch, for both"
+        assert judge_if.end_lineno < _call(loop, "roll_policy_panel").lineno < artifacts.lineno
         assert _keyword_source(src, artifacts, "stage_results") == "results"
         assert _keyword_source(src, artifacts, "stage_dir") == "stage_dir"
 
@@ -2814,13 +2814,12 @@ class TestEscapeHatch:
     def test_the_manual_cell_records_but_never_enforces_the_verdict(self):
         src = _cell(MANUAL_CELL_MARKER)
         tree = ast.parse(src)
-        # Its two raises refuse, before any write, a node folder named with a retired stage id (decision D-D82;
-        # executed in TestRetiredStageFolders) and a judged node (D-A20 as amended 2026-11-24; executed in
-        # test_write_guards.py), never a verdict: its other refusal, a complete run, is a helper call.
+        # All three refusals protect the inputs before training. None enforces the new verdict.
         raises = sorted((node for node in ast.walk(tree) if isinstance(node, ast.Raise)), key=lambda node: node.lineno)
         retired = _the_if(tree, src, lambda test: test == "_note is not None", "retired-folder refusal")
         judged = _the_if(tree, src, lambda test: test == "read_gate_verdict(_manual_dir) is not None", "judged refusal")
-        assert raises == [retired.body[0], judged.body[0]], "the manual cell never raises on a verdict"
+        source = _the_if(tree, src, lambda test: "not _manual_policy_zip" in test, "missing Hold pair")
+        assert raises == [retired.body[0], judged.body[0], source.body[0]], "the manual cell never raises on a verdict"
         assert not _calls(tree, "disconnect_runtime") and not _calls(tree, "halt"), (
             "the manual cell never releases the runtime"
         )
@@ -3091,7 +3090,6 @@ class TestResumeCell:
         [
             ("locomote", "locomote", 2),
             ("locomote", 2, 2),
-            ("recover", "recover", "recover"),
             ("follow", "follow_direction", "follow_direction"),
         ],
     )
@@ -3110,6 +3108,42 @@ class TestResumeCell:
         assert call["timesteps"] == budget - 100_000
         assert call["evaluate"] is False, "the chain loop's JUDGE branch evaluates the resumed node (cleanup CU-6)"
         assert "WARNING" not in capsys.readouterr().out, "an ordinary resume warns about nothing"
+
+    def test_recovery_resume_checks_the_original_frozen_judge_before_training(self, tmp_path, monkeypatch):
+        from environments.shared.curriculum.gate_resolver import GateResolutionError
+        from environments.shared.harnesses import freeze_recovery_gate
+        from environments.shared.result_bundle import ResultBundleError
+        from environments.shared.stage_manifest import stage_dirname
+
+        model = ModelId("compsognathus_longipes", "robot")
+        stage = tmp_path / stage_dirname(model, "recover")
+        calls = []
+
+        def resume():
+            return self._run_resume_cell(tmp_path, model, "recover", "recover", "recover", calls=calls)
+
+        with pytest.raises(GateResolutionError, match="no gate_resolution"):
+            resume()
+        run = {"parent_checkpoint_sha256": "sha256:" + "a" * 64, "load_mode": "initialize_next_stage"}
+        (stage / "stage_config.json").write_text(json.dumps({"run": run}))
+        brace = {"algorithm": "sac", "checkpoint_sha256": "sha256:" + "b" * 64}
+
+        def validate(stage_dir, *, model_id, stage):
+            assert model_id == model and stage == "recover" and stage_dir == tmp_path / stage_dirname(model, stage)
+            return {"null_provenance": {"brace": brace}}
+
+        monkeypatch.setattr(freeze_recovery_gate, "validate_recovery_resolution", validate)
+        with pytest.raises(RuntimeError, match="original Hold algorithm"):
+            resume()
+        brace["algorithm"] = "ppo"
+        with pytest.raises(ResultBundleError, match="descends from"):
+            resume()
+        assert not calls
+        brace["checkpoint_sha256"] = run["parent_checkpoint_sha256"]
+        [call] = resume()
+        assert call["stage"] == "recover" and call["evaluate"] is False
+        assert call["load_path"] == str(stage / "models" / "recover_100000_steps.zip")
+        assert call["timesteps"] == 2_900_000
 
     def test_the_resume_cell_refuses_a_node_off_the_chain_before_it_trains(self, tmp_path):
         """Executed: the chain loop visits only CHAIN, so a node off it would train and never be judged — a
@@ -4807,6 +4841,15 @@ class TestRetiredStageFolders:
         assert made == [], "nothing is frozen, trained or judged for a node of a pre-rename run"
         assert self._files(tmp_path) == before
         assert sorted(path.name for path in tmp_path.iterdir()) == [old]
+
+    def test_manual_recovery_needs_the_hold_pair_even_if_a_resolution_exists(self, tmp_path):
+        stage = tmp_path / "02_recover"
+        stage.mkdir()
+        (stage / "gate_resolution.json").write_text("{}")
+        made = []
+        with pytest.raises(ValueError, match="Manual Recover requires the Hold checkpoint"):
+            self._run_manual_cell(tmp_path, "recover", made)
+        assert not made
 
     def test_executed_the_manual_cell_trains_the_new_folder_beside_an_old_one(self, tmp_path):
         """The positive control: the manual node's own folder exists, so the old folder beside it is not read."""

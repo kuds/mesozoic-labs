@@ -1,9 +1,9 @@
-"""Every command-free stage reproduces the rollouts captured before the live locomote stage (decision D-D62).
+"""Every command-free stage reproduces its recorded rollouts.
 
 The live locomote stage adds reward code that runs while the command is exactly
-zero, and a command-free stage's command is exactly zero too.  Each hold and
-recover stage must therefore roll out exactly as it did on the tree of decision
-D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.json``):
+zero, and a command-free stage's command is exactly zero too. Each hold and
+recover stage must therefore reproduce its captured behavior, starting with
+the tree of decision D-D61 (``fixtures/none_stage_rollout_golden.json``).
 
 * **Exactly**, in the numerics environment the fixture was captured in:
   every reward, flag, info key and value with its type, observation and
@@ -26,7 +26,8 @@ D-D61 (``none_stage_rollout_golden.py``, ``fixtures/none_stage_rollout_golden.js
 * Revision 2 of the land diagnostics changed step info. The same simulation
   replays the old measurements against their original fixtures and hashes the
   complete current step info against a separate fixture. The two captures
-  agree on every other component.
+  agree on every other component. Recover stages introduced after revision 2
+  replay only their current measurements.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -50,6 +51,7 @@ from environments.shared.tests import none_stage_rollout_golden as golden
 
 GOLDEN = golden.load_fixture()
 DIAGNOSTICS = golden.load_fixture(golden.DIAGNOSTICS_PATH)
+RECOVER = golden.load_fixture(golden.RECOVER_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
 TRICERATOPS = golden.load_fixture(golden.TRICERATOPS_FIXTURE_PATH)
@@ -62,8 +64,15 @@ FIXTURE_OF = {
     **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS},
     **{spec: ALLOSAURUS for spec in golden.ALLOSAURUS_CAPTURE_SPECS},
 }
-ALL_SPECS = golden.DIAGNOSTICS_SPECS
-CAPTURE_IDS = [golden.capture_id(*spec) for spec in ALL_SPECS]
+CURRENT_FIXTURE_OF = {
+    **{spec: DIAGNOSTICS for spec in golden.DIAGNOSTICS_SPECS},
+    **{spec: RECOVER for spec in golden.RECOVER_SPECS},
+}
+REPLAYS = [
+    pytest.param(spec, current, id=f"{label}-{golden.capture_id(*spec)}")
+    for label, current, fixtures in (("historical", False, FIXTURE_OF), ("current", True, CURRENT_FIXTURE_OF))
+    for spec in fixtures
+]
 #: A cheap stage to roll and the rollout the digest probe tampers with: its seed-42 random rollout falls
 #: on steps 51, 74, 99 and 115, so the tampered step 130 below lies in an episode after four falls and resets.  (The
 #: probe was the Allosaurus hold's statue until physics r3 stood it up.)
@@ -141,11 +150,15 @@ BUILD_ENV = config.build_env
 @functools.lru_cache(maxsize=None)
 def _capture(model_id: ModelId, stage: str) -> golden.Captures:
     """One stage's capture on this tree, shared by the exact and the portable replay."""
-    return golden.capture(model_id, stage, recorded_task=_stored(model_id, stage)["task_sha256"])
+    return golden.capture(model_id, stage, recorded_task=_stored(model_id, stage, current=True)["task_sha256"])
+
+
+def _fixture(spec: tuple[ModelId, str], current: bool) -> dict[str, Any]:
+    return (CURRENT_FIXTURE_OF if current else FIXTURE_OF)[spec]
 
 
 def _stored(model_id: ModelId, stage: str, *, current: bool = False) -> dict[str, Any]:
-    fixture = DIAGNOSTICS if current else FIXTURE_OF[(model_id, stage)]
+    fixture = _fixture((model_id, stage), current)
     stored = golden.stored_capture(fixture, model_id, stage)
     assert stored is not None, f"the fixture has no capture of {model_id} {stage}"
     return stored
@@ -168,13 +181,12 @@ def test_robot_ground_reward_keeps_the_captured_observations_and_motion(stage):
             assert live["reward_sum"] < old["reward_sum"]
 
 
-@pytest.mark.parametrize("spec", ALL_SPECS, ids=CAPTURE_IDS)
-@pytest.mark.parametrize("current", [False, True], ids=["historical", "current"])
+@pytest.mark.parametrize("spec,current", REPLAYS)
 def test_every_command_free_stage_reproduces_its_golden_rollouts_exactly(spec, current):
     """Byte for byte: the task digest, the info keys and every rollout's digests, episodes, reward sum and rows."""
     # The revision 2 capture environment also reproduced every historical digest.
-    fixture = DIAGNOSTICS if current else FIXTURE_OF[spec]
-    if (mismatch := golden.numerics_mismatch(fixture)) and golden.numerics_mismatch(DIAGNOSTICS):
+    fixture = _fixture(spec, current)
+    if (mismatch := golden.numerics_mismatch(fixture)) and (current or golden.numerics_mismatch(DIAGNOSTICS)):
         pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
     expected = _stored(*spec, current=current)
     actual = _capture(*spec).current if current else _capture(*spec).historical
@@ -183,11 +195,10 @@ def test_every_command_free_stage_reproduces_its_golden_rollouts_exactly(spec, c
     assert golden.dumps(actual) == golden.dumps(expected)
 
 
-@pytest.mark.parametrize("spec", ALL_SPECS, ids=CAPTURE_IDS)
-@pytest.mark.parametrize("current", [False, True], ids=["historical", "current"])
+@pytest.mark.parametrize("spec,current", REPLAYS)
 def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec, current):
     """The portable companion: the first steps' rewards, flags, info key order and values within the tolerance."""
-    if mismatch := golden.portable_mismatch(DIAGNOSTICS if current else FIXTURE_OF[spec]):
+    if mismatch := golden.portable_mismatch(_fixture(spec, current)):
         pytest.skip(f"the golden's {mismatch} differ here; a step moves beyond the portable tolerance")
     actual = _capture(*spec).current if current else _capture(*spec).historical
     differences = golden.portable_differences(_stored(*spec, current=current), actual)
@@ -196,20 +207,20 @@ def test_every_command_free_stage_reproduces_its_first_steps_on_any_machine(spec
 
 def test_the_golden_covers_every_command_free_stage():
     """Each model's hold stage and every recover stage the manifests declare, each committed with no [commands]
-    table, covered exactly once per schema."""
+    table, covered exactly once by the current fixtures."""
     declared = {
         (model_id, entry.id)
         for model_id in model_ids()
         for entry in load_stage_manifest(model_id).stages
         if entry.id in {"hold", "recover"}
     }
-    assert set(ALL_SPECS) == declared
-    assert len(ALL_SPECS) == len(declared)
-    for model_id, stage in ALL_SPECS:
+    assert set(CURRENT_FIXTURE_OF) == declared
+    assert len(golden.DIAGNOSTICS_SPECS) + len(golden.RECOVER_SPECS) == len(declared)
+    for model_id, stage in CURRENT_FIXTURE_OF:
         env_kwargs = load_stage_config(model_id, stage)["env_kwargs"]
         assert env_kwargs.get("command_mode", "none") == "none", (model_id, stage)
         assert "command_config" not in env_kwargs, (model_id, stage)
-        assert _stored(model_id, stage)["command_mode"] == "none"
+        assert _stored(model_id, stage, current=True)["command_mode"] == "none"
 
 
 def _assert_fixture_layout(
@@ -226,12 +237,19 @@ def _assert_fixture_layout(
     assert fixture["spec"] == [{**model_id.record(), "stage": stage} for model_id, stage in specs]
 
 
+def test_new_recover_stages_were_captured_on_their_committed_tree():
+    _assert_fixture_layout(RECOVER, golden.RECOVER_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert RECOVER["source_commit"] == "f048f6f"
+    assert RECOVER["source_modified_files"] == []
+    assert RECOVER["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
+
+
 def test_land_diagnostics_changed_only_step_info_on_the_same_inputs():
-    _assert_fixture_layout(DIAGNOSTICS, ALL_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    _assert_fixture_layout(DIAGNOSTICS, golden.DIAGNOSTICS_SPECS, golden.DIAGNOSTICS_SCHEMA)
     assert DIAGNOSTICS["source_commit"] == "cb57125"
     assert DIAGNOSTICS["source_modified_files"] == []
     assert DIAGNOSTICS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION == 2
-    for spec in ALL_SPECS:
+    for spec in golden.DIAGNOSTICS_SPECS:
         old, new = _stored(*spec), _stored(*spec, current=True)
         for name in ("species", "embodiment", "stage", "command_mode", "task_sha256"):
             assert new[name] == old[name], (spec, name)

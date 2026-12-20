@@ -8,6 +8,11 @@ from typing import Any
 from .constants import HANDOFF_SELECTION_SEED_START, PUBLICATION_PANEL_EPISODES, PUBLICATION_SEED_START
 from .run_tree import CERTIFY
 
+# Reserve separate starts for measuring a certified Hold and deriving its constant brace.
+RECOVERY_QUIET_SEEDS = range(12042, 12062)
+RECOVERY_BRACE_SEEDS = range(6042, 6046)
+RECOVERY_REFERENCE_SEEDS = frozenset((*RECOVERY_QUIET_SEEDS, *RECOVERY_BRACE_SEEDS))
+
 
 def eval_env_seed(seed: int) -> int:
     """The evaluation environment starts one stream, even when it rolls many episodes."""
@@ -31,6 +36,7 @@ def seed_role_collisions(
     certifying: bool = True,
     certification_seeds: Iterable[int] = (),
     selection_seeds: Iterable[int] = (),
+    recovery: bool = False,
 ) -> list[str]:
     """Check actual seeded resets. Publication and certification may share held-out draws.
 
@@ -55,6 +61,10 @@ def seed_role_collisions(
         held_out[seed_roles["publication_evaluation"]] = "publication_evaluation"
     collisions = []
     if certifying:
+        if recovery:
+            for seed in sorted(RECOVERY_REFERENCE_SEEDS):
+                if seed in ranks or seed in selection or seed in held_out:
+                    collisions.append(f"recovery reference reuses seed {seed}")
         for seed, role in sorted(selection.items()):
             if seed in ranks:
                 collisions.append(f"{role} reuses the training seed {seed}")
@@ -74,17 +84,21 @@ def paired_panel_seeds(
 
 
 def recovery_seed_collisions(
-    provenance: Mapping[str, Any], start: int, count: int, selection_start: int = HANDOFF_SELECTION_SEED_START
+    provenance: Mapping[str, Any] | None, start: int, count: int, selection_start: int = HANDOFF_SELECTION_SEED_START
 ) -> list[str]:
     """A frozen recovery panel can exceed the minimum known at curriculum preflight."""
+    certification, selection = paired_panel_seeds(count, start, selection_start)
+    if provenance is None:
+        overlap = (s for s in RECOVERY_REFERENCE_SEEDS if s in certification or s in selection)
+        return [f"recovery reference reuses seed {seed}" for seed in sorted(overlap)]
     if provenance.get("run_kind", CERTIFY) != CERTIFY:
         return []
-    certification, selection = paired_panel_seeds(count, start, selection_start)
     return seed_role_collisions(
         provenance["seed_roles"],
         parallel_envs=provenance["parallel_envs"] or 1,
         certification_seeds=certification,
         selection_seeds=selection,
+        recovery=True,
     )
 
 
@@ -120,6 +134,7 @@ def validate_curriculum_seeds(seed: int, parallel_envs: int, stages: Iterable[Ma
 
     certification: set[int] = set()
     selection: set[int] = set()
+    recovery = False
     for config in stages:
         curriculum = config.get("curriculum_kwargs", {})
         kind = curriculum.get("gate_kind")
@@ -131,6 +146,7 @@ def validate_curriculum_seeds(seed: int, parallel_envs: int, stages: Iterable[Ma
             certification.update(plan_command_panel(thresholds, command).seeds)
             selection.update(plan_command_panel(thresholds, command, seed_start=HANDOFF_SELECTION_SEED_START).seeds)
         elif kind in STANCE_GATE_KINDS or kind in FROZEN_NULL_GATE_KINDS:
+            recovery |= kind in FROZEN_NULL_GATE_KINDS
             count = (
                 stance_certificate_episodes(curriculum)
                 if kind in STANCE_GATE_KINDS
@@ -140,11 +156,19 @@ def validate_curriculum_seeds(seed: int, parallel_envs: int, stages: Iterable[Ma
             certification.update(held_out)
             if kind in HANDOFF_CHOICE_GATE_KINDS:
                 selection.update(ranking)
+    validate_panel_seeds(seed, parallel_envs, certification, selection, recovery=recovery)
+
+
+def validate_panel_seeds(
+    seed: int, parallel_envs: int, certification: Iterable[int], selection: Iterable[int], *, recovery: bool
+) -> None:
+    """Shared by curriculum planning and lightweight Batch launches."""
     collisions = seed_role_collisions(
         curriculum_seed_roles(seed),
         parallel_envs=parallel_envs,
         certification_seeds=certification,
         selection_seeds=selection,
+        recovery=recovery,
     )
     if collisions:
         raise ValueError("Choose a SEED that keeps held-out panels independent: " + "; ".join(collisions))

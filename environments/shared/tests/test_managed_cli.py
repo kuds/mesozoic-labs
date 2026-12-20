@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import sys
 from dataclasses import fields
 
@@ -10,12 +11,14 @@ import pytest
 from environments.shared import train
 from environments.shared.species_names import model_ids
 from environments.shared.swimmer_config import SPECIES as SWIMMERS
-from notebook_support.sb3.cli import _parser
+from notebook_support.sb3.cli import _parser, add_behavior_argument
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
+from .notebook_cells import REPO_ROOT
 from .test_marine_notebook import _select
 
 LAND = "compsognathus_longipes"
+MODELS = [(model.species, model.embodiment) for model in model_ids()] + [(name, "anatomical") for name in SWIMMERS]
 
 
 def _launch(monkeypatch, species, embodiment, *args):
@@ -37,6 +40,13 @@ def test_model_help_points_to_both_workflows_without_loading_a_trainer(monkeypat
     assert "--mode" in capsys.readouterr().out
 
 
+def test_behavior_control_preserves_omission_for_batch_resume():
+    parser = argparse.ArgumentParser()
+    add_behavior_argument(parser)
+    assert parser.parse_args([]).behavior is None
+    assert parser.parse_args(["--behavior", "recover"]).behavior == "recover"
+
+
 def test_controls_cover_the_shared_config_without_overriding_defaults():
     parser = _parser(LAND, "anatomical")
     assert vars(parser.parse_args([])) == {}
@@ -45,10 +55,7 @@ def test_controls_cover_the_shared_config_without_overriding_defaults():
     assert controls == {field.name for field in fields(TrainingConfig)} - runtime
 
 
-@pytest.mark.parametrize(
-    "species,embodiment",
-    [(model.species, model.embodiment) for model in model_ids()] + [(name, "anatomical") for name in SWIMMERS],
-)
+@pytest.mark.parametrize("species,embodiment", MODELS)
 def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embodiment):
     form = _select(
         dict(repo_root=tmp_path, IN_COLAB=False),
@@ -68,6 +75,61 @@ def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embo
     assert cli.config.critic_phase is False
     assert cli.model_id == form.model_id
     assert cli.runtime is not form.runtime
+
+
+@pytest.mark.parametrize("species,embodiment", MODELS)
+def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, species, embodiment):
+    """Skip storage and archive loading. Resolve real recipes and build the actual pushed environments."""
+    from notebook_support.sb3.curriculum import Curriculum
+
+    def open_local(driver):
+        driver.trunk_dir = driver.run_dir = driver.plant_identity = None
+        driver.auto_trunk = False
+        driver.log_base = tmp_path
+
+    monkeypatch.setattr(Curriculum, "open_run", open_local)
+    monkeypatch.setattr("environments.shared.policy_loading.sb3_archive_load_preflight", lambda *a, **kw: None)
+    monkeypatch.setattr("notebook_support.sb3.session.log_directory", lambda *a, **kw: tmp_path)
+
+    def inspect(session):
+        session.open_run()
+        plan = session.resolve()
+        checks = session.preflight()
+        return plan, checks["recovery_force_n"]
+
+    form = _select(
+        dict(repo_root=REPO_ROOT, IN_COLAB=False),
+        SPECIES=species,
+        EMBODIMENT=embodiment,
+        BEHAVIOR="recover",
+        MODE="preflight",
+        USE_GOOGLE_DRIVE=False,
+        AUTO_DISCONNECT=False,
+    )
+    plan, force = inspect(form)
+    assert force > 0
+    if species in SWIMMERS:
+        assert [(node.id, node.budget) for node in plan] == [("recover", 512)]
+    else:
+        assert [node.id for node in plan] == ["hold", "recover"]
+        assert (plan[-1].parent, plan[-1].gate, plan[-1].budget) == ("hold", "recover_quality/v1", 3_000_000)
+
+    actual = []
+    monkeypatch.setattr(TrainingSession, "run", lambda session: actual.append(inspect(session)))
+    monkeypatch.setattr(TrainingSession, "report", lambda *a, **kw: None)
+    _launch(monkeypatch, species, embodiment, "--mode", "preflight", "--behavior", "recover")
+    assert actual == [(plan, force)]
+
+
+def test_recovery_requires_a_configured_algorithm_before_opening_storage(tmp_path, monkeypatch, capsys):
+    species = "tyrannosaurus_rex"
+    monkeypatch.setattr(TrainingSession, "open_run", lambda self: pytest.fail("opened storage"))
+    with pytest.raises(ValueError, match="no SAC recipe for recover"):
+        _select(dict(repo_root=tmp_path, IN_COLAB=False), SPECIES=species, BEHAVIOR="recover", ALGORITHM="sac")
+    with pytest.raises(SystemExit) as error:
+        _launch(monkeypatch, species, "anatomical", "--behavior", "recover", "--algorithm", "sac")
+    assert error.value.code == 2
+    assert "no SAC recipe for recover" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(

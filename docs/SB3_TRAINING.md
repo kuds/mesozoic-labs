@@ -14,11 +14,9 @@ Every species supports `anatomical`. The `robot` embodiment is available for
 `compsognathus_longipes` and `triceratops_horridus`. Colab lists all choices
 together. The notebook checks the selected combination before training.
 
-| Model | Behaviors | Algorithm |
-| --- | --- | --- |
-| `tyrannosaurus_rex` and either `compsognathus_longipes` model | `hold`, `locomote`, `follow_direction`, `recover` | PPO or SAC. T. rex recovery uses PPO. |
-| Other [registered models](SPECIES_CATALOG.md) | `hold`, `locomote`, `follow_direction` | PPO or SAC |
-| `nanaimoteuthis_haggarti` and `keuppia_levante` | `hold`, `locomote`, `recover`, `follow_direction` | PPO |
+All nine species support `hold`, `recover`, `locomote` and `follow_direction`.
+PPO works for every combination. The [land models](SPECIES_CATALOG.md)
+also support SAC except for T. rex recovery.
 
 ## Run the same session from a terminal
 
@@ -40,6 +38,7 @@ Leave a flag out to use the same default as the form.
 | Notebook action | Arguments after `run` |
 | --- | --- |
 | Train a behavior | `--behavior hold --algorithm ppo --seed 42` |
+| Start land recovery from a certified Hold run | `--behavior recover --trunk-from HOLD_RUN_ID` |
 | Resume a land stage | `--mode resume --behavior hold --run-id RUN_ID` |
 | Resume a swimmer | `--mode resume --behavior hold --checkpoint-path POLICY.zip` |
 | Train one land stage as a probe | `--mode manual --stage-override hold --run-kind screen --total-timesteps 65536` |
@@ -320,8 +319,8 @@ An older single-heading hold needs fresh checkpoint selection and six-heading
 certification with matching normalization statistics. Resuming an interrupted
 budget or backfilling a verdict cannot supply missing trials.
 
-Train `hold` first. After it certifies, select `locomote` or an available
-`recover` in a fresh session. The trainer automatically looks for a compatible
+Train `hold` first. After it certifies, select `locomote` or `recover` in a
+fresh session. Both start from Hold independently. The trainer automatically looks for a compatible
 certified ancestor. To pin a specific parent, set `TRUNK_FROM` to its run ID
 and `RUN_ID` to a fresh name. Replace these example IDs with yours.
 
@@ -339,6 +338,23 @@ The curriculum processes each stage in order.
 1. **Reuse** an eligible certified stage with the expected parent and task.
 2. **Judge** a finished but unjudged stage in this run before consulting the trunk. A recorded ancestor stays in its original run.
 3. **Train** the requested stage when no usable result exists. A missing prerequisite stops a normal run unless you explicitly retrain it.
+
+For land animals, `recover` trains for three million steps by default.
+Preflight shows the horizontal push magnitude in newtons. Before training,
+the trainer uses a registered posture reference where available. Otherwise
+it measures 20 quiet episodes with the certified Hold checkpoint and saves
+the samples in the Recover stage's `config/recovery_reference.json.gz`.
+Pin the same Hold parent across training seeds to compare against the same
+measured limits. The trainer evaluates two controls on identical pushes,
+one holding the home pose and one holding a fixed pose derived from the
+selected Hold policy. To pass an episode, the policy
+must regain and maintain stable posture after each judged push and finish
+the episode. The gate compares its success rate with both controls.
+
+The five newly enabled land species share experimental settings in
+`configs/recover_defaults.toml`. Each model inherits its own Hold settings
+and specifies its push strength. Check the controls before treating these
+settings as comparable challenges across species.
 
 For registered models, `locomote` follows a heading and speed command. It mixes
 forward cruises at 0.5–1 times the model's cruise speed with about 15% stationary
@@ -463,7 +479,9 @@ policy path with or without `.zip`. In section 7, set `MANUAL_VECNORM_PATH`
 to its matching normalization file. Set `MANUAL_LOAD_MODE` to
 `"initialize_next_stage"` for a parent handoff or `"resume_same_stage"`
 for the selected stage's own checkpoint. A stage with a recorded verdict
-requires a fresh attempt.
+requires a fresh attempt. Manual `recover` needs the Hold pair and
+`"initialize_next_stage"`. To continue an interrupted recovery run, use
+`MODE = "resume"` with its original run ID.
 
 To continue PPO training in a fresh run, point to the numbered checkpoint
 and its matching VecNormalize file in the source stage. Leave the original
@@ -490,6 +508,11 @@ Set `TOTAL_TIMESTEPS` to the number of **additional** steps to train.
 Leave `STAGE_OVERRIDE` blank. The trainer writes to a fresh run directory and
 preserves the source checkpoint. Reports count the earlier steps in
 `total_decisions`.
+
+For `recover`, the swimmer must regain station after a vertical push. Start
+from scratch or set `CHECKPOINT_PATH` to a trusted Hold policy from the
+same species and choose a positive training budget. The default is one
+512-step PPO update. See the [swimming task limits](../examples/shared/SWIMMING.md).
 
 For 3D swimming, choose `follow_direction`. The target has both bearing and
 elevation. Each 40-second episode requests one direction at half to full

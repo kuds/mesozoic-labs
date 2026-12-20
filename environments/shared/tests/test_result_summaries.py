@@ -23,6 +23,7 @@ from environments.shared.result_schema import (
     RESULT_SCHEMA_VERSION,
     ResultSchemaError,
     expected_result_directory,
+    validate_captured_provenance,
     validate_result_path,
     validate_result_summary,
 )
@@ -281,11 +282,10 @@ def test_summary_rejects_stage_references_outside_the_species_vocabulary() -> No
             summary, expected_model_id=ModelId("tyrannosaurus_rex", "anatomical"), require_complete=True
         )
 
-    # A valid id the SPECIES does not declare fails closed too: only trex
-    # carries a recover stage today.
+    # The Velociraptor manifest declares Recover without a legacy number.
     summary = deepcopy(_published_summary())
-    summary["stages"]["recover"] = deepcopy(summary["stages"]["1"])
-    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recover'"):
+    summary["stages"]["4"] = deepcopy(summary["stages"]["1"])
+    with pytest.raises(ResultSchemaError, match="invalid stage reference '4'"):
         validate_result_summary(
             summary, expected_model_id=ModelId("velociraptor_mongoliensis", "anatomical"), require_complete=True
         )
@@ -362,14 +362,34 @@ def test_canonical_selected_checkpoints_carry_every_deliverable() -> None:
     with pytest.raises(ResultSchemaError, match="deliverable 2 has no selected checkpoint"):
         validate_result_summary(summary, canonical_provenance=True)
 
-    # And the keys stay inside the species' vocabulary: velociraptor
-    # declares no recover stage, so the key fails closed.
+    # Only stage IDs in the model's manifest can name selected checkpoints.
     summary = _canonical_summary()
-    summary["provenance"]["selected_checkpoints"]["recover"] = deepcopy(
+    summary["provenance"]["selected_checkpoints"]["recovering"] = deepcopy(
         summary["provenance"]["selected_checkpoints"]["1"]
     )
-    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recover'"):
+    with pytest.raises(ResultSchemaError, match="invalid stage reference 'recovering'"):
         validate_result_summary(summary, canonical_provenance=True)
+
+
+@pytest.mark.parametrize(
+    "target,expected",
+    [
+        ("1", {"1"}),
+        ("2", {"1", "2"}),
+        ("recover", {"1", "recover"}),
+        ("follow_direction", {"1", "2", "follow_direction"}),
+        (None, {"1", "2", "follow_direction"}),
+    ],
+)
+def test_capture_checks_only_the_pending_branch(target: str | None, expected: set[str]) -> None:
+    provenance = _canonical_summary()["provenance"]
+    for key in ("deliverables", "primary_deliverable", "selected_checkpoints", "selected_model_path"):
+        del provenance[key]
+    provenance["target_deliverable"] = target
+    captured = validate_captured_provenance(provenance)
+    assert set(captured["selected_checkpoints"]) == expected
+    assert "deliverables" not in captured
+    assert "selected_checkpoints" not in provenance
 
 
 def test_canonical_provenance_requires_complete_well_formed_identity() -> None:

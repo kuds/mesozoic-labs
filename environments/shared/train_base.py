@@ -3230,9 +3230,8 @@ def _resolve_curriculum_target(
         behavior = target if isinstance(target, str) else entry.id
         raise ValueError(
             f"{flag} {target!r} resolves to {entry.id!r}, whose chain {[node.id for node in chain]} runs through "
-            f"the non-advancing stage(s) {non_advancing}; the command-line curriculum walks only the advancing "
-            f"stages {advancing_ids} (the CurriculumManager is integer-keyed, decision D-A7). Train that chain "
-            f"through the notebook's BEHAVIOR knob (BEHAVIOR = {behavior!r})"
+            f"the non-advancing stage(s) {non_advancing}. The curriculum command uses advancing stages {advancing_ids}. "
+            f"Use run --behavior {behavior} or set BEHAVIOR = {behavior!r} in the notebook."
         )
     # The manager is advanced once per node walked and judges by ladder
     # position, so the chain must BE the ladder up to the target: a chain
@@ -3321,7 +3320,7 @@ def train_curriculum(
     the parent failed its gate, or is a non-advancing node the in-training
     manager cannot judge — stops the curriculum with a warning naming the
     ancestor. The independent recover node remains available via the
-    notebook or ``train --stage recover``.
+    notebook or ``run --behavior recover``.
 
     ``target`` (``--target``; decision D-A24) names the behavior the run
     exists to certify: a recipe label (``"locomote"``), a deliverable's stage id
@@ -3529,22 +3528,9 @@ def train_curriculum(
                 " -> ".join(node.id for node in chain),
             )
             continue
-        if entry not in chain and entry.id == "follow_direction":
-            logger.info("Skipping optional follow_direction stage. Select it with --target follow.")
-            continue
         if entry not in chain:
-            gate_kind = stage_configs.get(entry.reference, {}).get("curriculum_kwargs", {}).get("gate_kind")
-            logger.warning(
-                "Skipping non-advancing stage %r (position %d/%d, gate_kind %s): the automated "
-                "curriculum trains only the manifest's advancing stages, and the next stage "
-                "enters on the previous ADVANCING stage's checkpoint. Train it on its own with "
-                "`train --stage %s`.",
-                entry.id,
-                entry.position,
-                len(manifest.stages),
-                gate_kind,
-                entry.id,
-            )
+            option = "--target follow" if entry.id == "follow_direction" else f"run --behavior {entry.id}"
+            logger.info("Skipping optional %s stage. Select it with %s.", entry.id, option)
             continue
         stage = entry.reference
         config = stage_configs[stage]

@@ -306,3 +306,53 @@ def test_misplaced_screen_and_invalid_sibling_do_not_displace_valid_replicates(l
     damaged = _run(log_base, "20260904_120000", seed=45)
     (damaged / "provenance.json").write_text("{")
     assert _discover(own) == [{"run_id": "20260902_120000", "training_seed": 43}]
+
+
+def test_recover_needs_the_same_profile_under_a_valid_task_bound_resolution(log_base: Path, monkeypatch) -> None:
+    from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
+
+    from .recovery_panel_helpers import TASK_SHA256, recovery_panel, synthetic_judge
+
+    judge = synthetic_judge()
+    monkeypatch.setattr("environments.shared.recovery_calibration.load_recovery_calibration", lambda _: judge)
+    spec = judge.evaluation_spec()
+    nulls = {name: recovery_panel([False] * 40, controller_id=name) for name in ("zero_action", "brace")}
+
+    def freeze(name: str, seed: int, *, profile=spec, task=TASK_SHA256) -> Path:
+        run = _run(
+            log_base,
+            name,
+            seed=seed,
+            stage="recover",
+            stage_id="recover",
+            stage_dirname="02_recover",
+            curriculum=judge.profile["capability_spec"],
+            task_sha256=TASK_SHA256,
+        )
+        resolution = build_gate_resolution(
+            task_fingerprint={**TYRANNOSAURUS_REX.record(), "task_sha256": task},
+            thresholds=judge.thresholds,
+            null_evidence=nulls,
+            panel_seed_start=3042,
+            evaluation_spec=profile,
+            # Each run freezes its own brace. The complete resolutions differ.
+            null_provenance={"brace": {"held_action": [seed / 100]}},
+        )
+        return write_gate_resolution(run / "02_recover", resolution)
+
+    own = freeze("own", 42)
+    freeze("another-profile", 43, profile={**spec, "profile_sha256": OTHER_TASK})
+    freeze("matched", 43)
+    freeze("other-task", 44, task=OTHER_TASK)
+    freeze("missing", 45).unlink()
+    damaged = freeze("damaged", 46)
+    damaged.write_text(json.dumps({**json.loads(damaged.read_text()), "resolution_sha256": OTHER_TASK}))
+    freeze("legacy", 47, profile=None)
+    freeze("missing-reference", 48, profile={**spec, "hold_reference": "recovery_reference.json.gz"})
+
+    def discover():
+        return discover_replicates_for_run(own.parent.parent, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant())
+
+    assert discover() == {"recover": [{"run_id": "matched", "training_seed": 43}]}
+    own.unlink()
+    assert discover() == {"recover": []}

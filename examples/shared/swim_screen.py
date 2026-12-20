@@ -15,6 +15,9 @@ DECISION_S = 0.1
 DEPTH_M = 0.5
 TILT_DEG = 15.0
 DRIFT_M = 5.0
+PUSH_START_S = 2.0
+PUSH_END_S = 3.0
+RECOVERY_DEADLINE_S = 10.0
 
 
 def hold_violations(vertical_m, tilt_deg, drift_m, *, depth=DEPTH_M, drift=DRIFT_M) -> dict[str, bool]:
@@ -62,7 +65,7 @@ def assess(sample: dict, behavior: str, bounds: Limits) -> Assessment:
             violations["vertical_speed"] = (
                 abs(sample["vertical_speed_m_s"] - sample["target_vertical_speed_m_s"]) > 0.05 * target
             )
-    scored = t >= 10 if target else not (behavior == "recover" and 2 < t < 10)
+    scored = t >= 10 if target else not (behavior == "recover" and PUSH_START_S < t < RECOVERY_DEADLINE_S)
     stop = hard_stop(z, tilt, depth=bounds.depth)
     # Protect trim while accelerating. Only recovery permits a temporary excursion.
     failure = next(
@@ -74,6 +77,29 @@ def assess(sample: dict, behavior: str, bounds: Limits) -> Assessment:
         None,
     )
     return Assessment(scored, not any(violations.values()), stop, failure)
+
+
+def recovery_metrics(samples: list[dict]) -> dict:
+    """Describe the response through the deadline using the station judge's validated samples."""
+    window = [s for s in samples if PUSH_START_S < s["time_s"] <= RECOVERY_DEADLINE_S]
+    delay = None
+    if any(not s["within_limits"] for s in samples if s["time_s"] <= PUSH_START_S):
+        status = "pre_push_miss"
+    elif samples[-1]["time_s"] < RECOVERY_DEADLINE_S:
+        status = "incomplete"
+    elif not window[-1]["within_limits"]:
+        status = "outside"
+    else:
+        # Count the return that lasts through the deadline, ignoring brief re-entries.
+        last_miss = max((i for i, s in enumerate(window) if not s["within_limits"]), default=None)
+        status = "held" if last_miss is None else "returned"
+        if last_miss is not None:
+            delay = max(0.0, window[last_miss + 1]["time_s"] - PUSH_END_S)
+    return dict(
+        station_at_deadline=status,
+        return_after_push_s=delay,
+        push_peak_depth_error_m=max((abs(s["vertical_m"]) for s in window), default=None),
+    )
 
 
 def horizon_s(behavior: str) -> float:

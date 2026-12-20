@@ -138,7 +138,11 @@ def preflight(root: Path, config: TrainingConfig, *, in_colab: bool) -> dict:
         if not env.observation_space.shape or env.observation_space.shape[0] <= 0:
             raise RuntimeError(f"Empty observation space for {task.species}.")
         print(f"Observation shape {env.observation_space.shape} • Controls {', '.join(task.actions)}")
-        return {"archive": archive, "observation_shape": env.observation_space.shape, "controls": task.actions}
+        checks = {"archive": archive, "observation_shape": env.observation_space.shape, "controls": task.actions}
+        if config.behavior == "recover":
+            env.reset(seed=config.seed)
+            checks["recovery_force_n"] = abs(env.push)
+        return checks
 
 
 def baseline(config: TrainingConfig) -> dict:

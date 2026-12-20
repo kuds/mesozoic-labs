@@ -12,7 +12,16 @@ from environments.shared.file_io import atomic_write_csv, atomic_write_json, ato
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
 
 from .swim_saturation import episode_saturation, saturation_block, saturation_summary
-from .swim_screen import checkpoint_metrics, checkpoint_table, screen_identity, select_checkpoint
+from .swim_screen import (
+    PUSH_END_S,
+    PUSH_START_S,
+    RECOVERY_DEADLINE_S,
+    checkpoint_metrics,
+    checkpoint_table,
+    recovery_metrics,
+    screen_identity,
+    select_checkpoint,
+)
 
 _SPATIAL_TARGETS = ("target_elevation_deg", "target_horizontal_speed_m_s", "target_vertical_speed_m_s")
 
@@ -206,6 +215,8 @@ def _episode(trace: dict, trial: dict, identity: dict, path: Path, *, control_ma
         heading_mae_deg=fmean(abs(s["heading_error_deg"]) for s in scored) if target and scored else None,
         within_limits_fraction=fmean(s["within_limits"] for s in scored) if scored else None,
     )
+    if identity["behavior"] == "recover":
+        row.update(recovery_metrics(samples))
     if "command_schema" in identity:
         # The two axes are independent commands. A correct horizontal turn can still miss a dive.
         row.update(
@@ -274,6 +285,9 @@ def _motion(path: Path, title: str, runs: list[dict]) -> None:
     speed, heading = runs[0]["target_speed_m_s"], runs[0]["target_heading_deg"]
     axis = "command" if speed else "initial heading"
     target = f"Target {speed:.3f} m/s, {heading:+.1f}°" if speed else "Hold station"
+    recovering = runs[0]["behavior"] == "recover"
+    if recovering:
+        target = f"Vertical push {runs[0]['push_vertical_N']:+.4g} N   ·   Station by {RECOVERY_DEADLINE_S:g} s"
     metrics = {
         "speed_m_s": f"Speed along {axis} (m/s)",
         "heading_error_deg": "Target minus actual heading (°)" if speed else "Heading command masked at station",
@@ -318,6 +332,9 @@ def _motion(path: Path, title: str, runs: list[dict]) -> None:
         ax.set_title(label, fontsize=11, loc="left", color=_INK, weight="bold")
         ax.spines[:].set_visible(False)
         ax.grid(axis="y", lw=0.6, color="#dbe5eb")
+        if recovering:
+            ax.axvspan(PUSH_START_S, PUSH_END_S, color=_INK, alpha=0.12)
+            ax.axvline(RECOVERY_DEADLINE_S, color=_INK, ls=":", lw=1)
         if key in targets:
             ax.axhline(targets[key], color=_INK, ls=":", linewidth=1.5, label="Target")
         elif key in ("x_m", "y_m", "vertical_m") and "command_schema" in runs[0]:
@@ -360,13 +377,37 @@ def _markdown(title: str, history: list[dict], selected: dict | None, latest: li
         "",
         "## Latest policy",
         "",
-        "Speed and signed heading error are the last valid values. The episode table includes mean absolute errors during scoring.",
-        "",
-        "| Start | Step | Target speed | Speed | Target turn | Heading error | First miss |",
-        "| ---: | ---: | ---: | ---: | ---: | ---: | --- |",
     ]
+    recovering = latest[0]["behavior"] == "recover"
+    if recovering:
+        lines += [
+            f"The vertical push runs from {PUSH_START_S:g} to {PUSH_END_S:g} s. Positive force points up. "
+            f"Peak depth error covers the push through {RECOVERY_DEADLINE_S:g} s. "
+            "Return time starts at push end and requires staying in bounds through the deadline. "
+            "A later miss still fails the trial.",
+            "",
+            f"| Start | Step | Push | Peak depth error | Station at {RECOVERY_DEADLINE_S:g} s | Return time | First miss |",
+            "| ---: | ---: | ---: | ---: | --- | ---: | --- |",
+        ]
+    else:
+        lines += [
+            "Speed and signed heading error are the last valid values. The episode table includes mean absolute errors during scoring.",
+            "",
+            "| Start | Step | Target speed | Speed | Target turn | Heading error | First miss |",
+            "| ---: | ---: | ---: | ---: | ---: | ---: | --- |",
+        ]
     for e in latest[:28]:
         failure = "Passed" if e["passed"] else f"{e['first_failure']} at {e['first_failure_s']:.2f} s"
+        if recovering:
+            peak = e["push_peak_depth_error_m"]
+            delay = e["return_after_push_s"]
+            peak_text = f"{peak:.4f} m" if peak is not None else "—"
+            delay_text = f"{delay:.1f} s" if delay is not None else "—"
+            lines.append(
+                f"| {e['seed']} | {e['timestep_s'] * 1000:g} ms | {e['push_vertical_N']:+.4g} N | "
+                f"{peak_text} | {e['station_at_deadline'].replace('_', ' ')} | {delay_text} | {failure} |"
+            )
+            continue
         turn = f"{e['target_heading_deg']:+.1f}°" if e["target_speed_m_s"] else "—"
         error = f"{e['heading_error_deg']:+.1f}°" if e["target_speed_m_s"] else "—"
         lines.append(
@@ -430,6 +471,9 @@ def _pair(meta: dict, trials: list[dict]) -> dict:
             pair[f"{field}_{ms}ms"] = e[field]
         if "command_schema" in meta:
             for field in ("horizontal_speed_m_s", "vertical_speed_m_s", "vertical_error_m", "mean_velocity_error_m_s"):
+                pair[f"{field}_{ms}ms"] = e[field]
+        if meta["behavior"] == "recover":
+            for field in ("station_at_deadline", "return_after_push_s", "push_peak_depth_error_m"):
                 pair[f"{field}_{ms}ms"] = e[field]
     return pair
 
@@ -530,6 +574,8 @@ def build_report(root: Path) -> dict:
         summary["force_commands_unavailable"] = next(
             e["force_commands_unavailable"] for e in last if e.get("force_commands_unavailable")
         )
+    if task["behavior"] == "recover":
+        summary["latest_policy_station_trials"] = dict(Counter(e["station_at_deadline"] for e in last))
     output = root / "reports"
     for name, table in (("episodes", episodes), ("checkpoints", history), ("pairs", pairs), ("latest_samples", rows)):
         columns = list(dict.fromkeys(k for r in table for k in r))

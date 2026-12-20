@@ -62,10 +62,12 @@ where they reproduced exactly. Other machines skip the digest comparison.
 The ``portable`` rows use the pilot golden's tolerance wherever the MuJoCo
 release and numpy's major version match (``portable_environment``).
 
-Check the live diagnostics for all stages or write a new capture::
+Check live diagnostics or write a new capture. Recover stages introduced
+after revision 2 have no historical rollouts and use their own fixture::
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --diagnostics
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --diagnostics --write
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --recover --write
 
 The revision 2 capture used this helper outside a clean checkout of
 cb57125. To reproduce it, start in that checkout and supply the absolute
@@ -146,6 +148,7 @@ FIXTURE_SCHEMA = "mesozoic.none-stage-rollout-golden/v1"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden.json"
 DIAGNOSTICS_SCHEMA = "mesozoic.none-stage-rollout-golden/v2"
 DIAGNOSTICS_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_diagnostics.json")
+RECOVER_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_recover.json")
 TRICERATOPS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_triceratops_anatomical.json")
 #: The second fixture: the command-free stages of the models added after decision D-D62.
 ADDED_FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "none_stage_rollout_golden_added.json"
@@ -221,6 +224,14 @@ DIAGNOSTICS_SPECS = (
     *ADDED_CAPTURE_SPECS,
     *TRICERATOPS_CAPTURE_SPECS,
     *ALLOSAURUS_CAPTURE_SPECS,
+)
+RECOVER_SPECS = (
+    (ModelId("allosaurus_fragilis", "anatomical"), "recover"),
+    (ModelId("brachiosaurus_altithorax", "anatomical"), "recover"),
+    (ModelId("dibothrosuchus_elaphros", "anatomical"), "recover"),
+    (ModelId("triceratops_horridus", "anatomical"), "recover"),
+    (ModelId("triceratops_horridus", "robot"), "recover"),
+    (ModelId("velociraptor_mongoliensis", "anatomical"), "recover"),
 )
 
 
@@ -576,7 +587,7 @@ def build_fixture(
     excluded: Path | None = None,
 ) -> dict[str, Any]:
     """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
-    current = specs == DIAGNOSTICS_SPECS
+    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS)
     captures: dict[str, Any] = {}
     for model_id, stage in specs:
         pair = capture(model_id, stage)
@@ -645,7 +656,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument("--diagnostics", action="store_true", help="all stages with current, unmodified step info")
+    selection.add_argument("--diagnostics", action="store_true", help="original stages with revision 2 step info")
+    selection.add_argument("--recover", action="store_true", help="Recover stages added after diagnostics revision 2")
     selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
     selection.add_argument(
         "--allosaurus", action="store_true", help="the Allosaurus hold fixture, captured on its physics r3 plant"
@@ -659,6 +671,8 @@ def main(argv: list[str] | None = None) -> int:
     specs, default_path = CAPTURE_SPECS, FIXTURE_PATH
     if args.diagnostics:
         specs, default_path = DIAGNOSTICS_SPECS, DIAGNOSTICS_PATH
+    elif args.recover:
+        specs, default_path = RECOVER_SPECS, RECOVER_PATH
     elif args.added:
         specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
     elif args.adult_triceratops:

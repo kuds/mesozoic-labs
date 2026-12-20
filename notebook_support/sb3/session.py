@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
 from functools import partial
+from math import isfinite
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -261,11 +262,9 @@ class TrainingSession:
             self.model_id = require_model_id(config.species, config.embodiment)
             # Form choices use stage IDs, even when the recipe label differs (e.g. "follow").
             manifest = load_stage_manifest(self.model_id)
-            choices = [node.id for node in manifest.deliverables]
-            if config.behavior in ("recover", "follow_direction") and config.behavior not in choices:
-                raise ValueError(f"{self.model_id} has no {config.behavior!r} stage. Choose from {', '.join(choices)}.")
             target = manifest.resolve_behavior(config.behavior)
             if self.action != "view":
+                from environments.shared.config import load_all_stages
                 from environments.shared.species_registry import get_species_config
 
                 chain = manifest.chain_for(target.id)
@@ -281,11 +280,17 @@ class TrainingSession:
                         raise ValueError(f"STAGE_OVERRIDE={stage!r} is outside the chain for {config.behavior!r}.")
                     config = replace(config, stage_override=stage)
                 _check_curriculum_settings(config)
+                stages = load_all_stages(self.model_id)
+                if self.action in ("train", "preflight", "resume", "manual"):
+                    for node in chain:
+                        if not stages[node.reference][f"{config.algorithm.lower()}_kwargs"]:
+                            raise ValueError(
+                                f"{self.model_id} has no {config.algorithm.upper()} recipe for {node.id}. "
+                                "Choose an algorithm configured for the selected behavior."
+                            )
                 if config.run_kind == CERTIFY:
-                    from environments.shared.config import load_all_stages
                     from environments.shared.seed_plan import validate_curriculum_seeds
 
-                    stages = load_all_stages(self.model_id)
                     validate_curriculum_seeds(config.seed, config.n_envs, (stages[node.reference] for node in chain))
                 self.species_config = get_species_config(self.model_id)
             self.display_name = model_display_name(self.model_id)
@@ -387,19 +392,33 @@ class TrainingSession:
         checks = None
         if self.action not in ("view", "repair", "publish"):
             if self._curriculum is not None:
+                from environments.shared.curriculum.recovery_gate import RECOVERY_GATE_KIND
+
                 checks = self._curriculum.preflight()
+                if self.plan and self.plan[-1].gate == RECOVERY_GATE_KIND:
+                    with self._selected_env() as env:
+                        push = env.perturbation_manifest()
+                        checks["recovery_force_n"] = float(push["force_n"]) if push else 0.0
             else:
                 checks = marine_training.preflight(
                     self.repo_root, replace(self._settings(), mode="train"), in_colab=self.in_colab
                 )
+            if checks and "recovery_force_n" in checks:
+                force = checks["recovery_force_n"]
+                if not isfinite(force) or force <= 0:
+                    raise ValueError("Recover requires a finite positive push magnitude.")
+                print(f"Recovery push magnitude {force:.4g} N")
         self._phase = "checked"
         return checks
 
     def make_env(self):
         """Create an independent instance of the selected task for interactive experiments."""
-        config = self._settings()
         if self.action in ("view", "repair", "publish") or self._phase in ("configured", "opened", "resolved"):
             raise RuntimeError("Run preflight for the selected behavior before inspecting its environment.")
+        return self._selected_env()
+
+    def _selected_env(self):
+        config = self._settings()
         if self._curriculum is not None:
             from environments.shared.config import build_env
 

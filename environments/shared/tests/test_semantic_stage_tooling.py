@@ -219,7 +219,7 @@ class TestCliStageResolution:
         configs = {1: {}, 2: {}}
         assert _resolve_stage_ref("cartwheel", configs, TYRANNOSAURUS_REX) is None
         assert _resolve_stage_ref(5, configs, TYRANNOSAURUS_REX) is None
-        # A species whose manifest has no recover stage fails closed.
+        # The manifest declares Recover, but an incomplete config map cannot supply it.
         assert _resolve_stage_ref("recover", configs, VELOCIRAPTOR_MONGOLIENSIS) is None
 
     @pytest.fixture

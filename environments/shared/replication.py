@@ -9,7 +9,9 @@ passed, reusable ``gate_verdict.json`` with the same ``task_sha256`` and the
 same ``gate_sha256`` (the verdict's own record of the gate it was judged
 under, decision D-A22), whose ``stage_config.json`` records the same plant
 identity and digests to the same ``hyperparameters_sha256`` (decision
-D-A21), and which trained a DIFFERENT seed.  Two seeds of different recipes
+D-A21), and which trained a DIFFERENT seed. Recover also requires the same
+measured posture profile. The gate's configured thresholds omit the limits
+measured from each Hold parent. Two seeds of different recipes
 — another gate, another algorithm block — are not replication of one
 deliverable, which is the byte-identical-configuration reading
 ``docs/KNOWN_ISSUES.md``'s seed 42/43/44 record uses.
@@ -97,6 +99,18 @@ def _stage_dir_or_none(run_dir: Path, reference: "int | str") -> Path | None:
     return stage_dir if stage_dir.is_dir() else None
 
 
+def _recovery_profile(stage_dir: Path, model_id: ModelId, task_sha256: str) -> str | None:
+    """Match the measured judge, allowing different brace outcomes under it."""
+    from .curriculum.gate_resolver import GateResolutionError, require_gate_resolution, validate_current_recovery_judge
+
+    try:
+        resolution = require_gate_resolution(stage_dir, current_task_sha256=task_sha256)
+        judge, _ = validate_current_recovery_judge(resolution, stage_dir=stage_dir, expected_model_id=model_id)
+        return str(judge.evaluation_spec()["profile_sha256"])
+    except (GateResolutionError, OSError, ValueError, TypeError, KeyError):
+        return None
+
+
 def discover_replicates(
     run_dir: "str | Path",
     *,
@@ -155,6 +169,13 @@ def discover_replicates(
     def _skip(sibling: Path, reason: str) -> None:
         _logger.info("replicates of %s for %r: skipping %s: %s", run_path.name, entry.id, sibling.name, reason)
 
+    profile = None
+    if entry.id == "recover":
+        own_stage = _stage_dir_or_none(run_path, entry.reference)
+        if own_stage is None or (profile := _recovery_profile(own_stage, model_id, task_sha256)) is None:
+            _logger.info("replicates of %s for 'recover': no verifiable recovery profile", run_path.name)
+            return []
+
     found: dict[str, dict[str, Any]] = {}
     seeds_taken: dict[int, str] = {}
     parent = run_path.parent
@@ -207,6 +228,9 @@ def discover_replicates(
             continue
         if recorded_gate != gate_sha256:
             _skip(sibling, f"judged under gate {recorded_gate}, not {gate_sha256}: another recipe")
+            continue
+        if profile is not None and _recovery_profile(stage_dir, model_id, task_sha256) != profile:
+            _skip(sibling, "missing, invalid or different recovery profile")
             continue
         stage_config = read_recorded_stage_config(stage_dir)
         if stage_config is None:

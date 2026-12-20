@@ -110,12 +110,8 @@ pytestmark = pytest.mark.usefixtures("stable_provenance")
 PUBLISH_CELL_MARKER = "# ===== PUBLISH THIS RUN"
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-#: Every model the notebook's SPECIES and EMBODIMENT menus select.
+#: Every land model the notebook's SPECIES and EMBODIMENT menus select.
 MODELS = model_ids()
-#: The models whose manifest holds the recover node (BEHAVIOR = "recover"): the T. rex and both Compsognathus
-#: models (``TestPublishing.test_the_recover_models_are_the_three_that_hold_the_recover_stage`` pins it, so the
-#: parametrisation it feeds never empties silently).
-RECOVERY_MODELS = tuple(model for model in MODELS if "recover" in {e.id for e in load_stage_manifest(model).stages})
 #: The evaluation protocol of the helpers' evidence (result_bundle_helpers._complete_bundle_inputs).
 FIXTURE_PROTOCOL: dict[str, Any] = {"evaluation_episodes": 3, "evaluation_seeds": [101, 102, 103], "seed_roles": None}
 FIXTURE_PUBLICATION = {**FIXTURE_PROTOCOL, "backend_version": "2.9.0"}
@@ -1087,11 +1083,9 @@ class TestPublishing:
         assert "Result bundle published and checked: failed (failed), target 'locomote'" in out
         assert "  nothing certified (the bundle has no summary.json)" in out
 
-    @pytest.mark.parametrize("model_id", RECOVERY_MODELS, ids=str)
+    @pytest.mark.parametrize("model_id", MODELS, ids=str)
     def test_a_failed_target_is_published_as_failed_and_the_run_stays_partial(self, tmp_path, capsys, model_id):
-        """Recover on the T. rex and both Compsognathus models: hold passed, the recover stage judged and failed (the
-        helpers' none/v1 recover stage refuses to pass). Both re-enter from their verdicts and the bundle is
-        partial."""
+        """Every land model can publish a failed Recover after a passed Hold, without a locomotion stage."""
         run_dir = _run_dir(tmp_path, model_id)
         configs = _judged_run(run_dir, model_id, (1, "recover"))
         _publish(_namespace(run_dir, model_id, "recover", configs))
@@ -1101,16 +1095,6 @@ class TestPublishing:
         assert report["deliverables"]["recover"]["certified"] is False
         out = capsys.readouterr().out
         assert "partial (canonical-partial), target 'recover'" in out and "  recover: pilot" in out
-
-    def test_the_recover_models_are_the_three_that_hold_the_recover_stage(self):
-        """``RECOVERY_MODELS`` feeds the test above, which an empty filter would turn into no test at all (the filter
-        read the stage id ``recovery`` until decision D-D82 renamed it ``recover``): it holds the T. rex and both
-        Compsognathus models, in the catalog's order."""
-        assert RECOVERY_MODELS == (
-            TYRANNOSAURUS_REX,
-            ModelId("compsognathus_longipes", "anatomical"),
-            ModelId("compsognathus_longipes", "robot"),
-        )
 
     def test_a_partial_run_a_new_runtime_re_entered_verifies_again_once_published(self, tmp_path, monkeypatch):
         """docs/KNOWN_ISSUES.md: in a new runtime the storage cell appends its session to a partial run's

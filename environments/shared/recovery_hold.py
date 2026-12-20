@@ -24,10 +24,9 @@ from .plant_contract import current_plant_identity
 from .record_fields import is_sha256_digest
 from .recovery_evaluation import posture_sample, quiet_posture_thresholds
 from .run_layout import STAGE_CONFIG_FILENAME, StageLayout
+from .seed_plan import RECOVERY_QUIET_SEEDS as QUIET_SEEDS
 from .task_fingerprint import stage_task_fingerprint
 
-# Use starts separate from selection, certification and the brace reference.
-QUIET_SEEDS = range(12042, 12062)
 REFERENCE_SCHEMA = "mesozoic.recovery-hold-reference/v1"
 
 

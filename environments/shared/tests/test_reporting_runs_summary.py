@@ -206,9 +206,12 @@ class TestLoad:
         message = _refusal(tmp_path, {**VALID, "run_id": "", "run_path": ""})
         assert "run_id or run_path is required" in message
 
-    def test_a_recovery_stage_is_refused_on_a_model_without_one(self, tmp_path):
-        row = {**VALID, "species": "velociraptor_mongoliensis", "stage": "recover"}
-        assert "stage 'recover' is not a stage of velociraptor_mongoliensis/anatomical" in _refusal(tmp_path, row)
+    def test_velociraptor_uses_the_declared_recover_stage(self, tmp_path):
+        row = {**VALID, "species": "velociraptor_mongoliensis", "stage": "recover", "gate_kind": "recover_quality/v1"}
+        (loaded,) = load_offline_judgements(_ledger(tmp_path, row))
+        assert loaded["stage"] == "recover"
+        wrong = {**row, "stage": "recovering"}
+        assert "stage 'recovering' is not a stage of velociraptor_mongoliensis/anatomical" in _refusal(tmp_path, wrong)
 
     def test_a_row_of_the_wrong_length_is_refused(self, tmp_path):
         cells = [VALID[column] for column in OFFLINE_JUDGEMENT_COLUMNS]
