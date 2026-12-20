@@ -65,8 +65,8 @@ for the rollout size, clipping range and other optimizer settings.
 The default `curriculum --algorithm ppo` run trains Hold and then Locomote.
 Add `--target follow` to continue from a certified Locomote checkpoint and
 train changes of speed and heading. The independent Recover branch starts
-from Hold on T. rex and both Compsognathus models. Use the notebook or
-`train --stage recover` with the Hold checkpoint for that branch.
+from certified Hold on every land model. Use the notebook or
+`run --behavior recover --trunk-from HOLD_RUN_ID` for that branch.
 
 Each stage writes a verdict in `gate_verdict.json`. The next stage needs a
 certified parent checkpoint and its VecNormalize statistics. See

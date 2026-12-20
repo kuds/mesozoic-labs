@@ -99,7 +99,7 @@ The [managed CLI](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
 and the notebook share training settings, checkpoints, evaluation and reports.
 Use `run --mode preflight` to check the setup before training. Select
 `--behavior locomote` after a successful hold, or `--behavior recover` for push
-recovery on supported models. The standalone `curriculum` command trains
+recovery on any land model. The standalone `curriculum` command trains
 **Hold → Locomote** by default.
 
 Training stops if a required stage fails its evaluation. The tracking

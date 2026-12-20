@@ -19,10 +19,13 @@ and how stage IDs, recipe labels and legacy numbers resolve.
 | `hold.toml` | `hold` | Fresh policy | Stand quietly at six headings |
 | `locomote.toml` | `locomote` | Hold | Cruise or stand on one command per episode |
 | `follow_direction.toml` | `follow` | Locomote | Change speed and heading, stop and restart |
-| `recover.toml` | `recover` | Hold | Recover from pushes on T. rex and both Compsognathus models |
+| `recover.toml` | `recover` | Hold | Regain stable posture after horizontal pushes |
 
 Every model also has a `behaviors/` directory for behavior recipes. The two
-Compsognathus models include `recovery_calibration.json`.
+Compsognathus models include `recovery_calibration.json`. Without a registered
+reference, Recover measures the selected certified Hold policy before training.
+Models with `recover_defaults = true` inherit the experimental schedule and
+targets from `configs/recover_defaults.toml` and set their own push strength.
 
 A stage file sets its task in `[stage]`, `[env]` and, for live commands,
 `[commands]`. Its `[curriculum]` table sets the budget and advancement criteria.

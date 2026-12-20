@@ -361,6 +361,7 @@ the model's stage manifest (`configs/<species>/<embodiment>/stages.toml`,
 `stage_manifest.stage_dirname`), not its place in the chain. Velociraptor,
 Brachiosaurus, Dibothrosuchus, Allosaurus and both Triceratops models write
 `01_hold/`, `02_locomote/` and, for the optional follow target, `03_follow_direction/`.
+Their independent Recover branch starts from Hold and writes `04_recover/`.
 T. rex and both Compsognathus models reserve `02_recover/` for the independent
 recover branch. Their follow chain writes `01_hold/`, `03_locomote/` and
 `04_follow_direction/`.
@@ -426,7 +427,8 @@ and `hop_watch.json`, a sidecar here, as `ledger`, since training writes it.
 For `stages/v1`, the table below lists filenames inside these folders.
 
 - `config/` contains the saved stage configuration, fingerprints and
-  frozen `gate_resolution.json`.
+  frozen `gate_resolution.json`. Recover also stores `config/recovery_reference.json.gz`
+  here when it measures posture limits from the certified Hold parent.
 - `training/` contains progress, ledgers, all NPZ files, `metrics.json`,
   `hop_watch.json`, TensorBoard logs and robot diagnostics.
 - `checkpoints/` contains policies, normalization files and `handoff_choice.json`.
