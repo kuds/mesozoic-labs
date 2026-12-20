@@ -26,17 +26,30 @@ from .recovery_evaluation import posture_sample, quiet_posture_thresholds
 from .run_layout import STAGE_CONFIG_FILENAME, StageLayout
 from .task_fingerprint import stage_task_fingerprint
 
-# The §4.1 protocol is specific to the anatomical T. rex. The 20 quiet
-# seeds are separate from selection, certification and the brace reference.
-HOLD_REFERENCE_MODEL = ModelId("tyrannosaurus_rex", "anatomical")
+# Use starts separate from selection, certification and the brace reference.
 QUIET_SEEDS = range(12042, 12062)
-SETTLE_STEPS = 200
-HORIZON = 1000
 REFERENCE_SCHEMA = "mesozoic.recovery-hold-reference/v1"
 
 
-def _reference_identity() -> dict[str, Any]:
-    model = HOLD_REFERENCE_MODEL
+def uses_fixed_command_calibration(model_id: ModelId) -> bool:
+    """Both Compsognathus models have measured fixed-command references."""
+    return model_id in {
+        ModelId("compsognathus_longipes", "anatomical"),
+        ModelId("compsognathus_longipes", "robot"),
+    }
+
+
+def _quiet_window(model: ModelId) -> tuple[int, int]:
+    """Use the exact settling interval and horizon judged by this model's Hold gate."""
+    hold = load_stage_config(model, "hold")
+    settle = int(hold["curriculum_kwargs"]["settle_steps"])
+    horizon = int(hold["env_kwargs"]["max_episode_steps"])
+    if not 0 <= settle < horizon:
+        raise ValueError(f"invalid quiet Hold window for {model}")
+    return settle, horizon
+
+
+def _reference_identity(model: ModelId) -> dict[str, Any]:
     plant = current_plant_identity(model).to_dict()
     hold = load_stage_config(model, "hold")
     return {
@@ -55,7 +68,7 @@ def _certified_pair(stage_dir: Path, identity: Mapping[str, Any]) -> tuple[Path,
     from .result_bundle import read_gate_verdict, verdict_is_reusable
     from .result_bundle.evidence import _validate_stance_heading_panel_evidence
 
-    model = HOLD_REFERENCE_MODEL
+    model = ModelId.from_record(identity)
     layout = StageLayout(stage_dir)
     verdict = read_gate_verdict(stage_dir)
     if (
@@ -112,35 +125,36 @@ def _certified_pair(stage_dir: Path, identity: Mapping[str, Any]) -> tuple[Path,
     )
 
 
-def measure_hold_reference(stage_dir: Path) -> dict[str, Any]:
+def measure_hold_reference(stage_dir: Path, *, model_id: ModelId) -> dict[str, Any]:
     """Collect quiet physics only. No pushed trajectories or recovery policy enter this measurement."""
     from .harnesses.freeze_recovery_gate import policy_controller
 
-    identity = _reference_identity()
+    identity = _reference_identity(model_id)
+    settle_steps, horizon = _quiet_window(model_id)
     checkpoint, vecnorm, source = _certified_pair(stage_dir, identity)
     episodes = []
-    with build_env(HOLD_REFERENCE_MODEL, "hold") as env:
-        if env.perturbation_capture_velocity_multiple or env.max_episode_steps != HORIZON:
-            raise ValueError("the quiet reference requires an unpushed 1000-step Hold task")
+    with build_env(model_id, "hold") as env:
+        if env.perturbation_capture_velocity_multiple or env.max_episode_steps != horizon:
+            raise ValueError(f"the quiet reference requires an unpushed {horizon}-step Hold task")
         predict = policy_controller(
             checkpoint,
             vecnorm,
             action_space=env.action_space,
             algorithm=source["algorithm"],
-            expected_model_id=HOLD_REFERENCE_MODEL,
+            expected_model_id=model_id,
             expected_stage="hold",
             inference="sb3",
         )
         for seed in QUIET_SEEDS:
             obs, _ = env.reset(seed=seed)
             samples = []
-            for length in range(1, HORIZON + 1):
+            for length in range(1, horizon + 1):
                 obs, _, terminated, truncated, _ = env.step(predict(obs))
-                if length > SETTLE_STEPS:
+                if length > settle_steps:
                     samples.append(posture_sample(env))
                 if terminated or truncated:
                     break
-            if not truncated or not survived_horizon(length, HORIZON, terminated=terminated):
+            if not truncated or not survived_horizon(length, horizon, terminated=terminated):
                 raise ValueError(f"Hold failed the quiet reference at seed {seed}, step {length}")
             episodes.append(
                 {"seed": seed, "terminated": False, "truncated": True, "length": length, "samples": samples}
@@ -150,20 +164,23 @@ def measure_hold_reference(stage_dir: Path) -> dict[str, Any]:
             **identity,
             "source": source,
             "control_dt_s": float(env.dt),
-            "settle_steps": SETTLE_STEPS,
+            "settle_steps": settle_steps,
             "episodes": episodes,
         }
 
 
-def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, calibration_id: str) -> dict[str, Any]:
+def hold_reference_profile(
+    measurement: bytes, *, model_id: ModelId, measurement_artifact: str, calibration_id: str
+) -> dict[str, Any]:
     """Assemble and verify the complete measured judge. Re-run this derivation when loading it."""
     from .curriculum.gate_resolver import REQUIRED_PAIRED_NULLS
     from .recovery_calibration import CAPABILITY_KEYS, PROFILE_SCHEMA
 
     raw = json.loads(measurement)
-    identity = _reference_identity()
+    identity = _reference_identity(model_id)
+    settle_steps, horizon = _quiet_window(model_id)
     if not isinstance(raw, dict) or raw.get("schema") != REFERENCE_SCHEMA or not calibration_id.strip():
-        raise ValueError("T. rex recovery requires a certified Hold measurement and a calibration ID")
+        raise ValueError(f"{model_id} recovery requires a certified Hold measurement and a calibration ID")
     if any(raw.get(key) != expected for key, expected in identity.items()):
         raise ValueError("certified Hold reference model, plant, task or gate changed")
     source = raw["source"]
@@ -179,7 +196,7 @@ def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, cal
     provenance = raw.get("provenance")
     if not isinstance(provenance, dict) or not isinstance(provenance.get("source_sha256"), dict):
         raise ValueError("missing measurement source hashes")
-    if raw["settle_steps"] != SETTLE_STEPS or len(raw["episodes"]) != len(QUIET_SEEDS):
+    if raw["settle_steps"] != settle_steps or len(raw["episodes"]) != len(QUIET_SEEDS):
         raise ValueError("incomplete certified Hold quiet reference")
     blocks = []
     for seed, episode in zip(QUIET_SEEDS, raw["episodes"], strict=True):
@@ -188,8 +205,8 @@ def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, cal
             episode["seed"] != seed
             or episode["terminated"] is not False
             or episode["truncated"] is not True
-            or episode["length"] != HORIZON
-            or samples.shape != (HORIZON - SETTLE_STEPS, 4)
+            or episode["length"] != horizon
+            or samples.shape != (horizon - settle_steps, 4)
             or samples.dtype.kind not in "fiu"
             or (samples < 0).any()
         ):
@@ -198,13 +215,13 @@ def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, cal
     reference, quantiles, safe = quiet_posture_thresholds(np.concatenate(blocks))
     if min(quantiles.values()) <= 0 or safe["height_error_max_m"] >= reference or safe["tilt_max_rad"] >= np.pi / 2:
         raise ValueError("quiet Hold reference produced invalid posture limits")
-    config = load_stage_config(HOLD_REFERENCE_MODEL, "recover")
-    with build_env(HOLD_REFERENCE_MODEL, "recover") as env:
+    config = load_stage_config(model_id, "recover")
+    with build_env(model_id, "recover") as env:
         if raw["control_dt_s"] != env.dt or not env.healthy_z_range[0] < reference < env.healthy_z_range[1]:
             raise ValueError("quiet Hold clock or settled height does not match this recover task")
     return {
         "schema": PROFILE_SCHEMA,
-        **HOLD_REFERENCE_MODEL.record(),
+        **model_id.record(),
         "calibration_id": calibration_id,
         "status": "certified Hold reference, recovery qualification pending",
         "control_dt_s": raw["control_dt_s"],
@@ -223,7 +240,7 @@ def hold_reference_profile(measurement: bytes, *, measurement_artifact: str, cal
             "hold_gate_sha256": identity["hold_gate_sha256"],
             "source": source,
             "quiet_seed_range": [QUIET_SEEDS.start, QUIET_SEEDS.stop - 1],
-            "settle_steps": SETTLE_STEPS,
+            "settle_steps": settle_steps,
             "quiet_p99_9": quantiles,
         },
     }

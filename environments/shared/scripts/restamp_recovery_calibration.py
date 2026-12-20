@@ -4,7 +4,8 @@ A calibration can follow an observation layout change when the fixed-command
 nulls ignore the observation and the reset stream is unchanged. Verify the
 reset golden first. The tool checks the model, physics digest and stage
 environment, updates the plant and task hashes, and records the previous
-values and reason. Current profiles stay byte-identical.
+values and reason. Current profiles stay byte-identical. A learned Hold
+reference must be measured again after any interface change.
 
 Run ``python -m environments.shared.scripts.restamp_recovery_calibration
 --model-id SPECIES EMBODIMENT --reason TEXT``. Omit ``--model-id`` to check
@@ -82,6 +83,7 @@ def restamp_recovery_calibration(
     from environments.shared.config import load_stage_config
     from environments.shared.plant_contract import current_plant_identity
     from environments.shared.recovery_calibration import CONFIGS_ROOT, PROFILE_SCHEMA
+    from environments.shared.recovery_hold import uses_fixed_command_calibration
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
     if not isinstance(reason, str) or not reason.strip():
@@ -131,6 +133,9 @@ def restamp_recovery_calibration(
     if recorded_identity == current_identity and profile.get("task_sha256") == task_sha256:
         logger.info("%s already carries the current plant identity and task hash; nothing to restamp", profile_path)
         return False
+
+    if not uses_fixed_command_calibration(model_id):
+        raise RestampError(f"{model_id} requires a new certified Hold measurement after a task or interface change")
 
     history = profile.get("restamp_history")
     if history is None:

@@ -421,7 +421,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         self.perturbation_direction = perturbation_direction
         self._push_schedule_starts: np.ndarray | None = None
         self._push_schedule_directions: np.ndarray | None = None
-        if perturbation_capture_velocity_multiple > 0.0:
+        if perturbation_capture_velocity_multiple != 0.0:
             from environments.shared.perturbation import (
                 derive_push_parameters,
                 max_pushes_for,

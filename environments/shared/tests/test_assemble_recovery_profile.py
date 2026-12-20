@@ -20,6 +20,7 @@ import pytest
 from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.scripts import assemble_recovery_profile as tool
+from environments.shared.scripts import calibrate_recovery as collector
 
 ANATOMICAL = ModelId("compsognathus_longipes", "anatomical")
 ROBOT = ModelId("compsognathus_longipes", "robot")
@@ -65,7 +66,9 @@ EDITED_SINCE_MEASUREMENT = {
     # controls for identical inputs are unchanged on both Compsognathus models.
     # 2026-12-20. Extracted the same peak and airborne touch reductions. Recover keeps its substep window,
     # denominator, controller and policy inputs. Seeded reward and motion traces match before and after.
-    "environments/shared/base_env.py": "c4a862a89106d8a7464d0d569f7d72b7a07243e16779c345ef3ab309992f4740",
+    # Reject negative and non-finite push scales in the shared validator. Valid zero and positive scales
+    # use the same paths. Both measured models reproduce their seeded quiet and pushed motion.
+    "environments/shared/base_env.py": "f5a0529e8362ee8591e283fd7eac21cafef36ce63c999a3112fec3ca29e62364",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
@@ -73,14 +76,17 @@ EDITED_SINCE_MEASUREMENT = {
     # reads floor contact and the anatomical model still reads per-foot touch sensors.
     # 2026-12-20. Robot support now reads sole-floor force. The fixed-command screen still selects
     # 1.2, with identical quiet statistics and all 352 selection episode rewards and outcomes.
-    "environments/compsognathus_longipes/base_env.py": "39241f215d3edb81cc5536038071f146a198be0f856273ebeb253afb29b7e184",
+    # Moved push input checks to shared validation. Both models reproduce the same derived force and schedule.
+    "environments/compsognathus_longipes/base_env.py": "853fefeb7fb43a53567596258f0d3f5895e155ba413b38aaf11b4fd298cb2d9c",
     "environments/compsognathus_longipes/robot/env.py": "3699d22c3f030f7c9b486fb0ad469af00172772c9f68596f908d39269abf0962",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
     # lowbias32, hash_uniform01, push_schedule and external_push_force return the same bytes and dtypes as before
     # the edit, the recovery profiles still re-assemble (--check) and the digest snapshot is current.  2026-12-10:
     # decision D-D82 (R2) reworded the module docstring (the recover stage); executable tokens identical.
-    "environments/shared/perturbation.py": "d0fb4906339187c7b9b5a7a3bc4463b2bc987a87cdc268609cfebf07b54e3b73",
+    # Only animal-floor contacts count. The one-ULP fallback for tangent feet is inactive on both
+    # Compsognathus models. Their archived contact geometry and push manifests match exactly.
+    "environments/shared/perturbation.py": "2c616955facd558d46c210cc7b7c216a88cbeeb912ff782e3605f84f39da4732",
     # 2026-12-10, decision D-D82 (R2): the stage ids it names are the same stages under their new ids.  It selects
     # the models whose manifest declares a "recover" stage (was "recovery": the same two Compsognathus models) and
     # builds the measured env from the "hold" stage's [env] (was "stance": the config it records and the two
@@ -90,8 +96,9 @@ EDITED_SINCE_MEASUREMENT = {
     # their recorded text.  Comments and docstrings reworded.
     # Quiet calibration now rejects termination at the time limit. This changes screening, with no change to
     # the plant, commands, sample window or threshold calculation. New captures also hash episode_outcome.py.
-    # The certified Hold protocol is specific to T. rex. Compsognathus keeps its quiet estimator and floors.
-    "environments/shared/scripts/calibrate_recovery.py": "289f1b267230a04260e231f6847b4b0e8344d3c9612c89baa81a6f258907bd4f",
+    # Certified Hold now applies to all other land models. Both Compsognathus models keep the
+    # fixed-command estimator, selection and floors. Geometry still uses their own root and floor contacts.
+    "environments/shared/scripts/calibrate_recovery.py": "7cc9667891f40adb9d46d3aa9683484e47f2793165d7fef42801befd5f7edb82",
     # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
     # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
@@ -357,8 +364,60 @@ def test_each_measurements_drifted_sources_are_explained(model_id):
 def test_the_assembler_is_no_recorded_source(model_id):
     """``calibrate_recovery`` records its own source list in every measurement: the assembler is not on it, so
     neither the committed measurements nor a later one depend on its bytes."""
-    from environments.shared.scripts.calibrate_recovery import _source_paths
-
     _, _, raw = _committed(model_id)
-    assert ASSEMBLER not in _source_paths(model_id)
+    assert ASSEMBLER not in collector._source_paths(model_id)
     assert ASSEMBLER not in json.loads(raw)["provenance"]["source_sha256"]
+
+
+@pytest.mark.parametrize("model", [model for model in collector._recovery_models() if model not in PROFILED], ids=str)
+def test_collection_requires_the_selected_models_hold_and_keeps_the_input_untouched(
+    model, tmp_path, monkeypatch, capsys
+):
+    from environments.shared import recovery_hold
+
+    stage = tmp_path / "hold"
+    stage.mkdir()
+    output = tmp_path / "quiet.json"
+    args = ["--species", model.species, "--embodiment", model.embodiment]
+    with pytest.raises(SystemExit):
+        collector.main([*args, "--output", str(output)])
+    assert "requires --hold-stage-dir" in capsys.readouterr().err
+    args.extend(["--hold-stage-dir", str(stage)])
+    with pytest.raises(SystemExit):
+        collector.main([*args, "--output", str(stage / "quiet.json")])
+    assert "protected input directory" in capsys.readouterr().err
+    assert not output.exists() and not any(stage.iterdir())
+
+    def collect(path, *, model_id):
+        assert (path, model_id) == (stage, model)
+        return model_id.record()
+
+    monkeypatch.setattr(recovery_hold, "measure_hold_reference", collect)
+    collector.main([*args, "--output", str(output)])
+    measurement = json.loads(output.read_bytes())
+    assert model.matches(measurement)
+    sources = measurement["provenance"]["source_sha256"]
+    asset = model.asset_path(Path("environments"))
+    assert sources[asset.as_posix()] == hashlib.sha256((REPOSITORY_ROOT / asset).read_bytes()).hexdigest()
+    assert "environments/shared/recovery_hold.py" in sources
+
+
+def test_interface_restamp_cannot_reuse_a_learned_hold(tmp_path):
+    from environments.shared.config import load_stage_config
+    from environments.shared.plant_contract import current_plant_identity
+    from environments.shared.recovery_calibration import PROFILE_SCHEMA
+    from environments.shared.scripts import restamp_recovery_calibration as restamp
+
+    model = ModelId("tyrannosaurus_rex", "anatomical")
+    profile = {
+        **model.record(),
+        "schema": PROFILE_SCHEMA,
+        "recovery_env_kwargs": load_stage_config(model, "recover")["env_kwargs"],
+        "plant_identity": current_plant_identity(model).to_dict(),
+        "task_sha256": "sha256:" + "0" * 64,
+    }
+    path = tmp_path / "recovery_calibration.json"
+    path.write_text(tool.render_profile(profile))
+    with pytest.raises(restamp.RestampError, match="new certified Hold measurement"):
+        restamp.restamp_recovery_calibration(model, path=path)
+    assert path.read_text() == tool.render_profile(profile)

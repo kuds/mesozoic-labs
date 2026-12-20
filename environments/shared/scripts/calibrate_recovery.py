@@ -1,26 +1,13 @@
-"""Measure a model's provisional push task or its certified Hold posture reference.
+"""Measure quiet Hold posture for a land model with a Recover stage.
 
-Anatomical T. rex requires --hold-stage-dir for the quiet Hold protocol in
-environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md. The following
-fixed-command PD protocol applies to Compsognathus.
-
-Any model whose stage manifest declares a ``recover`` stage, named by
-``--species`` and ``--embodiment`` (both required; decision D-D33).  Run from
-the repository root::
-
-    python -m environments.shared.scripts.calibrate_recovery \
-        --species compsognathus_longipes --embodiment robot --output calibration.json
-
-This calibrates the task, not a learned recover policy. It does not consume the
-publication seeds 3042--3081. Quiet, force-selection, and held-out diagnostic
-panels use separate seeds. Neither null is passive: the model's position
-actuators continue providing their built-in proportional/derivative feedback.
+Use --hold-stage-dir with a trusted, certified Hold stage from the same
+model. The two Compsognathus models retain their fixed-command protocol
+and take no Hold input. Neither protocol certifies a recovery policy.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.metadata
 import inspect
 import json
@@ -38,9 +25,10 @@ import numpy as np
 from environments.shared.config import load_stage_config
 from environments.shared.curriculum.recovery_gate import binomial_lcb, binomial_ucb
 from environments.shared.episode_outcome import survived_horizon
+from environments.shared.file_io import atomic_write_json, sha256_hex
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
-from environments.shared.perturbation import derive_push_parameters
+from environments.shared.perturbation import derive_push_parameters, home_floor_contacts
 from environments.shared.recovery_evaluation import (
     constant_action_controller,
     posture_sample,
@@ -98,6 +86,16 @@ def _source_paths(model_id: ModelId) -> list[str]:
     ]
 
 
+def certified_hold_measurement(model_id: ModelId, stage_dir: Path) -> dict[str, Any]:
+    """Collect the verified Hold reference and record its model-specific sources."""
+    from environments.shared.recovery_hold import measure_hold_reference
+
+    measurement = measure_hold_reference(stage_dir, model_id=model_id)
+    paths = [*_source_paths(model_id), "environments/shared/recovery_hold.py"]
+    measurement["provenance"] = {"source_sha256": {path: sha256_hex(REPO_ROOT / path) for path in paths}}
+    return measurement
+
+
 class TracedEnv:
     """Keep physical per-step measurements while the shared judge rolls episodes."""
 
@@ -150,22 +148,20 @@ def _geometry(env: Any) -> dict[str, Any]:
     data = mujoco.MjData(env.model)
     mujoco.mj_resetDataKeyframe(env.model, data, env._reset_keyframe_id)
     mujoco.mj_forward(env.model, data)
-    floor = {index for index in range(env.model.ngeom) if env.model.geom_bodyid[index] == 0}
-    contacts = np.asarray(
-        [contact.pos[:2] for contact in data.contact if (int(contact.geom1) in floor) != (int(contact.geom2) in floor)]
-    )
     params = derive_push_parameters(
         env.model, capture_velocity_multiple=1.0, duration_s=0.2, keyframe_id=env._reset_keyframe_id
     )
-    push_body_id = int(params.get("push_body_id", params["root_body_id"]))
+    root_body_id = int(params["root_body_id"])
+    contacts = home_floor_contacts(env.model, data, root_body_id)
+    push_body_id = int(params.get("push_body_id", root_body_id))
     return {
-        "home_subtree_com_xyz_m": data.subtree_com[env.pelvis_id].tolist(),
-        "home_root_body_com_xyz_m": data.xipos[env.pelvis_id].tolist(),
+        "home_subtree_com_xyz_m": data.subtree_com[root_body_id].tolist(),
+        "home_root_body_com_xyz_m": data.xipos[root_body_id].tolist(),
         "home_floor_contact_xy_m": contacts.tolist(),
         "home_contact_aabb_xy_min_m": contacts.min(axis=0).tolist(),
         "home_contact_aabb_xy_max_m": contacts.max(axis=0).tolist(),
-        "root_body_name": env.model.body(env.pelvis_id).name,
-        "root_body_mass_kg": float(env.model.body_mass[env.pelvis_id]),
+        "root_body_name": env.model.body(root_body_id).name,
+        "root_body_mass_kg": float(env.model.body_mass[root_body_id]),
         "push_body_name": env.model.body(push_body_id).name,
         "push_body_mass_kg": float(env.model.body_mass[push_body_id]),
         "home_push_body_com_xyz_m": data.xipos[push_body_id].tolist(),
@@ -465,10 +461,10 @@ def _episode_count(value: str) -> int:
     return number
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--hold-stage-dir", type=Path, help="current certified Hold stage for T. rex quiet calibration")
+    parser.add_argument("--hold-stage-dir", type=Path, help="trusted, certified Hold stage for this model")
     recovery_models = _recovery_models()
     parser.add_argument("--species", required=True, choices=sorted({model.species for model in recovery_models}))
     parser.add_argument(
@@ -481,34 +477,27 @@ def main() -> None:
     parser.add_argument("--heldout-episodes", type=_episode_count, default=40)
     parser.add_argument("--screen-workers", type=int, choices=range(1, 5), default=4)
     parser.add_argument("--checkpoint-dir", type=Path, help="Optional directory retaining intermediate evidence")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     model_id = ModelId(args.species, args.embodiment)
     if model_id not in recovery_models:
         parser.error(f"{model_id} has no recover stage; models with one: {', '.join(map(str, recovery_models))}")
-    from environments.shared.recovery_hold import HOLD_REFERENCE_MODEL, measure_hold_reference
+    from environments.shared.recovery_hold import uses_fixed_command_calibration
 
-    if model_id == HOLD_REFERENCE_MODEL:
+    if not uses_fixed_command_calibration(model_id):
         if args.hold_stage_dir is None:
-            parser.error("T. rex requires --hold-stage-dir with a certified Hold pair on the current plant")
-        from environments.shared.file_io import atomic_write_json
+            parser.error(f"{model_id} requires --hold-stage-dir with a certified Hold pair on the current plant")
         from environments.shared.result_bundle import refuse_output_inside_run
 
         try:
             refuse_output_inside_run(args.output, protected_dirs=[args.hold_stage_dir])
-            measurement = measure_hold_reference(args.hold_stage_dir)
-            measurement["provenance"] = {
-                "source_sha256": {
-                    path: hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest()
-                    for path in [*_source_paths(model_id), "environments/shared/recovery_hold.py"]
-                }
-            }
+            measurement = certified_hold_measurement(model_id, args.hold_stage_dir)
             atomic_write_json(args.output, measurement, allow_nan=False)
         except (OSError, ValueError, RuntimeError) as exc:
             parser.error(str(exc))
         print(f"WROTE {args.output}")
         return
     if args.hold_stage_dir is not None:
-        parser.error("--hold-stage-dir is specific to the T. rex reference protocol")
+        parser.error(f"{model_id} uses fixed-command calibration. Omit --hold-stage-dir.")
     arguments = (
         model_id,
         args.quiet_episodes,
@@ -522,7 +511,7 @@ def main() -> None:
         "working_tree_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip(),
         "python": sys.version,
         "versions": {name: importlib.metadata.version(name) for name in ("numpy", "mujoco", "gymnasium")},
-        "source_sha256": {path: hashlib.sha256((REPO_ROOT / path).read_bytes()).hexdigest() for path in source_paths},
+        "source_sha256": {path: sha256_hex(REPO_ROOT / path) for path in source_paths},
         "arguments": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()},
     }
     measured = _run_model(arguments)
