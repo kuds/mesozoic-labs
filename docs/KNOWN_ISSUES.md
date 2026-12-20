@@ -1577,33 +1577,31 @@ robustness, **LOW** = cosmetic / QoL.
   the hopping certificates named above are stranded in any case by plant note
   24, which refuses every earlier checkpoint.
 
-- **HIGH (hardware target)** — **the Compsognathus robot stands and walks on
-  stacked feet, and its touch sensors count sole-on-sole force as support
-  (replayed 2026-09-28).** Its 10 × 9 cm soles collide with each other
-  (`compsognathus_longipes_robot.xml:181,254`), and both certified nodes of run
-  `20260924_031815` rest the right sole on the left foot: the stance carries
-  81% of its floor load on the left foot, and its reported two-foot support of
-  0.9988 is 0.62 on floor contact. The walker's feet touch on 96% of substeps,
-  pushing 1.12 body weights into each touch sensor, so the support flag that
-  scales its alive, posture and height rewards (touch sum above 4% of body
-  weight, `compsognathus_longipes/base_env.py:188,258`) is on 99.6% of steps by touch and
-  34.3% by floor: about 838 of its about 2627 reward pays for support the
-  floor never gives ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §5).
-  Plan: the robot's `gait-r1` revisions, with floor-contact support and a
-  foot-collision penalty ([gait plan](GAIT_QUALITY_PLAN_2026_09.md) PR-G7;
-  GQ-14, open).
-  *Update (2026-11-23, decision D-D59, `configs/plant_versions.toml` note
-  24):* the observation half is fixed. Since the robot's policy interface r4
-  its two foot channels read each sole's normal force against the floor
-  (`BaseDinoEnv._foot_floor_contact_forces` over the robot class's
-  `FOOT_OBSERVATION_FLOOR_GEOMS`, `right_sole` and `left_sole`), so a sole
-  resting on the other foot reads 0 N; the soles still collide with each
-  other, as GQ-14 (a) keeps them. On the zero-action statue (seeds
-  3042–3061, 1000 steps) the floor and touch readings agree to 0.0 N on
-  every step; posed sole on sole, the upper foot's channel reads 0 N where
-  its touch sensor reads 7.8 N. The reward half stays open: the support flag
-  above still reads the touch sensors on both Compsognathus models until
-  PR-G7's floor support.
+- **HIGH (hardware target)** — **Stacked feet can fool touch sensors.**
+  The Compsognathus robot's 10 × 9 cm soles can press against each other.
+  In run `20260924_031815`, both certified nodes rested the right sole on
+  the left foot. The stance carried 81% of its floor load on the left.
+  In locomotion the old touch rule credited support on 99.6% of steps
+  against 34.3% by floor force, about 838 points of phantom credit in
+  a return of 2627 ([gait audit](investigations/GAIT_AUDIT_2026_09.md) §5).
+
+  Since policy interface r4 the robot observes each sole's instantaneous
+  floor force. The 2026-12-20 reward change uses the minimum floor force
+  per sole across a control step. Airborne contact between the soles earns
+  no support credit. A single grounded foot can still earn credit, so
+  certification checks each foot's load independently. The soles still
+  collide and the `touch_reward_*` diagnostics retain the old touch rule.
+
+  **Other bipeds (2026-12-20).** In a constructed airborne Hold step,
+  self-contact earned bilateral credit on Velociraptor, T. rex and
+  anatomical Compsognathus. To reproduce, reset at seed 3042, restore
+  the home keyframe, zero velocities, raise the root 0.03 m, set right
+  and left hip roll to +x and −x radians, call `mj_forward` and step with
+  zero action. At x = 0.134, 0.100 and 0.082 respectively, the rewards
+  were 0.396, 0.600 and 0.500 despite zero floor contacts on every substep.
+  Neutral hips earned zero on all three. Allosaurus foot collision masks
+  allow only floor contact in Hold. These probes test the mechanism.
+  Its frequency in learned policies is unknown.
 
 - **HIGH** — **the hold gates admit holds that chatter, march, stand on
   one foot, stack their feet, prop a leg on a rolled pad or hop (replayed
@@ -1722,8 +1720,8 @@ robustness, **LOW** = cosmetic / QoL.
   for their separate thresholds and the unbalanced controllers the old
   decision admitted. The [two remaining bipeds](investigations/BIPED_HOLD_2026_12.md)
   now use the same protocol. That completes D-D74. The new limits still
-  need validation on trained controllers. The Compsognathus robot's reward
-  still counts sole-on-sole touch as support even when neither foot loads the floor.
+  need validation on trained controllers. The robot reward now requires
+  sole-to-floor support as described above.
 
 - **MEDIUM** — **`hold_quality/v2` on the anatomical compsognathus certifies
   a soft two-foot bounce, a one-foot flutter and a fast weight shuttle
@@ -2742,11 +2740,9 @@ robustness, **LOW** = cosmetic / QoL.
   no statue panel to measure them. Both lines come from `derive_stance_info`
   over the env's `r_foot_contact` and `l_foot_contact`, which on both
   Compsognathus models are the touch sensors
-  (`compsognathus_longipes/base_env.py:258-262`), so on the robot they count
-  sole-on-sole force as support (the robot entry in Training / RL: its
-  observation reads floor contact since policy interface r4, the report does
-  not), with no floor-truth cross-check until PR-G2 and PR-G8. Fix: print the
-  model's own statue duties (rolled beside the panel, or read from the stage's
+  (`compsognathus_longipes/base_env.py`). On the robot these legacy duties
+  include sole-on-sole force. The current observation, reward and certification
+  use floor force. Print the model's own statue duties (rolled beside the panel, or read from the stage's
   zero-action baseline) or drop the literals, and add a floor-contact support
   line beside the touch one. (2026-11 notebook review:
   allosaurus-v1-report-hardcoded-statue-duty,

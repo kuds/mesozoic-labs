@@ -137,6 +137,7 @@ from environments.shared.tests.pilot_rollout_golden import (
     numerics_environment,
     plain,
     portable_environment,
+    restore_captured_support,
     rollout_task_sha256,
     typed,
 )
@@ -350,12 +351,13 @@ class _Digests:
         self.blocks[step // BLOCK_STEPS].update(payload)
 
 
-def rollout(model_id: ModelId, stage: str, seed: int, kind: str) -> Captures:
+def rollout(model_id: ModelId, stage: str, seed: int, kind: str, *, recorded_task: str | None = None) -> Captures:
     """Hash both versions of each step before the next step can change the state."""
     from environments.shared.config import build_env
 
     env = build_env(model_id, stage, **CAPTURE_OVERRIDES.get((model_id, stage), {}))
     try:
+        restore_captured_support(env, recorded_task)
         actions = _actions(kind, seed, tuple(env.action_space.shape))
         historical, current = _Digests(), _Digests()
 
@@ -415,7 +417,11 @@ def capture(model_id: ModelId, stage: str, *, recorded_task: str | None = None) 
 
     kwargs = load_stage_config(model_id, stage)["env_kwargs"] | CAPTURE_OVERRIDES.get((model_id, stage), {})
     task = rollout_task_sha256(stage_task_fingerprint(model_id, stage, env_kwargs=kwargs), recorded_task)
-    records = {(kind, seed): rollout(model_id, stage, seed, kind) for kind in ACTION_KINDS for seed in SEEDS}
+    records = {
+        (kind, seed): rollout(model_id, stage, seed, kind, recorded_task=recorded_task)
+        for kind in ACTION_KINDS
+        for seed in SEEDS
+    }
 
     def collect(*, current: bool) -> dict[str, Any]:
         rollouts: dict[str, dict[str, Any]] = {}

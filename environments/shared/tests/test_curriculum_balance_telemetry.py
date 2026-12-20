@@ -102,6 +102,7 @@ BASE_DIAGNOSTICS_KEYS = frozenset(
     """
     root_gyro_z_rad_s root_abs_gyro_z_rad_s root_gyro_norm_rad_s land_diagnostics_revision
     touch_min_window_s touch_min_substeps standard_touch_threshold_n touch_reward_threshold_n
+    r_sole_floor_min_n l_sole_floor_min_n floor_reward_unsupported_duty
     touch_reward_max_foot_n touch_reward_sum_feet_n touch_reward_unsupported_duty
     touch_reward_bilateral_support_duty touch_reward_single_support_duty
     touch_reward_r_foot_contact_duty touch_reward_l_foot_contact_duty

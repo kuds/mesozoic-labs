@@ -757,7 +757,9 @@ def plot_stance_diagnostics(
     )
     candidates = (
         *((title, (*keys, *(f"standard_touch_{key}" for key in keys))) for title, keys in touch_panels),
-        ("Reward touch duty", tuple(f"touch_reward_{key}" for key in TOUCH_DUTY_KEYS)),
+        ("Touch duty at reward threshold", tuple(f"touch_reward_{key}" for key in TOUCH_DUTY_KEYS)),
+        ("Floor support for reward", ("floor_reward_unsupported_duty",)),
+        ("Minimum sole force on floor (N)", ("r_sole_floor_min_n", "l_sole_floor_min_n")),
         ("Touchdown alternation", ("alternation_ratio",)),
         ("Leg home pose", ("leg_home_pose_error",)),
         ("Head height (m)", ("head_tip_z", "head_pelvis_rel_z")),
@@ -790,6 +792,8 @@ def plot_stance_diagnostics(
     def series_label(diag: Any, key: str) -> str:
         if key in legacy_touch:
             return key.replace("_", " ") + " (legacy threshold unknown)"
+        if key == "floor_reward_unsupported_duty":
+            return f"unsupported duty ({_touch_rule(diag, reward=True)})"
         if not key.startswith(("standard_touch_", "touch_reward_")):
             return labels.get(key, key.replace("_", " "))
         reward = key.startswith("touch_reward_")

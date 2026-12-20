@@ -920,7 +920,7 @@ def _committed_copy(model_id: ModelId, root: Path) -> Path:
 
 @pytest.mark.parametrize("model_id", CALIBRATED_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
 def test_committed_recovery_profiles_load_and_agree_with_their_measurements(model_id, tmp_path):
-    """Verify both restamps, the original measurement and an idempotent replay."""
+    """Verify the restamps, the original measurement and an idempotent replay."""
     from environments.shared.recovery_calibration import load_recovery_calibration
     from environments.shared.scripts import restamp_recovery_calibration as tool
 
@@ -937,7 +937,7 @@ def test_committed_recovery_profiles_load_and_agree_with_their_measurements(mode
         "previous_policy_interface_revision": interface,
         "previous_policy_interface_sha256": MEASURED_INTERFACE_SHA256[model_id],
     }
-    assert profile["restamp_history"] == [
+    expected_history = [
         {
             **measured_interface,
             "restamped_at_commit": D_D82_RESTAMP_COMMIT,
@@ -951,6 +951,19 @@ def test_committed_recovery_profiles_load_and_agree_with_their_measurements(mode
             "reason": SHARED_INTERFACE_REASON,
         },
     ]
+    if model_id == COMPSOGNATHUS_LONGIPES_ROBOT:
+        expected_history.append(
+            {
+                "restamped_at_commit": "98317f39c980c83bf4a6bfacb638e3ea5486c4a5",
+                "previous_policy_interface_revision": interface + 1,
+                "previous_policy_interface_sha256": identity.policy_interface_sha256,
+                "previous_task_sha256": "sha256:40c3e7e68035d414c0aeb329068b6742f484e764553aab5d6f5c492b9e7e2577",
+                "reason": "Robot rewards use minimum sole-floor force. Repeating the fixed-command calibration "
+                "reproduced the quiet reference, the selected 1.2 multiple and every recorded outcome and return "
+                "across 512 push episodes.",
+            }
+        )
+    assert profile["restamp_history"] == expected_history
     assert profile["task_sha256"] not in (PRE_D_D82_TASK_SHA256[model_id], POST_D_D82_TASK_SHA256[model_id])
     provenance = profile["provenance"]
     assert provenance["measurement_artifact"] == f"environments/{model_id.species}/data/{artifact_name}"

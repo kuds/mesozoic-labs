@@ -422,7 +422,7 @@ def test_replay_nose_up_pitch_euler_roll_and_point_specific_clearance(monkeypatc
 
 
 @pytest.mark.parametrize("embodiment", ["anatomical", "robot"])
-def test_compsognathus_longipes_uses_summed_touch_minima_for_reward(monkeypatch, embodiment):
+def test_compsognathus_longipes_distinguishes_reward_support_from_touch(monkeypatch, embodiment):
 
     with _hold_env(ModelId("compsognathus_longipes", embodiment)) as env:
         env.reset(seed=3042)
@@ -430,11 +430,20 @@ def test_compsognathus_longipes_uses_summed_touch_minima_for_reward(monkeypatch,
         for fraction, unsupported in ((0.5, 1), (0.55, 0)):
             loads = (threshold * fraction,) * 2
             monkeypatch.setattr(env, "_aggregated_foot_contact_forces", lambda: loads)
+            if embodiment == "robot":
+                # Give the soles the opposite result at the same strict threshold.
+                ground = (threshold * (0.55 if unsupported else 0.5),) * 2
+                monkeypatch.setattr(env, "_foot_floor_contact_forces", lambda: ground)
             _, info = env._get_reward_info(np.zeros(env.model.nu))
             assert info["touch_reward_sum_feet_n"] == sum(loads)
             assert info["touch_reward_threshold_n"] == threshold
             assert info["touch_reward_unsupported_duty"] == unsupported
-            assert bool(info["reward_alive"]) == (unsupported == 0)
+            if embodiment == "robot":
+                assert info["floor_reward_unsupported_duty"] == 1 - unsupported
+                assert bool(info["reward_alive"]) == bool(unsupported)
+            else:
+                assert "floor_reward_unsupported_duty" not in info
+                assert bool(info["reward_alive"]) == (unsupported == 0)
 
 
 def test_allosaurus_partial_load_reaches_every_reader_with_both_definitions(monkeypatch):

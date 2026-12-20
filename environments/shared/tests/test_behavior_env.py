@@ -628,9 +628,11 @@ def test_identity_binds_task_options_but_not_episode_draws(make_env, model_id):
     plant = behavior_module.current_plant_identity(model_id).to_dict()
     assert first["plant"] == {key: plant[key] for key in ("physics_sha256", "policy_interface_sha256")}
     assert first["stage"] == RECIPE_TASK_STAGE and first["backend"] == "stable-baselines3"
-    assert set(first) == set(
-        "schema species embodiment stage backend plant env perturbation command task_sha256".split()
-    )
+    expected = set("schema species embodiment stage backend plant env perturbation command task_sha256".split())
+    if model_id == COMPSOGNATHUS_LONGIPES_ROBOT:
+        expected.add("reward_implementation")
+        assert first["reward_implementation"] == "sole-floor-min/v1"
+    assert set(first) == expected
     assert first["command"] == env.direction_controller.manifest()
     assert first["env"]["command_mode"] == "heading_and_speed"
     assert first["env"]["command_config"] == first["command"]["config"]
