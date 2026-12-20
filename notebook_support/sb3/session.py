@@ -72,7 +72,9 @@ class TrainingConfig:
     def checkpoint_interval(self) -> int:
         if self.checkpoint_every is not None:
             return self.checkpoint_every
-        return swimmer_config.CHECKPOINT_EVERY if self.species in marine_training.SPECIES else 100_000
+        if self.species in marine_training.SPECIES:
+            return swimmer_config.CHECKPOINT_EVERY
+        return 10_000 if self.quick_test else 100_000
 
     def check_intervals(self) -> None:
         """Validate the save and evaluation settings before allocating storage or a worker."""

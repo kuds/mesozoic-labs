@@ -247,7 +247,8 @@ For example, with four environments and 1,024 steps per environment, PPO
 rounds a request for 10,000 steps up to 12,288.
 
 Set `CHECKPOINT_EVERY` to a positive interval in training steps. Leave it blank
-for 100,000 steps on a staged run or 16,384 steps on a swimmer. For staged
+for 100,000 steps on a full staged run, 10,000 on a land quick test or
+16,384 on a swimmer. For staged
 training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
 of one step per environment. Only swimmers accept zero to skip intermediate
 saves. Section 4 shows the interval in timesteps. Swimmers save after the
@@ -374,7 +375,8 @@ Its thresholds are provisional.
 
 If you interrupt training, the notebook leaves the last periodic checkpoint
 in place and skips the final save. For a registered model, the default interval
-is 100,000 steps. Work after the most recent intact checkpoint has to be
+is 100,000 steps on a full run or 10,000 on a quick test. Work after
+the most recent intact checkpoint has to be
 repeated. If none exists, start a new run.
 
 Use a fresh runtime and select the original model, behavior, algorithm and

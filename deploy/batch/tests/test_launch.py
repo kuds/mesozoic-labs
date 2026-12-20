@@ -232,6 +232,8 @@ def test_resume_preserves_recipe_and_only_allows_one_successor(cli, state):
 @pytest.mark.parametrize(
     ("requested", "behavior", "parent"),
     [
+        ("recover", "recover", "hold-run"),
+        ("recover", "recover", None),
         ("locomote", "locomote", None),
         ("locomote", "locomote", ""),
         ("follow", "follow_direction", "Locomote_42"),
@@ -281,7 +283,8 @@ def test_resume_rejects_inconsistent_behavior(cli):
     ("behavior", "parent"),
     [
         ("walk", "auto"),
-        ("recover", "auto"),
+        ("recover", ""),
+        ("recover", "../hold-run"),
         ("hold", "parent"),
         ("locomote", ""),
         ("locomote", "../other"),
@@ -324,3 +327,10 @@ def test_resume_refuses_deployment_changes(monkeypatch, original, change):
 def test_invalid_settings(change):
     with pytest.raises(ValueError):
         replace(DEPLOY, **change)
+
+
+@pytest.mark.parametrize("seed", [2042, 3039, 6042, 11042])
+def test_recover_rejects_reserved_seeds_before_submission(seed):
+    with pytest.raises(ValueError, match="held-out panels"):
+        launch.job(DEPLOY, SPECIES, seed, "certify", RUN, behavior="recover")
+    launch.job(DEPLOY, SPECIES, seed, "quick_test", RUN, behavior="recover")

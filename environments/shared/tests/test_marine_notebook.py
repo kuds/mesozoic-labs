@@ -291,7 +291,9 @@ def test_run_kind_selects_isolated_quick_test(notebook):
     session = _select(ns, RUN_KIND="quick_test")
     assert session.config.quick_test
     assert Curriculum(session).node_budget(1) == 50_000
-    assert session.config.checkpoint_interval == 100_000
+    assert session.config.checkpoint_interval == 10_000
+    assert _select(ns, RUN_KIND="quick_test", CHECKPOINT_EVERY="20000").config.checkpoint_interval == 20_000
+    assert _select(ns, RUN_KIND="certify", CHECKPOINT_EVERY="").config.checkpoint_interval == 100_000
     session = _select(ns, RUN_KIND="screen", CHECKPOINT_EVERY=" 16384 ")
     assert not session.config.quick_test
     assert session.config.checkpoint_interval == 16_384

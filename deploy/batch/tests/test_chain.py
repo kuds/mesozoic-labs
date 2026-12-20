@@ -1,20 +1,25 @@
-"""The managed trainer must find both handoffs on a fresh Follow Direction worker."""
+"""Fresh workers restore the exact certified prerequisites from sealed archives."""
+
+import gzip
+from pathlib import Path
 
 import pytest
 
+from deploy.batch import worker
 from deploy.batch.colab import export_run
 from deploy.batch.gcs import GCSStorage
-from deploy.batch.parents import stage_parents, stage_replicates
+from deploy.batch.parents import _record_path, stage_parents, stage_replicates
 from deploy.batch.recipe import destination
 from deploy.batch.storage import Storage
 from deploy.batch.tests.fake_bucket import FakeBucket
 from deploy.batch.tests.fake_drive import FakeDrive
 from environments.shared import task_fingerprint
 from environments.shared.ancestors import find_certified_ancestor, record_ancestor, select_trunk
+from environments.shared.curriculum.gate_resolver import build_gate_resolution, write_gate_resolution
 from environments.shared.replication import discover_replicates_for_run
 from environments.shared.reporting.stance_report import write_stance_heading_report
-from environments.shared.result_bundle import initialize_result_bundle, write_artifact_manifest
-from environments.shared.run_layout import RunLayout, stage_file
+from environments.shared.result_bundle import initialize_result_bundle, record_trunk_run, write_artifact_manifest
+from environments.shared.run_layout import GATE_RESOLUTION_FILENAME, RECOVERY_REFERENCE_FILENAME, RunLayout, stage_file
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 from environments.shared.tests.ancestors_helpers import (
     LOCOMOTION_CURRICULUM,
@@ -23,6 +28,7 @@ from environments.shared.tests.ancestors_helpers import (
     trunk_plant,
 )
 from environments.shared.tests.ancestors_helpers import TYRANNOSAURUS_REX as MODEL
+from environments.shared.tests.recovery_panel_helpers import recovery_panel, synthetic_judge
 from environments.shared.tests.stance_heading_helpers import HEADING_CURRICULUM, heading_report, heading_trunk_run
 from environments.shared.tests.stance_v2_helpers import TASK_SHA256
 
@@ -128,6 +134,71 @@ def test_follow_direction_restores_a_two_run_chain(
     assert not list(records.rglob("*.zip"))
 
 
+@pytest.mark.parametrize("backend,target", BACKENDS)
+@pytest.mark.parametrize("colab", [False, True])
+def test_recover_restores_hold_and_frozen_gate_on_replacement(tmp_path, monkeypatch, backend, target, colab):
+    client = backend()
+    hold = tmp_path / "original" / TREE / "hold-run"
+    fixture = heading_trunk_run(tmp_path / "fixtures")
+    write_stance_heading_report(fixture, heading_report(fixture))
+    archive(client, hold, fixture, export_dir=tmp_path / "exports" if colab else None)
+    original = client.data.copy()
+    reference = gzip.compress(b'{"source":"hold-run"}', mtime=0)
+    targets = {"recovery": "backup", TREE: target} if isinstance(client, FakeDrive) else None
+
+    def interrupt(session):
+        run = session.storage.run
+        parent = find_certified_ancestor(
+            run.parent / hold.name,
+            model_id=MODEL,
+            entry=load_stage_manifest(MODEL).by_id("hold"),
+            current_task_sha256=TASK_SHA256,
+            current_gate_config=HEADING_CURRICULUM,
+            plant_identity=trunk_plant(),
+        )
+        initialize_result_bundle(run, model_id=MODEL, algorithm="ppo", seed=session.config.seed, run_id=run.name)
+        stage = RunLayout(run).stages_dir / stage_dirname(MODEL, "recover")
+        gate = stage_file(stage, GATE_RESOLUTION_FILENAME)
+        measurement = stage_file(stage, RECOVERY_REFERENCE_FILENAME)
+        checkpoint = stage_file(stage, "models") / "recover_50000_steps.zip"
+        if session.action == "train":
+            assert session.config.trunk_from == "auto"
+            record_trunk_run(run, trunk_dir=parent.source_run_dir, log_dir=run.parent)
+            record_ancestor(run, parent)
+            gate.parent.mkdir(parents=True, exist_ok=True)
+            gate.write_text('{"frozen": true}')
+            measurement.write_bytes(reference)
+            checkpoint.parent.mkdir(parents=True)
+            checkpoint.write_bytes(b"periodic")
+            session.storage.snapshot(50_000)
+        else:
+            assert session.saved == 50_000 and session.saved_stage == "recover"
+            assert session.config.trunk_from == hold.name
+            assert checkpoint.read_bytes() == b"periodic"
+            assert measurement.read_bytes() == reference
+            assert gate.read_text() == '{"frozen": true}'
+        raise InterruptedError
+
+    monkeypatch.setattr(worker.WorkerSession, "run", interrupt)
+    monkeypatch.setattr(worker, "training_logs_root", lambda: root)
+    for resume in (False, True):
+        root = tmp_path / ("replacement" if resume else "first")
+        with pytest.raises(InterruptedError):
+            worker.run(
+                client,
+                targets,
+                species=MODEL.species,
+                behavior="recover",
+                seed=42,
+                kind="certify",
+                run_id="trial",
+                image="offline",
+                resume=resume,
+                checkpoint_every=50_000,
+            )
+    assert original.items() <= client.data.items()
+
+
 def test_colab_locomotion_requires_separately_authorized_hold(tmp_path):
     drive = FakeDrive()
     hold, walk, _ = _two_run_chain(drive, tmp_path, ("hold-run", "walk-run"))
@@ -217,11 +288,47 @@ def test_skip_bad_sibling_and_exclude_reports(tmp_path):
     assert not (root / run.name / "reports").exists()
 
 
+@pytest.mark.parametrize(
+    "parent", ["01_hold/config", "recover/config", "02_recover/evaluation", "02_recover/config/config"]
+)
+def test_replicate_resolution_is_scoped_to_recover_config(parent):
+    for name in (GATE_RESOLUTION_FILENAME, RECOVERY_REFERENCE_FILENAME):
+        assert not _record_path(Path("stages") / parent / name)
+
+
 @pytest.mark.parametrize("backend,target", BACKENDS)
-def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, backend, target):
+@pytest.mark.parametrize("ref", [1, "recover"])
+def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, backend, target, ref):
     client = backend()
     recipe = {"algorithm": "PPO", "hyperparameters": {"learning_rate": 3e-4, "n_steps": 2048}}
-    sibling = build_trunk_run(tmp_path / "fixtures", seed=43, **recipe)
+
+    def trained(run, seed):
+        if ref == 1:
+            return build_trunk_run(run, seed=seed, **recipe)
+        judge = synthetic_judge(TASK_SHA256)
+        monkeypatch.setattr("environments.shared.recovery_calibration.load_recovery_calibration", lambda _: judge)
+        resolution = build_gate_resolution(
+            task_fingerprint={**MODEL.record(), "task_sha256": TASK_SHA256},
+            thresholds=judge.thresholds,
+            null_evidence={name: recovery_panel([False] * 40, controller_id=name) for name in ("zero_action", "brace")},
+            panel_seed_start=3042,
+            evaluation_spec=judge.evaluation_spec(),
+        )
+        stage = build_trunk_run(
+            run,
+            stage_dirname=stage_dirname(MODEL, ref),
+            stage=ref,
+            stage_id=ref,
+            seed=seed,
+            curriculum=resolution["capability_spec"],
+            task_sha256=TASK_SHA256,
+            **recipe,
+        )
+        write_gate_resolution(stage, resolution)
+        (stage / RECOVERY_REFERENCE_FILENAME).write_bytes(b"raw samples")
+        return stage
+
+    sibling = trained(tmp_path / "fixtures", 43)
     archive(client, MODEL.path(tmp_path / "original") / "ppo" / "seed-43", sibling, seed=43)
 
     download = client.download
@@ -235,8 +342,11 @@ def test_replicate_discovery_stages_only_sibling_records(tmp_path, monkeypatch, 
     root = MODEL.path(tmp_path / "fresh") / "ppo"
     stage_replicates(client, target, root)
     assert not list(root.rglob("*.zip"))
+    if ref == "recover":
+        (reference,) = root.rglob(RECOVERY_REFERENCE_FILENAME)
+        assert reference.read_bytes() == b"raw samples"
     current = root / "seed-42"
-    build_trunk_run(current, seed=42, **recipe)
+    trained(current, 42)
     assert discover_replicates_for_run(current, model_id=MODEL, plant_identity=trunk_plant()) == {
-        "1": [{"run_id": "seed-43", "training_seed": 43}]
+        str(ref): [{"run_id": "seed-43", "training_seed": 43}]
     }

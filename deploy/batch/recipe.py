@@ -1,7 +1,6 @@
 """Batch inputs shared by the lightweight launcher and the training worker."""
 
 import re
-from dataclasses import replace
 from pathlib import Path
 
 from environments.shared.run_tree import run_tree_name
@@ -40,7 +39,8 @@ def valid_run_name(name):
     return name != "auto" and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", name) is not None
 
 
-def normalize(species, behavior=None, trunk_from=None):
+def normalize(species, behavior=None, trunk_from=None, *, kind=TrainingConfig.run_kind):
+    """Resolve the same deliverable as the managed session, including its parent requirement."""
     if species in marine_training.SPECIES:
         if trunk_from not in (None, ""):
             raise ValueError("Swimmers use --checkpoint-path instead of --trunk-from")
@@ -52,14 +52,14 @@ def normalize(species, behavior=None, trunk_from=None):
         target = manifest.resolve_behavior(TrainingConfig.behavior if behavior is None else behavior)
     except StageManifestError as exc:
         raise ValueError(str(exc)) from exc
-    if target.id not in {"hold", "locomote", "follow_direction"}:
-        raise ValueError("Batch supports hold, locomote and follow_direction")
     if not target.warm_start_from:
         if trunk_from not in (None, "", "auto"):
             raise ValueError("Hold starts from scratch and takes no parent run")
         return target.id, ""
     if trunk_from is None:
         trunk_from = TrainingConfig.trunk_from
+    if kind == "certify" and not trunk_from:
+        raise ValueError("Certification needs a prerequisite run ID or auto")
     if trunk_from not in ("", "auto") and not valid_run_name(trunk_from):
         raise ValueError("Use a parent run ID or auto for --trunk-from, without a path")
     return target.id, trunk_from
@@ -89,8 +89,6 @@ def staged_config(species, kind, checkpoint_every, eval_freq, **settings):
         auto_disconnect=False,
         **settings,
     )
-    if config.quick_test and config.checkpoint_every is None:
-        config = replace(config, checkpoint_every=10_000)
     config.check_intervals()
     return config
 
