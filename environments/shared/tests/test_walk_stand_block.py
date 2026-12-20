@@ -268,7 +268,7 @@ def test_every_setting_is_the_stance_setting_or_a_listed_difference(model_id):
         )
 
 
-def test_t_rex_stops_keep_the_recover_width_bonus():
+def test_tyrannosaurus_rex_stops_keep_the_recover_width_bonus():
     recover = _effective(TYRANNOSAURUS_REX, "recover")
     for stage in ("locomote", "follow_direction"):
         env = load_stage_config(TYRANNOSAURUS_REX, stage)["env_kwargs"]
