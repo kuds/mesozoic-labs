@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The Compsognathus robot now earns support credit from sole contact with
+  the floor. Touch readings remain available for diagnosing self-contact.
+  Start fresh runs for the new `sole-floor-min/v1` reward. Use the original
+  checkout to resume a previous run.
 - T. rex Hold now uses MST-1 Arm M. Stance scoring starts with the first
   step and width has zero reward weight. Start a fresh Hold run on this
   task. To continue a previous run, use its original checkout and clock
@@ -101,10 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#quadruped-hold-over-one-second)
-  on each leg, front and rear load imbalance, and pressure on box pads.
-  Periodic evaluations and the selected checkpoint use the same measurements.
-  Rewards and certification criteria are unchanged.
+- Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
+  and where pressure falls on loaded box pads. Quadrupeds also report front
+  and rear load imbalance. Periodic evaluations and selected checkpoints
+  use the same measurements. Certification criteria are unchanged.
 
 - `python -m environments.shared.train --species SPECIES --embodiment EMBODIMENT run`
   uses the [same session as the SB3 notebook](docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal).

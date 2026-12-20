@@ -1,4 +1,4 @@
-"""Short shifts in quadruped Hold, measured from the existing floor trace.
+"""Short shifts in biped and quadruped Hold, measured from the existing floor trace.
 
 Report only. The certificate keeps its whole-hold shares and fixed, non-overlapping
 blocks. Here every full second after settling is eligible, including the last one.
@@ -15,21 +15,23 @@ from numpy.lib.stride_tricks import sliding_window_view
 
 from .constants import LOAD_WINDOW_S
 from .events import down_mask, steps_for
-from .pad_telemetry import box_sole_samples
 from .reductions import NAN, check_settle, finite_max
+from .stance_metrics import box_sole_samples
 
 if TYPE_CHECKING:
     from .recorder import EpisodeTrace
 
-_FEET = ("fr", "fl", "rr", "rl")
+_QUADRUPED = ("fr", "fl", "rr", "rl")
+_BIPED = ("r", "l")
+HOLD_LEGS = {"biped_hold": _BIPED, "quadruped_hold": _QUADRUPED}
 _LOAD_FIELDS = (
     "foot_load_share_sliding_min",
     "lightest_foot_sliding",
     "lightest_foot_start_s",
     "lightest_window_mean_force_n",
     "lightest_window_all_feet_support",
-    *(f"{label}_load_share_sliding_min" for label in _FEET),
-    *(f"{label}_lightest_window_share" for label in _FEET),
+)
+_PAIR_FIELDS = (
     "front_load_imbalance_sliding_max",
     "rear_load_imbalance_sliding_max",
 )
@@ -40,15 +42,28 @@ _PRESSURE_FIELDS = (
     "worst_sole_loaded_fraction",
     "worst_sole_signed_cop_fore_aft",
 )
-QUADRUPED_HOLD_FIELDS = _LOAD_FIELDS + _PRESSURE_FIELDS
 TEXT_FIELDS = frozenset(("lightest_foot_sliding", "worst_sole_sliding"))
 
 
-def quadruped_hold_fields(labels: Sequence[str], box_labels: Sequence[str]) -> tuple[str, ...]:
-    """Stable ledger order. Pressure applies only to a model with box soles."""
-    if len(labels) != 4 or set(labels) != set(_FEET):
+def _leg_fields(labels: Sequence[str]) -> tuple[str, ...]:
+    return (
+        *(f"{label}_load_share_sliding_min" for label in labels),
+        *(f"{label}_lightest_window_share" for label in labels),
+    )
+
+
+HOLD_WINDOW_FIELDS = _LOAD_FIELDS + _leg_fields(_BIPED + _QUADRUPED) + _PAIR_FIELDS + _PRESSURE_FIELDS
+
+
+def hold_window_fields(labels: Sequence[str], box_labels: Sequence[str]) -> tuple[str, ...]:
+    """Only emit measurements supported by this foot layout, in a stable order."""
+    if len(labels) == 2 and set(labels) == set(_BIPED):
+        fields = _LOAD_FIELDS + _leg_fields(_BIPED)
+    elif len(labels) == 4 and set(labels) == set(_QUADRUPED):
+        fields = _LOAD_FIELDS + _leg_fields(_QUADRUPED) + _PAIR_FIELDS
+    else:
         return ()
-    return QUADRUPED_HOLD_FIELDS if box_labels else _LOAD_FIELDS
+    return fields + _PRESSURE_FIELDS if box_labels else fields
 
 
 def _load_windows(trace: "EpisodeTrace", settle: int, width: int, out: dict[str, float | str]) -> None:
@@ -72,6 +87,8 @@ def _load_windows(trace: "EpisodeTrace", settle: int, width: int, out: dict[str,
     for index, label in enumerate(trace.labels):
         out[f"{label}_load_share_sliding_min"] = float(shares[:, index].min())
         out[f"{label}_lightest_window_share"] = float(shares[i, index])
+    if len(trace.labels) == 2:
+        return
     # A single right/left sum can hide a shift onto a diagonal. Each pair
     # has its own denominator. No load on either leg has no defined split.
     for pair, right, left in (("front", "fr", "fl"), ("rear", "rr", "rl")):
@@ -84,9 +101,9 @@ def _load_windows(trace: "EpisodeTrace", settle: int, width: int, out: dict[str,
         )
 
 
-def episode_quadruped_hold(trace: "EpisodeTrace", *, settle_steps: int) -> dict[str, float | str]:
-    """One row per quadruped. Short traces keep unmeasured values, never padded samples."""
-    if not quadruped_hold_fields(trace.labels, ()):
+def episode_hold_windows(trace: "EpisodeTrace", *, settle_steps: int) -> dict[str, float | str]:
+    """One row per episode. Short traces keep unmeasured values, never padded samples."""
+    if not hold_window_fields(trace.labels, ()):
         return {}
     settle = check_settle(settle_steps)
     width = steps_for(LOAD_WINDOW_S, trace.dt)
@@ -95,7 +112,7 @@ def episode_quadruped_hold(trace: "EpisodeTrace", *, settle_steps: int) -> dict[
     window = slice(settle if trace.length > settle else 0, None)
     box, loaded, scores = box_sole_samples(trace, window)
     boxes = np.flatnonzero(box)
-    keys = quadruped_hold_fields(trace.labels, [trace.labels[j] for j in boxes])
+    keys = hold_window_fields(trace.labels, [trace.labels[j] for j in boxes])
     out: dict[str, float | str] = {k: "" if k in TEXT_FIELDS else NAN for k in keys}
     if trace.length - settle < width:
         return out

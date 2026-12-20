@@ -243,39 +243,58 @@ def test_adult_triceratops_measures_the_diagonals_without_a_statue_reference(tmp
             assert abs(peak - peaks[0]) > 1e-5
 
 
-def test_quadruped_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_path):
-    model = ModelId("dibothrosuchus_elaphros", "anatomical")
+@pytest.mark.parametrize(
+    ("model", "family", "labels", "box"),
+    [
+        (ModelId("dibothrosuchus_elaphros", "anatomical"), "Quadruped", ("fr", "fl", "rr", "rl"), True),
+        (COMPSOGNATHUS_LONGIPES, "Biped", ("r", "l"), True),
+        (ModelId("velociraptor_mongoliensis", "anatomical"), "Biped", ("r", "l"), False),
+    ],
+    ids=["four-pads", "two-pads", "rounded-feet"],
+)
+def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_path, model, family, labels, box):
     config = load_stage_config(model, 1)
-    config["env_kwargs"]["max_episode_steps"] = 210
+    config["env_kwargs"]["max_episode_steps"] = config["curriculum_kwargs"]["settle_steps"] + 110
     report = stance_report.build_stance_heading_report(model, 1, stage_config=config, zero_action=True, episodes=1)
     paths = stance_report.write_stance_heading_report(tmp_path, report)
     saved = json.loads(paths["stance_heading_report_json"].read_text(encoding="utf-8"))
     short = stance_report.render_hold_summary(saved)
     text = paths["stance_heading_report_txt"].read_text(encoding="utf-8")
     for output in (short, text):
-        assert "sliding 1 s after settling (diagnostics only)" in output
-        assert "Front pair imbalance" in output and "Rear pair imbalance" in output
-        assert "Pad pressure" in output and "seed 3042" in output
-        assert "Same second   FR " in output and "RL " in output
+        assert f"{family} Hold · sliding 1 s after settling (diagnostics only)" in output
+        assert ("Front pair imbalance" in output) == (len(labels) == 4)
+        assert ("Rear pair imbalance" in output) == (len(labels) == 4)
+        assert ("Pad CoP (half-lengths)" in output) == box and "seed 3042" in output
+        assert ("(toe +)" in output) == box
+        same_second = next(line for line in output.splitlines() if "Same second" in line)
+        assert all(f" {label.upper()} " in same_second for label in labels)
 
     panel = paths["stance_heading_panel_csv"]
     with panel.open(encoding="utf-8") as stream:
         rows = list(csv.DictReader(stream))
-    assert len(rows) == len(HEADING_GRID_DEG)
-    for row, heading in zip(rows, saved["headings"], strict=True):
+    policy = [row for row in rows if row["role"] == "policy"]
+    assert len(policy) == len(HEADING_GRID_DEG)
+    key = f"{family.lower()}_hold"
+    for row, heading in zip(policy, saved["headings"], strict=True):
         episode = heading["episode_evidence"][0]
-        diag = episode["quadruped_hold"]
+        diag = episode[key]
         assert float(row["yaw_deg"]) == episode["yaw_deg"]
-        assert row["lightest_foot_sliding"] == diag["lightest_foot_sliding"]
+        assert row["lightest_foot_sliding"] == diag["lightest_foot_sliding"] in labels
         assert float(row["foot_load_share_sliding_min"]) == diag["foot_load_share_sliding_min"]
-        assert float(row["sole_cop_fore_aft_sliding_max"]) == diag["sole_cop_fore_aft_sliding_max"]
-        assert 0 < diag["foot_load_share_sliding_min"] <= episode["min_foot_load_share_windowed"]
-        assert 0 < diag["sole_cop_fore_aft_sliding_max"] <= 1
+        assert 0 < diag["foot_load_share_sliding_min"] <= episode["min_foot_load_share_windowed"] + 1e-12
+        assert ("sole_cop_fore_aft_sliding_max" in row) == box
+        if box:
+            assert float(row["sole_cop_fore_aft_sliding_max"]) == diag["sole_cop_fore_aft_sliding_max"]
+            assert 0 < diag["sole_cop_fore_aft_sliding_max"] <= 1
+            assert row["worst_sole_sliding"] == diag["worst_sole_sliding"] in labels
+            assert float(row["worst_sole_loaded_fraction"]) == diag["worst_sole_loaded_fraction"]
     assert "foot_load_share_sliding_min" not in report["thresholds"]
     evidence = read_stance_heading_panel(panel)
-    assert len(evidence.policy) == len(rows)
+    assert len(evidence.policy) == len(policy)
     for heading in report["headings"]:
-        heading["episode_evidence"][0].pop("quadruped_hold")
+        heading["episode_evidence"][0].pop(key)
+        for statue in (heading.get("statue") or {}).get("episode_evidence", []):
+            statue.pop(key, None)
     legacy = stance_report.write_stance_heading_report(tmp_path, report)
     assert read_stance_heading_panel(legacy["stance_heading_panel_csv"]).policy_clean == evidence.policy_clean
     with legacy["stance_heading_panel_csv"].open(encoding="utf-8") as stream:
@@ -304,7 +323,7 @@ def test_sliding_summary_excludes_references_and_keeps_missing_measurements_out_
     summary = " ".join(stance_report.render_hold_summary(report).split())
     assert "Lightest leg 9.00% seed 3042, yaw +45°, rl at +2.03 s" in summary
     assert "(1/3 measured)" in summary
-    assert "Pad pressure" not in summary
+    assert "Pad CoP" not in summary
 
 
 def test_the_zero_cell_is_the_v2_panel_bit_for_bit(statue_as_policy, monkeypatch, tmp_path):

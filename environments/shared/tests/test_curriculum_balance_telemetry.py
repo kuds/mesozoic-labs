@@ -50,6 +50,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+from environments.shared.gait.hold_windows import hold_window_fields
 from environments.shared.model_id import ModelId
 from environments.shared.run_layout import RunLayout, StageLayout
 
@@ -465,9 +466,7 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     assert [float(row["return"]) for row in rows] == pytest.approx(evaluations["results"].ravel().tolist())
     # The saturating-actuator columns are among the additions the plain run trains and evaluates exactly like.
     assert {"saturated_actuator", "saturated_actuator_fraction", "actuators_saturated"} <= set(rows[0])
-    # So are the head posture and hip roll columns, before the body columns (last; the next test), and the
-    # recorder's head-tip capture they read; they are ledger-only (the gate_progress.npz key set above is unchanged)
-    # and reach no progress.json block.
+    # The head posture and hip roll columns precede the body columns and stay in the ledger.
     posture = [
         "head_tip_height_mean_m",
         "head_tip_height_min_m",
@@ -520,10 +519,9 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     assert "rollout_mu_beyond_share_max" in record["policy"]
 
 
-def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
-    """The body columns follow the posture columns; per evaluation, their command means and command jitter pool to
-    the evaluation's own action_dc_per_actuator and action_delta; nothing of them reaches gate_progress.npz or
-    progress.json, and the plain run (above) writes no ledger at all."""
+def test_the_full_run_writes_body_and_hold_windows_only_to_the_ledger(trained):
+    """Body columns follow posture and precede the Hold windows. The command means and jitter
+    pool to each evaluation's action_dc_per_actuator and action_delta."""
     full, _plain = trained
     with open(full.training / "eval_episodes.csv", newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -531,9 +529,11 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
     first, last = header.index("neck_pitch_act_command_mean"), header.index("head_yaw_rate_rms_dps")
     body = header[first : last + 1]
     # 118 before the 15 <actuator>_saturated_share columns (one per T. rex actuator) joined the commands.
-    assert last == len(header) - 1 and len(body) == 133 and header[first - 1] == "l_hip_roll_max_abs_deg"
+    assert len(body) == 133 and header[first - 1] == "l_hip_roll_max_abs_deg"
+    windows = list(hold_window_fields(("r", "l"), ("r", "l")))
+    assert header[last + 1 :] == windows
     gate = _keys(full.training / "gate_progress.npz")
-    assert not set(body) & set(gate)
+    assert not set(body + windows) & set(gate)
 
     def keys(value) -> set[str]:
         if isinstance(value, dict):
@@ -542,7 +542,8 @@ def test_the_full_run_writes_the_body_columns_last_and_ledger_only(trained):
             return {key for item in value for key in keys(item)}
         return set()
 
-    assert not set(body) & keys(json.loads((full.training / "progress.json").read_text(encoding="utf-8")))
+    progress = json.loads((full.training / "progress.json").read_text(encoding="utf-8"))
+    assert not set(body + windows) & keys(progress)
     settle = 200
     names = [column[: -len("_command_mean")] for column in body if column.endswith("_command_mean")]
     assert len(names) == 15

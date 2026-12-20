@@ -68,7 +68,7 @@ TERMINATION_KEY_PREFIX = "termination_"
 #: columns follow, then the head posture and hip roll columns
 #: (:meth:`~environments.shared.gait.posture_telemetry.PostureLayout.columns`), then the body columns (commands,
 #: tail and body posture, energy, drift and slip, and the body's dynamics:
-#: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), then the quadruped Hold columns
+#: :meth:`~environments.shared.gait.body_telemetry.BodyLayout.columns`), then the Hold columns
 #: (:meth:`StageAwareEvalCallback._ledger_rows`).
 EVAL_LEDGER_FIXED_COLUMNS: tuple[str, ...] = (
     "evaluation",
@@ -471,8 +471,8 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
     #: resolved with the posture columns under :attr:`report_extensions`; ledger-only, after the posture columns, and
     #: empty when the model cannot be described or its evaluation runs no recorder.
     body_columns: tuple[str, ...] = ()
-    #: Sliding load and box-pad pressure measurements, recorded only in the quadruped Hold ledger.
-    quadruped_hold_columns: tuple[str, ...] = ()
+    #: Sliding load and box-pad pressure measurements, recorded only in the Hold ledger.
+    hold_window_columns: tuple[str, ...] = ()
     robot_health: RobotEvaluation | None = None
     _ledger: Any = None
     #: The ``CheckpointCallback``'s ``save_freq`` (already divided by ``n_envs``): ``eval_episodes.csv`` is
@@ -743,15 +743,15 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
             self._resolve_posture(setup)
             self._resolve_body(setup)
             # The Hold gate declaration, including on a numerically addressed stage, supplies the screen.
-            if self.screen_thresholds is not None and setup[0][2].is_quadruped:
+            if self.screen_thresholds is not None:
                 try:
-                    from .gait.quadruped_hold import quadruped_hold_fields
+                    from .gait.hold_windows import hold_window_fields
 
-                    self.quadruped_hold_columns = quadruped_hold_fields(
+                    self.hold_window_columns = hold_window_fields(
                         setup[0][2].labels, tuple(foot.label for foot in setup[0][3].feet)
                     )
                 except Exception:
-                    logger.warning("Could not describe the quadruped Hold columns for %s", model_id, exc_info=True)
+                    logger.warning("Could not describe the Hold columns for %s", model_id, exc_info=True)
 
     def _warn_balance(self, message: str) -> None:
         """Warn once per callback that the balance and force fields read NaN, with the reason."""
@@ -1342,25 +1342,25 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         out.update({key: value for key, value in values.items() if key in out})
         return out
 
-    def _episode_quadruped_hold(self, trace: Any) -> dict[str, float | str]:
+    def _episode_hold_windows(self, trace: Any) -> dict[str, float | str]:
         """Keep the sliding measurements aligned even if a trace is missing or its reduction fails."""
-        if not self.quadruped_hold_columns:
+        if not self.hold_window_columns:
             return {}
-        from .gait.quadruped_hold import TEXT_FIELDS, episode_quadruped_hold
+        from .gait.hold_windows import TEXT_FIELDS, episode_hold_windows
 
         values: dict[str, float | str] = {}
         if trace is not None:
             try:
-                values = episode_quadruped_hold(trace, settle_steps=self.settle_steps)
+                values = episode_hold_windows(trace, settle_steps=self.settle_steps)
             except Exception:  # noqa: BLE001 - preserve the screen and every other measurement
-                self._warn_ledger("the quadruped Hold measurements could not be reduced")
-        return {key: values.get(key, "" if key in TEXT_FIELDS else float("nan")) for key in self.quadruped_hold_columns}
+                self._warn_ledger("the Hold measurements could not be reduced")
+        return {key: values.get(key, "" if key in TEXT_FIELDS else float("nan")) for key in self.hold_window_columns}
 
     def _capture_ledger_only(self, trace: Any, env_index: int) -> None:
         """Keep one episode's screen metrics and report-only measurements.
 
         Ledger-only: nothing publishes them to the plateau callback, so the
-        saturating-actuator, spawn, posture, body and quadruped Hold columns
+        saturating-actuator, spawn, posture, body and Hold columns
         can never reach ``gate_progress.npz``.  An unmeasured value reads NaN
         (empty text).
         """
@@ -1374,7 +1374,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                 **self._episode_spawn(trace, env_index),
                 **self._episode_posture(trace, env_index),
                 **self._episode_body(trace, env_index, screen),
-                **self._episode_quadruped_hold(trace),
+                **self._episode_hold_windows(trace),
             }
             for key, value in values.items():
                 store.setdefault(key, []).append(value)
@@ -1860,7 +1860,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
         and the causes; the foot, balance and force columns from this
         evaluation's ``evaluations_foot_pad`` record; the screen,
         saturating-actuator, spawn, posture and body columns from the
-        ledger-only store.  Append posture, body and quadruped Hold columns
+        ledger-only store.  Append posture, body and Hold columns
         in that order so a ledger written before them keeps every
         column where it was.  A column whose values are not one per episode
         reads ``""``.
@@ -1935,7 +1935,7 @@ class StageAwareEvalCallback(_EvalCallback):  # type: ignore[misc]
                     columns[field] = aligned(series[-1])
         for key in tuple(self.balance_keys or ()):
             columns[key] = aligned(pads.get(key))
-        for key in (*self.posture_columns, *self.body_columns, *self.quadruped_hold_columns):
+        for key in (*self.posture_columns, *self.body_columns, *self.hold_window_columns):
             if key in store:
                 columns[key] = aligned(store[key])
         return [{name: values[row] for name, values in columns.items()} for row in range(count)]

@@ -17,8 +17,8 @@ from scipy.special import betaincinv
 
 from environments.shared import plant_contract
 from environments.shared.config import load_stage_config
+from environments.shared.gait.hold_windows import episode_hold_windows
 from environments.shared.gait.morphology import Morphology
-from environments.shared.gait.quadruped_hold import episode_quadruped_hold
 from environments.shared.gait.recorder import EpisodeTrace
 from environments.shared.gait.stance_metrics import episode_stance_metrics
 from environments.shared.model_id import ModelId
@@ -83,7 +83,7 @@ def check_hold(model: ModelId, stage: str, tmp_path: Path) -> None:
     fall.reward[-1] -= 400
     traces = {"good": good, "light": light, "fall": fall}
     measured = {name: episode_stance_metrics(raw, settle_steps=settle) for name, raw in traces.items()}
-    diagnostics = {name: episode_quadruped_hold(raw, settle_steps=settle) for name, raw in traces.items()}
+    diagnostics = {name: episode_hold_windows(raw, settle_steps=settle) for name, raw in traces.items()}
 
     def replay(_env: Any, *, spawn_yaw: stance_report.SpawnYaw, settle_steps: int, **panel: Any) -> None:
         # Reuse measurements of identical traces instead of simulating 240 episodes.
@@ -93,7 +93,7 @@ def check_hold(model: ModelId, stage: str, tmp_path: Path) -> None:
             name = "fall" if key == _FALL else "light" if key in _LIGHT else "good"
             raw = traces[name]
             panel["stance_metrics"].append(measured[name])
-            panel["quadruped_hold"].append(diagnostics[name])
+            panel["hold_windows"].append(diagnostics[name])
             panel["lengths"].append(raw.length)
             panel["terminated_flags"].append(raw.terminated)
             panel["rewards"].append(sum(raw.reward))
@@ -164,12 +164,10 @@ def check_hold(model: ModelId, stage: str, tmp_path: Path) -> None:
         assert float(row["touchdown_rate"]) == pytest.approx(rate)
         expected_share = minimum + (-0.01 if key in _LIGHT else 0.01)
         assert float(row["min_foot_load_share"]) == pytest.approx(expected_share)
-        if body.is_quadruped:
-            # Each synthetic trace keeps the same load split after settling.
-            assert float(row["foot_load_share_sliding_min"]) == pytest.approx(expected_share)
-            assert row["lightest_foot_sliding"] == "fr"
-        else:
-            assert "foot_load_share_sliding_min" not in row
+        # Each synthetic trace keeps the same load split after settling.
+        assert float(row["foot_load_share_sliding_min"]) == pytest.approx(expected_share)
+        assert row["lightest_foot_sliding"] == body.labels[0]
+        assert ("front_load_imbalance_sliding_max" in row) == body.is_quadruped
         assert float(row["reward"]) == (2600 if key == _FALL else 3000)
         assert row["terminated"] == str(key == _FALL)
         assert row["reached_horizon"] == str(key != _FALL)

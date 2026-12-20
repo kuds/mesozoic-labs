@@ -16,6 +16,25 @@ Allosaurus without active balance. It fell every time.
 servos. Without active balance it now passes all 240 trials
 ([servo hold](ALLOSAURUS_HOLD_SERVOS_2026_12.md)).
 
+## Brief load and pressure shifts
+
+On 2026-12-20 we compared scripted controls across all five bipeds.
+Two Compsognathus cases show why the [worst second](../TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
+is useful alongside the episode score. Both kept both feet down for
+1,000 steps on seeds 23042–23045 at all six headings.
+
+| Control relative to zero action | What the existing checks saw | What the worst second showed |
+|---|---|---|
+| Robot, left hip roll −0.08 throughout | Both load checks failed despite retaining 99.9% of the return. | The lighter leg carried about 33% of the load. |
+| Anatomical, ramp both toe actions from zero to −0.49 over steps 601–700 and hold | The mean pad CoP score was about 0.59, inside the 0.70 limit. | Mean CoP reached the toe edge (+1.00) with the pad loaded throughout. |
+
+The robot's load split is the first candidate for a reward trial. For
+anatomical feet, a penalty that ignores unloaded pads can reward lifting
+them. Use the existing unloaded score of one in any such trial. Keep these
+measurements diagnostic until matched training seeds improve the targeted
+behavior across headings and in Locomote. Keep [T. rex Arm M](TREX_HOLD_MST1.md)
+separate. Its reward uses the whole foot, including the digits.
+
 ## What counts as a pass
 
 The same 40 reset seeds run at −90°, −45°, 0°, 45°, 90° and 180°. The

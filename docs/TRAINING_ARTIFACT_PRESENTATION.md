@@ -66,10 +66,10 @@ For example, if four distinct seeds each fail at one heading, only 36 of
 below the current 0.80 requirement, even if every individual heading passes.
 The 240 trials share reset seeds, so the certificate counts each seed once.
 
-For quadruped Hold, [sliding one-second measurements](#quadruped-hold-over-one-second)
-show the weakest leg, all four load shares in that second and the largest
-left/right imbalance within each pair. The heading summary gives the reset
-seed and turn for each extreme. Use these as diagnostics alongside the verdict.
+For Hold, [sliding one-second measurements](#hold-over-one-second) show
+the lightest leg and how much each leg carried at the time. For box pads
+they also show when the centre of pressure (CoP) was closest to an edge
+or the pad lost contact. The summary gives the seed and turn for each extreme.
 
 Section 6 also shows the latest available [robot drive loads](#robot-drive-loads)
 from `progress.json`. Evaluation and training rollout measurements can come
@@ -1177,34 +1177,35 @@ every 100,000 steps too (decision D-D79 (4)): half the rows over the same
 rewrites, 4,800 rows and about 15 MB at the end, about 0.9 GB written for 12M
 steps [inferred: 3.2 KB a row, 40 rows an evaluation, 120 rewrites].
 
-### Quadruped Hold over one second
+### Hold over one second
 
 A leg can stay in contact while carrying very little weight. Look for a brief
 shift by comparing `foot_load_share_sliding_min` with the same model's quiet
-stance. Check the four simultaneous shares to see whether the load moved to
-the opposite diagonal. A near-even split across the two sides can hide that
-shift. The front and hind pairs naturally bear different loads.
+stance. On quadrupeds, check all four shares for diagonal shifts that an
+even left/right split can hide. On box pads, check the loaded fraction
+before interpreting a high CoP score as a shift toward the toe or heel.
 
-The [reducer](../environments/shared/gait/quadruped_hold.py) reads the recorded
+The [reducer](../environments/shared/gait/hold_windows.py) reads the recorded
 floor forces after settling. It moves a full one-second window by one control
 step at a time, including the last possible start. Times are in seconds from
 the end of settling. Ties use the earliest start, then the first leg in the
-recorded order. `fr`, `fl`, `rr` and `rl` mean front right, front left,
+recorded order. Bipeds use `r` and `l` for right and left.
+Quadrupeds use `fr`, `fl`, `rr` and `rl` for front right, front left,
 rear right and rear left.
 
 | Field | How to read it |
 |---|---|
 | `foot_load_share_sliding_min`, `lightest_foot_sliding`, `lightest_foot_start_s` | Lowest share of total leg load, which leg and when that second began. Each share divides the leg's summed normal forces by the sum across all legs in the same second. A fully airborne second has zero shares and an empty leg label. |
-| `<leg>_lightest_window_share` | All four shares in that same second. |
-| `<leg>_load_share_sliding_min` | Each leg's own minimum. The four minima can occur at different times. |
-| `lightest_window_mean_force_n`, `lightest_window_all_feet_support` | Mean combined leg load in newtons and fraction of steps with all four legs down in the weakest second. |
-| `front_load_imbalance_sliding_max`, `rear_load_imbalance_sliding_max` | For each pair separately, the largest absolute difference between the two summed loads divided by their sum. Zero means equal loading and one means a single leg carried the pair. Windows with neither leg loaded have no defined split. |
+| `<leg>_lightest_window_share` | Each leg's share in that same second. |
+| `<leg>_load_share_sliding_min` | Each leg's own minimum. These can occur at different times. |
+| `lightest_window_mean_force_n`, `lightest_window_all_feet_support` | Mean combined leg load in newtons and fraction of steps with all legs down in the weakest second. |
+| `front_load_imbalance_sliding_max`, `rear_load_imbalance_sliding_max` | For each quadruped pair, the largest absolute difference between the two summed loads divided by their sum. Zero means equal loading and one means a single leg carried the pair. Windows with neither leg loaded have no defined split. |
 | `sole_cop_fore_aft_sliding_max`, `worst_sole_sliding`, `worst_sole_start_s` | On box pads only, the highest one-second mean absolute fore-aft centre of pressure in pad half-lengths, its foot and start time. This window can differ from the weakest load window. As in the existing pressure check, an unloaded step scores one. |
 | `worst_sole_loaded_fraction`, `worst_sole_signed_cop_fore_aft` | Fraction of that pressure window with a loaded pad and signed mean over loaded steps only, positive toward the toe. No loaded steps leaves the signed mean unavailable. Only Dibothrosuchus has box pads among the current quadrupeds. |
 
 These fields follow the body columns in `training/eval_episodes.csv` and the
 existing evidence columns in `evaluation/hold_heading_panel_selected.csv`.
-The matching JSON episode has a `quadruped_hold` object. The heading summary
+The matching JSON episode has a `biped_hold` or `quadruped_hold` object. The heading summary
 uses policy rows only. A short episode with less than a second after settling
 has no window. Unmeasured numbers are NaN in new CSV rows and null in JSON.
 A same-stage resume leaves the new cells blank on earlier rows.
@@ -1212,7 +1213,8 @@ A same-stage resume leaves the new cells blank on earlier rows.
 The existing whole-hold criterion and fixed-block `min_foot_load_share_windowed`
 keep their definitions. The sliding measurements do not affect rewards,
 checkpoint selection, advancement or certification.
-[Controlled examples](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts)
+The [biped](investigations/BIPED_HOLD_2026_12.md#brief-load-and-pressure-shifts)
+and [quadruped](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts) examples
 show why a single cutoff across models would be misleading.
 
 ## Training episodes: `train_episodes.csv` and the rollout counts
