@@ -147,8 +147,8 @@ _POSE_REASONS = {
         "nonfinite_state",
     },
 }
-#: The models whose roll does not end the episode: the harness's fixed kick (the reward probe's action noise, 0.2 on
-#: both Triceratops models) leaves the two quadrupeds standing through 500 steps on both stages.
+#: Both Triceratops models stand through 500 steps of action noise alone.
+#: With Recover's scheduled pushes both reach the tilt limit during the roll.
 _ROLL_STANDS = {ModelId("triceratops_horridus", "anatomical"), ModelId("triceratops_horridus", "robot")}
 
 
@@ -348,7 +348,7 @@ def test_golden_reward_probes_reach_the_ends_they_probe() -> None:
             "truncation",
         ], fields
         if model_id in _ROLL_STANDS:
-            assert steps["roll"][1] == "-", f"{model_id} {stage}: the model stands through the roll"
+            assert steps["roll"][1] == ("excessive_tilt" if pushes else "-"), (model_id, stage, steps["roll"])
         else:
             assert steps["roll"][1] not in ("-", "truncated"), f"{model_id} {stage}: the roll must end the episode"
         if pushes:  # zero action to the episode's end (a termination, or truncation at the horizon), past the pushes

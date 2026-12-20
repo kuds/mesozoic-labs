@@ -14,6 +14,10 @@ level deep and never [curriculum]:
 
     extends = { stage = "hold", tables = ["stage", "env", "ppo"] }
 
+A Recover file may set ``recover_defaults = true`` to use the shared
+``configs/recover_defaults.toml`` schedule and qualification targets.
+Model-local values override these defaults before Hold inheritance.
+
 The [commands] table makes the stage's body-relative command live (decision
 D-D60).  ``mode`` names the live command mode ("heading" or
 "heading_and_speed") and the other keys configure ``DirectionCommandConfig``.
@@ -402,6 +406,17 @@ def _sibling_stage(path: Path, parent_id: str, source: str) -> Path:
 def _load_stage_toml(path: Path, tables: list[str] | None = None) -> dict[str, Any]:
     """Resolve named Hold values before a child stage can replace the stand block."""
     raw = _parse_stage_toml(path)
+    if "recover_defaults" in raw:
+        if raw.pop("recover_defaults") is not True or path.name != "recover.toml":
+            raise ValueError(f"{path}: only recover.toml may set recover_defaults = true")
+        defaults = _parse_stage_toml(path.absolute().parents[2] / "recover_defaults.toml")
+        if set(defaults) != {"stage", "env", "curriculum"}:
+            raise ValueError(f"{path}: shared Recover defaults require [stage], [env] and [curriculum]")
+        for table, values in defaults.items():
+            local = raw.get(table, {})
+            if not isinstance(values, dict) or not isinstance(local, dict):
+                raise ValueError(f"{path}: [{table}] must be a table")
+            raw[table] = {**values, **local}
     hold: dict[str, Any] | None = None
     for table, key in (("commands", "stand_weights_from_hold"), ("env", "stand_settings_from_hold")):
         if tables is not None and table not in tables:

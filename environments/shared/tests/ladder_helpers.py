@@ -36,7 +36,7 @@ LADDER_LEAF_ID = "behavior"
 LADDER_LEAF_NUMBER = 3
 
 _LEAF_ENTRY = (
-    "\n[[stages]]                       # test fixture: a third advancing stage (ladder_helpers)\n"
+    "\n"
     f'id = "{LADDER_LEAF_ID}"\n'
     f'config = "{LADDER_LEAF_ID}.toml"\n'
     f"legacy_number = {LADDER_LEAF_NUMBER}\n"
@@ -62,9 +62,10 @@ def install_three_stage_ladder(configs_root: Path, monkeypatch: pytest.MonkeyPat
         walk = command_free_walk((model_dir / "locomote.toml").read_text())
         (model_dir / "locomote.toml").write_text(walk)
         (model_dir / f"{LADDER_LEAF_ID}.toml").write_text(walk)
-        trunk, leaf = manifest.read_text(encoding="utf-8").rsplit("[[stages]]", 1)
-        assert 'id = "follow_direction"' in leaf, manifest
-        manifest.write_text(trunk + _LEAF_ENTRY, encoding="utf-8")
+        sections = manifest.read_text(encoding="utf-8").split("[[stages]]")
+        (leaf,) = [i for i, section in enumerate(sections) if 'id = "follow_direction"' in section]
+        sections[leaf] = _LEAF_ENTRY
+        manifest.write_text("[[stages]]".join(sections), encoding="utf-8")
     monkeypatch.setattr(stage_manifest_module, "_CONFIGS_DIR", configs_root)
     monkeypatch.setattr(config_module, "_CONFIGS_DIR", configs_root)
     return configs_root

@@ -56,13 +56,9 @@ TRICERATOPS_HORRIDUS_ANATOMICAL = ModelId("triceratops_horridus", "anatomical")
 TRICERATOPS_HORRIDUS_ROBOT = ModelId("triceratops_horridus", "robot")
 #: Every manifest model; each has a committed stages.toml.
 MODEL_IDS = model_ids()
-INTEGER_MODELS = [
-    VELOCIRAPTOR_MONGOLIENSIS,
-    ModelId("brachiosaurus_altithorax", "anatomical"),
-    ModelId("dibothrosuchus_elaphros", "anatomical"),
-]
-#: The models whose manifest declares a recover node, labelled "recover" (decisions D-D35 and D-D82).
-RECOVERY_MODELS = [TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT]
+# The new Recover branch preserves all prior stage positions.
+RECOVER_SECOND = {TYRANNOSAURUS_REX, COMPSOGNATHUS_LONGIPES, COMPSOGNATHUS_LONGIPES_ROBOT}
+RECOVER_FOURTH = sorted(set(MODEL_IDS) - RECOVER_SECOND)
 #: The pointer a retired "stand" is refused with: renamed "stance" (decision D-D38), itself renamed "hold"
 #: (decision D-D82), so the pointer names the label in use with its history, in one hop (decision D-D82 (5)).
 STAND_POINTER = "'stand' was renamed to 'stance' (decision D-D38) and 'stance' to 'hold' (decision D-D82); use 'hold'"
@@ -155,14 +151,14 @@ class TestTyrannosaurusRexManifest:
 
 
 class TestDeclaredLegacyPair:
-    """The three integer models declare, in v2, the trio they used to synthesize less its hunt (decision D-D59)."""
+    """Appending Recover leaves the numbered stages intact."""
 
-    @pytest.mark.parametrize("model_id", INTEGER_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_the_three_models_declare_the_first_two_legacy_stages(self, model_id):
+    @pytest.mark.parametrize("model_id", RECOVER_FOURTH, ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_the_first_two_stages_keep_their_legacy_numbers(self, model_id):
         manifest = load_stage_manifest(model_id)
         assert manifest.schema == STAGE_MANIFEST_SCHEMA_V2
-        assert [entry.id for entry in manifest.stages] == ["hold", "locomote", "follow_direction"]
-        assert [entry.legacy_number for entry in manifest.stages] == [1, 2, None]
+        assert [entry.id for entry in manifest.stages] == ["hold", "locomote", "follow_direction", "recover"]
+        assert [entry.legacy_number for entry in manifest.stages] == [1, 2, None, None]
         # The new stage leaves the numbered stages in place.
         assert all(entry.position == entry.legacy_number for entry in manifest.advancing_stages)
         with pytest.raises(StageManifestError, match="no stage with legacy number 3"):
@@ -429,18 +425,19 @@ class TestManifestV2Edges:
         assert manifest.ancestors("hold") == ()
         assert manifest.chain_for("hold") == (manifest.by_id("hold"),)
 
-    def test_deliverables_in_manifest_order_for_all_four_models(self):
+    def test_deliverables_in_manifest_order(self):
         assert [entry.id for entry in load_stage_manifest(ModelId("tyrannosaurus_rex", "anatomical")).deliverables] == [
             "hold",
             "recover",
             "locomote",
             "follow_direction",
         ]
-        for model_id in INTEGER_MODELS:
+        for model_id in RECOVER_FOURTH:
             assert [entry.id for entry in load_stage_manifest(model_id).deliverables] == [
                 "hold",
                 "locomote",
                 "follow_direction",
+                "recover",
             ]
 
     def test_recipe_labels_resolve_to_the_deepest_deliverable(self, tmp_path):
@@ -449,7 +446,7 @@ class TestManifestV2Edges:
         assert tyrannosaurus_rex.resolve_behavior("hold").id == "hold"
         assert tyrannosaurus_rex.resolve_behavior("recover").id == "recover"
         assert tyrannosaurus_rex.resolve_behavior("locomote").id == "locomote"
-        for model_id in INTEGER_MODELS:
+        for model_id in RECOVER_FOURTH:
             manifest = load_stage_manifest(model_id)
             assert manifest.resolve_behavior("hold").id == "hold"
             assert manifest.resolve_behavior("locomote").id == "locomote"
@@ -457,8 +454,7 @@ class TestManifestV2Edges:
         for model_id in MODEL_IDS:
             manifest = load_stage_manifest(model_id)
             assert manifest.resolve_behavior("locomote").id == "locomote", model_id
-            assert manifest.resolve_behavior("follow") == manifest.deliverables[-1], model_id
-            assert manifest.deliverables[-1].id == "follow_direction", model_id
+            assert manifest.resolve_behavior("follow") is manifest.by_id("follow_direction"), model_id
             assert [node.id for node in manifest.chain_for("follow_direction")] == [
                 "hold",
                 "locomote",
@@ -590,8 +586,8 @@ class TestRecipeLabels:
         with pytest.raises(StageManifestError, match=re.escape(f"has no behavior 'stand': {STAND_POINTER}")):
             manifest.resolve_behavior("stand")
 
-    @pytest.mark.parametrize("model_id", RECOVERY_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_recover_is_stance_then_recovery_on_the_three_recovery_models(self, model_id):
+    @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_recover_starts_from_hold_on_every_model(self, model_id):
         manifest = load_stage_manifest(model_id)
         assert manifest.resolve_behavior("recover") is manifest.by_id("recover")
         assert [entry.id for entry in self._chain(manifest, "recover")] == ["hold", "recover"]
@@ -604,17 +600,14 @@ class TestRecipeLabels:
             "use 'recover'"
         )
 
-    @pytest.mark.parametrize("model_id", INTEGER_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_recover_is_not_a_behavior_of_a_model_without_recovery(self, model_id):
-        with pytest.raises(StageManifestError, match=re.escape("has no behavior 'recover'; recipe labels: ['hold', ")):
-            load_stage_manifest(model_id).resolve_behavior("recover")
+    def test_recover_is_not_a_behavior_of_a_model_without_recovery(self, tmp_path):
+        manifest = load_stage_manifest(PROBE, configs_dir=_write_manifest(tmp_path, PROBE, OPEN_ID_BODY))
+        with pytest.raises(StageManifestError, match="has no behavior 'recover'"):
+            manifest.resolve_behavior("recover")
 
     def test_recipe_labels_per_model(self):
-        expected = {model_id: ("hold", "locomote", "follow") for model_id in INTEGER_MODELS}
-        expected.update({model_id: ("hold", "recover", "locomote", "follow") for model_id in RECOVERY_MODELS})
-        expected[ALLOSAURUS_FRAGILIS] = ("hold", "locomote", "follow")
-        expected[TRICERATOPS_HORRIDUS_ANATOMICAL] = ("hold", "locomote", "follow")
-        expected[TRICERATOPS_HORRIDUS_ROBOT] = ("hold", "locomote", "follow")
+        expected = {model: ("hold", "locomote", "follow", "recover") for model in RECOVER_FOURTH}
+        expected.update({model: ("hold", "recover", "locomote", "follow") for model in RECOVER_SECOND})
         assert set(expected) == set(MODEL_IDS)
         assert {model_id: load_stage_manifest(model_id).recipe_labels for model_id in MODEL_IDS} == expected
         labelled = {
@@ -625,14 +618,14 @@ class TestRecipeLabels:
             assert recipes["hold"] == "hold" and recipes["locomote"] == "locomote"
             assert recipes["follow_direction"] == "follow"
             assert "behavior" not in recipes, model_id
-            assert recipes.get("recover", "recover") == "recover", model_id
+            assert recipes["recover"] == "recover", model_id
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_a_label_equal_to_a_stage_id_names_that_stage(self, model_id):
         """Only the historical labels coincide with ids. The follow label also resolves by full id."""
         manifest = load_stage_manifest(model_id)
         ids = {entry.id for entry in manifest.stages}
-        expected = {"hold", "recover", "locomote"} if model_id in RECOVERY_MODELS else {"hold", "locomote"}
+        expected = {"hold", "recover", "locomote"}
         assert set(manifest.recipe_labels) & ids == expected
         assert manifest.resolve_behavior("follow") is manifest.by_id("follow_direction")
         for label in expected:
@@ -1249,8 +1242,7 @@ class TestCommittedManifestsAreV2:
         manifest = load_stage_manifest(model_id)
         assert manifest.schema == STAGE_MANIFEST_SCHEMA_V2
         assert all(entry.deliverable for entry in manifest.stages)
-        expected_labels = ["hold", "recover", "locomote"] if model_id in RECOVERY_MODELS else ["hold", "locomote"]
-        assert manifest.recipe_labels == (*expected_labels, "follow")
+        assert set(manifest.recipe_labels) == {"hold", "recover", "locomote", "follow"}
         for entry in manifest.stages:
             assert (model_id.path(_CONFIGS_DIR) / entry.config_file).is_file()
         # Follow has no legacy number, so the numbered ladder still ends at locomote.
@@ -1266,20 +1258,15 @@ class TestCommittedManifestsAreV2:
             ("follow_direction", "locomote", True, "follow"),
         ]
 
-    @pytest.mark.parametrize("model_id", INTEGER_MODELS, ids=lambda m: f"{m.species}-{m.embodiment}")
-    def test_the_integer_models_declare_no_recovery(self, model_id):
+    @pytest.mark.parametrize("model_id", RECOVER_FOURTH, ids=lambda m: f"{m.species}-{m.embodiment}")
+    def test_recovery_is_appended_without_changing_the_chain(self, model_id):
         manifest = load_stage_manifest(model_id)
         assert [(entry.id, entry.warm_start_from, entry.recipe) for entry in manifest.stages] == [
             ("hold", None, "hold"),
             ("locomote", "hold", "locomote"),
             ("follow_direction", "locomote", "follow"),
+            ("recover", "hold", "recover"),
         ]
-        with pytest.raises(StageManifestError) as undeclared:
-            manifest.resolve("recover")
-        assert (
-            str(undeclared.value)
-            == f"{model_id} has no stage 'recover'; declared stages: ['hold', 'locomote', 'follow_direction']"
-        )
         # The retired id is refused naming its replacement, whether or not the model declares it.
         with pytest.raises(StageManifestError) as retired:
             manifest.resolve("recovery")
@@ -1312,6 +1299,8 @@ class TestCommittedManifestsAreV2:
         for model_id, names in pre_phase_a.items():
             manifest = load_stage_manifest(model_id)
             names = [*names, f"{len(names) + 1:02d}_follow_direction"]
+            if model_id in RECOVER_FOURTH:
+                names.append("04_recover")
             assert [stage_dirname(model_id, entry.reference) for entry in manifest.stages] == names
             assert [stage_dirname(model_id, entry.id) for entry in manifest.stages] == names
 
@@ -1321,9 +1310,8 @@ class TestCommittedManifestsAreV2:
 #: T-Rex, whose recover stage is PPO-only (giving it hold's never-run
 #: ``[sac]`` would move two golden digest lines).
 RECOVERY_EXTENDS = {
-    TYRANNOSAURUS_REX: ["stage", "env", "ppo"],
-    COMPSOGNATHUS_LONGIPES: ["stage", "env", "ppo", "sac"],
-    COMPSOGNATHUS_LONGIPES_ROBOT: ["stage", "env", "ppo", "sac"],
+    model: ["stage", "env", "ppo"] if model == TYRANNOSAURUS_REX else ["stage", "env", "ppo", "sac"]
+    for model in MODEL_IDS
 }
 #: The added ``[env]`` keys, in the order each recover.toml declares them.
 PERTURBATION_KEYS = [
@@ -1400,6 +1388,13 @@ class TestRecoveryStageConfig:
     def test_the_file_declares_only_its_deltas(self, model_id):
         recovery = _raw_stage_toml(model_id, "recover")
         stance = _raw_stage_toml(model_id, "hold")
+        if model_id in RECOVER_FOURTH:
+            assert recovery["recover_defaults"] is True
+            assert recovery["stage"] == {"name": "recover"}
+            assert recovery["env"]["perturbation_capture_velocity_multiple"] > 0
+            assert set(recovery["env"]) <= {"perturbation_capture_velocity_multiple", "perturbation_jitter"}
+            assert set(recovery["curriculum"]) == {"recovery_t_recover_steps", "recovery_dwell_steps"}
+            return
         redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
         overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
         assert list(recovery) == ["extends", "stage", "env", "ppo", "curriculum"]
@@ -1417,9 +1412,12 @@ class TestRecoveryStageConfig:
         stance = load_stage_config(model_id, "hold")
         recovery = load_stage_config(model_id, "recover")
         assert (recovery["name"], recovery["description"]) != (stance["name"], stance["description"])
-        perturbation = [(key, recovery["env_kwargs"][key]) for key in PERTURBATION_KEYS]
+        keys = PERTURBATION_KEYS
+        if model_id in RECOVER_FOURTH:
+            keys = [*keys[1:], keys[0]]
+        perturbation = [(key, recovery["env_kwargs"][key]) for key in keys]
         overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
-        expected = [(key, overridden.get(key, value)) for key, value in stance["env_kwargs"].items()]
+        expected = [(key, _ordered(overridden.get(key, value))) for key, value in stance["env_kwargs"].items()]
         assert _ordered(recovery["env_kwargs"]) == expected + perturbation
 
     @pytest.mark.parametrize("model_id", sorted(RECOVERY_EXTENDS), ids=lambda m: f"{m.species}-{m.embodiment}")
@@ -1434,10 +1432,13 @@ class TestRecoveryStageConfig:
         # the 20260821_142144 pilot trained its whole budget at ent_coef >=
         # 0.0014 when the mirrored 7M horizon never completed (2026-08
         # review §3.4).  policy_kwargs, nested, comes over whole.
-        assert stance["ppo_kwargs"]["ent_coef_decay_timesteps"] == 7_000_000
-        expected_ppo = {**stance["ppo_kwargs"], "ent_coef_decay_timesteps": 2_000_000}
+        expected_ppo = stance["ppo_kwargs"].copy()
+        if model_id in RECOVER_SECOND:
+            assert expected_ppo["ent_coef_decay_timesteps"] == 7_000_000
+            assert "policy_kwargs" in expected_ppo
+        if "ent_coef_end" in expected_ppo:
+            expected_ppo["ent_coef_decay_timesteps"] = 2_000_000
         assert _ordered(recovery["ppo_kwargs"]) == _ordered(expected_ppo)
-        assert "policy_kwargs" in recovery["ppo_kwargs"]
         if "sac" in RECOVERY_EXTENDS[model_id]:
             assert recovery["sac_kwargs"] and _ordered(recovery["sac_kwargs"]) == _ordered(stance["sac_kwargs"])
         else:
@@ -1448,10 +1449,33 @@ class TestRecoveryStageConfig:
         from environments.shared.config import load_stage_config
 
         curriculum = load_stage_config(model_id, "recover")["curriculum_kwargs"]
-        assert _ordered(curriculum) == _ordered(_raw_stage_toml(model_id, "recover")["curriculum"])
+        expected = _raw_stage_toml(model_id, "recover")["curriculum"]
+        if model_id in RECOVER_FOURTH:
+            defaults = tomllib.loads((_CONFIGS_DIR / "recover_defaults.toml").read_text())
+            expected = {**defaults["curriculum"], **expected}
+        assert _ordered(curriculum) == _ordered(expected)
         assert curriculum["gate_kind"] == "recover_quality/v1"
-        # All three recovery stages inherit hold's environment, never its six-heading certificate.
         assert load_stage_config(model_id, "hold")["curriculum_kwargs"]["gate_kind"] == "hold_quality_heading/v1"
+
+    @pytest.mark.parametrize("model_id", RECOVER_FOURTH, ids=str)
+    def test_new_recovery_schedules_leave_room_for_the_full_return_and_dwell(self, model_id):
+        from environments.shared.config import build_env, load_stage_config
+
+        curriculum = load_stage_config(model_id, "recover")["curriculum_kwargs"]
+        window = curriculum["recovery_t_recover_steps"]
+        dwell = curriculum["recovery_dwell_steps"]
+        with build_env(model_id, "recover") as env:
+            assert window * env.dt == pytest.approx(1.0)
+            assert dwell * env.dt == pytest.approx(0.5)
+            assert env._push_jitter_steps * env.dt == pytest.approx(env.perturbation_jitter)
+            assert env._push_duration_steps * env.dt == pytest.approx(0.2)
+            duration = env._push_duration_steps + window + dwell
+            interval = env._push_interval_steps
+            jitter = env._push_jitter_steps
+            assert duration <= interval - 2 * jitter
+            count = 7 if model_id == TRICERATOPS_HORRIDUS_ROBOT else 3
+            assert count * interval + jitter + duration <= env.max_episode_steps
+            assert (count + 1) * interval - jitter >= env.max_episode_steps
 
     def test_gate_declares_the_frozen_recovery_kind(self):
         import tomllib
@@ -1518,7 +1542,7 @@ class TestLoadAllStages:
     def test_the_declared_legacy_pair_is_untouched(self):
         from environments.shared.config import load_all_stages
 
-        assert list(load_all_stages(ModelId("velociraptor_mongoliensis", "anatomical"))) == [1, 2, "follow_direction"]
+        assert list(load_all_stages(VELOCIRAPTOR_MONGOLIENSIS)) == [1, 2, "follow_direction", "recover"]
 
     def test_the_legacy_curriculum_ignores_semantic_only_stages(self):
         """thresholds_from_configs must not validate the recover stage's gate under
@@ -1651,13 +1675,14 @@ class TestStageRefFromDirname:
         assert stage_ref_from_dirname("follow_direction", model_id=PROBE) is None
         assert stage_ref_from_dirname("stage1", model_id=PROBE) == 1
 
-    def test_species_check_requires_the_id_to_be_declared(self):
+    def test_species_check_requires_the_id_to_be_declared(self, tmp_path, monkeypatch):
         assert stage_ref_from_dirname("02_recover", model_id=ModelId("tyrannosaurus_rex", "anatomical")) == "recover"
         assert stage_ref_from_dirname("recover", model_id=ModelId("tyrannosaurus_rex", "anatomical")) == "recover"
-        # velociraptor declares no recover stage: reserved is not enough.
-        assert stage_ref_from_dirname("02_recover", model_id=ModelId("velociraptor_mongoliensis", "anatomical")) is None
-        assert stage_ref_from_dirname("recover", model_id=ModelId("velociraptor_mongoliensis", "anatomical")) is None
-        assert stage_ref_from_dirname("03_locomote", model_id=ModelId("velociraptor_mongoliensis", "anatomical")) == 2
+        assert stage_ref_from_dirname("04_recover", model_id=VELOCIRAPTOR_MONGOLIENSIS) == "recover"
+        assert stage_ref_from_dirname("03_locomote", model_id=VELOCIRAPTOR_MONGOLIENSIS) == 2
+        monkeypatch.setattr(stage_manifest, "_CONFIGS_DIR", _write_manifest(tmp_path, PROBE, OPEN_ID_BODY))
+        assert stage_ref_from_dirname("02_recover", model_id=PROBE) is None
+        assert stage_ref_from_dirname("recover", model_id=PROBE) is None
         # A manifest that cannot load is not swallowed.
         with pytest.raises(StageManifestError, match="config directory not found"):
             stage_ref_from_dirname("01_hold", model_id=ModelId("pterodactylus_antiquus", "anatomical"))
@@ -1688,7 +1713,7 @@ class TestSerializedStageKeys:
         with pytest.raises(StageManifestError):
             resolve_stage_key(ModelId("tyrannosaurus_rex", "anatomical"), "4")
         with pytest.raises(StageManifestError):
-            resolve_stage_key(ModelId("velociraptor_mongoliensis", "anatomical"), "recover")
+            resolve_stage_key(VELOCIRAPTOR_MONGOLIENSIS, "4")
         with pytest.raises(StageManifestError):
             resolve_stage_key(ModelId("tyrannosaurus_rex", "anatomical"), True)
 
@@ -1725,8 +1750,11 @@ class TestSerializedStageKeys:
             "follow_direction",
         ]
         velociraptor_mongoliensis = load_stage_manifest(ModelId("velociraptor_mongoliensis", "anatomical"))
-        assert [entry.id for entry in velociraptor_mongoliensis.advancing_stages] == [
-            entry.id for entry in velociraptor_mongoliensis.deliverables[:-1]
+        assert [entry.id for entry in velociraptor_mongoliensis.deliverables] == [
+            "hold",
+            "locomote",
+            "follow_direction",
+            "recover",
         ]
 
 

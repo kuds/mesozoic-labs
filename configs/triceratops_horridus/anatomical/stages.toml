@@ -21,3 +21,10 @@ config = "follow_direction.toml"
 warm_start_from = "locomote"
 recipe = "follow"
 deliverable = true
+
+[[stages]]
+id = "recover"
+config = "recover.toml"
+warm_start_from = "hold"
+recipe = "recover"
+deliverable = true

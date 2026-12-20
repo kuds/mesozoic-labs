@@ -21,7 +21,7 @@
 # deliverable stage id, resolved exactly as the notebook's BEHAVIOR knob is: a
 # label means its DEEPEST deliverable in manifest order.  Every model names
 # its deliverables by label: "hold" is the hold node on every model, and
-# "recover" the recover node of the three models that have one (decision
+# "recover" the recover node on every model (decision
 # D-D35; before it the T-Rex and both Compsognathus models addressed hold
 # and recover by id, because "stand" resolved to recover).  The hold
 # label was "stand" until decision D-D38 and "stance" until D-D82; both are
@@ -115,6 +115,13 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
+[[species.velociraptor_mongoliensis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [[species.velociraptor_mongoliensis.embodiments.anatomical.stage_videos]]
 stage = "hold"
@@ -237,6 +244,13 @@ key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
+[[species.brachiosaurus_altithorax.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
 [[species.brachiosaurus_altithorax.embodiments.anatomical.stage_videos]]
 stage = "hold"
 path = "website/static/videos/brachiosaurus_altithorax_anatomical_ppo_stage1_best.mp4"
@@ -295,6 +309,13 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
+[[species.dibothrosuchus_elaphros.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
 
 [species.compsognathus_longipes]
 display_order = 5
@@ -429,6 +450,13 @@ key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
+[[species.allosaurus_fragilis.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
 [species.triceratops_horridus]
 display_order = 7
 display_name = "Triceratops horridus"
@@ -470,6 +498,13 @@ key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
 
+[[species.triceratops_horridus.embodiments.anatomical.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
+
 [species.triceratops_horridus.embodiments.robot]
 tagline = "Twelve-Servo 60 cm Quadruped Prototype"
 gait = "Quadrupedal"
@@ -506,3 +541,10 @@ backends = ["stable-baselines3"]
 key = "command_tracking"
 label = "Direction following (command_tracking/v1)"
 definition = "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+
+[[species.triceratops_horridus.embodiments.robot.deliverable_metrics]]
+deliverable = "recover"
+backends = ["stable-baselines3"]
+key = "recover_quality"
+label = "Recovery under pushes (recover_quality/v1)"
+definition = "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."

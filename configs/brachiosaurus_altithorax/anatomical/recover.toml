@@ -1,0 +1,16 @@
+extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
+recover_defaults = true
+
+[stage]
+name = "recover"
+
+[env]
+perturbation_capture_velocity_multiple = 1.0
+
+[ppo]
+ent_coef_decay_timesteps = 2_000_000
+
+[curriculum]
+# 1 s to return, then 0.5 s continuously stable at 100 Hz.
+recovery_t_recover_steps = 100
+recovery_dwell_steps = 50
