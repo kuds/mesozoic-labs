@@ -570,6 +570,8 @@ def test_the_replay_restores_only_inherited_pilot_settings(model_id):
     from environments.shared.train_behaviors import read_recipe
 
     inherited = set(stand_settings_from_hold(model_id))
+    if model_id == TYRANNOSAURUS_REX:
+        inherited.add("stance_width_reference")  # Retained from Recover after Arm M.
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
     assert set(restored) == inherited and len(restored) == len(inherited)

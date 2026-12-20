@@ -18,7 +18,8 @@ The [commands] table makes the stage's body-relative command live (decision
 D-D60).  ``mode`` names the live command mode ("heading" or
 "heading_and_speed") and the other keys configure ``DirectionCommandConfig``.
 The optional ``stand_weights_from_hold`` list selects weights from Hold for zero
-commands. In [env], ``stand_settings_from_hold`` selects settings for all steps.
+commands. Explicit stand weights may cover other terms.
+In [env], ``stand_settings_from_hold`` selects settings for all steps.
 Both lists resolve before inheritance, recording and fingerprinting.  A stage without the
 table runs command_mode "none", and the hold stage never declares one:
 
@@ -424,11 +425,12 @@ def _load_stage_toml(path: Path, tables: list[str] | None = None) -> dict[str, A
             hold = base["env"]
         if missing := sorted(set(names) - hold.keys()):
             raise ValueError(f"{path}: {key} names missing Hold [env] keys {missing}")
-        selected = {k: hold[k] for k in names}
-        values = {"stand_weights": selected} if table == "commands" else selected
-        if conflicts := sorted(values.keys() & target.keys()):
+        destination = target.setdefault("stand_weights", {}) if table == "commands" else target
+        if not isinstance(destination, dict):
+            raise ValueError(f"{path}: {key} requires [commands.stand_weights] to be a table")
+        if conflicts := sorted(set(names) & destination.keys()):
             raise ValueError(f"{path}: [{table}] {key} conflicts with {conflicts}")
-        target.update(values)
+        destination.update({k: hold[k] for k in names})
     return raw
 
 

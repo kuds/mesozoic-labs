@@ -50,7 +50,9 @@ _IDLE = (
 #: Reward weights a zero command pays at another value than the hold stage's, on purpose.
 WEIGHT_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {},
-    TYRANNOSAURUS_REX: {},
+    TYRANNOSAURUS_REX: {
+        "stance_width_weight": "Arm M removed the width bonus from Hold alone. Walking keeps its zero-command bonus",
+    },
     BRACHIOSAURUS_ALTITHORAX: {"idle_penalty_weight": _IDLE},
     DIBOTHROSUCHUS_ELAPHROS: {"idle_penalty_weight": _IDLE},
     COMPSOGNATHUS_LONGIPES: {},
@@ -68,6 +70,8 @@ _TERMINATION = "a termination on every step, cruise steps included; the locomote
 SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     VELOCIRAPTOR_MONGOLIENSIS: {"fall_penalty": _FALL, "forward_vel_max": _FORWARD_ONLY},
     TYRANNOSAURUS_REX: {
+        "stance_width_reference": "the stand block retains its settled width target, as in Recovery",
+        "stance_terms_gate": "lean, stagger and pressure retain the walk's 200-step settling window",
         "fall_penalty": _FALL,
         "forward_vel_max": _FORWARD_ONLY,
         "nosedive_termination_threshold": _TERMINATION,
@@ -202,7 +206,10 @@ def test_stand_weights_follow_the_models_hold_in_both_live_stages(model_id, tmp_
     directory = shutil.copytree(_model_dir(model_id), tmp_path / "model")
     hold = directory / "hold.toml"
     original = tomllib.loads(hold.read_text())["env"]
-    weights = {name: value + 0.01 for name, value in _stand(model_id).items()}
+    weights = {
+        name: value + 0.01 for name, value in _stand(model_id).items() if name not in WEIGHT_DIFFERENCES[model_id]
+    }
+    expected = {**_stand(model_id), **weights}
     settings = {name: original[name] for name in stand_settings_from_hold(model_id)}
     for name, value in settings.items():
         if isinstance(value, float):
@@ -211,7 +218,7 @@ def test_stand_weights_follow_the_models_hold_in_both_live_stages(model_id, tmp_
     hold.write_text("[env]\n" + "".join(f"{k} = {v!r}\n" for k, v in {**weights, **settings}.items()))
     for stage in ("locomote", "follow_direction"):
         env = load_stage_config(model_id, stage, config_path=str(directory / f"{stage}.toml"))["env_kwargs"]
-        assert env["command_config"].stand_weight_map() == weights
+        assert env["command_config"].stand_weight_map() == expected
         assert {k: env[k] for k in settings} == settings
         assert all(env.get(k, _defaults(model_id)[k]) == _effective(model_id, stage)[k] for k in weights)
 
@@ -261,6 +268,15 @@ def test_every_setting_is_the_stance_setting_or_a_listed_difference(model_id):
         )
 
 
+def test_t_rex_stops_keep_the_recover_width_bonus():
+    recover = _effective(TYRANNOSAURUS_REX, "recover")
+    for stage in ("locomote", "follow_direction"):
+        env = load_stage_config(TYRANNOSAURUS_REX, stage)["env_kwargs"]
+        assert env["command_config"].stand_weight_map()["stance_width_weight"] == recover["stance_width_weight"] == 0.1
+        assert env["stance_width_reference"] == recover["stance_width_reference"] == "settled"
+        assert _effective(TYRANNOSAURUS_REX, stage)["stance_terms_gate"] == "settle"
+
+
 def _seed(model_id: ModelId, family: str) -> int:
     config = load_stage_config(model_id, "locomote")["env_kwargs"]["command_config"]
     return next(seed for seed in range(3042, 3542) if reset_command_family(config, seed) == family)
@@ -289,6 +305,8 @@ def test_the_stand_term_settings_move_no_cruise_reward_and_do_move_the_stand_rew
     episode's rewards and flags are bit-identical (the settings' terms are at weight 0 there), and a stand episode's
     reward moves (the stand block runs those terms)."""
     settings = stand_settings_from_hold(model_id)
+    if model_id == TYRANNOSAURUS_REX:
+        settings.append("stance_width_reference")
     if not settings:
         pytest.skip(f"{model_id}'s stand terms run at their constructor settings, which are the hold stage's")
     reverted = {name: _defaults(model_id)[name] for name in settings}

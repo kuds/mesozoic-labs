@@ -287,7 +287,7 @@ ADVANCED = {"run_kind": "quick_test"}
 | `retrain_from` | `""` | Train this stage and all subsequent stages in the selected behavior's chain. |
 | `n_envs` | `4` | Set the number of parallel training environments. |
 | `verbose` | `0` | Use `1` for progress or `2` for debugging. |
-| `critic_phase` | `False` | Give the PPO critic additional phase inputs on the chain nodes whose rewards read the episode step count (decision D-D83). A node whose rewards are step-free keeps a stock critic, and the resolve step prints which nodes take the phase. The Velociraptor Hold's first certification seed trained with `False` and certified; launch its second seed the same way (decision D-D83). The T. rex Hold recipe (`c64211e8`) was screened and certified with `True` (physics r10); its r12 certification is paused for the step-free screen MST-1, which runs with `False` ([NEXT_STEPS.md](NEXT_STEPS.md)). Keep the original setting on resume. |
+| `critic_phase` | `False` | Leave off for new runs across all species and stages. Opt in only for a PPO experiment. The switch gives timing inputs to the critic on stages with timed rewards. It skips stages without timed rewards, including T. rex Hold under [Arm M](NEXT_STEPS.md#3-recommended-training-sessions). On resume, keep the original setting and revision. |
 
 A new explicit ID can contain letters, digits, underscores and hyphens.
 An existing ID reopens that run for the selected model, algorithm and run

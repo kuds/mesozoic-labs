@@ -5,7 +5,7 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # The locomote stage (D-D62): every episode draws one whole-episode command at reset ([commands]), a forward cruise
 # about a heading near the spawn's or, on about 15% of episodes, an exactly zero command, the stand.  The reward is
 # BaseDinoEnv's command-tracking term ([commands] tracking_weight) plus the [env] terms below on every cruise step;
-# on a stand step the stand block (stand_weights_from_hold) pays the hold's weights in their place.
+# a stop keeps the pre-Arm M stand weights, including settled width.
 
 [env]
 # Kept terms: alive, posture, nosedive, energy, smoothness, tail and the gait terms, at the forward locomote weights.
@@ -36,9 +36,11 @@ forward_vel_max = 2.5                  # Scales only the forward and backward te
                                        # (train_behaviors.read_recipe), keep the scale they had (the 2.0 m/s
                                        # gate's saturation, STAGE2_RECOMMENDATIONS.md R4).
 # These terms have zero weight on cruise steps. Their settings apply throughout the episode.
+# Arm M applies only to Hold. Keep the 200-step settling window and settled width on a stop.
+stance_width_reference = "settled"
 stand_settings_from_hold = [
     "foot_contact_saturation_force", "foot_load_balance_min_support_force", "leg_home_pose_tolerance",
-    "leg_home_pose_broad_fraction", "stance_width_reference", "foot_terms_min_support_force",
+    "leg_home_pose_broad_fraction", "foot_terms_min_support_force",
     "tail_home_pose_tolerance", "head_clearance_target", "head_clearance_tolerance",
     "neck_posture_reference", "leg_home_pose_reference",
 ]
@@ -86,11 +88,12 @@ cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
 # At zero command, use Hold weights for the terms that differ from cruise.
+stand_weights.stance_width_weight = 0.1  # Retain the Recover width bonus.
 stand_weights_from_hold = [
     "drift_penalty_weight", "spin_penalty_weight", "speed_penalty_weight", "alive_bonus",
     "bilateral_support_weight", "foot_load_balance_weight", "action_jerk_weight",
     "support_conditioned_alive_fraction", "leg_home_pose_weight", "foot_flatness_weight",
-    "stance_width_weight", "floor_impact_weight", "airborne_substep_weight", "tail_home_pose_weight",
+    "floor_impact_weight", "airborne_substep_weight", "tail_home_pose_weight",
     "action_saturation_weight", "head_clearance_weight", "neck_posture_weight",
     "energy_penalty_weight", "tail_stability_weight", "posture_weight", "nosedive_weight",
     "smoothness_weight", "height_weight", "lateral_lean_weight", "stance_stagger_weight",

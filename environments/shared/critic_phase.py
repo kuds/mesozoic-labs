@@ -1,8 +1,12 @@
 """The critic's episode phase: ``[ppo] critic_phase = true`` (off by default; no committed stage config sets it;
 the SB3 notebook's ``CRITIC_PHASE`` writes it, on the chain nodes whose env declares a step gate, decision D-D83).
 
-Why.  On the T. rex hold (``TyrannosaurusRexAnatomicalEnv``) four reward terms of the committed hold are paid only
-after the settle, while ``_step_count > stance_width_settle_steps`` (200): ``reward_stance_width`` under
+All species and stages default to a stock critic. T. rex Hold uses MST-1 Arm M, whose stance rewards
+depend on physical state from the first step. Recover still uses the 140-step settle window. The optional
+clock marks that boundary and stays constant during the subsequent pushes.
+
+History. Before Arm M, T. rex Hold paid four terms only after settling, while
+``_step_count > stance_width_settle_steps`` (200): ``reward_stance_width`` under
 ``stance_width_reference = "settled"`` (D-D27, 2026-10-07) and, since the stance-landing decision of 2026-11-06,
 ``reward_lateral_lean``, ``reward_stance_stagger`` and ``reward_stance_cop_band``; width and lean also need both
 feet supported (``foot_terms_min_support_force``).  The never-merged r10 run branch on which this option was

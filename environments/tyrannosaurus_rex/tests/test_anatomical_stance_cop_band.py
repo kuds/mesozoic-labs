@@ -9,8 +9,10 @@ no task fingerprint, no recorded stage config, and the env never loads the band'
           full_price_load_share of the two limbs' floor load; 1 from min_load_share up; linear between
           (info <s>_cop_band_guard; <s>_cop_band_counted is 1 only at g_k = 1)
     q_k = g_k * exp(-(u_k / tolerance)^2)
-    reward = -w * mean_k (1 - q_k), paid only after stance_width_settle_steps (a live locomote stage pays it at a
-    zero command through its stand block, decision D-D62)
+    reward = -w * mean_k (1 - q_k)
+
+These tests exercise the settle gate, which pays after stance_width_settle_steps. Arm M Hold applies the
+load guard from step 1 (test_anatomical_stance_terms_gate.py).
 
 The whole-foot CoP is the judge's K2b reading for the step (every floor contact of the limb over the step's
 substeps, span half-lengths), computed with the recorder's reduction fused into one pass per step, in the neutral
@@ -97,8 +99,9 @@ OPENED_ANKLES = {"r_ankle": 0.135, "l_ankle": 0.135}
 
 
 def _off_kwargs() -> dict:
-    """The hold stage's env kwargs with the stagger keys (and any band key) removed."""
+    """Isolate the band under the settle gate used by the golden rollout and Recovery."""
     kwargs = dict(load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"])
+    kwargs["stance_terms_gate"] = "settle"
     for key in ("stance_stagger_weight", "stance_stagger_tolerance_m", *OPTION_KEYS):
         kwargs.pop(key, None)
     return kwargs

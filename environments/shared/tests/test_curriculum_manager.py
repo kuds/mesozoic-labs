@@ -447,11 +447,9 @@ class TestThresholdsFromConfigs:
         # The six-heading certificate since D-D32, hold_quality/v2 from physics r8 (D-D24) and
         # hold_quality/v1 before it: a hold kind every time.
         assert curriculum["gate_kind"] == "hold_quality_heading/v1"
-        # The statue scores 4372.7 at 1000.0 steps on the r12 plant under the LTSB hold task with heading_weight 0
-        # (plant_versions note 24; 4470.6 on r11, the stance-landing decision of 2026-11-06; 3766.6 on the D-D27 task and
-        # physics r10, 3756.8 through r9, 3766.1 on the r8 task, 3271.8 when the reward gate was retired), so the retired
-        # reward and length criteria were both cleared by doing nothing.
-        assert curriculum["min_avg_reward"] < curriculum["collapse_peak_floor_reference"] == 4372.7, (
+        # The r12 zero-action policy reaches the full horizon on all 40 Arm M resets (3042–3081).
+        # Its reward reference changes with the recipe, while the heading certificate keeps its rails.
+        assert curriculum["min_avg_reward"] < curriculum["collapse_peak_floor_reference"] == 4312.2, (
             "reward must be a rail below the statue, not a gate"
         )
         assert "min_avg_episode_length" not in curriculum

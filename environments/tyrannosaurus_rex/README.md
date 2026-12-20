@@ -126,11 +126,12 @@ Species notes:
       train --stage recover --algorithm ppo --load <hold_checkpoint>.zip --load-mode initialize_next_stage
   ```
 
-- **Hold.** The hold stage trains with mirror-symmetric PPO and extra hold terms (sideways lean, the settled leg pose,
-  front-to-back foot stagger and each foot's center of pressure); see
-  [mirror symmetry](https://mesozoiclabs.com/docs/training/mirror-symmetry). It passes on a hold-quality check of
-  the floor forces under each foot, rolled at six headings after the stage ends, not on reward. The catalog entry
-  lists its bars.
+- **Hold** uses MST-1 Arm M and [mirror-symmetric PPO](https://mesozoiclabs.com/docs/training/mirror-symmetry).
+  Lean, stagger and foot pressure depend on physical state from the first step. Width has zero reward weight.
+  The six-heading judge still checks the landing, including the change in spacing at step 200.
+- **Recover** keeps the settled width target at step 140, its 0.1 weight, the timed stance terms and the
+  scheduled pushes. Both stages default to the critic clock off. Explicitly opting in through the notebook
+  enables the clock for Recover alone on this chain.
 
 ## Task and rewards
 
@@ -147,8 +148,8 @@ m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in ab
 command, which asks the animal to stand still. The command is the observation's last three values. A Gaussian term
 pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
 which the locomote stage sets to 0, and the terms that read a forward direction measure along the commanded heading.
-On a zero command a stand block (`stand_weights_from_hold`, 26 weights; the standing lean, foot stagger and
-center-of-pressure terms are paid through it) pays the Hold weights. Locomote still uses filtered action costs,
+On a zero command the stand block uses Hold weights plus the 0.1 width bonus from Recover. Lean, foot
+stagger, center of pressure and stance width start after step 200. Locomote still uses filtered action costs,
 one-sided height credit and its own fall penalty. The commanded speeds ramp from 25% to 100% of their
 target values over the first 2M training steps.
 After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's survival
@@ -182,8 +183,9 @@ The main reward groups:
   stage), with optional backward, drift, sideways, spin and speed penalties; the locomote stage sets the forward,
   heading and sideways weights to 0.
 - **Hold quality** (hold and recover stages, and the locomote stage's zero command): support and load balance between
-  the feet, the home leg and tail poses, flat soles and a steady stance width, sideways lean, foot stagger, each
-  foot's center of pressure, and penalties on floor impacts and airborne physics substeps.
+  the feet, the home leg and tail poses, flat soles, sideways lean, foot stagger, each foot's center of pressure,
+  and penalties on floor impacts and airborne physics substeps. Recover and Locomote's stand block also
+  reward maintaining the settled stance width.
 - **Effort:** energy, smoothness, jerk and actuator saturation, and tail stability.
 
 The weights are the `TyrannosaurusRexEnv` constructor defaults in `base_env.py`, where most hold terms are off,

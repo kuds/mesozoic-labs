@@ -2,10 +2,10 @@
 lateral_lean_tolerance_m) and the settled leg target (leg_home_pose_reference = "settled").
 
 Both are off by default, and off they change nothing: no reward, no info key, no task fingerprint and no recorded
-stage config.  On, the lean term is a Gaussian on the centre of mass's lateral offset over the feet, gated on the
-settle and both feet loaded (a live locomote stage pays it at a zero command through its stand block, decision
-D-D62), and exactly mirror-invariant; the settled target is the statue's own
-leg pose, mirror-symmetrised.
+stage config. The lean term is a mirror-invariant Gaussian on the centre of mass's lateral offset over the feet.
+Here we exercise the constructor's settle gate and the two-foot load guard. Arm M Hold keeps the load guard
+from the first step (test_anatomical_stance_terms_gate.py). The settled target is the statue's own leg pose,
+mirror-symmetrised.
 """
 
 from __future__ import annotations
@@ -32,9 +32,13 @@ LEAN_INFO_KEYS = {"com_lateral_offset_m", "lateral_lean_quality", "reward_latera
 SCREENED = {"lateral_lean_weight": 0.25, "lateral_lean_tolerance_m": 0.015, "leg_home_pose_reference": "settled"}
 
 
-#: The other T. rex hold options the committed hold turns on (the r10 LTSB recipe, the stance-landing decision of
-#: 2026-11-06).
-OTHER_OPTION_KEYS = ("stance_stagger_weight", "stance_stagger_tolerance_m", "stance_cop_band_weight")
+#: Remove Arm M's state gate along with the other opt-ins to exercise the constructor defaults.
+OTHER_OPTION_KEYS = (
+    "stance_stagger_weight",
+    "stance_stagger_tolerance_m",
+    "stance_cop_band_weight",
+    "stance_terms_gate",
+)
 
 
 @pytest.fixture(scope="module")

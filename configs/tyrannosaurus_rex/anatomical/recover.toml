@@ -3,28 +3,13 @@
 # decisions of 2026-08-15 (semantic manifest, SB3 first, full resolver
 # before the first training run).
 #
-# DERIVATION BY REFERENCE: [stage], [env] and [ppo] extend hold.toml's
-# through the `extends` key below (environments/shared/config.py), so
-# every inherited value's derivation record lives THERE. [env] adds one
-# task delta: the five perturbation_* keys, at the adopted §3.3 values. On
-# the r7 through r11 plants the multiple derives to 165.5 N over 0.20 s (capture-point
-# argument; pinned in test_perturbation.py), and to 159.7 N on physics r12, whose
-# skull lost the 0.2 kg bite box (the home CoM 4.6 mm further back, the home contact
-# box's nearest side margin 77.2 -> 74.6 mm; plant_versions note 24). Since D-D27 it also moves one
-# reward setting, stance_width_settle_steps, ahead of the first push (its
-# note below). The same reward,
-# observations, and terminations are deliberate: the push changes the
-# task, not the interface, and the recover gate (W4) measures per-shove
-# recovery rather than reward. A hold [env] or [ppo] edit therefore
-# moves this stage's task or hyperparameters too; test_stage_manifest.py
-# pins the resolved tables, key order included. Since the stance-landing
-# decision of 2026-11-06 the hold tables carry the r10 LTSB hold recipe
-# (the lateral lean, the settled leg reference with leg_home_pose 1.0 / 0.05,
-# the stance stagger penalty, the per-foot centre-of-pressure band and
-# mirror-KL PPO), so this stage inherits them; it has not trained with them,
-# and its pushed-statue reference below is re-measured with them.
-# [sac] is not inherited:
-# this stage is PPO-only, and the hold's [sac] has never been run.
+# Extend Hold's stage, environment and PPO tables. Recover keeps its
+# pre-MST-1 stance rewards and the original five perturbation settings.
+# The capture-point argument gives 165.5 N over 0.20 s on r7 through r11,
+# and 159.7 N on r12 (plant_versions note 24). The first push can arrive
+# as early as step 150. The width target must be captured before then.
+# The pushed zero-action reference below applies to these settings.
+# This stage is PPO-only and does not inherit Hold's SAC table.
 #
 # Recovery certification requires a measured posture profile for this
 # model and plant. The r7 transfer and generalisation measurements are
@@ -43,26 +28,13 @@ name = "recover"
 description = "Hold the stance against scheduled external pushes and recover from each"
 
 [env]
-# Keep the same saturation force as Hold for bilateral support.
-# The physics-r8 hold terms (neck_posture_reference, foot_flatness_*,
-# stance_width_*) are inherited on purpose, not pinned here: recovering
-# from a shove means returning to that stance, a level-footed one at the
-# home width with the head at its settled pose. The width term reads the
-# planar foot-site distance, so a recovery step forward or back counts as
-# width error too and forfeits up to its 0.1 per step until the feet
-# return; against the 1.0 alive bonus and the -100 fall that cannot make
-# falling pay. That it costs only until the stance is restored is reasoned,
-# not measured: no r8 recover policy exists yet.
-#
-# The hold follow-up's terms (D-D27: stance_width_reference "settled",
-# foot_terms_min_support_force, floor_impact_*, airborne_substep_weight,
-# action_penalty_source "raw") are inherited the same way, with the one
-# override below. The impact term charges a landing over 1.4 BW and the
-# airborne term two-foot flight, not single support, so a recovery STEP is
-# priced only if it stamps; what a stepping recover policy's landings cost
-# is unmeasured (the pushed statue never steps, never passes 1.35 BW and is
-# never airborne, and no r8 recover policy exists).
+# Keep the original settled-width bonus and timing for lean, stagger and
+# the per-foot pressure band. These terms begin paying at step 141.
+# Only an explicit clock experiment adds the settle phase to the critic.
 foot_contact_saturation_force = 350.0
+stance_terms_gate = "settle"
+stance_width_weight = 0.1
+stance_width_reference = "settled"
 stance_width_settle_steps = 140                # Overrides the hold's 200 (D-D27): the settled width is captured before
                                                # the first push, which lands at 200 +- 50 steps (push_schedule:
                                                # interval 200, jitter 50), so a capture at 200 would fall inside a
@@ -72,7 +44,7 @@ stance_width_settle_steps = 140                # Overrides the hold's 200 (D-D27
                                                # step 141 (the hold task with this capture, 3042-3081; the pushed
                                                # statue falls at step 431 on average, below).
 
-# The task delta vs hold: the declared disturbance (adopted §3.3 values).
+# Scheduled pushes (adopted §3.3 values).
 perturbation_capture_velocity_multiple = 1.5
 perturbation_interval = 2.0
 perturbation_jitter = 0.5
