@@ -1,6 +1,9 @@
 extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 recover_defaults = true
 
+[stage]
+name = "recover"
+
 [env]
 perturbation_capture_velocity_multiple = 1.5
 perturbation_jitter = 0.10
