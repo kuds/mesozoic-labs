@@ -15,10 +15,9 @@ small numpy calls; decision D-D40's throughput item 3b):
   pairs and points, and the geoms' poses), once per substep, from the env's
   ``_accumulate_substep`` slot (``BaseDinoEnv.step`` calls it right after
   the probe hook the recorder owns, so both read the same ``data``).  The
-  normal forces are :func:`.reduction.decode_normal_forces`'s: when every
-  contact shares one gather (:func:`.reduction.decode_settings`) its gather
-  runs per substep and its mask once per step, else the function itself
-  runs per substep, as the recorder runs it;
+  single-row force decoder gathers at each substep and masks invalid
+  addresses once per step. Other contacts go through :func:`.reduction.decode_normal_forces`.
+  The returned readings own their data independently of the reusable buffers.
 * :meth:`StepFootCop.reading` reduces the step for both feet at once.  Each
   contact's foot, sole and support column come from tables that the
   recorder's classification (:func:`.reduction.classify_floor_contacts`)
@@ -130,18 +129,17 @@ class StepFootCop:
         on_sole = leg_on_floor & (other == sole_of_foot[foot])
         support_index = np.where(leg_on_floor, morphology.geom_support[other], -1)
         self._n_geom = n_geom
-        self._pair_foot = np.where(leg_on_floor, foot, n_feet)
-        self._pair_sole = np.where(on_sole, foot, n_feet)
-        self._pair_support = np.where(support_index >= 0, support_index, n_support)
+        pair_foot = np.where(leg_on_floor, foot, n_feet)
+        pair_sole = np.where(on_sole, foot, n_feet)
+        pair_support = np.where(support_index >= 0, support_index, n_support)
         # Per foot, then the dropped bin: the geom whose substep pose frames its contacts (as the recorder, a foot
         # without a sole samples geom 0), its signed forward axis, its ankle and its pad's half length on that axis.
-        self._frame_geom = np.array([max(spec.sole_geom, 0) for spec in feet] + [0], dtype=np.int64)
+        frame_geom = np.array([max(spec.sole_geom, 0) for spec in feet] + [0], dtype=np.int64)
         self._forward_axis = np.array([spec.sole_forward_axis for spec in feet] + [0], dtype=np.int64)
         self._forward_sign = np.array([spec.sole_forward_sign for spec in feet] + [1.0], dtype=np.float64)
         forward = {(int(spec.sole_forward_axis), float(spec.sole_forward_sign)) for spec in feet}
         self._forward = forward.pop() if len(forward) == 1 else None
         self._ankle_forward = np.array([spec.ankle_forward_m for spec in feet] + [0.0], dtype=np.float64)
-        self._has_ankle = np.isfinite(self._ankle_forward[:n_feet])
         self._half_forward = np.array(
             [
                 np.asarray(model.geom_size[spec.sole_geom], dtype=np.float64)[spec.sole_forward_axis]
@@ -165,11 +163,29 @@ class StepFootCop:
         substeps = max(int(getattr(unwrapped, "frame_skip", 1)), 1)
         self._xpos = np.zeros((substeps, n_geom, 3))
         self._xmat = np.zeros((substeps, n_geom, 9))
-        self._substep_index = np.arange(substeps)
+
+        # Fold the substep into each pair's index. The pose and force bins are
+        # fixed by geometry, even though the contacts change on every step.
+        def by_substep(indices: np.ndarray, stride: int) -> np.ndarray:
+            return np.asarray(indices + np.arange(substeps)[:, None] * stride).ravel()
+
+        self._frame = by_substep(frame_geom[pair_foot], n_geom)
+        self._leg_bins = by_substep(pair_foot, n_feet + 1)
+        self._support_bins = by_substep(pair_support, n_support + 1)
+        self._pair_foot = np.tile(pair_foot, substeps)
+        self._pair_sole = np.tile(pair_sole, substeps)
+        self._pair_stride = n_geom * n_geom
+        # Initial estimate only. A later substep can grow the current record.
+        capacity = 16 * substeps
+        self._geoms = np.zeros((capacity, 2), dtype=np.int64)
+        self._points = np.zeros((capacity, 3))
+        self._normal = np.zeros(capacity)
+        self._address = np.zeros(capacity, dtype=np.int64)
+        self._pair_offset = np.zeros(capacity, dtype=np.int64)
         self._decoded_model: Any = None
         self._elliptic = False
         self._edge_offsets: np.ndarray | None = None
-        self._row_offsets: np.ndarray | None = None
+        self._single_row = False
         self._step = -1
         self._reset_rows()
 
@@ -178,12 +194,20 @@ class StepFootCop:
         return self._morphology
 
     def _reset_rows(self) -> None:
-        self._geoms: list[np.ndarray] = []
-        self._points: list[np.ndarray] = []
-        self._normal: list[np.ndarray] = []
-        self._address: list[np.ndarray] = []
-        self._efc_rows: list[np.ndarray] = []
-        self._counts: list[int] = []
+        self._used = 0
+        self._substeps = 0
+
+    def _grow(self, end: int) -> None:
+        def expand(array: np.ndarray) -> np.ndarray:
+            result = np.zeros((max(end, 2 * len(array)), *array.shape[1:]), dtype=array.dtype)
+            result[: self._used] = array[: self._used]
+            return result
+
+        self._geoms = expand(self._geoms)
+        self._points = expand(self._points)
+        self._normal = expand(self._normal)
+        self._address = expand(self._address)
+        self._pair_offset = expand(self._pair_offset)
 
     def _copy(self, model: Any, data: Any) -> None:
         """One substep's rows: what ``SubstepContactRecorder._hook`` copies, and the normal-force decode's gather."""
@@ -191,29 +215,36 @@ class StepFootCop:
             self._decoded_model = model
             self._elliptic, self._edge_offsets = decode_settings(model)
             # One constraint row per contact (an elliptic cone, condim 1): no offsets to add, no rows to sum.
-            single = self._edge_offsets is not None and self._edge_offsets.size == 1
-            self._row_offsets = None if single else self._edge_offsets
-        substep = len(self._counts)
+            self._single_row = self._edge_offsets is not None and self._edge_offsets.size == 1
+        substep = self._substeps
         if substep == len(self._xpos):
             raise ValueError(f"substep {substep} exceeds the reader's frame_skip ({len(self._xpos)})")
         ncon = int(data.ncon)
         if ncon:
+            end = self._used + ncon
+            if end > len(self._geoms):
+                self._grow(end)
+            rows = slice(self._used, end)
             contact = data.contact
-            self._geoms.append(contact.geom.copy())
-            self._points.append(contact.pos.copy())
-            if self._edge_offsets is None:  # the per-contact decode: substep by substep, as the recorder runs it
-                self._normal.append(
-                    decode_normal_forces(contact, data.efc_force, elliptic=self._elliptic, edge_offsets=None)
+            self._geoms[rows] = contact.geom
+            self._points[rows] = contact.pos
+            self._pair_offset[rows] = substep * self._pair_stride
+            if self._single_row:
+                address = contact.efc_address
+                self._address[rows] = address
+                forces = data.efc_force
+                if forces.size:
+                    forces.take(address, mode="clip", out=self._normal[rows])
+                else:
+                    self._normal[rows] = 0
+            else:
+                self._normal[rows] = decode_normal_forces(
+                    contact, data.efc_force, elliptic=self._elliptic, edge_offsets=self._edge_offsets
                 )
-            else:  # one gather for every contact: the decode's rows now, its validity mask at the step's end
-                address = contact.efc_address.copy()
-                efc_force = data.efc_force
-                rows = address if self._row_offsets is None else address[:, None] + self._row_offsets
-                self._address.append(address)
-                self._efc_rows.append(efc_force.take(rows, mode="clip") if efc_force.size else np.zeros(rows.shape))
-        self._counts.append(ncon)
-        self._xpos[substep] = data.geom_xpos
-        self._xmat[substep] = data.geom_xmat
+            self._used = end
+            self._xpos[substep] = data.geom_xpos
+            self._xmat[substep] = data.geom_xmat
+        self._substeps += 1
 
     def record(self, model: Any, data: Any, step: int, substep: int) -> None:
         """Copy physics substep ``substep`` (0 first) of control step ``step``; substep 0 starts a new record."""
@@ -231,7 +262,7 @@ class StepFootCop:
 
     def reading(self, step: int, model: Any, data: Any) -> StepCopReading:
         """The reading of control step ``step`` when it was recorded; else the current ``data`` as one substep."""
-        if step == self._step and self._counts:
+        if step == self._step and self._substeps:
             return self._reduce()
         self._reset_rows()
         self._step = -1
@@ -245,51 +276,52 @@ class StepFootCop:
         """The recorder's reduction (``SubstepContactRecorder._reduce``) of the recorded substeps, as one step."""
         n_feet = self._n_feet
         n_support = self._n_support
-        substeps = len(self._counts)
-        if self._geoms:
-            counts = self._counts
-            geoms = np.concatenate(self._geoms)
-            points = np.concatenate(self._points)
-            if self._address:
-                # decode_normal_forces's gather and mask: a contact without constraint rows carries 0 N.  Its clamp
-                # never binds on a contact that has rows (it holds 2 (condim - 1) of them, or condim when elliptic).
-                rows = np.concatenate(self._efc_rows)
-                valid = np.concatenate(self._address) >= 0
-                normal = np.where(valid, rows if rows.ndim == 1 else rows.sum(axis=1), 0.0)
-            else:
-                normal = np.concatenate(self._normal)
-            substep_of = np.repeat(self._substep_index[:substeps], counts)
-        else:
-            geoms = np.zeros((0, 2), dtype=np.int64)
-            points = np.zeros((0, 3))
-            normal = np.zeros(0)
-            substep_of = np.zeros(0, dtype=np.int64)
-        pair = geoms[:, 0] * self._n_geom + geoms[:, 1]
+        substeps = self._substeps
+        end = self._used
+        if not end:
+            foot_cop, pad_cop, digit_share = np.full((3, n_feet), np.nan)
+            foot_loaded, pad_loaded = np.zeros((2, n_feet), dtype=bool)
+            # An empty bincount, as in the episode recorder, has an integer peak.
+            total = np.zeros(n_feet)
+            peak = np.zeros(n_feet, dtype=np.intp)
+            return StepCopReading(foot_cop, foot_loaded, pad_cop, pad_loaded, total, peak, digit_share, substeps)
+        geoms = self._geoms[:end]
+        points = self._points[:end]
+        normal = self._normal[:end]
+        if self._single_row:
+            # A negative constraint address means no force, even when take clipped it to row zero.
+            normal[self._address[:end] < 0] = 0.0
+        pair = self._pair_offset[:end] + geoms[:, 0] * self._n_geom + geoms[:, 1]
         foot = self._pair_foot[pair]
         sole = self._pair_sole[pair]
         # Each contact in the sole frame of its own substep, along its foot's signed forward axis (the recorder's
         # sole_cop_steps and whole_foot_cop_steps, for both feet at once).
-        frame = self._frame_geom[foot]
-        rotation = self._xmat[substep_of, frame].reshape(-1, 3, 3)
-        local = np.einsum("nji,nj->ni", rotation, points - self._xpos[substep_of, frame])
+        frame = self._frame[pair]
+        rotation = self._xmat.reshape(-1, 9).take(frame, axis=0).reshape(-1, 3, 3)
+        relative = points - self._xpos.reshape(-1, 3).take(frame, axis=0)
+        local = np.einsum("nji,nj->ni", rotation, relative)
         if self._forward is not None:  # every foot reads the same signed axis
             axis, sign = self._forward
-            forward = sign * local[:, axis]
+            forward = local[:, axis]
+            if sign != 1:
+                forward *= sign
         else:
             forward = self._forward_sign[foot] * local[np.arange(len(foot)), self._forward_axis[foot]]
         ahead = forward - self._ankle_forward[foot]  # m ahead of the ankle axis (EpisodeTrace.foot_cop)
         fore = forward / self._half_forward[foot]  # pad half-lengths (EpisodeTrace.sole_cop[..., 0])
         bins = n_feet + 1
-        weight_sum = np.bincount(foot, weights=normal, minlength=bins)[:n_feet]
-        weighted = np.bincount(foot, weights=normal * ahead, minlength=bins)[:n_feet]
-        pad_sum = np.bincount(sole, weights=normal, minlength=bins)[:n_feet]
-        pad_weighted = np.bincount(sole, weights=normal * fore, minlength=bins)[:n_feet]
-        # NaN where nothing is read: the whole-foot CoP in m, the pad CoP, the digit share.
-        foot_cop_m, pad_cop, digit_share = np.full((3, n_feet), np.nan)
-        np.divide(weighted, weight_sum, out=foot_cop_m, where=self._has_ankle & (weight_sum > COP_LOAD_N))
-        np.divide(pad_weighted, pad_sum, out=pad_cop, where=pad_sum > COP_LOAD_N)
+        weight_sum = np.bincount(foot, normal, bins)[:n_feet]
+        weighted = np.bincount(foot, normal * ahead, bins)[:n_feet]
+        pad_sum = np.bincount(sole, normal, bins)[:n_feet]
+        pad_weighted = np.bincount(sole, normal * fore, bins)[:n_feet]
+        # Mask only these temporary denominators. An absent ankle is NaN
+        # already in ahead, and the shared span check still applies.
+        weight_sum[weight_sum <= COP_LOAD_N] = np.nan
+        pad_sum[pad_sum <= COP_LOAD_N] = np.nan
+        foot_cop_m = weighted / weight_sum
+        pad_cop = pad_weighted / pad_sum
         # The limb's floor force at each substep (EpisodeTrace.leg_floor_max and _mean, the mean as np.mean takes it).
-        leg = np.bincount(substep_of * bins + foot, weights=normal, minlength=substeps * bins)
+        leg = np.bincount(self._leg_bins[pair], normal, substeps * bins)
         leg = leg.reshape(substeps, bins)[:, :n_feet]
         leg_force_max = leg.max(axis=0)
         leg_force_mean = np.add.reduce(leg, axis=0) / substeps
@@ -297,18 +329,18 @@ class StepFootCop:
             foot_cop_m, leg_force_max, self._support_span, scale=self._span_scale
         )
         # pad_telemetry._gate_cop_per_foot's loaded rule: a finite CoP and a sole contact above the threshold.
-        sole_contact = np.bincount(sole, weights=normal > CONTACT_THRESHOLD_N, minlength=bins)[:n_feet] > 0
+        sole_contact = np.bincount(sole, normal > CONTACT_THRESHOLD_N, bins)[:n_feet] > 0
         pad_loaded = np.isfinite(pad_cop) & sole_contact
         if n_support:
             # The digits' floor force (EpisodeTrace.support_floor_mean, summed over each foot's digits).
             columns = n_support + 1
-            support_index = self._pair_support[pair]
-            support = np.bincount(substep_of * columns + support_index, weights=normal, minlength=substeps * columns)
+            support_index = self._support_bins[pair]
+            support = np.bincount(support_index, normal, substeps * columns)
             support_mean = np.add.reduce(support.reshape(substeps, columns)[:, :n_support], axis=0) / substeps
             digits = self._digit_weights @ support_mean
         else:
             digits = np.zeros(n_feet)
-        np.divide(digits, leg_force_mean, out=digit_share, where=leg_force_mean > 0)
+        digit_share = digits / np.where(leg_force_mean > 0, leg_force_mean, np.nan)
         return StepCopReading(
             foot_cop=foot_cop,
             foot_loaded=foot_loaded,
