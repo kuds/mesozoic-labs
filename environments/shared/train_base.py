@@ -811,7 +811,7 @@ def _stage_training_records(stage_dir: Path, stage_lbl: str) -> list[str]:
 
 @dataclasses.dataclass(frozen=True)
 class _ResumePlan:
-    """One periodic PPO continuation. Only an in-place resume inherits selection history."""
+    """One periodic PPO continuation. Only in-place resumes have local evaluation records."""
 
     checkpoint: Path
     vecnorm: str
@@ -837,9 +837,8 @@ def _plan_resume(
     """Resolve the checkpoint, sidecar and historical records before any stage writes.
 
     Only a stage's own periodic PPO pair can continue its existing history.
-    A fresh destination keeps the periodic counter and schedule, but starts
-    its own selection history. The source's mutable best pairs have no
-    binding to the periodic snapshot and cannot compete in the new folder.
+    In a fresh destination the source's mutable best pairs must first be
+    checked against the actual loaded step and their recorded evaluations.
     SAC and curated loads reset the step counter and require a fresh record.
     """
     if not load_path or task_load_mode != "resume_same_stage":
@@ -2220,25 +2219,16 @@ def _train_stage_body(
         scratch_dirs=_active_stage_scratch_dirs(),
     )
 
-    if resume_plan is not None:
+    if resume_plan is not None and resume_plan.evaluations is not None:
         from .curriculum import seed_resume_eval_state
 
-        if resume_plan.evaluations is None:
-            logger.warning(
-                "Continuing %s in a fresh directory. Keeping the step counter and starting new "
-                "evaluation history and best-model selection in %s. To keep the original records, "
-                "resume in the checkpoint's own stage directory.",
-                resume_plan.checkpoint,
-                log_path,
-            )
-        else:
-            seed_resume_eval_state(
-                eval_callback,
-                callbacks,
-                resume_plan.evaluations,
-                max_timesteps=loaded_steps,
-                eligible_candidates=resume_plan.eligible_candidates,
-            )
+        seed_resume_eval_state(
+            eval_callback,
+            callbacks,
+            resume_plan.evaluations,
+            max_timesteps=loaded_steps,
+            eligible_candidates=resume_plan.eligible_candidates,
+        )
 
     # The decay anchor is an ABSOLUTE step count.  On a resume the default
     # (when the TOML sets no ent_coef_decay_timesteps) must be the cumulative
@@ -2288,6 +2278,17 @@ def _train_stage_body(
     callback_list = sb3["CallbackList"](callbacks)
     if before_learn is not None:
         before_learn()
+    if resume_plan is not None and resume_plan.evaluations is None:
+        from .curriculum.checkpoints import inherit_resume_bests
+
+        inherit_resume_bests(
+            eval_callback,
+            callbacks,
+            checkpoint=resume_plan.checkpoint,
+            vecnorm=Path(resume_plan.vecnorm),
+            destination=StageLayout(log_path),
+            max_timesteps=loaded_steps,
+        )
 
     # Train
     if announce:

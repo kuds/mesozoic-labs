@@ -12,6 +12,8 @@ disabled entropy decay forever (EE3), and the CLI retrained the full budget
 """
 
 import json
+import pickle
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,6 +24,7 @@ from environments.shared.cli import _default_resume_timesteps
 from environments.shared.curriculum.checkpoints import (
     RobustBestModelCallback,
     handoff_candidates,
+    inherit_resume_bests,
     prune_periodic_checkpoints,
     seed_resume_eval_state,
 )
@@ -220,6 +223,137 @@ class TestSeedResumeEvalState:
         corrupt.write_bytes(b"not an npz")
         assert seed_resume_eval_state(eval_cb, [], corrupt) == 0
         assert eval_cb.best_mean_reward == -np.inf
+
+
+class TestFreshResumeBests:
+    @pytest.mark.parametrize("record", ["missing", "unordered", "different_panel", "malformed"])
+    def test_no_import_without_a_compatible_history(self, tmp_path, record):
+        from environments.shared.run_layout import StageLayout
+
+        source = StageLayout(tmp_path / "source")
+        dest = StageLayout(tmp_path / "dest")
+        source.checkpoints.mkdir(parents=True)
+        _write_best_pairs(source.checkpoints)
+        path = source.training / "evaluations.npz"
+        if record == "unordered":
+            _write_prior_npz(path, [[50, 50], [90, 90]], [300, 100])
+        elif record == "different_panel":
+            _write_prior_npz(path, [[80]], [100])
+        elif record == "malformed":
+            np.savez(path, results=[[80, 80]], timesteps=[100], ep_lengths=1)
+        evaluation = _FakeEvalCallback(n_eval_episodes=2)
+        robust = RobustBestModelCallback(evaluation, dest.checkpoints)
+        inherit_resume_bests(
+            evaluation,
+            [robust],
+            checkpoint=source.checkpoints / "stage1_200_steps.zip",
+            vecnorm=source.checkpoints / "stage1_vecnormalize_200_steps.pkl",
+            destination=dest,
+            max_timesteps=200,
+        )
+        assert robust.best_score == evaluation.best_mean_reward == -np.inf
+        assert not dest.stage_dir.exists()
+
+    def test_second_resume_protects_the_replacement_instead_of_a_missing_old_high(self, tmp_path):
+        record = tmp_path / "evaluations.npz"
+        # The 100-step winners were missing. The next evaluation saved both
+        # roles, and a later one can beat those replacements independently.
+        _write_prior_npz(record, [[200, 200], [70, 90]], [100, 200])
+        _write_best_pairs(tmp_path)
+        for path in tmp_path.glob("*.zip"):
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr("data", json.dumps({"num_timesteps": 200}))
+        evaluation = _FakeEvalCallback(n_eval_episodes=2)
+        robust = RobustBestModelCallback(evaluation, tmp_path)
+        seed_resume_eval_state(evaluation, [robust], record)
+        assert evaluation.best_mean_reward == 80 and robust.best_score == 70
+        robust.model = SimpleNamespace(
+            save=lambda stem: Path(f"{stem}.zip").write_bytes(b"improved"),
+            get_vec_normalize_env=lambda: SimpleNamespace(save=lambda path: Path(path).write_bytes(b"matching")),
+        )
+        evaluation.evaluations_results.append(np.array([75, 75]))
+        assert robust._on_step()
+        assert robust.best_score == 75 and evaluation.best_mean_reward == 80
+        assert (tmp_path / "robust_best_model.zip").read_bytes() == b"improved"
+        assert (tmp_path / "robust_best_model_vecnorm.pkl").read_bytes() == b"matching"
+
+    @pytest.mark.parametrize("structured", [False, True])
+    @pytest.mark.parametrize("problem", [None, "future", "missing", "corrupt", "wrong_stats", "wrong_task", "no_eval"])
+    def test_only_matching_pairs_protect_their_own_scores(self, tmp_path, structured, problem):
+        from environments.shared.file_io import sha256_file
+        from environments.shared.run_layout import StageLayout
+        from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
+
+        def layout(name):
+            root = tmp_path / name
+            root.mkdir()
+            if structured:
+                (root / "provenance.json").write_text(json.dumps({"artifact_layout": "stages/v1"}))
+                root = root / "stages" / "01_hold"
+            stage = StageLayout(root)
+            stage.checkpoints.mkdir(parents=True)
+            stage.training.mkdir(exist_ok=True)
+            return stage
+
+        source, dest = layout("source"), layout("dest")
+        models = source.checkpoints
+
+        def pair(name, step, stats, task="hold"):
+            with zipfile.ZipFile(models / f"{name}.zip", "w") as archive:
+                archive.writestr("data", json.dumps({"num_timesteps": step, MODEL_TASK_ATTRIBUTE: task}))
+                archive.writestr("policy.pth", name)
+            (models / stats).write_bytes(pickle.dumps(name))
+            return dict(
+                name=name,
+                checkpoint_sha256=sha256_file(models / f"{name}.zip"),
+                normalization_sha256=sha256_file(models / stats),
+            )
+
+        pair("stage1_200_steps", 200, "stage1_vecnormalize_200_steps.pkl")
+        ranked = [
+            pair("robust_best_model", 200, "robust_best_model_vecnorm.pkl"),
+            pair(
+                "best_model",
+                {"future": 300, "no_eval": 150}.get(problem, 100),
+                "best_model_vecnorm.pkl",
+                "walk" if problem == "wrong_task" else "hold",
+            ),
+            pair("stage1_final", 300, "stage1_final_vecnorm.pkl"),
+        ]
+        stats = models / "best_model_vecnorm.pkl"
+        if problem == "missing":
+            stats.unlink()
+        elif problem == "corrupt":
+            stats.write_bytes(b"truncated")
+        else:
+            (models / "handoff_choice.json").write_text(json.dumps({"candidates": ranked}))
+            if problem == "wrong_stats":
+                stats.write_bytes((models / "robust_best_model_vecnorm.pkl").read_bytes())
+        _write_prior_npz(source.training / "evaluations.npz", [[0, 200], [80, 80], [999, 999]], [100, 200, 300])
+        original = {p.name: p.read_bytes() for p in models.iterdir()}
+        evaluation = _FakeEvalCallback(n_eval_episodes=2)
+        robust = RobustBestModelCallback(evaluation, dest.checkpoints)
+        inherit_resume_bests(
+            evaluation,
+            [robust],
+            checkpoint=models / "stage1_200_steps.zip",
+            vecnorm=models / "stage1_vecnormalize_200_steps.pkl",
+            destination=dest,
+            max_timesteps=200,
+        )
+        assert evaluation.best_mean_reward == (100 if problem is None else -np.inf)
+        assert robust.best_score == 80 and robust._last_seen_n == 2
+        assert evaluation.evaluations_timesteps == [100, 200]
+        assert {p.name: p.read_bytes() for p in models.iterdir()} == original
+        names = ["robust_best_model"] if problem else ["robust_best_model", "best_model"]
+        assert {p.name: p.read_bytes() for p in dest.checkpoints.iterdir()} == {
+            name + suffix: original[name + suffix] for name in names for suffix in (".zip", "_vecnorm.pkl")
+        }
+        # Even a reclaim before the first new evaluation retains the evidence.
+        again = _FakeEvalCallback(n_eval_episodes=2)
+        tracker = RobustBestModelCallback(again, dest.checkpoints)
+        assert seed_resume_eval_state(again, [tracker], dest.training / "evaluations.npz") == 2
+        assert (again.best_mean_reward, tracker.best_score) == (evaluation.best_mean_reward, robust.best_score)
 
 
 class TestSeedResumeEvalStateDiagnosticsAlignment:
@@ -551,7 +685,8 @@ class TestTrainResumeIntegration:
     (Phase R diff review, test-adequacy lens).
     """
 
-    def test_second_session_continues_the_first(self, tmp_path, monkeypatch):
+    @pytest.mark.parametrize("fresh", [False, True])
+    def test_second_session_continues_the_first(self, tmp_path, monkeypatch, fresh):
         pytest.importorskip("mujoco")
         from environments.shared import train_base
         from environments.shared.config import load_all_stages
@@ -564,6 +699,8 @@ class TestTrainResumeIntegration:
 
         out = tmp_path / "run"
         configs = load_all_stages(ModelId("tyrannosaurus_rex", "anatomical"))
+        configs[1]["env_kwargs"]["max_episode_steps"] = 260
+        configs[1]["ppo_kwargs"].update(n_steps=128, batch_size=64, n_epochs=1)
         # One seed per heading for the end-of-training handoff choice's selection grid (decision D-D80): a
         # diagnostic key, in no gate or recipe digest, which keeps the choice's real path at a CI-sized cost.
         configs[1]["curriculum_kwargs"]["hold_report_episodes"] = 1
@@ -573,17 +710,18 @@ class TestTrainResumeIntegration:
             stage=1,
             n_envs=1,
             seed=11,
-            eval_freq=512,
-            save_freq=512,
+            eval_freq=128,
+            save_freq=128,
             verbose=0,
             use_tensorboard=False,
             output_dir=str(out),
         )
 
-        train_base.train(total_timesteps=1536, **common)
+        train_base.train(total_timesteps=384, **common)
         models = out / "models"
         session1_steps = sorted(int(p.name.split("_")[1]) for p in models.glob("stage1_*_steps.zip"))
-        ev1 = np.load(out / "evaluations.npz")
+        with np.load(out / "evaluations.npz") as data:
+            ev1 = dict(data)
         assert session1_steps, "session 1 wrote no periodic checkpoints"
         # RP4: a from-scratch stage records no load lineage at all.
         from environments.shared.config import LOAD_LINEAGE_KEYS
@@ -593,7 +731,24 @@ class TestTrainResumeIntegration:
         assert not set(LOAD_LINEAGE_KEYS) & set(scratch_run)
 
         newest = models / f"stage1_{session1_steps[-1]}_steps.zip"
-        train_base.train(total_timesteps=1024, load_path=str(newest), **common)
+        if fresh:
+            # Make every new evaluation lose to the original winners, as
+            # in a continuation that would otherwise offer only the final.
+            prior = dict(ev1)
+            prior["results"] += 1e6
+            np.savez(out / "evaluations.npz", **prior)
+            source = models
+            originals = {p.name: p.read_bytes() for p in source.glob("*best_model*")}
+            assert len(originals) == 4
+            out = tmp_path / "continued"
+            common["output_dir"] = str(out)
+            models = out / "models"
+        train_base.train(total_timesteps=256, load_path=str(newest), **common)
+        if fresh:
+            assert {p.name: p.read_bytes() for p in source.glob("*best_model*")} == originals
+            assert {p.name: p.read_bytes() for p in models.glob("*best_model*")} == originals
+            choice = json.loads((models / "handoff_choice.json").read_text())
+            assert [c["name"] for c in choice["candidates"]] == ["robust_best_model", "best_model", "stage1_final"]
 
         # RP4: the resumed stage records the checkpoint it entered on — path
         # as given, mode, the ZIP's hash, and the task digest it carried.
@@ -609,6 +764,8 @@ class TestTrainResumeIntegration:
         # the loaded one, so retention keeps fresh checkpoints.
         assert max(session2_steps) > session1_steps[-1]
         assert min(session2_steps) >= session1_steps[0]
+        if fresh:
+            assert min(session2_steps) > session1_steps[-1]
         # TC2: the published eval history was appended, not replaced, and
         # stays on one monotonic cumulative axis.
         ev2 = np.load(out / "evaluations.npz")

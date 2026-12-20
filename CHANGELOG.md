@@ -8560,6 +8560,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Same-stage PPO training in a fresh run now preserves eligible mean-best
+  and robust-best checkpoints with their matching VecNormalize files and
+  scores. A weaker continuation can still hand off a previous winner.
+
 - **The added-mass solver refuses a current** (no published number
   changes). It projects absolute velocities into its bias, while MuJoCo
   subtracts `opt.wind` before its own fluid terms, so a current in water gave
