@@ -470,8 +470,8 @@ item 6), whose checklist must add a touch reading that excludes foot-on-foot for
 revision (decision D-D59, `configs/plant_versions.toml` note 24; robot policy interface r4, which also made its
 observation heading-free): the robot's two foot channels read each sole's normal force against the floor, so a sole
 on the other foot reads 0 N, and on the zero-action statue they equal the touch readings to 0.0 N. The soles still
-collide with each other and the reward's support flag still reads touch on both Compsognathus models; the floor
-support in the table above is still this plan's (PR-G7).*
+collide with each other. On 2026-12-20 the robot reward switched to each sole's minimum floor force over the
+control step. The anatomical model retains its touch-based terms.*
 
 ### 5.5 Validation ladder
 

@@ -82,6 +82,17 @@ class TestResumeSameStage:
         current = _fingerprint()
         assert validate_recorded_task(current, current, mode="resume_same_stage") is None
 
+    def test_robot_cannot_resume_a_touch_reward_checkpoint(self, monkeypatch):
+        from environments.compsognathus_longipes.robot.env import CompsognathusLongipesRobotEnv
+
+        robot = ModelId("compsognathus_longipes", "robot")
+        current = _fingerprint(model_id=robot)
+        assert current["reward_implementation"] == "sole-floor-min/v1"
+        monkeypatch.delattr(CompsognathusLongipesRobotEnv, "REWARD_IMPLEMENTATION")
+        recorded = _fingerprint(model_id=robot)
+        with pytest.raises(TaskFingerprintError, match="reward_implementation"):
+            validate_recorded_task(recorded, current, mode="resume_same_stage")
+
     def test_mismatch_is_fatal_and_names_the_sections(self):
         recorded = _fingerprint()
         current = _fingerprint(perturbation_manifest={"force_n": 165.5})

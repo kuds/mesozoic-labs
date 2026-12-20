@@ -383,6 +383,22 @@ _POLICY_AT_CAPTURE = {
 }
 
 
+# Only these frozen robot tasks (Hold, Recover and the integrated-yaw pilot)
+# used touch as support. New captures always exercise the live floor reward.
+_TOUCH_TASKS = {
+    "sha256:870626bbd98fe3c6523a51b6e0791efcfca25b8dbe99135884e593cb7b249139",
+    "sha256:952745e9e94b57b064aceb7937c5de872f85cafb8e70f34c964a9ecd561be14e",
+    "sha256:a9cc248c7fd5034b7da67f9d2af16757c851c2d9b7468c4d9d23c613d81a350a",
+}
+
+
+def restore_captured_support(env: Any, recorded_task: str | None) -> None:
+    """Use the species base's touch path only to reproduce a pinned historical fixture."""
+    if recorded_task in _TOUCH_TASKS:
+        assert env.REWARD_IMPLEMENTATION == "sole-floor-min/v1"
+        env._sole_floor_minima = lambda: None
+
+
 def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     """Write the live task, or reproduce a frozen fixture with its original interface.
 
@@ -399,6 +415,9 @@ def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     policy = task["plant"]["policy_interface_sha256"]
     assert policy in _POLICY_AT_CAPTURE, f"unrecognised policy interface for replay: {policy}"
     payload["plant"] = {**task["plant"], "policy_interface_sha256": _POLICY_AT_CAPTURE[policy]}
+    if recorded_task in _TOUCH_TASKS:
+        assert payload["reward_implementation"] == "sole-floor-min/v1"
+        del payload["reward_implementation"]
     if task["species"] in {"tyrannosaurus_rex", "dibothrosuchus_elaphros"}:
         # Only Dibothrosuchus Hold overrode the two MJX defaults at capture.
         dibothrosuchus_elaphros_hold = task["species"] == "dibothrosuchus_elaphros" and task["stage"] == 1
@@ -422,6 +441,7 @@ def capture_pilot(
     """One pilot's record: its task digest and both episodes."""
     env = build_pilot_env(species, embodiment, recipe, run_seed)
     try:
+        restore_captured_support(env, recorded_task)
         nu = int(np.prod(env.action_space.shape))
         actions = np.random.default_rng(ACTION_SEED).uniform(-amplitude, amplitude, size=(EPISODES, steps, nu))
         actions = actions.astype(np.float32)

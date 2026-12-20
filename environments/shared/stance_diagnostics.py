@@ -74,6 +74,9 @@ STANCE_INFO_KEYS: tuple[str, ...] = (
     *_TOUCH_KEYS,  # Historical step columns, including any reward-supplied load imbalance.
     *(f"standard_touch_{key}" for key in _TOUCH_KEYS),
     # "reward_" is reserved for contributions to the return.
+    "r_sole_floor_min_n",
+    "l_sole_floor_min_n",
+    "floor_reward_unsupported_duty",
     "touch_reward_max_foot_n",
     "touch_reward_sum_feet_n",
     *(f"touch_reward_{key}" for key in (*TOUCH_DUTY_KEYS, "r_foot_contact_duty", "l_foot_contact_duty")),

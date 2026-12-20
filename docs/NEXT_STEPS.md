@@ -959,7 +959,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
    r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
    The robot's [load and sole checks](investigations/BIPED_HOLD_2026_12.md)
-   measure support against the floor. Its reward still reads touch.
+   and support rewards use floor force. Touch remains a self-contact diagnostic.
    Check the per-foot loads and sole-on-sole contacts before reusing a hold.
    Each embodiment starts with a fresh `hold`
    (the anatomical model's on at least two seeds, each with the lift-off and

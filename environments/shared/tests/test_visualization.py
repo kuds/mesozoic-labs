@@ -792,12 +792,32 @@ class TestPlotStanceDiagnostics:
         )
         panels = _panels(fig)
         (standard,) = panels["Touch support by side"].lines
-        (reward,) = panels["Reward touch duty"].lines
+        (reward,) = panels["Touch duty at reward threshold"].lines
         assert "10 ms min, per foot > 0.1 N" in standard.get_label()
         assert "max > 581." in reward.get_label()
         assert list(standard.get_ydata()) == [0, 0] and list(reward.get_ydata()) == [1, 1]
         signed, absolute = panels["Root gyro · local frame (rad/s)"].lines
         assert list(signed.get_ydata()) == [-2, 2] and list(absolute.get_ydata()) == [2, 2]
+
+    def test_self_contact_and_reward_floor_support_are_separate(self, tmp_path):
+        from environments.shared.visualization import plot_stance_diagnostics
+
+        np.savez(
+            tmp_path / "diagnostics.npz",
+            timesteps=[10, 20],
+            touch_min_window_s=[0.02, 0.02],
+            touch_reward_threshold_n=[1.0, 1.0],
+            touch_reward_sum_feet_n=[4.0, 4.0],
+            touch_reward_unsupported_duty=[0, 0],
+            floor_reward_unsupported_duty=[1, 0],
+        )
+        panels = _panels(
+            plot_stance_diagnostics([(1, tmp_path)], {}, ModelId("compsognathus_longipes", "robot"), "ppo", show=False)
+        )
+        (floor,) = panels["Floor support for reward"].lines
+        assert "20 ms min, sum > 1 N" in floor.get_label()
+        assert list(floor.get_ydata()) == [1, 0]
+        assert list(panels["Touch duty at reward threshold"].lines[0].get_ydata()) == [0, 0]
 
     def test_returns_none_without_stance_fields(self, tmp_path):
         matplotlib.use("Agg")

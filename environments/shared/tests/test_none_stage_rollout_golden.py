@@ -151,6 +151,23 @@ def _stored(model_id: ModelId, stage: str, *, current: bool = False) -> dict[str
     return stored
 
 
+@pytest.mark.parametrize("stage", ["hold", "recover"])
+def test_robot_ground_reward_keeps_the_captured_observations_and_motion(stage):
+    """On reset 3042 the robot stands quietly, or stacks its feet under the seeded actions."""
+    model_id = ModelId("compsognathus_longipes", "robot")
+    captured = _capture(model_id, stage).current
+    for kind in golden.ACTION_KINDS:
+        old = captured["rollouts"][kind]["3042"]
+        live = golden.rollout(model_id, stage, 3042, kind).current
+        assert "floor_reward_unsupported_duty" in live["info_keys"]
+        for component in ("reset", "observation", "flags"):
+            assert live["component_sha256"][component] == old["component_sha256"][component]
+        if kind == "zero":
+            assert live["component_sha256"]["reward"] == old["component_sha256"]["reward"]
+        elif not golden.numerics_mismatch(DIAGNOSTICS):
+            assert live["reward_sum"] < old["reward_sum"]
+
+
 @pytest.mark.parametrize("spec", ALL_SPECS, ids=CAPTURE_IDS)
 @pytest.mark.parametrize("current", [False, True], ids=["historical", "current"])
 def test_every_command_free_stage_reproduces_its_golden_rollouts_exactly(spec, current):

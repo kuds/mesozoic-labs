@@ -107,11 +107,12 @@ The robot holds a normalized left hip roll command of −0.08 with all
 other actions zero. It retained 99.89% of its balanced mean return of
 2997.82. Both feet remained loaded throughout all 240 scored windows.
 Only the overall and one-second load limits rejected the trials.
-The [robot test](../../environments/compsognathus_longipes/tests/test_training_env.py)
-also checks a separate, constructed step with the soles pressing against
-each other above the floor. Both touch sensors report support and the
-unchanged survival reward pays in full. The recorder measures zero floor
-load and the hold check flags the contact.
+
+**Reward update, 2026-12-20.** The [robot test](../../environments/compsognathus_longipes/tests/test_training_env.py)
+also presses the soles together above the floor. Both touch sensors fire.
+At the time of this study the survival reward paid in full. The revised
+reward requires floor force and pays zero in this case. The independent
+recorder and Hold check still flag the contact.
 
 The [Allosaurus uneven controller](../../environments/allosaurus_fragilis/scripts/audit_hold.py)
 ramps a 0.475 shift into the reference's planned weight allocation
@@ -123,8 +124,9 @@ touch-duty criteria, including the 0° panel used during training.
 
 ## Migration and reproduction
 
-Training rewards, physics, policy interfaces and 11M-step budgets are
-unchanged. The robot's recovery profiles still reproduce byte for byte.
+The December 12 gate migration preserved training rewards, physics,
+policy interfaces and 11M-step budgets. The robot's recovery profiles
+reproduced byte for byte at that revision.
 A historical pass retains its original meaning. To qualify a compatible
 checkpoint under the new check, rerun checkpoint selection and the
 post-stage evaluation. Keep `models/handoff_choice.json`, the selected

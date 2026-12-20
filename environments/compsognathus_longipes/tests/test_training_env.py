@@ -240,11 +240,8 @@ def _stack_robot_soles(model, data):
 
 
 def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_foot():
-    """The robot's two foot channels are each sole's normal force against the floor (FOOT_OBSERVATION_FLOOR_GEOMS,
-    policy interface r4).  Posed with its right sole on the left sole, the right channel reads nothing and the left
-    only the left sole's floor load, where the touch sensors count the sole-on-sole force on both feet.  The touch
-    sensors still feed the reward's support flag (_aggregated_foot_contact_forces)."""
-    with CompsognathusLongipesRobotEnv(reset_noise_scale=0.0) as env:
+    """Only the bottom sole carries floor load. The touch sensors also see the force between soles."""
+    with CompsognathusLongipesRobotEnv(reset_noise_scale=0.0, gait_symmetry_weight=1.0) as env:
         env.reset(seed=0)
         model, data = env.model, env.data
         assert env._foot_observation_floor_geoms == ((model.geom("right_sole").id,), (model.geom("left_sole").id,))
@@ -261,9 +258,21 @@ def test_the_robot_foot_channels_read_the_floor_not_a_sole_resting_on_the_other_
         assert channels[0] == 0.0 and touch[0] > 1.0
         assert 1.0 < channels[1] < touch[1]
         assert touch[1] == pytest.approx(channels[1] + touch[0], rel=1e-5)
+        _, info = env._get_reward_info(np.zeros(model.nu))
+        assert info["r_sole_floor_min_n"] == 0
+        assert info["l_sole_floor_min_n"] == pytest.approx(channels[1])
+        assert info["reward_alive"] == env.alive_bonus
+        assert info["reward_gait"] == 0 and env._touchdown_sequence == ["L"]
 
 
-def test_stacked_robot_soles_can_earn_alive_reward_without_any_ground_support():
+def _record_robot_step(env, action):
+    with SubstepContactRecorder(env, Morphology.from_env(env, COMPSOGNATHUS_LONGIPES_ROBOT)) as recorder:
+        obs, reward, _, _, info = env.step(action)
+        recorder.end_step(action, reward)
+        return obs, info, recorder.end_episode()
+
+
+def test_stacked_robot_soles_earn_no_support_reward_in_the_air():
     """A constructed airborne step exercises both touch sensors and the real floor recorder."""
     stage = load_stage_config(COMPSOGNATHUS_LONGIPES_ROBOT, "hold")
     with CompsognathusLongipesRobotEnv(**{**stage["env_kwargs"], "reset_noise_scale": 0.0}) as env:
@@ -279,12 +288,13 @@ def test_stacked_robot_soles_can_earn_alive_reward_without_any_ground_support():
         lo, hi = model.actuator_ctrlrange.T
         action = residual / np.where(residual < 0, env._home_ctrl - lo, hi - env._home_ctrl)
         assert np.max(np.abs(action)) <= 1
-        with SubstepContactRecorder(env, Morphology.from_env(env, COMPSOGNATHUS_LONGIPES_ROBOT)) as recorder:
-            _, reward, _, _, info = env.step(action)
-            recorder.end_step(action, reward)
-            trace = recorder.end_episode()
+        obs, info, trace = _record_robot_step(env, action)
     assert trace.total_floor_max[0] == 0 and np.all(trace.touch[0] > 1.0)
-    assert info["reward_alive"] == info["bilateral_support_duty"] == 1.0
+    assert np.all(obs[-5:-3] == 0)
+    assert info["bilateral_support_duty"] == 1.0 and info["touch_reward_unsupported_duty"] == 0
+    assert info["r_sole_floor_min_n"] == info["l_sole_floor_min_n"] == 0
+    assert info["floor_reward_unsupported_duty"] == 1.0
+    assert info["reward_alive"] == info["reward_posture"] == info["reward_height"] == 0
     # Classify the recorded step in isolation and check specific causes independent of the short horizon.
     row = episode_stance_metrics(trace, settle_steps=0)
     assert row.phantom_support_fraction == row.foot_on_foot_fraction == 1.0
@@ -295,6 +305,35 @@ def test_stacked_robot_soles_can_earn_alive_reward_without_any_ground_support():
         "max_phantom_support_fraction",
         "max_window_airborne_substeps",
     }
+
+
+@pytest.mark.parametrize("motion", ["stand", "landing", "transfer"])
+def test_robot_support_uses_per_sole_substep_minima(motion):
+    with CompsognathusLongipesRobotEnv(reset_noise_scale=0.0) as env:
+        env.reset(seed=0)
+        if motion == "landing":
+            env.data.qpos[2] += 0.004
+            env.data.qvel[2] = -0.4
+        elif motion == "transfer":
+            # Roll from the right sole onto the left with no flight phase.
+            env.data.qpos[3:7] = [np.cos(0.005), np.sin(0.005), 0, 0]
+            env.data.qvel[3] = -2.0
+        mujoco.mj_forward(env.model, env.data)
+        action = np.zeros(env.model.nu)
+        obs, info, trace = _record_robot_step(env, action)
+        assert np.all(trace.offsupport_floor_mean[0] == 0)
+        minima = [info["r_sole_floor_min_n"], info["l_sole_floor_min_n"]]
+        np.testing.assert_allclose(minima, trace.leg_floor_min[0], rtol=1e-12)
+        assert np.all(trace.leg_floor_max[0] > 1.0)
+        assert (trace.feet_airborne_substeps[0] > 0) == (motion == "landing")
+        assert obs[-5:-3].sum() > 1.0  # All three end on the ground.
+        assert info["floor_reward_unsupported_duty"] == float(motion != "stand")
+        if motion == "stand":
+            assert min(minima) > 1.0 and info["reward_alive"] == env.alive_bonus
+        else:
+            assert max(minima) == info["reward_alive"] == 0
+            env._invalidate_substep_aggregates()
+            assert env._get_reward_info(action)[1]["reward_alive"] == env.alive_bonus
 
 
 def test_quiet_robot_can_finish_with_both_feet_down_and_an_uneven_load():

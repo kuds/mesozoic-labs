@@ -41,10 +41,28 @@ class CompsognathusLongipesRobotEnv(CompsognathusLongipesEnv):
     #: the two readings differ only by force between the robot's own geoms:
     #: equal on every step of the zero-action statue (seeds 3042-3061, 1,000
     #: steps each) and on every step without such a contact under action
-    #: noise.  The reward's support flag stays on the touch sensors
-    #: (CompsognathusLongipesEnv._get_reward_info).
+    #: noise. The reward uses the same floor forces, taking each sole's
+    #: minimum over all physics substeps of the control step.
     FOOT_OBSERVATION_FLOOR_GEOMS = (("right_sole",), ("left_sole",))
     #: The digest snapshot's reward probe: the roll's action-noise amplitude.
     #: Amplitude only: the species declares no success key, so no success
     #: probe runs.
     REWARD_PROBE = (0.01,)
+
+    REWARD_IMPLEMENTATION = "sole-floor-min/v1"
+    _sole_minima: tuple[float, float] | None = None
+
+    def _accumulate_substep(self, substep: int) -> None:
+        """Accumulate each sole independently so switching feet cannot mask a loss of contact."""
+        right, left = self._foot_floor_contact_forces()
+        if substep == 0 or self._sole_minima is None:
+            self._sole_minima = right, left
+        else:
+            self._sole_minima = min(right, self._sole_minima[0]), min(left, self._sole_minima[1])
+
+    def _sole_floor_minima(self) -> tuple[float, float]:
+        # Use the same validity tag as the touch minima, including hand-posed states.
+        if self._sole_minima is None or self._substep_contact_step != self._step_count:
+            right, left = self._foot_floor_contact_forces()
+            return right, left
+        return self._sole_minima

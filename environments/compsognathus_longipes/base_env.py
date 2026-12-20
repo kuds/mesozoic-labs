@@ -179,6 +179,10 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
         self._actuated_qpos = self.model.jnt_qposadr[self.model.actuator_trnid[:, 0]].copy()
         self._init_gait_state(contact_threshold=self._contact_threshold)
 
+    def _sole_floor_minima(self) -> tuple[float, float] | None:
+        """The robot overrides this for its colliding soles. Anatomical support still uses touch."""
+        return None
+
     def _get_reward_info(self, action: np.ndarray) -> tuple[float, dict[str, float]]:
         position = self.data.xpos[self.pelvis_id]
         velocity = self.data.qvel[:2]
@@ -198,11 +202,10 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
         height = self._clearance(position)
         height_error = (height - self.target_standing_z) / self.target_standing_z
         joint_error = self.data.qpos[self._actuated_qpos] - self._home_qpos[self._actuated_qpos]
-        # The support flag stays on the touch sensors on both embodiments,
-        # the robot's sole-on-sole force included: the robot's floor-contact
-        # support is a reward revision of its own (docs/GAIT_QUALITY_PLAN_2026_09.md
-        # PR-G7, gait-r1); only its observation reads the floor.
-        right, left = self._aggregated_foot_contact_forces()
+        touch = self._aggregated_foot_contact_forces()
+        touch_sum = touch[0] + touch[1]
+        floor = self._sole_floor_minima()
+        right, left = touch if floor is None else floor
         support = float(right + left > self._contact_threshold)
         smoothness, _ = self._reward_action_smoothness(action)
         gait, _ = self._compute_gait_symmetry(right, left, self.gait_symmetry_weight)
@@ -229,14 +232,18 @@ class CompsognathusLongipesEnv(BaseDinoEnv):
             "pelvis_height": height,
             "tilt_angle": tilt,
             "heading_alignment": heading,
-            "r_foot_contact": right,
-            "l_foot_contact": left,
+            # Standard touch and the legacy threshold remain available to diagnose self-contact.
+            "r_foot_contact": touch[0],
+            "l_foot_contact": touch[1],
             **self._root_gyro_info(),
             "touch_reward_threshold_n": self._contact_threshold,
-            "touch_reward_sum_feet_n": right + left,
-            "touch_reward_unsupported_duty": 1.0 - support,
+            "touch_reward_sum_feet_n": touch_sum,
+            "touch_reward_unsupported_duty": 1.0 - float(touch_sum > self._contact_threshold),
             "drift_distance": float(np.linalg.norm(position[:2] - anchor)),
         }
+        if floor is not None:
+            info["r_sole_floor_min_n"], info["l_sole_floor_min_n"] = floor
+            info["floor_reward_unsupported_duty"] = 1.0 - support
         info.update(derive_stance_info(info))
         return reward, info
 

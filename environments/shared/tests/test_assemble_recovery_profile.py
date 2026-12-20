@@ -71,7 +71,10 @@ EDITED_SINCE_MEASUREMENT = {
     # The shared gyro helper reports the same root channels without changing the simulated motion.
     # Both embodiments inherit observation and control mapping. The robot still
     # reads floor contact and the anatomical model still reads per-foot touch sensors.
-    "environments/compsognathus_longipes/base_env.py": "e345e4833292b428d345b2e5e057724bee16b031c2ab5f320ab636fd935bd17c",
+    # 2026-12-20. Robot support now reads sole-floor force. The fixed-command screen still selects
+    # 1.2, with identical quiet statistics and all 352 selection episode rewards and outcomes.
+    "environments/compsognathus_longipes/base_env.py": "39241f215d3edb81cc5536038071f146a198be0f856273ebeb253afb29b7e184",
+    "environments/compsognathus_longipes/robot/env.py": "3699d22c3f030f7c9b486fb0ad469af00172772c9f68596f908d39269abf0962",
     # main's 76c1bfd (merged 2026-11-25) made the module NumPy-only: the _array_mod dispatch and its jax.numpy
     # branches are gone, and the NumPy path that every measurement ran is the same operations in the same order.
     # lowbias32, hash_uniform01, push_schedule and external_push_force return the same bytes and dtypes as before

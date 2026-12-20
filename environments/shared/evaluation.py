@@ -907,7 +907,9 @@ def _log_eval_results(
             agg["mean_mean_root_gyro_z_rad_s"],
             agg["mean_mean_root_abs_gyro_z_rad_s"],
         )
-    for channel, label in (("standard_touch", "Standard touch"), ("touch_reward", "Reward touch")):
+    floor_duty = "mean_mean_floor_reward_unsupported_duty"
+    touch_label = "Touch at reward threshold" if floor_duty in agg else "Reward touch"
+    for channel, label in (("standard_touch", "Standard touch"), ("touch_reward", touch_label)):
         threshold = f"{channel}_threshold_n"
         duty = f"mean_mean_{channel}_unsupported_duty"
         if all(key in agg for key in ("touch_min_window_s", threshold, duty)):
@@ -919,6 +921,8 @@ def _log_eval_results(
                 maximum="mean_mean_touch_reward_max_foot_n" in agg,
             )
             logger.info("  %s unsupported %.2f%% (episode mean, %s)", label, 100 * agg[duty], rule)
+            if channel == "touch_reward" and floor_duty in agg:
+                logger.info("  Reward floor unsupported %.2f%% (episode mean, %s)", 100 * agg[floor_duty], rule)
     if "mean_mean_heading_alignment" in agg:
         logger.info("  Heading align:  %.3f", agg.get("mean_mean_heading_alignment", 0))
     if "course_eligible_starts" in agg:

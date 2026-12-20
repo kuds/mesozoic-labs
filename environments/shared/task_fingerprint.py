@@ -341,6 +341,11 @@ def compute_task_fingerprint(
     # while the table is off, so a stage that leaves it off keeps its hash.
     if payload["env"].get("observation_noise_std") is not None:
         payload["observation_noise"] = {"implementation": OBSERVATION_NOISE_IMPLEMENTATION}
+    # Reward changes independent of constructor values must also separate resume identities.
+    from .species_registry import get_species_config
+
+    if implementation := getattr(get_species_config(model_id).env_class, "REWARD_IMPLEMENTATION", None):
+        payload["reward_implementation"] = implementation
     payload["task_sha256"] = _task_digest(payload)
     return payload
 
@@ -411,6 +416,7 @@ def _differing_sections(recorded: Mapping[str, Any], current: Mapping[str, Any])
         "actuation_delay",
         "episode_physics",
         "observation_noise",
+        "reward_implementation",
     )
     return [name for name in sections if _canonical(recorded.get(name)) != _canonical(current.get(name))]
 

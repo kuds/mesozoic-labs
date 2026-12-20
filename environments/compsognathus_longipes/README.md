@@ -127,8 +127,8 @@ Species notes:
   it ([KNOWN_ISSUES](../../docs/KNOWN_ISSUES.md); the amendment in
   [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot uses the same six-heading protocol with limits for
   its box soles. Both models require at least 40% of the leg load on each foot across the hold and 35% per
-  one-second block. The robot's reward still reads touch, so inspect the floor loads and sole-on-sole contacts
-  in the [hold report](../../docs/investigations/BIPED_HOLD_2026_12.md).
+  one-second block. The robot can earn support credit on one grounded foot. Check each foot's load and
+  sole-on-sole contact in the [hold report](../../docs/investigations/BIPED_HOLD_2026_12.md).
 - **Exploration noise.** Keep the anatomical hold recipe's `log_std_init` at `-2.0`: the standing model survives that
   initial noise but falls under noise not far above it
   ([`tests/test_anatomical_noise_tolerance.py`](tests/test_anatomical_noise_tolerance.py)). Re-measure after any
@@ -166,12 +166,15 @@ anatomical model's home support width, and for about one in seven on the robot's
 Both observations read no world heading (`bipedal-heading-free/v1`): the joint positions and velocities, projected
 gravity, the pelvis gyro, the pelvis velocity in a gravity-aligned heading frame, the pelvis accelerometer, one force
 channel per foot and the command, 51 values on the anatomical model and 41 on the robot. The anatomical model's foot
-channels are its touch sensors. The robot's read each sole's normal force against the floor: its soles collide with
-each other, and its touch sensors count a sole resting on the other foot as support. Its reward still reads the touch
-sensors ([KNOWN_ISSUES](../../docs/KNOWN_ISSUES.md)). Checkpoints of the anatomical policy interface r6 or earlier, and
-of the robot's r3 or earlier, no longer load. Actions are offsets from the `home`
-keyframe: zero holds the standing pose, and -1 and +1 reach each servo's limits. The anatomical model's ten leg
-actions are softened near home (a soft-cubic residual); its neck, jaw and tail, and every robot servo, map linearly.
+channels are its touch sensors. The robot observes each sole's instantaneous normal force against the floor.
+For reward, it takes each sole's minimum floor force over one step (ten substeps by default). The sum must exceed 4% of body
+weight for alive, posture and height credit. The gait term uses the same minima. Touch readings remain available
+to diagnose [feet pressing against each other](../../docs/KNOWN_ISSUES.md).
+
+Checkpoints of the anatomical policy interface r6 or earlier, and of the robot's r3 or earlier, no longer load.
+Actions are offsets from the `home` keyframe. Zero holds the standing pose, and -1 and +1 reach each servo's
+limits. The anatomical model's ten leg actions are softened near home (a soft-cubic residual). Its neck, jaw and
+tail, and every robot servo, map linearly.
 The docstrings of [`base_env.py`](base_env.py) and [`anatomical/env.py`](anatomical/env.py) give the layout and
 both action mappings.
 
