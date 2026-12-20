@@ -6,12 +6,33 @@ import pytest
 
 from examples.shared import swimming
 from notebook_support.sb3 import marine_training
-from notebook_support.sb3.session import TrainingConfig
+from notebook_support.sb3.session import TrainingConfig, TrainingSession
 
 
 def test_sparse_checkout_choices_match_trainer():
     assert marine_training.SPECIES == swimming.SPECIES
     assert marine_training.BEHAVIORS == swimming.BEHAVIORS
+
+
+@pytest.mark.parametrize("species", swimming.SPECIES)
+def test_worker_and_notebook_share_the_swimmer_tree_and_training_arguments(tmp_path, monkeypatch, species):
+    config = TrainingConfig(species=species, embodiment="anatomical", behavior="follow_direction")
+    tree = tmp_path / "logs" / marine_training.run_tree(species, config.behavior)
+    assert tree == tmp_path / "logs" / "marine" / species / "follow_direction"
+    calls = []
+    monkeypatch.setattr(marine_training, "ensure_sources", lambda *args, **kwargs: None)
+    monkeypatch.setattr(marine_training, "run_swimming", lambda *args: calls.append(args))
+    for output in (None, tree / "reserved"):
+        session = TrainingSession(tmp_path)
+        session.swimmer_output = output
+        session.configure(config)
+        assert session.open_run() == output
+        session.run()
+        assert session.run_dir == calls[-1][1]
+    (_, default, args), (_, reserved, worker_args) = calls
+    assert default.parent == tree and default != reserved
+    assert reserved == tree / "reserved"
+    assert worker_args == args
 
 
 @pytest.mark.parametrize(

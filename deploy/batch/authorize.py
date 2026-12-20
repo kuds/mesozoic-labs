@@ -15,10 +15,10 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaInMemoryUpload
 
-from environments.shared.species_names import species_ids
+from notebook_support.sb3 import marine_training
 
 from .picker import ZIP_TYPES, choose_items
-from .recipe import MAX_ARCHIVE_BYTES, destination, valid_run_name
+from .recipe import MAX_ARCHIVE_BYTES, batch_species, destination, valid_run_name
 
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 FOLDER = "application/vnd.google-apps.folder"
@@ -89,7 +89,12 @@ def verify(files, targets):
 
 
 def _selection(creds, key, app_id, species, exports):
-    names = ["recovery"] + [destination(s, k) for s in dict.fromkeys(species) for k in ("quick_test", "certify")]
+    names = ["recovery"]
+    for name in dict.fromkeys(species):
+        if name in marine_training.SPECIES:
+            names.extend(destination(name, "screen", behavior) for behavior in marine_training.BEHAVIORS)
+        else:
+            names.extend(destination(name, kind) for kind in ("quick_test", "certify"))
     selected = choose_items(creds.token, key, app_id, [*names, *exports])
     targets = {name: selected[name] for name in names}
     config = {
@@ -114,7 +119,7 @@ def _selection(creds, key, app_id, species, exports):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("species", choices=species_ids(), nargs="+")
+    parser.add_argument("species", choices=batch_species(), nargs="+")
     parser.add_argument("--client", required=True, type=Path, help="Desktop OAuth JSON outside the checkout")
     parser.add_argument(
         "--colab-run",
@@ -128,7 +133,12 @@ def main():
     for spec in args.colab_run:
         species, _, run_id = spec.partition("/")
         label = f"{spec}.zip"
-        if species not in args.species or not valid_run_name(run_id) or label in exports:
+        if (
+            species in marine_training.SPECIES
+            or species not in args.species
+            or not valid_run_name(run_id)
+            or label in exports
+        ):
             parser.error("Use distinct --colab-run SPECIES/RUN_ID values for the selected species")
         exports[label] = (destination(species, "certify"), run_id)
     project = os.environ["PROJECT_ID"]

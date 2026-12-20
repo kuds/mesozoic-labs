@@ -6,6 +6,9 @@ Each has a free mantle, flexible appendages, a small net weight and a model of t
 water accelerated with the body. Forces act on the animal through its own actuators.
 The screens below are experiments. A pass does not confer curriculum certification.
 
+For a managed cloud run with the same defaults, see
+[Google Cloud Batch](../../deploy/batch/README.md#run-a-swimmer).
+
 ## Run a screen
 
 1. In section 2 of the [SB3 notebook](../../notebooks/sb3_training.ipynb),

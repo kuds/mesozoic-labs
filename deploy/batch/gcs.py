@@ -11,7 +11,7 @@ from environments.shared.run_layout import DEFAULT_MANIFEST_NAME, PUBLICATION_DI
 
 from .archives import unpack_run
 from .recipe import MAX_ARCHIVE_BYTES, valid_run_name
-from .storage import run_files
+from .storage import checkpoint_file, run_files
 
 ROOT = "mesozoic-labs"
 MANIFEST = f"{PUBLICATION_DIRNAME}/{DEFAULT_MANIFEST_NAME}"
@@ -44,12 +44,13 @@ def archives(bucket, tree):
 
 
 class GCSStorage:
-    def __init__(self, bucket, run_dir, identity, *, final_only=False):
+    def __init__(self, bucket, run_dir, identity, *, final_only=False, marker=MANIFEST):
         self.client = bucket
         self.run = run_dir
         self.identity = identity
         self.target = identity["tree"]
         self.final_only = final_only
+        self.marker = marker
         self.recovery = f"{ROOT}/recovery/{self.target}/{self.run.name}/"
         self.prefix = f"{ROOT}/logs/{self.target}/{self.run.name}/"
 
@@ -60,7 +61,7 @@ class GCSStorage:
         if any(item["name"] == imported for item in self.client.list(imported)):
             raise FileExistsError("Run ID reserved for an imported Colab run")
         existing = self.client.list(self.prefix)
-        if existing and (not resume or any(item["name"] == self.prefix + MANIFEST for item in existing)):
+        if existing and (not resume or any(item["name"] == self.prefix + self.marker for item in existing)):
             raise FileExistsError("Run ID in use. Never overwrite published output.")
         if not resume and self.client.list(self.recovery):
             raise FileExistsError("Recovery data already exists. Use resume or choose a fresh ID.")
@@ -77,10 +78,12 @@ class GCSStorage:
                 continue
             yield name, file
 
-    def snapshot(self, step, final=False):
+    def snapshot(self, step, final=False, *, checkpoint=None):
         if self.final_only:
             return
-        files = list(self._snapshot_files(final))
+        files = (
+            list(self._snapshot_files(final)) if checkpoint is None else [checkpoint_file(self.run, checkpoint, final)]
+        )
         if not files:
             raise ValueError("Cannot snapshot an empty run")
         # Avoid compressing a multi-GiB tree that cannot be restored, especially
@@ -139,16 +142,16 @@ class GCSStorage:
 
     def publish(self):
         files = dict(run_files(self.run))
-        if MANIFEST not in files:
+        if self.marker not in files:
             raise ValueError("Cannot publish an unsealed run")
-        manifest = files.pop(MANIFEST)
+        marker = files.pop(self.marker)
         pending = {item["name"].removeprefix(self.prefix): item for item in self.client.list(self.prefix)}
         if pending.keys() - files.keys():
-            raise FileExistsError("Published manifest or unexpected files in run tree")
+            raise FileExistsError("Published marker or unexpected files in run tree")
         for name, file in files.items():
             if name not in pending:
                 self.client.upload(self.prefix + name, file)
             elif not self.client.matches(pending[name], file):
                 raise FileExistsError("Staged output differs from the sealed run")
-        self.client.upload(self.prefix + MANIFEST, manifest)
+        self.client.upload(self.prefix + self.marker, marker)
         print(f"Published {len(files) + 1} verified files to Cloud Storage under {self.prefix}", flush=True)

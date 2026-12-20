@@ -10,6 +10,7 @@ from googleapiclient.errors import HttpError
 
 from environments.shared.file_io import sha256_hex
 
+from .archives import relative_path
 from .authorize import FOLDER
 from .drive import is_owned
 
@@ -20,6 +21,15 @@ def run_files(root):
             raise ValueError("Symlinks are not valid run artifacts")
         if path.is_file():
             yield path.relative_to(root).as_posix(), path
+
+
+def checkpoint_file(root, checkpoint, final):
+    """A swimmer resumes from one self-contained PPO archive, never its growing screen history."""
+    relative = relative_path(str(checkpoint))
+    file = root / relative
+    if final or relative.suffix != ".zip" or not file.is_file() or file.resolve() != root.resolve() / relative:
+        raise ValueError("Expected a local ZIP for a periodic recovery point")
+    return relative.as_posix(), file
 
 
 class Storage:
@@ -52,7 +62,7 @@ class Storage:
     def _objects(self):
         return {x["id"]: x for x in self.client.list(self.folder) if is_owned(x)}
 
-    def snapshot(self, step: int, final: bool = False):
+    def snapshot(self, step: int, final: bool = False, *, checkpoint=None):
         """Upload immutable files first. A verified inventory commits a recovery point."""
         start = time.monotonic()
         uploaded = 0
@@ -65,7 +75,8 @@ class Storage:
         inventory = {}
         with TemporaryDirectory() as tmp:
             local = Path(tmp) / "copy"
-            for name, path in run_files(self.run):
+            files = run_files(self.run) if checkpoint is None else [checkpoint_file(self.run, checkpoint, final)]
+            for name, path in files:
                 # Freeze each file before transmission (TensorBoard can flush in the background).
                 shutil.copyfile(path, local)
                 digest = sha256_hex(local)

@@ -1,4 +1,4 @@
-"""Plan or submit one anatomical PPO stage. Deployment values come from the operator's shell."""
+"""Plan or submit one anatomical PPO behavior. Deployment values come from the operator's shell."""
 
 import argparse
 import json
@@ -8,10 +8,12 @@ import secrets
 import subprocess
 from dataclasses import dataclass
 
-from environments.shared.species_names import species_ids
+from environments.shared import swimmer_config
+from notebook_support.sb3 import marine_training
+from notebook_support.sb3.cli import add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
-from .recipe import normalize, validate_bucket
+from .recipe import SWIMMER_OPTIONS, batch_species, normalize, screen_config, validate_bucket
 
 
 @dataclass(frozen=True)
@@ -78,8 +80,25 @@ class Deployment:
         )
 
 
-def job(deploy, species, seed, kind, run_id, *, behavior=None, trunk_from=None, resume=False, final_only=False):
-    if species not in species_ids() or kind not in {"quick_test", "certify"} or not 0 <= seed < 2**32 - 1000:
+def job(
+    deploy,
+    species,
+    seed,
+    kind,
+    run_id,
+    *,
+    behavior=None,
+    trunk_from=None,
+    resume=False,
+    final_only=False,
+    swimmer_options=None,
+):
+    swimmer = species in marine_training.SPECIES
+    if swimmer and kind != "screen":
+        raise ValueError("Swimmers use screens. For a quick test pass --total-timesteps 512.")
+    if not swimmer and (swimmer_options is not None or kind not in {"quick_test", "certify"}):
+        raise ValueError("Screen options apply only to swimmers")
+    if species not in batch_species() or not 0 <= seed < 2**32 - 1000:
         raise ValueError("Invalid species, seed or run kind")
     behavior, trunk_from = normalize(species, behavior, trunk_from)
     if behavior != "hold" and kind == "certify" and not trunk_from:
@@ -99,7 +118,17 @@ def job(deploy, species, seed, kind, run_id, *, behavior=None, trunk_from=None, 
         deploy.digest,
     ]
     # Keep the original command for Hold so a replacement can use its pinned image.
-    if behavior != TrainingConfig.behavior:
+    policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
+    hours = 36
+    if swimmer:
+        options = {} if swimmer_options is None else swimmer_options
+        config = screen_config(species, seed, behavior, options)
+        command.extend(["--behavior", behavior, "--swimmer-options", json.dumps(options, sort_keys=True)])
+        # Long swimming runs retain high-resolution traces and screen every saved PPO policy.
+        if marine_training.timestep_budget(config) >= swimmer_config.hold_timesteps(species):
+            hours = 96
+            policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
+    elif behavior != TrainingConfig.behavior:
         command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
     if final_only:
         if not deploy.bucket or resume:
@@ -112,17 +141,12 @@ def job(deploy, species, seed, kind, run_id, *, behavior=None, trunk_from=None, 
         "environment": deploy.environment,
         "computeResource": {"cpuMilli": "4000", "memoryMib": "14000"},
         "maxRetryCount": 0,
-        "maxRunDuration": "129600s",
+        "maxRunDuration": f"{hours * 3600}s",
     }
     return {
         "taskGroups": [{"taskCount": "1", "parallelism": "1", "taskSpec": task}],
         "allocationPolicy": {
-            "instances": [
-                {
-                    "blockProjectSshKeys": True,
-                    "policy": {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"},
-                }
-            ],
+            "instances": [{"blockProjectSshKeys": True, "policy": policy}],
             "serviceAccount": deploy.service_account,
         },
         "labels": {"species": species, "behavior": behavior, "seed": str(seed), "kind": kind, "run": run_id},
@@ -132,6 +156,11 @@ def job(deploy, species, seed, kind, run_id, *, behavior=None, trunk_from=None, 
 
 def _commands(spec):
     return spec["taskGroups"][0]["taskSpec"]["runnables"][0]["container"]["commands"]
+
+
+def _swimmer_options(spec):
+    command = _commands(spec)
+    return json.loads(command[command.index("--swimmer-options") + 1]) if "--swimmer-options" in command else None
 
 
 def _trunk(spec):
@@ -168,6 +197,7 @@ def replacement(deploy, previous):
         run_id,
         behavior=labels.get("behavior"),
         trunk_from=_trunk(old),
+        swimmer_options=_swimmer_options(old),
         resume=True,
     )
     expected = _commands(spec)
@@ -178,11 +208,15 @@ def replacement(deploy, previous):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument("species", choices=species_ids(), nargs="?")
-    parser.add_argument("--behavior", help="hold (default), locomote or follow_direction (follow)")
+    parser.add_argument("species", choices=batch_species(), nargs="?")
+    parser.add_argument("--behavior", help="hold (default), locomote, follow_direction or recover (swimmers)")
     parser.add_argument("--trunk-from", help="Prerequisite run ID or auto (default for later stages)")
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--quick-test", action="store_true")
+    parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
+    parser.add_argument("--total-timesteps", help="Swimmer training budget or zero to screen a checkpoint")
+    parser.add_argument("--checkpoint-every", help="Swimmer save and screen interval, zero for final only")
+    parser.add_argument("--checkpoint-path", help="Published swimmer checkpoint relative to marine/<species>/")
+    add_swimmer_arguments(parser)
     parser.add_argument(
         "--final-only",
         action="store_true",
@@ -191,7 +225,8 @@ def main():
     parser.add_argument("--resume", metavar="JOB_ID")
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
     args = parser.parse_args()
-    controls = (args.species, args.seed, args.behavior, args.trunk_from)
+    options = {k: v for k, v in vars(args).items() if k in SWIMMER_OPTIONS and v is not None}
+    controls = (args.species, args.seed, args.behavior, args.trunk_from, options or None)
     if args.resume and (args.quick_test or args.final_only or any(value is not None for value in controls)):
         parser.error("Resume uses the settings of the original job")
     if not args.resume and not args.species:
@@ -214,16 +249,27 @@ def main():
                 deploy,
                 args.species,
                 seed,
-                "quick_test" if args.quick_test else "certify",
+                "quick_test" if args.quick_test else "screen" if args.species in marine_training.SPECIES else "certify",
                 run_id,
                 behavior=args.behavior,
                 trunk_from=args.trunk_from,
                 final_only=args.final_only,
+                swimmer_options=options or None,
             )
     except (IndexError, KeyError, ValueError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
     labels = spec["labels"]
     print(f"Job {job_id} · {labels['species']} · {labels['behavior']} · {labels['kind']} · seed {labels['seed']}")
+    task = spec["taskGroups"][0]["taskSpec"]
+    hours = int(task["maxRunDuration"][:-1]) // 3600
+    if labels["kind"] == "screen":
+        config = screen_config(labels["species"], int(labels["seed"]), labels["behavior"], _swimmer_options(spec))
+        print(
+            f"Experimental swimmer screen · {marine_training.timestep_budget(config):,} additional steps · "
+            f"checkpoint interval {config.checkpoint_interval:,} · evaluation seeds {config.eval_seeds}"
+        )
+        if hours > 36:
+            print("Long swimmer run · 100 GiB boot disk")
     backend = "Cloud Storage" if deploy.bucket else "Google Drive"
     uploads = "final files only (no resume)" if args.final_only else "recovery checkpoints and final files"
     print(f"{backend} · {uploads}")
@@ -233,7 +279,7 @@ def main():
         deploy.gcloud("submit", job_id, "--config=-", data=json.dumps(spec))
         print("Submitted. Check the job status in Batch.")
     else:
-        print("Preview only. One e2-standard-4, 36-hour limit, automatic retries off. Add --submit to launch.")
+        print(f"Preview only. One e2-standard-4, {hours}-hour limit, automatic retries off. Add --submit to launch.")
 
 
 if __name__ == "__main__":

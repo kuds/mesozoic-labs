@@ -10,6 +10,7 @@ from deploy.batch import launch
 
 DEPLOY = launch.Deployment("test-project", "us-central1", "sha256:" + "a" * 64, "3")
 SPECIES = "velociraptor_mongoliensis"
+SWIMMER = "keuppia_levante"
 RUN = "meso-" + "b" * 20
 
 
@@ -43,6 +44,82 @@ def gcs(cli, monkeypatch):
     monkeypatch.delenv("SECRET_VERSION")
     monkeypatch.setenv("GCS_BUCKET", "test-bucket")
     return cli
+
+
+@pytest.mark.parametrize("species", ["nanaimoteuthis_haggarti", SWIMMER])
+@pytest.mark.parametrize("behavior", ["hold", "locomote", "follow_direction", "recover"])
+def test_swimmer_screens_use_notebook_defaults(cli, capsys, species, behavior):
+    flags = [] if behavior == "hold" else ["--behavior", behavior]
+    cloud = cli(species, *flags, "--submit")
+    body = json.loads(cloud.call_args.kwargs["input"])
+    assert body["labels"]["kind"] == "screen" and body["labels"]["behavior"] == behavior
+    assert "--trunk-from" not in launch._commands(body)
+    assert launch._swimmer_options(body) == {}
+    output = capsys.readouterr().out
+    assert "checkpoint interval 16,384" in output and "evaluation seeds 9001 8006" in output
+    task = body["taskGroups"][0]["taskSpec"]
+    policy = body["allocationPolicy"]["instances"][0]["policy"]
+    if behavior == "hold":
+        assert "11,000,000 additional steps" in output and task["maxRunDuration"] == "345600s"
+        assert policy["bootDisk"] == {"type": "pd-balanced", "sizeGb": "100"}
+    else:
+        assert "512 additional steps" in output and task["maxRunDuration"] == "129600s"
+        assert "bootDisk" not in policy
+
+
+def test_swimmer_submit_and_resume_preserve_screen_controls(gcs):
+    checkpoint = "hold/prior/checkpoints/hold-16384.zip"
+    cloud = gcs(
+        SWIMMER,
+        "--behavior=recover",
+        "--seed=60",
+        f"--checkpoint-path={checkpoint}",
+        "--total-timesteps=4096",
+        "--checkpoint-every=1024",
+        "--eval-seeds=12 13",
+        "--eval-workers=1",
+        "--no-record-forces",
+        "--allow-plant-change",
+        "--submit",
+    )
+    body = json.loads(cloud.call_args.kwargs["input"])
+    assert body["labels"]["seed"] == "60"
+    config = launch.screen_config(SWIMMER, 60, "recover", launch._swimmer_options(body))
+    assert config.checkpoint_path == checkpoint and config.total_timesteps == 4096
+    assert config.checkpoint_interval == 1024 and config.eval_seeds == "12 13" and config.eval_workers == 1
+    assert not config.record_forces and config.allow_plant_change
+    cloud.return_value = json.dumps({**body, "status": {"state": "FAILED"}})
+    gcs("--resume", body["labels"]["run"] + "-0", "--submit")
+    launch._commands(body).append("--resume")
+    assert json.loads(cloud.call_args.kwargs["input"]) == body
+
+
+def test_swimmer_evaluation_only_preview(gcs, capsys):
+    gcs(SWIMMER, "--checkpoint-path", "hold/prior/hold", "--total-timesteps", "0").assert_not_called()
+    assert "0 additional steps" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (SPECIES, "--no-record-forces"),
+        (SPECIES, "--total-timesteps", "512"),
+        (SWIMMER, "--quick-test"),
+        (SWIMMER, "--trunk-from", "auto"),
+        (SWIMMER, "--eval-workers", "0"),
+        (SWIMMER, "--eval-seeds", "1 1"),
+        (SWIMMER, "--eval-seeds", "42"),
+        (SWIMMER, "--total-timesteps", "0"),
+        (SWIMMER, "--checkpoint-path", "hold/../hold.zip"),
+        (SWIMMER, "--behavior", "recover", "--checkpoint-path", "hold/prior/hold.zip", "--total-timesteps", "0"),
+        ("--resume", RUN + "-0", "--eval-workers", "2"),
+    ],
+)
+def test_invalid_screen_options_never_reach_cloud(cli, args):
+    cloud = cli(SPECIES)
+    with pytest.raises(SystemExit):
+        cli(*args, "--submit")
+    cloud.assert_not_called()
 
 
 def test_gcs_launch_and_resume_preserve_bucket_and_recipe(gcs, capsys):

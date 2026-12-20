@@ -23,14 +23,16 @@ from environments.shared.result_bundle import (
 from environments.shared.run_layout import RunLayout, StageLayout
 from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
+from notebook_support.sb3 import marine_training
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
+from . import swimmers
 from .authorize import check_folder, connect
 from .bucket import Bucket
 from .drive import Drive
 from .gcs import GCSStorage
 from .parents import stage_parents, stage_replicates
-from .recipe import destination, normalize, validate_bucket
+from .recipe import checkpoint_source, destination, normalize, screen_config, validate_bucket
 from .replication import publish_counts
 from .reports import verify_reports
 from .storage import Storage
@@ -50,7 +52,9 @@ class WorkerSession(TrainingSession):
     def open_run(self):
         # Auto selection already staged every certification sibling. Quick
         # tests count other quick tests, never the certification parents.
-        if self.config.quick_test or self.config.trunk_from != "auto":
+        if self.species_config is None:
+            self.swimmer_output = self.storage.run
+        elif self.config.quick_test or self.config.trunk_from != "auto":
             stage_replicates(self.storage.client, self.storage.target, self.storage.run.parent)
         directory = super().open_run()
         if directory != self.storage.run:
@@ -69,6 +73,9 @@ class WorkerSession(TrainingSession):
             raise SystemExit(f"Cloud checkpoint failed ({type(exc).__name__}). Check the last verified step.") from None
 
     def _save(self, stage, row):
+        if self.swimmer_output is not None:
+            self.saved = swimmers.periodic(self.storage, stage, row, self.saved)
+            return
         # A quick test can train several nodes, each with its own step counter.
         if stage != self.saved_stage:
             self.saved_stage = stage
@@ -139,27 +146,31 @@ def run(
     trunk_from=None,
     resume=False,
     final_only=False,
+    swimmer_options=None,
 ):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,44}[a-z0-9]", run_id):
         raise ValueError("Expected a unique Batch run ID")
-    if kind not in ("certify", "quick_test"):
-        raise ValueError("Only certification and quick tests are supported")
+    if kind != "screen" and (kind not in ("certify", "quick_test") or swimmer_options is not None):
+        raise ValueError("Invalid run kind or swimmer options")
     behavior, trunk_from = normalize(species, behavior, trunk_from)
-    tree = destination(species, kind)
+    tree = destination(species, kind, behavior)
     print(f"Run {run_id} · {tree} · {behavior} · seed {seed} · {image}", flush=True)
-    config = TrainingConfig(
-        species=species,
-        embodiment="anatomical",
-        behavior=behavior,
-        seed=seed,
-        run_id=run_id,
-        run_kind=kind,
-        use_google_drive=False,
-        auto_disconnect=False,
-        mode="resume" if resume else "train",
-        checkpoint_every=10_000 if kind == "quick_test" else None,
-        trunk_from=trunk_from,
-    )
+    if kind == "screen":
+        config = screen_config(species, seed, behavior, swimmer_options if swimmer_options is not None else {})
+    else:
+        config = TrainingConfig(
+            species=species,
+            embodiment="anatomical",
+            behavior=behavior,
+            seed=seed,
+            run_id=run_id,
+            run_kind=kind,
+            use_google_drive=False,
+            auto_disconnect=False,
+            mode="resume" if resume else "train",
+            checkpoint_every=10_000 if kind == "quick_test" else None,
+            trunk_from=trunk_from,
+        )
     run_dir = training_logs_root() / tree / run_id
     if run_dir.exists():
         raise FileExistsError("Worker requires a fresh local run directory")
@@ -172,14 +183,20 @@ def run(
         behavior=behavior,
         trunk_from=trunk_from,
     )
+    if kind == "screen":
+        identity.update(budget=marine_training.timestep_budget(config), options=swimmer_options or {})
     if isinstance(client, Bucket):
-        storage = GCSStorage(client, run_dir, identity, final_only=final_only)
+        marker = {"marker": swimmers.SUMMARY} if kind == "screen" else {}
+        storage = GCSStorage(client, run_dir, identity, final_only=final_only, **marker)
     else:
         if final_only:
             raise ValueError("--final-only requires Cloud Storage")
         storage = Storage(client, targets["recovery"], targets[tree], run_dir, identity)
     storage.open(resume)
     saved, sealed = storage.restore() if resume else (0, False)
+
+    if kind == "screen":
+        return swimmers.run_screen(WorkerSession, storage, targets, config, saved, sealed, resume)
 
     def publish(status, step):
         verify_artifact_manifest(run_dir)
@@ -228,10 +245,11 @@ def run(
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for flag in ("species", "run-id", "image"):
         parser.add_argument("--" + flag, required=True)
-    parser.add_argument("--kind", default="certify", choices=("certify", "quick_test"))
+    parser.add_argument("--kind", default="certify", choices=("certify", "quick_test", "screen"))
+    parser.add_argument("--swimmer-options", type=json.loads)
     parser.add_argument("--behavior")
     parser.add_argument("--trunk-from")
     parser.add_argument("--seed", type=int, default=TrainingConfig.seed)
@@ -253,7 +271,11 @@ def main():
         files = connect(config)
         targets = config["targets"]
         args.behavior, args.trunk_from = normalize(args.species, args.behavior, args.trunk_from)
-        labels = {"recovery", destination(args.species, args.kind)}
+        labels = {"recovery", destination(args.species, args.kind, args.behavior)}
+        if args.kind == "screen":
+            screen = screen_config(args.species, args.seed, args.behavior, args.swimmer_options or {})
+            if screen.checkpoint_path:
+                labels.add(checkpoint_source(screen)[0])
         if args.trunk_from:
             labels.add(destination(args.species, "certify"))
         for label in labels:

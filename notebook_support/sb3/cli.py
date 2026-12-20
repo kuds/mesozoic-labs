@@ -11,6 +11,15 @@ from environments.shared.run_tree import RUN_KINDS
 from .session import MODES, Runtime, TrainingConfig, TrainingSession
 
 
+def add_swimmer_arguments(parser: argparse.ArgumentParser) -> None:
+    """Keep the managed CLI and Batch swimmer controls in sync."""
+    marine = parser.add_argument_group("swimmers (requires a source checkout)")
+    marine.add_argument("--eval-seeds", help="Space-separated seeds in quotes")
+    marine.add_argument("--eval-workers", type=int)
+    marine.add_argument("--record-forces", action=argparse.BooleanOptionalAction)
+    marine.add_argument("--allow-plant-change", action=argparse.BooleanOptionalAction)
+
+
 def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     # Omit unset controls so TrainingConfig owns every default, including
     # model-dependent budgets and checkpoint intervals.
@@ -49,11 +58,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
         "--eval-episodes", type=int, help="Diagnostic episodes after training. Leaves gate panels unchanged."
     )
 
-    marine = parser.add_argument_group("swimmers (requires a source checkout)")
-    marine.add_argument("--eval-seeds", help="Space-separated seeds in quotes")
-    marine.add_argument("--eval-workers", type=int)
-    marine.add_argument("--record-forces", action=argparse.BooleanOptionalAction)
-    marine.add_argument("--allow-plant-change", action=argparse.BooleanOptionalAction)
+    add_swimmer_arguments(parser)
     return parser
 
 

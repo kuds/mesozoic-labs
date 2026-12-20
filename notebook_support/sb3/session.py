@@ -53,6 +53,19 @@ class TrainingConfig:
     # Marine only: continue or screen a checkpoint trained on a different plant.
     allow_plant_change: bool = False
 
+    @classmethod
+    def from_form(cls, **values) -> TrainingConfig:
+        """Blank numeric controls use the recipe, while zero is an explicit override."""
+        for name in ("total_timesteps", "checkpoint_every"):
+            value = values.get(name)
+            if isinstance(value, str):
+                value = value.strip()
+                if value and not value.isdecimal():
+                    raise ValueError(f"Enter a whole number for {name.upper()} or leave it blank.")
+                values[name] = int(value) if value else None
+
+        return cls(**values)
+
     @property
     def checkpoint_interval(self) -> int:
         if self.checkpoint_every is not None:
@@ -119,6 +132,9 @@ class TrainingSession:
     Both modes generate, publish and verify the same artifacts.
     """
 
+    # A managed worker can reserve a fresh directory before the trainer starts.
+    swimmer_output: Path | None = None
+
     def __init__(self, repo_root: Path, *, in_colab: bool = False, display_inline: bool = True):
         self.repo_root = repo_root
         self.in_colab = in_colab
@@ -162,15 +178,7 @@ class TrainingSession:
                 f"Unsupported settings {', '.join(unknown)}. Open the notebook matching this checkout and "
                 "use MODE, RUN_KIND, STAGE_OVERRIDE, CHECKPOINT_PATH, TOTAL_TIMESTEPS and EVAL_WORKERS."
             )
-        for name in ("total_timesteps", "checkpoint_every"):
-            value = values.get(name)
-            if isinstance(value, str):
-                value = value.strip()
-                if value and not value.isdecimal():
-                    raise ValueError(f"Enter a whole number for {name.upper()} or leave it blank.")
-                values[name] = int(value) if value else None
-
-        self.configure(TrainingConfig(**values))
+        self.configure(TrainingConfig.from_form(**values))
 
     def configure(self, config: TrainingConfig) -> None:
         """Refuse invalid choices before mounting Drive or creating a run."""
@@ -314,7 +322,9 @@ class TrainingSession:
             self._curriculum = Curriculum(self)
             self._curriculum.open_run()
         self._phase = "opened"
-        return self.run_dir if self._curriculum is None else self._curriculum.run_dir
+        if self._curriculum is not None:
+            return self._curriculum.run_dir
+        return self.run_dir or self.swimmer_output
 
     def resolve(self) -> tuple[Stage, ...]:
         """Return the same ordered stages and budgets that the trainer will use."""
@@ -458,6 +468,7 @@ class TrainingSession:
                 replace(config, mode="train"),
                 in_colab=self.in_colab,
                 on_progress=self.progress_for(stage.id),
+                output=self.swimmer_output,
             )
             if stage.budget:
                 progress = read_json_object(directory / "progress.json") or {}

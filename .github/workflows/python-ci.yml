@@ -16,6 +16,7 @@ on:
       - "environments/**"
       - "examples/**"
       - "configs/**"
+      - "deploy/batch/**"
       # docs/** rather than docs/*.md: the investigations/reviews/hardware
       # subdirectories were silently outside CI (gap review CI7).
       - "docs/**"
@@ -387,6 +388,12 @@ jobs:
           # constraints.txt pins SB3 as Colab installs it, so the mypy step
           # below sees the SB3 types the notebook trains with.
           python -m pip install -e ".[train,test,viz]" "coverage==$COVERAGE_VERSION" -c constraints.txt
+
+      - name: Check offline Batch recipes, recovery and publication
+        if: matrix.suite == 'integration'
+        run: |
+          python -m pip install -r deploy/batch/requirements.txt -c constraints.txt
+          python -m pytest deploy/batch/tests -vv -rfEs --durations=10 --tb=short
 
       - name: Verify optional backend imports
         run: |
