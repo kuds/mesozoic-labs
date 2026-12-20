@@ -47,6 +47,7 @@ class TrainingConfig:
 
     checkpoint_path: str = ""
     checkpoint_every: int | None = None
+    eval_freq: int | None = None
     eval_seeds: str = " ".join(map(str, swimmer_config.EVAL_SEEDS))
     eval_workers: int = swimmer_config.EVAL_WORKERS
     record_forces: bool = swimmer_config.RECORD_FORCES
@@ -56,7 +57,7 @@ class TrainingConfig:
     @classmethod
     def from_form(cls, **values) -> TrainingConfig:
         """Blank numeric controls use the recipe, while zero is an explicit override."""
-        for name in ("total_timesteps", "checkpoint_every"):
+        for name in ("total_timesteps", "checkpoint_every", "eval_freq"):
             value = values.get(name)
             if isinstance(value, str):
                 value = value.strip()
@@ -71,6 +72,20 @@ class TrainingConfig:
         if self.checkpoint_every is not None:
             return self.checkpoint_every
         return swimmer_config.CHECKPOINT_EVERY if self.species in marine_training.SPECIES else 100_000
+
+    def check_intervals(self) -> None:
+        """Validate the save and evaluation settings before allocating storage or a worker."""
+        interval = self.checkpoint_interval
+        swimmer = self.species in marine_training.SPECIES
+        if type(interval) is not int or interval < 0:
+            raise ValueError("CHECKPOINT_EVERY must be a nonnegative integer or blank.")
+        if not swimmer and interval == 0:
+            raise ValueError("CHECKPOINT_EVERY must be positive or blank for staged training.")
+        if self.eval_freq is not None:
+            if type(self.eval_freq) is not int or self.eval_freq < 1:
+                raise ValueError("EVAL_FREQ must be a positive integer or blank.")
+            if swimmer and self.eval_freq != interval:
+                raise ValueError("Swimmers evaluate each save. Match EVAL_FREQ to CHECKPOINT_EVERY or leave it blank.")
 
     @property
     def quick_test(self) -> bool:
@@ -208,8 +223,8 @@ class TrainingSession:
         if config.mode == "manual":
             path = _policy_stem(path) or ""
         config = replace(config, stage_override=stage, checkpoint_path=path)
-        if type(config.checkpoint_interval) is not int or config.checkpoint_interval < 0:
-            raise ValueError("CHECKPOINT_EVERY must be a nonnegative integer or blank.")
+        if not marine:
+            config.check_intervals()
         if self.action == "view":
             if not Path(config.report_dir).is_absolute():
                 raise ValueError("For view, set REPORT_DIR to the absolute path of a saved run.")
@@ -669,8 +684,6 @@ def _check_curriculum_settings(config: TrainingConfig) -> None:
         raise ValueError("MANUAL_VECNORM_PATH and MANUAL_LOAD_MODE apply only to manual mode.")
     if config.total_timesteps == 0:
         raise ValueError("TOTAL_TIMESTEPS must be positive or blank for a staged run.")
-    if config.checkpoint_interval == 0:
-        raise ValueError("CHECKPOINT_EVERY must be positive or blank for staged training.")
     options = {
         "eval_seeds": "EVAL_SEEDS",
         "eval_workers": "EVAL_WORKERS",

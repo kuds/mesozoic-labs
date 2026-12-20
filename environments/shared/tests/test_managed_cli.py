@@ -74,6 +74,13 @@ def test_every_model_uses_the_form_defaults(tmp_path, monkeypatch, species, embo
     "settings,arguments",
     [
         ({"CRITIC_PHASE": True}, ["--critic-phase"]),
+        *[
+            (
+                {"SPECIES": species, "CHECKPOINT_EVERY": "50000", "EVAL_FREQ": " 50000 "},
+                ["--checkpoint-every", "50000", "--eval-freq", "50000"],
+            )
+            for species in (LAND, *SWIMMERS)
+        ],
         (
             {"MODE": "preflight", "BEHAVIOR": "recover", "RUN_KIND": "screen", "N_ENVS": 2, "TRUNK_FROM": ""},
             [
@@ -136,6 +143,7 @@ def test_the_same_settings_reach_the_same_session(tmp_path, monkeypatch, setting
         (["--n-envs", "0"], "N_ENVS"),
         (["--seed", "-1"], "SEED"),
         (["--total-timesteps", "0"], "TOTAL_TIMESTEPS"),
+        (["--eval-freq", "0"], "EVAL_FREQ"),
         (["--eval-episodes", "0"], "eval-episodes"),
         (["--run-kind", "quick_test", "--total-timesteps", "100"], "TOTAL_TIMESTEPS"),
         (["--algorithm", "sac", "--critic-phase"], "CRITIC_PHASE"),

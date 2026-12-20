@@ -98,9 +98,16 @@ previous secret version enabled until its jobs have finished.
 Each worker runs the managed session for one anatomical PPO behavior. The
 training directory stays local. For land species, a synchronous observer
 checks for a new intact policy and normalization pair. It also saves the final
-pair before reporting. Full runs use the shared checkpoint default. The
-quick test requests 50,000 steps per trained stage and saves every 10,000
-steps. Each stage starts its own checkpoint counter.
+pair before reporting. Each stage starts its own checkpoint counter.
+The quick test requests 50,000 steps per trained stage and saves every
+10,000 steps by default.
+
+Use `--checkpoint-every 50000 --eval-freq 50000` in Batch or the managed CLI
+to save and evaluate every 50,000 steps. In the notebook set
+`CHECKPOINT_EVERY` and `EVAL_FREQ` to the same values. Land runs can use
+independent intervals. Swimmers screen each save at the end of the PPO
+update that crosses the threshold. Leave both fields blank for the defaults.
+Resuming a Batch job preserves its original intervals.
 
 **Cloud Storage** mirrors the Colab run as individual files under
 `gs://$GCS_BUCKET/mesozoic-labs/logs/<species>/anatomical/<tree>/<run_id>/`.

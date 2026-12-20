@@ -11,6 +11,12 @@ from environments.shared.run_tree import RUN_KINDS
 from .session import MODES, Runtime, TrainingConfig, TrainingSession
 
 
+def add_interval_arguments(parser: argparse.ArgumentParser) -> None:
+    """Keep save and evaluation controls identical in Batch and the managed CLI."""
+    parser.add_argument("--checkpoint-every", help="Timesteps between saves. Swimmers accept zero for final only.")
+    parser.add_argument("--eval-freq", help="Timesteps between evaluations. For swimmers, match --checkpoint-every.")
+
+
 def add_swimmer_arguments(parser: argparse.ArgumentParser) -> None:
     """Keep the managed CLI and Batch swimmer controls in sync."""
     marine = parser.add_argument_group("swimmers (requires a source checkout)")
@@ -34,7 +40,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
     parser.add_argument("--algorithm", choices=("ppo", "sac"), help=f"Algorithm (default {TrainingConfig.algorithm})")
     parser.add_argument("--seed", type=int, help=f"Training seed (default {TrainingConfig.seed})")
     parser.add_argument("--total-timesteps", help="Budget per trained stage. Omit to use the model's recipe.")
-    parser.add_argument("--checkpoint-every", help="Save interval in environment timesteps")
+    add_interval_arguments(parser)
     parser.add_argument("--checkpoint-path", help="Trusted policy archive for a manual stage or a swimmer")
     parser.add_argument("--report-dir", help="Absolute path of the saved run for view mode")
 

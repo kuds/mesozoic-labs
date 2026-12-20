@@ -1,6 +1,7 @@
 """Batch inputs shared by the lightweight launcher and the training worker."""
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from environments.shared.run_tree import run_tree_name
@@ -67,12 +68,31 @@ def normalize(species, behavior=None, trunk_from=None):
 SWIMMER_OPTIONS = {
     "total_timesteps",
     "checkpoint_every",
+    "eval_freq",
     "checkpoint_path",
     "eval_seeds",
     "eval_workers",
     "record_forces",
     "allow_plant_change",
 }
+
+
+def staged_config(species, kind, checkpoint_every, eval_freq, **settings):
+    """Resolve the same save and evaluation intervals for previews and workers."""
+    config = TrainingConfig.from_form(
+        species=species,
+        embodiment="anatomical",
+        run_kind=kind,
+        checkpoint_every=checkpoint_every,
+        eval_freq=eval_freq,
+        use_google_drive=False,
+        auto_disconnect=False,
+        **settings,
+    )
+    if config.quick_test and config.checkpoint_every is None:
+        config = replace(config, checkpoint_every=10_000)
+    config.check_intervals()
+    return config
 
 
 def screen_config(species, seed, behavior, options):

@@ -62,6 +62,7 @@ def _policy_recipe(session: TrainingSession) -> dict:
             "workers": min(config.eval_workers, len(seeds)),
             "timesteps_ms": (4, 1),
             "record_forces": config.record_forces,
+            "interval_steps": config.checkpoint_interval,
             "checkpoint_interval_steps": config.checkpoint_interval,
         },
     }
@@ -102,7 +103,9 @@ def _curriculum_recipe(session: TrainingSession, stage: Stage, load_mode: str | 
     n_envs = config.n_envs
     if n_envs < 1:
         raise ValueError("N_ENVS must be positive.")
-    interval = evaluation_interval(recipe, config.algorithm, n_envs, stage.budget, load_mode=load_mode)
+    interval = evaluation_interval(
+        recipe, config.algorithm, n_envs, stage.budget, config.eval_freq, load_mode=load_mode
+    )
     return {
         "source": "Configured stage recipe if trained here",
         "hyperparameters": deepcopy(recipe[f"{config.algorithm.lower()}_kwargs"]),

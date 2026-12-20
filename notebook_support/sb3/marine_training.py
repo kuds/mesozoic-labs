@@ -83,6 +83,7 @@ def validate(config: TrainingConfig) -> None:
         eval_seeds=seeds,
         workers=config.eval_workers,
     )
+    config.check_intervals()
 
 
 def ensure_sources(root: Path, *, in_colab: bool, species: str) -> None:

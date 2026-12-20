@@ -1753,6 +1753,7 @@ class TestJudgeBranch:
         namespace = {
             "train_base": SimpleNamespace(train=train),
             "CHECKPOINT_EVERY": 16_384,
+            "EVAL_FREQ": None,
             "progress_for": lambda stage_id: None,
             "evaluate_stage_checkpoints": evaluate_stage_checkpoints,
             "read_stage_duration": lambda stage_dir: 12.5,
@@ -4619,7 +4620,7 @@ class TestOneBehaviorASession:
         assert "Nothing to do: RETRAIN_FROM would train it again here." in out
         assert "WARNING: reusing certified 'hold'" not in out
 
-    def test_the_in_training_evaluation_runs_every_100000_steps_everywhere(self):
+    def test_in_training_evaluation_defaults_to_100000_steps_unless_configured(self):
         import inspect
 
         from environments.shared import train_base
@@ -4628,7 +4629,8 @@ class TestOneBehaviorASession:
         assert DEFAULT_EVAL_FREQ == 100_000
         train_stage = _top_level_def(_cell(INFRA_CELL_MARKER), "train_stage")
         defaults = dict(zip([arg.arg for arg in train_stage.args.kwonlyargs], train_stage.args.kw_defaults))
-        assert ast.literal_eval(defaults["eval_freq"]) is None
+        assert ast.unparse(defaults["eval_freq"]) == "EVAL_FREQ"
+        assert TrainingConfig.eval_freq is None
         assert inspect.signature(train_base.train).parameters["eval_freq"].default == DEFAULT_EVAL_FREQ
         # The curriculum computes the default separately for each stage, just like train_stage.
         assert inspect.signature(train_base.train_curriculum).parameters["eval_freq"].default is None

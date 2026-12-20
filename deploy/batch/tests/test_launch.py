@@ -67,6 +67,22 @@ def test_swimmer_screens_use_notebook_defaults(cli, capsys, species, behavior):
         assert "bootDisk" not in policy
 
 
+@pytest.mark.parametrize("species", [SPECIES, SWIMMER])
+def test_save_and_evaluation_intervals_survive_resume(gcs, capsys, species):
+    cloud = gcs(species, "--checkpoint-every", "50000", "--eval-freq", "50000", "--submit")
+    body = json.loads(cloud.call_args.kwargs["input"])
+    assert "50,000" in capsys.readouterr().out
+    if species == SWIMMER:
+        config = launch.screen_config(species, 42, "hold", launch._swimmer_options(body))
+        assert config.eval_freq == config.checkpoint_interval == 50_000
+    else:
+        assert launch._commands(body)[-4:] == ["--checkpoint-every", "50000", "--eval-freq", "50000"]
+    cloud.return_value = json.dumps({**body, "status": {"state": "FAILED"}})
+    gcs("--resume", body["labels"]["run"] + "-0", "--submit")
+    launch._commands(body).append("--resume")
+    assert json.loads(cloud.call_args.kwargs["input"]) == body
+
+
 def test_swimmer_submit_and_resume_preserve_screen_controls(gcs):
     checkpoint = "hold/prior/checkpoints/hold-16384.zip"
     cloud = gcs(
@@ -103,6 +119,12 @@ def test_swimmer_evaluation_only_preview(gcs, capsys):
     "args",
     [
         (SPECIES, "--no-record-forces"),
+        (SPECIES, "--checkpoint-every", "0"),
+        (SPECIES, "--eval-freq", "-1"),
+        (SPECIES, "--eval-freq", "0"),
+        (SWIMMER, "--checkpoint-every", "50000", "--eval-freq", "100000"),
+        ("--resume", RUN + "-0", "--eval-freq", "50000"),
+        ("--resume", RUN + "-0", "--checkpoint-every", "50000"),
         (SPECIES, "--total-timesteps", "512"),
         (SWIMMER, "--quick-test"),
         (SWIMMER, "--trunk-from", "auto"),
@@ -115,7 +137,7 @@ def test_swimmer_evaluation_only_preview(gcs, capsys):
         ("--resume", RUN + "-0", "--eval-workers", "2"),
     ],
 )
-def test_invalid_screen_options_never_reach_cloud(cli, args):
+def test_invalid_options_never_reach_cloud(cli, args):
     cloud = cli(SPECIES)
     with pytest.raises(SystemExit):
         cli(*args, "--submit")
