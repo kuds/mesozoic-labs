@@ -27,6 +27,7 @@ QUADRUPEDS = [mid for mid in model_ids() if model_entry(mid)["gait"] == "Quadrup
 BRACHIOSAURUS_ALTITHORAX = ModelId("brachiosaurus_altithorax", "anatomical")
 DIBOTHROSUCHUS_ELAPHROS = ModelId("dibothrosuchus_elaphros", "anatomical")
 ADULT_TRICERATOPS = ModelId("triceratops_horridus", "anatomical")
+ROBOT_TRICERATOPS = ModelId("triceratops_horridus", "robot")
 KNEE_CONTROLS = {BRACHIOSAURUS_ALTITHORAX: -0.2, DIBOTHROSUCHUS_ELAPHROS: -0.02}
 
 
@@ -50,27 +51,33 @@ def test_near_full_length_and_high_return_never_certify_a_quadruped_hold(model_i
             assert not manager.should_advance([gate["min_avg_reward"]] * 40, [length] * 40)
 
 
-def _record_hold(model_id, stage, *, commands=None, seed=3042, yaw=-90.0):
-    """Run constant normalized motor commands through the production contact recorder."""
+def _record_hold(model_id, stage, *, commands=None, seed=3042, yaw=-90.0, pulse_start_s=None):
+    """Hold a command or pulse it for one second with 100 ms ramps, timed from the end of settling."""
     with build_env(model_id, "hold") as env:
         action = np.zeros(env.action_space.shape, dtype=np.float64)
         for actuator, command in (commands or {}).items():
             action[env.model.actuator(actuator).id] = command
         dt = env.dt
     kwargs = stage["env_kwargs"]
+    settle = stage["curriculum_kwargs"]["settle_steps"]
+    scale = np.ones(kwargs["max_episode_steps"])
+    if pulse_start_s is not None:
+        t = (np.arange(len(scale)) - settle) * dt - pulse_start_s
+        scale = np.interp(t, [-0.1, 0.0, 1.0, 1.1], [0.0, 1.0, 1.0, 0.0])
+    actions = iter(scale[:, None] * action)
     panel = run_panel(
         model_id,
-        predict=lambda _obs: action,
+        predict=lambda _obs: next(actions),
         episodes=1,
         seed=seed,
-        settle_steps=stage["curriculum_kwargs"]["settle_steps"],
+        settle_steps=settle,
         horizon=kwargs["max_episode_steps"],
         env_kwargs=kwargs,
         control_dt=dt,
         floor_truth=True,
         spawn_yaw=SpawnYaw(yaw, whole_scene=True),
     )
-    return panel["stance_metrics"][0]
+    return panel["stance_metrics"][0], panel["episodes"][0]["quadruped_hold"]
 
 
 @pytest.fixture(scope="module", params=QUADRUPEDS, ids=str)
@@ -81,7 +88,7 @@ def hold(request):
     assert gate["gate_kind"] == STANCE_HEADING_GATE_KIND
     thresholds = StanceV2Thresholds.from_curriculum(gate)
     horizon = stage["env_kwargs"]["max_episode_steps"]
-    clean = _record_hold(model_id, stage)
+    clean, _ = _record_hold(model_id, stage)
     assert classify_stance_episode(clean, thresholds, horizon=horizon) == ()
     return model_id, stage, thresholds, horizon, clean
 
@@ -89,7 +96,7 @@ def hold(request):
 @pytest.mark.parametrize("hold", list(KNEE_CONTROLS), indirect=True, ids=str)
 def test_four_grounded_feet_can_hide_one_underloaded_leg(hold):
     model_id, stage, thresholds, horizon, clean = hold
-    tilted = _record_hold(model_id, stage, commands={"fr_knee_act": KNEE_CONTROLS[model_id]})
+    tilted, _ = _record_hold(model_id, stage, commands={"fr_knee_act": KNEE_CONTROLS[model_id]})
     assert tilted.length == horizon and tilted.reward > 0.99 * clean.reward
     assert tilted.all_feet_support == 1.0 and tilted.touchdown_rate == 0.0
     assert tilted.min_foot_load_share < thresholds.min_foot_load_share
@@ -102,11 +109,62 @@ def test_four_grounded_feet_can_hide_one_underloaded_leg(hold):
     assert {reason_key(reason) for reason in failures} == expected
 
 
+@pytest.mark.parametrize("hold", list(KNEE_CONTROLS), indirect=True, ids=str)
+def test_knee_pulse_exposes_uneven_load_while_all_four_feet_stay_down(hold):
+    model_id, stage, thresholds, horizon, _ = hold
+    row, diag = _record_hold(model_id, stage, commands={"fr_knee_act": KNEE_CONTROLS[model_id]}, pulse_start_s=2.0)
+    assert classify_stance_episode(row, thresholds, horizon=horizon) == ()
+    assert row.all_feet_support == 1.0
+    assert 0.05 < diag["foot_load_share_sliding_min"] < 0.07
+    assert diag["foot_load_share_sliding_min"] < thresholds.min_foot_load_share < row.min_foot_load_share
+    assert diag["lightest_foot_start_s"] == pytest.approx(2.0, abs=0.05)
+    assert diag["front_load_imbalance_sliding_max"] > 0.50
+    if model_id == BRACHIOSAURUS_ALTITHORAX:
+        # Opposite diagonals compensate, masking the imbalance in side totals.
+        assert diag["lightest_foot_sliding"] == "rl"
+        assert diag["fr_lightest_window_share"] + diag["rr_lightest_window_share"] == pytest.approx(0.50, abs=0.01)
+        assert diag["rear_load_imbalance_sliding_max"] > 0.70
+        assert "sole_cop_fore_aft_sliding_max" not in diag
+    else:
+        assert diag["lightest_foot_sliding"] == diag["worst_sole_sliding"] == "fr"
+        assert diag["rear_load_imbalance_sliding_max"] < 0.25
+        assert row.max_sole_cop_fore_aft < thresholds.max_sole_cop_fore_aft
+        assert diag["sole_cop_fore_aft_sliding_max"] > 0.95
+        assert diag["worst_sole_start_s"] == pytest.approx(2.0, abs=0.10)
+        # An unloaded step also scores 1. Here the pad actually bears load at the edge.
+        assert diag["worst_sole_loaded_fraction"] == 1.0
+        assert diag["worst_sole_signed_cop_fore_aft"] < -0.95
+
+
+@pytest.mark.parametrize("hold", [ADULT_TRICERATOPS], indirect=True, ids=str)
+def test_adult_underload_straddles_two_fixed_blocks(hold):
+    model_id, stage, thresholds, horizon, _ = hold
+    row, diag = _record_hold(
+        model_id, stage, commands={"right_fore_elbow_torque": 0.4}, seed=3083, yaw=90.0, pulse_start_s=2.5
+    )
+    assert classify_stance_episode(row, thresholds, horizon=horizon) == ()
+    assert row.min_foot_load_share_windowed > thresholds.min_foot_load_share
+    assert diag["foot_load_share_sliding_min"] == pytest.approx(0.122, abs=0.005)
+    assert diag["lightest_foot_sliding"] == "rl"
+    assert diag["lightest_foot_start_s"] == pytest.approx(2.5, abs=0.05)
+
+
+@pytest.mark.parametrize("hold", [ROBOT_TRICERATOPS], indirect=True, ids=str)
+def test_guided_robot_can_open_below_the_whole_hold_minimum_without_failing(hold):
+    model_id, stage, thresholds, horizon, _ = hold
+    row, diag = _record_hold(model_id, stage, seed=3069, yaw=0.0)
+    assert classify_stance_episode(row, thresholds, horizon=horizon) == ()
+    assert diag["foot_load_share_sliding_min"] < thresholds.min_foot_load_share < row.min_foot_load_share
+    assert diag["lightest_foot_sliding"] == "rl"
+    assert diag["lightest_foot_start_s"] == 0.0
+    assert "sole_cop_fore_aft_sliding_max" not in diag
+
+
 @pytest.mark.parametrize("hold", [ADULT_TRICERATOPS], indirect=True, ids=str)
 def test_adult_can_keep_full_leg_load_on_just_one_of_three_pads(hold):
     """A quiet wrist command exposes a foot imbalance missed by the former 0° check."""
     _, stage, thresholds, horizon, _ = hold
-    row = _record_hold(ADULT_TRICERATOPS, stage, commands={"right_fore_carpus_torque": -0.10}, yaw=0.0)
+    row, _ = _record_hold(ADULT_TRICERATOPS, stage, commands={"right_fore_carpus_torque": -0.10}, yaw=0.0)
     assert row.length == horizon and row.reward > 1490
     assert row.all_feet_support == 1 and row.min_foot_load_share > 0.21
     assert row.min_support_geom_coverage == pytest.approx(1 / 3)
@@ -126,7 +184,7 @@ def test_adult_can_clear_the_drift_limit_at_zero_and_exceed_it_on_a_diagonal(hol
         commands[f"{side}_fore_carpus_torque"] = -0.20
 
     for yaw, expected in ((0.0, []), (45.0, ["max_window_displacement_m"])):
-        row = _record_hold(model_id, stage, commands=commands, seed=3044, yaw=yaw)
+        row, _ = _record_hold(model_id, stage, commands=commands, seed=3044, yaw=yaw)
         assert row.length == horizon and row.all_feet_support == 1
         failures = classify_stance_episode(row, thresholds, horizon=horizon)
         assert [reason_key(reason) for reason in failures] == expected

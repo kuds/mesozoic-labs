@@ -66,6 +66,11 @@ For example, if four distinct seeds each fail at one heading, only 36 of
 below the current 0.80 requirement, even if every individual heading passes.
 The 240 trials share reset seeds, so the certificate counts each seed once.
 
+For quadruped Hold, [sliding one-second measurements](#quadruped-hold-over-one-second)
+show the weakest leg, all four load shares in that second and the largest
+left/right imbalance within each pair. The heading summary gives the reset
+seed and turn for each extreme. Use these as diagnostics alongside the verdict.
+
 Section 6 also shows the latest available [robot drive loads](#robot-drive-loads)
 from `progress.json`. Evaluation and training rollout measurements can come
 from different steps. Warnings are advisory. A missing measurement gives no
@@ -989,10 +994,10 @@ evaluation could not align with its episodes reads empty.
 | `<label>_sole_cop_fore_aft`, `<label>_sole_cop_fore_aft_gate`, `<label>_digit_share`, `<label>_foot_cop_fore_aft`, `<label>_foot_cop_fore_aft_gate`, `<label>_toe_margin_nm`, `<label>_sole_tilt_deg`, `<label>_sole_corner_lift_m` | Per foot, where it has them: the episode values whose full-horizon means `gate_progress.npz` holds |
 | `max_sole_cop_fore_aft`, `max_foot_cop_fore_aft`, `max_sole_tilt_deg`, `max_sole_corner_lift_m` | The episode's maxima over the feet, the per-episode numbers the gate's rails read |
 | The balance and force keys | The episode's own values of the keys in the balance table above, with `xcom_toe_lead_s` in place of its fall mean (NaN on an episode that did not fall) |
-| `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs, last: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
+| `head_tip_height_mean_m`, `head_tip_height_min_m` | Where the recorder runs: the head tip's height over the post-settle window, its mean and minimum (m above the floor plane `z = 0`; a heightfield's local height is not subtracted). The model's `head_tip` site, else `snout_tip`, read at each control step's boundary substep, as the recorder reads the feet and the root: bit for bit the env's own `info["head_tip_z"]` on flat ground, one physics step before forward kinematics at the control boundary would read it (on stance3's walking parent, at most 3.8e-5 m per episode in the mean and 2.9e-4 m in the minimum on physics r9, 4.7e-6 m and 6.3e-5 m on r10; measured). In this file only |
 | `neck_pitch_mean_deg`, `head_pitch_mean_deg` | Where the recorder runs: the window mean of the neck's pitch (the sum over its pitch hinges, `neck_pitch` or `neck_<n>_pitch`) and of the `head_pitch` or `occipital_pitch` hinge, each from its home keyframe angle and signed about the animal's leftward axis, so + pitches the head down (nose down), in degrees, at the control boundary. In this file only |
 | `<label>_hip_roll_mean_deg`, `<label>_hip_roll_max_abs_deg` | Where the recorder runs, per foot: the window mean of its hip roll or abduction hinge from its home angle, signed so + is abduction (the foot away from the midline) on either side, so a mirror-symmetric posture reads the same on both legs; and the window maximum of its absolute angle from home, unsigned. Degrees. In this file only |
-| The body columns | Where the recorder runs, last: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
+| The body columns | Where the recorder runs: the commands, tail and body posture, energy, drift and slip, and the four `MjData` extras of "The body columns" below. In this file only |
 
 The per-digit load fields and the whole-foot CoP spread and frequency stay
 in `gate_progress.npz` only. Before the floor duty and load columns were added,
@@ -1049,7 +1054,7 @@ On a resumed run, earlier rows without these measurements read empty.
 
 ### The body columns: commands, tail and body posture, energy, drift and slip, and four `MjData` extras
 
-After the posture columns, last, each evaluation episode where the recorder
+After the posture columns, each evaluation episode where the recorder
 runs gets the body columns of `gait.body_telemetry.episode_body_telemetry`
 (the maintainer's decisions of 2026-10-25 15:44 UTC, items (1) to (3), and
 16:15 UTC, the four extras; the specification's defaults accepted). They
@@ -1171,6 +1176,44 @@ the same rows over half as many rewrites]. Since 2026-11-28 the evaluation is
 every 100,000 steps too (decision D-D79 (4)): half the rows over the same
 rewrites, 4,800 rows and about 15 MB at the end, about 0.9 GB written for 12M
 steps [inferred: 3.2 KB a row, 40 rows an evaluation, 120 rewrites].
+
+### Quadruped Hold over one second
+
+A leg can stay in contact while carrying very little weight. Look for a brief
+shift by comparing `foot_load_share_sliding_min` with the same model's quiet
+stance. Check the four simultaneous shares to see whether the load moved to
+the opposite diagonal. A near-even split across the two sides can hide that
+shift. The front and hind pairs naturally bear different loads.
+
+The [reducer](../environments/shared/gait/quadruped_hold.py) reads the recorded
+floor forces after settling. It moves a full one-second window by one control
+step at a time, including the last possible start. Times are in seconds from
+the end of settling. Ties use the earliest start, then the first leg in the
+recorded order. `fr`, `fl`, `rr` and `rl` mean front right, front left,
+rear right and rear left.
+
+| Field | How to read it |
+|---|---|
+| `foot_load_share_sliding_min`, `lightest_foot_sliding`, `lightest_foot_start_s` | Lowest share of total leg load, which leg and when that second began. Each share divides the leg's summed normal forces by the sum across all legs in the same second. A fully airborne second has zero shares and an empty leg label. |
+| `<leg>_lightest_window_share` | All four shares in that same second. |
+| `<leg>_load_share_sliding_min` | Each leg's own minimum. The four minima can occur at different times. |
+| `lightest_window_mean_force_n`, `lightest_window_all_feet_support` | Mean combined leg load in newtons and fraction of steps with all four legs down in the weakest second. |
+| `front_load_imbalance_sliding_max`, `rear_load_imbalance_sliding_max` | For each pair separately, the largest absolute difference between the two summed loads divided by their sum. Zero means equal loading and one means a single leg carried the pair. Windows with neither leg loaded have no defined split. |
+| `sole_cop_fore_aft_sliding_max`, `worst_sole_sliding`, `worst_sole_start_s` | On box pads only, the highest one-second mean absolute fore-aft centre of pressure in pad half-lengths, its foot and start time. This window can differ from the weakest load window. As in the existing pressure check, an unloaded step scores one. |
+| `worst_sole_loaded_fraction`, `worst_sole_signed_cop_fore_aft` | Fraction of that pressure window with a loaded pad and signed mean over loaded steps only, positive toward the toe. No loaded steps leaves the signed mean unavailable. Only Dibothrosuchus has box pads among the current quadrupeds. |
+
+These fields follow the body columns in `training/eval_episodes.csv` and the
+existing evidence columns in `evaluation/hold_heading_panel_selected.csv`.
+The matching JSON episode has a `quadruped_hold` object. The heading summary
+uses policy rows only. A short episode with less than a second after settling
+has no window. Unmeasured numbers are NaN in new CSV rows and null in JSON.
+A same-stage resume leaves the new cells blank on earlier rows.
+
+The existing whole-hold criterion and fixed-block `min_foot_load_share_windowed`
+keep their definitions. The sliding measurements do not affect rewards,
+checkpoint selection, advancement or certification.
+[Controlled examples](investigations/QUADRUPED_HOLD_2026_12.md#brief-weight-shifts)
+show why a single cutoff across models would be misleading.
 
 ## Training episodes: `train_episodes.csv` and the rollout counts
 
