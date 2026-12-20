@@ -206,7 +206,7 @@ class TestLoad:
         message = _refusal(tmp_path, {**VALID, "run_id": "", "run_path": ""})
         assert "run_id or run_path is required" in message
 
-    def test_velociraptor_uses_the_declared_recover_stage(self, tmp_path):
+    def test_summary_uses_the_declared_recover_stage(self, tmp_path):
         row = {**VALID, "species": "velociraptor_mongoliensis", "stage": "recover", "gate_kind": "recover_quality/v1"}
         (loaded,) = load_offline_judgements(_ledger(tmp_path, row))
         assert loaded["stage"] == "recover"

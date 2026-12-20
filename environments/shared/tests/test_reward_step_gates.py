@@ -84,6 +84,7 @@ STEP_GATE_ALLOWLIST: dict[str, dict[str, dict[str, int]]] = {
     },
     "velociraptor_mongoliensis/anatomical": {
         "hold": {"reward_floor_impact": 100},
+        "recover": {"reward_floor_impact": 100},
         "locomote": {"reward_floor_impact": 100},
         "follow_direction": {"reward_floor_impact": 100},
     },

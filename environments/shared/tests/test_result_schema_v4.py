@@ -11,10 +11,8 @@ alone (decision D-D63 retired schema 2), so the summaries here are written at
 v5 (the writers' version) and the ``test_v4_*`` names keep the rule set they
 pin.
 
-Since decision D-D59 every committed chain ends at the locomote stage (hold ->
-locomote, with recover a sibling branch off hold on the T-Rex), so the leaf whose
-failure the rules are pinned on is the locomote stage, ``"2"``, where it was the
-hunt, ``"3"``.
+Recover and Locomote start from Hold independently. Follow Direction
+adds one further edge after Locomote.
 """
 
 from __future__ import annotations
@@ -101,10 +99,11 @@ def test_ancestor_records_complete_a_chain() -> None:
         "2": False,
     }
     # A stage cannot be both trained here and reused from another run.
+    all_entries = _entries(VELOCIRAPTOR_MONGOLIENSIS)
     with pytest.raises(ResultSchemaError, match="both as a trained stage and as a reused ancestor"):
         certified_deliverables(
-            _entries(VELOCIRAPTOR_MONGOLIENSIS),
-            {"1": True, "2": True, "follow_direction": True},
+            all_entries,
+            {key: True for key, _ in all_entries},
             {"1": True},
             model_id=VELOCIRAPTOR_MONGOLIENSIS,
         )

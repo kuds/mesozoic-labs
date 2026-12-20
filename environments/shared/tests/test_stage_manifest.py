@@ -1393,7 +1393,10 @@ class TestRecoveryStageConfig:
             assert recovery["stage"] == {"name": "recover"}
             assert recovery["env"]["perturbation_capture_velocity_multiple"] > 0
             assert set(recovery["env"]) <= {"perturbation_capture_velocity_multiple", "perturbation_jitter"}
-            assert set(recovery["curriculum"]) == {"recovery_t_recover_steps", "recovery_dwell_steps"}
+            if model_id.embodiment == "robot":
+                assert recovery["curriculum"] == {"recovery_t_recover_steps": 50, "recovery_dwell_steps": 25}
+            else:
+                assert "curriculum" not in recovery
             return
         redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
         overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
@@ -1449,7 +1452,7 @@ class TestRecoveryStageConfig:
         from environments.shared.config import load_stage_config
 
         curriculum = load_stage_config(model_id, "recover")["curriculum_kwargs"]
-        expected = _raw_stage_toml(model_id, "recover")["curriculum"]
+        expected = _raw_stage_toml(model_id, "recover").get("curriculum", {})
         if model_id in RECOVER_FOURTH:
             defaults = tomllib.loads((_CONFIGS_DIR / "recover_defaults.toml").read_text())
             expected = {**defaults["curriculum"], **expected}
