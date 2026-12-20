@@ -103,6 +103,28 @@ def test_periodic_resume_keeps_the_callback_interval_and_has_no_known_remaining_
     assert following["evaluation"]["interval_steps"] == 50_000
 
 
+@pytest.mark.parametrize("mode", ("train", "resume"))
+def test_configured_evaluation_and_save_intervals_reach_the_trainer(tmp_path, monkeypatch, mode):
+    session = _staged_session(
+        tmp_path, monkeypatch, mode=mode, run_id="trial", checkpoint_every=75_000, eval_freq=50_000
+    )
+    stage = session.plan[-1]
+    preview = stage_settings(session, stage)["evaluation"]
+    session._curriculum.prepare_trainer()
+    load = {}
+    if mode == "resume":
+        stats = tmp_path / "stats.pkl"
+        stats.touch()
+        load = {"load_path": "policy.zip", "vecnorm_path": str(stats)}
+    with patch("environments.shared.train_base.train", side_effect=InterruptedError) as train:
+        with pytest.raises(InterruptedError):
+            session._curriculum.train_stage(
+                2, stage.budget, run_dir=tmp_path, task_load_mode="resume_same_stage", **load
+            )
+    assert preview["interval_steps"] == train.call_args.kwargs["eval_freq"] == 50_000
+    assert preview["checkpoint_interval_steps"] == train.call_args.kwargs["save_freq"] == 75_000
+
+
 @pytest.mark.parametrize(
     "load_mode, expected", [(None, 50_000), ("initialize_next_stage", 50_000), ("resume_same_stage", DEFAULT_EVAL_FREQ)]
 )
@@ -141,7 +163,7 @@ def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch
     settings = stage_settings(session, stage)
     assert PPO_KWARGS.items() <= settings["hyperparameters"].items()
     assert settings["environment"]["decision_s"] == 0.1 and settings["environment"]["timestep_s"] == 0.004
-    assert settings["evaluation"]["checkpoint_interval_steps"] == 16_384
+    assert settings["evaluation"]["checkpoint_interval_steps"] == settings["evaluation"]["interval_steps"] == 16_384
     assert settings["evaluation"]["seeds"] == [9, 11] and settings["evaluation"]["workers"] == 2
     assert (settings["n_envs"], settings["rollout_steps"], settings["rounded_budget"]) == (1, 512, 1024)
     assert not list(tmp_path.iterdir())

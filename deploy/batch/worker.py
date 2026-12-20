@@ -24,6 +24,7 @@ from environments.shared.run_layout import RunLayout, StageLayout
 from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
 from notebook_support.sb3 import marine_training
+from notebook_support.sb3.cli import add_interval_arguments
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from . import swimmers
@@ -32,7 +33,7 @@ from .bucket import Bucket
 from .drive import Drive
 from .gcs import GCSStorage
 from .parents import stage_parents, stage_replicates
-from .recipe import checkpoint_source, destination, normalize, screen_config, validate_bucket
+from .recipe import checkpoint_source, destination, normalize, screen_config, staged_config, validate_bucket
 from .replication import publish_counts
 from .reports import verify_reports
 from .storage import Storage
@@ -147,6 +148,8 @@ def run(
     resume=False,
     final_only=False,
     swimmer_options=None,
+    checkpoint_every=None,
+    eval_freq=None,
 ):
     if not re.fullmatch(r"[a-z][a-z0-9-]{0,44}[a-z0-9]", run_id):
         raise ValueError("Expected a unique Batch run ID")
@@ -156,19 +159,19 @@ def run(
     tree = destination(species, kind, behavior)
     print(f"Run {run_id} · {tree} · {behavior} · seed {seed} · {image}", flush=True)
     if kind == "screen":
+        if checkpoint_every is not None or eval_freq is not None:
+            raise ValueError("Pass screen intervals in swimmer options")
         config = screen_config(species, seed, behavior, swimmer_options if swimmer_options is not None else {})
     else:
-        config = TrainingConfig(
-            species=species,
-            embodiment="anatomical",
+        config = staged_config(
+            species,
+            kind,
+            checkpoint_every,
+            eval_freq,
             behavior=behavior,
             seed=seed,
             run_id=run_id,
-            run_kind=kind,
-            use_google_drive=False,
-            auto_disconnect=False,
             mode="resume" if resume else "train",
-            checkpoint_every=10_000 if kind == "quick_test" else None,
             trunk_from=trunk_from,
         )
     run_dir = training_logs_root() / tree / run_id
@@ -183,6 +186,8 @@ def run(
         behavior=behavior,
         trunk_from=trunk_from,
     )
+    if config.eval_freq is not None:
+        identity["eval_freq"] = config.eval_freq
     if kind == "screen":
         identity.update(budget=marine_training.timestep_budget(config), options=swimmer_options or {})
     if isinstance(client, Bucket):
@@ -249,6 +254,7 @@ def main():
     for flag in ("species", "run-id", "image"):
         parser.add_argument("--" + flag, required=True)
     parser.add_argument("--kind", default="certify", choices=("certify", "quick_test", "screen"))
+    add_interval_arguments(parser)
     parser.add_argument("--swimmer-options", type=json.loads)
     parser.add_argument("--behavior")
     parser.add_argument("--trunk-from")

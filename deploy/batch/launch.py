@@ -10,10 +10,10 @@ from dataclasses import dataclass
 
 from environments.shared import swimmer_config
 from notebook_support.sb3 import marine_training
-from notebook_support.sb3.cli import add_swimmer_arguments
+from notebook_support.sb3.cli import add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
-from .recipe import SWIMMER_OPTIONS, batch_species, normalize, screen_config, validate_bucket
+from .recipe import SWIMMER_OPTIONS, batch_species, normalize, screen_config, staged_config, validate_bucket
 
 
 @dataclass(frozen=True)
@@ -92,6 +92,8 @@ def job(
     resume=False,
     final_only=False,
     swimmer_options=None,
+    checkpoint_every=None,
+    eval_freq=None,
 ):
     swimmer = species in marine_training.SPECIES
     if swimmer and kind != "screen":
@@ -121,15 +123,26 @@ def job(
     policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
     hours = 36
     if swimmer:
-        options = {} if swimmer_options is None else swimmer_options
+        options = dict(swimmer_options or {})
+        for key, value in (("checkpoint_every", checkpoint_every), ("eval_freq", eval_freq)):
+            if value is not None:
+                if key in options:
+                    raise ValueError(f"Duplicate setting for {key}")
+                options[key] = value
         config = screen_config(species, seed, behavior, options)
         command.extend(["--behavior", behavior, "--swimmer-options", json.dumps(options, sort_keys=True)])
         # Long swimming runs retain high-resolution traces and screen every saved PPO policy.
         if marine_training.timestep_budget(config) >= swimmer_config.hold_timesteps(species):
             hours = 96
             policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
-    elif behavior != TrainingConfig.behavior:
-        command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
+    else:
+        config = staged_config(species, kind, checkpoint_every, eval_freq)
+        if behavior != TrainingConfig.behavior:
+            command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
+        if checkpoint_every is not None and str(checkpoint_every).strip():
+            command.extend(["--checkpoint-every", str(config.checkpoint_interval)])
+        if config.eval_freq is not None:
+            command.extend(["--eval-freq", str(config.eval_freq)])
     if final_only:
         if not deploy.bucket or resume:
             raise ValueError("--final-only requires a new Cloud Storage job")
@@ -159,14 +172,13 @@ def _commands(spec):
 
 
 def _swimmer_options(spec):
-    command = _commands(spec)
-    return json.loads(command[command.index("--swimmer-options") + 1]) if "--swimmer-options" in command else None
+    value = _option(spec, "--swimmer-options")
+    return json.loads(value) if value is not None else None
 
 
-def _trunk(spec):
-    # Parent run IDs may exceed the length or character limits of Batch labels.
+def _option(spec, flag):
     command = _commands(spec)
-    return command[command.index("--trunk-from") + 1] if "--trunk-from" in command else None
+    return command[command.index(flag) + 1] if flag in command else None
 
 
 def replacement(deploy, previous):
@@ -196,8 +208,10 @@ def replacement(deploy, previous):
         labels["kind"],
         run_id,
         behavior=labels.get("behavior"),
-        trunk_from=_trunk(old),
+        trunk_from=_option(old, "--trunk-from"),
         swimmer_options=_swimmer_options(old),
+        checkpoint_every=_option(old, "--checkpoint-every"),
+        eval_freq=_option(old, "--eval-freq"),
         resume=True,
     )
     expected = _commands(spec)
@@ -214,7 +228,7 @@ def main():
     parser.add_argument("--seed", type=int)
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
     parser.add_argument("--total-timesteps", help="Swimmer training budget or zero to screen a checkpoint")
-    parser.add_argument("--checkpoint-every", help="Swimmer save and screen interval, zero for final only")
+    add_interval_arguments(parser)
     parser.add_argument("--checkpoint-path", help="Published swimmer checkpoint relative to marine/<species>/")
     add_swimmer_arguments(parser)
     parser.add_argument(
@@ -245,6 +259,8 @@ def main():
             run_id = "meso-" + secrets.token_hex(10)
             job_id = run_id + "-0"
             seed = TrainingConfig.seed if args.seed is None else args.seed
+            checkpoint_every = options.pop("checkpoint_every", None)
+            eval_freq = options.pop("eval_freq", None)
             spec = job(
                 deploy,
                 args.species,
@@ -255,6 +271,8 @@ def main():
                 trunk_from=args.trunk_from,
                 final_only=args.final_only,
                 swimmer_options=options or None,
+                checkpoint_every=checkpoint_every,
+                eval_freq=eval_freq,
             )
     except (IndexError, KeyError, ValueError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
@@ -270,10 +288,16 @@ def main():
         )
         if hours > 36:
             print("Long swimmer run · 100 GiB boot disk")
+    else:
+        config = staged_config(
+            labels["species"], labels["kind"], _option(spec, "--checkpoint-every"), _option(spec, "--eval-freq")
+        )
+        evaluation = f"{config.eval_freq:,}" if config.eval_freq else "stage default"
+        print(f"Checkpoint interval {config.checkpoint_interval:,} · evaluation interval {evaluation}")
     backend = "Cloud Storage" if deploy.bucket else "Google Drive"
     uploads = "final files only (no resume)" if args.final_only else "recovery checkpoints and final files"
     print(f"{backend} · {uploads}")
-    if (trunk := _trunk(spec)) is not None:
+    if (trunk := _option(spec, "--trunk-from")) is not None:
         print(f"Prerequisite run: {trunk or 'reuse disabled'}")
     if args.submit:
         deploy.gcloud("submit", job_id, "--config=-", data=json.dumps(spec))

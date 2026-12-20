@@ -257,6 +257,13 @@ PPO update that reaches or crosses each threshold. For example, with a
 occurs at 1,024 steps if training continues. The final policy is saved
 separately.
 
+`EVAL_FREQ` controls how often to evaluate during training. For example,
+set both `CHECKPOINT_EVERY` and `EVAL_FREQ` to `50000` to save and evaluate
+every 50,000 steps. The managed CLI and Batch accept
+`--checkpoint-every 50000 --eval-freq 50000`. Leave `EVAL_FREQ` blank to
+use the stage default. Swimmers evaluate at every save, so an explicit
+evaluation interval must match the save interval.
+
 For registered models, `RUN_KIND` selects the run directory. The default
 `certify` uses `<algorithm>/`, `screen` uses `<algorithm>_screen/` and
 `quick_test` uses `<algorithm>_quick_test/`. This keeps screens and quick
@@ -361,7 +368,7 @@ Leave `RETRAIN_FROM`, `RUN_LABEL` and `CHECKPOINT_PATH` empty. In section 2,
 leave `STAGE_OVERRIDE` blank to resume the selected behavior. If training
 stopped during a prerequisite, enter that stage's ID or number instead.
 
-Keep the original `RUN_KIND`, `TOTAL_TIMESTEPS` and `CHECKPOINT_EVERY` settings.
+Keep the original `RUN_KIND`, `TOTAL_TIMESTEPS`, `CHECKPOINT_EVERY` and `EVAL_FREQ` settings.
 In-place resume subtracts the steps already saved in the checkpoint from the
 original stage budget. Keep `CRITIC_PHASE` and the optimizer settings unchanged.
 The trainer checks the recorded recipe digest (`hyperparameters_sha256`)

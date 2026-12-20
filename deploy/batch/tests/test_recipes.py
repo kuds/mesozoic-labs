@@ -18,8 +18,11 @@ from notebook_support.sb3.session import TrainingSession
 @pytest.mark.parametrize("behavior", ["hold", "locomote", "follow_direction"])
 @pytest.mark.parametrize("seed", [42, 60, 80])
 @pytest.mark.parametrize("resume", [False, True])
-@pytest.mark.parametrize("kind", ["certify", "quick_test"])
-def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "kind, intervals",
+    [("certify", {}), ("quick_test", {}), ("certify", {"checkpoint_every": 50_000, "eval_freq": 50_000})],
+)
+def test_batch_recipe(species, behavior, seed, resume, kind, intervals, tmp_path, monkeypatch):
     trunk = "" if behavior == "hold" else "certified-parent"
     sessions = []
     monkeypatch.setattr(TrainingSession, "run", lambda session: sessions.append(session))
@@ -48,6 +51,7 @@ def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypat
         kind=kind,
         image="unit",
         resume=resume,
+        **intervals,
     )
     if trunk:
         stage_parents.assert_called_once_with(None, "certify", tmp_path / worker.destination(species, "certify"), trunk)
@@ -59,6 +63,8 @@ def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypat
     quick = kind == "quick_test"
     if quick:
         args.extend(["--checkpoint-every", "10000"])
+    if intervals:
+        args.extend(["--checkpoint-every", "50000", "--eval-freq", "50000"])
     cli.run(species, "anatomical", args)
     batch, terminal = sessions
     if quick:
@@ -76,14 +82,16 @@ def test_batch_recipe(species, behavior, seed, resume, kind, tmp_path, monkeypat
         run_id="trial",
         run_kind=kind,
         trunk_from=trunk,
-        checkpoint_every="10000" if quick else "",
+        checkpoint_every="10000" if quick else intervals.get("checkpoint_every", ""),
+        eval_freq=intervals.get("eval_freq", ""),
     )
     expected = replace(notebook.config, use_google_drive=False, auto_disconnect=False)
     assert batch.config == terminal.config == expected
     assert (expected.behavior, expected.algorithm, expected.n_envs) == (behavior, "ppo", 4)
     assert expected.trunk_from == trunk
     assert expected.stage_override == (behavior if resume else None)
-    assert expected.checkpoint_interval == (10_000 if quick else 100_000)
+    assert expected.checkpoint_interval == intervals.get("checkpoint_every", 10_000 if quick else 100_000)
+    assert expected.eval_freq == intervals.get("eval_freq")
     curriculum = Curriculum(batch)
     curriculum.stage_configs = load_all_stages(batch.model_id)
     stage = load_stage_manifest(batch.model_id).resolve_behavior(behavior)

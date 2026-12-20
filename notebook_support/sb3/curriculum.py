@@ -599,6 +599,7 @@ class Curriculum:
         ALGORITHM = self.config.algorithm
         CHECKPOINT_EVERY = self.config.checkpoint_interval
         CHECKPOINT_SELECTION_SEED = self.checkpoint_selection_seed
+        EVAL_FREQ = self.config.eval_freq
         EVALUATION_SEED = self.evaluation_seed
         HARDWARE_LABEL = self.hardware_label
         LOG_BASE = self.log_base
@@ -659,7 +660,7 @@ class Curriculum:
             task_load_mode,
             parent_run_id=None,
             label=None,
-            eval_freq=None,
+            eval_freq=EVAL_FREQ,
             save_freq=CHECKPOINT_EVERY,
             evaluate=True,
         ):

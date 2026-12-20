@@ -155,6 +155,7 @@ def test_one_form_and_workflow_for_every_model():
         "STAGE_OVERRIDE",
         "CHECKPOINT_PATH",
         "CHECKPOINT_EVERY",
+        "EVAL_FREQ",
         "EVAL_WORKERS",
         "RUN_KIND",
     ):
@@ -266,6 +267,10 @@ def test_current_advanced_budget_reaches_staged_training(notebook):
         ({"CHECKPOINT_EVERY": True}, "CHECKPOINT_EVERY"),
         ({"CHECKPOINT_EVERY": "5.5"}, "CHECKPOINT_EVERY"),
         ({"SPECIES": SPECIES[0], "CHECKPOINT_EVERY": -1}, "CHECKPOINT_EVERY"),
+        ({"EVAL_FREQ": True}, "EVAL_FREQ"),
+        ({"EVAL_FREQ": "1.5"}, "EVAL_FREQ"),
+        ({"EVAL_FREQ": "0"}, "EVAL_FREQ"),
+        ({"SPECIES": SPECIES[0], "EVAL_FREQ": "50000", "CHECKPOINT_EVERY": "20000"}, "EVAL_FREQ"),
         ({"SPECIES": SPECIES[0], "EVAL_WORKERS": 0}, "EVAL_WORKERS"),
         ({"SPECIES": SPECIES[0], "RUN_KIND": "quick_test"}, "RUN_KIND"),
         ({"RUN_KIND": "misspelled"}, "RUN_KIND"),
