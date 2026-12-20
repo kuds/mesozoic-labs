@@ -548,7 +548,7 @@ def load_stage_manifest_file(path: "Path | str") -> StageManifest:
     """Read the stage manifest file at *path*, with no model identity.
 
     The reader under :func:`load_stage_manifest`, and the one a stage TOML's
-    ``extends`` resolves through (``config._read_stage_toml``): the
+    ``extends`` resolves through (``config.read_stage_toml``): the
     ``stages.toml`` beside that TOML, so no identity is read off directory
     names (review L2).  Config files resolve against *path*'s own directory.
 

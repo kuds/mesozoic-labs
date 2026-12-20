@@ -60,6 +60,28 @@ def test_hold_pressure_measurements_match_the_feet_and_control_rate(model_id):
     assert ("reward_stance_cop_band" in info) == (band_weight > 0)
 
 
+@pytest.mark.parametrize("model_id", [mid for mid in BIPEDS if mid.embodiment == "anatomical"], ids=str)
+def test_touch_rewards_use_simultaneous_substeps(model_id, monkeypatch):
+    with build_env(model_id, "hold") as env:
+        env.reset(seed=3042)
+        action = np.zeros(env.model.nu)
+        # A posed state has only one row. Compsognathus still divides by the full frame skip.
+        monkeypatch.setattr(env, "_foot_contact_forces", lambda: (0.1, 0.1))
+        _, posed = env._get_reward_info(action)
+        divisor = env.frame_skip if model_id == ModelId("compsognathus_longipes", "anatomical") else 1
+        assert posed["reward_airborne_substeps"] == -env.airborne_substep_weight / divisor
+
+        block = np.zeros((env.frame_skip, 2))
+        block[:3] = env._body_weight_n * np.array([[1.0, 0.0], [0.7, 0.9], [0.0, 1.2]])
+        block[3] = (0.1, 0.1)
+        block[4:] = (0.10001, 0.0)
+        monkeypatch.setattr(env, "_substep_foot_force_block", lambda: block)
+        _, info = env._get_reward_info(action)
+        assert info["peak_foot_force_bw"] == pytest.approx(1.6)
+        assert info["airborne_substeps"] == 1
+        assert info["reward_airborne_substeps"] == -env.airborne_substep_weight / env.frame_skip
+
+
 @pytest.mark.parametrize("model_id", BIPEDS, ids=str)
 def test_biped_holds_require_sustained_load_on_each_foot(model_id):
     """A one-second weight shift can leave the whole episode above the 40% floor."""

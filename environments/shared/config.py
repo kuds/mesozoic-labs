@@ -16,8 +16,11 @@ level deep and never [curriculum]:
 
 The [commands] table makes the stage's body-relative command live (decision
 D-D60).  ``mode`` names the live command mode ("heading" or
-"heading_and_speed") and every other key is a
-``direction_commands.DirectionCommandConfig`` field.  A stage without the
+"heading_and_speed") and the other keys configure ``DirectionCommandConfig``.
+The optional ``stand_weights_from_hold`` list selects weights from Hold for zero
+commands. Explicit stand weights may cover other terms.
+In [env], ``stand_settings_from_hold`` selects settings for all steps.
+Both lists resolve before inheritance, recording and fingerprinting.  A stage without the
 table runs command_mode "none", and the hold stage never declares one:
 
     [commands]
@@ -222,7 +225,7 @@ _CONFIGS_DIR = _REPO_ROOT / "configs"
 # manifest; no stage file is found by globbing its name.
 
 #: Every top-level table a stage TOML may declare.  This is the complete set
-#: the loader below reads, once :func:`_read_stage_toml` has resolved and
+#: the loader below reads, once :func:`read_stage_toml` has resolved and
 #: removed the one other top-level key, ``extends``.  The trainers (the CLI
 #: and the notebook), the report scripts and the recovery harnesses go
 #: through :func:`load_stage_config`. ``train_behaviors`` reads only the
@@ -249,8 +252,8 @@ _ALGORITHM_TABLES = ("ppo", "sac")
 #: inherited key by key like ``[env]``, so a stage that widens its parent's
 #: command distribution states only the keys it changes.
 _INHERITABLE_TABLES = ("stage", "env", "commands", "ppo", "sac")
-#: The [commands] key naming the live command mode; every other key is a
-#: ``DirectionCommandConfig`` field.
+#: The [commands] key naming the live command mode; the resolved remaining keys
+#: are ``DirectionCommandConfig`` fields.
 COMMANDS_MODE_KEY = "mode"
 #: The stage that never declares [commands] (decision D-D60): hold runs
 #: command_mode "none", which its six-heading certificate
@@ -359,14 +362,14 @@ def _tables_holding_extends(body: Any, dotted: str) -> list[str]:
     return found
 
 
-def _load_stage_toml(path: Path) -> dict[str, Any]:
+def _parse_stage_toml(path: Path) -> dict[str, Any]:
     """Parse the stage TOML at *path*, refusing an ``extends`` written inside any table.
 
     ``extends`` is a top-level key.  Written after a header, at any depth, it
     lands inside that table (after ``[ppo.policy_kwargs]``, in the
     ``policy_kwargs`` dict), where nothing would resolve it.  The top-level
     value itself is not walked, so a malformed one gets the resolver's own
-    error.  Both reads in :func:`_read_stage_toml`, the file's and its
+    error.  Both reads in :func:`read_stage_toml`, the file's and its
     parent's, go through here.
     """
     with open(path, "rb") as f:
@@ -382,7 +385,56 @@ def _load_stage_toml(path: Path) -> dict[str, Any]:
     return raw
 
 
-def _read_stage_toml(path: Path) -> dict[str, Any]:
+def _sibling_stage(path: Path, parent_id: str, source: str) -> Path:
+    from .stage_manifest import StageManifestError, load_stage_manifest_file
+
+    model_dir = path.absolute().parent
+    try:
+        entry = load_stage_manifest_file(model_dir / "stages.toml").by_id(parent_id)
+    except StageManifestError as exc:
+        raise ValueError(
+            f"{path}: {source} stage {parent_id!r}, which the stage manifest of its own directory does not "
+            f"resolve ({exc}); a stage TOML loads only from its model directory."
+        ) from exc
+    return model_dir / entry.config_file
+
+
+def _load_stage_toml(path: Path, tables: list[str] | None = None) -> dict[str, Any]:
+    """Resolve named Hold values before a child stage can replace the stand block."""
+    raw = _parse_stage_toml(path)
+    hold: dict[str, Any] | None = None
+    for table, key in (("commands", "stand_weights_from_hold"), ("env", "stand_settings_from_hold")):
+        if tables is not None and table not in tables:
+            continue
+        target = raw.get(table)
+        if not isinstance(target, dict) or key not in target:
+            continue
+        names = target.pop(key)
+        if (
+            not isinstance(names, list)
+            or not names
+            or not all(isinstance(k, str) for k in names)
+            or len(set(names)) != len(names)
+        ):
+            raise ValueError(f"{path}: [{table}] {key} must list unique Hold names")
+        if hold is None:
+            sibling = _sibling_stage(path, COMMAND_FREE_STAGE_ID, key)
+            base = _parse_stage_toml(sibling)
+            if path.samefile(sibling) or "extends" in base or not isinstance(base.get("env"), dict):
+                raise ValueError(f"{path}: {key} requires a separate Hold stage with its own [env]")
+            hold = base["env"]
+        if missing := sorted(set(names) - hold.keys()):
+            raise ValueError(f"{path}: {key} names missing Hold [env] keys {missing}")
+        destination = target.setdefault("stand_weights", {}) if table == "commands" else target
+        if not isinstance(destination, dict):
+            raise ValueError(f"{path}: {key} requires [commands.stand_weights] to be a table")
+        if conflicts := sorted(set(names) & destination.keys()):
+            raise ValueError(f"{path}: [{table}] {key} conflicts with {conflicts}")
+        destination.update({k: hold[k] for k in names})
+    return raw
+
+
+def read_stage_toml(path: Path) -> dict[str, Any]:
     """Read the stage TOML at *path*, with its ``extends`` key resolved.
 
     ``extends = { stage = "<id>", tables = [...] }`` names a parent stage and
@@ -430,18 +482,8 @@ def _read_stage_toml(path: Path) -> dict[str, Any]:
             f"{path}: extends cannot inherit {refused}; it may list only {list(_INHERITABLE_TABLES)}, "
             "and never [curriculum]: a stage's budget and advancement gate are its own."
         )
-    from .stage_manifest import StageManifestError, load_stage_manifest_file
-
-    model_dir = path.absolute().parent
-    try:
-        entry = load_stage_manifest_file(model_dir / "stages.toml").by_id(parent_id)
-    except StageManifestError as exc:
-        raise ValueError(
-            f"{path}: extends stage {parent_id!r}, which the stage manifest of its own directory does not "
-            f"resolve ({exc}); a stage TOML that extends another loads only from its model directory."
-        ) from exc
-    parent_path = model_dir / entry.config_file
-    parent = _load_stage_toml(parent_path)
+    parent_path = _sibling_stage(path, parent_id, "extends")
+    parent = _load_stage_toml(parent_path, tables)
     if "extends" in parent:
         raise ValueError(
             f"{path}: extends {parent_path}, which itself extends another stage; extends is one level "
@@ -474,7 +516,7 @@ def load_stage_config(
             automatic discovery when provided.  A file that ``extends``
             another stage finds that parent through the stage manifest of
             its own directory, whatever *model_id* says, so it loads only
-            from inside a model directory (:func:`_read_stage_toml`).
+            from inside a model directory (:func:`read_stage_toml`).
 
     Returns:
         Dictionary with keys "name", "description", "env_kwargs",
@@ -500,7 +542,7 @@ def load_stage_config(
             :data:`_STAGE_CONFIG_TABLES` (the retired ``[jax]`` among them),
             one of those tables written as something other than a table, the
             retired ``[curriculum.jax]`` sub-table, an ``extends`` that
-            :func:`_read_stage_toml` refuses, an [env] that names the
+            :func:`read_stage_toml` refuses, an [env] that names the
             command keys, a ``[commands]`` table that
             :func:`_stage_command_kwargs` refuses, or a forward-velocity ramp
             key (:data:`FORWARD_VELOCITY_RAMP_KEYS`) beside a live command.
@@ -523,7 +565,7 @@ def load_stage_config(
         path = model_id.path(_CONFIGS_DIR) / entry.config_file
         stage_id = entry.id
 
-    raw = _read_stage_toml(path)
+    raw = read_stage_toml(path)
 
     unknown_tables = sorted(set(raw) - _STAGE_CONFIG_TABLES)
     if unknown_tables:

@@ -63,7 +63,9 @@ EDITED_SINCE_MEASUREMENT = {
     # The shared observation and home-relative control methods change policy identity.
     # Recovery nulls use fixed commands. The reset and zero-action traces and the
     # controls for identical inputs are unchanged on both Compsognathus models.
-    "environments/shared/base_env.py": "1cdca2b0ecb017e1714cdb241e06c69b0dd143d97f038bf02ce00072c66d388c",
+    # 2026-12-20. Extracted the same peak and airborne touch reductions. Recover keeps its substep window,
+    # denominator, controller and policy inputs. Seeded reward and motion traces match before and after.
+    "environments/shared/base_env.py": "c4a862a89106d8a7464d0d569f7d72b7a07243e16779c345ef3ab309992f4740",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
@@ -114,7 +116,9 @@ EDITED_SINCE_MEASUREMENT = {
     # every digest is unchanged and both profiles re-assemble (--check).
     # The anatomical residual hook keeps the same mask, slope and residual**3
     # evaluation before applying the shared home-relative scaling.
-    "environments/compsognathus_longipes/anatomical/env.py": "990e120046854caf0fbba95402f824e4dec17655d05f47b4d5789a0b347d1d81",
+    # 2026-12-20. Extracted the same peak and airborne touch reductions. Recover keeps its substep window,
+    # denominator, controller and policy inputs. Seeded reward and motion traces match before and after.
+    "environments/compsognathus_longipes/anatomical/env.py": "e469aed87426bedc038e198e6cdafa0cc9ff78a24a2b2b5202eed9c78826b93b",
     # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
     # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
     # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are

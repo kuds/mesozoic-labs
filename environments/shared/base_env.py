@@ -53,6 +53,7 @@ from .episode_start import ACTUATION_DELAY_STREAM_KEY as _ACTUATION_DELAY_STREAM
 from .episode_start import OBSERVATION_NOISE_STREAM_KEY as _OBSERVATION_NOISE_STREAM_KEY
 from .episode_start import EpisodeStartHook
 from .episode_start import feature_stream as _feature_stream
+from .floor_contact.reduction import CONTACT_THRESHOLD_N
 from .heading_observation import body_to_world, heading_free_root_segments, root_quaternion, world_to_heading
 from .observation_noise import ObservationNoise as _ObservationNoise
 from .observation_noise import resolve_observation_noise as _resolve_observation_noise
@@ -96,8 +97,8 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
     Species hook with a base implementation driven by ``_foot_sensor_groups``:
 
     ``_foot_contact_forces() -> tuple[float, ...]``
-        INSTANTANEOUS total floor-contact force under each foot from the
-        current ``data.sensordata``, in a stable per-species order, summing
+        Instantaneous touch per foot, which can include foot-on-foot contact.
+        Reads ``data.sensordata`` in a stable per-species order, summing
         every sensor that sees that foot (T-Rex: plantar pad + three digits;
         brachiosaurus: pad + meta).  **The arity is the number of feet** -- 2
         on the bipeds, 4 on the quadrupeds -- so callers must either sum it
@@ -1387,7 +1388,7 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         return tuple(float(value) for value in self._substep_min_foot_forces)
 
     def _substep_foot_force_block(self) -> np.ndarray:
-        """Per-foot force sum at every substep of the current control step, ``(frame_skip, n_feet)``.
+        """Per-foot touch sensor sum at every substep, ``(frame_skip, n_feet)``.
 
         A fresh copy, so a caller cannot edit the step's record.  Falls back
         to the instantaneous read as a single row under the same rule as
@@ -1399,6 +1400,16 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         if self._substep_foot_forces is None or self._substep_contact_step != self._step_count:
             return np.asarray([self._foot_contact_forces()], dtype=np.float64).reshape(1, -1)
         return self._substep_foot_forces.copy()
+
+    @staticmethod
+    def _peak_touch_force_bw(block: np.ndarray, body_weight_n: float) -> float:
+        """Peak simultaneous sum of foot touch forces in body weights."""
+        return float(block.sum(axis=1).max()) / body_weight_n
+
+    @staticmethod
+    def _airborne_touch_substeps(block: np.ndarray) -> int:
+        """Count substeps where every foot's touch is at or below the contact threshold."""
+        return int(np.count_nonzero(np.all(block <= CONTACT_THRESHOLD_N, axis=1)))
 
     def _accumulate_substep(self, substep: int) -> None:
         """Species hook, called by :meth:`step` after every physics substep; a no-op here.

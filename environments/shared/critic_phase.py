@@ -42,7 +42,7 @@ reward term on an earlier step (since 2026-12-12): its floor impacts are charged
 rewards that follow ``k`` = 10 to 99 (after the 0.10 s reset grace,
 through ``floor_impact_settle_steps``, 100, set to match its ``[curriculum] settle_steps``), on every step of its
 hold stage and, in its locomote and follow_direction stages, only on stand steps (an exactly zero live command,
-whose ``[commands.stand_weights]`` block is the only place those stages pay ``floor_impact_weight``).  ``settled``
+whose ``stand_weights_from_hold`` block is the only place those stages pay ``floor_impact_weight``).  ``settled``
 and ``discount`` do not mark that end (``ramp`` is 0.5 at ``k`` = 100).  No off-by-one: ``BaseDinoEnv.step``
 increments ``_step_count`` before it builds the observation and the reward, so the observation returned with
 ``_step_count == k`` is followed by the reward of step ``k + 1``, which the T. rex's and Compsognathus's settle

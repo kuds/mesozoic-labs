@@ -30,7 +30,6 @@ from __future__ import annotations
 import functools
 import json
 import math
-import re
 import shutil
 from dataclasses import fields, replace
 from pathlib import Path
@@ -61,7 +60,7 @@ from environments.shared.task_fingerprint import (
     stage_task_fingerprint,
 )
 from environments.shared.tests import pilot_rollout_golden, reset_golden
-from environments.shared.tests.stage_toml_helpers import replace_commands_table
+from environments.shared.tests.stage_toml_helpers import replace_commands_table, stand_settings_from_hold
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
@@ -567,28 +566,20 @@ def test_the_golden_was_captured_before_the_move():
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_replay_restores_only_inherited_pilot_settings(model_id):
-    """D-D62 copied the cited stand settings into the locomote stage's ``[env]``.
-    The T. rex's retained width reference now cites Recovery after Arm M changed Hold.
-    Replay also restores the former gait weights for the two quadruped pilots. The task digests above
-    check the effective settings against the original capture.
-    """
+    """Replay restores inherited stand settings and two quadruped gait weights from the pilot."""
     from environments.shared.train_behaviors import read_recipe
 
-    path = model_id.path(REPOSITORY_ROOT / "configs") / "locomote.toml"
-    cited, table = set(), None
-    for line in path.read_text().splitlines():
-        if line.startswith("["):
-            table = line.strip()
-        elif table == "[env]" and re.match(r"^\w+\s*=[^#]*#\s*(?:hold|recover)\.toml:\d+", line):
-            cited.add(line.split("=", 1)[0].strip())
+    inherited = set(stand_settings_from_hold(model_id))
+    if model_id == TYRANNOSAURUS_REX:
+        inherited.add("stance_width_reference")  # Retained from Recover after Arm M.
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
-    assert set(restored) == cited and len(restored) == len(cited)
+    assert set(restored) == inherited and len(restored) == len(inherited)
     recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
     parsed, _, _, env_kwargs = read_recipe(recipe, model_id)
     if model in pilot_rollout_golden.GAIT_SYMMETRY_WEIGHT_AT_CAPTURE:
-        cited.add("gait_symmetry_weight")
-    assert cited <= set(env_kwargs) - set(parsed.get("env", {}))
+        inherited.add("gait_symmetry_weight")
+    assert inherited <= set(env_kwargs) - set(parsed.get("env", {}))
 
 
 @pytest.mark.parametrize(

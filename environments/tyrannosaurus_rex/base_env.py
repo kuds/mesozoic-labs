@@ -78,7 +78,11 @@ from environments.shared.direction_commands import (
     DirectionCommandState,
 )
 from environments.shared.heading_observation import body_to_world, world_to_heading
-from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
+from environments.shared.reward_functions import (
+    ACTION_SATURATION_RAMP_START,
+    reward_biped_cop_band,
+    validate_action_saturation_threshold,
+)
 from environments.shared.reward_functions import (
     reward_action_saturation as _reward_action_saturation_pure,
 )
@@ -244,11 +248,6 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # guard).  "state" is screen MST-1's step-free arm (decision D-D83 (5)).
     _STANCE_TERMS_GATES = ("settle", "state")
     _ACTION_PENALTY_SOURCES = ("filtered", "raw")
-    # A foot (or the pair) reads as airborne at or below this touch force, in
-    # N: the floor-truth library's contact threshold (gait.constants
-    # CONTACT_THRESHOLD_N, which a species env may not import) and the
-    # stance-duty diagnostics' default.
-    _AIRBORNE_TOUCH_N = 0.1
     _camera_distance = 3.0
     _camera_azimuth = 135
     _camera_elevation = -20
@@ -1327,100 +1326,33 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
             info["stance_stagger_quality"] = float(stagger_quality)
             info["reward_stance_stagger"] = float(reward_stance_stagger) if stagger_gate else 0.0
 
-        # 8i. Per-foot centre-of-pressure band (off unless
-        # stance_cop_band_weight > 0; its info keys exist only then).  A
-        # Gaussian PENALTY on each foot's whole-foot CoP (the judge's K2b
-        # reading for this step: every floor contact of the limb over the
-        # step's substeps, in span half-lengths, floor_contact/step_cop.py)
-        # outside [stance_cop_band_lower, stance_cop_band_upper], with the pad's own
-        # CoP held to [stance_cop_band_pad_lower, stance_cop_band_pad_upper]
-        # as well, so load moved onto the digits cannot pay the band (guard 2).
-        # Each foot's quality is scaled by a guard factor (guard 1, a ramp): 0
-        # for a foot that is unloaded or stands off its pad, or carries at
-        # most stance_cop_band_full_price_load_share of the two limbs' floor
-        # load, 1 from stance_cop_band_min_load_share up, linear between.  A
-        # foot whose guard is 0 pays the per-foot maximum, so lifting a foot
-        # never lowers the price, and at fixed readings a lighter foot never
-        # pays less; the price has no step at the bar.  The ramp leaves a
-        # bounded door: a lighter foot whose CoP is back in band pays 1 - g of
-        # the per-foot maximum, less than a loaded foot u out of band when
-        # g > exp(-(u / tolerance)^2) (at the defaults from share 0.30 for
-        # u 0.3, never at 0.25 or below).  Paid only after the settle, like
-        # the stagger term (and like it from step 1 under stance_terms_gate =
-        # "state", and a stand-block term of a live stage,
-        # 8g).  -w mean_feet
-        # (1 - q); every reading is fore-aft, the guard is per foot and the
-        # mean is symmetric, so the term is exactly mirror-invariant.
-        # Defaults (spans of 70 mm): band [-0.6, +0.4] (the split diagnosis'
-        # tight band, AUC 1.000 on both failing panels), pad band
-        # [-0.65, +0.65] (the band widened by the digits' observed
-        # whole-foot-minus-pad shift, p1..p99 -0.25..+0.04), tolerance 0.357
-        # (25 mm), the guard's ramp from share 0.25 to 0.35 (the v2 gate's
-        # windowed load-share bar; the maintainer's 2026-10-20 decision 3a).
-        # The screened dose is w 0.30, the stagger term's maximum (decision
-        # D-D40; docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md
-        # §20.2 and §21.1).  Info per foot: <s>_cop_band_guard is the guard
-        # factor and <s>_cop_band_counted is 1 only at a guard of 1 (the
-        # design's counted rule), so 1 - counted is how often a guard fires
-        # and 1 - guard how much.  The arithmetic is
-        # reward_functions.cop_band_load_guard's and reward_stance_cop_band's,
-        # operation for operation, on the two feet as Python floats (their
-        # 2-element numpy calls cost about 35 us a step), keeping their one
-        # np.exp over both feet (math.exp moves some values by an ulp): the
-        # band's tests pin every value to theirs byte for byte.  Like
-        # reward_stance_stagger, it is in DiagnosticsCallback.REWARD_KEYS: the
-        # committed hold pays it since the stance-landing decision of 2026-11-06
-        # (a listed key that no info carries is written to a run's diagnostics.npz
-        # as a NaN series).
+        # 8i. Price the worse of the whole-foot and pad pressure errors,
+        # with a per-foot guard against shedding load (decision D-D40).
+        # Publish the readings even during settling, when the penalty is off.
         if self.stance_cop_band_weight > 0.0:
             reading = self._cop_band().reading(self._step_count, self.model, self.data)
-            feet = list(
-                zip(
-                    reading.foot_cop.tolist(),
-                    reading.foot_loaded.tolist(),
-                    reading.pad_cop.tolist(),
-                    reading.pad_loaded.tolist(),
-                    reading.leg_force_mean.tolist(),
-                    reading.digit_share.tolist(),
-                )
+            penalty, shares, guards, band_quality = reward_biped_cop_band(
+                reading,
+                full_price_share=self.stance_cop_band_full_price_load_share,
+                min_share=self.stance_cop_band_min_load_share,
+                band=(self.stance_cop_band_lower, self.stance_cop_band_upper),
+                pad_band=(self.stance_cop_band_pad_lower, self.stance_cop_band_pad_upper),
+                tolerance=self.stance_cop_band_tolerance,
+                weight=self.stance_cop_band_weight,
             )
-            limb_total = float(reading.leg_force_mean.sum())
-            full_price = self.stance_cop_band_full_price_load_share
-            ramp = self.stance_cop_band_min_load_share - full_price  # > 0: the validation's full_price < min
-            lower, upper = self.stance_cop_band_lower, self.stance_cop_band_upper
-            pad_lower, pad_upper = self.stance_cop_band_pad_lower, self.stance_cop_band_pad_upper
-            tolerance = max(self.stance_cop_band_tolerance, 1e-8)
-            shares, guards, exponents = [], [], []
-            for foot_cop, foot_loaded, pad_cop, pad_loaded, limb, _digit_share in feet:
-                share = limb / limb_total if limb_total > 0.0 else 0.0
-                loaded = foot_loaded and pad_loaded and math.isfinite(share)
-                guard = min(max((share - full_price) / ramp, 0.0), 1.0) if loaded else 0.0
-                excess = 0.0  # a foot whose guard is 0 scores 0: its readings (NaN when unloaded) are not read
-                if guard > 0.0:
-                    whole = max(lower - foot_cop, 0.0) + max(foot_cop - upper, 0.0)
-                    pad = max(pad_lower - pad_cop, 0.0) + max(pad_cop - pad_upper, 0.0)
-                    excess = max(whole, pad)
-                scaled = excess / tolerance
-                shares.append(share)
-                guards.append(guard)
-                exponents.append(-(scaled * scaled))
-            gaussian = np.exp(exponents).tolist()
-            band_quality = [guard * value if guard > 0.0 else 0.0 for guard, value in zip(guards, gaussian)]
-            band_gate = self._stance_terms_settled()
             for index, label in enumerate(("r", "l")):
-                foot_cop, foot_loaded, pad_cop, pad_loaded, _limb, digit_share = feet[index]
-                info[f"{label}_cop_band_foot_cop"] = foot_cop if foot_loaded else 0.0
-                info[f"{label}_cop_band_pad_cop"] = pad_cop if pad_loaded else 0.0
+                digit_share = float(reading.digit_share[index])
+                info[f"{label}_cop_band_foot_cop"] = (
+                    float(reading.foot_cop[index]) if reading.foot_loaded[index] else 0.0
+                )
+                info[f"{label}_cop_band_pad_cop"] = float(reading.pad_cop[index]) if reading.pad_loaded[index] else 0.0
                 info[f"{label}_cop_band_load_share"] = shares[index]
                 info[f"{label}_cop_band_digit_share"] = digit_share if math.isfinite(digit_share) else 0.0
                 info[f"{label}_cop_band_guard"] = guards[index]
                 info[f"{label}_cop_band_counted"] = 1.0 if guards[index] >= 1.0 else 0.0
                 info[f"{label}_cop_band_quality"] = band_quality[index]
             info["stance_cop_band_quality"] = (band_quality[0] + band_quality[1]) / 2.0
-            reward_stance_cop_band = -self.stance_cop_band_weight * (
-                ((1.0 - band_quality[0]) + (1.0 - band_quality[1])) / 2.0
-            )
-            info["reward_stance_cop_band"] = reward_stance_cop_band if band_gate else 0.0
+            info["reward_stance_cop_band"] = penalty if self._stance_terms_settled() else 0.0
 
         # 9. Gait symmetry (reward alternating foot contacts, shared helper)
         reward_gait, alternation_ratio = self._compute_gait_symmetry(
@@ -1429,20 +1361,12 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         info["alternation_ratio"] = alternation_ratio
         info["reward_gait"] = reward_gait
 
-        # 9b. Floor impact and airborne substeps, from every physics substep's
-        # per-foot touch (BaseDinoEnv.step keeps the block beside the MIN the
-        # support terms read).  Touch is pad plus digits, and nothing but the
-        # feet touches the floor while the animal is standing, so the summed
-        # touch is the animal's floor force: it equals floor truth to 1e-12 N
-        # on every recorded step of the physics-r8 panels.  The impact term
-        # prices the step's PEAK above floor_impact_threshold_bw body
-        # weights; the airborne term the share of the step's substeps on
-        # which every foot is unloaded.  Both run over the whole episode,
-        # settle included, where the support terms' step-level MIN and the
-        # unscored-in-v1 settle let a stomp or a two-foot hop go unpriced.
+        # 9b. Charge uncapped peak impact and simultaneous unloading from
+        # the first step. Summed pad and digit touch matched measured floor
+        # force to 1e-12 N on the physics-r8 panels.
         foot_force_block = self._substep_foot_force_block()
-        peak_foot_force_bw = float(foot_force_block.sum(axis=1).max()) / self._body_weight_n
-        airborne_substeps = int(np.count_nonzero(np.all(foot_force_block <= self._AIRBORNE_TOUCH_N, axis=1)))
+        peak_foot_force_bw = self._peak_touch_force_bw(foot_force_block, self._body_weight_n)
+        airborne_substeps = self._airborne_touch_substeps(foot_force_block)
         reward_floor_impact = 0.0
         if self.floor_impact_weight > 0.0:
             reward_floor_impact = -self.floor_impact_weight * max(

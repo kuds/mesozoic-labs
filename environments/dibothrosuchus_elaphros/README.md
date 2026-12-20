@@ -143,7 +143,7 @@ up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes,
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
 stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
-stand block (`[commands.stand_weights]`, 10 weights) pays the hold stage's reward weights, so zero means stand still,
+stand block (`stand_weights_from_hold`, 10 weights) pays the hold stage's reward weights, so zero means stand still,
 not march in place. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
 training steps. The standing-idle penalty is not paid on a zero command. After training the locomote stage is judged
 on its `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold and the

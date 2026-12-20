@@ -1,5 +1,6 @@
 """Tests for the CLI entry point (cli.py)."""
 
+import shutil
 from copy import deepcopy
 from unittest.mock import MagicMock, patch
 
@@ -853,9 +854,9 @@ def test_live_command_refuses_the_same_ramps_from_toml_and_overrides(tmp_path, m
     from environments.shared.stage_manifest import load_stage_manifest
 
     entry = load_stage_manifest(model_id).by_id("locomote")
-    source = model_id.path(REPOSITORY_ROOT / "configs") / entry.config_file
-    path = tmp_path / entry.config_file
-    text = source.read_text(encoding="utf-8")
+    directory = shutil.copytree(model_id.path(REPOSITORY_ROOT / "configs"), tmp_path / "model")
+    path = directory / entry.config_file
+    text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("[curriculum]\n", f"[curriculum]\n{setting}\n", 1), encoding="utf-8")
     with pytest.raises(ValueError, match="trains no forward-velocity ramp") as error:
         load_stage_config(model_id, entry.reference, config_path=str(path))

@@ -34,10 +34,10 @@ tracking_window_s = 2.4 # One full stride of the adult reference walk at cruise.
 cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
-[commands.stand_weights]
-drift_penalty_weight = 0.5 # hold.toml:6
-smoothness_weight = 0.1 # hold.toml:7
-spin_penalty_weight = 0.1 # hold.toml:8
+# At zero command, use Hold weights for the terms that differ from cruise.
+stand_weights_from_hold = [
+    "drift_penalty_weight", "smoothness_weight", "spin_penalty_weight",
+]
 
 [ppo]
 learning_rate = 0.0003

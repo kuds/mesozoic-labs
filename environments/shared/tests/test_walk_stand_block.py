@@ -1,30 +1,14 @@
-"""Each locomote stage's stand block is its hold stage's reward, line for line (decision D-D62).
+"""At a zero command, Locomote pays Hold weights except for documented differences.
 
-A locomote stage's ``[commands.stand_weights]`` is paid in place of its ``[env]`` weights on every step under an
-exactly zero command, so that zero means stand.  The rule every committed locomote stage follows: at a zero command
-each reward weight is the hold stage's (``hold.toml`` ``[env]``, or the constructor default the hold stage runs at),
-and so is each setting of a term (a tolerance, a reference, a force floor), except where this module lists the
-difference with its reason.  A weight both share is paid anyway and is not restated; one the locomote stage's
-``[env]`` holds at another value is restated in the stand block, and the stand block swaps weights only
-(``BaseDinoEnv._stand_block``), so a stand term's settings are declared in the locomote stage's ``[env]``, each at
-the term's weight 0 there.
-
-The tests hold that rule from both sides, so neither the hold stage nor the locomote stage can drift without one
-failing:
-
-* each weight at a zero command is the hold stage's, or a listed difference whose values really differ;
-* the stand block restates no weight the locomote stage already pays;
-* each stand weight and stand-term setting cites its source line in ``hold.toml`` (or ``recover.toml`` for the
-  T. rex's retained width settings), and that line holds the same key at the same value;
-* every setting is the hold stage's, or a listed difference;
-* the stand-term settings move no reward on a cruise step (their terms are at weight 0 there), and do move the
-  reward on a stand step (the block runs them).
+Test the effective settings, including constructor defaults. Only weights
+switch at a stop. Settings for stand terms apply throughout the episode
+and must leave cruise behavior unchanged (D-D62).
 """
 
 from __future__ import annotations
 
 import inspect
-import re
+import shutil
 import tomllib
 from functools import cache
 from typing import Any
@@ -42,6 +26,7 @@ from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.species_names import model_ids
 from environments.shared.species_registry import get_species_config
 from environments.shared.task_fingerprint import NON_TASK_ENV_PARAMS
+from environments.shared.tests.stage_toml_helpers import stand_settings_from_hold
 
 MODEL_IDS = model_ids(backend="stable-baselines3")
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
@@ -136,11 +121,6 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
     },
 }
 
-#: A locomote.toml line that cites the source it copies: ``key = value  # hold.toml:N ...``.
-_CITATION = re.compile(
-    r"^(?P<key>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*(?P<value>[^#]+?)\s*#\s*(?P<file>hold\.toml|recover\.toml):(?P<line>\d+)\b"
-)
-
 
 def _ids(model_id: ModelId) -> str:
     return f"{model_id.species}-{model_id.embodiment}"
@@ -182,23 +162,6 @@ def _is_weight(model_id: ModelId, name: str) -> bool:
     return numeric and (name.endswith("_weight") or name in STAND_WEIGHT_NAMES)
 
 
-def _citations(model_id: ModelId) -> dict[str, dict[str, tuple[str, str, int]]]:
-    """The locomote stage's cited lines by table: ``{"env": {key: (value, file, line)}, "stand_weights": {...}}``."""
-    tables: dict[str, dict[str, tuple[str, str, int]]] = {"env": {}, "stand_weights": {}}
-    table = None
-    for line in (_model_dir(model_id) / "locomote.toml").read_text().splitlines():
-        if line.startswith("["):
-            table = {"[env]": "env", "[commands.stand_weights]": "stand_weights"}.get(line.strip())
-            continue
-        if table is not None and (match := _CITATION.match(line)):
-            tables[table][match["key"]] = (match["value"], match["file"], int(match["line"]))
-    return tables
-
-
-def _toml_value(key: str, text: str) -> Any:
-    return tomllib.loads(f"{key} = {text}")[key]
-
-
 @pytest.mark.parametrize("model_id", [TYRANNOSAURUS_REX, DIBOTHROSUCHUS_ELAPHROS], ids=_ids)
 def test_constructors_drop_retired_mjx_reward_parameters(model_id):
     params = inspect.signature(get_species_config(model_id).env_class).parameters
@@ -224,8 +187,8 @@ def test_each_weight_at_a_zero_command_is_the_stance_weight(model_id):
             )
         else:
             assert at_stand == stance[name], (
-                f"{name}: a zero command pays {at_stand!r}, the hold stage {stance[name]!r}; restate it in "
-                "[commands.stand_weights] or list the difference with its reason"
+                f"{name}: a zero command pays {at_stand!r}, the hold stage {stance[name]!r}; include it in "
+                "stand_weights_from_hold or list the difference with its reason"
             )
 
 
@@ -239,29 +202,49 @@ def test_the_stand_block_restates_no_weight_the_walk_already_pays(model_id):
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
-def test_each_stand_weight_and_setting_names_its_stance_line(model_id):
-    """Each cited line must name the same key and value. Only T. rex width settings come from Recovery."""
-    cited = _citations(model_id)
-    assert set(cited["stand_weights"]) == set(_stand(model_id)), "every stand weight cites its source"
-    sources = {"hold.toml": (_model_dir(model_id) / "hold.toml").read_text().splitlines()}
-    if model_id == TYRANNOSAURUS_REX:
-        sources["recover.toml"] = (_model_dir(model_id) / "recover.toml").read_text().splitlines()
-        assert "stance_width_reference" in cited["env"]
-    for table in ("stand_weights", "env"):
-        for key, (value, filename, number) in cited[table].items():
-            retained = model_id == TYRANNOSAURUS_REX and key in {"stance_width_reference", "stance_width_weight"}
-            assert filename == ("recover.toml" if retained else "hold.toml"), key
-            source = sources[filename][number - 1]
-            match = re.match(rf"^{key}\s*=\s*(?P<value>[^#]+?)\s*(#|$)", source)
-            assert match, f"[{table}] {key} cites {filename}:{number}, which reads {source!r}"
-            assert _toml_value(key, match["value"]) == _toml_value(key, value), (table, key, number)
+def test_stand_weights_follow_the_models_hold_in_both_live_stages(model_id, tmp_path):
+    directory = shutil.copytree(_model_dir(model_id), tmp_path / "model")
+    hold = directory / "hold.toml"
+    original = tomllib.loads(hold.read_text())["env"]
+    weights = {
+        name: value + 0.01 for name, value in _stand(model_id).items() if name not in WEIGHT_DIFFERENCES[model_id]
+    }
+    expected = {**_stand(model_id), **weights}
+    settings = {name: original[name] for name in stand_settings_from_hold(model_id)}
+    for name, value in settings.items():
+        if isinstance(value, float):
+            settings[name] += 0.01
+    # A minimal sibling isolates the selected values from the installed config.
+    hold.write_text("[env]\n" + "".join(f"{k} = {v!r}\n" for k, v in {**weights, **settings}.items()))
+    for stage in ("locomote", "follow_direction"):
+        env = load_stage_config(model_id, stage, config_path=str(directory / f"{stage}.toml"))["env_kwargs"]
+        assert env["command_config"].stand_weight_map() == expected
+        assert {k: env[k] for k in settings} == settings
+        assert all(env.get(k, _defaults(model_id)[k]) == _effective(model_id, stage)[k] for k in weights)
+
+
+@pytest.mark.parametrize(
+    ("declaration", "error"),
+    [
+        ('["missing"]', "missing Hold"),
+        ('["alive_bonus", "alive_bonus"]', "unique Hold names"),
+        ('"alive_bonus"', "unique Hold names"),
+        ('["alive_bonus"]\n[commands.stand_weights]\nalive_bonus = 0.1', "conflicts"),
+    ],
+)
+def test_refuse_ambiguous_or_missing_hold_weights(tmp_path, declaration, error):
+    directory = shutil.copytree(_model_dir(TYRANNOSAURUS_REX), tmp_path / "model")
+    path = directory / "locomote.toml"
+    path.write_text(f'[commands]\nmode = "heading"\nstand_weights_from_hold = {declaration}\n')
+    with pytest.raises(ValueError, match=error):
+        load_stage_config(TYRANNOSAURUS_REX, "locomote", config_path=str(path))
 
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_every_setting_is_the_stance_setting_or_a_listed_difference(model_id):
     """For every constructor parameter that is not a stand-block weight: the locomote stage's value is the hold
     stage's (so a stand term runs the hold stage's settings), or the parameter is a listed difference and the two
-    really differ.  Each setting the locomote stage cites from the hold stage is a setting, not a weight, held off
+    really differ.  Each setting the locomote stage imports from the hold stage is a setting, not a weight, held off
     its constructor default."""
     stance, walk = _effective(model_id, "hold"), _effective(model_id, "locomote")
     listed = SETTING_DIFFERENCES[model_id]
@@ -276,11 +259,22 @@ def test_every_setting_is_the_stance_setting_or_a_listed_difference(model_id):
         else:
             assert walk[name] == stance[name], (
                 f"{name}: the locomote stage runs {walk[name]!r}, the hold stage {stance[name]!r}; declare the hold "
-                "stage's in the locomote stage's [env] citing its line, or list the difference with its reason"
+                "stage's in the locomote stage's [env], or list the difference with its reason"
             )
-    for name in _citations(model_id)["env"]:
+    for name in stand_settings_from_hold(model_id):
         assert not _is_weight(model_id, name), f"[env] {name} is a weight: a stand weight goes in the stand block"
-        assert walk[name] != _defaults(model_id)[name], f"[env] {name} cites the hold stage at the constructor default"
+        assert walk[name] != _defaults(model_id)[name], (
+            f"[env] {name} imports a Hold setting at the constructor default"
+        )
+
+
+def test_tyrannosaurus_rex_stops_keep_the_recover_width_bonus():
+    recover = _effective(TYRANNOSAURUS_REX, "recover")
+    for stage in ("locomote", "follow_direction"):
+        env = load_stage_config(TYRANNOSAURUS_REX, stage)["env_kwargs"]
+        assert env["command_config"].stand_weight_map()["stance_width_weight"] == recover["stance_width_weight"] == 0.1
+        assert env["stance_width_reference"] == recover["stance_width_reference"] == "settled"
+        assert _effective(TYRANNOSAURUS_REX, stage)["stance_terms_gate"] == "settle"
 
 
 def _seed(model_id: ModelId, family: str) -> int:
@@ -307,10 +301,12 @@ def _rollout(model_id: ModelId, seed: int, **overrides: Any) -> list[tuple[float
 
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_the_stand_term_settings_move_no_cruise_reward_and_do_move_the_stand_reward(model_id):
-    """The locomote stage built with every cited ``[env]`` setting reverted to its constructor default: a cruise
+    """The locomote stage built with every inherited ``[env]`` setting reverted to its constructor default: a cruise
     episode's rewards and flags are bit-identical (the settings' terms are at weight 0 there), and a stand episode's
     reward moves (the stand block runs those terms)."""
-    settings = _citations(model_id)["env"]
+    settings = stand_settings_from_hold(model_id)
+    if model_id == TYRANNOSAURUS_REX:
+        settings.append("stance_width_reference")
     if not settings:
         pytest.skip(f"{model_id}'s stand terms run at their constructor settings, which are the hold stage's")
     reverted = {name: _defaults(model_id)[name] for name in settings}
