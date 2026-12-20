@@ -135,8 +135,8 @@ foot_flatness_weight = 0.15                    # Prices each plantar pad's tilt 
                                                # load (foot_terms_min_support_force below), which costs it only
                                                # spawn steps. The 8.6 it misses is the reset's own hip-roll noise,
                                                # inside its 25.9 episode sd, and a policy that corrects its spawn
-                                               # wins part of it back (stance_width_weight below has the
-                                               # measurement). A constant +-0.05 hip-roll splay now costs the statue
+                                               # wins part of it back. On that plant a constant +-0.05
+                                               # hip-roll splay costs the statue
                                                # 3.7-5.2 per episode against 0.5 before (40 seeds), and 0.1 of
                                                # inward roll 19.0 against 2.0.
 foot_flatness_tolerance_deg = 3.0              # deg; a pad at 2 deg keeps 0.64 of its share, one at 5 deg 0.06.

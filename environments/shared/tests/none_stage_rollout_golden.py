@@ -172,7 +172,7 @@ COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset"
 #: The mirror-KL recipe of 2026-12-14 then moved its leg home-pose term
 #: (weight 0.5 -> 1.0, tolerance 0.20 -> 0.05); the capture keeps the old
 #: term the same way.
-CAPTURE_OVERRIDES = {
+CAPTURE_OVERRIDES: dict[tuple[ModelId, str], dict[str, float | str | None]] = {
     # The D-D61 T. rex Hold recording predates the Arm M reward.
     (ModelId("tyrannosaurus_rex", "anatomical"), "hold"): {
         "stance_terms_gate": "settle",

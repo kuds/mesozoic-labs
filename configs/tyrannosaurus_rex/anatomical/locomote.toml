@@ -5,7 +5,7 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # The locomote stage (D-D62): every episode draws one whole-episode command at reset ([commands]), a forward cruise
 # about a heading near the spawn's or, on about 15% of episodes, an exactly zero command, the stand.  The reward is
 # BaseDinoEnv's command-tracking term ([commands] tracking_weight) plus the [env] terms below on every cruise step;
-# on a stand step the stand block ([commands.stand_weights]) pays the hold's weights in their place.
+# on a stand step [commands.stand_weights] retains the pre-Arm M weights, including settled width.
 
 [env]
 # Kept terms: alive, posture, nosedive, energy, smoothness, tail and the gait terms, at the forward locomote weights.
