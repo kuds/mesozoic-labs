@@ -5,7 +5,7 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 # The locomote stage (decision D-D62): every episode draws one whole-episode command at reset ([commands]), a forward
 # cruise about a heading near the spawn's or, on about 15% of episodes, an exactly zero command, the stand.  The reward
 # is BaseDinoEnv's command-tracking term ([commands] tracking_weight) plus the [env] terms below on every cruise step;
-# on a stand step the stand block ([commands.stand_weights]) pays the hold's weights in their place.
+# on a stand step the stand block (stand_weights_from_hold) pays the hold's weights in their place.
 
 [env]
 # Kept terms: alive, posture, nosedive, energy, smoothness, tail and the gait terms, at the forward locomote weights.
@@ -32,12 +32,10 @@ forward_vel_max = 2.6                  # Scales only the forward and backward te
                                        # (train_behaviors.read_recipe), keep the scale they had: r4's 2.5
                                        # Froude-matched to the life-size plant (physics r5), 2.5 x sqrt(0.5488 /
                                        # 0.5055 m hip height) = 2.605 -> 2.6.
-# Stand-block term settings: the hold's, from the hold.toml line named, where it differs from the constructor
-# default.  The stand block swaps weights only (D-D62 (2)), so a stand term's settings are this table's; every term
-# they set is at weight 0 above, so no cruise-step reward reads them (test_walk_stand_block.py checks both).
-foot_contact_saturation_force = 55.0   # hold.toml:82 (bilateral support; default 50.0)
-leg_home_pose_tolerance = 0.05         # hold.toml:95 (leg home pose; default 0.35)
-floor_impact_settle_threshold_bw = 2.0 # hold.toml:153 (steps 10-99, default duration 100 control steps)
+# These terms have zero weight on cruise steps. Their settings apply throughout the episode.
+stand_settings_from_hold = [
+    "foot_contact_saturation_force", "leg_home_pose_tolerance", "floor_impact_settle_threshold_bw",
+]
 # The episode.
 max_episode_steps = 1000
 reset_noise_scale = 0.05               # Was omitted, so SB3 silently fell back to the class default 0.01
@@ -78,27 +76,14 @@ tracking_window_s = 0.70               # D-D64: the reference's own 0.70 s strid
 cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
-[commands.stand_weights]
-# The stand block (D-D62 (2)): paid in place of the [env] weights on every step under an exactly zero command.
-# Each is the hold's weight, from the hold.toml line named, wherever it differs from the [env] above (a weight
-# both share is paid anyway); test_walk_stand_block.py pins each one and lists every deliberate difference.
-drift_penalty_weight = 0.3             # hold.toml:8
-alive_bonus = 1.75                     # hold.toml:9
-support_conditioned_alive_fraction = 0.2  # hold.toml:67
-bilateral_support_weight = 0.5         # hold.toml:75
-leg_home_pose_weight = 1.0             # hold.toml:88
-action_saturation_weight = 0.5         # hold.toml:102
-action_jerk_weight = 1.0               # hold.toml:111
-tail_home_pose_weight = 0.25           # hold.toml:119
-floor_impact_weight = 0.5              # hold.toml:136
-neck_home_pose_weight = 0.25           # hold.toml:159
-airborne_substep_weight = 1.0          # hold.toml:181
-energy_penalty_weight = 0.075          # hold.toml:193
-tail_stability_weight = 0.02           # hold.toml:194
-posture_weight = 1.5                   # hold.toml:195
-nosedive_weight = 1.5                  # hold.toml:196
-spin_penalty_weight = 0.1              # hold.toml:204
-speed_penalty_weight = 0.3             # hold.toml:205
+# At zero command, use Hold weights for the terms that differ from cruise.
+stand_weights_from_hold = [
+    "drift_penalty_weight", "alive_bonus", "support_conditioned_alive_fraction",
+    "bilateral_support_weight", "leg_home_pose_weight", "action_saturation_weight",
+    "action_jerk_weight", "tail_home_pose_weight", "floor_impact_weight", "neck_home_pose_weight",
+    "airborne_substep_weight", "energy_penalty_weight", "tail_stability_weight", "posture_weight",
+    "nosedive_weight", "spin_penalty_weight", "speed_penalty_weight",
+]
 
 [ppo]
 learning_rate = 5e-5

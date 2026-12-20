@@ -13,9 +13,13 @@ from ``self.data``.
 
 from __future__ import annotations
 
-from typing import Any
+import math
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from .floor_contact.step_cop import StepCopReading
 
 # ---------------------------------------------------------------------------
 # Type alias: a NumPy array or scalar (a Python float is accepted too)
@@ -558,9 +562,9 @@ def reward_stance_cop_band(
     ``-weight * mean_k (1 - quality_k)``: 0 with every foot fully guarded
     and inside both bands, ``-weight`` at most.  The mean over the feet is
     symmetric and the readings are fore-aft, so swapping the feet (the
-    left-right mirror) leaves the term unchanged.  The T. rex env runs this
-    function's and :func:`cop_band_load_guard`'s arithmetic on Python floats
-    (its reward section 8i); its tests pin the two byte for byte.
+    left-right mirror) leaves the term unchanged. This and
+    :func:`cop_band_load_guard` are the array reference for
+    :func:`reward_biped_cop_band`.
 
     Returns:
         ``(reward, quality)`` with reward in ``[-weight, 0]`` and ``quality`` the per-foot qualities in ``[0, 1]``.
@@ -576,6 +580,52 @@ def reward_stance_cop_band(
     safe_tolerance = np.maximum(tolerance, 1e-8)
     quality = np.where(read, guard * np.exp(-np.square(excess / safe_tolerance)), 0.0)
     return -weight * np.mean(1.0 - quality), quality
+
+
+def reward_biped_cop_band(
+    reading: StepCopReading,
+    *,
+    full_price_share: float,
+    min_share: float,
+    band: tuple[float, float],
+    pad_band: tuple[float, float],
+    tolerance: float,
+    weight: float,
+) -> tuple[float, list[float], list[float], list[float]]:
+    """Return the ungated penalty, floor load shares, guards and qualities for a pair of feet.
+
+    Use Python floats to avoid small array operations on every step. Keep
+    the array formula's single NumPy exponential and the mean of the two
+    penalties for bitwise agreement, including at the load thresholds.
+    """
+    right, left = reading.leg_force_mean.tolist()
+    total = float(reading.leg_force_mean.sum())
+    shares = [right / total, left / total] if total > 0.0 else [0.0, 0.0]
+    ramp = min_share - full_price_share  # Positive by construction.
+    lower, upper = band
+    pad_lower, pad_upper = pad_band
+    tolerance = max(tolerance, 1e-8)
+    guards, exponents = [], []
+    for share, foot, foot_loaded, pad, pad_loaded in zip(
+        shares,
+        reading.foot_cop.tolist(),
+        reading.foot_loaded.tolist(),
+        reading.pad_cop.tolist(),
+        reading.pad_loaded.tolist(),
+        strict=True,
+    ):
+        loaded = foot_loaded and pad_loaded and math.isfinite(share)
+        guard = min(max((share - full_price_share) / ramp, 0.0), 1.0) if loaded else 0.0
+        guards.append(guard)
+        scaled = 0.0
+        if guard > 0.0:  # Unloaded coordinates may be NaN.
+            whole = max(lower - foot, 0.0) + max(foot - upper, 0.0)
+            sole = max(pad_lower - pad, 0.0) + max(pad - pad_upper, 0.0)
+            scaled = max(whole, sole) / tolerance
+        exponents.append(-(scaled * scaled))
+    quality = [g * value for g, value in zip(guards, np.exp(exponents).tolist())]
+    penalty = -weight * (((1.0 - quality[0]) + (1.0 - quality[1])) / 2.0)
+    return penalty, shares, guards, quality
 
 
 #: The ``|action|`` from which :func:`reward_action_saturation`'s cost ramps (0 there, 1 at full saturation): every

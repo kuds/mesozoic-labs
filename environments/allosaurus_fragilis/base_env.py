@@ -88,9 +88,6 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         ("airborne_substep_weight", 0.0, ("airborne_substep_weight",)),
         ("spin_penalty_weight", 0.0, ("spin_penalty_weight",)),
     )
-    #: A foot is airborne on a substep at or below this touch force: the
-    #: floor-truth library's CONTACT_THRESHOLD_N, which the hold gate reads.
-    _AIRBORNE_THRESHOLD_N = 0.1
     #: The floor-impact term charges a step's peak at most this far above its
     #: threshold, in body weights: a fall's crushing contact reads tens of body
     #: weights, and the fall is the fall penalty's to price (the Velociraptor's
@@ -380,12 +377,12 @@ class AllosaurusFragilisEnv(BaseDinoEnv):
         if self.floor_impact_weight > 0.0 or self.airborne_substep_weight > 0.0:
             block = self._substep_foot_force_block()
             if self.floor_impact_weight > 0.0:
-                peak = float(block.sum(axis=1).max()) / self._body_weight_n
+                peak = self._peak_touch_force_bw(block, self._body_weight_n)
                 excess = min(max(0.0, peak - self.floor_impact_threshold_bw), self._FLOOR_IMPACT_EXCESS_CAP_BW)
                 terms["reward_floor_impact"] = -self.floor_impact_weight * excess
                 info["peak_foot_force_bw"] = peak
             if self.airborne_substep_weight > 0.0:
-                airborne = int(np.count_nonzero(np.all(block <= self._AIRBORNE_THRESHOLD_N, axis=1)))
+                airborne = self._airborne_touch_substeps(block)
                 # Divided by the block's rows, as the T. rex and Velociraptor do: a
                 # posed state's single instantaneous row then prices like a step.
                 terms["reward_airborne_substeps"] = -self.airborne_substep_weight * airborne / block.shape[0]

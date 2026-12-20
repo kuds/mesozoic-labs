@@ -147,7 +147,7 @@ m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in ab
 command, which asks the animal to stand still. The command is the observation's last three values. A Gaussian term
 pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
 which the locomote stage sets to 0, and the terms that read a forward direction measure along the commanded heading.
-On a zero command a stand block (`[commands.stand_weights]`, 26 weights; the standing lean, foot stagger and
+On a zero command a stand block (`stand_weights_from_hold`, 26 weights; the standing lean, foot stagger and
 center-of-pressure terms are paid through it) pays the Hold weights. Locomote still uses filtered action costs,
 one-sided height credit and its own fall penalty. The commanded speeds ramp from 25% to 100% of their
 target values over the first 2M training steps.

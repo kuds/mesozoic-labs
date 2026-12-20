@@ -151,7 +151,7 @@ locomote episode draws one request at reset and holds it for the whole 20 s epis
 episodes, an exactly zero command, which asks the animal to stand still. The command is the observation's last three
 values. A Gaussian term pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading
 and sideways terms, which the locomote stage sets to 0, and the terms that read a forward direction measure along the
-commanded heading. On a zero command a stand block (`[commands.stand_weights]`, 16 weights on the anatomical model, 6 on
+commanded heading. On a zero command a stand block (`stand_weights_from_hold`, 16 weights on the anatomical model, 6 on
 the robot) pays the hold stage's reward weights, so zero means stand still, not march in place. The commanded speeds
 ramp from 0.25 of their end values to the full range over the first 2M training steps. After training the locomote stage
 is judged on its `command_tracking/v1` panel: the cruise family's survival and success bounds, the stand family's hold

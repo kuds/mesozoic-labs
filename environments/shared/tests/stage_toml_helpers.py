@@ -1,15 +1,23 @@
-"""Edits the tests make to a stage TOML in a copy of a model's config directory.
+"""Stage TOML helpers for tests.
 
-Every committed locomote stage (``locomote.toml``) declares a live ``[commands]`` table and its
-``[commands.stand_weights]`` sub-table (decision D-D62), so a test that runs a stage under another command
+Every committed locomote stage (``locomote.toml``) declares a live ``[commands]`` table
+(decision D-D62), so a test that runs a stage under another command
 replaces that table rather than appending a second one, which TOML refuses.
 """
 
 from __future__ import annotations
 
+import tomllib
 from pathlib import Path
 
 from environments.shared.config import FORWARD_VELOCITY_RAMP_KEYS
+from environments.shared.model_id import ModelId
+from environments.shared.paths import REPOSITORY_ROOT
+
+
+def stand_settings_from_hold(model_id: ModelId) -> list[str]:
+    path = model_id.path(REPOSITORY_ROOT / "configs") / "locomote.toml"
+    return list(tomllib.loads(path.read_text())["env"].get("stand_settings_from_hold", []))
 
 
 def without_commands_table(text: str) -> list[str]:

@@ -49,7 +49,12 @@ from environments.shared.floor_contact.step_cop import StepCopReading
 from environments.shared.gait.recorder import SubstepContactRecorder
 from environments.shared.gait.stance_metrics import whole_foot_cop
 from environments.shared.model_id import ModelId
-from environments.shared.reward_functions import band_excess, cop_band_load_guard, reward_stance_cop_band
+from environments.shared.reward_functions import (
+    band_excess,
+    cop_band_load_guard,
+    reward_biped_cop_band,
+    reward_stance_cop_band,
+)
 from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import stage_task_fingerprint
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
@@ -159,8 +164,7 @@ def _expected(info, weight=0.30, kwargs=None):
 
 
 def _pure_info(reading, gate, kwargs=None) -> dict:
-    """The band's info values from one of the env reader's readings by the pure functions (cop_band_load_guard and
-    reward_stance_cop_band on numpy arrays), which the env's section 8i runs on Python floats."""
+    """Independent vectorized reference for the shared biped scorer and the env's info fields."""
     k = {**DEFAULTS, **ON, **(kwargs or {})}
     limb = reading.leg_force_mean
     share = limb / float(limb.sum()) if float(limb.sum()) > 0.0 else np.zeros_like(limb)
@@ -490,11 +494,7 @@ def _kept_readings(env) -> list:
     ids=["defaults", "a wide load ramp"],
 )
 def test_on_the_env_computes_the_pure_functions_values_byte_for_byte(off_kwargs, ramp):
-    """Section 8i runs cop_band_load_guard's and reward_stance_cop_band's arithmetic on the two feet as Python floats
-    (their 2-element numpy calls cost about 35 us a step).  Every step of a noisy rollout, the gate open from step 11:
-    each band info value is the pure functions' on the env's own reading, byte for byte and a Python float.  The
-    rollouts read guards of 0, of 1 and on the ramp, and feet and pads out of their bands, so a transcription that
-    moves any value by an ulp fails it (math.exp in place of the one np.exp moves 10-12 qualities here)."""
+    """Compare every band value in a noisy rollout against the array formula on the same readings."""
     kwargs = {**off_kwargs, **ON, **ramp, "stance_width_settle_steps": 10}
     env = TyrannosaurusRexAnatomicalEnv(**kwargs)
     try:
@@ -1200,6 +1200,22 @@ def test_the_load_guard_is_exact_at_both_ends_of_a_narrow_ramp():
     low, high = 0.3, 0.3 + 1e-10
     loaded = np.array([True, True])
     np.testing.assert_array_equal(cop_band_load_guard(np.array([low, high]), loaded, loaded, low, high), [0.0, 1.0])
+
+
+def test_biped_score_matches_arrays_with_asymmetric_bands_and_a_narrow_ramp():
+    low, high = 0.3, 0.3 + 1e-10
+    band, pad_band = (-0.45, 0.3), (-0.25, 0.7)
+    for right in (low, (low + high) / 2, high):
+        reading = _reading((-0.51, 0.1), (0.0, 0.81), (right, 1 - right))
+        penalty, shares, guards, quality = reward_biped_cop_band(
+            reading, full_price_share=low, min_share=high, band=band, pad_band=pad_band, tolerance=0.18, weight=0.15
+        )
+        expected = cop_band_load_guard(reading.leg_force_mean, reading.foot_loaded, reading.pad_loaded, low, high)
+        reward, scores = reward_stance_cop_band(reading.foot_cop, reading.pad_cop, expected, band, pad_band, 0.18, 0.15)
+        np.testing.assert_array_equal(shares, reading.leg_force_mean)
+        np.testing.assert_array_equal(guards, expected)
+        np.testing.assert_array_equal(quality, scores)
+        assert _bytes(penalty) == _bytes(reward)
 
 
 def test_band_excess():

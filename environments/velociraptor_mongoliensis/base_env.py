@@ -179,10 +179,6 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     # T-Rex's); the behavior env ends an episode when either neck capsule
     # penetrates the terrain.  Inert in this env.
     _terrain_contact_probe_geoms = ("neck_geom", "neck_upper_geom")
-    #: A foot (or the pair) reads as airborne at or below this touch force, in
-    #: N: the floor-truth library's contact threshold (gait.constants
-    #: CONTACT_THRESHOLD_N, which a species env may not import).
-    _AIRBORNE_TOUCH_N = 0.1
     #: The floor-impact term charges a step's peak at most this far above its
     #: threshold, in body weights (the anatomical Compsognathus's cap): a hop
     #: landing reads 11-12.6 body weights on this plant (the r3 pilots), and an
@@ -744,26 +740,14 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         info["alternation_ratio"] = alternation_ratio
         info["reward_gait"] = reward_gait
 
-        # 9b. Floor impact and airborne substeps (each off unless its weight is
-        # positive; its info keys exist only then), from every physics
-        # substep's per-foot touch (BaseDinoEnv.step keeps the block beside the
-        # MIN the support terms read).  Since physics r3 the per-foot touch sum
-        # IS the floor force under that foot, and nothing but the feet touches
-        # the floor while the animal stands, so the summed touch is the
-        # animal's floor force.  The impact term prices the step's PEAK above
-        # its active threshold in body weights, the excess capped at
-        # _FLOOR_IMPACT_EXCESS_CAP_BW; the airborne term the share of the
-        # step's substeps on which every foot is unloaded.  Both run over the
-        # whole episode, settle included, where the support terms' step-level
-        # MIN and the gate's window let a stomp or a two-foot hop go unpriced
-        # (the T-Rex's D-D27 terms, here in the capped form of the anatomical
-        # Compsognathus; the maintainer's decision of 2026-11-06).
+        # 9b. Capped peak impact and simultaneous unloading use the full
+        # touch block, including settling. Only emit enabled terms (D-D27).
         reward_floor_impact = 0.0
         reward_airborne_substeps = 0.0
         if self.floor_impact_weight > 0.0 or self.airborne_substep_weight > 0.0:
             foot_force_block = self._substep_foot_force_block()
             if self.floor_impact_weight > 0.0:
-                peak_foot_force_bw = float(foot_force_block.sum(axis=1).max()) / self._body_weight_n
+                peak_foot_force_bw = self._peak_touch_force_bw(foot_force_block, self._body_weight_n)
                 # The base step increments the count before scoring. The gate
                 # measures zero-based steps [spawn_grace, settle_steps).
                 threshold = self.floor_impact_threshold_bw
@@ -777,7 +761,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
                 info["peak_foot_force_bw"] = peak_foot_force_bw
                 info["reward_floor_impact"] = reward_floor_impact
             if self.airborne_substep_weight > 0.0:
-                airborne_substeps = int(np.count_nonzero(np.all(foot_force_block <= self._AIRBORNE_TOUCH_N, axis=1)))
+                airborne_substeps = self._airborne_touch_substeps(foot_force_block)
                 reward_airborne_substeps = -self.airborne_substep_weight * airborne_substeps / foot_force_block.shape[0]
                 info["airborne_substeps"] = float(airborne_substeps)
                 info["reward_airborne_substeps"] = reward_airborne_substeps

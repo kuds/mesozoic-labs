@@ -19,6 +19,7 @@ import numpy as np
 from environments.compsognathus_longipes.base_env import CompsognathusLongipesEnv
 from environments.shared import reward_functions
 from environments.shared.direction_commands import DirectionCommandConfig
+from environments.shared.floor_contact.reduction import CONTACT_THRESHOLD_N
 from environments.shared.model_id import ModelId
 from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.shared.reward_functions import ACTION_SATURATION_RAMP_START, validate_action_saturation_threshold
@@ -100,9 +101,6 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     support_geoms = ("plantar_pad", "toe_d2_geom", "toe_d3_geom", "toe_d4_geom")
     _SUPPORT_FORCE_AGGREGATIONS = ("min", "mean")
     _STANCE_WIDTH_REFERENCES = ("spawn", "settled")
-    #: A floor contact carries load above this normal force, and a foot is
-    #: airborne at or below it: the floor-truth library's CONTACT_THRESHOLD_N.
-    _CONTACT_THRESHOLD_N = 0.1
     #: A support geom is loaded on a step when it carries load on at least
     #: this share of the step's substeps (SUPPORT_GEOM_DOWN_FRACTION).
     _SUPPORT_GEOM_DOWN_FRACTION = 0.5
@@ -408,7 +406,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         axial = np.einsum("ij,ij->i", pos - centre, tipward) * self._support_geom_tipward[slots]
         counted = ~self._support_geom_is_digit[slots] | (axial > 0.0)
         force = np.bincount(record * n_slots + slots, weights=normal * counted, minlength=len(records) * n_slots)
-        return np.asarray(force.reshape(len(records), n_slots) > self._CONTACT_THRESHOLD_N)
+        return np.asarray(force.reshape(len(records), n_slots) > CONTACT_THRESHOLD_N)
 
     def _support_geoms_loaded(self) -> np.ndarray:
         """Which support geoms carry load on the floor in the current ``data``, one bool per slot."""
@@ -539,12 +537,9 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
         else:
             reward_support_geom_coverage = 0.0
 
-        # Floor impact and airborne substeps, on every substep of every step
-        # from the first (the settle included): the summed foot force is the
-        # animal's floor force on this plant (the metatarsus and every body
-        # geom terminate on contact).
-        peak_foot_force_bw = float(block.sum(axis=1).max()) / self._body_weight_n
-        airborne_substeps = int(np.count_nonzero(np.all(block <= self._CONTACT_THRESHOLD_N, axis=1)))
+        # Keep the full frame_skip denominator even for a posed, single-row touch block.
+        peak_foot_force_bw = self._peak_touch_force_bw(block, self._body_weight_n)
+        airborne_substeps = self._airborne_touch_substeps(block)
         impact_excess = min(
             max(0.0, peak_foot_force_bw - self.floor_impact_threshold_bw), self._FLOOR_IMPACT_EXCESS_CAP_BW
         )

@@ -283,7 +283,7 @@ def digest(value: Any) -> str:
 
 
 #: The locomote stage's ``[env]`` settings decision D-D62 added after the capture, by (species, embodiment): the
-#: hold stage's settings of the locomote stage's stand-block terms, each cited ``# hold.toml:N`` in the model's
+#: hold stage's settings of the locomote stage's stand-block terms, listed under ``stand_settings_from_hold`` in the model's
 #: locomote.toml.  ``read_recipe`` builds a recipe on the locomote stage's ``[env]``, so the pilots of these models
 #: inherit them; each term is at weight 0 in the locomote stage's ``[env]`` and the recipe env runs no stand block,
 #: so they move no pilot reward or trajectory, only the pilot's task digest and those terms' diagnostic info keys.
