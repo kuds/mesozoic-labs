@@ -799,41 +799,11 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       command-free walk from an r10 parent and does not carry to r12. Whether
       to declare `[curriculum] warm_start_log_std` from the scan is then the
       maintainer's; no locomote stage declares one.
-   3. The recover and locomote stages, on the certified r12 hold. Before a recover
-      node trains, a pull request re-measures the recovery safe set on that
-      hold, on the current plant, by the first-runs record's §4 protocol
-      ([investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md](investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)),
-      and is on `main` before the recover session. The safe set is code:
-      `CALIBRATED_POSTURE_ONLY` and its 0.9267 m reference
-      `CALIBRATED_HEIGHT_REFERENCE_M` in
-      `environments/shared/recovery_evaluation.py`, measured on the r7
-      certified hold and stale since physics r8, as that module's note and
-      `configs/tyrannosaurus_rex/anatomical/recover.toml`'s say. The
-      notebook freezes a recover node's gate
-      resolution from those values (`freeze_recovery_gate`) as it does
-      now, so a session on `main` without that change freezes the stale r7
-      set. The pushed plant has changed with every revision since r7. On
-      r12 the derived push is 159.7 N (165.5 N on r7 to r11 in
-      `recover.toml`, 165.6 N on r8 to r11 in note 24), and the pushed
-      zero-action statue recovered from 51 of 80 shoves under
-      `recovery_offdist_panel --controller statue`, against 51 of 70 on r10
-      by the same command (both in the same `recover.toml`); on r11 it
-      recovered from 22 of 69 under the roughly 166 N schedule in the T. rex
-      review
-      ([reviews/TREX_ANATOMICAL_REVIEW_2026_11.md](reviews/TREX_ANATOMICAL_REVIEW_2026_11.md)).
-      The shoves differ, so these are not one rate measured three times:
-      r12's reset no longer draws the prey placement or the height jitter,
-      so every seeded push schedule moved (note 24), and r11's count is the
-      review's own method. Whether the recover or the locomote stage comes first is the
-      maintainer's. Each session sets `BEHAVIOR = "recover"` or `"locomote"`, a
-      new explicit `RUN_ID`, `TRUNK_FROM` pinned to one certified r12 hold
-      run (for the locomote session the run whose handoff was scanned: with both seeds
-      certified, `"auto"` picks the greater directory name on the tie, the
-      2026-11-08 note's inference) and `CRITIC_PHASE = False`. The Arm M
-      parent has no clock inputs to remove. Recover keeps its timed stance
-      rewards and settled width target at step 140. Its clock remains
-      optional. The locomote session's tree and its place as
-      the locomote pilot are section 7's fourteenth question.
+   3. Run Recover and Locomote independently from a certified current Hold.
+      Pin the same Hold parent for each Recover training seed. Check its
+      [measured posture limits](../environments/tyrannosaurus_rex/RECOVERY_CALIBRATION.md)
+      and paired controls before interpreting results. Historical r7–r12
+      push counts used different plants and schedules.
    4. Run `20261121_175147` (physics r11): D-D73 (2) seals it, and since
       #703 the seal is possible only as a record; whether that record is
       still wanted is section 7's first question. Its r11 stance passed, and

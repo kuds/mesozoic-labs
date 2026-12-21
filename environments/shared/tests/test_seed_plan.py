@@ -150,3 +150,19 @@ def test_certification_checks_recorded_stage_seeds_and_rank_count_against_proven
     with pytest.raises(ResultBundleError, match=r"run.evaluation_seed=1042 disagrees with provenance"):
         validate_evaluation_evidence(run, summary, provenance)
     validate_evaluation_evidence(run, summary, {**provenance, "run_kind": "screen"})
+
+
+@pytest.mark.parametrize("seed", [6042, 12061, 6041, 11042])
+def test_recovery_reference_is_independent_of_training_ranks_and_ranking(seed):
+    stages = load_all_stages(MODEL)
+    validate_curriculum_seeds(seed, 2, [stages[1]])
+    with pytest.raises(ValueError, match="recovery reference"):
+        validate_curriculum_seeds(seed, 2, [stages[1], stages["recover"]])
+
+
+@pytest.mark.parametrize("seed", [6041, 12042])
+def test_standalone_freeze_cannot_use_its_quiet_or_brace_starts(tmp_path, seed):
+    from environments.shared.harnesses import freeze_recovery_gate as freeze
+
+    with pytest.raises(freeze.GateResolutionError, match="recovery reference"):
+        freeze.freeze_recovery_gate(tmp_path / "recover", model_id=MODEL, episodes=2, seed=seed)

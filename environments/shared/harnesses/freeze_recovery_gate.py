@@ -57,9 +57,10 @@ from environments.shared.curriculum.gate_resolver import (
     validate_current_recovery_judge,
     write_gate_resolution,
 )
+from environments.shared.file_io import atomic_write_bytes
 from environments.shared.file_io import sha256_file as _file_sha256
 from environments.shared.model_id import ModelId
-from environments.shared.recovery_calibration import RecoveryCalibration, load_recovery_calibration
+from environments.shared.recovery_calibration import RecoveryCalibration, calibration_for_freeze
 from environments.shared.recovery_evaluation import (
     RecoveryBinding,
     RecoveryPanelEvidence,
@@ -69,8 +70,14 @@ from environments.shared.recovery_evaluation import (
     write_recovery_evidence,
     zero_action_controller,
 )
-from environments.shared.run_layout import DEFAULT_PROVENANCE_NAME, GATE_RESOLUTION_FILENAME, RunLayout, stage_file
-from environments.shared.seed_plan import paired_panel_seeds, recovery_seed_collisions
+from environments.shared.run_layout import (
+    DEFAULT_PROVENANCE_NAME,
+    GATE_RESOLUTION_FILENAME,
+    RECOVERY_REFERENCE_FILENAME,
+    RunLayout,
+    stage_file,
+)
+from environments.shared.seed_plan import RECOVERY_BRACE_SEEDS, paired_panel_seeds, recovery_seed_collisions
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
@@ -374,21 +381,21 @@ def _quiet_brace_controller(
 ) -> tuple[Callable[[Any], np.ndarray], dict[str, Any]]:
     """Derive a constant brace from quiet stance, before any pushed evaluation.
 
-    The initial one-second settling interval and following one-second sample
-    are physical durations, converted through this model's control timestep.
+    Use the same settling window as the measured Hold reference. Fixed-command
+    profiles use their original one-second window. Sample the following second.
     A checkpoint that cannot survive that reference interval is not suitable
     for a hold warm start; partial trajectories never define its brace.
     """
     env = build_env(model_id, "hold")
-    seeds = (6042, 6043, 6044, 6045)
+    seeds = RECOVERY_BRACE_SEEDS
     # An engineering compatibility check, not a learned recovery result: the
     # hold source must inhabit the same judge that the recover stage will be scored by.
     min_safe_fraction = 0.95
     try:
         if env.perturbation_capture_velocity_multiple != 0:
             raise GateResolutionError("brace derivation requires quiet stance with pushes disabled")
-        settle_steps = max(1, round(1.0 / env.dt))
         sample_steps = max(1, round(1.0 / env.dt))
+        settle_steps = int(calibration.profile.get("provenance", {}).get("settle_steps", sample_steps))
         actions: list[np.ndarray] = []
         quiet_safe_fractions: dict[str, float] = {}
         for seed in seeds:
@@ -441,10 +448,10 @@ def _check_run_seeds(
     from environments.shared.result_bundle import load_provenance
 
     run = RunLayout.for_stage(Path(stage_dir).resolve()).run_dir
-    if (run / DEFAULT_PROVENANCE_NAME).exists():
-        collisions = recovery_seed_collisions(load_provenance(run), start, count, selection_start)
-        if collisions:
-            raise GateResolutionError("recovery panel is not held out: " + "; ".join(collisions))
+    provenance = load_provenance(run) if (run / DEFAULT_PROVENANCE_NAME).exists() else None
+    collisions = recovery_seed_collisions(provenance, start, count, selection_start)
+    if collisions:
+        raise GateResolutionError("recovery panel is not held out: " + "; ".join(collisions))
 
 
 def _validated_recovery_resolution(
@@ -746,7 +753,9 @@ def freeze_recovery_gate(
     env = build_env(model_id, stage)
     null_provenance: dict[str, Any] | None = None
     try:
-        calibration = load_recovery_calibration(model_id, stage, env=env)
+        calibration, reference = calibration_for_freeze(
+            model_id, stage, stage_dir, env=env, policy_zip=policy_zip, vecnorm=vecnorm, algorithm=algorithm
+        )
         if episodes >= calibration.thresholds.min_eval_episodes and policy_zip is None:
             raise GateResolutionError(
                 "a full recover freeze requires the hold checkpoint and VecNormalize for the brace null"
@@ -798,6 +807,9 @@ def freeze_recovery_gate(
         evaluation_spec=calibration.evaluation_spec(),
         null_provenance=null_provenance,
     )
+    # An unsuccessful brace check must not overwrite a previous freeze's evidence.
+    if reference is not None:
+        atomic_write_bytes(stage_file(stage_dir, RECOVERY_REFERENCE_FILENAME), reference)
     path = write_gate_resolution(stage_dir, resolution)
 
     # Verify by ENFORCEMENT, not by inspection: the same call the gate makes,

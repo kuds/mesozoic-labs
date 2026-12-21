@@ -37,6 +37,7 @@ REPLAYS_DIRNAME = "replays"
 MEDIA_STATUS_FILENAME = "media_status.json"
 STAGE_CONFIG_FILENAME = "stage_config.json"
 GATE_RESOLUTION_FILENAME = "gate_resolution.json"
+RECOVERY_REFERENCE_FILENAME = "recovery_reference.json.gz"
 HOLD_PANEL_CSV = "hold_panel_selected.csv"
 TRAIN_EPISODES_FILENAME = "train_episodes.csv"
 EVAL_EPISODES_FILENAME = "eval_episodes.csv"
@@ -262,7 +263,13 @@ def _stage_path(stage_dir: str | Path) -> Path:
 
 
 _CONFIG_FILES = frozenset(
-    {STAGE_CONFIG_FILENAME, "task_fingerprint.json", "plant_identity.json", GATE_RESOLUTION_FILENAME}
+    {
+        STAGE_CONFIG_FILENAME,
+        "task_fingerprint.json",
+        "plant_identity.json",
+        GATE_RESOLUTION_FILENAME,
+        RECOVERY_REFERENCE_FILENAME,
+    }
 )
 _TRAINING_FILES = frozenset(
     {

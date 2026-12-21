@@ -531,6 +531,9 @@ class TestCollapsePeakFloorIsDecoupledFromTheRewardGate:
                     unarmed = entry.id in {"hold", "locomote", "follow_direction"} and (
                         "Deliberately omit a collapse floor" in stage_toml.read_text(encoding="utf-8")
                     )
+                if entry.id == "recover" and model_id not in unarmed_by_recorded_decision | {TYRANNOSAURUS_REX}:
+                    defaults = (_CONFIGS_DIR / "recover_defaults.toml").read_text(encoding="utf-8")
+                    unarmed = "Deliberately omit a collapse floor" in defaults
                 assert math.isfinite(floor) or unarmed, (
                     f"{model_id} stage {stage} configures no collapse floor (neither collapse_peak_floor "
                     "nor the fraction/reference pair), so the backstop can never arm"

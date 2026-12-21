@@ -349,15 +349,10 @@ def test_manual_stage_and_checkpoint_accept_stems_and_archive_paths(notebook, pa
 
 
 @pytest.mark.parametrize("model", model_ids(), ids=str)
-def test_models_keep_their_own_behavior_choices(notebook, model):
+def test_every_land_model_supports_the_shared_behavior_menu(notebook, model):
     ns, calls = notebook
-    manifest = load_stage_manifest(model)
     for behavior in BEHAVIORS:
         selection = dict(SPECIES=model.species, EMBODIMENT=model.embodiment, BEHAVIOR=behavior)
-        if behavior not in {node.id for node in manifest.deliverables}:
-            with pytest.raises(ValueError, match=behavior):
-                _select(ns, **selection)
-            continue
         session = _select(ns, TOTAL_TIMESTEPS="65536", **selection)
         assert session.config.total_timesteps == 65_536
         assert session.model_id == model and session.species_config is not None

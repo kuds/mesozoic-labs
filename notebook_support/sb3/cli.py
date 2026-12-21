@@ -11,6 +11,14 @@ from environments.shared.run_tree import RUN_KINDS
 from .session import MODES, Runtime, TrainingConfig, TrainingSession
 
 
+def add_behavior_argument(parser: argparse.ArgumentParser) -> None:
+    """The launcher handles omission. Keep the raw stage or recipe for model-specific resolution."""
+    parser.add_argument(
+        "--behavior",
+        help=f"hold, recover, locomote, follow_direction or a stage recipe label (default {TrainingConfig.behavior})",
+    )
+
+
 def add_interval_arguments(parser: argparse.ArgumentParser) -> None:
     """Keep save and evaluation controls identical in Batch and the managed CLI."""
     parser.add_argument("--checkpoint-every", help="Timesteps between saves. Swimmers accept zero for final only.")
@@ -36,7 +44,7 @@ def _parser(species: str, embodiment: str) -> argparse.ArgumentParser:
         argument_default=argparse.SUPPRESS,
     )
     parser.add_argument("--mode", choices=MODES, help=f"Session action (default {TrainingConfig.mode})")
-    parser.add_argument("--behavior", help=f"Stage ID or recipe label (default {TrainingConfig.behavior})")
+    add_behavior_argument(parser)
     parser.add_argument("--algorithm", choices=("ppo", "sac"), help=f"Algorithm (default {TrainingConfig.algorithm})")
     parser.add_argument("--seed", type=int, help=f"Training seed (default {TrainingConfig.seed})")
     parser.add_argument("--total-timesteps", help="Budget per trained stage. Omit to use the model's recipe.")

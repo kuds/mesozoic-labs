@@ -285,6 +285,29 @@ def test_rejects_contradictory_evidence_even_with_matching_verdict_flags(tmp_pat
         swim_report._episode(trace, trial, identity, path)
 
 
+@pytest.mark.parametrize(
+    "misses,end,status,delay",
+    [
+        ({20}, 100, "pre_push_miss", None),
+        (set(), 20, "incomplete", None),
+        ({31}, 99, "incomplete", None),
+        ({21}, 100, "returned", 0.0),
+        ({30, 99}, 100, "returned", 7.0),
+        ({100}, 100, "outside", None),
+        ({101}, 101, "held", None),
+    ],
+)
+def test_station_response_uses_only_completed_samples_through_the_deadline(misses, end, status, delay):
+    from examples.shared.swim_screen import recovery_metrics
+
+    samples = [dict(time_s=i / 10, vertical_m=-i / 1000, within_limits=i not in misses) for i in range(end + 1)]
+    assert recovery_metrics(samples) == dict(
+        station_at_deadline=status,
+        return_after_push_s=delay,
+        push_peak_depth_error_m=min(end, 100) / 1000 if end > 20 else None,
+    )
+
+
 def test_recovery_rebuild_preserves_the_grace_period_and_first_miss(tmp_path, monkeypatch):
     from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair
     from examples.shared.swimming import SwimmingEnv
@@ -305,6 +328,18 @@ def test_recovery_rebuild_preserves_the_grace_period_and_first_miss(tmp_path, mo
     identity = dict(species=task.species, behavior=task.behavior, seed=9001, timestep_s=0.004, phase="zero")
     episode = swim_report._episode(trace, pair["4ms"], identity, path)
     assert episode["scored_decisions"] == 23 and episode["physics_failure"]
+    assert episode["station_at_deadline"] == "outside" and episode["return_after_push_s"] is None
+    assert episode["push_peak_depth_error_m"] == abs(trace["samples"][100]["vertical_m"])
+    assert episode["push_peak_depth_error_m"] < episode["peak_vertical_m"]
+    reference = tmp_path / "zero-9001-1ms.json"
+    row = swim_report._episode(
+        json.loads(reference.read_text()), pair["1ms"], {**identity, "timestep_s": 0.001}, reference
+    )
+    comparison = swim_report._pair(identity, [episode, row])
+    assert comparison["station_at_deadline_1ms"] == comparison["station_at_deadline_4ms"] == "outside"
+    markdown = swim_report._markdown("Recover", [], None, [episode, row])
+    assert "Station at 10 s" in markdown and "Target speed" not in markdown
+    assert f"{episode['push_vertical_N']:+.4g} N | {episode['push_peak_depth_error_m']:.4f} m | outside" in markdown
     trace["samples"][21]["scored"] = True
     with pytest.raises(ValueError, match="Contradictory sample verdict"):
         swim_report._episode(trace, pair["4ms"], identity, path)

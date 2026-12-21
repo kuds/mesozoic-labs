@@ -311,7 +311,7 @@ def validate_current_recovery_judge(
     resolution: Mapping[str, Any], *, stage_dir: str | Path | None = None, expected_model_id: ModelId | None = None
 ) -> tuple[RecoveryCalibration, dict[str, dict[int, bool]]]:
     """Return the current calibration and checked null outcomes for this evaluation."""
-    from ..recovery_calibration import load_recovery_calibration
+    from ..recovery_calibration import frozen_calibration
     from ..recovery_evidence import verified_schedules
 
     judge = resolution.get("evaluation_spec")
@@ -320,7 +320,7 @@ def validate_current_recovery_judge(
     model_id = _resolution_model_id(resolution, stage_dir, expected_model_id)
     if model_id is None or _named_model(judge, source="the frozen evaluation_spec") is None:
         raise GateResolutionError("frozen recovery evaluation_spec has no model identity")
-    calibration = load_recovery_calibration(model_id)
+    calibration = frozen_calibration(model_id, stage_dir, resolution)
     if judge != calibration.evaluation_spec():
         raise GateResolutionError("frozen recovery evaluation_spec differs from the current calibration; re-freeze")
     if resolution.get("capability_spec") != calibration.profile["capability_spec"]:

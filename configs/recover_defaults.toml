@@ -1,0 +1,28 @@
+# Experimental targets for new land Recover stages. Each model requires
+# a measured Hold reference and paired controls before it can qualify.
+[stage]
+description = "Recover stable stance after horizontal pushes"
+
+[env]
+# Each model sets a multiple of its own capture velocity.
+# Leave time to return and dwell before the next push.
+perturbation_interval = 2.6
+perturbation_jitter = 0.25
+perturbation_duration = 0.2
+perturbation_direction = "uniform_horizontal"
+
+[curriculum]
+# 1 s to return, then 0.5 s continuously stable at 100 Hz.
+recovery_t_recover_steps = 100
+recovery_dwell_steps = 50
+gate_schema_version = 1
+gate_kind = "recover_quality/v1"
+timesteps = 3_000_000
+warmup_timesteps = 100_000
+warmup_clip_range = 0.02
+warmup_ent_coef = 0.005
+min_recovery_success_lcb = 0.50
+min_paired_success_delta_lcb = 0.10
+min_eval_episodes = 40
+required_consecutive = 3
+# Deliberately omit a collapse floor pending pushed learning curves.

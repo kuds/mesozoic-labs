@@ -35,6 +35,7 @@ from ..run_layout import (
     PUBLICATION_DIRNAME,
     README_FILENAME,
     RECOVERY_PANEL_CSV,
+    RECOVERY_REFERENCE_FILENAME,
     RECOVERY_SHOVES_CSV,
     REPLAYS_DIRNAME,
     REPORTS_DIRNAME,
@@ -138,6 +139,7 @@ ARTIFACT_ROLES: tuple[tuple[str, str, str], ...] = (
     ("stage", "task_fingerprint.json", "fingerprint"),
     # harnesses/freeze_recovery_gate: a frozen-null gate's resolution, frozen before the node trains.
     ("stage", GATE_RESOLUTION_FILENAME, "config"),
+    ("stage", RECOVERY_REFERENCE_FILENAME, "config"),
     # result_bundle/gate_verdict.write_gate_verdict, called by reporting/stage_artifacts._write_stage_gate_verdict
     # (and scripts/backfill_gate_verdict.py).
     ("stage", GATE_VERDICT_FILENAME, "verdict"),

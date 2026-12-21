@@ -247,64 +247,28 @@ class TestMainDispatch:
             "locomote",
         )
 
-    @pytest.mark.parametrize(
-        ("model_id", "target", "expected"),
-        [
-            (
-                TYRANNOSAURUS_REX,
-                "recover",
-                "--target 'recover' resolves to 'recover', whose chain ['hold', 'recover'] runs through the "
-                "non-advancing stage(s) ['recover']; the command-line curriculum walks only the advancing stages "
-                "['hold', 'locomote'] (the CurriculumManager is integer-keyed, decision D-A7). "
-                "Train that chain through the notebook's BEHAVIOR knob (BEHAVIOR = 'recover')",
-            ),
-            (
-                VELOCIRAPTOR_MONGOLIENSIS,
-                "fly",
-                "--target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: "
-                "velociraptor_mongoliensis/anatomical has no behavior 'fly'; "
-                "recipe labels: ['hold', 'locomote', 'follow'], "
-                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
-            ),
-            (
-                VELOCIRAPTOR_MONGOLIENSIS,
-                "recover",
-                "--target 'recover' does not name a behavior of velociraptor_mongoliensis/anatomical: "
-                "velociraptor_mongoliensis/anatomical has no behavior 'recover'; "
-                "recipe labels: ['hold', 'locomote', 'follow'], "
-                "deliverable ids: ['hold', 'locomote', 'follow_direction']",
-            ),
-        ],
-        ids=[
-            "tyrannosaurus_rex-anatomical-recover",
-            "velociraptor_mongoliensis-anatomical-fly",
-            "velociraptor_mongoliensis-anatomical-recover",
-        ],
-    )
-    def test_target_must_resolve_to_a_chain_of_advancing_stages(self, species_cfg, target, model_id, expected, capsys):
-        """A chain through a non-advancing node (trex's ``recover`` runs through its recover stage) is a parser.error
-        naming the notebook's BEHAVIOR knob; an unknown label lists the labels — both before
-        train_curriculum is reached."""
+    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
+    def test_curriculum_points_to_the_managed_recovery_branch(self, species_cfg, model_id, capsys):
         species_cfg.model_id = model_id
         with pytest.raises(SystemExit) as excinfo:
-            self._run_curriculum(species_cfg, ["--target", target])
+            self._run_curriculum(species_cfg, ["--target", "recover"])
         assert excinfo.value.code == 2
-        assert expected in capsys.readouterr().err
+        message = capsys.readouterr().err
+        assert "--target 'recover' resolves to 'recover', whose chain ['hold', 'recover']" in message
+        assert "advancing stages ['hold', 'locomote']" in message
+        assert "run --behavior recover or set BEHAVIOR = 'recover' in the notebook" in message
 
-    @pytest.mark.parametrize(
-        "model_id",
-        [
-            TYRANNOSAURUS_REX,
-            ModelId("compsognathus_longipes", "anatomical"),
-            ModelId("compsognathus_longipes", "robot"),
-            VELOCIRAPTOR_MONGOLIENSIS,
-            ModelId("brachiosaurus_altithorax", "anatomical"),
-            ModelId("dibothrosuchus_elaphros", "anatomical"),
-            ModelId("triceratops_horridus", "anatomical"),
-            ModelId("triceratops_horridus", "robot"),
-        ],
-        ids=lambda m: f"{m.species}-{m.embodiment}",
-    )
+    def test_unknown_target_lists_available_behaviors(self, species_cfg, capsys):
+        species_cfg.model_id = VELOCIRAPTOR_MONGOLIENSIS
+        with pytest.raises(SystemExit) as excinfo:
+            self._run_curriculum(species_cfg, ["--target", "fly"])
+        assert excinfo.value.code == 2
+        message = capsys.readouterr().err
+        assert "has no behavior 'fly'" in message
+        assert "recipe labels: ['hold', 'locomote', 'follow', 'recover']" in message
+        assert "deliverable ids: ['hold', 'locomote', 'follow_direction', 'recover']" in message
+
+    @pytest.mark.parametrize("model_id", model_ids(), ids=str)
     def test_target_stance_is_the_stance_stage_on_every_model(self, species_cfg, model_id):
         """Decisions D-D35, D-D38 and D-D82: ``hold``, the hold stage's id and its recipe label, is the
         hold stage alone on every model, so ``--target hold`` is a hold-only run (D-D35 made the

@@ -17,7 +17,7 @@ from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
 from .swim_screen import FOLLOW_COMMAND_SCHEMA as FOLLOW_COMMAND_SCHEMA
-from .swim_screen import TILT_DEG, action_names, assess, horizon_s, limits
+from .swim_screen import PUSH_END_S, PUSH_START_S, TILT_DEG, action_names, assess, horizon_s, limits
 
 
 def _fin_action(model, data, action, step):
@@ -244,7 +244,7 @@ class SwimmingEnv(gym.Env):
         capped = np.zeros(self.model.nu)
         # The push lasts exactly one second, with no direct edit to position or velocity.
         applied = self.mantle.xfrc_applied[2]
-        if 2 <= self.steps * DECISION_S < 3:
+        if PUSH_START_S <= self.steps * DECISION_S < PUSH_END_S:
             self.mantle.xfrc_applied[2] += self.push
         try:
             for i in range(self.substeps):

@@ -911,6 +911,7 @@ class Curriculum:
         RUN_DIR = self.run_dir
         RUN_LABEL = self.config.run_label
         TRUNK_DIR = self.trunk_dir
+        STAGE_CONFIGS = self.stage_configs
         node_budget = self.node_budget
         train_stage = self.train_stage
 
@@ -919,10 +920,15 @@ class Curriculum:
 
         if RESUME_STAGE is not None:
             from environments.shared.config import get_git_commit, read_recorded_stage_config
-            from environments.shared.curriculum import checkpoint_pair_problem, newest_intact_periodic_pair
+            from environments.shared.curriculum import (
+                FROZEN_NULL_GATE_KINDS,
+                checkpoint_pair_problem,
+                newest_intact_periodic_pair,
+            )
             from environments.shared.file_io import read_json_object
             from environments.shared.result_bundle import (
                 read_gate_verdict,
+                refuse_judging_off_the_resolved_parent,
                 refuse_trunk_other_than_recorded,
                 refuse_write_into_complete_run,
             )
@@ -1104,6 +1110,17 @@ class Curriculum:
                         what=f"Resuming {stage_res!r}",
                         resumed=entry_res,
                     )
+                    if STAGE_CONFIGS[stage_res]["curriculum_kwargs"].get("gate_kind") in FROZEN_NULL_GATE_KINDS:
+                        from environments.shared.harnesses.freeze_recovery_gate import validate_recovery_resolution
+
+                        # The periodic pair continues training. Only the original Hold pair can define its brace.
+                        resolution = validate_recovery_resolution(stage_dir_res, model_id=MODEL_ID, stage=stage_res)
+                        brace = resolution.get("null_provenance", {}).get("brace", {})
+                        if brace.get("algorithm") != ALGORITHM.lower():
+                            raise RuntimeError("The frozen recovery brace must use the original Hold algorithm.")
+                        refuse_judging_off_the_resolved_parent(
+                            stage_dir_res, entry=entry_res, parent_model_sha256=brace.get("checkpoint_sha256")
+                        )
                     resume_info = {
                         "stage": entry_res.id,
                         "checkpoint": str(ckpt_res),
@@ -2071,20 +2088,22 @@ class Curriculum:
 
             # A frozen-null kind (recover) pre-registers its gate before training,
             # exactly as the chain loop does.
-            if (
-                _manual_gate_kind in FROZEN_NULL_GATE_KINDS
-                and not stage_file(_manual_dir, "gate_resolution.json").exists()
-            ):
-                print(f"Freezing the {_manual_gate_kind} resolution for {_manual_entry.id!r}...")
-                freeze_recovery_gate(
-                    _manual_dir,
-                    model_id=MODEL_ID,
-                    stage=_manual_stage,
-                    policy_zip=_manual_policy_zip,
-                    vecnorm=MANUAL_VECNORM_PATH,
-                    algorithm=ALGORITHM,
-                )
             if _manual_gate_kind in FROZEN_NULL_GATE_KINDS:
+                if not _manual_policy_zip or not MANUAL_VECNORM_PATH or MANUAL_LOAD_MODE != "initialize_next_stage":
+                    raise ValueError(
+                        "Manual Recover requires the Hold checkpoint and matching VecNormalize under initialize_next_stage. "
+                        "Use resume mode to continue an existing Recover run."
+                    )
+                if not stage_file(_manual_dir, "gate_resolution.json").exists():
+                    print(f"Freezing the {_manual_gate_kind} resolution for {_manual_entry.id!r}...")
+                    freeze_recovery_gate(
+                        _manual_dir,
+                        model_id=MODEL_ID,
+                        stage=_manual_stage,
+                        policy_zip=_manual_policy_zip,
+                        vecnorm=MANUAL_VECNORM_PATH,
+                        algorithm=ALGORITHM,
+                    )
                 validate_recovery_resolution(
                     _manual_dir,
                     model_id=MODEL_ID,

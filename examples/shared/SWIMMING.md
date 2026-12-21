@@ -151,6 +151,14 @@ or dive. These are provisional engineering targets.
   apply through 2 s and again from 10 s to the end. The intervening grace period
   allows the animal to return under its own power.
 
+The Recover report distinguishes staying in bounds throughout the push and grace
+period (`held`) from leaving and returning by 10 s (`returned`). It also records
+an earlier station violation, an incomplete window or a miss at 10 s. Peak depth
+error uses completed decisions after 2 s through 10 s. Return time runs from the
+end of the push to the first sample that stays in bounds through 10 s, with zero
+for an earlier return. A later miss still fails the full trial. The same measures
+appear in `episodes.csv` and `pairs.csv` for the policy and neutral controller.
+
 Moving trials must keep depth and tilt within limits throughout. At each decision
 from second 10 onward the heading must be within 3° of the command, speed along
 the requested bearing within 20% of target speed and lateral speed within 20% of

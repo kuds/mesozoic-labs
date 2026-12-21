@@ -425,8 +425,7 @@ def main(species_cfg):
         help="Run the automated end-to-end curriculum to a target behavior (--target; default: the last "
         "advancing stage), walking the target's chain in manifest order; each node "
         "warm-starts from its manifest parent (warm_start_from) and a node whose parent has no certified "
-        "checkpoint stops the curriculum (a non-advancing pilot stage such as tyrannosaurus_rex/anatomical "
-        "'recover' is skipped with a log line; train it on its own with `train --stage recover`)",
+        "checkpoint stops the curriculum. Use `run --behavior recover` for the separate recovery branch.",
     )
     cur_parser.add_argument(
         "--target",

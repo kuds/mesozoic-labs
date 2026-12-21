@@ -379,9 +379,9 @@ def _complete_bundle_inputs(
         final_forward_velocity = 0.25 * magnitude
         final_distance = 1.5 * magnitude
         if is_course:
-            # Seed 101 requests cruise, stand, cruise on the walk and no course on hold.
+            # Seed 101 requests cruise, stand, cruise on the walk and no course on Hold or Recover.
             # Neither checkpoint's synthetic path is long enough to finish the 8 m course.
-            final_successes: list[bool | None] = [None] * 3 if stage in (1, "hold") else [False, None, False]
+            final_successes: list[bool | None] = [None] * 3 if stage in (1, "hold", "recover") else [False, None, False]
             selected_successes = final_successes
             panel = course_panel(final_successes)
             stage_result.pop("mean_success_rate")

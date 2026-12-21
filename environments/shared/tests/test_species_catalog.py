@@ -128,6 +128,7 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         11_000_000,
         8_000_000,
         3_000_000,
+        3_000_000,
     ]
     # Every model's hold stage is 11M (2026-11-26). The trex 1a hold-gated
     # stage outgrew its 6M budget first -- run 20260802_203215's best
@@ -171,17 +172,20 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         ("follow_direction", True, "locomote", "follow"),
     ]
     for model_id in (VELOCIRAPTOR_MONGOLIENSIS, BRACHIOSAURUS_ALTITHORAX, DIBOTHROSUCHUS_ELAPHROS):
-        assert [stage["deliverable"] for stage in models[model_id]["stages"]] == [True, True, True]
-        assert [stage["warm_start_from"] for stage in models[model_id]["stages"]] == [None, "hold", "locomote"]
-        assert [stage["recipe"] for stage in models[model_id]["stages"]] == ["hold", "locomote", "follow"]
+        stages = models[model_id]["stages"]
+        assert [stage["deliverable"] for stage in stages] == [True, True, True, True]
+        assert [stage["warm_start_from"] for stage in stages] == [None, "hold", "locomote", "hold"]
+        assert [stage["recipe"] for stage in stages] == ["hold", "locomote", "follow", "recover"]
     assert [stage["timesteps"] for stage in models[BRACHIOSAURUS_ALTITHORAX]["stages"]] == [
         11_000_000,
         16_000_000,
+        3_000_000,
         3_000_000,
     ]
     assert [stage["timesteps"] for stage in models[DIBOTHROSUCHUS_ELAPHROS]["stages"]] == [
         11_000_000,
         12_000_000,
+        3_000_000,
         3_000_000,
     ]
 
@@ -532,11 +536,14 @@ def test_catalog_exports_effective_stage_gates() -> None:
     }
 
     for model_id, entry in models.items():
-        if model_id == ALLOSAURUS_FRAGILIS:
-            assert [stage["id"] for stage in entry["stages"]] == ["hold", "locomote", "follow_direction"]
-        if model_id.species == "compsognathus_longipes":
-            stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
-            assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
+        stages_by_id = {stage["id"]: stage for stage in entry["stages"]}
+        if model_id != TYRANNOSAURUS_REX:
+            if model_id.species == "compsognathus_longipes":
+                assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
+                window = 40
+            else:
+                assert list(stages_by_id) == ["hold", "locomote", "follow_direction", "recover"]
+                window = 50 if model_id == TRICERATOPS_HORRIDUS_ROBOT else 100
             # The semantic recover row is published without renumbering the
             # advancing curriculum or turning its pilot verdict into a handoff.
             assert [stage.id for stage in load_stage_manifest(model_id).advancing_stages] == ["hold", "locomote"]
@@ -555,11 +562,11 @@ def test_catalog_exports_effective_stage_gates() -> None:
                 "required_consecutive": 3,
                 "min_recovery_success_lcb": 0.5,
                 "min_paired_success_delta_lcb": 0.1,
-                "recovery_t_recover_steps": 40,
-                "recovery_dwell_steps": 20,
+                "recovery_t_recover_steps": window,
+                "recovery_dwell_steps": window // 2,
                 **stance_null,
             }
-        follow = entry["stages"][-1]
+        follow = stages_by_id["follow_direction"]
         assert follow["id"] == "follow_direction"
         assert follow["advancement_gate"]["profile"] == "follow"
         assert follow["advancement_gate"]["min_follow_episodes"] == 20
@@ -1043,6 +1050,7 @@ def test_current_gate_kinds_follow_the_manifest() -> None:
     }
     assert current_gate_kinds(VELOCIRAPTOR_MONGOLIENSIS) == {
         "hold": "hold_quality_heading/v1",
+        "recover": "recover_quality/v1",
         "locomote": "command_tracking/v1",
         "follow_direction": "command_tracking/v1",
     }
@@ -1651,7 +1659,7 @@ def test_deliverable_metrics_cover_every_declared_deliverable() -> None:
         assert entry["success_metrics"]
         assert all(set(metric) == {"backends", "key", "label", "definition"} for metric in entry["success_metrics"])
 
-    with pytest.raises(CatalogError, match=r"missing \['locomote', 'follow_direction'\]"):
+    with pytest.raises(CatalogError, match=r"missing \['locomote', 'follow_direction', 'recover'\]"):
         _build_deliverable_metrics(
             VELOCIRAPTOR_MONGOLIENSIS,
             [
@@ -1697,10 +1705,15 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
     assert [metric["stage_id"] for metric in by_id] == [metric["stage_id"] for metric in tyrannosaurus_rex]
     velociraptor_mongoliensis = _build_deliverable_metrics(
         VELOCIRAPTOR_MONGOLIENSIS,
-        [_metric("hold"), _metric("locomote"), _metric("follow")],
+        [_metric("hold"), _metric("locomote"), _metric("follow"), _metric("recover")],
         {"stable-baselines3", "jax-mjx"},
     )
-    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == ["hold", "locomote", "follow_direction"]
+    assert [metric["stage_id"] for metric in velociraptor_mongoliensis] == [
+        "hold",
+        "locomote",
+        "follow_direction",
+        "recover",
+    ]
     # The labels decision D-D82 renamed ("stance" and "walk", until then each node's label) are refused naming the
     # rename, never aliased.
     for old, new in (("stance", "hold"), ("walk", "locomote")):
@@ -1756,9 +1769,8 @@ def test_deliverable_metrics_reject_unknown_and_duplicate_scopes() -> None:
             ),
         ):
             _build_deliverable_metrics(model_id, [_metric("hunt")], {"stable-baselines3"})
-    # "recover" names nothing on a model without a recover node.
-    with pytest.raises(CatalogError, match="unknown deliverable 'recover'"):
-        _build_deliverable_metrics(VELOCIRAPTOR_MONGOLIENSIS, [_metric("recover")], {"stable-baselines3"})
+    with pytest.raises(CatalogError, match="unknown deliverable 'sprint'"):
+        _build_deliverable_metrics(VELOCIRAPTOR_MONGOLIENSIS, [_metric("sprint")], {"stable-baselines3"})
 
 
 def test_hold_deliverable_metrics_name_the_current_quality_gate() -> None:

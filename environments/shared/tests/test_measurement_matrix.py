@@ -24,7 +24,7 @@ SWIM = [(ModelId(species, "anatomical"), stage) for species in SPECIES for stage
 def test_measurement_inventory() -> None:
     """Catch lost cases even if a manifest drops a stage, and require review of new tasks."""
     assert len(set(LAND + SWIM)) == len(LAND) + len(SWIM)
-    assert Counter(stage for _, stage in LAND) == {"hold": 9, "locomote": 9, "follow_direction": 9, "recover": 3}
+    assert Counter(stage for _, stage in LAND) == {"hold": 9, "locomote": 9, "follow_direction": 9, "recover": 9}
     assert Counter(stage for _, stage in SWIM) == {"hold": 2, "locomote": 2, "follow_direction": 2, "recover": 2}
 
 

@@ -283,7 +283,7 @@ def test_brace_uses_complete_quiet_stance_and_closes_env(monkeypatch, fail_step,
     monkeypatch.setattr(producer, "build_env", build)
     monkeypatch.setattr(producer, "load_stage_config", lambda *_: {"env_kwargs": {"frame_skip": 10}})
     monkeypatch.setattr(producer, "_safe_step", lambda *_: occupancy)
-    judge = SimpleNamespace(safe_set={"height_error_max_m": 0.01}, height_reference_m=0.24)
+    judge = SimpleNamespace(profile={}, safe_set={"height_error_max_m": 0.01}, height_reference_m=0.24)
     if fail_step:
         with pytest.raises(GateResolutionError, match="complete quiet brace reference"):
             producer._quiet_brace_controller(COMPSOGNATHUS_LONGIPES, lambda _: np.array([0.1, -0.2]), calibration=judge)

@@ -32,8 +32,8 @@ from .notebook_cells import REPO_ROOT
 
 MODEL_IDS = model_ids()
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-#: The models whose manifest declares a recover node: hold -> recover and hold -> locomote.
-RECOVER_MODELS = (
+#: The three models with Recover in position two.
+RECOVER_SECOND = (
     TYRANNOSAURUS_REX,
     ModelId("compsognathus_longipes", "anatomical"),
     ModelId("compsognathus_longipes", "robot"),
@@ -216,14 +216,14 @@ class TestLegacyNumbersAndFolders:
         from environments.shared.stage_manifest import stage_dirname
 
         manifest = load_stage_manifest(model_id)
-        if model_id in RECOVER_MODELS:
+        if model_id in RECOVER_SECOND:
             expected = ["01_hold", "02_recover", "03_locomote", "04_follow_direction"]
         else:
-            expected = ["01_hold", "02_locomote", "03_follow_direction"]
+            expected = ["01_hold", "02_locomote", "03_follow_direction", "04_recover"]
         assert [stage_dirname(model_id, entry.id) for entry in manifest.stages] == expected
         assert stage_dirname(model_id, 1) == "01_hold"
-        assert stage_dirname(model_id, 2) == expected[-2]
-        assert stage_dirname(model_id, "follow_direction") == expected[-1]
+        assert stage_dirname(model_id, 2) == expected[2 if model_id in RECOVER_SECOND else 1]
+        assert stage_dirname(model_id, "follow_direction") == expected[3 if model_id in RECOVER_SECOND else 2]
 
     def test_the_loader_names_each_legacy_number_by_its_id_in_use(self, tmp_path):
         probe = ModelId("probe_species", "anatomical")

@@ -130,6 +130,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -359,6 +369,39 @@
             "profile": "follow"
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 2): min_alternation_index ≥ 0.75, max_simultaneous_fraction ≤ 0.15, max_hop_flight_fraction ≤ 0.15, min_lead_swaps_per_stride ≥ 1, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
+          "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/velociraptor_mongoliensis/anatomical/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 100,
+            "recovery_dwell_steps": 50,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 100 steps + 50-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
           "video": null
         }
       ],
@@ -807,6 +850,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -1037,6 +1090,39 @@
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 4): min_pair_alternation_index ≥ 0.75, min_lead_swaps_per_stride ≥ 1, max_flight_fraction ≤ 0.05, min_limb_duty ≥ 0.2; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
           "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/brachiosaurus_altithorax/anatomical/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 100,
+            "recovery_dwell_steps": 50,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 100 steps + 50-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
+          "video": null
         }
       ],
       "historical_results": []
@@ -1124,6 +1210,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -1333,6 +1429,39 @@
             "profile": "follow"
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 4): min_pair_alternation_index ≥ 0.75, min_lead_swaps_per_stride ≥ 1, max_flight_fraction ≤ 0.05, min_limb_duty ≥ 0.2; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
+          "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/dibothrosuchus_elaphros/anatomical/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 100,
+            "recovery_dwell_steps": 50,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 100 steps + 50-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
           "video": null
         }
       ],
@@ -2101,6 +2230,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -2311,6 +2450,39 @@
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 2): min_alternation_index ≥ 0.75, max_simultaneous_fraction ≤ 0.15, max_hop_flight_fraction ≤ 0.15, min_lead_swaps_per_stride ≥ 1, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_flight_fraction ≤ 0.05; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
           "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/allosaurus_fragilis/anatomical/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 100,
+            "recovery_dwell_steps": 50,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 100 steps + 50-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
+          "video": null
         }
       ],
       "historical_results": []
@@ -2398,6 +2570,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -2608,6 +2790,39 @@
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 4): min_pair_alternation_index ≥ 0.75, min_lead_swaps_per_stride ≥ 1, max_flight_fraction ≤ 0.05, min_limb_duty ≥ 0.2; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
           "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/triceratops_horridus/anatomical/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 100,
+            "recovery_dwell_steps": 50,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 100 steps + 50-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
+          "video": null
         }
       ],
       "historical_results": []
@@ -2695,6 +2910,16 @@
           "key": "command_tracking",
           "label": "Direction following (command_tracking/v1)",
           "definition": "The follow profile tests 25-second episodes on flat ground. Every 5–7 seconds the requested heading can change by up to 30 degrees and the speed can change between half and full cruise or drop to zero. Success requires reaching the horizon, meeting the tracking and gait criteria, and settling the requested turns and stops. The provisional gate checks the 95% lower bounds on survival and success and requires at least five episodes each with eligible stops and turns."
+        },
+        {
+          "deliverable": "recover",
+          "stage_id": "recover",
+          "backends": [
+            "stable-baselines3"
+          ],
+          "key": "recover_quality",
+          "label": "Recovery under pushes (recover_quality/v1)",
+          "definition": "Each episode must survive and recover from every scored push. The 95% lower bounds for success and improvement over both the home pose and a fixed brace must meet the registered targets."
         }
       ],
       "stages": [
@@ -2904,6 +3129,39 @@
             "profile": "follow"
           },
           "pass_criteria": "command-following episodes success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes of ≥ 20 s; an episode succeeds when it survives, stays in tolerance on ≥ 60.0% of its steps, settles ≥ 60.0% of its commands, ≥ 60.0% of its stops and ≥ 60.0% of its turns (each where the schedule draws them) and passes the gait clause; ≥ 5 episodes exposed to each of stops and turns; gait clause (gait_limbs 4): min_pair_alternation_index ≥ 0.75, min_lead_swaps_per_stride ≥ 1, max_flight_fraction ≤ 0.05, min_limb_duty ≥ 0.2; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
+          "video": null
+        },
+        {
+          "id": "recover",
+          "position": 4,
+          "number": null,
+          "label": "recover",
+          "name": "recover",
+          "title": "Recover",
+          "description": "Recover stable stance after horizontal pushes",
+          "config_path": "configs/triceratops_horridus/robot/recover.toml",
+          "timesteps": 3000000,
+          "deliverable": true,
+          "warm_start_from": "hold",
+          "recipe": "recover",
+          "certification_seeds": 1,
+          "advancement_gate": {
+            "gate_kind": "recover_quality/v1",
+            "pending_gate_kind": null,
+            "min_avg_reward": null,
+            "min_avg_episode_length": null,
+            "min_avg_forward_velocity": null,
+            "min_full_horizon_fraction": null,
+            "max_unsupported_duty": null,
+            "max_unsupported_duty_ucb": null,
+            "min_recovery_success_lcb": 0.5,
+            "min_paired_success_delta_lcb": 0.1,
+            "recovery_t_recover_steps": 50,
+            "recovery_dwell_steps": 25,
+            "min_eval_episodes": 40,
+            "required_consecutive": 3
+          },
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 50 steps + 25-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
           "video": null
         }
       ],

@@ -1306,7 +1306,7 @@ class TestFollowDirectionCurriculum(_MockCurriculum):
         monkeypatch.setattr(train_base, "_cruise_ramp_callback", lambda *args, **kwargs: None)
         monkeypatch.setattr(train_base, "_post_training_command_verdict", command_verdict)
         record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog, target=target, write_csv=True)
-        assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
+        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
         verdicts = record["verdicts"]
         with (tmp_path / "curriculum_results.csv").open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
@@ -1744,9 +1744,9 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         manifest = load_stage_manifest(TYRANNOSAURUS_REX)
         assert [stage for stage, _, _ in record["saved"]] == [entry.reference for entry in manifest.advancing_stages]
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        skips = [r for r in caplog.records if "Skipping non-advancing stage 'recover'" in r.message]
-        assert len(skips) == 1 and skips[0].levelno == logging.WARNING
-        assert "train --stage recover" in skips[0].message
+        skips = [r for r in caplog.records if "Skipping optional recover stage" in r.message]
+        assert len(skips) == 1 and skips[0].levelno == logging.INFO
+        assert "run --behavior recover" in skips[0].message
         # Shaping is keyed on the node's declared EDGE (BEHAVIOR_RECIPES_PLAN
         # §4.2), never on its position: hold is a root, locomote (legacy
         # 2, position 3) enters from hold and behavior from locomote.
@@ -1765,13 +1765,12 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
             (3, locomotion_final, "initialize_next_stage"),
         ]
 
-    def test_a_manifest_less_species_is_unchanged(self, tmp_path, monkeypatch, caplog):
+    def test_recover_after_the_ladder_does_not_change_the_advancing_chain(self, tmp_path, monkeypatch, caplog):
         record = self._run(VELOCIRAPTOR_MONGOLIENSIS, tmp_path, monkeypatch, caplog)
 
         assert [stage for stage, _, _ in record["saved"]] == [1, 2, 3]
-        # The v2 file declares the edges the synthesizer used to derive.
         assert record["parents"] == [None, "hold", "locomote"]
-        assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
+        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
 
     def test_every_trained_node_is_seeded_and_records_its_duration(self, tmp_path, monkeypatch, caplog):
         """Decision D-D11 on the curriculum's path: every node is built (the root) or warm-started (its
@@ -2038,7 +2037,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         skipped = [r for r in caplog.records if r.message.startswith("Skipping advancing stage 'behavior'")]
         assert len(skipped) == 1 and skipped[0].levelno == logging.INFO
         assert "target 'locomote' (hold -> locomote)" in skipped[0].message
-        assert not [r for r in caplog.records if "Skipping non-advancing stage" in r.message]
+        assert "Skipping optional recover stage. Select it with run --behavior recover." in caplog.text
         # The manager: full ladder, advanced exactly once (hold -> 2), left mid-ladder.
         [manager] = record["managers"]
         assert manager.total_stages == 3 and manager.current_stage == 2 and not manager.is_final_stage
@@ -2181,7 +2180,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         )
         assert "the non-advancing stage(s) ['recover']" in message
         assert "advancing stages ['hold', 'locomote', 'behavior']" in message
-        assert f"notebook's BEHAVIOR knob (BEHAVIOR = {target!r})" in message
+        assert f"run --behavior {target} or set BEHAVIOR = {target!r} in the notebook" in message
         assert not run_dir.exists()
 
     @pytest.mark.parametrize(
@@ -2222,6 +2221,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         shutil.copytree(
             VELOCIRAPTOR_MONGOLIENSIS.path(stage_manifest._CONFIGS_DIR), VELOCIRAPTOR_MONGOLIENSIS.path(configs)
         )
+        shutil.copy(stage_manifest._CONFIGS_DIR / "recover_defaults.toml", configs)
         manifest_path = VELOCIRAPTOR_MONGOLIENSIS.path(configs) / "stages.toml"
         text = manifest_path.read_text(encoding="utf-8")
         assert text.count('warm_start_from = "locomote"') == 1
@@ -2268,7 +2268,7 @@ class TestTrainCurriculumWalksTheManifest(_MockCurriculum):
         [
             (
                 "fly",
-                "target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: velociraptor_mongoliensis/anatomical has no behavior 'fly'; recipe labels: \\['hold', 'locomote', 'sprint'\\], deliverable ids: \\['hold', 'locomote', 'behavior'\\]",
+                "target 'fly' does not name a behavior of velociraptor_mongoliensis/anatomical: velociraptor_mongoliensis/anatomical has no behavior 'fly'; recipe labels: \\['hold', 'locomote', 'sprint', 'recover'\\], deliverable ids: \\['hold', 'locomote', 'behavior', 'recover'\\]",
             ),
             (
                 7,

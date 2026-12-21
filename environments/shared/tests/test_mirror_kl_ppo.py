@@ -346,11 +346,8 @@ def test_the_ppo_symmetry_keys_select_mirror_kl_ppo_on_fresh_and_resumed_models(
     assert type(child) is PPO and SY.CHECKPOINT_ATTRIBUTE not in vars(child)
 
 
-def test_only_the_mirror_kl_holds_and_the_tyrannosaurus_rex_recover_enable_symmetry():
-    """The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06) writes all four symmetry keys in the
-    T. rex hold stage's [ppo], which the recover stage inherits (`extends`); the velociraptor hold carries the same
-    four at the same values since the maintainer's decision of 2026-12-14 (the recipe ported); no other stage of
-    any model enables it, so both locomote stages train stock PPO from their mirror-KL holds."""
+def test_recover_inherits_both_symmetric_hold_recipes_while_locomote_uses_stock_ppo():
+    """Only T. rex and Velociraptor train Hold and Recover with mirror symmetry."""
     from environments.shared.species_names import model_ids
     from environments.shared.stage_manifest import load_stage_manifest
 
@@ -362,7 +359,10 @@ def test_only_the_mirror_kl_holds_and_the_tyrannosaurus_rex_recover_enable_symme
             assert not set(SY.SYMMETRY_KEYS) & set(ppo), (model_id, entry.id)
             if config is not None:
                 enabled[(str(model_id), entry.id)] = config
-    model = "tyrannosaurus_rex/anatomical"
-    assert sorted(enabled) == [(model, "hold"), (model, "recover"), ("velociraptor_mongoliensis/anatomical", "hold")]
+    assert set(enabled) == {
+        (model, stage)
+        for model in ("tyrannosaurus_rex/anatomical", "velociraptor_mongoliensis/anatomical")
+        for stage in ("hold", "recover")
+    }
     expected = SY.SymmetryConfig(kappa=0.3, sigma_floor=0.01, mirror_critic=True)
     assert all(config == expected for config in enabled.values())

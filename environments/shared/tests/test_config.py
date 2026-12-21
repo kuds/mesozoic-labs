@@ -198,7 +198,7 @@ class TestLoadAllStages:
         assert {1, 2, "follow_direction"} <= set(stages)
         assert 3 not in stages
         extra = set(stages) - {1, 2, "follow_direction"}
-        assert extra == ({"recover"} if model_id == TYRANNOSAURUS_REX else set())
+        assert extra == {"recover"}
 
     @pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
     def test_stage1_is_stance(self, model_id):
@@ -766,6 +766,42 @@ class TestStageConfigExtends:
 
     def _load(self, species_dir, stage_file="recover.toml"):
         return load_stage_config(PILOT, "ignored", config_path=str(species_dir / stage_file))
+
+    def test_recover_defaults_come_from_the_stage_tree_before_local_values(self, tmp_path):
+        directory = self._tree(
+            tmp_path,
+            'extends = {stage = "hold", tables = ["env"]}\nrecover_defaults = true\n'
+            '[stage]\nname = "recover"\n[env]\nperturbation_jitter = 0.1\n',
+        )
+        defaults = tmp_path / "configs" / "recover_defaults.toml"
+        defaults.write_text(
+            '[stage]\ndescription = "shared"\n[env]\nperturbation_jitter = 0.2\n'
+            "perturbation_interval = 3.0\n[curriculum]\ntimesteps = 1234\n"
+        )
+        config = self._load(directory)
+        assert config["env_kwargs"]["alive_bonus"] == 1.0
+        assert config["env_kwargs"]["perturbation_jitter"] == 0.1
+        assert config["env_kwargs"]["perturbation_interval"] == 3.0
+        assert config["curriculum_kwargs"] == {"timesteps": 1234}
+        assert config["description"] == "shared"
+
+    @pytest.mark.parametrize(
+        ("file", "declaration", "defaults", "error"),
+        [
+            ("push.toml", "true", "", "only recover.toml"),
+            ("recover.toml", "1", "", "only recover.toml"),
+            ("recover.toml", "true", "[env]", "shared Recover defaults require"),
+            ("recover.toml", "true", "env=1\n[stage]\n[curriculum]", "must be a table"),
+        ],
+    )
+    def test_recover_defaults_reject_malformed_or_unrelated_requests(
+        self, tmp_path, file, declaration, defaults, error
+    ):
+        body = f"recover_defaults = {declaration}\n"
+        directory = self._tree(tmp_path, body, push=body)
+        (tmp_path / "configs" / "recover_defaults.toml").write_text(defaults)
+        with pytest.raises(ValueError, match=error):
+            self._load(directory, file)
 
     def test_only_the_listed_tables_are_inherited(self, tmp_path):
         species_dir = self._tree(

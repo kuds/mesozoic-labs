@@ -4,8 +4,7 @@ sidebar_position: 0
 
 # Behavior Recipes
 
-All registered land models train hold, locomote and follow direction. Some also
-train recovery. Each behavior has a policy and its own gate. Later behaviors can
+All land models support hold, recover, locomote and follow direction. Each behavior has a policy and its own gate. Later behaviors can
 reuse certified checkpoints from earlier stages. This page owns that vocabulary and workflow;
 the [PPO](ppo.md), [SAC](sac.md) and [hyperparameter](hyperparameters.md)
 pages link here instead of re-explaining it. The SB3 notebook also supports [experimental open-water training](/docs/aquatic-models#train-the-preliminary-control-tasks)
@@ -24,7 +23,7 @@ already certified.
 | **Node** | One stage TOML (`[env]`, `[curriculum]`, `[ppo]`, `[sac]` and a `gate_kind`); one training run with one checkpoint and one gate verdict. Today's "stage". |
 | **Edge** (`warm_start_from`) | The declared parent a node initialises from, under `initialize_next_stage`, with lineage recorded. |
 | **Trunk** | The shared chain from hold to locomote. Recovery branches off hold. |
-| **Leaf** | A node with no children, such as `follow_direction` on every model, or `recover` on the models that have it. |
+| **Leaf** | A node with no children, such as `follow_direction` or `recover`. |
 | **Deliverable** | A node whose certified checkpoint is a published policy (`deliverable = true`). |
 | **Recipe** | A deliverable plus its ancestor chain, *derived* from the edges; the per-entry `recipe` label groups nodes under a behavior name. "hold" = hold alone, on every model; "recover" = hold → recover where a recover node exists; "locomote" = hold → locomote. "follow" = hold → locomote → follow_direction. |
 | **Certified** | A property of one checkpoint: the node's own gate passed *and* every ancestor's gate passed, with every piece of evidence hash-bound to the checkpoint it describes. |
@@ -135,7 +134,7 @@ schema `mesozoic.stage-manifest/v2`. Per `[[stages]]` entry:
 | `recipe` | The behavior label the node belongs to. A label resolves to its deepest deliverable in manifest order. |
 
 Recipes are read off the edges, never declared in a second table, so adding a
-behavior is adding a node with an edge. The committed T-Rex manifest:
+behavior is adding a node with an edge. The T. rex manifest has four stages.
 
 ```toml
 schema = "mesozoic.stage-manifest/v2"
@@ -145,7 +144,7 @@ id = "hold"
 config = "hold.toml"
 legacy_number = 1
 recipe = "hold"
-deliverable = true               # the six-heading certificate since D-D32 (v2 since physics r8, D-D24); no r10 seed yet (bar 2)
+deliverable = true
 
 [[stages]]                       # balance under pushes
 id = "recover"
@@ -158,26 +157,24 @@ deliverable = true               # recover_quality/v1, judged against a per-run 
 id = "locomote"
 config = "locomote.toml"
 legacy_number = 2
-warm_start_from = "hold"         # the 2026-08-23 lineage rule, now declared;
-recipe = "locomote"              # flips to "recover" once a recover run passes (plan A2)
+warm_start_from = "hold"
+recipe = "locomote"
+deliverable = true
+
+[[stages]]
+id = "follow_direction"
+config = "follow_direction.toml"
+warm_start_from = "locomote"
+recipe = "follow"
 deliverable = true
 ```
 
-The anatomical Compsognathus and the Compsognathus robot commit the same
-three-node layout, labels included. The anatomical Velociraptor, Brachiosaurus,
-Dibothrosuchus and Allosaurus, along with both Triceratops models, commit two nodes — `hold` (labelled `hold`)
-and `locomote` (labelled `locomote`, warm-started from hold) — over `hold.toml` and
-`locomote.toml`; every stage file is named by its stage, with no number.
-Every node in every committed manifest is a deliverable.
+Every land model has the same two branches. Hold leads directly to Recover,
+and separately to Locomote and Follow Direction. The labels are `hold`,
+`recover`, `locomote` and `follow`. Each names one deliverable. A label
+may equal a stage id only when it resolves to that very stage.
 
-The labels are `hold`, `recover` and `locomote`. Each names one node
-on every model that has it, so label resolution never surprises: `"hold"`
-resolves to `hold` on every model (it is both the hold node's id and its
-label), `"recover"` to `recover` on the T-Rex and both Compsognathus models
-(chain `hold -> recover`) and to nothing elsewhere, and `"locomote"` to
-`locomote` on every model. A label may equal a stage id only when it resolves to that very
-stage, as all three do; the loader refuses any other overlap, so a label
-never shadows a different node's id. Until decision D-D35 (2026-10-16) the
+Until decision D-D35 (2026-10-16) the
 recover node was labelled `stand` too, so `"stand"` resolved to it
 (the deepest `stand` deliverable) on those three models and trained hold
 then push recovery there but hold alone elsewhere; the push-robust standing
@@ -192,10 +189,10 @@ refuses it with `'stand' was renamed to 'stance' (decision D-D38) and
 `'hunt' was removed with every node it labelled (decision D-D59) and 'walk',
 the behavior those nodes were trained from, was renamed to 'locomote' (decision
 D-D82); use 'locomote'`. Inside a run, stage directories
-are named `{position:02d}_{id}` (`01_hold`, `02_locomote` for the two-node
-models; `01_hold`, `02_recover`, `03_locomote` on the T-Rex and both
-Compsognathus models; an older run may also hold `03_behavior` or
-`04_behavior`), and file labels keep `stage1`, `stage2` for the
+are named `{position:02d}_{id}`. T. rex and both Compsognathus models use
+`01_hold`, `02_recover`, `03_locomote` and `04_follow_direction`. The other
+models use `01_hold`, `02_locomote`, `03_follow_direction` and `04_recover`.
+The file labels keep `stage1`, `stage2` for the
 legacy-numbered stages and the bare id otherwise (`recover_final.zip`).
 
 New notebook runs store these directories in `stages/`. For example,
@@ -694,7 +691,7 @@ python -m environments.shared.train --species compsognathus_longipes --embodimen
 ```
 
 Use the same settings in either interface. For example, `--behavior recover`
-selects the recovery branch on supported models. The terminal prints paths
+selects the recovery branch on every land model. The terminal prints paths
 to the generated media. Use `run --mode view --report-dir /absolute/path/to/run`
 with the original model and behavior to inspect saved results. Use `run --help`
 after the model flags for the resume, repair, publish and manual controls.
@@ -734,11 +731,9 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
   --load logs/<run>/01_hold/models/<handoff>.zip \
   --load-mode initialize_next_stage
 
-# The non-advancing recover node (T-Rex, Compsognathus): never part of the CLI curriculum
+# Start the independent Recover branch from the certified Hold run.
 python -m environments.shared.train --species tyrannosaurus_rex --embodiment anatomical \
-  train --stage recover --algorithm ppo \
-  --load logs/<run>/01_hold/models/<handoff>.zip \
-  --load-mode initialize_next_stage
+  run --behavior recover --trunk-from "$HOLD_RUN_ID"
 ```
 
 `--stage` accepts a legacy number or a stage id; `--retrain-from` accepts
@@ -816,9 +811,8 @@ Refusals:
   episodes each time) is refused whatever the seed: train it again. The seed
   check does not apply to legacy configurations that still use
   `hold_quality/v1` or `reward_and_length/v1`.
-- Non-advancing nodes (no legacy number — recover) are skipped by the CLI
-  curriculum with a log line in Phase A and trained on their own with
-  `train --stage recover`.
+- The standalone curriculum skips the independent Recover branch. Use
+  `run --behavior recover` to measure the controls and train it from Hold.
 
 A CLI curriculum run writes `curriculum_results.csv` and a `gate_verdict.json`
 per trained node but no `provenance.json` or `summary.json`; the result
