@@ -294,3 +294,26 @@ still water for 5 s. This holds all four fin amplitudes at 0.8 or the forward
 jet at 0.8 with arm bend oscillating at 1 Hz. The probe measures the actual
 float32 commands and reports interrupted attempts separately from elapsed
 time in completed decisions.
+
+### Buoyancy and drag sensitivity
+
+Run `python -m examples.shared.swim_sensitivity > sensitivity.csv` from a full
+checkout. Each row uses the Hold environment for five seconds from reset 9001.
+The probe pairs zero action with the same scripted actions as the saturation
+probe at both 4 ms and 1 ms. It reports the first Hold limit crossed and
+the last valid state. Intentional travel can cross the drift limit.
+
+Each fresh model varies one assumption. The reference is `weight` ×1. Other
+multipliers change the fraction of weight left in water to 0%, 0.025% or 0.1%.
+Keuppia also gets a 0.5% stress case below its jet-only hover ceiling. The
+drag cases scale the blunt and slender coefficients on the hull, arms or
+fin blades by ±20%, keeping lift, angular drag and added mass fixed. These
+are exploratory ranges. Neither swimmer has measured values for these inputs.
+
+In the scripted probe, reducing then increasing blade drag gave
+*Nanaimoteuthis* 837 and 768 mm of horizontal displacement at 4 ms
+(835 and 766 mm at 1 ms). Changing arm drag gave *Keuppia* 192 and
+173 mm at both resolutions. At 0.5% net weight, *Keuppia* crossed
+the depth limit under zero action after 2.3 s and the tilt limit with
+scripted thrust after 2.5 s. All 76 trials finished without a physics
+fault. A single short start cannot establish station keeping for 120 s.
