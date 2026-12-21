@@ -11,7 +11,6 @@ import numpy as np
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
-from examples.keuppia_levante import swim
 from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
@@ -70,7 +69,11 @@ class SwimmingEnv(gym.Env):
             self.model = load_swimmer()
             self._start = _start
         else:
+            # Fin-only notebook checkouts omit the jet swimmer.
+            from examples.keuppia_levante import swim
+
             self.model = swim.load_swimmer()
+            self._apply_jet = swim.apply_action
             self._start = _jet_start
 
         self.model.opt.timestep = timestep_s
@@ -298,7 +301,7 @@ class SwimmingEnv(gym.Env):
         if self.species == FIN:
             targets = fin_targets(action, self.steps, self.substeps)
         else:
-            swim.apply_action(self.model, self.data, action, self.steps)
+            self._apply_jet(self.model, self.data, action, self.steps)
         if self.on_episode is not None:
             self.actions.append(np.asarray(action, dtype=float).tolist())
         fault, t, forces = self._advance(targets)
