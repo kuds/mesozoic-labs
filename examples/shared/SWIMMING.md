@@ -103,7 +103,7 @@ the names of the changed arrays or code. Pass `--allow-plant-change`, or set
 `ADVANCED = {"allow_plant_change": True}` in the notebook, to accept the change.
 The override still requires a valid source fingerprint. Every `screen.json`
 records the screened plant's fingerprint and the checkpoint's plant digest,
-so an allowed change stays visible. The raw `physics.py` hash and git commit
+so an allowed change stays visible. The raw `hydrodynamics.py` hash and git commit
 in the record are provenance only.
 
 The neutral controls give the same result at every screen of a run. The first

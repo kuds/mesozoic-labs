@@ -8,8 +8,9 @@ import numpy as np
 
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.file_io import atomic_write_json
+from examples.shared.hydrodynamics import AddedMass
 
-from .physics import NET_WEIGHT_FRACTION, AddedMass
+from .physics import NET_WEIGHT_FRACTION
 from .strokes import STROKE_PERIOD
 
 

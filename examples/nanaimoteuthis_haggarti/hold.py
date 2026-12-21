@@ -8,7 +8,8 @@ import mujoco
 import numpy as np
 
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, physics_fault
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 from examples.shared.swim_observation import DECISION_S, observation_space, stroke_phase, swim_observation
 from examples.shared.swim_screen import DEPTH_M, DRIFT_M, TILT_DEG, hard_stop, hold_violations, horizon_s
 

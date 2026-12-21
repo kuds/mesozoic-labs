@@ -13,7 +13,8 @@ from environments.shared.direction_commands import DirectionCommandConfig, Direc
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
 from .swim_screen import FOLLOW_COMMAND_SCHEMA as FOLLOW_COMMAND_SCHEMA

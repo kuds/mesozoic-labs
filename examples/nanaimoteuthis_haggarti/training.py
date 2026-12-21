@@ -7,10 +7,11 @@ from math import atan2, cos, degrees, pi, radians, sin
 import mujoco
 import numpy as np
 
+from examples.shared.hydrodynamics import AddedMass
 from examples.shared.marine_task import MarinePilotEnv
 
 from .motion import MotionTrace
-from .physics import AddedMass, load_swimmer
+from .physics import load_swimmer
 from .strokes import STROKE_PERIOD, set_fin_controls
 
 

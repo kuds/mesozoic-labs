@@ -5,7 +5,8 @@ import numpy as np
 import pytest
 
 from examples.keuppia_levante.swim import load_swimmer as load_keuppia
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 
 @pytest.mark.parametrize("integrator", ["Euler", "implicitfast"])
@@ -41,6 +42,35 @@ def test_spinning_sphere_accelerates_with_half_the_displaced_water_mass(integrat
         np.testing.assert_allclose(data.qacc[3:], 0.0, atol=1e-12)
         np.testing.assert_array_equal(data.qfrc_applied, applied)
         np.testing.assert_array_equal(data.xfrc_applied, external)
+
+
+@pytest.mark.parametrize("load", [load_swimmer, load_keuppia], ids=["nanaimoteuthis", "keuppia"])
+def test_reused_sparse_solver_matches_fresh_dense_steps_after_resets(load):
+    model = load()
+    assert mujoco.mj_isSparse(model)
+    dense = load()
+    dense.opt.jacobian = mujoco.mjtJacobian.mjJAC_DENSE
+    solver = AddedMass(model, record_forces=True)
+    states = [mujoco.MjData(model), mujoco.MjData(model)]
+    rng = np.random.default_rng(32)
+    # Reuse a single workspace across distinct poses and through a zero-density interval.
+    for i, density in enumerate((1025, 980, 980, 0, 1025)):
+        model.opt.density = dense.opt.density = density
+        data = states[i % 2]
+        mujoco.mj_resetData(model, data)
+        data.qvel[:] = rng.uniform(-0.1, 0.1, model.nv)
+        mujoco.mj_integratePos(model, data.qpos, data.qvel, 0.1)
+        ref = mujoco.MjData(dense)
+        ref.qpos[:] = data.qpos
+        ref.qvel[:] = data.qvel
+        fresh = AddedMass(dense, record_forces=True)
+        solver.step(data)
+        fresh.step(ref)
+        np.testing.assert_allclose(data.qvel, ref.qvel, rtol=1e-11, atol=1e-12)
+        np.testing.assert_allclose(data.qacc, ref.qacc, rtol=1e-11, atol=1e-12)
+        np.testing.assert_allclose(
+            solver.acceleration_reaction(data), fresh.acceleration_reaction(ref), rtol=1e-11, atol=1e-12
+        )
 
 
 def test_turning_off_water_after_loading_restores_native_step():

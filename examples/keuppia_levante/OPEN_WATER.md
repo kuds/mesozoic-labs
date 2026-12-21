@@ -25,7 +25,7 @@ those weights. With the whole 15 mN budget pointing up, it supports at most
 which does not apply to the jet. Re-screen Hold whenever the value changes.
 
 The mantle and all 80 arm segments interact with the [still seawater](../shared/still_seawater.xml)
-through MuJoCo's ellipsoid fluid model and the [added-mass solver](../nanaimoteuthis_haggarti/physics.py).
+through MuJoCo's ellipsoid fluid model and the [added-mass solver](../shared/hydrodynamics.py).
 The model uses semi-implicit Euler with implicit hinge damping. The main timestep is 4 ms,
 with 1 ms for comparison. The approximation omits self-contact, arm-to-arm fluid shielding,
 the free surface and jet wake interactions.

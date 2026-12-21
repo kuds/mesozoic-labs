@@ -14,7 +14,8 @@ from pathlib import Path
 import mujoco
 
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
-from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION, AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION, load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 STUDY = Path(__file__).resolve().parents[1] / "swimmer_hold_2026_12"
 sys.path.insert(0, str(STUDY))

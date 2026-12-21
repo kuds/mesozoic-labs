@@ -11,9 +11,10 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
+from examples.shared.hydrodynamics import AddedMass
 from examples.shared.open_water import sample_swimmer
 
-from .physics import MODEL_PATH, NET_WEIGHT_FRACTION, AddedMass, load_swimmer
+from .physics import MODEL_PATH, NET_WEIGHT_FRACTION, load_swimmer
 from .strokes import STROKE_PERIOD, set_fin_controls
 
 MEDIUM_PATH = MODEL_PATH.parents[1] / "shared" / "still_seawater.xml"
@@ -100,6 +101,7 @@ def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1
         },
         "medium_sha256": hashlib.sha256(MEDIUM_PATH.read_bytes()).hexdigest(),
         "stroke_program_sha256": hashlib.sha256(MODEL_PATH.with_name("strokes.py").read_bytes()).hexdigest(),
+        "hydrodynamics_sha256": hashlib.sha256(MEDIUM_PATH.with_name("hydrodynamics.py").read_bytes()).hexdigest(),
         "physics_sha256": hashlib.sha256(MODEL_PATH.with_name("physics.py").read_bytes()).hexdigest(),
         "net_weight_fraction": NET_WEIGHT_FRACTION,
         "medium": medium,
