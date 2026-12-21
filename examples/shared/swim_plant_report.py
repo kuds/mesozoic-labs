@@ -49,7 +49,7 @@ class SwimmerSaturation:
         return self.attempted_decisions - self.decisions
 
 
-def _actions(species: str, decisions: int, hz: float, amplitude: float) -> np.ndarray:
+def scripted_actions(species: str, decisions: int, hz: float, amplitude: float) -> np.ndarray:
     if species == FIN:
         return np.full((decisions, 4), amplitude, dtype=np.float32)
     actions = np.zeros((decisions, 4), dtype=np.float32)
@@ -73,7 +73,7 @@ def measure(
         names = tuple(model.actuator(i).name for i in range(model.nu))
         planned = min(round(seconds / DECISION_S), env.max_steps)
         ended = None
-        for action in _actions(species, planned, hz, amplitude):
+        for action in scripted_actions(species, planned, hz, amplitude):
             _obs, _reward, terminated, truncated, info = env.step(action)
             if terminated or truncated:
                 ended = (
