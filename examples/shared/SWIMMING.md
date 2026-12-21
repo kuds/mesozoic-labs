@@ -317,3 +317,6 @@ In the scripted probe, reducing then increasing blade drag gave
 the depth limit under zero action after 2.3 s and the tilt limit with
 scripted thrust after 2.5 s. All 76 trials finished without a physics
 fault. A single short start cannot establish station keeping for 120 s.
+
+The [short Hold experiments](../../docs/investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md)
+compare the two fin clocks and three Keuppia models after eight PPO updates.
