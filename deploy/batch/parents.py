@@ -16,12 +16,14 @@ from environments.shared.result_bundle import (
 from environments.shared.run_layout import (
     CONFIG_DIRNAME,
     EVALUATION_DIRNAME,
+    GATE_RESOLUTION_FILENAME,
     PUBLICATION_DIRNAME,
+    RECOVERY_REFERENCE_FILENAME,
     REPORTS_DIRNAME,
     STAGES_DIRNAME,
     RunLayout,
 )
-from environments.shared.stage_manifest import is_positioned_stage
+from environments.shared.stage_manifest import is_positioned_stage, stage_ref_from_dirname
 
 from . import gcs
 from .archives import check_identity, relative_path, unpack_run
@@ -40,6 +42,14 @@ def _record_path(path):
     if path.parts[0] == PUBLICATION_DIRNAME:
         return len(path.parts) == 1 or path.name in {DEFAULT_MANIFEST_NAME, "summary.json"}
     if path.parts[0] == STAGES_DIRNAME:
+        if path.name in {GATE_RESOLUTION_FILENAME, RECOVERY_REFERENCE_FILENAME}:
+            # Replicate checks re-derive the frozen limits from the archived Hold reference.
+            return (
+                len(path.parts) == 4
+                and is_positioned_stage(path.parts[1])
+                and stage_ref_from_dirname(path.parts[1]) == "recover"
+                and path.parts[2] == CONFIG_DIRNAME
+            )
         return all(
             name in ANCESTOR_COPIED_FILES or name in _RECORD_DIRS or is_positioned_stage(name) for name in path.parts
         )

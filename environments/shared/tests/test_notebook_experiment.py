@@ -53,7 +53,7 @@ def test_staged_settings_follow_the_selected_optimizer_and_are_detached(tmp_path
     assert hold["evaluation"]["episodes"] == 40
     assert hold["evaluation"]["repeat_seed"] == hold["evaluation"]["initial_seed"] == 1042
     assert hold["evaluation"]["interval_steps"] == (50_000 // 3) * 3
-    assert hold["evaluation"]["checkpoint_interval_steps"] == 99_999
+    assert hold["evaluation"]["checkpoint_interval_steps"] == (10_000 // 3) * 3
     assert hold["budget"] == 50_000 and hold["n_envs"] == 3
     if algorithm == "ppo":
         assert hold["rollout_steps"] == 3 * original[1]["ppo_kwargs"]["n_steps"]

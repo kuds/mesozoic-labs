@@ -54,6 +54,21 @@ def test_refuse_unsafe_run_path(run_id):
         worker.run(None, {}, species="test", seed=42, run_id=run_id, kind="certify", image="unit")
 
 
+def test_recover_certificate_requires_parent_before_storage():
+    with pytest.raises(ValueError, match="prerequisite"):
+        worker.run(
+            None,
+            None,
+            species="tyrannosaurus_rex",
+            behavior="recover",
+            trunk_from="",
+            seed=42,
+            run_id="trial",
+            kind="certify",
+            image="offline",
+        )
+
+
 def test_last_periodic_save_waits_for_the_final_pair(monkeypatch):
     session = worker.WorkerSession.__new__(worker.WorkerSession)
     session.plan = [Mock(id="hold", budget=50_000)]
@@ -83,7 +98,7 @@ def test_expired_drive_access_stops_before_training(monkeypatch, capsys):
     assert "private details" not in str(error.value) + str(capsys.readouterr())
 
 
-@pytest.mark.parametrize("stage", ["locomote", "follow_direction"])
+@pytest.mark.parametrize("stage", ["recover", "locomote", "follow_direction"])
 def test_new_stage_starts_its_own_checkpoint_cadence(tmp_path, stage, monkeypatch):
     session = worker.WorkerSession.__new__(worker.WorkerSession)
     session.model_id = worker.require_model_id("velociraptor_mongoliensis", "anatomical")

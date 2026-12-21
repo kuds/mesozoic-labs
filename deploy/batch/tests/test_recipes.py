@@ -5,7 +5,8 @@ from unittest.mock import Mock
 
 import pytest
 
-from deploy.batch import worker
+from deploy.batch import launch, worker
+from deploy.batch.tests.fake_bucket import FakeBucket
 from environments.shared.config import load_all_stages
 from environments.shared.species_names import species_ids
 from environments.shared.stage_manifest import load_stage_manifest
@@ -15,7 +16,7 @@ from notebook_support.sb3.session import TrainingSession
 
 
 @pytest.mark.parametrize("species", species_ids())
-@pytest.mark.parametrize("behavior", ["hold", "locomote", "follow_direction"])
+@pytest.mark.parametrize("behavior", ["hold", "recover", "locomote", "follow_direction"])
 @pytest.mark.parametrize("seed", [42, 60, 80])
 @pytest.mark.parametrize("resume", [False, True])
 @pytest.mark.parametrize(
@@ -33,36 +34,38 @@ def test_batch_recipe(species, behavior, seed, resume, kind, intervals, tmp_path
     monkeypatch.setattr(worker, "read_trunk_record", lambda _: trunk)
     storage = Mock()
     storage.restore.return_value = (10_000, False)
-    monkeypatch.setattr(worker, "Storage", Mock(return_value=storage))
+    monkeypatch.setattr(worker, "GCSStorage", Mock(return_value=storage))
     monkeypatch.setattr(worker, "read_bundle_status", lambda _: "complete")
     monkeypatch.setattr(worker, "verify_artifact_manifest", Mock())
     monkeypatch.setattr(worker, "verify_reports", Mock())
     monkeypatch.setattr(worker, "publish_counts", Mock())
 
-    targets = {worker.destination(species, k): k for k in ("certify", "quick_test")}
-    worker.run(
-        None,
-        {"recovery": "backup", **targets},
-        species=species,
+    bucket = FakeBucket()
+    monkeypatch.setattr(worker.Bucket, "connect", lambda _: bucket)
+    monkeypatch.setenv("GCS_BUCKET", bucket.name)
+    monkeypatch.delenv("MESO_DRIVE", raising=False)
+    spec = launch.job(
+        Mock(digest="unit"),
+        species,
+        seed,
+        kind,
+        "trial",
         behavior=behavior,
         trunk_from=trunk,
-        seed=seed,
-        run_id="trial",
-        kind=kind,
-        image="unit",
         resume=resume,
         **intervals,
     )
+    monkeypatch.setattr("sys.argv", launch._commands(spec)[1:])
+    worker.main()
     if trunk:
-        stage_parents.assert_called_once_with(None, "certify", tmp_path / worker.destination(species, "certify"), trunk)
+        tree = worker.destination(species, "certify")
+        stage_parents.assert_called_once_with(bucket, tree, tmp_path / tree, trunk)
     else:
         stage_parents.assert_not_called()
     mode = "resume" if resume else "train"
     args = ["--mode", mode, "--seed", str(seed), "--run-id", "trial", "--run-kind", kind]
     args.extend(["--behavior", behavior, "--trunk-from", trunk])
     quick = kind == "quick_test"
-    if quick:
-        args.extend(["--checkpoint-every", "10000"])
     if intervals:
         args.extend(["--checkpoint-every", "50000", "--eval-freq", "50000"])
     cli.run(species, "anatomical", args)
@@ -82,7 +85,7 @@ def test_batch_recipe(species, behavior, seed, resume, kind, intervals, tmp_path
         run_id="trial",
         run_kind=kind,
         trunk_from=trunk,
-        checkpoint_every="10000" if quick else intervals.get("checkpoint_every", ""),
+        checkpoint_every=intervals.get("checkpoint_every", ""),
         eval_freq=intervals.get("eval_freq", ""),
     )
     expected = replace(notebook.config, use_google_drive=False, auto_disconnect=False)
@@ -95,5 +98,7 @@ def test_batch_recipe(species, behavior, seed, resume, kind, intervals, tmp_path
     curriculum = Curriculum(batch)
     curriculum.stage_configs = load_all_stages(batch.model_id)
     stage = load_stage_manifest(batch.model_id).resolve_behavior(behavior)
-    budget = curriculum.stage_configs[stage.reference]["curriculum_kwargs"]["timesteps"]
-    assert curriculum.node_budget(stage.reference) == (50_000 if quick else budget)
+    settings = curriculum.stage_configs[stage.reference]["curriculum_kwargs"]
+    assert curriculum.node_budget(stage.reference) == (50_000 if quick else settings["timesteps"])
+    if behavior == "recover":
+        assert stage.warm_start_from == "hold" and settings["gate_kind"] == "recover_quality/v1"

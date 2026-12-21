@@ -24,7 +24,7 @@ from environments.shared.run_layout import RunLayout, StageLayout
 from environments.shared.species_names import require_model_id
 from environments.shared.stage_manifest import load_stage_manifest, stage_label, stage_paths
 from notebook_support.sb3 import marine_training
-from notebook_support.sb3.cli import add_interval_arguments
+from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments
 from notebook_support.sb3.session import Runtime, TrainingConfig, TrainingSession
 
 from . import swimmers
@@ -112,7 +112,7 @@ def _resume_config(config, run_dir):
     recorded = read_trunk_record(run_dir)
     if recorded is None or config.trunk_from not in ("auto", recorded):
         raise ValueError("Missing or mismatched prerequisite run in recovery snapshot")
-    _, trunk = normalize(config.species, config.behavior, recorded)
+    _, trunk = normalize(config.species, config.behavior, recorded, kind=config.run_kind)
     model = require_model_id(config.species, config.embodiment)
     chain = load_stage_manifest(model).chain_for(config.behavior)
     interrupted = next((node.id for node in chain if unjudged_stage_dir(run_dir, model_id=model, entry=node)), None)
@@ -155,7 +155,7 @@ def run(
         raise ValueError("Expected a unique Batch run ID")
     if kind != "screen" and (kind not in ("certify", "quick_test") or swimmer_options is not None):
         raise ValueError("Invalid run kind or swimmer options")
-    behavior, trunk_from = normalize(species, behavior, trunk_from)
+    behavior, trunk_from = normalize(species, behavior, trunk_from, kind=kind)
     tree = destination(species, kind, behavior)
     print(f"Run {run_id} · {tree} · {behavior} · seed {seed} · {image}", flush=True)
     if kind == "screen":
@@ -256,7 +256,7 @@ def main():
     parser.add_argument("--kind", default="certify", choices=("certify", "quick_test", "screen"))
     add_interval_arguments(parser)
     parser.add_argument("--swimmer-options", type=json.loads)
-    parser.add_argument("--behavior")
+    add_behavior_argument(parser)
     parser.add_argument("--trunk-from")
     parser.add_argument("--seed", type=int, default=TrainingConfig.seed)
     parser.add_argument("--resume", action="store_true")
@@ -276,7 +276,7 @@ def main():
         config = json.loads(secret)
         files = connect(config)
         targets = config["targets"]
-        args.behavior, args.trunk_from = normalize(args.species, args.behavior, args.trunk_from)
+        args.behavior, args.trunk_from = normalize(args.species, args.behavior, args.trunk_from, kind=args.kind)
         labels = {"recovery", destination(args.species, args.kind, args.behavior)}
         if args.kind == "screen":
             screen = screen_config(args.species, args.seed, args.behavior, args.swimmer_options or {})

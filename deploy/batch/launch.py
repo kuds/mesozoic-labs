@@ -9,8 +9,10 @@ import subprocess
 from dataclasses import dataclass
 
 from environments.shared import swimmer_config
+from environments.shared.constants import PUBLICATION_PANEL_EPISODES
+from environments.shared.seed_plan import paired_panel_seeds, validate_panel_seeds
 from notebook_support.sb3 import marine_training
-from notebook_support.sb3.cli import add_interval_arguments, add_swimmer_arguments
+from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
 from .recipe import SWIMMER_OPTIONS, batch_species, normalize, screen_config, staged_config, validate_bucket
@@ -102,9 +104,7 @@ def job(
         raise ValueError("Screen options apply only to swimmers")
     if species not in batch_species() or not 0 <= seed < 2**32 - 1000:
         raise ValueError("Invalid species, seed or run kind")
-    behavior, trunk_from = normalize(species, behavior, trunk_from)
-    if behavior != "hold" and kind == "certify" and not trunk_from:
-        raise ValueError("Certification needs a prerequisite run ID or auto")
+    behavior, trunk_from = normalize(species, behavior, trunk_from, kind=kind)
     command = [
         "-m",
         "deploy.batch.worker",
@@ -137,6 +137,11 @@ def job(
             policy["bootDisk"] = {"type": "pd-balanced", "sizeGb": "100"}
     else:
         config = staged_config(species, kind, checkpoint_every, eval_freq)
+        # Every certifying land chain includes Hold. Workers additionally check any larger command panels.
+        if not config.quick_test:
+            validate_panel_seeds(
+                seed, config.n_envs, *paired_panel_seeds(PUBLICATION_PANEL_EPISODES), recovery=behavior == "recover"
+            )
         if behavior != TrainingConfig.behavior:
             command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
         if checkpoint_every is not None and str(checkpoint_every).strip():
@@ -223,7 +228,7 @@ def replacement(deploy, previous):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("species", choices=batch_species(), nargs="?")
-    parser.add_argument("--behavior", help="hold (default), locomote, follow_direction or recover (swimmers)")
+    add_behavior_argument(parser)
     parser.add_argument("--trunk-from", help="Prerequisite run ID or auto (default for later stages)")
     parser.add_argument("--seed", type=int)
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")

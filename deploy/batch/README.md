@@ -249,7 +249,7 @@ screens plus the final one. Jobs at or above the full Hold budget request a
 growth and reporting time in a short run before committing to the full
 budget. The 8 GiB GCS recovery limit also applies to finished swimmer runs.
 
-## Train land locomotion and follow direction
+## Train land Recover, Locomotion and Follow Direction
 
 Full runs train one behavior per job. Hold is the default. After each
 prerequisite certifies and finishes archiving, use its **run ID** from the
@@ -259,9 +259,17 @@ suffix and is only used for `--resume`. Preview each job before adding
 
 ```sh
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior hold
+python -m deploy.batch.launch velociraptor_mongoliensis --behavior recover --trunk-from "$HOLD_RUN_ID"
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior locomote --trunk-from "$HOLD_RUN_ID"
 python -m deploy.batch.launch velociraptor_mongoliensis --behavior follow_direction --trunk-from "$LOCOMOTE_RUN_ID"
 ```
+
+Recover and Locomotion both start from a certified Hold. For Recover,
+the managed trainer fixes the posture limits and tests the home pose
+and a constant brace against the same pushes before training. A replacement
+worker restores the same Hold, frozen comparison and any measured
+`config/recovery_reference.json.gz` from the Recover stage. The original
+Hold archive stays intact.
 
 `--behavior` and `--trunk-from` correspond to the notebook's `BEHAVIOR` and
 `ADVANCED["trunk_from"]`. The manifest also accepts `follow`. Keep the
@@ -331,13 +339,14 @@ python -m deploy.batch.authorize --client "$OAUTH_CLIENT_FILE" "$species" --cola
 Use the new `SECRET_VERSION` for Drive. Each version pins the exports'
 Drive IDs and SHA-256 checksums.
 
-On either backend, launch with `--behavior locomote --trunk-from "$hold"`
-or use `auto`. Keep the ZIPs private and unchanged through any resumes.
+On either backend, use `--trunk-from "$hold"` with `--behavior recover`
+or `--behavior locomote` to select this run. Use `auto` for automatic
+selection. Keep the ZIPs private and unchanged through any resumes.
 Pinning limits which Batch checkpoints are downloaded. To count sibling
 seeds, full runs also fetch small Batch records and each available Colab ZIP
 for this species. Import only the exports you need.
 
-## Prove recovery before scaling
+## Test interrupted job recovery before scaling
 
 For offline checks use a Python 3.12 training environment with
 `.[train,viz,test]`, the project constraints and the Batch requirements.
