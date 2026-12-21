@@ -72,3 +72,25 @@ whole-body center of mass 0.126 m forward in four seconds. The mean forward spee
 seconds 2–4 was 0.039 m/s. At ten seconds the same command had allowed 70 mm of depth loss
 and 35° of tilt, both outside the training limits. Forward motion alone does not show that
 the swimmer can hold depth or follow a direction.
+
+### Sensitivity to lift and funnel position
+
+Run `python -m examples.keuppia_levante.validate_jet` on MuJoCo 3.10. At 2 cm/s forward
+and down at 45°, the native vertical Kutta lift is 0.028 mN. Normalizing the lift direction
+before applying the [engine's denominator floor](https://github.com/google-deepmind/mujoco/blob/3.10.0/src/engine/engine_passive.c)
+gives 1.158 mN, almost the model's submerged weight. A separate test with full diagonal
+lateral and vertical thrust measures 0.310 mN·m of torque along the thrust vector. Moving
+all three components to the forward site eliminates that torque.
+
+With constant input `[0.45, 0, 0.078, 0]` from home, changing one assumption at a time
+gives these endpoints after eight seconds. Each cell lists 4 ms then 1 ms.
+
+| Model | Vertical change (mm, up positive) | Tilt (°) | First depth or tilt miss (s) |
+| --- | ---: | ---: | ---: |
+| Training model | −19.49 / −19.46 | 18.36 / 18.34 | 7.2 / 7.2 |
+| Normalized lift | −8.18 / −8.17 | 7.53 / 7.52 | None |
+| Single nozzle | +16.78 / +16.77 | 5.48 / 5.48 | None |
+
+The comparison excludes horizontal drift because the command requests travel. The
+agreement across timesteps shows how strongly the model choices affect trim. It cannot
+establish which choice matches the animal. Both alternatives stay outside training.
