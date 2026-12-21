@@ -8,7 +8,7 @@ import numpy as np
 
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.file_io import atomic_write_json
-from examples.shared.hydrodynamics import AddedMass
+from examples.shared.hydrodynamics import AddedMass, actuator_work
 
 from .physics import NET_WEIGHT_FRACTION
 from .strokes import STROKE_PERIOD
@@ -124,14 +124,12 @@ class MotionTrace:
             # qvel would mix two states, especially with implicitfast damping.
             reaction = solver.acceleration_reaction(data)
             water = data.qfrc_fluid[:3] + reaction
-            power = data.actuator_force * data.actuator_velocity
             self.water[idx] = (
                 self.axes[0] @ water[:2],
                 water[2],
                 self.axes[0] @ reaction[:2],
                 reaction[2],
-                self.dt * power.sum(),
-                self.dt * np.maximum(power, 0.0).sum(),
+                *actuator_work(data, self.dt),
             )
         if self.steps % self.nsub == 0:
             self._sample(data)

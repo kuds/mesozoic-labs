@@ -15,6 +15,16 @@ import mujoco
 import numpy as np
 
 
+def actuator_work(data: mujoco.MjData, dt: float) -> tuple[float, float]:
+    """Signed and positive mechanical work (J) over one physics step of dt seconds.
+
+    Read force and velocity together just after stepping, before a forward refresh.
+    Count each actuator's positive power before braking by others can cancel it.
+    """
+    power = data.actuator_force * data.actuator_velocity
+    return dt * float(power.sum()), dt * float(np.maximum(power, 0.0).sum())
+
+
 class AddedMass:
     """Split-step integrator for the swimmer's ellipsoids in uniform still water.
 

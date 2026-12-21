@@ -118,6 +118,7 @@ def test_the_solver_and_control_code_are_part_of_the_plant(tmp_path, monkeypatch
         dropped = "            data.qfrc_applied[:] -= 0 * bias\n"
         assert changes(species, hydrodynamics, "AddedMass", bias, dropped) == ["code.added_mass"]
     assert changes(FIN, hold, "fin_targets", "return 1.25 * values", "return 1.3 * values") == ["code.controls"]
+    assert changes(FIN, hold, "fin_targets", "endpoint=False", "endpoint=True") == ["code.controls"]
     jets = "JET_N * a[:3] / max(1.0, float(np.linalg.norm(a[:3])))"
     assert changes(SPECIES[1], swim, "apply_action", jets, "JET_N * a[:3]") == ["code.controls"]
     with SwimmingEnv(SPECIES[1], "hold") as env:

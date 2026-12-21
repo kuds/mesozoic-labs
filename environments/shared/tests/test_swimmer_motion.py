@@ -163,8 +163,15 @@ def _check_interrupted_hold(_recheck, replay_targets, tmp_path):
         result = json.loads((tmp_path / f"fixed-{ms}ms.json").read_text())
         assert result["actions"] == source["actions"][:1] and len(result["samples"]) == 2
         assert result["failures"] == []
+        assert result["target_timing"] == "stroke_phase"
+        with FinHoldEnv(timestep_s=ms / 1000, on_episode=traces.append) as env:
+            env.reset(seed=source["seed"])
+            env.step(source["actions"][0])
+            assert result["samples"] == env.motion.samples
         if ms == 4:
             assert result["samples"] == source["samples"]
+    with pytest.raises(ValueError, match="disagrees"):
+        replay_targets.replay(dict(source, actions=[[0] * 4]), 0.004)
     with pytest.raises(ValueError, match="one action"):
         replay_targets.replay(dict(source, failures=[]), 0.004)
     with pytest.raises(ValueError, match="complete hold intervals"):

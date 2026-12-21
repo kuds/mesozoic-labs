@@ -14,15 +14,11 @@ from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.shared.hydrodynamics import AddedMass
+from examples.shared.hydrodynamics import AddedMass, actuator_work
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
 from .swim_screen import FOLLOW_COMMAND_SCHEMA as FOLLOW_COMMAND_SCHEMA
 from .swim_screen import PUSH_END_S, PUSH_START_S, TILT_DEG, action_names, assess, horizon_s, limits
-
-
-def _fin_action(model, data, action, step):
-    data.ctrl[:] = fin_targets(action, step)
 
 
 def _jet_start(data, seed):
@@ -71,12 +67,14 @@ class SwimmingEnv(gym.Env):
         self.action_names = action_names(species)
         if species == FIN:
             self.model = load_swimmer()
-            self._apply, self._start = _fin_action, _start
+            self._start = _start
         else:
+            # Fin-only notebook checkouts omit the jet swimmer.
             from examples.keuppia_levante import swim
 
             self.model = swim.load_swimmer()
-            self._apply, self._start = swim.apply_action, _jet_start
+            self._apply_jet = swim.apply_action
+            self._start = _jet_start
 
         self.model.opt.timestep = timestep_s
         self.solver = AddedMass(self.model, record_forces=record_forces)
@@ -237,7 +235,7 @@ class SwimmingEnv(gym.Env):
         obs = swim_observation(self.data, self.origin, self.steps, command=command, vertical_error=vertical_error)
         return obs, info
 
-    def _advance(self):
+    def _advance(self, targets):
         dt = self.model.opt.timestep
         water = np.zeros(3)
         work = 0.0
@@ -249,6 +247,8 @@ class SwimmingEnv(gym.Env):
             self.mantle.xfrc_applied[2] += self.push
         try:
             for i in range(self.substeps):
+                if targets is not None:
+                    self.data.ctrl[:] = targets[i]
                 self.solver.step(self.data)
                 t = (self.steps * self.substeps + i + 1) * dt
                 fault = physics_fault(self.data, t)
@@ -256,7 +256,8 @@ class SwimmingEnv(gym.Env):
                     return fault, t, {}
                 if self.record_forces:
                     water += self.data.qfrc_fluid[:3] + self.solver.acceleration_reaction(self.data)
-                    work += float(np.maximum(0, self.data.actuator_force * self.data.actuator_velocity).sum()) * dt
+                    _, positive = actuator_work(self.data, dt)
+                    work += positive
                     capped += at_cap(self.model, self.data)
         finally:
             self.mantle.xfrc_applied[2] = applied
@@ -296,10 +297,14 @@ class SwimmingEnv(gym.Env):
     def step(self, action):
         if not self._active:
             raise gym.error.ResetNeeded("Call reset() before starting a swim episode")
-        self._apply(self.model, self.data, action, self.steps)
+        targets = None
+        if self.species == FIN:
+            targets = fin_targets(action, self.steps, self.substeps)
+        else:
+            self._apply_jet(self.model, self.data, action, self.steps)
         if self.on_episode is not None:
             self.actions.append(np.asarray(action, dtype=float).tolist())
-        fault, t, forces = self._advance()
+        fault, t, forces = self._advance(targets)
         self.steps += 1
         if not fault:
             obs, info = self._measure()

@@ -261,7 +261,8 @@ python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
 The zero command means stay near the spawn position for 120 seconds. Every 0.1 s the policy sets
 four signed amplitudes in [−1, 1], in left flap, left pitch, right flap, right pitch order. The
 two-second stroke maps them to hinge targets with scales of 0.95 sin(phase) for flap and
-−0.8375 cos(phase) for pitch. Each target lasts one decision. Zero leaves the fins neutral and
+−0.8375 cos(phase) for pitch. Each amplitude lasts one decision. Targets follow the phase at the start of
+each physics step. The recorded target is the last one applied. Zero leaves the fins neutral and
 the slightly heavy swimmer sinks. Zero steering in the older heading pilot drives a forward stroke.
 
 The 124 observation values are 52 hinge angles, 52 hinge rates, projected gravity, mantle gyro,
@@ -380,6 +381,19 @@ diagnostics leave the original trial criteria unchanged. Cruise and steering are
 separate tasks pending the shared Locomote stage.
 
 #### Water forces and actuator work
+
+A 12 s check from rest isolates the stroke clock. At decision `k`, set all four
+amplitudes to `0.8 × r² × (3 − 2r)` with `r = min(1, k / 20)`. Compare
+`fin_targets` at each substep with repeating its first row for the entire decision.
+
+| Step | Target timing | Forward (m) | Mean positive power (kW) | Each flap at torque cap |
+| --- | --- | ---: | ---: | ---: |
+| 4 ms | Held angle | 2.111 | 2.420 | 19.17% |
+| 4 ms | Advancing phase | 2.105 | 1.599 | 0% |
+| 1 ms | Held angle | 2.109 | 2.448 | 19.16% |
+| 1 ms | Advancing phase | 2.103 | 1.595 | 0% |
+
+These values describe the scripted motion. A policy can also change the amplitude abruptly.
 
 Hold evaluations record forces by default. Use `--no-record-forces` to skip
 this measurement. Training rollouts always skip it. Add `--record-forces` to

@@ -1,4 +1,4 @@
-"""Replay the exact fin targets from a recorded hold or cruise at both timesteps with feedback disabled."""
+"""Replay the fixed fin commands from a recorded hold or cruise at both timesteps with feedback disabled."""
 
 import argparse
 import json
@@ -16,7 +16,7 @@ from examples.shared.hydrodynamics import AddedMass
 INTERVALS = {"hold": 1200, "cruise": 400}
 
 
-def _recorded_targets(source):
+def _recorded_targets(source, dt):
     """Use only complete intervals, including those before a fall or physics fault."""
     task = source.get("task")
     if source.get("schema") != "swimmer-motion/v1" or task not in INTERVALS or source.get("decision_s") != 0.1:
@@ -40,15 +40,27 @@ def _recorded_targets(source):
         )
         if not interrupted or len(actions) != count + 1 or count == INTERVALS[task]:
             raise ValueError("Expected one action for each complete interval")
-    # The target in row k+1 drove every physics step of interval k.
+    # Row k+1 records the last target applied during interval k.
     targets = np.asarray([row["target_rad"] for row in rows[1:]], dtype=float)
     if targets.shape != (count, 4) or not np.isfinite(targets).all():
         raise ValueError("Expected four finite joint targets for each action")
-    return targets
+    nsub = round(source["decision_s"] / dt)
+    if "target_timing" not in source:
+        # In the original study the last target was held for the whole decision.
+        return np.broadcast_to(targets[:, None, :], (count, nsub, 4))
+    if source["target_timing"] != "stroke_phase" or task != "hold" or source["timestep_s"] not in recheck.TIMESTEPS:
+        raise ValueError("Unknown fin command timing")
+    from examples.nanaimoteuthis_haggarti.hold import fin_targets
+
+    original = round(source["decision_s"] / source["timestep_s"])
+    for i, recorded in enumerate(targets):
+        if not np.allclose(fin_targets(actions[i], i, original)[-1], recorded, rtol=0, atol=1e-12):
+            raise ValueError("Recorded fin target disagrees with the action and stroke clock")
+    return np.stack([fin_targets(action, i, nsub) for i, action in enumerate(actions[:count])])
 
 
 def replay(source, dt, *, record_forces=False):
-    targets = _recorded_targets(source)
+    targets = _recorded_targets(source, dt)
     model = load_swimmer()
     model.opt.timestep = dt
     record_forces = record_forces or "forces" in source
@@ -59,9 +71,11 @@ def replay(source, dt, *, record_forces=False):
     motion = MotionTrace(data, source["task"], source["decision_s"], seed=seed, record_forces=record_forces)
     if source["joints"] != motion.report["joints"]:
         raise ValueError("Joint order changed")
-    for angles in targets:
-        data.ctrl[:] = angles
-        for _ in range(motion.nsub):
+    if "target_timing" in source:
+        motion.report["target_timing"] = source["target_timing"]
+    for interval in targets:
+        for angles in interval:
+            data.ctrl[:] = angles
             solver.step(data)
             motion.after_step(data, solver)
             if motion.invalid:
