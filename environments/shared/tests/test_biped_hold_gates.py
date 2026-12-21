@@ -29,7 +29,7 @@ CALIBRATION = {
     ModelId("velociraptor_mongoliensis", "anatomical"): (100, 1, None, 0.0),
     ModelId("tyrannosaurus_rex", "anatomical"): (100, 2, 0.80, 0.30),
     ModelId("allosaurus_fragilis", "anatomical"): (100, 2, None, 0.0),
-    ModelId("compsognathus_longipes", "anatomical"): (50, 4, 0.70, 0.0),
+    ModelId("compsognathus_longipes", "anatomical"): (100, 2, 0.70, 0.0),
     ModelId("compsognathus_longipes", "robot"): (50, 4, 0.70, 0.0),
 }
 
@@ -134,4 +134,5 @@ def test_late_toe_loading_can_pass_the_episode_mean_pressure_limit():
     assert row.max_sole_cop_fore_aft < gate["max_sole_cop_fore_aft"]
     assert diagnostic["sole_cop_fore_aft_sliding_max"] > 0.95
     assert diagnostic["worst_sole_loaded_fraction"] == 1
-    assert diagnostic["worst_sole_start_s"] >= 8
+    # The diagnostic reports time relative to the scored window after settling.
+    assert diagnostic["worst_sole_start_s"] + gate["settle_steps"] * env.dt >= 8

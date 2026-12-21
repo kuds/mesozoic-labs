@@ -1,6 +1,6 @@
 """Reuse each start's neutral-control pair across a run's checkpoint screens. See SWIMMING.md.
 
-Every screen repeats the zero-action pair for each start, at 4 ms and 1 ms, and on
+Every screen repeats the zero-action pair for each start, at 2 ms and 1 ms, and on
 one machine those rollouts come out bit for bit the same each time. The first
 screen of a run stores each pair and its two traces in the run directory. Later
 screens, and runs that continue one of its checkpoints, copy them while every input
@@ -28,6 +28,7 @@ import mujoco
 import numpy as np
 
 from environments.shared.file_io import atomic_write_bytes, atomic_write_json
+from environments.shared.hold_timing import SWIM_TIMESTEPS_MS as TIMESTEPS_MS
 from examples.nanaimoteuthis_haggarti import evaluate_hold
 
 from .marine_plant import current_plant
@@ -37,7 +38,6 @@ if TYPE_CHECKING:
     from .train_marine import Task
 
 ZERO_CACHE_SCHEMA = "marine.zero-pair/v1"
-TIMESTEPS_MS = (4, 1)
 _ROOT = Path(__file__).resolve().parents[2]
 # Every repository module a zero-action pair imports (a test traces them), the MJCF
 # it compiles, the trainer's environment factory and this cache. Raw bytes, so even
@@ -50,6 +50,7 @@ ROLLOUT_SOURCES = (
     "environments/shared/direction_commands.py",
     "environments/shared/file_io.py",
     "environments/shared/heading_observation.py",
+    "environments/shared/hold_timing.py",
     "environments/shared/model_id.py",
     "environments/shared/paths.py",
     "environments/shared/species_names.py",
@@ -219,8 +220,7 @@ class ZeroCache:
             if sources_unchanged(task.species):
                 self._store(_entry_name(key), {"key": key, "pair": fresh, "traces": traces})
             return fresh
-        if any((output / f"{prefix}{suffix}").exists() for suffix in ("-4ms.json", "-1ms.json", ".png")):
-            raise FileExistsError(f"Choose a fresh directory for {prefix}")
+        evaluate_hold.check_pair_output(output, prefix)
         for ms in TIMESTEPS_MS:
             atomic_write_bytes(output / f"{prefix}-{ms}ms.json", entry["traces"][f"{ms}ms"].encode())
         if task.factory is evaluate_hold.FinHoldEnv:

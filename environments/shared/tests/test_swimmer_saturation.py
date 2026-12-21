@@ -29,7 +29,7 @@ def test_the_keuppia_force_commands_match_the_applied_newtons():
     np.testing.assert_array_equal(swim.force_commands(actions), expected)
 
 
-def _jet_episode(actions, dt=0.004):
+def _jet_episode(actions, dt=0.002):
     trace = {"species": KEUPPIA, "action_names": list(swim.ACTION_NAMES)}
     return dict(decisions=len(actions), timestep_s=dt, **episode_saturation(trace, actions, []))
 
@@ -67,7 +67,7 @@ def _fin_episode(fractions, dt):
     trace = dict(
         species=FIN,
         action_names=["left_flap", "left_pitch", "right_flap", "right_pitch"],
-        decision_s=0.1,
+        decision_s=0.01,
         timestep_s=dt,
         record_forces=True,
     )
@@ -87,29 +87,29 @@ def test_substep_and_decision_rates_match_between_fin_hold_and_other_tasks():
     trace = _trace("hold", 2)
     trace["samples"][1].update(saturation_fraction=[0.2, 0, 0, 0], any_limit_fraction=0.2)
     dedicated = summarize_motion(trace)
-    common = _fin_episode([0.2, 0], 0.004)
+    common = _fin_episode([0.2, 0], 0.002)
     assert common["saturated_force"] == "left_flap"
     for row in (common, dedicated):
         assert row["left_flap_force_cap_share"] == 0.1
-        assert row["left_flap_force_cap_count"] == 5 and row["physics_substeps"] == 50
+        assert row["left_flap_force_cap_count"] == 1 and row["physics_substeps"] == 10
         assert row["left_flap_force_cap_decision_share"] == 0.5
         assert row["left_flap_force_cap_decision_count"] == 1 and row["decisions"] == 2
     with pytest.raises(ValueError, match="Invalid fin cap fractions"):
-        _fin_episode([0.01], 0.004)  # 1/4 of a substep cannot occur.
+        _fin_episode([0.01], 0.002)  # 1/20 of a substep cannot occur.
 
 
 def test_summary_weights_episodes_equally_and_pools_counts_separately_by_integration_rate():
-    latest = [_fin_episode([0.2, 0], 0.004), _fin_episode([0.4], 0.004), _fin_episode([0.03], 0.001)]
+    latest = [_fin_episode([0.2, 0], 0.002), _fin_episode([0.4], 0.002), _fin_episode([0.1], 0.001)]
     summary = saturation_summary(latest)
     stats = summary["left_flap_force_cap_share"]
-    assert stats["mean"] == pytest.approx((0.1 + 0.4 + 0.03) / 3)
+    assert stats["mean"] == pytest.approx((0.1 + 0.4 + 0.1) / 3)
     assert stats["worst"] == 0.4 and stats["episodes"] == 3
     assert stats["unit"] == "physics_substeps"
-    assert stats["by_timestep"]["4ms"] == dict(timestep_s=0.004, physics_hz=250, hits=15, total=75)
-    assert stats["by_timestep"]["1ms"] == dict(timestep_s=0.001, physics_hz=1000, hits=3, total=100)
+    assert stats["by_timestep"]["2ms"] == dict(timestep_s=0.002, physics_hz=500, hits=3, total=15)
+    assert stats["by_timestep"]["1ms"] == dict(timestep_s=0.001, physics_hz=1000, hits=1, total=10)
     block = saturation_block({"saturation": summary})
-    assert "17.67% of physics substeps" in block and "83.33% of completed decisions" in block
-    assert "15/75 at 250 Hz, 3/100 at 1000 Hz" in block and "2/3 at 250 Hz, 1/1 at 1000 Hz" in block
+    assert "20.00% of physics substeps" in block and "83.33% of completed decisions" in block
+    assert "3/15 at 500 Hz, 1/10 at 1000 Hz" in block and "2/3 at 500 Hz, 1/1 at 1000 Hz" in block
     assert saturation_block({}) == ""
 
 
@@ -130,7 +130,7 @@ def test_a_recorded_fin_episode_carries_its_force_cap_shares():
 def test_the_swimmer_plant_report_prints_a_row_per_actuator(species, capsys):
     result = swim_plant_report.report(species, seconds=0.5)
     out = capsys.readouterr().out
-    assert f"{species} actuator saturation over 0.5 s (5 completed decisions)" in out
+    assert f"{species} actuator saturation over 0.5 s (50 completed decisions)" in out
     assert len(result.names) == len(result.shares) and all(0.0 <= share <= 1.0 for share in result.shares)
     for name in result.names:
         assert any(line.startswith(name) for line in out.splitlines())
@@ -138,7 +138,7 @@ def test_the_swimmer_plant_report_prints_a_row_per_actuator(species, capsys):
         assert "peak / limit (N)" in out and "Shared jet budget" in out
         assert "torque" not in out.lower()
     else:
-        assert "/125" in out and "/5" in out and "decisions with any cap" in out
+        assert "/250" in out and "/50" in out and "decisions with any cap" in out
 
 
 def test_probe_uses_the_applied_float32_jet_command():
@@ -164,11 +164,11 @@ def test_probe_excludes_the_interrupted_attempt_from_both_clocks_and_every_share
     result = swim_plant_report.measure(species, seconds=0.5, amplitude=0.0)
     assert result.ended == "physics fault" and result.interrupted_decisions == 1
     assert result.attempted_decisions == completed + 1
-    assert result.seconds == completed * 0.1 and result.decisions == completed
+    assert result.seconds == completed * 0.01 and result.decisions == completed
     if completed:
         assert result.measurements["saturated_action_fraction"] == 0
         if species == FIN:
-            assert result.measurements["physics_substeps"] == 25
+            assert result.measurements["physics_substeps"] == 5
         else:
             assert result.measurements["jet_budget_saturated_share"] == 0
     else:

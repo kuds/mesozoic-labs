@@ -1,7 +1,7 @@
 """The Compsognathus's stance quality, anatomical and robot, tracked through full standing episodes.
 
 ``test_balance.py`` checks the home keyframe's support and that small reset errors recover.  These run each model's
-env for the full 1,000-step horizon (20 s at its 0.02 s step) and track the whole-body centre of mass
+env for 20 seconds (2,000 anatomical steps or 1,000 robot steps) and track the whole-body centre of mass
 (``com_stance_helpers``), failing on a stance that stands but is a poor one: off its support (to the nearest edge,
 sideways or fore-aft), leaning or drifting sideways, off its fore-aft posture, sagging, turning or twisting on its
 feet (in the window or from the spawn), or swaying and rocking.
@@ -37,6 +37,7 @@ class TestAnatomicalComStanceQuality(ComStanceQualityBase):
     model_id = ModelId("compsognathus_longipes", "anatomical")
     species_label = "Compsognathus"
     physics_revision = 4
+    horizon_steps = 2000  # Keep the original 20-second calibration duration at 100 Hz.
     window_start_s = 3.0
     # The noise-free statue's window values, physics r3, mujoco 3.10.0, read on 2026-11-19 with
     # com_stance_calibration and rounded to 0.01 mm and 1e-4 deg and of the load (under 1 % of a width).

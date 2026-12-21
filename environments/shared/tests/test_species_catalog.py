@@ -210,7 +210,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         TYRANNOSAURUS_REX: (18, 12, 6, biped),
         BRACHIOSAURUS_ALTITHORAX: (13, 7, 6, quadruped),
         DIBOTHROSUCHUS_ELAPHROS: (12, 4, 4, quadruped),
-        COMPSOGNATHUS_LONGIPES: (8, 4, 4, biped),
+        COMPSOGNATHUS_LONGIPES: (9, 4, 4, biped),
         COMPSOGNATHUS_LONGIPES_ROBOT: (5, 2, 2, biped),
         TRICERATOPS_HORRIDUS: (2, 1, 1, quadruped),
         TRICERATOPS_HORRIDUS_ROBOT: (3, 2, 2, quadruped),
@@ -477,7 +477,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         | box_pad
         | {
             "settle_steps": 200,
-            "max_settle_airborne_substeps": 15,
+            "max_settle_airborne_substeps": 7,
             "max_settle_peak_floor_force_bw": 3.0,
             "max_settle_stance_width_change_m": 0.011,
             "max_window_displacement_m": 0.05,
@@ -485,7 +485,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
             "min_support_geom_coverage": 0.80,
             "min_foot_load_share_statue_ratio": 0.80,
             "min_avg_reward_statue_ratio": 0.60,
-            "max_window_airborne_substeps": 40,
+            "max_window_airborne_substeps": 20,
             "max_window_peak_floor_force_bw": 2.0,
         },
         TYRANNOSAURUS_REX: tyrannosaurus_rex_stance_v2,
@@ -540,7 +540,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         if model_id != TYRANNOSAURUS_REX:
             if model_id.species == "compsognathus_longipes":
                 assert list(stages_by_id) == ["hold", "recover", "locomote", "follow_direction"]
-                window = 40
+                window = 80 if model_id == COMPSOGNATHUS_LONGIPES else 40
             else:
                 assert list(stages_by_id) == ["hold", "locomote", "follow_direction", "recover"]
                 window = 50 if model_id == TRICERATOPS_HORRIDUS_ROBOT else 100

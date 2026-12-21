@@ -63,7 +63,7 @@ def test_swimmer_screens_use_notebook_defaults(cli, capsys, species, behavior):
         assert "11,000,000 additional steps" in output and task["maxRunDuration"] == "345600s"
         assert policy["bootDisk"] == {"type": "pd-balanced", "sizeGb": "100"}
     else:
-        assert "512 additional steps" in output and task["maxRunDuration"] == "129600s"
+        assert "5,120 additional steps" in output and task["maxRunDuration"] == "129600s"
         assert "bootDisk" not in policy
 
 

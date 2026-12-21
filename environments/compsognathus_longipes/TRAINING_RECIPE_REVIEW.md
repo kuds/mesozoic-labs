@@ -1,5 +1,54 @@
 # Compsognathus longipes training recipe review
 
+## Anatomical control at 100 Hz
+
+Interface r9 takes five 2 ms physics steps per decision. Hold scores seconds
+2–10. The additional 20-second diagnostic measures drift from second 4 and
+cannot change the selected checkpoint. The 50 Hz robot retains its own recipe.
+
+At zero heading all 40 zero-action trials (3042–3081) were clean. Mean return
+was 4,569.4, maximum drift 0.16 mm. This single heading cannot certify Hold.
+[Push recovery](RECOVERY_CALIBRATION.md) remains a separate test.
+
+### Check against a known failure
+
+Replaying a saved 6.45M-step policy on reset 48001 reproduced 94.80 mm of
+net drift at 50 Hz. The same policy queried at 100 Hz drifted 0.25 mm.
+The peak one-second 25 Hz action RMS fell from 0.05225 to below 0.000001.
+Replay holds the weights fixed. It cannot predict convergence at either rate.
+The report tracks both 25 Hz and every-other-step commands because the latter
+move to 50 Hz under the new controller.
+
+### Early PPO comparison
+
+Each arm collected eight updates on four CPU environments, 20.48 simulated
+seconds per worker per update. The previous recipe at `e8612182` used 32,768
+decisions and the current recipe used 65,536. For each seed, both completed
+ten short evaluations at their own horizon and two paired 20-second trials
+at zero heading. The table shows the larger net drift in each pair, in mm.
+
+| Training seed | 50 Hz policy | 100 Hz policy | Zero action |
+|---|---:|---:|---:|
+| 42 | 0.028 | 0.009 | 0.015 |
+| 60 | 0.049 | 0.054 | 0.031 |
+| 80 | 0.030 | 0.045 | 0.036 |
+
+All trials maintained bilateral support during the measured endurance window.
+Neither arm reproduced the late instability in eight updates. Keep the current
+reward weights until full runs can compare the selected and final policies
+with zero action across headings and training seeds. Checkpoint returns at
+different horizons have different scales.
+
+```bash
+for seed in 42 60 80
+do
+  python -m environments.compsognathus_longipes.scripts.probe_ppo_updates \
+    --embodiment anatomical --seed "$seed" --updates 8 --output "/tmp/hold-$seed"
+done
+```
+
+## Historical recipe and measurements at 50 Hz
+
 September 8, 2026. Applies separately to the anatomical and robot variants.
 Reviewed against repository revision `21dfa4521b0822f0bee60be927893c2099c139c7`
 and Stable-Baselines3 2.9.0. This is an experimental recipe update, not a

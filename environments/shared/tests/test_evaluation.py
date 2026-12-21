@@ -3,6 +3,8 @@
 import json
 import logging
 import re
+from contextlib import contextmanager
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -354,8 +356,71 @@ class TestRecordStageVideo:
                 max_steps=5,
             )
 
-        # Should have called write_video
-        assert mock_mediapy.write_video.called or result is None
+        assert mock_mediapy.VideoWriter.return_value.__enter__.return_value.add_image.call_count == 2
+        assert len(result[1]) == 2  # A direct caller can still inspect the default view's frames.
+
+    @pytest.mark.parametrize("limit,expected", [(None, 2500), (25, 25)])
+    def test_replay_streams_to_the_configured_horizon_or_manual_limit(self, tmp_path, limit, expected):
+        steps = 0
+
+        def step(action):
+            nonlocal steps
+            steps += 1
+            return None, 0, False, False, {}
+
+        @contextmanager
+        def writer(path, **kwargs):
+            # Each frame must be encoded before the next simulation step.
+            with Path(path).open("wb") as stream:
+
+                def add_image(frame):
+                    assert stream.tell() + 1 == steps
+                    stream.write(b"x")
+
+                yield SimpleNamespace(add_image=add_image)
+
+        env = SimpleNamespace(
+            dt=0.01,
+            max_episode_steps=2500,
+            reset=lambda **kw: (None, {}),
+            step=step,
+            render=lambda: np.zeros((2, 2, 3), dtype=np.uint8),
+            close=lambda: None,
+        )
+        with (
+            patch.dict("sys.modules", mediapy=SimpleNamespace(VideoWriter=writer)),
+            patch("environments.shared.policy_loading._ensure_sb3"),
+        ):
+            path, frames = record_stage_video(
+                SimpleNamespace(predict=lambda *a, **kw: (None, None)),
+                lambda **kw: env,
+                {},
+                "follow_direction",
+                tmp_path,
+                max_steps=limit,
+                keep_frames=False,
+            )
+        assert steps == Path(path).stat().st_size == expected
+        assert frames is None
+
+    def test_encoder_failure_does_not_publish_partial_views(self, tmp_path):
+        from environments.shared.evaluation import _replay_writers
+
+        @contextmanager
+        def writer(path, **kwargs):
+            Path(path).write_bytes(b"partial")
+            yield SimpleNamespace(add_image=lambda frame: None)
+            if path.endswith("_front.mp4"):
+                raise RuntimeError("encoder failed")
+
+        with (
+            pytest.raises(RuntimeError, match="encoder failed"),
+            _replay_writers(SimpleNamespace(VideoWriter=writer), tmp_path / "replay.mp4", 100, None) as write,
+        ):
+            frame = np.zeros((2, 2, 3), dtype=np.uint8)
+            write(frame)
+            write(frame, "front")
+        assert not list(tmp_path.iterdir())
 
     @pytest.mark.parametrize("control_dt,expected_fps", [(0.01, 100.0), (0.02, 50.0)])
     def test_records_named_camera_views_and_stance_csv_without_extra_steps(self, tmp_path, control_dt, expected_fps):
@@ -406,12 +471,13 @@ class TestRecordStageVideo:
                 collect_stance_diagnostics=True,
             )
 
-        written_paths = [str(call.args[0]) for call in mock_mediapy.write_video.call_args_list]
+        writers = mock_mediapy.VideoWriter
+        written_paths = [str(call.args[0]) for call in writers.call_args_list]
         assert any(path.endswith("_best.mp4") for path in written_paths)
         assert any(path.endswith("_best_side.mp4") for path in written_paths)
         assert any(path.endswith("_best_front.mp4") for path in written_paths)
-        assert all(len(call.args[1]) == 1 for call in mock_mediapy.write_video.call_args_list)
-        assert all(call.kwargs["fps"] == expected_fps for call in mock_mediapy.write_video.call_args_list)
+        assert writers.return_value.__enter__.return_value.add_image.call_count == 3
+        assert all(call.kwargs["fps"] == expected_fps for call in writers.call_args_list)
         assert (tmp_path / "dino_ppo_stage1_best_stance.csv").exists()
         assert mock_model.predict.call_count == 1
         assert mock_env.step.call_count == 1

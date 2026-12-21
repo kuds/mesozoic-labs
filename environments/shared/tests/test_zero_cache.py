@@ -69,14 +69,14 @@ def test_a_cached_pair_equals_a_fresh_computation_exactly(tmp_path, monkeypatch,
 
 
 def test_a_full_length_cached_pair_reproduces_its_published_screen(tmp_path, monkeypatch):
-    """Keuppia's neutral Hold fails at 19 s, so the whole rollout stays short."""
+    """Use both physics resolutions for a complete Keuppia Hold trial."""
     task = Task(KEUPPIA)
     fresh = evaluate_hold.evaluate_pair("zero", None, 9001, tmp_path / "fresh", env_factory=task.factory)
     cache = ZeroCache(tmp_path / "cache")
     cache.pair(9001, tmp_path / "first", task=task, record_forces=False)
     monkeypatch.setattr(evaluate_hold, "evaluate_pair", lambda *args, **kwargs: pytest.fail("recomputed"))
     cached = cache.pair(9001, tmp_path / "cached", task=task, record_forces=False)
-    assert cached == fresh and cached["4ms"]["first_failure"] == "depth"
+    assert cached == fresh and cached["2ms"]["decisions"] == 1000
     assert _files(tmp_path / "cached") == _files(tmp_path / "fresh")
 
 
@@ -87,7 +87,7 @@ def test_any_changed_key_component_misses_the_cache(tmp_path, monkeypatch):
     path = cache.directory / zero_cache._entry_name(base)
     zero_cache.store(path, {"key": base, "pair": {}, "traces": {}})
     assert cache._lookup(base) is None  # an entry without both traces is never served
-    entry = {"key": base, "pair": {"kind": "zero"}, "traces": {"4ms": "{}", "1ms": "{}"}}
+    entry = {"key": base, "pair": {"kind": "zero"}, "traces": {"2ms": "{}", "1ms": "{}"}}
     zero_cache.store(path, entry)
     assert cache._lookup(base) == entry
 
@@ -199,7 +199,7 @@ def _write_many(path, entry, count):
 def test_concurrent_writers_leave_one_complete_entry(tmp_path):
     """Screens run their starts in a spawn process pool."""
     path = tmp_path / "cache" / "entry.json"
-    entry = {"key": {"seed": 1}, "pair": {"samples": list(range(200_000))}, "traces": {"4ms": "x" * 400_000}}
+    entry = {"key": {"seed": 1}, "pair": {"samples": list(range(200_000))}, "traces": {"2ms": "x" * 400_000}}
     with ProcessPoolExecutor(4, mp_context=get_context("spawn")) as pool:
         for future in [pool.submit(_write_many, path, entry, 10) for _ in range(4)]:
             future.result()

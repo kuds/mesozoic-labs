@@ -9,7 +9,7 @@ describes the hydrodynamics and the assumptions behind the propulsion system.
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
 `SPECIES = "keuppia_levante"` and `EMBODIMENT = "anatomical"`. Choose `hold`, `locomote`,
 `follow_direction` or `recover` for `BEHAVIOR`. For a short check, set
-`TOTAL_TIMESTEPS = 512` and select **Run all**. A blank budget for Hold
+`TOTAL_TIMESTEPS = 5120` and select **Run all**. A blank budget for Hold
 requests 11,000,000 steps and can take hours.
 To reopen a saved run, set `MODE = "view"`, paste its absolute directory path into
 `REPORT_DIR` and select **Run all** again.
@@ -19,11 +19,11 @@ a fresh output directory.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"
-python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 512 --output /tmp/keuppia-hold
+python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 5120 --output /tmp/keuppia-hold
 ```
 
 Read `reports/summary.md` in the run directory to compare the trained policy with neutral controls
-at 4 ms and 1 ms. The [shared swimming tasks](../shared/SWIMMING.md) describe what each behavior
+at 2 ms and 1 ms. The [shared swimming tasks](../shared/SWIMMING.md) describe what each behavior
 measures. These experimental runs do not certify a policy.
 
 ## Historical tabletop arm trial

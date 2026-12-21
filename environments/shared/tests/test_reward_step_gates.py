@@ -90,14 +90,14 @@ STEP_GATE_ALLOWLIST: dict[str, dict[str, dict[str, int]]] = {
     },
     "compsognathus_longipes/anatomical": {
         "hold": {"reward_stance_width": 200},
-        "recover": {"reward_stance_width": 200},
+        "recover": {"reward_stance_width": 400},
         "locomote": {"reward_stance_width": 200},
         "follow_direction": {"reward_stance_width": 200},
     },
 }
 
 #: Settle steps the stages are known to use; each is scored with its neighbours on every stage.
-_KNOWN_SETTLE_STEPS = (10, 24, 75, 100, 140, 200)
+_KNOWN_SETTLE_STEPS = (10, 24, 75, 100, 140, 200, 400)
 #: Rollout steps at which the state is snapshotted on every stage: the spawn pop (the Velociraptor seed 3042 lands
 #: at 2.1-2.2 BW on steps 4-5; the rollout charges nothing there, inside the reset grace, but the 2.0 BW settle charge
 #: prices that force when the state is scored at steps 11-100), the settle, a settled stance. A stage that declares

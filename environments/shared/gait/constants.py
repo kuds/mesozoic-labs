@@ -42,12 +42,9 @@ audit):
   substeps -- the audit's floor-truth channel, which agreed with video
   wherever a frame could resolve the contact (GAIT_QUALITY_PLAN_2026_09.md
   §3.1).
-* :data:`DEBOUNCE_S` 20 ms: runs shorter than this are flicker.  Defined in
-  SECONDS and converted per species (:func:`.events.steps_for`): 2 control
-  steps at dt 0.01 (trex, velociraptor, dibothrosuchus, brachiosaurus) but 1
-  step -- the identity -- at dt 0.02 (compsognathus and its robot), which is
-  the plan's "in seconds" rule rather than a 2-step rule that would mean
-  40 ms on the 0.02 s species.
+* :data:`DEBOUNCE_S` treats runs shorter than 20 ms as flicker.
+  :func:`.events.steps_for` converts this duration to two control steps
+  for anatomical land models at 100 Hz and one step for robots at 50 Hz.
 * :data:`SPAWN_GRACE_S` 0.10 s: the reset transient is a PLANT property,
   not a policy one.  The calibration statues peaked at 1.4-3.1 body weights
   during reset (velociraptor 1.67-2.42, brachiosaurus up to 3.05). In the

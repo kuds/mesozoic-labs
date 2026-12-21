@@ -11,7 +11,9 @@ import math
 import re
 import zlib
 from collections.abc import Iterator, Sequence
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, Mapping
 
 from .constants import DEFAULT_POST_EVAL_EPISODES
@@ -243,6 +245,35 @@ def eval_policy_quality(
     return result
 
 
+@contextmanager
+def _replay_writers(mediapy, video: Path, fps: float, on_progress: Callable[[], None] | None):
+    """Encode each view as it arrives. Publish only after every encoder closes successfully."""
+    video.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=video.parent) as staging:
+        with ExitStack() as streams:
+            writers = {}
+
+            def write_frame(frame, view=""):
+                if view not in writers:
+                    name = f"{video.stem}_{view}.mp4" if view else video.name
+                    writer = mediapy.VideoWriter(
+                        str(Path(staging) / name),
+                        shape=frame.shape[:2],
+                        dtype=frame.dtype,
+                        fps=fps,
+                        # Up to three simultaneous encoders share the replay worker.
+                        ffmpeg_args=["-threads", "1"],
+                    )
+                    writers[view] = streams.enter_context(writer)
+                writers[view].add_image(frame)
+
+            yield write_frame
+        for path in Path(staging).iterdir():
+            path.replace(video.parent / path.name)
+            if on_progress is not None:
+                on_progress()
+
+
 def record_stage_video(
     model,
     env_class: type,
@@ -254,7 +285,8 @@ def record_stage_video(
     algorithm: str = "ppo",
     seed: int = 42,
     vecnorm_path: str | None = None,
-    max_steps: int = 1000,
+    max_steps: int | None = None,
+    keep_frames: bool = True,
     label: str | None = None,
     output_dir: "str | Path | None" = None,
     plant_identity: PlantIdentity | None = None,
@@ -263,6 +295,11 @@ def record_stage_video(
     on_progress: Callable[[], None] | None = None,
 ):
     """Record and save a video of the trained policy for a given stage.
+
+    Record to the environment's episode horizon unless *max_steps* sets a
+    shorter limit. The return value is the video path and the default view's
+    frames. Stage publication sets *keep_frames* to false to stream all views
+    without retaining the frames, returning ``None`` in their place.
 
     When *vecnorm_path* is provided, observations are normalized using the
     saved ``VecNormalize`` running statistics so the policy sees the same
@@ -325,9 +362,17 @@ def record_stage_video(
             plant_identity,
             artifact=f"{subject} stage {stage} video model",
         )
-    render_env = env_class(render_mode="rgb_array", **env_kwargs)
-    vec_normalize = None
-    try:
+    suffix = f"_{label}" if label else ""
+    destination = Path(output_dir) if output_dir is not None else Path(stage_dir)
+    prefix = "dino" if model_id is None else f"{model_id.species}_{model_id.embodiment}"
+    video_path = destination / f"{prefix}_{algorithm.lower()}_{stage_label(stage)}{suffix}.mp4"
+    with ExitStack() as resources:
+        render_env = env_class(render_mode="rgb_array", **env_kwargs)
+        resources.callback(render_env.close)
+        if max_steps is None:
+            max_steps = render_env.max_episode_steps
+        if max_steps <= 0:
+            raise ValueError("Replay length must be positive")
         if plant_identity is not None:
             validate_environment_plant(
                 render_env,
@@ -335,6 +380,7 @@ def record_stage_video(
                 artifact=f"{subject} stage {stage} video environment",
             )
 
+        vec_normalize = None
         if vecnorm_path and Path(vecnorm_path).exists():
             dummy_env = sb3["DummyVecEnv"]([lambda: env_class(**env_kwargs)])
             try:
@@ -347,6 +393,7 @@ def record_stage_video(
             except BaseException:
                 dummy_env.close()
                 raise
+            resources.callback(vec_normalize.close)
             if plant_identity is not None:
                 validate_model_plant(
                     vec_normalize,
@@ -358,8 +405,9 @@ def record_stage_video(
 
         obs, _ = render_env.reset(seed=replay_seed(seed, stage))
         control_dt = float(render_env.dt)
-        frames = []
-        named_frames: dict[str, list[Any]] = {name: [] for name in (camera_views or {})}
+        fps = 1.0 / control_dt
+        write_frame = resources.enter_context(_replay_writers(mediapy, video_path, fps, on_progress))
+        frames: list[Any] | None = [] if keep_frames else None
         stance_rows: list[dict[str, float]] = []
         episode_reward = 0.0
         # The floor and pad columns of the stance CSV come from the floor-truth recorder, on
@@ -390,7 +438,10 @@ def record_stage_video(
             obs, reward, terminated, truncated, info = render_env.step(action)
             if pad_capture is not None:
                 pad_capture = _close_pad_step(pad_capture, action, reward)
-            frames.append(render_env.render())
+            frame = render_env.render()
+            write_frame(frame)
+            if frames is not None:
+                frames.append(frame)
             if collect_stance_diagnostics:
                 from .stance_diagnostics import capture_stance_snapshot
 
@@ -420,7 +471,7 @@ def record_stage_video(
                             for attr in ("azimuth", "elevation", "distance"):
                                 if attr in preset:
                                     setattr(camera, attr, float(preset[attr]))
-                            named_frames[view_name].append(render_env.render())
+                            write_frame(render_env.render(), view_name)
                     finally:
                         for attr, value in original_camera.items():
                             setattr(camera, attr, value)
@@ -432,33 +483,11 @@ def record_stage_video(
 
         if pad_capture is not None:
             _merge_pad_columns(pad_capture, stance_rows, terminated=bool(terminated), truncated=bool(truncated))
-    finally:
-        render_env.close()
-        if vec_normalize is not None:
-            vec_normalize.close()
 
-    suffix = f"_{label}" if label else ""
-    destination = Path(output_dir) if output_dir is not None else Path(stage_dir)
-    destination.mkdir(parents=True, exist_ok=True)
-    prefix = "dino" if model_id is None else f"{model_id.species}_{model_id.embodiment}"
-    video_path = str(destination / f"{prefix}_{algorithm.lower()}_{stage_label(stage)}{suffix}.mp4")
-    fps = 1.0 / control_dt
-    mediapy.write_video(video_path, frames, fps=fps)
-    if on_progress is not None:
-        on_progress()
-    video_stem = Path(video_path).with_suffix("")
-    for view_name, view_frames in named_frames.items():
-        if not view_frames:
-            continue
-        view_path = str(video_stem.with_name(f"{video_stem.name}_{view_name}").with_suffix(".mp4"))
-        mediapy.write_video(view_path, view_frames, fps=fps)
-        logger.info("  Saved %s camera replay to: %s", view_name, view_path)
-        if on_progress is not None:
-            on_progress()
     if collect_stance_diagnostics:
         from .stance_diagnostics import write_stance_diagnostics_csv
 
-        stance_path = video_stem.with_name(f"{video_stem.name}_stance").with_suffix(".csv")
+        stance_path = video_path.with_name(f"{video_path.stem}_stance.csv")
         if write_stance_diagnostics_csv(stance_path, stance_rows) is not None:
             logger.info("  Saved stance diagnostics to: %s", stance_path)
     logger.info(
@@ -467,11 +496,11 @@ def record_stage_video(
         stage_display_name(stage),
         label or "default",
         episode_reward,
-        len(frames),
+        step_index + 1,
         fps,
     )
     logger.info("  Saved to: %s", video_path)
-    return video_path, frames
+    return str(video_path), frames
 
 
 def _attach_pad_recorder(env: Any, model_id: ModelId) -> "tuple[Any, Any] | None":

@@ -41,7 +41,7 @@ def test_batch_agrees_with_cli_and_notebook(monkeypatch, tmp_path, species, beha
     batch, terminal = seen
     assert batch == terminal == replace(notebook.config, use_google_drive=False, auto_disconnect=False)
     assert batch.checkpoint_interval == 16_384
-    assert marine_training.timestep_budget(batch) == (11_000_000 if behavior == "hold" else 512)
+    assert marine_training.timestep_budget(batch) == (11_000_000 if behavior == "hold" else 5120)
 
 
 def _finish(session, total, *, target=None):

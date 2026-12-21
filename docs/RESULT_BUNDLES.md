@@ -385,7 +385,7 @@ python -m pytest -v environments/shared/tests/test_measurement_matrix.py \
 | 9 Hold | Six headings can pass separately while only 36 of 40 seeds pass all six. Check the grouped bound and final-step falls. |
 | 9 Locomote and 9 Follow Direction | Check yaw, tracking windows, stops, command changes and gate thresholds against the plotted trace. |
 | 3 Recover | Replay shove schedules and safety masks. Compare recoveries and bounds for both controls. T. rex limits are provisional. |
-| 8 swimmer screens | Check paired outcomes, windows, decision counts and physics steps at 4 ms and 1 ms with scripted loads. |
+| 8 swimmer screens | Check paired outcomes, windows, decision counts and physics steps at 2 ms and 1 ms with scripted loads. |
 
 The inventory compares the 38 cases with the manifests and swimmer tasks.
 Add a known answer for each new task. These checks cover measurements
@@ -663,8 +663,8 @@ report-only file, such as a probe the cut-off skipped, does not block it. A
 stage result recorded under another root (a run copied off Drive) is found
 again from its verdict's stage-directory-relative, hash-bound pair, and each
 node's control step, which a verdict does not record, comes from a bare env of
-its task, so the summary's sim time is right for the Compsognathus pair (0.02
-s). A bundle write the writer refuses puts the summary back. In a new
+its task. The summary uses 0.01 s per step for anatomical Compsognathus and
+0.02 s for its robot. A bundle write the writer refuses puts the summary back. In a new
 runtime the trainer appends its session to a `partial` run's
 `provenance.json`, which verification then refuses
 ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)); the publisher rebuilds the bundle

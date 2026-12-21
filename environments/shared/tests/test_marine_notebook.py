@@ -208,7 +208,7 @@ def test_default_form_and_cli_launch_identical_runs(notebook, species, behavior,
     _select(ns, SPECIES=species, BEHAVIOR=behavior, USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
     (stage,) = ns["PLAN"]
-    assert stage.budget == (11_000_000 if behavior == "hold" else 512)
+    assert stage.budget == (11_000_000 if behavior == "hold" else 5120)
     [(root, _, args)] = calls
 
     def parsed(directory, options):
@@ -956,7 +956,7 @@ def test_training_cells_keep_progress_and_explain_the_selected_policy(notebook, 
     monkeypatch.setattr(marine_training, "run_swimming", train)
     _select(ns, SPECIES=SPECIES[0], TOTAL_TIMESTEPS="512", USE_GOOGLE_DRIVE=False)
     _run(ns, OPEN)
-    assert ns["RECIPES"]["hold"]["rollout_steps"] == 512
+    assert ns["RECIPES"]["hold"]["rollout_steps"] == 5120
     assert [event["steps"] for event in ns["PROGRESS"]] == [0, 1, 256, 512]
     assert {event["stage"] for event in ns["PROGRESS"]} == {"hold"}
     assert ns["LAST_UPDATE"]["hold"]["state"] == "complete"

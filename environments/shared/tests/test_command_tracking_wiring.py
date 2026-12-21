@@ -1536,7 +1536,7 @@ def trained_stage(tmp_path_factory):
     path = directory / entry.config_file
     replace_commands_table(path, WALK_COMMANDS)
     config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomote", config_path=str(path))
-    config["env_kwargs"]["max_episode_steps"] = 75  # 1.5 s at the compsognathus's 0.02 s step
+    config["env_kwargs"]["max_episode_steps"] = 150  # 1.5 seconds at 100 Hz
     config["ppo_kwargs"].update(n_steps=64, batch_size=64, n_epochs=1)
     curriculum = {
         key: value for key, value in config["curriculum_kwargs"].items() if key in NON_THRESHOLD_CURRICULUM_KEYS

@@ -29,7 +29,7 @@ def batch_species():
 def destination(species: str, kind: str, behavior: str = TrainingConfig.behavior) -> str:
     if species in marine_training.SPECIES:
         if kind != "screen":
-            raise ValueError("Swimmers use experimental screens. Use --total-timesteps 512 for a short run.")
+            raise ValueError("Swimmers use experimental screens. Use --total-timesteps 5120 for a short run.")
         return marine_training.run_tree(species, behavior).as_posix()
     model = require_model_id(species, "anatomical")
     return (model.path(Path()) / run_tree_name("ppo", run_kind=kind)).as_posix()

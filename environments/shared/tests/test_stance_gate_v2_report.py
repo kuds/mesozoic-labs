@@ -1,7 +1,7 @@
 """The ``hold_quality/v2`` report end to end on a real plant: roll, score, write, judge, publish.
 
-A short floor-truth panel on compsognathus (0.02 s steps, 200 settling
-steps followed by 100 scored steps) under a v2 block at the floor map
+A short floor-truth panel on compsognathus (0.01 s steps, 400 settling
+steps followed by 200 scored steps) under a v2 block at the floor map
 §5.4 compsognathus bars, through ``build_stance_gate_report`` exactly as the
 post-stage pipeline calls it.  The "policy" is scripted -- the checkpoint
 loader is stubbed to return a fixed command, and the handoff pair is a pair
@@ -71,8 +71,8 @@ from environments.shared.species_registry import env_class as model_env_class
 from environments.shared.task_fingerprint import stage_task_fingerprint
 
 MODEL_ID = ModelId("compsognathus_longipes", "anatomical")
-SETTLE_STEPS = 200  # Give the revised feet the same settling interval as the hold recipe.
-HORIZON = SETTLE_STEPS + 100
+SETTLE_STEPS = 400  # Preserve the four-second settle for this scripted panel at 100 Hz.
+HORIZON = SETTLE_STEPS + 200
 EPISODES = 3
 
 #: The floor map §5.4 compsognathus criteria, on a 3-episode panel (3/3 bounds at 0.368).
@@ -101,6 +101,7 @@ CURRICULUM: dict[str, Any] = {
 def _stage_config(**curriculum: Any) -> dict[str, Any]:
     config = copy.deepcopy(load_stage_config(MODEL_ID, 1))
     config["env_kwargs"]["max_episode_steps"] = HORIZON
+    config["env_kwargs"]["stance_width_settle_steps"] = SETTLE_STEPS
     config["curriculum_kwargs"] = {**CURRICULUM, **curriculum}
     return config
 
@@ -164,16 +165,15 @@ def _report(
 class _PostSettleHop:
     """Zero action through the settle, then both legs in phase (knees +a; ankles and hip pitch -a), 10 Hz square wave.
 
-    The two-foot hop the D-D26 review certified under the step-level window
-    bars: on this light plant its flights last 1-3 of a step's ten substeps,
-    so every leg reads down on every step.  Stateful: the report calls
+    The 100 Hz version keeps each flight to at most two of five substeps.
+    Both feet therefore read as down at every decision. The report calls
     ``reset`` before each episode.
     """
 
     SIGNS = {"r_knee_act": 1, "l_knee_act": 1, "r_ankle_act": -1, "l_ankle_act": -1, "r_hip_pitch_act": -1,
              "l_hip_pitch_act": -1}  # fmt: skip
 
-    def __init__(self, nu: int, *, settle: int, amplitude: float = 0.17, period: int = 5) -> None:
+    def __init__(self, nu: int, *, settle: int, amplitude: float = 0.15, period: int = 10) -> None:
         env = model_env_class(MODEL_ID)(**_stage_config()["env_kwargs"])
         try:
             self.pattern = np.zeros(nu)
@@ -274,7 +274,7 @@ class TestThePanel:
         assert report["thresholds"] == gate_config_view(CURRICULUM)["thresholds"]
         assert report["thresholds"]["settle_steps"] == SETTLE_STEPS
         assert report["measurement"]["constants"] == measurement_constants()
-        assert ModelId.from_record(report["measurement"]) == MODEL_ID and report["measurement"]["frame_skip"] == 10
+        assert ModelId.from_record(report["measurement"]) == MODEL_ID and report["measurement"]["frame_skip"] == 5
         assert report["handoff"] == {
             "checkpoint": "robust_best_model.zip",
             "checkpoint_sha256": sha256_file(stage_dir / "models" / "robust_best_model.zip"),
@@ -327,7 +327,7 @@ class TestThePanel:
             command[10] = 1.0  # l_hip_roll_act: one foot swung off the floor
             # Roll in the final second of settling so the impact and subsequent
             # one-foot support are observed in their respective windows.
-            policy = _ramped(command, steps=1, horizon=HORIZON, start=SETTLE_STEPS - 50)
+            policy = _ramped(command, steps=1, horizon=HORIZON, start=SETTLE_STEPS - 100)
         else:
             command[:] = 1.0
         panels: list[bool] = []
@@ -435,8 +435,8 @@ def _without_later_metrics(report: dict[str, Any]) -> dict[str, Any]:
 #: The species whose hold block declared ``max_sole_cop_fore_aft`` first (0.80, calibrated on its statue).
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 TYRANNOSAURUS_REX_HORIZON = 400
-#: The compsognathus hold declares it too (0.70, on its r2 statue): 200 window steps after its 200-step settle.
-COMPSOGNATHUS_LONGIPES_HORIZON = 400
+#: The original pad experiment used four seconds of settling followed by four scored seconds.
+COMPSOGNATHUS_LONGIPES_HORIZON = 800
 
 
 def _declared_stage_config(model_id: ModelId, horizon: int) -> dict[str, Any]:
@@ -541,10 +541,10 @@ class TestThePadCentreOfPressure:
     def test_compsognathus_longipes_pads_leaned_onto_their_front_edges_fail_the_bar_alone(
         self, tmp_path, monkeypatch, nu
     ):
-        """Real physics on the compsognathus r3 plant, under its own hold block.
+        """Use the anatomical Hold thresholds over the original physical interval.
 
         Both ankle actions, ramped to -0.40 under the soft-cubic map over
-        the first 150 steps, lean the animal forward
+        the first 300 steps, lean the animal forward
         onto the front edges of both pads.  The pads stay level and the digits
         loaded, so the tilt, corner-lift, contact and support-geom bars admit
         it on all three tested starts. The
@@ -552,6 +552,8 @@ class TestThePadCentreOfPressure:
         same report rolls reads under it.
         """
         config = _declared_stage_config(MODEL_ID, COMPSOGNATHUS_LONGIPES_HORIZON)
+        config["env_kwargs"]["stance_width_settle_steps"] = SETTLE_STEPS
+        config["curriculum_kwargs"]["settle_steps"] = SETTLE_STEPS
         curriculum = config["curriculum_kwargs"]
         assert curriculum["max_sole_cop_fore_aft"] == 0.70
         _record_stage(tmp_path, config)
@@ -562,7 +564,7 @@ class TestThePadCentreOfPressure:
                 command[env.model.actuator(name).id] = -0.40
         finally:
             env.close()
-        predict = _ramped(command, steps=150, horizon=COMPSOGNATHUS_LONGIPES_HORIZON)
+        predict = _ramped(command, steps=300, horizon=COMPSOGNATHUS_LONGIPES_HORIZON)
         report = _report(monkeypatch, tmp_path, predict, stage_config=config)
         assert report["passed"] is False and report["result"]["n_clean"] == 0
         for row in report["episode_evidence"]:
@@ -625,7 +627,7 @@ class TestTheJudge:
             ),
             (_rehashed(lambda m: m.update(schema="mesozoic.floor-truth-measurement/v0")), "measurement manifest is"),
             (lambda r: r["measurement"].update(registry=None), "support registry entry"),
-            (_rehashed(lambda m: m.update(dt=0.01, frame_skip=5)), "was measured at dt 0.01 / frame_skip 5"),
+            (_rehashed(lambda m: m.update(dt=0.02, frame_skip=10)), "was measured at dt 0.02 / frame_skip 10"),
             (lambda r: r["statue"].update(reused_policy_panel=True), "is not a separately rolled one"),
             (
                 lambda r: r["statue"].update(policy="robust_best_model.zip"),

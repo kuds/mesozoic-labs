@@ -42,11 +42,13 @@ def synthetic_judge(task_sha256: str = TASK_SHA256) -> RecoveryCalibration:
 
 
 @cache
-def registered_pushes(model: ModelId, dwell_steps: int, episodes: int = 40) -> dict[int, tuple[ScheduledPush, ...]]:
+def registered_pushes(
+    model: ModelId, dwell_steps: int, episodes: int = 40, *, horizon: int = HORIZON
+) -> dict[int, tuple[ScheduledPush, ...]]:
     """Use the real reset schedule even with synthetic outcomes and policy weights."""
     schedules = {}
     with build_env(model, "recover") as env:
-        assert env.max_episode_steps == HORIZON
+        assert env.max_episode_steps == horizon
         for seed in range(3042, 3042 + episodes):
             env.reset(seed=seed)
             schedules[seed] = judgeable_pushes(env, dwell_steps=dwell_steps)

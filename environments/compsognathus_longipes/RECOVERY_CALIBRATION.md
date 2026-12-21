@@ -6,29 +6,39 @@ and a physical recovery judge separately for the two plants. It does not
 establish that a trained policy has learned recovery, and it makes no hardware
 claim. The robot's head and tail remain fixed and unpowered.
 
-## Current profiles: anatomical physics r4, robot physics r2
+## Anatomical model at 100 Hz
 
-The prey removal (`configs/plant_versions.toml` note 24, decision D-D59) left both plants' dynamics
+The anatomical controller now acts every 10 ms. Recovery retains its 20-second
+push trial and four-second stance-width reference with 2,000 and 400 decisions
+respectively. Calibration reads the resolved Recover environment, including
+its timing overrides. All eight quiet starts survived. The 15,200 samples
+after the first second gave a reference height of 0.244456715 m and the same
+physical limits as before.
+
+The first qualifying force among 11 levels was still 1.2 times capture
+velocity (1.187 N for 0.20 seconds). At this force the zero-command controller
+survived 13 of 32 selection trials and recovered from every judged shove in
+five of them.
+
+On 40 fresh starts, the zero-command controller survived 12 and succeeded
+on 4. The fixed brace survived 11 and succeeded on 4. Neither survived
+a full trial at the stress setting of 1.5 times capture velocity and a
+1.9-second interval. These results characterize the physical challenge.
+Training a policy to recover remains a separate experiment.
+
+[100 Hz measurement](data/recovery_calibration_anatomical_r4_100hz.json.gz) ·
+[Current anatomical profile](../../configs/compsognathus_longipes/anatomical/recovery_calibration.json)
+
+## Previous anatomical profile at 50 Hz and current robot profile
+
+The earlier prey removal (`configs/plant_versions.toml` note 24, decision D-D59) left both plants' dynamics
 bit-identical, but it took the prey placement draws and the state-inert height-jitter draw out of
 the reset. The push schedule is drawn after them, so every seeded push schedule moved, and the
 profiles recorded `recovery_env_kwargs` that named the removed target and height-jitter arguments.
-A restamp cannot cover that (the task and the draw stream changed), so both profiles were
-**re-measured** with the same script, rule and seed blocks:
+The task and draw stream changed, requiring new measurements with the same rule and seeds.
 
-```bash
-python -m environments.shared.scripts.calibrate_recovery --species compsognathus_longipes \
-  --embodiment anatomical --output recovery_anatomical.json --screen-workers 2
-python -m environments.shared.scripts.calibrate_recovery --species compsognathus_longipes \
-  --embodiment robot --output recovery_robot.json --screen-workers 2
-```
-
-Each profile was then assembled from its measurement (see "Assembling the profile" below);
-`python -m environments.shared.scripts.assemble_recovery_profile --check` re-assembles both
-committed profiles from the measurements they name, byte for byte.
-
-The quiet nulls and their safe sets are unchanged (the quiet episodes are unpushed, and their reset
-states are the same), and so is the selected multiple on both models: 1.2 times capture velocity,
-1.187 N for 0.20 s on the anatomical pelvis and 2.352 N on the robot's core.
+Both 50 Hz profiles kept the original quiet safe sets and selected 1.2 times capture velocity,
+1.187 N for 0.20 s on the anatomical pelvis and 2.352 N on the robot’s core.
 
 | Fixed-command panel | Anatomical r4 (r3) | Robot r2 (r1) |
 |---|---:|---:|
@@ -68,8 +78,9 @@ The historical calibration records below refer to the earlier anatomy and the Re
   remain disabled in the hold and locomote stages.
 - Each manifest inserts semantic `recover` after `hold`; legacy stages 1,
   2, and 3 retain their meanings. The recover stage remains a non-advancing pilot.
-- The recover stage mirrors the hold stage's environment except for five disturbance
-  settings. PPO uses the revised small-update recipe, a 3M-step experimental
+- Recovery inherits Hold and adds five disturbance settings. The anatomical
+  model also overrides the episode and width-reference durations. PPO uses
+  the revised small-update recipe, a 3M-step experimental
   allowance, entropy decay to zero over 2M steps, and 100k-step transition
   warm-up. SAC retains its configured optimizer and notebook transition behavior.
 - The notebook supports PPO and SAC checkpoint inference, freezes the null
@@ -197,10 +208,10 @@ previous target and trajectories. Contact and position-servo forces act during
 the pulse, so `J/m` is a nominal free-body velocity increment, not the
 measured velocity after a shove. See the [MuJoCo applied-force documentation](https://mujoco.readthedocs.io/en/stable/programming/simulation.html).
 
-Both plants use a 0.02-second control step. The 0.20-second force pulse is
-exactly ten control steps, avoiding rounding-induced impulse errors. Pushes
-are horizontal with seeded random directions and a 2.0-second interval with
-requested 0.25-second jitter (quantized to 12 steps, or 0.24 seconds).
+The 0.20-second force pulse spans 20 anatomical steps or 10 robot steps.
+Pushes are horizontal with seeded random directions every 2 seconds.
+Requested jitter of 0.25 seconds spans 25 anatomical steps or 12 robot steps
+(0.24 seconds).
 Dynamics tests verify the force at every physics substep,
 its integrated impulse, and clearing outside the scheduled window.
 
@@ -295,10 +306,10 @@ holdout 7042–7081, and stress 8042–8081. The future learned-stance brace use
 ## Pre-registered pilot targets
 
 An episode succeeds only if it reaches the full horizon and every judged
-shove recovers: re-enter the physical safe set within 40 control steps
-(0.8 seconds) after pulse end and remain there for 20 consecutive steps
-(0.4 seconds). A full-horizon episode without any judged shove cannot
-qualify. The safe set checks root height relative to a fixed measured
+shove recovers. The animal must re-enter the safe set within 0.8 seconds
+of the pulse ending and stay there for 0.4 seconds. Those windows span 80
+and 40 anatomical steps, or 40 and 20 robot steps. A full-horizon episode
+without any judged shove cannot qualify. The safe set checks root height relative to a fixed measured
 reference, tilt, and planar speed. Per-step bilateral force is not required;
 foot support is still measured and body-floor contact terminates an episode.
 
@@ -356,12 +367,9 @@ results.
 
 ## Reproduction and validation
 
-The calibration script and measurements live in
-`environments/shared/scripts/calibrate_recovery.py` and
-`data/recovery_calibration_anatomical_r4.json.gz` and
-`data/recovery_calibration_robot_r2.json.gz` (the earlier measurements,
-`data/recovery_calibration_anatomical_r3.json.gz` and
-`data/recovery_calibration_v1.json`, stay as recorded).
+The calibration script lives in `environments/shared/scripts/calibrate_recovery.py`.
+Current measurements are `data/recovery_calibration_anatomical_r4_100hz.json.gz`
+and `data/recovery_calibration_robot_r2.json.gz`. The earlier measurements remain archived.
 The runtime profiles are in `configs/compsognathus_longipes/anatomical/recovery_calibration.json`
 and `configs/compsognathus_longipes/robot/recovery_calibration.json`.
 
@@ -392,40 +400,21 @@ Full training and trained-policy qualification remain future experiments.
 
 ### Assembling the profile
 
-`environments/shared/scripts/assemble_recovery_profile.py` turns a measurement
-into the runtime profile, by the rule both current profiles (and the anatomical
-r3 one) were built with: the quiet calibration's height reference and safe set;
-the selected multiple, which must be the first one meeting the selection rule
-and must already be the recover stage's `perturbation_capture_velocity_multiple`;
-the push and control step of the zero-command held-out panel at that multiple;
-the recover stage's committed `[env]` block and pre-registered
-`capability_spec`; the current plant identity and recover task fingerprint
-(the measurement's recorded MJCF hash must equal the file's); and the seed
-ranges, nominal recovery and dwell times and the measurement's uncompressed
-digest in `provenance`. Its module docstring lists every field.
+Assembly checks the measured environment, control rate, response and dwell
+windows, selected force and MJCF against the current stage. Use a new
+artifact name and calibration ID for each measurement. If the selection
+moves, update the multiple in `recover.toml` before assembling the profile.
 
 ```bash
 python -m environments.shared.scripts.assemble_recovery_profile \
   --species compsognathus_longipes --embodiment anatomical \
   --measurement /tmp/recovery_calibration_anatomical.json \
-  --artifact recovery_calibration_anatomical_r5.json.gz \
-  --calibration-id compsognathus_longipes-anatomical-fixed-command-recovery-<yyyy-mm>-v5
+  --artifact recovery_calibration_anatomical_r4_100hz_v6.json.gz \
+  --calibration-id compsognathus_longipes-anatomical-fixed-command-recovery-2026-12-v6
 python -m environments.shared.scripts.assemble_recovery_profile --check
 ```
 
-The first command keeps the measurement as
-`data/recovery_calibration_anatomical_r5.json.gz` (gzip, mtime 0; an existing
-file of that name with other content is refused) and replaces the committed
-profile, without a `restamp_history`. Name a new `--artifact` and a new
-`--calibration-id` for every measurement: earlier measurements stay as
-recorded, and the frozen identity check refuses every recover-gate freeze made
-from the old profile, whose bytes changed. `--check` exits non-zero when a
-committed profile no longer re-assembles from its measurement: wherever
-`load_recovery_calibration` would refuse it (a changed plant, task or
-recover `[env]`), and wherever it was edited by hand.
-
-This check is stricter than the loader in one place: it compares the
-measurement's recorded MJCF bytes, while a restamp accepts any revision whose
-`physics_sha256` is unchanged. A restamp that changes the MJCF's bytes but not
-its physics therefore needs a re-measurement (or a change to the check) before
-`--check` passes again.
+The assembly command archives the raw measurement and writes a fresh runtime
+profile. It refuses to overwrite an existing artifact with different data.
+The new profile invalidates old frozen evaluations. The check reassembles
+each committed profile from its archived evidence and verifies its bytes.

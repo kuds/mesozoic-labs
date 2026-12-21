@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 
+from environments.shared.hold_timing import SWIM_OPERATING_S, SWIM_TIMESTEPS_MS
 from environments.shared.swimmer_config import EVAL_SEEDS, FIN, SPECIES
 from examples.keuppia_levante.validate_jet import NormalizedLift, single_nozzle
 from examples.nanaimoteuthis_haggarti.evaluate_hold import evaluate_pair
@@ -22,11 +23,11 @@ from examples.shared.train_marine import PPO_KWARGS, Task
 
 VARIANTS = {"normalized": SPECIES[1], "nozzle": SPECIES[1], "native": SPECIES[1], "phase": FIN, "held": FIN}
 SEEDS = (101, 102, 103)
-BUDGET = 4096
+BUDGET = 8 * PPO_KWARGS["n_steps"]
 
 
 class HeldAngles(FinHoldEnv):
-    """Historical clock as a local control. Only the first target drives this decision."""
+    """Constant-angle hold as a local control. Only the first target drives this decision."""
 
     def reset(self, **kwargs):
         start = super().reset(**kwargs)
@@ -39,7 +40,7 @@ class HeldAngles(FinHoldEnv):
         return super()._advance(np.broadcast_to(targets[0], targets.shape))
 
 
-def environment(variant, *, timestep_s=0.004, on_episode=None, record_forces=False):
+def environment(variant, *, timestep_s=SWIM_OPERATING_S, on_episode=None, record_forces=False):
     factory = HeldAngles if variant == "held" else Task(VARIANTS[variant]).factory
     env = factory(timestep_s=timestep_s, on_episode=on_episode, record_forces=record_forces)
     if variant == "normalized":
@@ -80,7 +81,7 @@ def compare(variant, seed):
             pair = evaluate_pair(
                 kind, predict, start, Path(folder), record_forces=True, env_factory=partial(environment, variant)
             )
-            for ms in (4, 1):
+            for ms in SWIM_TIMESTEPS_MS:
                 trial = pair[f"{ms}ms"]
                 path = Path(folder) / f"{kind}-{start}-{ms}ms.json"
                 trace = json.loads(path.read_text(encoding="utf-8"))

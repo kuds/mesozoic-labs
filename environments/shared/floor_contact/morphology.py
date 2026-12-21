@@ -259,7 +259,7 @@ class Morphology:
     ``support_geom_foot`` gives each one's foot.  ``registry_entry`` is the
     :class:`FootRegistryEntry` the geoms came from, ``None`` under the
     generic rule.  Build one per env INSTANCE: ``frame_skip`` and ``dt`` are
-    per instance (both Compsognathus models run ``frame_skip = 10``).
+    per instance (Compsognathus uses five substeps in anatomy and ten in the robot).
     """
 
     model_id: ModelId

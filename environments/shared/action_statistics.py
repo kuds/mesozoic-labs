@@ -21,6 +21,46 @@ def mean_squared_change(changes: np.ndarray) -> float:
     return float(np.sum(changes * changes)) / samples
 
 
+def peak_alternating_rms(actions: np.ndarray, window_steps: int) -> float:
+    """Largest coherent two-step command amplitude, RMS across normalized action channels.
+
+    A command x[t] = a + b*t + c*(-1)**t has second difference 4*c*(-1)**t.
+    Aligning signs before averaging keeps sustained alternation at half the
+    control rate while rejecting a static offset and linear drift.
+    """
+    x = np.asarray(actions, dtype=np.float64)
+    if x.ndim != 2 or not x.size or not 3 <= window_steps <= len(x) or not np.isfinite(x).all():
+        return math.nan
+    second = np.diff(x, n=2, axis=0)
+    second[1::2] *= -1
+    # Rolling sums keep long endurance replays linear in the number of decisions.
+    sums = np.cumsum(np.pad(second, ((1, 0), (0, 0))), axis=0)
+    width = window_steps - 2
+    amplitude = (sums[width:] - sums[:-width]) / (4 * width)
+    return float(np.sqrt(np.square(amplitude).mean(axis=1).max()))
+
+
+OSCILLATION_FIELDS = ("action_alternating_rms", "action_25hz_rms")
+
+
+def action_oscillation(actions: np.ndarray, control_hz: int) -> dict[str, float]:
+    """Measure both step alternation and the original 25 Hz oscillation over complete seconds.
+
+    At 100 Hz, a 25 Hz signal alternates on the even and odd samples separately.
+    Pair these phases as channels and check both possible window alignments.
+    RMS combines their energy without cancelling opposite signs.
+    """
+    alternating = peak_alternating_rms(actions, control_hz)
+    fixed = alternating if control_hz == 50 else math.nan
+    if control_hz == 100 and math.isfinite(alternating):
+        fixed = max(
+            peak_alternating_rms(actions[i : i + 2 * n].reshape(n, -1), 50)
+            for i in (0, 1)
+            if (n := (len(actions) - i) // 2) >= 50
+        )
+    return {"action_alternating_rms": alternating, "action_25hz_rms": fixed}
+
+
 def effective_frequency_hz(delta: float, jerk: float, control_dt: float) -> float:
     """For a narrowband signal, jerk/delta = (2 sin(pi f dt))². A flat signal has no frequency."""
     if not (

@@ -112,7 +112,7 @@ class CompsognathusLongipesAnatomicalEnv(CompsognathusLongipesEnv):
     def __init__(
         self,
         render_mode: str | None = None,
-        frame_skip: int = 10,
+        frame_skip: int = 5,
         max_episode_steps: int = 1000,
         forward_vel_weight: float = 0.0,
         forward_vel_max: float = 0.25,

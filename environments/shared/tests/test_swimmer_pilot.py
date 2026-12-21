@@ -8,7 +8,7 @@ from examples.keuppia_levante.validate_jet import NormalizedLift
 from examples.nanaimoteuthis_haggarti.hold import fin_targets
 
 
-@pytest.mark.parametrize("dt", [0.004, 0.001])
+@pytest.mark.parametrize("dt", [0.002, 0.001])
 def test_fin_timing_changes_only_the_active_stroke(dt, monkeypatch):
     with (
         environment("phase", timestep_s=dt) as phase,
@@ -30,7 +30,7 @@ def test_fin_timing_changes_only_the_active_stroke(dt, monkeypatch):
         action = [0.8, 0.3, -0.7, 0.4]
         phase.step(action)
         held.step(action)
-        schedule = fin_targets(action, 1, round(0.1 / dt))
+        schedule = fin_targets(action, 1, round(phase.decision_dt / dt))
         np.testing.assert_array_equal(targets, np.broadcast_to(schedule[0], schedule.shape))
         np.testing.assert_array_equal(phase.data.ctrl, schedule[-1])
         assert not np.allclose(phase.data.qpos, held.data.qpos)

@@ -14,25 +14,27 @@ The anatomical proxy has a 1.0 kg assumed mass, 14 actuators, a long articulated
 
 The reconstructed French-specimen proportions give a 95 mm femur, 114 mm tibia, 70 mm metatarsus and 87 mm skull. The MTP joint carries three loaded toes, and a short medial hallux sits above the floor. Bounded joint torque represents active muscle action. A passive digital flexor spanning ankle and MTP stores energy as it stretches and returns it during recoil. The settled mass projection lies 30.5 mm inside the two-foot support boundary and 20.9 mm outside either individual footprint. [Anatomical review and model comparison](https://github.com/kuds/mesozoic-labs/blob/main/environments/compsognathus_longipes/ANATOMY_AND_BALANCE.md)
 
-Training footage recorded before physics r3 documents the earlier anatomy and contact mechanics. Demonstrating a learned behavior on this reconstruction requires training a policy on the current plant (physics r4, whose dynamics are those of r3, and policy interface r7), evaluating it and recording that rollout.
+The current model uses physics r4 and policy interface r9. It acts every
+10 ms. Start fresh after the control rate change. Earlier footage and policy
+results describe the revisions used to produce them.
 
-The hold node certifies hold quality, not reward: since physics r2 its gate is `hold_quality/v2`, which judges
-every episode of a 40-episode panel on the floor's force under each foot (no hop or stomp at reset, no long two-foot
-flight or hard landing later, both feet planted, the pad and all three toes of each foot loaded, level pads not stood
-on an edge, no drift, no actuator held at its limit) and certifies the hold when at least 37 of 40 are clean. Since
-2026-10-11 (decision D-D32) it is applied at six whole-scene headings, the six-heading certificate
-`hold_quality_heading/v1`: every heading must pass, and at least 37 of the 40 seeds must be clean at all six. A soft, low bounce, or a foot
-that lifts for less than half of a 20 ms control step, can still pass it, so a trained hold is also checked by hand. Since the same revision the leg actions are
-softened near the standing pose (a soft-cubic residual that keeps both ends of each joint's range), so the small
-exploration noise PPO starts with no longer topples the standing animal.
+**Hold.** The 10-second trial checks contact forces, loaded toes, level feet,
+drift and actuator saturation. Mean return must also reach 2,740 and 60% of
+the matching zero-action result. Every heading must pass and at least 37 of 40
+starts must be clean at all six headings. A separate 20-second replay compares
+the selected policy with zero action for drift and alternating commands.
 
-**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 20 s: a forward cruise at 0.04-0.08 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (16 weights) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet been shown to clear them: the tracking width (0.02 m/s) lies under the estimated lateral sway of a stepping gait on this plant, and no walking controller exists to measure it (decision D-D62 (16)). A moving command is scored on the trailing mean of the last 1.22 s, a stride estimated from the leg length at half the cruise speed (decision D-D64); on a pendulum model of the sway that fits the tolerance for about half of the plausible strides at the home support width, so the risk is only partly relieved. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
+**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 20 s: a forward cruise at 0.04-0.08 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (16 weights) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet been shown to clear them: the tracking width (0.02 m/s) lies under the estimated lateral sway of a stepping gait on this plant, and no walking controller exists to measure it (decision D-D62 (16)). A moving command is scored on the trailing mean of the last 1.23 s, a stride estimated from the leg length at half the cruise speed (decision D-D64); on a pendulum model of the sway that fits the tolerance for about half of the plausible strides at the home support width, so the risk is only partly relieved. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
 
 <SpeciesCatalog species={MODEL} />
 
 ## Training
 
-Set `SPECIES = "compsognathus_longipes"` and `EMBODIMENT = "anatomical"` in the SB3 training notebook. Its manifest (`configs/compsognathus_longipes/anatomical/stages.toml`) declares three nodes, all published deliverables: `hold` (hold), `recover` (recover, warm-started from hold) and `locomote` (locomote, warm-started from hold). The non-contact target-reach hunt that followed the locomote stage was removed by decision D-D59. The notebook trains one behavior a session (decision D-D79): `BEHAVIOR = "hold"`, the default, trains the hold alone, and `BEHAVIOR = "recover"` or `"locomote"` trains push recovery or the locomote stage on a certified hold from this run or `TRUNK_FROM`, stopping before it writes anything when no hold can be reused (decision D-D35 for `"recover"`; before it the hold label, then `"stand"`, meant that chain here; since decision D-D38 `"stand"` is refused, with a pointer to `"hold"` since decision D-D82).
+Set `SPECIES = "compsognathus_longipes"` and `EMBODIMENT = "anatomical"`
+in the SB3 notebook. Each session trains one behavior. Start with `hold`.
+Both `recover` and `locomote` require certified Hold. Use a successful
+Locomote checkpoint for `follow_direction`. To reuse a stage from another
+run, set `TRUNK_FROM`.
 
 ```bash
 pip install -e ".[train]"
@@ -48,8 +50,13 @@ python -m environments.shared.train --species compsognathus_longipes --embodimen
   curriculum --algorithm ppo --trunk-from logs/<earlier_run> --output-dir logs/<new_run>
 ```
 
-Actions are residual joint-position commands around a preloaded standing pose. The control rate is 50 Hz and the default episode horizon is 20 seconds. Simulator state, the pelvis velocity among it, is a privileged MLP input; the RGB camera is available separately for rendering. These policies are not onboard camera controllers.
+The policy adjusts joint positions around a preloaded stance using simulator
+state, including pelvis velocity. The camera records the result. At 100 Hz,
+Hold lasts 10 seconds, Recover and Locomote last 20 seconds, and Follow Direction
+lasts 25 seconds.
 
-The initial configurations and short integration runs establish training compatibility. They do not establish learned walking, behavior convergence or hardware readiness. The zero-action standing baseline should be measured before tuning. Every node is judged on its own and its verdict written to `gate_verdict.json` beside the handoff checkpoint; a later run reuses it only under the reuse rule (a passed verdict, the same task digest and plant, chained by the parent's checkpoint digest) — see [Behavior Recipes](/docs/training/recipes).
+Short integration runs check the training pipeline. To assess learning,
+compare the policy with zero action and review the stage’s `gate_verdict.json`.
+See [Behavior Recipes](/docs/training/recipes) for checkpoint reuse.
 
 See the [model README](https://github.com/kuds/mesozoic-labs/blob/main/environments/compsognathus_longipes/README.md) for validation commands, and [Anatomy and standing balance](https://github.com/kuds/mesozoic-labs/blob/main/environments/compsognathus_longipes/ANATOMY_AND_BALANCE.md) for the reconstruction, joint torques and static balance.

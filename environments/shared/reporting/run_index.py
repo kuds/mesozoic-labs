@@ -88,6 +88,7 @@ from ..stage_manifest import (
 )
 from ..stage_manifest import stage_ref_from_dirname as _stage_ref_from_dirname
 from . import stage_layout
+from .hold_endurance import ENDURANCE_STEM
 from .media_runtime import (
     MEDIA_STATUS_FILENAME,
     UNFINISHED_MEDIA_STATUSES,
@@ -837,7 +838,8 @@ def _own_node(
                 "line": _certificate_line(text) if text is not None else "unreadable",
             }
             break
-    for label, name in PROBE_REPORTS.items():
+    # Endurance is automatic on full land panels, independent of the optional probe switches.
+    for label, name in {**PROBE_REPORTS, "endurance": f"{ENDURANCE_STEM}.txt"}.items():
         path = evaluation / name
         if path.is_file():
             text = _read_text(path, warnings, path.relative_to(run_dir).as_posix())

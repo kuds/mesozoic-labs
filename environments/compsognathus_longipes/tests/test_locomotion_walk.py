@@ -5,10 +5,10 @@ At a moving command the tracking term, the metrics and the gate read the trailin
 ``tracking_window_s``.  No walking controller runs on either plant, so each window is the stride the rule asks for
 (the stride at the slowest end-state command, 0.5 x cruise) estimated from the T. rex reference walk's
 dimensionless stride, T sqrt(g/L) = 3.40 at Froude 0.0445, scaled to the model's Froude number at 0.5 x cruise as
-T sqrt(g/L) ~ Fr^-0.2, with L the gait module's leg length: 1.22 s (61 steps of 0.02 s) on the anatomical model and
+T sqrt(g/L) ~ Fr^-0.2, with L the gait module's leg length: 1.23 s (123 steps at 100 Hz) on the anatomical model and
 1.50 s (75 steps) on the robot.
 
-The statue (the zero action) on each committed walk panel (plan from 3042, 20 cruise and 5 stand episodes),
+The statue (zero action) on each historical 50 Hz walk panel (plan from 3042, 20 cruise and 5 stand episodes),
 measured on 2026-11-26 with ``roll_command_panel`` and ``evaluate_command_tracking_gate``: 0.0037 (anatomical) and
 0.0043 (robot) tracking a step, 1.304 a cruise step, in tolerance after the settle 0.000 and 0/20 cruise successes,
 so it FAILS on both; its stand episodes pass (5/5), exactly as per step.
@@ -37,7 +37,7 @@ TYRANNOSAURUS_REX_STRIDE_S, TYRANNOSAURUS_REX_SPEED, TYRANNOSAURUS_REX_LEG_M = 1
 GRAVITY = 9.81
 #: Per embodiment: the gait module's leg length (m), the window (s) and its control steps.
 WALKS = {
-    "anatomical": (0.2396, 1.22, 61),
+    "anatomical": (0.2396, 1.23, 123),
     "robot": (0.2139, 1.50, 75),
 }
 
@@ -53,8 +53,10 @@ def _froude(speed, leg):
 @pytest.mark.parametrize("embodiment", sorted(WALKS))
 def test_the_walk_declares_the_froude_scaled_stride_at_half_cruise_as_its_tracking_window(embodiment):
     leg, window, steps = WALKS[embodiment]
-    command = _walk(embodiment)["env_kwargs"]["command_config"]
-    dt = 0.02
+    settings = _walk(embodiment)["env_kwargs"]
+    command = settings["command_config"]
+    with species_registry.env_class(ModelId("compsognathus_longipes", embodiment))(**settings) as env:
+        dt = env.dt
     assert command.tracking_window_s == window
     assert tracking_window_steps(window, dt) == steps
     slowest = 0.5 * command.cruise_speed

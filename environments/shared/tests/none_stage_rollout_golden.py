@@ -113,6 +113,11 @@ Allosaurus hold stage, whose physics r3 (``configs/plant_versions.toml`` note
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --allosaurus
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --allosaurus --write
+
+The 100 Hz anatomical Compsognathus supersedes both its earlier Hold and
+Recover captures, preserving the 50 Hz records in their original files::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --compsognathus-longipes --write
 """
 
 from __future__ import annotations
@@ -211,20 +216,21 @@ TRICERATOPS_CAPTURE_SPECS = ((ModelId("triceratops_horridus", "anatomical"), "ho
 #: :data:`ALLOSAURUS_FIXTURE_PATH` on the tree of the change that moved it.
 ALLOSAURUS_FIXTURE_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_allosaurus_anatomical.json")
 ALLOSAURUS_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("allosaurus_fragilis", "anatomical"), "hold"),)
-#: Stages of the first fixture whose plant later moved on purpose: their D-D61 captures stay in it as the record of
-#: that tree, and each is replayed from its own fixture instead.
-SUPERSEDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ALLOSAURUS_CAPTURE_SPECS
-#: The stages of the first fixture that it still replays.
-REPLAYED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = tuple(
-    spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS
-)
-
+# Diagnostics revision 2 included the replacement Allosaurus, but still ran Compsognathus at 50 Hz.
 DIAGNOSTICS_SPECS = (
-    *REPLAYED_CAPTURE_SPECS,
+    *(spec for spec in CAPTURE_SPECS if spec not in ALLOSAURUS_CAPTURE_SPECS),
     *ADDED_CAPTURE_SPECS,
     *TRICERATOPS_CAPTURE_SPECS,
     *ALLOSAURUS_CAPTURE_SPECS,
 )
+# The r9 control rate postdates both D-D61 and diagnostics revision 2.
+COMPSOGNATHUS_LONGIPES_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_compsognathus_longipes_anatomical.json")
+COMPSOGNATHUS_LONGIPES_SPECS = tuple(
+    (ModelId("compsognathus_longipes", "anatomical"), stage) for stage in ("hold", "recover")
+)
+SUPERSEDED_CAPTURE_SPECS = (*ALLOSAURUS_CAPTURE_SPECS, *COMPSOGNATHUS_LONGIPES_SPECS)
+REPLAYED_CAPTURE_SPECS = tuple(spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS)
+REPLAYED_DIAGNOSTICS_SPECS = tuple(spec for spec in DIAGNOSTICS_SPECS if spec not in COMPSOGNATHUS_LONGIPES_SPECS)
 RECOVER_SPECS = (
     (ModelId("allosaurus_fragilis", "anatomical"), "recover"),
     (ModelId("brachiosaurus_altithorax", "anatomical"), "recover"),
@@ -587,7 +593,7 @@ def build_fixture(
     excluded: Path | None = None,
 ) -> dict[str, Any]:
     """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
-    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS)
+    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS, COMPSOGNATHUS_LONGIPES_SPECS)
     captures: dict[str, Any] = {}
     for model_id, stage in specs:
         pair = capture(model_id, stage)
@@ -657,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--write", action="store_true", help="re-capture the fixture instead of checking it")
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--diagnostics", action="store_true", help="original stages with revision 2 step info")
+    selection.add_argument("--compsognathus-longipes", action="store_true", help="100 Hz anatomical Hold and Recover")
     selection.add_argument("--recover", action="store_true", help="Recover stages added after diagnostics revision 2")
     selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
     selection.add_argument(
@@ -671,6 +678,8 @@ def main(argv: list[str] | None = None) -> int:
     specs, default_path = CAPTURE_SPECS, FIXTURE_PATH
     if args.diagnostics:
         specs, default_path = DIAGNOSTICS_SPECS, DIAGNOSTICS_PATH
+    elif args.compsognathus_longipes:
+        specs, default_path = COMPSOGNATHUS_LONGIPES_SPECS, COMPSOGNATHUS_LONGIPES_PATH
     elif args.recover:
         specs, default_path = RECOVER_SPECS, RECOVER_PATH
     elif args.added:
@@ -690,6 +699,8 @@ def main(argv: list[str] | None = None) -> int:
     mode = "exact" if not numerics_mismatch(fixture) else f"portable (numerics differ in {numerics_mismatch(fixture)})"
     if specs is CAPTURE_SPECS:
         specs = REPLAYED_CAPTURE_SPECS
+    elif specs is DIAGNOSTICS_SPECS:
+        specs = REPLAYED_DIAGNOSTICS_SPECS
     differences = check(fixture, specs)
     for line in differences:
         print(line)

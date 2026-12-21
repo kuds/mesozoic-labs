@@ -28,21 +28,22 @@ from .recovery_panel_helpers import registered_pushes
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 COMPSOGNATHUS_LONGIPES = ModelId("compsognathus_longipes", "anatomical")
 COMPSOGNATHUS_LONGIPES_ROBOT = ModelId("compsognathus_longipes", "robot")
+HORIZON, DWELL = 2_000, 40
 
 
 @pytest.fixture
 def profile_task(tmp_path, monkeypatch):
     env_kwargs = {
-        "frame_skip": 10,
-        "max_episode_steps": 1000,
+        "frame_skip": 5,
+        "max_episode_steps": HORIZON,
         "perturbation_capture_velocity_multiple": 1.0,
     }
     spec = {
         "gate_kind": "recover_quality/v1",
         "min_recovery_success_lcb": 0.5,
         "min_paired_success_delta_lcb": 0.1,
-        "recovery_t_recover_steps": 40,
-        "recovery_dwell_steps": 20,
+        "recovery_t_recover_steps": 80,
+        "recovery_dwell_steps": DWELL,
         "min_eval_episodes": 40,
     }
     identity = {"species": "compsognathus_longipes", "embodiment": "anatomical", "physics_sha256": "sha256:measured"}
@@ -51,7 +52,7 @@ def profile_task(tmp_path, monkeypatch):
         "species": "compsognathus_longipes",
         "embodiment": "anatomical",
         "calibration_id": "test-fixed-command-reference-v1",
-        "control_dt_s": 0.02,
+        "control_dt_s": 0.01,
         "height_reference_m": 0.24,
         "safe_set": {
             "height_error_max_m": 0.01,
@@ -77,7 +78,7 @@ def profile_task(tmp_path, monkeypatch):
         "load_stage_config",
         lambda *_: deepcopy(config),
     )
-    env = SimpleNamespace(**env_kwargs, dt=0.02, healthy_z_range=(0.14, 0.35), close=lambda: None)
+    env = SimpleNamespace(**env_kwargs, dt=0.01, healthy_z_range=(0.14, 0.35), close=lambda: None)
     monkeypatch.setattr(calibration, "build_env", lambda *_: env)
     return profile, path, env
 
@@ -110,7 +111,7 @@ def test_the_anatomical_profile_offered_for_the_robot_and_one_naming_half_its_mo
     "field,value,match",
     [
         ("embodiment", "robot", "not a recovery calibration of compsognathus_longipes/anatomical"),
-        ("control_dt_s", 0.01, "control timestep"),
+        ("control_dt_s", 0.02, "control timestep"),
         ("height_reference_m", 0.4, "healthy range"),
         ("height_reference_m", False, "finite number"),
         ("safe_set", {"height_error_max_m": 0.01}, "all four"),
@@ -158,8 +159,10 @@ def test_missing_species_profile_never_falls_back_to_tyrannosaurus_rex(profile_t
 
 
 def _evidence(safe_set, *, full_horizon=False, n_pushes=0):
-    episode = EpisodeRecord("zero_action", 1, 3042, 1000 if full_horizon else 10, full_horizon, n_pushes, 0, False, 0.0)
-    schedule = registered_pushes(COMPSOGNATHUS_LONGIPES, 20)[3042]
+    episode = EpisodeRecord(
+        "zero_action", 1, 3042, HORIZON if full_horizon else 10, full_horizon, n_pushes, 0, False, 0.0
+    )
+    schedule = registered_pushes(COMPSOGNATHUS_LONGIPES, DWELL, horizon=HORIZON)[3042]
     return RecoveryPanelEvidence("zero_action", (episode,), (), safe_set, {3042: schedule})
 
 
@@ -343,10 +346,10 @@ def test_checkpoint_source_is_bound_to_plant_task_and_algorithm(tmp_path, monkey
 
 def _outcome_panel(controller_id, outcomes, safe_set):
     episodes = tuple(
-        EpisodeRecord(controller_id, index + 1, 3042 + index, 1000, True, 1, int(outcome), outcome, 0.0)
+        EpisodeRecord(controller_id, index + 1, 3042 + index, HORIZON, True, 1, int(outcome), outcome, 0.0)
         for index, outcome in enumerate(outcomes)
     )
-    pushes = registered_pushes(COMPSOGNATHUS_LONGIPES, 20)
+    pushes = registered_pushes(COMPSOGNATHUS_LONGIPES, DWELL, horizon=HORIZON)
     schedules = {episode.panel_seed: pushes[episode.panel_seed] for episode in episodes}
     return RecoveryPanelEvidence(controller_id, episodes, (), safe_set, schedules)
 

@@ -2490,6 +2490,8 @@ def _hold_window_lines(rows: list[dict[str, Any]]) -> list[str]:
         ("front_load_imbalance_sliding_max", "Front pair imbalance", max, ".2%"),
         ("rear_load_imbalance_sliding_max", "Rear pair imbalance", max, ".2%"),
         ("sole_cop_fore_aft_sliding_max", "Pad CoP (half-lengths)", max, ".3f"),
+        ("action_alternating_rms", "Alternating action RMS", max, ".4g"),
+        ("action_25hz_rms", "25 Hz action RMS", max, ".4g"),
     ):
         candidates = [(value, row) for row in measured if (value := _finite_number(row[family].get(key))) is not None]
         if not candidates:

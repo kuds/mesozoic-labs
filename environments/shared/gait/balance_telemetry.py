@@ -437,9 +437,8 @@ def hof_split(trace: "EpisodeTrace", layout: BalanceLayout) -> tuple[np.ndarray,
     ``F`` is the floor's force alone: while a recover stage's scheduled
     push acts (``xfrc_applied`` on the root), ``a`` is the floor's share of
     the CoM's acceleration, not all of it.  Each sample is the control
-    step's last substep, so where contacts chatter between substeps (the
-    ``frame_skip``-10 Compsognathus) one sample can stand far from the
-    step's mean.
+    step's last substep. When contacts chatter between substeps this sample
+    can differ appreciably from the step's mean.
     """
     if not _has_balance_fields(trace):
         raise ValueError("the trace has no balance fields: record it with balance=True")

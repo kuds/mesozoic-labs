@@ -4,29 +4,44 @@ from math import isclose
 
 import numpy as np
 
-from examples.shared.swim_saturation import action_saturation, servo_saturation
+from environments.shared.hold_timing import SWIM_TIMESTEPS_S
+from examples.shared.swim_saturation import action_saturation, oscillation_metrics, servo_saturation
 from examples.shared.swim_screen import DECISION_S, finite, hold_violations, horizon_s, validate_fault
 
 from .strokes import STROKE_PERIOD
 from .training import FinHeadingEnv
 
-_HORIZON_S = {"hold": horizon_s("hold"), "cruise": 40, "heading": 12}
+
+def motion_timing(trace: dict) -> tuple[float, tuple[float, ...]]:
+    """Validate the decision clock and return the horizon and compatible replay timesteps."""
+    task = trace.get("task")
+    if trace.get("schema") != "swimmer-motion/v1" or task not in ("hold", "cruise", "heading"):
+        raise ValueError("Expected a swimmer Hold, cruise or heading trace")
+    if "target_timing" in trace and (trace["target_timing"] != "stroke_phase" or task != "hold"):
+        raise ValueError("Unknown fin command timing")
+    # The frozen controller panel holds constant fin angles. The modern comparison can
+    # also hold angles fixed, but still decides and records at the policy rate.
+    if task == "hold" and (trace.get("decision_s") == DECISION_S or "target_timing" in trace):
+        expected, timesteps = DECISION_S, SWIM_TIMESTEPS_S
+        horizon = trace.get("horizon_s", horizon_s("hold"))
+        if horizon not in (horizon_s("hold"), horizon_s("hold", endurance=True)):
+            raise ValueError("Unknown Hold horizon")
+    else:
+        expected = 0.2 if task == "heading" else 0.1
+        timesteps = (0.004, 0.001)
+        horizon = {"hold": 120, "cruise": 40, "heading": 12}[task]
+    if trace.get("decision_s") != expected or trace.get("timestep_s") not in timesteps:
+        raise ValueError("Invalid decision or integration interval for this controller")
+    return horizon, timesteps
 
 
 def _identity(trace: dict) -> dict:
-    if trace.get("schema") != "swimmer-motion/v1" or trace.get("task") not in _HORIZON_S:
-        raise ValueError("Expected a swimmer Hold, cruise or heading trace")
+    horizon, _ = motion_timing(trace)
     dt = trace["decision_s"]
-    expected = 0.2 if trace["task"] == "heading" else DECISION_S
     samples = trace["samples"]
-    if (
-        dt != expected
-        or trace["timestep_s"] not in (0.004, 0.001)
-        or not samples
-        or any(
-            not finite(s["time_s"]) or not isclose(s["time_s"], i * dt, rel_tol=0, abs_tol=1e-8)
-            for i, s in enumerate(samples)
-        )
+    if not samples or any(
+        not finite(s["time_s"]) or not isclose(s["time_s"], i * dt, rel_tol=0, abs_tol=1e-8)
+        for i, s in enumerate(samples)
     ):
         raise ValueError("Expected consecutive swimmer samples starting at reset")
     return {
@@ -35,6 +50,7 @@ def _identity(trace: dict) -> dict:
         "seed": trace.get("seed"),
         "timestep_s": trace["timestep_s"],
         "decision_s": dt,
+        "horizon_s": horizon,
         "target_speed_m_s": trace.get("target_speed_m_s"),
         "target_heading_deg": trace.get("target_heading_deg"),
     }
@@ -177,7 +193,9 @@ def _hold(samples: list[dict], failures: list[dict], row: dict) -> None:
     recorded = failures
     if row["physics_failure"]:
         fault = failures[-1]
-        validate_fault(fault["reason"], fault["time_s"], row["decisions"], row["timestep_s"])
+        validate_fault(
+            fault["reason"], fault["time_s"], row["decisions"], row["timestep_s"], decision_s=row["decision_s"]
+        )
         recorded = failures[:-1]
     if len(recorded) != len(crossings) or any(
         event["reason"] != reason
@@ -204,7 +222,7 @@ def summarize_motion(trace: dict) -> dict:
     failures = sorted(trace["failures"], key=lambda event: event["time_s"])
     reasons = [event["reason"] for event in failures]
     fault = any(reason.startswith(("physics_", "nonfinite_")) for reason in reasons)
-    full = row["decisions"] == round(_HORIZON_S[row["task"]] / row["decision_s"])
+    full = row["decisions"] == round(row["horizon_s"] / row["decision_s"])
     complete = full and not fault and not trace.get("partial", False)
     row.update(
         complete=complete,
@@ -216,6 +234,8 @@ def summarize_motion(trace: dict) -> dict:
     )
     if row["task"] == "hold":
         _hold(samples, failures, row)
+        if row["decision_s"] == DECISION_S:
+            row.update(oscillation_metrics(trace.get("actions", []), row["decisions"]))
         row["passed"] = complete and not failures
         if complete and trace.get("passed") is not row["passed"]:
             raise ValueError("Recorded Hold verdict disagrees with the sampled limit crossings")

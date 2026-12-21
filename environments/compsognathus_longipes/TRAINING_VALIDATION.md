@@ -1,5 +1,7 @@
 # Compsognathus SB3 integration validation
 
+For the current 100 Hz anatomical policy, see the [paired control comparison](TRAINING_RECIPE_REVIEW.md).
+
 Measured September 8, 2026. Both the anatomical and Rev B robot models now
 support the repository's SB3 training workflow. This validates the pipeline;
 it does not establish a converged walking controller.

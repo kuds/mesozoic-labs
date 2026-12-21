@@ -103,7 +103,7 @@ SETTING_DIFFERENCES: dict[ModelId, dict[str, str]] = {
         "idle_velocity_threshold": "the idle penalty's speed scale; the idle penalty is never paid at a zero command",
         "healthy_z_range": _TERMINATION,
     },
-    COMPSOGNATHUS_LONGIPES: {},
+    COMPSOGNATHUS_LONGIPES: {"max_episode_steps": "Locomote keeps its 20-second horizon at 100 Hz"},
     COMPSOGNATHUS_LONGIPES_ROBOT: {},
     ALLOSAURUS_FRAGILIS: {
         "max_episode_steps": "the locomote stage's horizon, 30 s, which the eight-metre course needs"

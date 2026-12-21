@@ -16,9 +16,9 @@ from examples.shared import train_marine
         ([], 11_000_000),
         (["--behavior", "hold"], 11_000_000),
         (["--behavior", "hold", "--timesteps", "32"], 32),
-        (["--behavior", "locomote"], 512),
-        (["--behavior", "follow_direction"], 512),
-        (["--behavior", "recover"], 512),
+        (["--behavior", "locomote"], 5120),
+        (["--behavior", "follow_direction"], 5120),
+        (["--behavior", "recover"], 5120),
     ],
 )
 def test_swimming_timesteps(tmp_path, monkeypatch, species, options, expected):

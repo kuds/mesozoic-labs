@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 
 from environments.shared.file_io import atomic_write_bytes
+from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
+from examples.shared.swim_screen import horizon_s
 
 from . import ACTION_NAMES
 
@@ -108,7 +110,7 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
     title = f"Hold   /   {step:,} decisions    ·    {latest['passed_both']} of {latest['trials']} starts passed both timesteps"
     hold = [r for r in episodes if r["task"] == "hold" and r["decisions"]]
     groups = {"Recorded training": [r for r in hold if r["phase"] == "training"]}
-    for ms in (4, 1):
+    for ms in SWIM_TIMESTEPS_MS:
         groups[f"Latest policy {ms} ms"] = [
             r
             for r in hold
@@ -118,10 +120,11 @@ def plot_report(output: Path, episodes: list[dict], checkpoints: list[dict], lea
     fig = Figure(figsize=(13, 7.5 if groups else 4), layout="constrained")
     fig.suptitle(title, color=_INK, fontsize=16, weight="bold")
     grid = fig.subplots(2 if groups else 1, 2, squeeze=False)
-    keys = {"passed_4ms": "4 ms", "passed_1ms": "1 ms", "passed_both": "Both on the same start"}
+    keys = {f"passed_{ms}ms": f"{ms} ms" for ms in SWIM_TIMESTEPS_MS}
+    keys["passed_both"] = "Both on the same start"
     fractions = [dict(r, **{k: r[k] / r["trials"] for k in keys}) for r in history]
-    _history(grid[0, 0], "Starts held for 120 s", fractions, keys, percent=True)
-    if not any(r["passed_4ms"] or r["passed_1ms"] for r in history):
+    _history(grid[0, 0], f"Starts held for {horizon_s('hold'):g} s", fractions, keys, percent=True)
+    if not any(r[k] for r in history for k in keys):
         # A flat zero pass rate leaves room to show the latest failures.
         failures = Counter(
             e["first_failure"].replace("_", " ")

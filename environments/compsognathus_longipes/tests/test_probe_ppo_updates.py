@@ -81,3 +81,13 @@ def test_a_baseline_from_before_the_rename_is_read_at_its_stance_toml(tmp_path, 
         for model_id in probe_ppo_updates.MODEL_IDS
         for name in ("hold.toml", "stance.toml")
     ]
+
+
+def test_anatomical_ppo_preserves_rollout_and_discount_horizons():
+    from environments.shared.config import load_stage_config
+
+    config = load_stage_config(probe_ppo_updates.MODEL_IDS[0], "hold")
+    settings = config["ppo_kwargs"]
+    assert settings["n_steps"] * config["env_kwargs"]["frame_skip"] * 0.002 == pytest.approx(20.48)
+    assert settings["gamma"] ** 2 == pytest.approx(0.99)
+    assert settings["gae_lambda"] ** 2 == pytest.approx(0.95)

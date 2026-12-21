@@ -7,7 +7,7 @@ import numpy as np
 
 from examples.shared.hydrodynamics import AddedMass
 from examples.shared.open_water import sample_swimmer
-from examples.shared.swim_screen import DECISION_S, hold_violations, limits
+from examples.shared.swim_screen import hold_violations, limits
 
 from .swim import ACTION_NAMES, JET_N, apply_action, load_swimmer
 
@@ -81,7 +81,7 @@ def trial(dt, *, normalized=False, single=False, seconds=8.0):
         "mantle",
         lambda m, d: apply_action(m, d, command, 0),
         seconds,
-        sample_hz=1 / DECISION_S,
+        sample_hz=10.0,  # Fixed sampling rate of the independent scripted jet study.
         step=solver.step,
     )
     delta = trace.com - trace.com[0]

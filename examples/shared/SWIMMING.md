@@ -15,8 +15,8 @@ For a managed cloud run with the same defaults, see
    choose `nanaimoteuthis_haggarti` or `keuppia_levante` for `SPECIES` and `anatomical`
    for `EMBODIMENT`. Set `BEHAVIOR` to `hold`, `locomote`, `follow_direction` or `recover`.
 2. Check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE = "train"` and `ALGORITHM = "ppo"`.
-   Set `TOTAL_TIMESTEPS = 512` for one PPO update. Leaving it blank requests
-   **11,000,000 steps** for Hold, which can take hours, or 512 steps for the
+   Set `TOTAL_TIMESTEPS = 5120` for one PPO update. Leaving it blank requests
+   **11,000,000 steps** for Hold, which can take hours, or 5,120 steps for the
    other behaviors. Each [training step](../../docs/SB3_TRAINING.md#advanced-settings) is one
    control decision. To evaluate a trusted checkpoint without training, set
    `CHECKPOINT_PATH` to its absolute path and `TOTAL_TIMESTEPS` to zero.
@@ -38,7 +38,7 @@ ascending and a left turn while descending.
 python -m pip install -c constraints.txt -e ".[train]"
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m environments.shared.train --species keuppia_levante --embodiment anatomical run \
-    --behavior follow_direction --total-timesteps 512 --seed 42 \
+    --behavior follow_direction --total-timesteps 5120 --seed 42 \
     --eval-seeds "9001 8006" --eval-workers 2 --record-forces
 ```
 
@@ -48,15 +48,17 @@ yourself, invoke the swimmer trainer directly.
 
 ```bash
 python -m examples.shared.train_marine keuppia_levante \
-    --behavior follow_direction --timesteps 512 --seed 42 \
+    --behavior follow_direction --timesteps 5120 --seed 42 \
     --eval-seeds 9001 8006 --workers 2 --record-forces \
     --output /tmp/keuppia-turns
 ```
 
 The command line and notebook use the same defaults for both swimmers.
 Hold uses the species' TOML budget of 11,000,000 steps. The other three
-behaviors use 512 steps. The trainer saves and screens every 16,384 additional
-decisions, with two evaluation workers and force recording enabled. Use
+behaviors use one PPO rollout of 5,120 decisions (51.2 simulated seconds).
+PPO rounds training and save thresholds up to whole rollouts. The default
+16,384-step interval first saves at 20,480 steps if training continues.
+Screens use two evaluation workers and record forces by default. Use
 `--checkpoint-every 0` for a final screen only or `--no-record-forces` to skip
 force measurements. To run the starts in sequence, use `--eval-workers 1` with
 `run` or `--workers 1` with the direct trainer. The separate
@@ -81,16 +83,16 @@ varied its three command inputs, so for `locomote` and `follow_direction` the
 warm start zeroes the weights and optimizer moments that read them. The new
 policy starts with Hold's actions under every command. Older
 horizontal-only `follow_direction` checkpoints used a different command layout.
-Start a new 3D run from Hold or from scratch. Training uses 4 ms physics steps.
+Start a new 3D run from Hold or from scratch. Training uses 2 ms physics steps.
 Every screen reloads a checkpoint and compares its deterministic actions with
-neutral controls on matched starts at 4 ms and 1 ms.
+neutral controls on matched starts at 2 ms and 1 ms.
 The observations and subsequent policy actions depend on each integration.
 
 Each checkpoint records the fingerprint of the plant it trained on, and
 `settings.json` and `screen.json` record it too. The fingerprint digests the
-compiled 4 ms operating arrays: every `opt` field, masses, inertias, buoyancy,
+compiled 2 ms operating arrays, including every `opt` field, masses, inertias, buoyancy,
 `geom_fluid`, actuator gains, biases and ranges, joint and DOF parameters,
-tendons and sites, including *Keuppia*'s jet lines. Each float is rounded to 12
+tendons and sites such as *Keuppia*'s jet lines. Each float is rounded to 12
 significant digits, and roundoff residues below 1e-12 of an array's largest
 entry count as zero, so Colab and a local machine agree. For `geom_fluid` the
 largest entry is taken per column, so *Keuppia*'s arm virtual inertias of about
@@ -133,7 +135,7 @@ or dive. These are provisional engineering targets.
 | *Nanaimoteuthis* | ±0.5 m | 5 m | 15° | 0.135–0.27 m/s |
 | *Keuppia* | ±0.05 m | 0.2 m | 15° | 0.02–0.04 m/s |
 
-- **`hold`** keeps station with no requested heading for 120 s. Any excursion
+- **`hold`** keeps station with no requested heading for 10 s. Any excursion
   outside the station limits fails the trial, even if the swimmer later returns.
 - **`locomote`** swims for 40 s. The bearing starts within ±0.10 rad of the
   initial heading. About 15% of starts request zero speed instead. Those must
@@ -169,7 +171,7 @@ center-of-mass displacements over the trailing two seconds.
 The heading error is target minus actual bearing,
 positive to the left. On a zero command the heading error is masked.
 
-Each decision lasts 0.1 s. A tilt above 60°, a vertical error beyond four
+Each decision lasts 10 ms (100 Hz). A tilt above 60°, a vertical error beyond four
 times the depth limit or a physics failure always stops the episode early. A
 smaller miss leaves time to practice corrections. A good return can accompany a
 failed screen.
@@ -186,10 +188,13 @@ contain joint state, gravity, angular velocity, linear velocity and acceleration
 phase and position offsets.
 The four outputs control independent fin amplitudes for *Nanaimoteuthis* and a
 bounded three-axis jet plus differential tendon pull for *Keuppia*.
-The fin policy chooses amplitudes every 100 ms. Stroke phase advances every 4 ms
+The fin policy chooses amplitudes every 10 ms. Stroke phase advances every 2 ms
 (1 ms for reference trials). Changing amplitudes can still produce jumps at
 decision boundaries. Older policies that held each hinge target for 100 ms
 have a different control fingerprint. Use their original revision for replay.
+Training requires a checkpoint recorded at the current control rate, even
+with a plant override. Both species can earn up to 10 points per simulated
+second. A hard stop costs 5 points and a physics fault costs 10 once.
 
 For a repeatable simulator probe, pin a moving task's speed and relative bearing
 at reset. A positive speed up to the species maximum and a bearing within ±15°
@@ -235,6 +240,12 @@ paired policy passes, then longer worst and mean times to the first miss.
 Each start uses the earlier miss across the two timesteps. A pass contributes
 the full horizon. Exact ties favor the earlier checkpoint.
 
+After Hold selection, the trainer compares the selected policy and neutral
+controls for 20 seconds on the same starts at both timesteps. See
+`reports/hold_gate_probe_endurance.txt` and its JSON companion for peak
+excursions and horizontal displacement since second 4. This separate
+diagnostic cannot affect the 10-second ranking or certify a policy.
+
 With `--record-forces`, water forces average the fluid and acceleration reaction
 on the whole swimmer over each completed decision. Forward is along the requested
 direction, including its elevation, or the initial heading at station. Buoyancy,
@@ -264,10 +275,10 @@ find the numerator. Reset poses and interrupted decisions do not contribute.
 | `jet_clipped_share` | Requested thrust exceeded the budget and had to be rescaled | Completed decisions |
 
 For *Nanaimoteuthis*, Hold records the servo measurements automatically. Use
-`--record-forces` on the other tasks. At 4 ms (250 Hz), a servo that reaches
+`--record-forces` on the other tasks. At 2 ms (500 Hz), a servo that reaches
 the cap on five substeps of one decision and none of the next contributes
-5/50 substeps at cap and 1/2 decisions with a cap. At 1 ms (1,000 Hz), each
-decision spans 100 substeps. Use `physics_substeps` and `decisions` for these
+5/10 substeps at cap and 1/2 decisions with a cap. At 1 ms (1,000 Hz), each
+decision spans 10 substeps. Use `physics_substeps` and `decisions` for these
 two denominators.
 
 For *Keuppia*, the three tendon commands have individual 0.16 N limits.
@@ -300,7 +311,7 @@ time in completed decisions.
 Run `python -m examples.shared.swim_sensitivity > sensitivity.csv` from a full
 checkout. Each row uses the Hold environment for five seconds from reset 9001.
 The probe pairs zero action with the same scripted actions as the saturation
-probe at both 4 ms and 1 ms. It reports the first Hold limit crossed and
+probe at both 2 ms and 1 ms. It reports the first Hold limit crossed and
 the last valid state. Intentional travel can cross the drift limit.
 
 Each fresh model varies one assumption. The reference is `weight` ×1. Other
@@ -310,13 +321,13 @@ drag cases scale the blunt and slender coefficients on the hull, arms or
 fin blades by ±20%, keeping lift, angular drag and added mass fixed. These
 are exploratory ranges. Neither swimmer has measured values for these inputs.
 
-In the scripted probe, reducing then increasing blade drag gave
+In the earlier 10 Hz probe, reducing then increasing blade drag gave
 *Nanaimoteuthis* 837 and 768 mm of horizontal displacement at 4 ms
 (835 and 766 mm at 1 ms). Changing arm drag gave *Keuppia* 192 and
 173 mm at both resolutions. At 0.5% net weight, *Keuppia* crossed
 the depth limit under zero action after 2.3 s and the tilt limit with
 scripted thrust after 2.5 s. All 76 trials finished without a physics
-fault. A single short start cannot establish station keeping for 120 s.
+fault. A single five-second start cannot establish station keeping over the full trial.
 
 The [short Hold experiments](../../docs/investigations/swimmer_hydrodynamics_2026_12/HOLD_PILOTS.md)
 compare the two fin clocks and three Keuppia models after eight PPO updates.

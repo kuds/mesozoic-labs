@@ -7,11 +7,20 @@ import gymnasium as gym
 import mujoco
 import numpy as np
 
+from environments.shared.hold_timing import SWIM_OPERATING_S
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, physics_fault
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
 from examples.shared.hydrodynamics import AddedMass
 from examples.shared.swim_observation import DECISION_S, observation_space, stroke_phase, swim_observation
-from examples.shared.swim_screen import DEPTH_M, DRIFT_M, TILT_DEG, hard_stop, hold_violations, horizon_s
+from examples.shared.swim_screen import (
+    FIN,
+    decision_substeps,
+    hard_stop,
+    hold_violations,
+    horizon_s,
+    limits,
+    reward_terms,
+)
 
 
 def fin_targets(action, step: int, substeps: int) -> np.ndarray:
@@ -44,7 +53,7 @@ def _start(data: mujoco.MjData, seed: int) -> None:
 
 
 class FinHoldEnv(gym.Env):
-    """Hold the spawn position for 120 s. A recovered excursion still fails the episode.
+    """Hold the spawn position. A recovered excursion still fails the episode.
 
     Only a severe departure or physics fault ends a trial early. The reward continues
     to encourage recovery after a smaller excursion. No heading command is imposed.
@@ -52,24 +61,27 @@ class FinHoldEnv(gym.Env):
 
     metadata = {"render_modes": []}
     decision_dt = DECISION_S
+    bounds = limits(FIN)
     max_steps = round(horizon_s("hold") / decision_dt)
 
     def __init__(
         self,
         *,
-        timestep_s: float = 0.004,
+        timestep_s: float = SWIM_OPERATING_S,
+        endurance: bool = False,
         on_episode: Callable[[dict], None] | None = None,
         record_forces: bool = False,
     ):
-        if timestep_s not in (0.004, 0.001):
-            raise ValueError("Use the 4 ms operating timestep or the 1 ms reference")
+        self.substeps = decision_substeps(timestep_s)
         if record_forces and on_episode is None:
             raise ValueError("Force recording requires an episode recorder")
+        self.horizon_s = horizon_s("hold", endurance=endurance)
+        if endurance:
+            self.max_steps = round(self.horizon_s / DECISION_S)
         self.record_forces = record_forces
         self.model = load_swimmer()
         self.model.opt.timestep = timestep_s
         self.solver = AddedMass(self.model, record_forces=record_forces)
-        self.substeps = round(DECISION_S / timestep_s)
         self.data = mujoco.MjData(self.model)
         self.mantle = self.data.body("mantle")
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
@@ -100,7 +112,13 @@ class FinHoldEnv(gym.Env):
                 target_speed_m_s=0.0,
                 record_forces=self.record_forces,
             )
-            self.motion.report.update(controller="hold policy", target_timing="stroke_phase", actions=[])
+            self.motion.report.update(
+                controller="hold policy",
+                target_timing="stroke_phase",
+                actions=[],
+                horizon_s=self.horizon_s,
+                max_steps=self.max_steps,
+            )
         self.first_failure: str | None = None
         self.first_failure_s: float | None = None
         self.peak_vertical = self.peak_tilt = self.peak_drift = 0.0
@@ -142,7 +160,7 @@ class FinHoldEnv(gym.Env):
             "first_failure": self.first_failure,
             "first_failure_s": self.first_failure_s,
             "physics_failure": False,
-            "is_success": self.steps == self.max_steps and self.first_failure is None,
+            "is_success": self.steps == self.max_steps and t >= self.horizon_s and self.first_failure is None,
         }
 
     def _advance(self, targets):
@@ -188,24 +206,14 @@ class FinHoldEnv(gym.Env):
                 first_failure=self.first_failure,
                 first_failure_s=self.first_failure_s,
             )
-            terms = dict(depth=0.0, tilt=0.0, drift=0.0, within_limits=0.0, termination=-10.0)
             terminated = True
         else:
             self.last_obs = obs
             info = self._measure()
             self.last_info = info
-            z, tilt, drift = abs(info["vertical_m"]), info["tilt_deg"], info["drift_m"]
-            terminated = hard_stop(z, tilt)
-            # Each term falls to half its maximum at half of the corresponding hold limit.
-            terms = dict(
-                depth=0.45 / (1 + (2 * z / DEPTH_M) ** 2),
-                tilt=0.30 / (1 + (2 * tilt / TILT_DEG) ** 2),
-                drift=0.15 / (1 + (2 * drift / DRIFT_M) ** 2),
-                within_limits=0.1 * info["within_limits"],
-                termination=-5.0 * terminated,
-            )
-        # Keep the original order of floating-point additions, including on Python 3.12+.
-        reward = terms["depth"] + terms["tilt"] + terms["drift"] + terms["within_limits"] + terms["termination"]
+            terminated = hard_stop(info["vertical_m"], info["tilt_deg"])
+        terms = reward_terms(info, self.bounds, terminated)
+        reward = sum(terms.values())
         info["reward_terms"] = terms
         truncated = not terminated and self.steps == self.max_steps
         self._active = not (terminated or truncated)

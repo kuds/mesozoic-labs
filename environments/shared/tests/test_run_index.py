@@ -1458,6 +1458,7 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
         encoding="utf-8",
     )
     (stage_dir / "hold_heading_report.json").write_text("not read", encoding="utf-8")
+    (stage_dir / "hold_gate_probe_endurance.txt").write_text("20 s Hold diagnostic. Selected 12/12 full.")
     (stage_dir / "hold_gate_probe_impulse.txt").write_text(
         "PROBE: a lateral impulse applied to the root partway\nthrough each episode.\nmore\n", encoding="utf-8"
     )
@@ -1471,6 +1472,7 @@ def test_the_certificate_and_probe_lines_come_from_the_text_reports(tmp_path, mo
     monkeypatch.setattr(Path, "read_text", read_text)
     page = run_index.render_run_report(run_dir)
     assert "hold_heading_report.json" not in opened
+    assert "20 s Hold diagnostic. Selected 12/12 full." in page
     assert (
         "- `hold` certificate, 01_hold/hold_heading_report.txt: GATE: FAIL; seeds clean at every heading 38 / 40 "
         "LCB95 0.7612 (>= 0.8000, min_eval_episodes 40: the statistic)"

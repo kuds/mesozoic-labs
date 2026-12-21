@@ -111,6 +111,20 @@ def _recipe_commands(model_id: ModelId) -> dict[str, Any]:
     return commands
 
 
+def test_anatomical_compsognathus_longipes_preserves_physical_rollout_and_discount():
+    model_id = ModelId("compsognathus_longipes", "anatomical")
+    assert _draws(model_id)["horizon_s"] == pytest.approx(20.0)
+    for stage in ("locomote", "follow_direction"):
+        config = load_stage_config(model_id, stage)
+        ppo = config["ppo_kwargs"]
+        with build_env(model_id, stage) as env:
+            assert env.dt == pytest.approx(0.01)
+            assert ppo["n_steps"] * env.dt == pytest.approx(20.48)
+        assert ppo["gamma"] ** 2 == pytest.approx(0.99)
+        assert ppo["gae_lambda"] ** 2 == pytest.approx(0.95)
+        assert config["sac_kwargs"]["gamma"] == ppo["gamma"]
+
+
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=_ids)
 def test_every_walk_declares_the_narrow_distribution(model_id):
     """One distribution on every model: speeds [0.5, 1] x the recipe's cruise, 15% stands, a 0.26 rad offset, no

@@ -9,7 +9,7 @@ pin, without the stage TOML's weights:
    ``CompsognathusLongipesEnv._get_reward_info`` on the same dynamics, bit for bit,
    for the subclass and, on the linear interface, for ``CompsognathusLongipesEnv``
    itself. Both use the shared heading-free observation. The subclass's
-   constructor repeats every inherited default.
+   constructor overrides only the control rate.
 2. **Each term's arithmetic**, from the state the env read: the bilateral
    term and the alive conditioning on the chosen aggregate while the legacy
    support gate stays on the MIN; per-foot load gating of flatness and
@@ -112,13 +112,13 @@ def test_default_kwargs_reproduce_the_legacy_reward_bit_for_bit(sigma):
         second.close()
 
 
-def test_the_subclass_repeats_every_inherited_constructor_default():
-    """The explicit signature is what the task fingerprint reads, so it must not drift from the parent's."""
+def test_only_control_frequency_differs_from_the_robot_base():
+    """The explicit signature is part of the task fingerprint."""
     parent = inspect.signature(CompsognathusLongipesEnv).parameters
     child = inspect.signature(CompsognathusLongipesAnatomicalEnv).parameters
     assert set(parent) <= set(child)
     for name, param in parent.items():
-        assert child[name].default == param.default, name
+        assert child[name].default == (5 if name == "frame_skip" else param.default), name
 
 
 @pytest.fixture
@@ -256,7 +256,7 @@ def test_coverage_refuses_a_digit_that_touches_only_with_its_mtp_end():
     instance = CompsognathusLongipesAnatomicalEnv(**_stance_kwargs(support_geom_coverage_weight=0.5))
     instance.reset(seed=3042)
     action = _toe_command(instance, 0.2)
-    for _ in range(10):
+    for _ in range(round(0.2 / instance.dt)):
         _, _, terminated, _, info = instance.step(action)
         assert not terminated
     every, distal = _floor_truth_split(instance)
@@ -307,7 +307,7 @@ def test_coverage_sums_each_geoms_contacts_before_the_threshold():
 
 
 def test_coverage_counts_the_substeps_after_each_physics_step():
-    """The step's counts are its own ten substeps, each read after its mj_step (the hook's place in step())."""
+    """The step's counts are its own substeps, each read after its mj_step (the hook's place in step())."""
     instance = CompsognathusLongipesAnatomicalEnv(**_stance_kwargs(support_geom_coverage_weight=0.5))
     instance.reset(seed=3042)
     seen = []
@@ -327,8 +327,8 @@ def test_coverage_counts_the_substeps_after_each_physics_step():
 def test_coverage_is_the_gates_substep_fraction_and_full_on_the_settled_statue():
     instance = CompsognathusLongipesAnatomicalEnv(**_stance_kwargs(support_geom_coverage_weight=0.5))
     instance.reset(seed=3042)
-    # The settle seats the digit tips last (on this seed every geom is loaded from step 176).
-    for _ in range(200):
+    # Give the tips four physical seconds to seat.
+    for _ in range(round(4 / instance.dt)):
         _, _, _, _, info = instance.step(np.zeros(instance.action_space.shape))
     assert instance._support_geom_counts_step == instance._step_count
     assert len(instance._support_geom_records) == instance.frame_skip
@@ -338,45 +338,49 @@ def test_coverage_is_the_gates_substep_fraction_and_full_on_the_settled_statue()
         [instance._support_geoms_loaded_on([record])[0] for record in instance._support_geom_records]
     )
     np.testing.assert_array_equal(instance._support_geoms_loaded_on(instance._support_geom_records), per_substep)
-    # A geom loaded on 4 of 10 substeps does not count; on 5 it does.
-    counts = np.full(8, 10)
-    counts[1], counts[6] = 4, 5
+    # The first qualifying count rounds half the substeps up.
+    counts = np.full(8, instance.frame_skip)
+    first = (instance.frame_skip + 1) // 2
+    counts[1], counts[6] = first - 1, first
     instance._support_geom_counts = lambda: counts
     np.testing.assert_allclose(instance._support_geom_coverage(), [0.75, 1.0])
     instance.close()
 
 
-def test_floor_impact_and_airborne_substeps_price_the_whole_block():
+@pytest.mark.parametrize("skip", [5, 10])
+def test_floor_impact_and_airborne_substeps_price_the_whole_block(skip):
     instance = CompsognathusLongipesAnatomicalEnv(
-        **_stance_kwargs(floor_impact_weight=2.0, floor_impact_threshold_bw=1.5, airborne_substep_weight=1.0)
+        **_stance_kwargs(
+            frame_skip=skip, floor_impact_weight=2.0, floor_impact_threshold_bw=1.5, airborne_substep_weight=1.0
+        )
     )
     instance.reset(seed=1)
     weight = instance._body_weight_n
-    block = np.full((10, 2), weight / 2)
+    block = np.full((skip, 2), weight / 2)
     block[2:4] = 0.0  # two airborne substeps
-    block[6] = (weight, 1.5 * weight)  # a 2.5 BW landing
+    block[-1] = (weight, 1.5 * weight)  # a 2.5 BW landing
     _, info = _step_with_block(instance, block, block.min(axis=0))
     assert info["peak_foot_force_bw"] == pytest.approx(2.5)
     assert info["airborne_substeps"] == 2
     assert info["reward_floor_impact"] == pytest.approx(-2.0 * (2.5 - 1.5))
-    assert info["reward_airborne_substeps"] == pytest.approx(-1.0 * 2 / 10)
-    _, quiet = _step_with_block(instance, np.full((10, 2), weight / 2), (weight / 2, weight / 2))
+    assert info["reward_airborne_substeps"] == pytest.approx(-1.0 * 2 / skip)
+    _, quiet = _step_with_block(instance, np.full((skip, 2), weight / 2), (weight / 2, weight / 2))
     assert quiet["reward_floor_impact"] == 0.0 and quiet["reward_airborne_substeps"] == 0.0
     # One foot unloaded is single support, not flight: airborne counts substeps with BOTH feet off the floor.
-    single = np.full((10, 2), weight)
-    single[1:6, 0] = 0.0
-    single[7, 1] = 0.0
+    single = np.full((skip, 2), weight)
+    single[1:-1, 0] = 0.0
+    single[-1, 1] = 0.0
     _, one_foot = _step_with_block(instance, single, single.min(axis=0))
     assert one_foot["airborne_substeps"] == 0 and one_foot["reward_airborne_substeps"] == 0.0
     # The peak is the summed floor force's on one substep, not the sum of each foot's own maximum.
-    staggered = np.full((10, 2), weight / 2)
+    staggered = np.full((skip, 2), weight / 2)
     staggered[2, 0] = 2.0 * weight
-    staggered[5, 1] = 2.0 * weight
+    staggered[-1, 1] = 2.0 * weight
     _, offset = _step_with_block(instance, staggered, staggered.min(axis=0))
     assert offset["peak_foot_force_bw"] == pytest.approx(2.5)
     assert offset["reward_floor_impact"] == pytest.approx(-2.0 * (2.5 - 1.5))
     # A crushing contact at a fall charges at most one body weight of excess: the fall penalty prices the fall.
-    block[6] = (20.0 * weight, 20.0 * weight)
+    block[-1] = (20.0 * weight, 20.0 * weight)
     _, slam = _step_with_block(instance, block, block.min(axis=0))
     assert slam["peak_foot_force_bw"] == pytest.approx(40.0)
     assert slam["reward_floor_impact"] == pytest.approx(-2.0 * instance._FLOOR_IMPACT_EXCESS_CAP_BW)

@@ -1189,9 +1189,10 @@ observation_schema = "quadrupedal-heading-free/v1"
 # [plants.tyrannosaurus_rex.anatomical] (the heading-free observation, D-D31).
 # Fossil-scaled limb and skull proportions, revised mass geometry, loaded toe pads
 # and paired passive flexors. New gravity-preload targets change the action mapping.
+# Policy r9 doubles the anatomical control rate to 100 Hz. The robot keeps 50 Hz.
 [plants.compsognathus_longipes.anatomical]
 physics_revision = 4
-policy_interface_revision = 8
+policy_interface_revision = 9
 visual_revision = 4
 observation_schema = "bipedal-heading-free/v1"
 

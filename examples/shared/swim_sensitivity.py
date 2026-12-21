@@ -5,6 +5,7 @@ import sys
 
 import numpy as np
 
+from environments.shared.hold_timing import SWIM_TIMESTEPS_S
 from environments.shared.swimmer_config import FIN, SPECIES
 
 from .swim_plant_report import DEFAULT_AMPLITUDE, DEFAULT_HZ, DEFAULT_SECONDS, scripted_actions
@@ -81,7 +82,7 @@ def probe(env, policy, *, seed, decisions):
 def trials(species, group, factor, *, seed=9001, decisions=DECISIONS):
     actions = scripted_actions(species, decisions, DEFAULT_HZ, DEFAULT_AMPLITUDE)
     zero = np.zeros(4, dtype=np.float32)
-    for dt in (0.004, 0.001):
+    for dt in SWIM_TIMESTEPS_S:
         with Task(species).factory(timestep_s=dt) as env:
             model = env.model
             perturb(model, species, group, factor)

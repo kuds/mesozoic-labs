@@ -130,11 +130,11 @@ Protocol:
   policy's own action distribution (``policy.get_distribution``, which
   builds its std from ``log_std``) and the clip at the action bounds.  That
   is PPO's sampling in its rollouts.  The horizon is the locomote stage's own
-  episode length (``max_episode_steps``). Allosaurus runs for 3000 control
-  steps. The other models run for 1000 steps, covering 10 s at a 0.01 s
-  control step or 20 s for the two Compsognathus models and the Triceratops
-  robot at 0.02 s. ``--horizon N`` rolls fewer steps, and the recommendation
-  line then says the panel was shortened.
+  episode length (``max_episode_steps``). Anatomical Compsognathus runs for
+  2000 steps (20 s) and Allosaurus for 3000 steps (30 s). The remaining
+  models run for 1000 steps (10 s for anatomical models, 20 s for robots).
+  ``--horizon N`` rolls fewer steps, and the recommendation line then says the
+  panel was shortened.
 * **Stands.**  An episode stands when it reaches the horizon and the env
   reported no termination on any step (``terminated`` from ``env.step``,
   with ``info["termination_reason"]`` naming the cause).  A success
@@ -157,9 +157,8 @@ Readouts per setting, all cheap:
   when its touch force exceeds 0.1 N (``CONTACT_THRESHOLD_N``) on at least
   half of the step's substeps (the env's own per-substep touch block).  The
   down state is debounced over 20 ms (``gait.events.debounce``, the
-  repository's gait rule, which is set in seconds: 2 steps at a control
-  step of 0.01 s, but 1 step, which is no debounce at all, at the
-  Compsognathus models' 0.02 s), and a lift-off is a down-to-up edge after
+  repository's gait rule). This covers two steps at 100 Hz and one step
+  at 50 Hz. A lift-off is a down-to-up edge after
   the 0.1 s spawn grace (``SPAWN_GRACE_S``: the reset transient is the
   plant's, not the policy's).  The JSON records the debounce and the grace
   in steps.  These are the touch sensors, not the floor-truth contacts

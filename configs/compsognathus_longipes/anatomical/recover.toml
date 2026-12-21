@@ -3,10 +3,7 @@
 # controls. Qualification targets are pre-registered, not measured RL results.
 # This stage does not automatically feed a checkpoint to the locomote stage.
 # [stage], [env], [ppo] and [sac] extend hold.toml's through the `extends`
-# key (environments/shared/config.py): [env] adds only the perturbation block
-# below and [ppo] only its entropy-decay horizon. A hold [env] edit therefore
-# moves this stage's task too, and its recovery calibration refuses until
-# recalibrated.
+# key. Recalibrate after a change to inherited environment settings.
 extends = { stage = "hold", tables = ["stage", "env", "ppo", "sac"] }
 
 [stage]
@@ -14,14 +11,10 @@ name = "recover"
 description = "Pilot: recover an upright stance after calibrated horizontal pushes"
 
 [env]
-# Plant-scaled finite force pulses. The selected multiple is calibrated separately
-# for each embodiment; see RECOVERY_CALIBRATION.md and recovery_calibration.json.
-# Physics r4 remeasurement (plant_versions note 24: the reset no longer draws the prey
-# placement or the height jitter, so every push schedule moved; the dynamics did not). The
-# first qualifying push is still 1.2 times capture velocity. The zero-command null survived
-# 12/40 held-out episodes and met the recovery criterion in 4/40. The fixed brace survived
-# 12/40 and passed 4/40 (physics r3: 17/40 and 6/40; 18/40 and 6/40). See
-# recovery_calibration.json.
+# Preserve the 20 s push trial and 4 s width reference at 100 Hz.
+max_episode_steps = 2000
+stance_width_settle_steps = 400
+# Fixed-command measurement and selection evidence in RECOVERY_CALIBRATION.md.
 perturbation_capture_velocity_multiple = 1.2
 perturbation_interval = 2.0
 perturbation_jitter = 0.25
@@ -43,8 +36,8 @@ warmup_ent_coef = 0.005
 # these values never substitute for a measured policy evaluation.
 min_recovery_success_lcb = 0.50
 min_paired_success_delta_lcb = 0.10
-recovery_t_recover_steps = 40
-recovery_dwell_steps = 20
+recovery_t_recover_steps = 80  # 0.8 s
+recovery_dwell_steps = 40      # 0.4 s
 min_eval_episodes = 40
 required_consecutive = 3
 # Keep collapse detection unarmed until a learned-policy history calibrates it.

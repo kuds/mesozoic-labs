@@ -33,6 +33,7 @@ from ..run_layout import (
 from . import csv_output, stage_layout, text_summaries
 from .formatting import format_metric
 from .handoff_choice import stance_certificate_episodes
+from .hold_endurance import publish_hold_endurance
 from .media_runtime import (
     ISOLATION_PROCESS,
     MEDIA_STATUS_FILENAME,
@@ -2162,9 +2163,7 @@ def generate_stage_artifacts(
         replay_isolation, replay_timeout_s = resolve_replay_settings(replay_isolation, replay_timeout_s)
 
     if stage_results is None:
-        # The summaries print episode length × sim_dt as sim time, so take the
-        # node's own control step from a bare env of its task (the compsognathus
-        # pair steps at 0.02 s, not the 0.01 s default).
+        # Summaries convert episode length to time using the task's control step.
         probe_env = species_cfg.env_class(**stage_config.get("env_kwargs", {}))
         try:
             sim_dt = float(probe_env.dt)
@@ -2270,6 +2269,7 @@ def generate_stage_artifacts(
     # result from its verdict, and the next node's bundle save, or the publish
     # cell (PUBLISH_RUN) when no node follows, writes them. Ordering is pinned
     # by the wiring tests.
+    publish_hold_endurance(model_id, stage_config, stage_dir, model_dir, stance_report)
     _run_stance_probes(
         model_id=model_id,
         stage=stage,
@@ -2857,21 +2857,32 @@ def _record_stage_replays(
         replay_diagnostics = stage in (1, "hold", "recover")
         replay_camera_views = stance_camera_views(model_id) if replay_diagnostics else None
 
-        # The SELECTED checkpoint, via the same selector that decides the
-        # next-stage handoff and that `evaluation_selected.csv` is evidence
-        # for. This used to hardcode `best_model` and label the replay
-        # "best", while the selector prefers the risk-adjusted
-        # `robust_best_model` — so on any run where both exist (they
-        # normally do) the video and the evidence CSV in the same folder
-        # described DIFFERENT POLICIES, with nothing in either name saying
-        # so. `stance_gate_report` picks the risk-adjusted one too. One
-        # selector, one label.
-        #
-        # Returning None means no candidate has its matched VecNormalize
-        # statistics. Recording anyway would replay the policy on
-        # unnormalised observations — a different policy again — so the
-        # replay is skipped and says why, rather than producing footage
-        # that misrepresents the checkpoint.
+        def record_pair(label: str, path: str, vecnorm: str) -> None:
+            model = load_sb3_model(path, algorithm=alg_cls)
+            validate_model_plant(model, plant_identity, artifact=f"{path}.zip")
+            record_stage_video(
+                model,
+                env_class=species_cfg.env_class,
+                env_kwargs=env_kwargs,
+                stage=stage,
+                stage_dir=stage_dir,
+                output_dir=replays_out,
+                model_id=model_id,
+                algorithm=algorithm,
+                seed=seed,
+                vecnorm_path=vecnorm,
+                label=label,
+                max_steps=env_kwargs.get("max_episode_steps"),
+                keep_frames=False,
+                plant_identity=plant_identity,
+                camera_views=replay_camera_views,
+                collect_stance_diagnostics=replay_diagnostics,
+                on_progress=on_progress,
+            )
+            if on_recorded is not None:
+                on_recorded(label)
+
+        # Use the same matched checkpoint and normalization pair as the gate and handoff.
         handoff = select_handoff_checkpoint(model_dir)
         if handoff is None:
             logger.warning(
@@ -2884,31 +2895,7 @@ def _record_stage_replays(
         else:
             selected_name, selected_path, selected_vecnorm = handoff
             logger.info("Stage %s selected checkpoint for replay: %s", stage, selected_name)
-            selected_model = load_sb3_model(selected_path, algorithm=alg_cls)
-            validate_model_plant(
-                selected_model,
-                plant_identity,
-                artifact=f"{selected_path}.zip",
-            )
-            record_stage_video(
-                selected_model,
-                env_class=species_cfg.env_class,
-                env_kwargs=env_kwargs,
-                stage=stage,
-                stage_dir=stage_dir,
-                output_dir=replays_out,
-                model_id=model_id,
-                algorithm=algorithm,
-                seed=seed,
-                vecnorm_path=selected_vecnorm,
-                label="selected",
-                plant_identity=plant_identity,
-                camera_views=replay_camera_views,
-                collect_stance_diagnostics=replay_diagnostics,
-                on_progress=on_progress,
-            )
-            if on_recorded is not None:
-                on_recorded("selected")
+            record_pair("selected", selected_path, selected_vecnorm)
 
         if Path(str(final_path) + ".zip").exists() and not Path(final_vecnorm_path).is_file():
             logger.warning(
@@ -2918,31 +2905,7 @@ def _record_stage_replays(
                 final_path.name,
             )
         elif Path(str(final_path) + ".zip").exists():
-            final_model = load_sb3_model(str(final_path), algorithm=alg_cls)
-            validate_model_plant(
-                final_model,
-                plant_identity,
-                artifact=str(final_path) + ".zip",
-            )
-            record_stage_video(
-                final_model,
-                env_class=species_cfg.env_class,
-                env_kwargs=env_kwargs,
-                stage=stage,
-                stage_dir=stage_dir,
-                output_dir=replays_out,
-                model_id=model_id,
-                algorithm=algorithm,
-                seed=seed,
-                vecnorm_path=final_vecnorm_path,
-                label="final",
-                plant_identity=plant_identity,
-                camera_views=replay_camera_views,
-                collect_stance_diagnostics=replay_diagnostics,
-                on_progress=on_progress,
-            )
-            if on_recorded is not None:
-                on_recorded("final")
+            record_pair("final", str(final_path), final_vecnorm_path)
     except PlantCompatibilityError:
         raise
     except Exception as exc:

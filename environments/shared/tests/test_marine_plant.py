@@ -10,7 +10,7 @@ import pytest
 from examples.keuppia_levante import swim
 from examples.nanaimoteuthis_haggarti import hold
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared import hydrodynamics, marine_plant
+from examples.shared import hydrodynamics, marine_plant, swim_observation
 from examples.shared.marine_plant import (
     PlantChangeError,
     check_plant,
@@ -51,6 +51,18 @@ def test_every_environment_of_a_species_compiles_the_same_plant(species):
         assert len(components[name]) == 16
     assert ("tendons.tendon_range" in components) == (species != FIN)
     assert len(first["sha256"]) == 64
+
+
+@pytest.mark.parametrize("species", SPECIES)
+def test_prior_control_and_physics_clocks_invalidate_the_plant(species, monkeypatch):
+    current = current_plant(species)
+    with Task(species).factory() as env:
+        monkeypatch.setattr(swim_observation, "DECISION_S", 0.1)
+        env.model.opt.timestep = 0.004
+        previous = plant_fingerprint(env.model, species)
+    assert plant_changes(previous, current) == ["code.controls", "options.timestep"]
+    with pytest.raises(PlantChangeError, match="code.controls, options.timestep"):
+        check_plant(previous, current, allow=False)
 
 
 def test_provenance_is_recorded_but_never_compared():

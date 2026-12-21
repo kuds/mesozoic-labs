@@ -1,17 +1,25 @@
 """Identity and paired checkpoint selection shared by all open-water screens."""
 
 import re
-from math import isclose, isfinite
+from math import hypot, isclose, isfinite
 from statistics import fmean
 from typing import NamedTuple
 
+from environments.shared.hold_timing import (
+    ENDURANCE_SECONDS,
+    HOLD_CONTROL_HZ,
+    HOLD_SECONDS,
+    SWIM_TIMESTEPS_MS,
+    SWIM_TIMESTEPS_S,
+)
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 
 # The vertical command now occupies a formerly unused observation slot.
 FOLLOW_COMMAND_SCHEMA = "marine.follow_direction/v2"
 
 
-DECISION_S = 0.1
+DECISION_S = 1 / HOLD_CONTROL_HZ
+_TIMESTEP_KEYS = tuple(f"{ms}ms" for ms in SWIM_TIMESTEPS_MS)
 DEPTH_M = 0.5
 TILT_DEG = 15.0
 DRIFT_M = 5.0
@@ -37,6 +45,33 @@ class Limits(NamedTuple):
 
 def limits(species: str) -> Limits:
     return Limits(DEPTH_M, DRIFT_M, 0.27) if species == FIN else Limits(0.05, 0.2, 0.04)
+
+
+def reward_terms(info: dict, bounds: Limits, terminated: bool) -> dict[str, float]:
+    """Pay up to ten points per simulated second and charge a stop or fault once."""
+    target = info.get("target_speed_m_s", 0.0)
+    moving = target > 0
+    depth_error = info.get("vertical_error_m", info["vertical_m"])
+    rate = 10 * DECISION_S
+    # Each station-keeping term halves at half the corresponding limit.
+    terms = dict(
+        depth=rate * (0.23 if moving else 0.45) / (1 + (2 * depth_error / bounds.depth) ** 2),
+        tilt=rate * (0.16 if moving else 0.30) / (1 + (2 * info["tilt_deg"] / TILT_DEG) ** 2),
+        drift=0.0 if moving else rate * 0.15 / (1 + (2 * info["drift_m"] / bounds.drift) ** 2),
+        within_limits=rate * 0.1 * info["within_limits"],
+    )
+    if "target_speed_m_s" in info:
+        error = (
+            info["velocity_error_m_s"]
+            if "velocity_error_m_s" in info
+            else hypot(info["speed_m_s"] - target, info["lateral_speed_m_s"])
+        )
+        terms["speed"] = rate * 0.31 / (1 + (error / (0.5 * target)) ** 2) if moving else 0.0
+        terms["heading"] = rate * 0.20 / (1 + (info["heading_error_deg"] / 5) ** 2) if moving else 0.0
+    if info["physics_failure"]:
+        # The last valid state was already rewarded before this interrupted interval.
+        return {**dict.fromkeys(terms, 0.0), "termination": -10.0}
+    return {**terms, "termination": -5.0 if terminated else 0.0}
 
 
 class Assessment(NamedTuple):
@@ -102,8 +137,21 @@ def recovery_metrics(samples: list[dict]) -> dict:
     )
 
 
-def horizon_s(behavior: str) -> float:
-    return 120.0 if behavior == "hold" else 40.0
+def horizon_s(behavior: str, *, endurance: bool = False) -> float:
+    if behavior == "hold":
+        return ENDURANCE_SECONDS if endurance else HOLD_SECONDS
+    if endurance:
+        raise ValueError("Endurance applies to Hold only")
+    return 40.0
+
+
+def decision_substeps(timestep_s: float) -> int:
+    if timestep_s not in SWIM_TIMESTEPS_S:
+        raise ValueError("Use the 2 ms operating timestep or the 1 ms reference")
+    count = round(DECISION_S / timestep_s)
+    if not isclose(count * timestep_s, DECISION_S, rel_tol=0, abs_tol=1e-12):
+        raise ValueError("A policy decision must contain an exact number of physics steps")
+    return count
 
 
 def finite(value) -> bool:
@@ -180,14 +228,18 @@ def screen_identity(screen: dict) -> dict:
 
 def paired_counts(pairs: list[dict]) -> dict:
     """Count paired passes from each trial, never from the controller's two marginal totals."""
-    counts = dict(trials=len(pairs), passed_4ms=0, passed_1ms=0, passed_both=0)
+    counts = {"trials": len(pairs), **{f"passed_{key}": 0 for key in _TIMESTEP_KEYS}, "passed_both": 0}
     for pair in pairs:
-        a, b = pair["4ms"]["is_success"], pair["1ms"]["is_success"]
-        if type(a) is not bool or type(b) is not bool or pair.get("passed_both", a and b) is not (a and b):
+        both = True
+        for key in _TIMESTEP_KEYS:
+            passed = pair.get(key, {}).get("is_success")
+            if type(passed) is not bool:
+                raise ValueError(f"Expected a boolean swimmer result for {key}")
+            counts[f"passed_{key}"] += int(passed)
+            both = both and passed
+        if pair.get("passed_both", both) is not both:
             raise ValueError("Inconsistent paired swimmer result")
-        counts["passed_4ms"] += int(a)
-        counts["passed_1ms"] += int(b)
-        counts["passed_both"] += int(a and b)
+        counts["passed_both"] += int(both)
     return counts
 
 
@@ -221,18 +273,20 @@ def checkpoint_metrics(screen: dict) -> dict:
         if any(p.get("kind", phase) != phase for p in pairs):
             raise ValueError("Mismatched swimmer controller")
         counts = paired_counts(pairs)
-        faults = sum(pair[key]["physics_failure"] for pair in pairs for key in ("4ms", "1ms"))
+        faults = sum(pair[key]["physics_failure"] for pair in pairs for key in _TIMESTEP_KEYS)
         if any(group.get(key, value) != value for key, value in counts.items()):
             raise ValueError("Inconsistent swimmer screen totals")
         row[f"{label}_physics_failures"] = faults
         if phase == "policy":
             row.update(counts)
-            row["paired_disagreements"] = counts["passed_4ms"] + counts["passed_1ms"] - 2 * counts["passed_both"]
+            row["paired_disagreements"] = (
+                sum(counts[f"passed_{key}"] for key in _TIMESTEP_KEYS) - 2 * counts["passed_both"]
+            )
         else:
             row["neutral_passed_both"] = counts["passed_both"]
     horizon = horizon_s(identity["behavior"])
     times = [
-        min(horizon if trial["is_success"] else trial["first_failure_s"] for trial in (pair["4ms"], pair["1ms"]))
+        min(horizon if pair[key]["is_success"] else pair[key]["first_failure_s"] for key in _TIMESTEP_KEYS)
         for pair in screen["policy"]["pairs"]
     ]
     row.update(
@@ -261,13 +315,15 @@ def select_checkpoint(history: list[dict], *, time_label: str = "time") -> dict 
     return winner
 
 
-def validate_fault(reason: str, time_s: float, completed: int, timestep_s: float) -> None:
+def validate_fault(
+    reason: str, time_s: float, completed: int, timestep_s: float, *, decision_s: float = DECISION_S
+) -> None:
     """The fault must lie on an integration step of the interrupted decision."""
     if (
         reason
         not in ("physics_warning", "physics_time", "nonfinite_state", "nonfinite_actuation", "nonfinite_observation")
         or not finite(time_s)
-        or not completed * DECISION_S < time_s <= (completed + 1) * DECISION_S + 1e-8
+        or not completed * decision_s < time_s <= (completed + 1) * decision_s + 1e-8
         or not isclose(time_s, round(time_s / timestep_s) * timestep_s, rel_tol=0, abs_tol=1e-8)
     ):
         raise ValueError("Invalid swimmer physics fault")
@@ -275,15 +331,17 @@ def validate_fault(reason: str, time_s: float, completed: int, timestep_s: float
 
 def checkpoint_table(history: list[dict], *, time_label: str = "time") -> list[str]:
     """Render the same paired pass and fault populations for both swimmers."""
+    headings = " | ".join(f"Policy {ms} ms" for ms in SWIM_TIMESTEPS_MS)
     lines = [
-        "| Decisions | Policy 4 ms | Policy 1 ms | Policy both | Neutral both | Worst time | Mean time | Policy faults | Neutral faults |",
+        f"| Decisions | {headings} | Policy both | Neutral both | Worst time | Mean time | Policy faults | Neutral faults |",
         "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for row in history:
         n = row["trials"]
         worst, mean = row[f"worst_{time_label}_s"], row[f"mean_{time_label}_s"]
+        passes = " | ".join(f"{row['passed_' + key]}/{n}" for key in _TIMESTEP_KEYS)
         lines.append(
-            f"| {row['total_decisions']:,} | {row['passed_4ms']}/{n} | {row['passed_1ms']}/{n} | "
+            f"| {row['total_decisions']:,} | {passes} | "
             f"{row['passed_both']}/{n} | {row['neutral_passed_both']}/{n} | {worst:.1f} s | {mean:.1f} s | "
             f"{row['policy_physics_failures']} | {row['neutral_physics_failures']} |"
         )

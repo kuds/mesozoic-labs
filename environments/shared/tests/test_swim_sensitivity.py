@@ -53,11 +53,11 @@ def test_sweep_changes_only_the_selected_links_or_shapes(species):
 def test_trials_pair_actions_at_both_timesteps_on_the_same_start(species):
     rows = list(trials(species, "weight", 1, seed=8006, decisions=2))
     assert len(rows) == 4
-    for dt in (0.004, 0.001):
+    for dt in (0.002, 0.001):
         zero, scripted = [r for r in rows if r["timestep_s"] == dt]
         assert (zero["policy"], scripted["policy"]) == ("zero", "scripted")
         assert zero["reset_seed"] == scripted["reset_seed"] == 8006
-        assert zero["completed_s"] == scripted["completed_s"] == 0.2
+        assert zero["completed_s"] == scripted["completed_s"] == 0.02
         assert zero["drift_m"] != scripted["drift_m"]
         task = Task(species)
         with task.factory(timestep_s=dt) as env:
@@ -81,4 +81,4 @@ def test_fault_does_not_count_as_completed_time(species):
 
         row = probe(env, fault, seed=9001, decisions=3)
         assert row["physics_failure"] and row["first_failure"] == "physics_warning"
-        assert row["completed_s"] == 0.1
+        assert row["completed_s"] == 0.01

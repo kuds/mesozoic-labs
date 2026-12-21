@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
 from examples.shared.swim_screen import paired_counts
 
 from .hold import FinHoldEnv
@@ -12,6 +13,12 @@ from .motion import save_trace
 from .motion_plot import plot_motion
 
 Predict = Callable[[np.ndarray], np.ndarray]
+
+
+def check_pair_output(output: Path, prefix: str) -> None:
+    suffixes = [f"-{ms}ms.json" for ms in SWIM_TIMESTEPS_MS] + [".png"]
+    if any((output / f"{prefix}{suffix}").exists() for suffix in suffixes):
+        raise FileExistsError(f"Choose a fresh directory for {prefix}")
 
 
 def evaluate_pair(
@@ -27,12 +34,11 @@ def evaluate_pair(
     if kind not in ("policy", "zero") or (kind == "policy" and predict is None):
         raise ValueError("Expected a policy predictor or the zero-action baseline")
     prefix = f"{kind}-{seed}"
-    if any((output / f"{prefix}{suffix}").exists() for suffix in ("-4ms.json", "-1ms.json", ".png")):
-        raise FileExistsError(f"Choose a fresh directory for {prefix}")
+    check_pair_output(output, prefix)
 
     pair: dict = {"kind": kind, "seed": seed}
     traces: list[dict] = []
-    for ms in (4, 1):
+    for ms in SWIM_TIMESTEPS_MS:
         with env_factory(timestep_s=ms / 1000, on_episode=traces.append, record_forces=record_forces) as env:
             obs, _ = env.reset(seed=seed)
             total = 0.0
@@ -62,7 +68,7 @@ def evaluate_pair(
         save_trace(trace, output / f"{prefix}-{ms}ms.json")
     if env_factory is FinHoldEnv:
         plot_motion(traces, output / f"{prefix}.png")
-    pair["passed_both"] = pair["4ms"]["is_success"] and pair["1ms"]["is_success"]
+    pair["passed_both"] = all(pair[f"{ms}ms"]["is_success"] for ms in SWIM_TIMESTEPS_MS)
     return pair
 
 

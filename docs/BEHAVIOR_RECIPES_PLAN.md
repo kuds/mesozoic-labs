@@ -1081,6 +1081,9 @@ floor moved under D-D62 (15), and every statue still FAILS the walk gate
 with the same counts. D-D64 resolves D-D62 (16) (a); its (5) gives the
 reference walks under matched commands.
 
+The Compsognathus measurements above used 50 Hz. At 100 Hz the anatomical
+model rounds the same 1.227 s stride estimate to 123 steps (1.23 s).
+
 *D-D65 calibration.* Evaluate the reference walk under a command matched to
 its own speed. With the diagonal bonus removed on 2026-12-12, the expected
 returns are 2562.2 for Brachiosaurus and 3095.9 for Dibothrosuchus. Both

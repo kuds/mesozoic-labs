@@ -75,7 +75,7 @@ A new swimmer can pass its compiled MJCF, body name and controller to `examples.
 ## Train the preliminary control tasks
 
 1. Open the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb). In section 2, set `SPECIES` to `nanaimoteuthis_haggarti` or `keuppia_levante` and `EMBODIMENT` to `anatomical`.
-2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE` on `train` and `ALGORITHM` on `ppo`. Set `TOTAL_TIMESTEPS = 512` for one PPO update. A blank budget requests **11,000,000 steps** for Hold, which can take hours, or 512 steps for other behaviors. Each step is one control decision. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers custom budgets and checkpoint evaluation.
+2. Choose a `BEHAVIOR` from the table below and check `SEED` and `USE_GOOGLE_DRIVE`. Keep `MODE` on `train` and `ALGORITHM` on `ppo`. Set `TOTAL_TIMESTEPS = 5120` for one PPO update. A blank budget requests **11,000,000 steps** for Hold, which can take hours, or 5,120 steps for other behaviors. At 100 decisions per second, each rollout covers 51.2 simulated seconds. The [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md) covers custom budgets and checkpoint evaluation.
 3. Select **Runtime → Run all** to train and display the report. These results are experimental.
 
 To reopen a completed run, set `MODE = "view"`, paste its absolute directory path into `REPORT_DIR` and select **Run all** again.
@@ -87,20 +87,22 @@ To reopen a completed run, set `MODE = "view"`, paste its absolute directory pat
 | `follow_direction` | How closely the animal tracks a 3D velocity, including an ascent or dive |
 | `recover` | Whether the animal regains control after a disturbance |
 
-Each `follow_direction` episode requests a fixed bearing, elevation and speed.
+Hold ranks 10-second trials. A separate 20-second endurance check compares
+the selected policy with neutral controls. The other three tasks run for
+40 seconds. Each `follow_direction` episode requests a fixed bearing, elevation and speed.
 The episode plots compare the requested and measured paths in X, Y and Z.
 Use a new policy or a Hold checkpoint of the same species when moving from
 the earlier horizontal-only follow task.
 
-To try PPO locally, run these examples from the repository root. Use fresh output directories. Keep `--timesteps 512` to check the training and reporting pipeline. Without this option the command line requests 11,000,000 steps for Hold and 4,096 for other behaviors.
+To try one PPO update locally, run these examples from the repository root. Use fresh output directories. The command line uses the same default budgets as the notebook.
 
 ```bash
 python -m pip install -c constraints.txt -e ".[train]"
-python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 512 --output /tmp/keuppia-hold
-python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior follow_direction --timesteps 512 --output /tmp/fin-direction
+python -m examples.shared.train_marine keuppia_levante --behavior hold --timesteps 5120 --output /tmp/keuppia-hold
+python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior follow_direction --timesteps 5120 --output /tmp/fin-direction
 ```
 
-Each run compares the policy and neutral controls on the same starts at 4 ms and 1 ms. Begin with `reports/summary.md` and `reports/report.png`. Check `reports/pairs.csv` for timestep disagreements and `reports/episodes.csv` for the first limit each trial crossed. Add `--record-forces` to measure whole-body water forces and mechanical work during evaluation. For *Keuppia*, work measures what the jet and tendons transfer to the body. It excludes energy carried away by expelled water. See the [swimming task definitions](https://github.com/kuds/mesozoic-labs/blob/main/examples/shared/SWIMMING.md) for the criteria.
+Each run compares the policy and neutral controls on the same starts at 2 ms and 1 ms. Begin with `reports/summary.md` and `reports/report.png`. Check `reports/pairs.csv` for timestep disagreements and `reports/episodes.csv` for the first limit each trial crossed. Evaluations measure whole-body water forces and mechanical work by default. For *Keuppia*, work measures what the jet and tendons transfer to the body. It excludes energy carried away by expelled water. See the [swimming task definitions](https://github.com/kuds/mesozoic-labs/blob/main/examples/shared/SWIMMING.md) for the criteria.
 
 To check the saved *Keuppia* policy on two more starts, load its checkpoint with zero additional decisions. Only load checkpoints you trust.
 

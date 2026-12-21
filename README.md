@@ -62,7 +62,7 @@ embodiment. This can take hours. For a short first run, use one of these setting
   For a short check in a separate run directory, leave `TOTAL_TIMESTEPS` blank
   and choose `RUN_KIND = "quick_test"`.
 - For a [swimmer](#marine-animal-examples), choose `anatomical` and set
-  `TOTAL_TIMESTEPS = 512` for one PPO update.
+  `TOTAL_TIMESTEPS = 5120` for one PPO update.
 
 Select **Runtime → Run all**. The notebook installs dependencies, trains the model,
 displays the report and disconnects when results are safe on Drive.
