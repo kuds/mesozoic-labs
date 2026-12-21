@@ -211,7 +211,7 @@ def test_generate_stage_artifacts_takes_sim_dt_from_the_nodes_env(tmp_path):
         raise Stop
 
     species_cfg = MagicMock()
-    species_cfg.model_id = ModelId("compsognathus_longipes", "anatomical")
+    species_cfg.model_id = ModelId("compsognathus_longipes", "robot")
     species_cfg.env_class = ProbeEnv
     stage_config = {"name": "Locomote", "description": "Locomote", "env_kwargs": {"alive_bonus": 0.5}}
     with patch.object(stage_artifacts, "build_stage_results_from_eval_data", side_effect=fake_build):
@@ -230,20 +230,13 @@ def test_generate_stage_artifacts_takes_sim_dt_from_the_nodes_env(tmp_path):
     assert ProbeEnv.closed
 
 
-@pytest.mark.parametrize(
-    "model_id",
-    [ModelId("compsognathus_longipes", "anatomical"), ModelId("compsognathus_longipes", "robot")],
-    ids=lambda m: f"{m.species}-{m.embodiment}",
-)
-def test_the_compsognathus_longipes_pair_steps_at_twenty_milliseconds(model_id):
-    """The premise of the probe: a 0.01 s default halves this pair's printed sim time."""
+@pytest.mark.parametrize(("embodiment", "dt"), [("anatomical", 0.01), ("robot", 0.02)])
+def test_compsognathus_longipes_control_step_depends_on_embodiment(embodiment, dt):
+    """A common default would misstate the duration for one of the two models."""
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)()
-    try:
-        assert env.dt == pytest.approx(0.02)
-    finally:
-        env.close()
+    with env_class(ModelId("compsognathus_longipes", embodiment))() as env:
+        assert env.dt == pytest.approx(dt)
 
 
 @pytest.mark.parametrize("figure_fails", [False, True], ids=["drawn", "raises"])

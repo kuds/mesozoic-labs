@@ -10,6 +10,7 @@ import pytest
 
 from environments.shared import train
 from environments.shared.species_names import model_ids
+from environments.shared.swimmer_config import ROLLOUT_STEPS
 from environments.shared.swimmer_config import SPECIES as SWIMMERS
 from notebook_support.sb3.cli import _parser, add_behavior_argument
 from notebook_support.sb3.session import TrainingConfig, TrainingSession
@@ -109,7 +110,7 @@ def test_recover_preflight_and_plan_agree_on_every_model(tmp_path, monkeypatch, 
     plan, force = inspect(form)
     assert force > 0
     if species in SWIMMERS:
-        assert [(node.id, node.budget) for node in plan] == [("recover", 512)]
+        assert [(node.id, node.budget) for node in plan] == [("recover", ROLLOUT_STEPS)]
     else:
         assert [node.id for node in plan] == ["hold", "recover"]
         assert (plan[-1].parent, plan[-1].gate, plan[-1].budget) == ("hold", "recover_quality/v1", 3_000_000)

@@ -120,9 +120,10 @@ EDITED_SINCE_MEASUREMENT = {
     # explicit terminal flags and remain calibration inputs only, insufficient for a new certificate.
     # Quiet and live checks now share posture samples and thresholds. The calibrated SI units are unchanged.
     "environments/shared/recovery_evaluation.py": "ca2ade7eebb69271b5480cf19d86491e97ecbe670d78866d9be5348a7b132a18",
-    # The 100 Hz Hold baseline changed only the curriculum collapse reference and a comment.
+    # The 100 Hz Hold baseline changed only the curriculum collapse reference and the
+    # comments documenting the measurement and why the collapse floor remains unset.
     # Recover inherits the environment but has its own curriculum. Assembly checks both.
-    "configs/compsognathus_longipes/anatomical/hold.toml": "1d384bdceb31da05741453bef2dfa2cfe49a0d366181c01b6c23669e0f990670",
+    "configs/compsognathus_longipes/anatomical/hold.toml": "11d6b8c113f81baa5ed7517277ab272201737b9834f37bb2a3c6da13db2236f9",
     # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
     # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.  2026-12-10,
     # decision D-D82 (R3): its min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every

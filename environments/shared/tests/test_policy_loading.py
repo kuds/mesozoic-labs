@@ -517,8 +517,8 @@ def test_the_known_load_sites_call_the_loader():
         # Loading a training checkpoint and evaluating a complete handoff pair.
         "environments/shared/train_base.py": 2,
         "environments/shared/evaluation.py": 1,
-        # Four since the task_success/v1 evidence roll left with the gate (decision D-D59).
-        "environments/shared/reporting/stage_artifacts.py": 4,
+        # Two evaluation sites and one replay helper shared by the selected and final policies.
+        "environments/shared/reporting/stage_artifacts.py": 3,
         "environments/shared/harnesses/freeze_recovery_gate.py": 1,
         "environments/shared/behavior_checkpoint.py": 1,
     }

@@ -123,5 +123,7 @@ min_avg_reward = 2740.0
 min_avg_reward_statue_ratio = 0.60
 # Mean of 40 zero-action trials, seeds 3042–3081, 100 Hz on physics r4.
 collapse_peak_floor_reference = 4569.4
+# Deliberately omit a collapse floor until full 100 Hz training runs establish
+# a reliable peak-return threshold for the shared early-stopping detector.
 statue_constants_physics_revision = 4
 required_consecutive = 3

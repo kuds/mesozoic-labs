@@ -508,18 +508,28 @@ def test_switch_rewards_executed_command_and_exposes_next_command(make_env, mode
 
 
 def test_integrated_yaw_drives_the_recipe_tolerance_dwell_and_reward(make_env):
-    """Cached transforms gave 0.241 rad/s here and incorrectly broke tracking."""
+    """At 100 Hz the cached transforms miss the yaw tolerance on the first step back in range."""
     from environments.shared.train_behaviors import read_recipe
 
     model = COMPSOGNATHUS_LONGIPES
     _, config, surface, kwargs = read_recipe(model.path(RECIPES) / "behaviors/follow_direction_speed.toml", model)
     env = make_env(model, commands=config, terrain=surface, run_seed=810001, **kwargs)
     env.reset(seed=820001)
-    rng = np.random.default_rng(519)
+    rng = np.random.default_rng(521)
     for _ in range(68):
-        _, _, terminated, truncated, info = env.step(rng.uniform(-0.18, 0.18, env.action_space.shape))
+        _, _, terminated, truncated, _ = env.step(rng.uniform(-0.18, 0.18, env.action_space.shape))
         assert not terminated and not truncated
-    assert info["actual_yaw_rate"] == pytest.approx(0.110782, abs=1e-4)
+
+    def cached_heading():
+        rotation = env.data.body("pelvis").xmat
+        return math.atan2(rotation[3], rotation[0])
+
+    before = cached_heading()
+    _, _, terminated, truncated, info = env.step(rng.uniform(-0.18, 0.18, env.action_space.shape))
+    assert not terminated and not truncated
+    cached_rate = (cached_heading() - before) / env.dt
+    assert abs(cached_rate - info["command_yaw_rate"]) > config.tracking_yaw_rate_tolerance
+    assert info["actual_yaw_rate"] == pytest.approx(-0.056272, abs=1e-4)
     assert info["tracking_in_tolerance"]
     assert info["tracking_dwell_s"] == pytest.approx(env.dt)
     expected = gaussian_tracking_reward(
