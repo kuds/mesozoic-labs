@@ -6,9 +6,11 @@ import mujoco
 import numpy as np
 import pytest
 
+from environments.shared.swimmer_config import FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
 from examples.shared.hydrodynamics import AddedMass
+from examples.shared.train_marine import Task
 
 
 @pytest.mark.parametrize("dt", [0.004, 0.001])
@@ -82,3 +84,53 @@ def test_reaction_cannot_be_read_from_a_different_state_or_after_a_refresh():
     model.opt.density = model.opt.viscosity = 0
     solver.step(data)
     np.testing.assert_array_equal(solver.acceleration_reaction(data), np.zeros(3))
+
+
+def _impulse_errors(species, dt, monkeypatch):
+    """Compare reported water load with the momentum of all bodies at decision boundaries."""
+    task = Task(species)
+    with task.factory(timestep_s=dt, record_forces=True, on_episode=lambda _: None) as env:
+        model, data = env.model, env.data
+        mass = mujoco.mj_getTotalmass(model)
+        submerged_weight = -model.opt.gravity[2] * np.dot(model.body_mass, 1 - model.body_gravcomp)
+        action = np.full(4, 0.8) if task.fin_hold else np.array([0.35, 0.1, 0.2, 0.4])
+        env.reset(seed=9001)
+
+        def momentum():
+            mujoco.mj_subtreeVel(model, data)
+            return mass * data.subtree_linvel[model.body("mantle").id, 2]
+
+        advance = env.solver.step
+        thrust = []
+
+        def capture(state):
+            advance(state)
+            # Internal hinge and tendon forces sum to zero. Jet thrust acts on the root.
+            thrust.append(state.qfrc_actuator[2])
+
+        monkeypatch.setattr(env.solver, "step", capture)
+        residuals, depth = [], []
+        previous = momentum()
+        for _ in range(20):
+            thrust.clear()
+            _, _, terminated, truncated, info = env.step(action)
+            assert not (terminated or truncated)
+            samples = env.motion.samples if task.fin_hold else env.samples
+            water = samples[-1]["water_vertical_N"]
+            current = momentum()
+            residuals.append((current - previous) / env.decision_dt + submerged_weight - np.mean(thrust) - water)
+            depth.append(info["vertical_m"])
+            previous = current
+        return np.sqrt(np.mean(np.square(residuals))), np.array(depth)
+
+
+@pytest.mark.parametrize("species", SPECIES)
+def test_recorded_water_load_converges_to_whole_animal_momentum_balance(species, monkeypatch):
+    coarse, z4 = _impulse_errors(species, 0.004, monkeypatch)
+    fine, z1 = _impulse_errors(species, 0.001, monkeypatch)
+    # The sampled force precedes integration. A fourfold timestep refinement
+    # should at least halve the RMS discrepancy. Also bound absolute error so
+    # a poor pair cannot pass solely because one timestep is worse.
+    assert fine < coarse * 0.5
+    assert fine < (8.0 if species == FIN else 2e-6)  # N
+    np.testing.assert_allclose(z1, z4, rtol=0, atol=0.0015 if species == FIN else 0.00003)
