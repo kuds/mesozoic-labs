@@ -234,7 +234,12 @@ the full horizon. Exact ties favor the earlier checkpoint.
 With `--record-forces`, water forces average the fluid and acceleration reaction
 on the whole swimmer over each completed decision. Forward is along the requested
 direction, including its elevation, or the initial heading at station. Buoyancy,
-weight and any recovery push are separate. Positive actuator work sums positive force times actuator velocity
+weight, jet thrust and any recovery push are separate. Forces are sampled before
+integration. To check a small lift margin, compare both timesteps and the change
+in whole-body momentum. The [force tests](../../environments/shared/tests/test_swimmer_forces.py)
+bound the mismatch over a two-second maneuver for each animal.
+
+Positive actuator work sums positive force times actuator velocity
 times timestep per actuator. This measures mechanical work on the animal and
 excludes jet pumping losses and the energy carried off by the water.
 

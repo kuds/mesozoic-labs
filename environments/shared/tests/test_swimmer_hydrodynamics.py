@@ -73,6 +73,39 @@ def test_reused_sparse_solver_matches_fresh_dense_steps_after_resets(load):
         )
 
 
+@pytest.mark.parametrize("load", [load_swimmer, load_keuppia], ids=["nanaimoteuthis", "keuppia"])
+def test_ideal_water_conserves_body_and_fluid_kinetic_energy(load):
+    model = load()
+    flags = mujoco.mjtDisableBit
+    model.opt.disableflags |= flags.mjDSBL_GRAVITY | flags.mjDSBL_SPRING | flags.mjDSBL_DAMPER | flags.mjDSBL_ACTUATION
+    model.geom_fluid[:, 1:6] = 0  # Keep virtual inertia but remove drag and lift.
+    model.opt.viscosity = 0
+    solver = AddedMass(model)
+    data = mujoco.MjData(model)
+
+    def inertia(pose, velocity, dt):
+        data.qpos[:] = pose
+        data.qvel[:] = velocity
+        mujoco.mj_integratePos(model, data.qpos, velocity, dt)
+        solver.forward(data)
+        assert data.nefc == 0
+        matrix = np.empty((model.nv, model.nv))
+        mujoco.mj_fullM(model, data, matrix)
+        return matrix
+
+    rng = np.random.default_rng(42)
+    h = 1e-5
+    for _ in range(4):
+        q = model.qpos0.copy()
+        mujoco.mj_integratePos(model, q, rng.uniform(-0.4, 0.4, model.nv), 0.2)
+        v = rng.uniform(-0.4, 0.4, model.nv)
+        # d(½ vᵀ M v)/dt = 0. Differentiate M along v and evaluate acceleration at the center.
+        rate = (inertia(q, v, h) - inertia(q, v, -h)) / (2 * h)
+        mass = inertia(q, v, 0)
+        np.linalg.cholesky(mass)  # Fails if the wet inertia is not positive definite.
+        assert v @ mass @ data.qacc == pytest.approx(-0.5 * v @ rate @ v, rel=1e-6, abs=1e-11)
+
+
 def test_turning_off_water_after_loading_restores_native_step():
     model = load_swimmer()
     solver = AddedMass(model)
