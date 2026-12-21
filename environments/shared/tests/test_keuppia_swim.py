@@ -10,7 +10,7 @@ from examples.keuppia_levante import swim
 from examples.keuppia_levante.swim import ACTION_NAMES, JET_N, NET_WEIGHT_FRACTION, TENDON_N, apply_action, load_swimmer
 from examples.nanaimoteuthis_haggarti import physics
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
-from examples.nanaimoteuthis_haggarti.physics import AddedMass
+from examples.shared.hydrodynamics import AddedMass
 
 
 @pytest.fixture(scope="module")

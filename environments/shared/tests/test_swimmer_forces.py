@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 
 @pytest.mark.parametrize("dt", [0.004, 0.001])

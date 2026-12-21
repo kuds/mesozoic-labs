@@ -10,7 +10,8 @@ import numpy as np
 from docs.investigations.swimmer_hydrodynamics_2026_12 import recheck
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace, save_trace
 from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 INTERVALS = {"hold": 1200, "cruise": 400}
 

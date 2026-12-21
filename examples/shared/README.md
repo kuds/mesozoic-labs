@@ -101,7 +101,7 @@ and a separate center of buoyancy should apply that force and torque explicitly.
 
 For a free swimmer with local +X forward, pass its swimming-root body name, fin or limb controller, and
 duration to [sample_swimmer](open_water.py). For the paired-fin reference, construct the model with
-`load_swimmer()` and pass `step=AddedMass(model).step` from [physics.py](../nanaimoteuthis_haggarti/physics.py)
+`load_swimmer()` and pass `step=AddedMass(model).step` from [hydrodynamics.py](hydrodynamics.py)
 to include the water acceleration reaction. The trace records the whole subtree's center of mass, body heading,
 contacts and poses; its metrics use the initial horizontal heading and report depth excursion separately.
 Keep propulsion tests, turning targets and pass criteria with the animal. Walking footfall and clearance

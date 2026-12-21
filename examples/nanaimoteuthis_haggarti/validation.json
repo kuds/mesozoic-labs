@@ -18,7 +18,8 @@
   },
   "medium_sha256": "e46bc82071a6c6ca8816c69cd599ed4db1e5e38c0bdd1130977550301eeb9f1f",
   "stroke_program_sha256": "c7f0c816dde09065754019f79c2cd4770e1bbdbd73a049aa59baa6d6844c2cfa",
-  "physics_sha256": "842c1d2635659ca91f37b5c66ddc47cd5807f7f2f24333d46d08235e38b83b58",
+  "hydrodynamics_sha256": "ab5c0503cb06088fb30d8510164e8ba9e38ac0d9f7a4906f482081815b1553b6",
+  "physics_sha256": "f521a184841cf8bb4ca798f61e9294e012e255bd4413eb3fcf6adc711b75f25c",
   "net_weight_fraction": 0.0005,
   "medium": {
     "density_kg_m3": 1025.0,

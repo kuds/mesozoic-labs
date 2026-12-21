@@ -3285,7 +3285,7 @@ note 15 and the stance-hack audit's §11). What it leaves open:
 
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
-The [swimmer solver](../examples/nanaimoteuthis_haggarti/physics.py) now supplies the acceleration
+The [swimmer solver](../examples/shared/hydrodynamics.py) now supplies the acceleration
 reaction omitted by MuJoCo 3.10, including the moving-frame bias. *Nanaimoteuthis* uses the revised fin
 coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still lacks those
 changes. The native-force regression test guards against double counting on an engine upgrade.

@@ -108,7 +108,8 @@ mass to or from zero. Build a new solver after such an edit. Density, drag and l
 
 ```python
 import mujoco
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 from examples.nanaimoteuthis_haggarti.strokes import set_fin_controls
 
 model = load_swimmer()
@@ -137,7 +138,7 @@ return a nonzero status if any check fails. To confirm that the committed
 `--check`. It repeats the 4 ms trials and lists every field that differs. Input hashes, flags and
 counts must be equal. Floats must agree within 1e-9 relative plus 1e-9 absolute, because the
 metrics that symmetry makes zero are roundoff near 1e-16. The open-water test applies the same
-rule. The record hashes its inputs: `physics.py`, `strokes.py`, `model.xml`,
+rule. The record hashes `physics.py`, `../shared/hydrodynamics.py`, `strokes.py`, `model.xml`,
 `../shared/still_seawater.xml` and the visual assets. Regenerate it with `--output` after any edit
 to them, even one that changes no metric. For offscreen GIF rendering, install the project's
 viz extra and select a working MuJoCo OpenGL backend (for example EGL on Linux):

@@ -40,7 +40,8 @@ def test_roundoff_ensemble_scales_only_the_added_inertia_by_a_few_ulps():
 
 def _check_roundoff_ensemble(recheck, _replay_targets):
     from docs.investigations.swimmer_hydrodynamics_2026_12.roundoff_ensemble import scaled_added_inertia
-    from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+    from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+    from examples.shared.hydrodynamics import AddedMass
 
     model = load_swimmer()
     data = mujoco.MjData(model)

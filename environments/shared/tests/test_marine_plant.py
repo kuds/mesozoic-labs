@@ -8,9 +8,9 @@ import numpy as np
 import pytest
 
 from examples.keuppia_levante import swim
-from examples.nanaimoteuthis_haggarti import hold, physics
+from examples.nanaimoteuthis_haggarti import hold
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv
-from examples.shared import marine_plant
+from examples.shared import hydrodynamics, marine_plant
 from examples.shared.marine_plant import (
     PlantChangeError,
     check_plant,
@@ -111,12 +111,12 @@ def test_the_solver_and_control_code_are_part_of_the_plant(tmp_path, monkeypatch
     bias = "            data.qfrc_applied[:] -= bias\n"
     # Comments, docstrings and formatting leave the plant unchanged.
     restyled = "            # Restyled.\n            data.qfrc_applied[ : ]  -=  bias  # as before\n"
-    assert changes(FIN, physics, "AddedMass", bias, restyled) == []
-    assert changes(FIN, physics, "AddedMass", '"""Advance one physics timestep', '"""Step') == []
+    assert changes(FIN, hydrodynamics, "AddedMass", bias, restyled) == []
+    assert changes(FIN, hydrodynamics, "AddedMass", '"""Advance one physics timestep', '"""Step') == []
     # Dropping the moving-frame bias leaves every compiled array unchanged.
     for species in SPECIES:
         dropped = "            data.qfrc_applied[:] -= 0 * bias\n"
-        assert changes(species, physics, "AddedMass", bias, dropped) == ["code.added_mass"]
+        assert changes(species, hydrodynamics, "AddedMass", bias, dropped) == ["code.added_mass"]
     assert changes(FIN, hold, "fin_targets", "return 1.25 * values", "return 1.3 * values") == ["code.controls"]
     jets = "JET_N * a[:3] / max(1.0, float(np.linalg.norm(a[:3])))"
     assert changes(SPECIES[1], swim, "apply_action", jets, "JET_N * a[:3]") == ["code.controls"]

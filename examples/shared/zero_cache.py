@@ -65,6 +65,7 @@ ROLLOUT_SOURCES = (
     "examples/nanaimoteuthis_haggarti/strokes.py",
     "examples/nanaimoteuthis_haggarti/surfaces.xml",
     "examples/shared/__init__.py",
+    "examples/shared/hydrodynamics.py",
     "examples/shared/marine_plant.py",
     "examples/shared/still_seawater.xml",
     "examples/shared/swim_observation.py",

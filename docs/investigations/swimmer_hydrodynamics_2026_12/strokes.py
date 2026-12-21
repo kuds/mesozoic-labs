@@ -7,7 +7,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from examples.nanaimoteuthis_haggarti.physics import AddedMass, load_swimmer
+from examples.nanaimoteuthis_haggarti.physics import load_swimmer
+from examples.shared.hydrodynamics import AddedMass
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "swimmer_hold_2026_12"))
 from hold_core import STROKE_PERIOD, actions_to_ctrl

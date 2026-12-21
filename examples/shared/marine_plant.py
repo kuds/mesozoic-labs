@@ -25,7 +25,7 @@ from environments.shared.plant_contract.physics_layer import compiled_physics_pa
 
 PLANT_SCHEMA = "marine.plant/v1"
 _ROOT = Path(__file__).resolve().parents[2]
-_PHYSICS = _ROOT / "examples" / "nanaimoteuthis_haggarti" / "physics.py"
+_PHYSICS = Path(__file__).with_name("hydrodynamics.py")
 _SHOWN = 8
 # Rounding alone cannot absorb a residue such as 6.9e-17 where another platform
 # computes 0. Entries this small next to their array's largest count as zero.
@@ -69,7 +69,8 @@ def _code(species: str) -> dict:
     Normalized tokens ignore comments, docstrings and formatting. load_swimmer is
     left out: its edits to the model are among the compiled arrays.
     """
-    from examples.nanaimoteuthis_haggarti import hold, physics
+    from examples.nanaimoteuthis_haggarti import hold
+    from examples.shared import hydrodynamics
 
     from . import swim_observation
 
@@ -86,7 +87,7 @@ def _code(species: str) -> dict:
         return _callable_semantics(function)["tokens_sha256"]
 
     return {
-        "code.added_mass": tokens(physics.AddedMass),
+        "code.added_mass": tokens(hydrodynamics.AddedMass),
         # Each action is held for one decision.
         "code.controls": {
             "functions": [tokens(function) for function in functions],
@@ -113,7 +114,7 @@ def _git_commit() -> str | None:
 def plant_fingerprint(model: mujoco.MjModel, species: str) -> dict:
     """Digest each compiled operating array and the species' solver and control code.
 
-    Only the digests are compared. The raw physics.py hash and the git commit are
+    Only the digests are compared. The raw hydrodynamics.py hash and the git commit are
     provenance only. A comment edit or a new commit leaves the plant, and so the
     comparison, unchanged.
     """
