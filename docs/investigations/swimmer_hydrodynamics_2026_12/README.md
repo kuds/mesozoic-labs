@@ -123,7 +123,9 @@ when it occurred. They do not isolate a cause.
 ### Separate feedback from the timestep
 
 [Replay the saved targets](replay_targets.py) to see how the solver responds to the same commands.
-This restores the original start and applies each recorded four-angle target for 0.1 s.
+This restores the original start. Study traces hold each recorded four-angle target for
+0.1 s. Hold traces marked `target_timing: stroke_phase` hold the recorded amplitudes
+for 0.1 s and regenerate targets on the replay timestep after checking the original angles.
 The controller cannot change its response during this replay. An early exit can be replayed
 through its last complete interval. At least one interval is required. A partial replay reports
 its duration, cannot pass and has no cruise speed verdict. An action interrupted by a physics

@@ -153,7 +153,7 @@ def test_follow_grades_motion_relative_to_the_requested_ray(monkeypatch, species
     vertical = env.cruise * np.sin(np.radians(elevation))
     velocity = np.array([horizontal * np.cos(heading), horizontal * np.sin(heading), vertical])
 
-    def advance():
+    def advance(_targets):
         t = (env.steps + 1) * env.decision_dt
         env.mantle.subtree_com[:] = env.origin + velocity * t
         return None, t, {}

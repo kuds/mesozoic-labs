@@ -14,13 +14,14 @@ from examples.shared.swim_observation import DECISION_S, observation_space, stro
 from examples.shared.swim_screen import DEPTH_M, DRIFT_M, TILT_DEG, hard_stop, hold_violations, horizon_s
 
 
-def fin_targets(action, step: int) -> np.ndarray:
-    """Four independent signed amplitudes, held at the current phase for one decision."""
+def fin_targets(action, step: int, substeps: int) -> np.ndarray:
+    """Hold the four signed amplitudes and advance phase at each substep start."""
     values = np.asarray(action, dtype=np.float64)
     if values.shape != (4,) or not np.isfinite(values).all() or np.any(np.abs(values) > 1):
         raise ValueError("Expected four finite fin amplitudes within [-1, 1]")
-    phase = stroke_phase(step)
-    return 1.25 * values * [0.76, -0.67, 0.76, -0.67] * [sin(phase), cos(phase), sin(phase), cos(phase)]
+    phase = np.linspace(stroke_phase(step), stroke_phase(step + 1), substeps, endpoint=False)
+    flap, pitch = 0.76 * np.sin(phase), -0.67 * np.cos(phase)
+    return 1.25 * values * np.column_stack((flap, pitch, flap, pitch))
 
 
 def _start(data: mujoco.MjData, seed: int) -> None:
@@ -99,7 +100,7 @@ class FinHoldEnv(gym.Env):
                 target_speed_m_s=0.0,
                 record_forces=self.record_forces,
             )
-            self.motion.report.update(controller="hold policy", actions=[])
+            self.motion.report.update(controller="hold policy", target_timing="stroke_phase", actions=[])
         self.first_failure: str | None = None
         self.first_failure_s: float | None = None
         self.peak_vertical = self.peak_tilt = self.peak_drift = 0.0
@@ -144,9 +145,10 @@ class FinHoldEnv(gym.Env):
             "is_success": self.steps == self.max_steps and self.first_failure is None,
         }
 
-    def _advance(self):
+    def _advance(self, targets):
         dt = self.model.opt.timestep
-        for i in range(self.substeps):
+        for i, target in enumerate(targets):
+            self.data.ctrl[:] = target
             self.solver.step(self.data)
             expected = (self.steps * self.substeps + i + 1) * dt
             if self.motion is not None:
@@ -164,10 +166,10 @@ class FinHoldEnv(gym.Env):
     def step(self, action):
         if not self._active:
             raise gym.error.ResetNeeded("Call reset() before starting a hold episode")
-        self.data.ctrl[:] = fin_targets(action, self.steps)
+        targets = fin_targets(action, self.steps, self.substeps)
         if self.motion is not None:
             self.motion.report["actions"].append(np.asarray(action, dtype=float).tolist())
-        fault, time_s = self._advance()
+        fault, time_s = self._advance(targets)
         self.steps += 1
         if not fault:
             obs = swim_observation(self.data, self.origin, self.steps)

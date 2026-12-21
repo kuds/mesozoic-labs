@@ -9,8 +9,17 @@ import pytest
 from environments.shared.swimmer_config import FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.motion import MotionTrace
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
-from examples.shared.hydrodynamics import AddedMass
+from examples.shared.hydrodynamics import AddedMass, actuator_work
 from examples.shared.train_marine import Task
+
+
+@pytest.mark.parametrize("dt", [0.004, 0.001])
+def test_braking_cancels_net_work_only(dt):
+    data = mujoco.MjData(load_swimmer())
+    data.actuator_force[:] = [4, -3, 2, -1]
+    data.actuator_velocity[:] = [1, -2, -6, 1]
+    # The four powers are +4, +6, -12 and -1 W. Work is measured in joules.
+    assert actuator_work(data, dt) == pytest.approx((-3 * dt, 10 * dt))
 
 
 @pytest.mark.parametrize("dt", [0.004, 0.001])
@@ -101,22 +110,25 @@ def _impulse_errors(species, dt, monkeypatch):
             return mass * data.subtree_linvel[model.body("mantle").id, 2]
 
         advance = env.solver.step
-        thrust = []
+        thrust, power = [], []
 
         def capture(state):
             advance(state)
             # Internal hinge and tendon forces sum to zero. Jet thrust acts on the root.
             thrust.append(state.qfrc_actuator[2])
+            power.append(state.actuator_force * state.actuator_velocity)
 
         monkeypatch.setattr(env.solver, "step", capture)
         residuals, depth = [], []
         previous = momentum()
         for _ in range(20):
             thrust.clear()
+            power.clear()
             _, _, terminated, truncated, info = env.step(action)
             assert not (terminated or truncated)
             samples = env.motion.samples if task.fin_hold else env.samples
             water = samples[-1]["water_vertical_N"]
+            assert samples[-1]["positive_actuator_work_J"] == pytest.approx(dt * np.maximum(power, 0).sum())
             current = momentum()
             residuals.append((current - previous) / env.decision_dt + submerged_weight - np.mean(thrust) - water)
             depth.append(info["vertical_m"])

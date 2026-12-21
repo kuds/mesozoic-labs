@@ -186,6 +186,10 @@ contain joint state, gravity, angular velocity, linear velocity and acceleration
 phase and position offsets.
 The four outputs control independent fin amplitudes for *Nanaimoteuthis* and a
 bounded three-axis jet plus differential tendon pull for *Keuppia*.
+The fin policy chooses amplitudes every 100 ms. Stroke phase advances every 4 ms
+(1 ms for reference trials). Changing amplitudes can still produce jumps at
+decision boundaries. Older policies that held each hinge target for 100 ms
+have a different control fingerprint. Use their original revision for replay.
 
 For a repeatable simulator probe, pin a moving task's speed and relative bearing
 at reset. A positive speed up to the species maximum and a bearing within ±15°
@@ -239,8 +243,8 @@ integration. To check a small lift margin, compare both timesteps and the change
 in whole-body momentum. The [force tests](../../environments/shared/tests/test_swimmer_forces.py)
 bound the mismatch over a two-second maneuver for each animal.
 
-Positive actuator work sums positive force times actuator velocity
-times timestep per actuator. This measures mechanical work on the animal and
+Positive actuator work sums `max(0, force × actuator velocity) × timestep`
+for each actuator before combining them. Mean positive power divides by elapsed time. This measures mechanical work on the animal and
 excludes jet pumping losses and the energy carried off by the water.
 
 ### Actuator saturation

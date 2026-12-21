@@ -1,11 +1,14 @@
 """The Hold pilot uses the study's four commands and judges the whole trajectory."""
 
+from unittest.mock import patch
+
 import gymnasium as gym
 import mujoco
 import numpy as np
 import pytest
 
 from examples.nanaimoteuthis_haggarti.hold import FinHoldEnv, fin_targets
+from examples.shared.swimming import FIN, SwimmingEnv
 
 from .swimmer_judge import check_with_judge, short_hold
 
@@ -16,6 +19,15 @@ def test_short_hold_matches_frozen_judge(seed, dt):
 
 
 def _check_short_hold(recheck, _replay_targets, seed, dt):
+    # Replay the original sample-and-hold timing for this historical comparison.
+    def sampled(action, step, substeps):
+        return np.repeat(fin_targets(action, step, 1), substeps, axis=0)
+
+    with patch("examples.nanaimoteuthis_haggarti.hold.fin_targets", sampled):
+        _compare_frozen(recheck, seed, dt)
+
+
+def _compare_frozen(recheck, seed, dt):
     swimmer, row = short_hold(recheck, seed, dt)
     env = FinHoldEnv(timestep_s=dt)
     _, info = env.reset(seed=seed)
@@ -82,8 +94,8 @@ def test_automatic_reset_reports_a_replayable_start():
 
 def test_signed_fin_commands_and_action_validation():
     action = np.array([1, -1, -0.5, 0.25])
-    np.testing.assert_allclose(fin_targets(action, 0), [0, 0.8375, 0, -0.209375])
-    np.testing.assert_allclose(fin_targets(action, 5), [0.95, 0, -0.475, 0], atol=1e-12)
+    np.testing.assert_allclose(fin_targets(action, 0, 25)[0], [0, 0.8375, 0, -0.209375])
+    np.testing.assert_allclose(fin_targets(action, 5, 25)[0], [0.95, 0, -0.475, 0], atol=1e-12)
     env = FinHoldEnv()
     assert env.action_space.shape == (4,)
     env.reset(seed=42)
@@ -93,6 +105,30 @@ def test_signed_fin_commands_and_action_validation():
     assert env.steps == env.data.time == 0
     env.step(np.zeros(4))
     np.testing.assert_array_equal(env.data.ctrl, np.zeros(4))
+
+
+@pytest.mark.parametrize("dt", [0.004, 0.001])
+def test_phase_advances_with_physics_in_both_fin_environments(dt):
+    action = np.array([0.8, -0.5, 0.4, 0.25])
+    with FinHoldEnv(timestep_s=dt) as hold, SwimmingEnv(FIN, "hold", timestep_s=dt) as swim:
+        for env in (hold, swim):
+            env.reset(seed=9001)
+            advance = env.solver.step
+            targets = []
+
+            def capture(data):
+                targets.append(data.ctrl.copy())
+                advance(data)
+
+            with patch.object(env.solver, "step", capture):
+                env.step(action)
+                env.step(action)
+            phase = np.pi * dt * np.arange(round(0.2 / dt))
+            flap, pitch = 0.95 * np.sin(phase), -0.8375 * np.cos(phase)
+            expected = action * np.column_stack([flap, pitch, flap, pitch])
+            np.testing.assert_allclose(targets, expected, rtol=0, atol=1e-14)
+        np.testing.assert_array_equal(hold.data.qpos, swim.data.qpos)
+        np.testing.assert_array_equal(hold.data.qvel, swim.data.qvel)
 
 
 def test_observation_uses_current_heading_and_wet_state():
