@@ -262,6 +262,7 @@ def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_pat
     text = paths["stance_heading_report_txt"].read_text(encoding="utf-8")
     for output in (short, text):
         assert f"{family} Hold · sliding 1 s after settling (diagnostics only)" in output
+        assert "Alternating action RMS" in output
         assert ("Front pair imbalance" in output) == (len(labels) == 4)
         assert ("Rear pair imbalance" in output) == (len(labels) == 4)
         assert ("Pad CoP (half-lengths)" in output) == box and "seed 3042" in output
@@ -281,6 +282,8 @@ def test_sliding_diagnostics_survive_reporting_without_entering_the_gate(tmp_pat
         assert float(row["yaw_deg"]) == episode["yaw_deg"]
         assert row["lightest_foot_sliding"] == diag["lightest_foot_sliding"] in labels
         assert float(row["foot_load_share_sliding_min"]) == diag["foot_load_share_sliding_min"]
+        for metric in ("action_alternating_rms", "action_25hz_rms"):
+            assert float(row[metric]) == diag[metric] == 0
         assert 0 < diag["foot_load_share_sliding_min"] <= episode["min_foot_load_share_windowed"] + 1e-12
         assert ("sole_cop_fore_aft_sliding_max" in row) == box
         if box:
@@ -365,7 +368,7 @@ def test_the_report_records_everything_the_judge_binds(statue_as_policy):
     assert report["seeds"] == [3042, 3043] and report["seed"] == 3042 and report["episodes"] == SEEDS
     assert report["policy_deterministic"] is True
     assert report["normalization"]["mode"] == FROZEN_VECNORMALIZE_MODE
-    assert (report["settle_steps"], report["horizon"], report["control_dt"]) == (50, HORIZON, pytest.approx(0.02))
+    assert (report["settle_steps"], report["horizon"], report["control_dt"]) == (50, HORIZON, pytest.approx(0.01))
     view = gate_config_view(_stage_config()["curriculum_kwargs"])
     assert report["thresholds"] == view["thresholds"] and report["gate_sha256"] == gate_config_sha256(view)
     assert ModelId.from_record(report["measurement"]) == MODEL_ID and report["measurement_sha256"].startswith("sha256:")
@@ -414,13 +417,13 @@ def test_the_written_report_round_trips_every_metric_exactly(statue_as_policy, t
     assert evaluate_stage_gate(
         _stage_config()["curriculum_kwargs"], {}, stage=1, stance_report=from_json, stage_dir=stage_dir
     ) == (True, [])
-    assert "per-foot minimum > 0.1 N over 0.02 s" in text and "at least 50%" in text
+    assert "per-foot minimum > 0.1 N over 0.01 s" in text and "at least 50%" in text
     assert "after 50 steps" in stance_report.render_hold_summary(from_json)
     with written["stance_heading_panel_csv"].open(newline="") as handle:
         for record in csv.DictReader(handle):
             assert float(record["standard_touch_threshold_n"]) == float(record["floor_contact_threshold_n"]) == 0.1
             assert float(record["floor_down_substep_fraction"]) == 0.5
-            assert float(record["touch_min_window_s"]) == pytest.approx(0.02)
+            assert float(record["touch_min_window_s"]) == pytest.approx(0.01)
             assert int(record["support_window_start_step"]) == 50
             assert record["standard_touch_unsupported_duty"] == record["unsupported_duty"]
     evidence = read_stance_heading_panel(written["stance_heading_panel_csv"])

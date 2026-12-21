@@ -19,6 +19,31 @@ from .test_gait_stance_metrics import statue_trace
 
 
 @pytest.mark.parametrize("dt", [0.01, 0.02])
+def test_alternating_command_amplitude_uses_the_peak_full_second_after_settling(dt):
+    width = round(1 / dt)
+    settle = width + 1
+    trace = statue_trace(settle + 2 * width, dt=dt)
+    actions = trace.action
+    actions[:settle:2] = 1
+    actions[settle:] = np.arange(2 * width)[:, None] * 0.001 - 0.1
+    assert episode_hold_windows(trace, settle_steps=settle)["action_alternating_rms"] == pytest.approx(0)
+
+    # Phase changes between channels must not cancel. The final second
+    # contains exactly one complete window with both alternating channels.
+    amplitude = np.zeros(actions.shape[1])
+    amplitude[:2] = (0.3, -0.4)
+    actions[-width::2] += amplitude
+    actions[-width + 1 :: 2] -= amplitude
+    diag = episode_hold_windows(trace, settle_steps=settle)
+    assert diag["action_alternating_rms"] == pytest.approx(0.5 / math.sqrt(actions.shape[1]))
+
+    actions[-1, 0] = np.nan
+    diag = episode_hold_windows(trace, settle_steps=settle)
+    assert math.isnan(diag["action_alternating_rms"])
+    assert diag["lightest_window_all_feet_support"] == 1
+
+
+@pytest.mark.parametrize("dt", [0.01, 0.02])
 def test_include_the_last_second_without_scoring_settling_or_averaging_step_ratios(dt):
     width = round(1 / dt)
     settle = width
@@ -138,3 +163,18 @@ def test_biped_pad_coverage_distinguishes_loss_of_contact_from_edge_loading():
             assert diag["worst_sole_signed_cop_fore_aft"] == -1
         else:
             assert np.isnan(diag["worst_sole_signed_cop_fore_aft"])
+
+
+@pytest.mark.parametrize("hz", [50, 100])
+def test_25hz_amplitude_is_comparable_after_changing_the_decision_rate(hz):
+    from environments.shared.action_statistics import action_oscillation
+
+    # Identical held commands in physical time, including a ramp and opposite phases.
+    ticks = np.arange(hz)
+    signal = 0.3 * (-1.0) ** (ticks // (hz // 50))
+    actions = np.column_stack((signal, -signal)) + ticks[:, None] / 1000
+    values = action_oscillation(actions, hz)
+    assert values["action_25hz_rms"] == pytest.approx(0.3)
+    if hz == 100:
+        assert action_oscillation(np.column_stack(((-1.0) ** ticks,)), hz)["action_25hz_rms"] == 0
+    assert math.isnan(action_oscillation(actions[:-1], hz)["action_25hz_rms"])

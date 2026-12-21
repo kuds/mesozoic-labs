@@ -509,7 +509,6 @@ def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, 
     thresholds = StanceV2Thresholds.from_curriculum(curriculum)
     env = stage["env_kwargs"]
     thresholds.validate_settle_window(0.002 * int(env["frame_skip"]))
-    # hold_quality/v1's keys are a superseded record in the file's comments, not keys.
     assert not {"max_unsupported_duty", "max_unsupported_duty_ucb", "min_avg_episode_length"} & set(curriculum)
     assert {key for key in curriculum if key in STANCE_V2_THRESHOLD_KEYS} == set(thresholds.declared()) | {
         "required_consecutive"
@@ -519,7 +518,7 @@ def test_the_stance_declares_the_heading_certificate_and_validates_as_it(stage, 
 def test_the_settle_window_and_the_settled_width_reference_end_together(stage, curriculum):
     env = stage["env_kwargs"]
     grace = spawn_grace_steps(0.002 * int(env["frame_skip"]))
-    assert (grace, curriculum["settle_steps"]) == (5, 200)
+    assert (grace, curriculum["settle_steps"]) == (10, 200)
     # The width term targets the animal's own width where the gate's settle ends, and pays only after it.
     assert env["stance_width_reference"] == "settled"
     assert env["stance_width_settle_steps"] == curriculum["settle_steps"]
@@ -591,25 +590,30 @@ def test_the_window_peak_refuses_the_softest_hop_and_the_noise_that_lands_like_i
         assert hop[key] <= max(case[key] for case in JITTERED_STATUE_LANDING.values())
     assert _reasons(curriculum, hop) == {"max_window_peak_floor_force_bw"}
     assert _reasons(_without(curriculum, ("max_window_peak_floor_force_bw",)), hop) == set()
-    assert _reasons(curriculum, JITTERED_STATUE_LANDING["most_airborne"]) == {"max_window_peak_floor_force_bw"}
+    assert _reasons(curriculum, JITTERED_STATUE_LANDING["most_airborne"]) == set(WINDOW_HOP_KEYS)
     assert _reasons(curriculum, JITTERED_STATUE_LANDING["highest_peak"]) == {"max_window_peak_floor_force_bw"}
     worst_admitted = max(case["window_peak_floor_force_bw"] for case in JITTERED_STATUE_WINDOW.values())
     assert worst_admitted < curriculum["max_window_peak_floor_force_bw"] < hop["window_peak_floor_force_bw"]
 
 
 @pytest.mark.parametrize("case", sorted(ADMITTED_SCRIPTS))
-def test_a_soft_bounce_and_a_one_foot_flutter_read_a_statue(curriculum, case):
-    """The block's measured blind spot on this plant, pinned so that closing it updates the records with it.
-
-    A leg is down on a step when it is loaded on half its substeps, and the window pair counts only substeps with
-    both feet off the floor and the peak landing: a bounce that lands under the peak bar and flies under the
-    airborne bar, and a foot lifted for one substep at a time, read a statue on every bar.  A gate revision that
-    refuses them (a periodicity criterion; KNOWN_ISSUES) changes this pin.
-    """
+def test_historical_flight_counts_are_compared_at_their_recorded_duration(curriculum, case):
+    # These counts span 16 s. Compare them with the equivalent exposure at the
+    # new 0.5% allowance, and verify the current 8 s window independently.
+    old_window = dict(curriculum, max_window_airborne_substeps=40)
     episode = ADMITTED_SCRIPTS[case]
-    assert episode["window_airborne_substeps"] <= curriculum["max_window_airborne_substeps"]
-    assert episode["window_peak_floor_force_bw"] <= curriculum["max_window_peak_floor_force_bw"]
-    assert _reasons(curriculum, episode) == set()
+    assert _reasons(old_window, episode) == set()
+    expected = {"max_window_airborne_substeps"} if case == "sine_bounce" else set()
+    assert _reasons(curriculum, episode) == expected
+
+
+def test_flight_allowance_scales_with_scored_seconds(stage, curriculum):
+    skip = stage["env_kwargs"]["frame_skip"]
+    grace = spawn_grace_steps(0.002 * skip)
+    settle = curriculum["settle_steps"]
+    assert curriculum["max_settle_airborne_substeps"] == int((settle - grace) * skip * 15 / 1950)
+    window = stage["env_kwargs"]["max_episode_steps"] - settle
+    assert curriculum["max_window_airborne_substeps"] == 0.005 * window * skip
 
 
 def test_the_settle_width_bar_is_about_three_times_the_statues_worst(curriculum):
@@ -629,13 +633,10 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
 def test_the_reward_rails_are_their_fractions_of_the_statue(curriculum):
     """min_avg_reward is 0.60 of the statue rounded to 10; the reference is pinned to the plant it was measured on.
 
-    The reference is the r3 statue's standing reward under the hold [env] (4574.4, 40 episodes, seeds
-    3042-3081), which physics r4 (the prey removed, dynamics bit-identical) re-measured unchanged;
-    test_statue_constant_freshness.py checks the physics pin.  The collapse detector stays
-    unarmed: the stage declares neither a floor nor a fraction of the reference.
+    Re-measured at 100 Hz on physics r4 using reset seeds 3042–3081.
     """
     reference = curriculum["collapse_peak_floor_reference"]
-    assert reference == 4574.4 and curriculum["statue_constants_physics_revision"] == 4
+    assert reference == 4569.4 and curriculum["statue_constants_physics_revision"] == 4
     assert curriculum["min_avg_reward"] == round(0.60 * reference, -1)
     assert curriculum["min_avg_reward_statue_ratio"] == 0.60
     assert "collapse_peak_floor" not in curriculum and "collapse_peak_floor_fraction" not in curriculum

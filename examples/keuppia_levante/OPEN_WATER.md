@@ -26,13 +26,14 @@ which does not apply to the jet. Re-screen Hold whenever the value changes.
 
 The mantle and all 80 arm segments interact with the [still seawater](../shared/still_seawater.xml)
 through MuJoCo's ellipsoid fluid model and the [added-mass solver](../shared/hydrodynamics.py).
-The model uses semi-implicit Euler with implicit hinge damping. The main timestep is 4 ms,
-with 1 ms for comparison. The approximation omits self-contact, arm-to-arm fluid shielding,
+The model uses semi-implicit Euler with implicit hinge damping. Training uses 2 ms
+physics steps and repeats evaluations at 1 ms. The independent scripted checks below
+retain their 4 ms and 1 ms settings. The approximation omits self-contact, arm-to-arm fluid shielding,
 the free surface and jet wake interactions.
 
 ## Controls
 
-Every 100 ms the policy supplies four values in [−1, 1]. Each force acts in the animal's
+Every 10 ms the policy supplies four values in [−1, 1]. Each force acts in the animal's
 frame. Its position and velocity then follow from the equations of motion.
 
 | Input | Positive command | Negative command |

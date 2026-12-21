@@ -289,7 +289,7 @@ def test_no_recovery_calibration_names_a_retired_identifier_outside_its_recorded
     assert not hits, "these calibration entries name a model by a retired identifier (D-D33)\n" + "\n".join(hits)
     # Neither profile has changed species identity since it was measured.
     for path in paths:
-        history = json.loads(path.read_text(encoding="utf-8"))["restamp_history"]
+        history = json.loads(path.read_text(encoding="utf-8")).get("restamp_history", [])
         assert all("previous_identity" not in entry for entry in history), path
 
 

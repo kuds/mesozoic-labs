@@ -98,7 +98,9 @@ EDITED_SINCE_MEASUREMENT = {
     # the plant, commands, sample window or threshold calculation. New captures also hash episode_outcome.py.
     # Certified Hold now applies to all other land models. Both Compsognathus models keep the
     # fixed-command estimator, selection and floors. Geometry still uses their own root and floor contacts.
-    "environments/shared/scripts/calibrate_recovery.py": "7cc9667891f40adb9d46d3aa9683484e47f2793165d7fef42801befd5f7edb82",
+    # The robot still uses a 20 s, 50 Hz push panel. Recover supplies its environment and
+    # timing directly. Independent held-out trials use the same seeds and frozen force.
+    "environments/shared/scripts/calibrate_recovery.py": "2bc61ba4dccc2b5da594a52317cd99baf6495d0acc80be209ad2af5d01278c04",
     # 2026-12-10, decision D-D82 (R2): RECOVERY_GATE_KIND "recovery_quality/v1" -> "recover_quality/v1", the same gate
     # under its new name (criteria and thresholds unchanged); docstrings reworded.  The kind names the judge, not the
     # measured task; the profiles' capability_spec.gate_kind moved with the D-D82 restamp.
@@ -118,24 +120,10 @@ EDITED_SINCE_MEASUREMENT = {
     # explicit terminal flags and remain calibration inputs only, insufficient for a new certificate.
     # Quiet and live checks now share posture samples and thresholds. The calibrated SI units are unchanged.
     "environments/shared/recovery_evaluation.py": "ca2ade7eebb69271b5480cf19d86491e97ecbe670d78866d9be5348a7b132a18",
-    # The anatomical measurement only.  2026-12-10, decision D-D82 (R2): docstrings only (hold, recover and locomote
-    # wording); executable tokens identical.  2026-12-16, decision D-D83: reward_step_gates() declares the width
-    # latch the reward already had; step(), reset() and the reward never call it, so the measured task is unchanged.
-    # 2026-12-16 (PR #773): action_saturation_threshold's default is reward_functions.ACTION_SATURATION_RAMP_START
-    # (0.9, the same value) and its [0, 1) check is validate_action_saturation_threshold (the same check and message);
-    # every digest is unchanged and both profiles re-assemble (--check).
-    # The anatomical residual hook keeps the same mask, slope and residual**3
-    # evaluation before applying the shared home-relative scaling.
-    # 2026-12-20. Extracted the same peak and airborne touch reductions. Recover keeps its substep window,
-    # denominator, controller and policy inputs. Seeded reward and motion traces match before and after.
-    "environments/compsognathus_longipes/anatomical/env.py": "e469aed87426bedc038e198e6cdafa0cc9ff78a24a2b2b5202eed9c78826b93b",
-    # The stage configs the measurements recorded as stance.toml, moved by decision D-D82 (R2) (see
-    # RENAMED_SINCE_MEASUREMENT).  2026-12-10: the parsed TOML differs only in [stage] name (stance -> hold) and
-    # [curriculum] gate_kind (the same gate under its D-D82 name); [env], [ppo] and every other [curriculum] value are
-    # identical, so the measured task is unchanged.  Comments reworded.  2026-12-10, decision D-D82 (R3): the
-    # anatomical file's min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every other
-    # [curriculum] value are identical (parsed TOML compared), so the measured task is unchanged.  Comments reworded.
-    "configs/compsognathus_longipes/anatomical/hold.toml": "58560eaebd393d684d095f7852632fb53867764ebe483ba80c1dc2d15410a3cb",
+    # The 100 Hz Hold baseline changed only the curriculum collapse reference and the
+    # comments documenting the measurement and why the collapse floor remains unset.
+    # Recover inherits the environment but has its own curriculum. Assembly checks both.
+    "configs/compsognathus_longipes/anatomical/hold.toml": "11d6b8c113f81baa5ed7517277ab272201737b9834f37bb2a3c6da13db2236f9",
     # D-D74 changes the robot's [curriculum] to a six-heading hold certificate. Recovery calibration uses
     # only the unchanged [env] section. Both committed profiles still reassemble byte for byte.  2026-12-10,
     # decision D-D82 (R3): its min_clean_stance_lcb is min_clean_hold_lcb, value unchanged; [env], [ppo] and every
@@ -145,7 +133,6 @@ EDITED_SINCE_MEASUREMENT = {
 #: Recorded sources decision D-D82 (R2) moved, from the path the measurement hashed to the path the same file has
 #: now (pinned in EDITED_SINCE_MEASUREMENT under its new path).
 RENAMED_SINCE_MEASUREMENT = {
-    "configs/compsognathus_longipes/anatomical/stance.toml": "configs/compsognathus_longipes/anatomical/hold.toml",
     "configs/compsognathus_longipes/robot/stance.toml": "configs/compsognathus_longipes/robot/hold.toml",
 }
 
@@ -193,7 +180,9 @@ def test_each_committed_profile_reassembles_byte_for_byte(model_id):
     # Reassembly derives all measured fields. Only the restamp tool writes the
     # history, verified alongside the reset traces in test_phase_c_interface.
     assert tool.render_profile(assembled) == _without_history(profile)
-    assert tool.render_profile({**assembled, "restamp_history": profile["restamp_history"]}) == text
+    if "restamp_history" in profile:
+        assembled["restamp_history"] = profile["restamp_history"]
+    assert tool.render_profile(assembled) == text
 
 
 def test_the_check_cli_passes_on_the_committed_profiles(capsys):
@@ -326,6 +315,44 @@ def test_a_measurement_that_cannot_be_the_profile_is_refused(edit, message):
             measurement_artifact=profile["provenance"]["measurement_artifact"],
             calibration_id=profile["calibration_id"],
         )
+
+
+def test_anatomical_50_hz_measurement_cannot_be_stamped_as_100_hz():
+    old = REPOSITORY_ROOT / "environments/compsognathus_longipes/data/recovery_calibration_anatomical_r4.json.gz"
+    with pytest.raises(tool.AssemblyError, match="Recover environment|selected"):
+        tool.assemble_recovery_profile(
+            ANATOMICAL, tool.read_measurement(old), measurement_artifact=old.name, calibration_id="stale"
+        )
+
+
+@pytest.mark.parametrize("key", ["control_dt_s", "reentry_deadline_steps", "dwell_steps"])
+def test_assembly_requires_the_measured_clock_and_judge(key):
+    _, profile, raw = _committed(ANATOMICAL)
+    evidence = json.loads(raw)
+    for panel in evidence["heldout_diagnostic_panels"]:
+        panel["discrete_timing"][key] *= 2
+    with pytest.raises(tool.AssemblyError, match="recovery timing"):
+        tool.assemble_recovery_profile(
+            ANATOMICAL,
+            json.dumps(evidence).encode(),
+            measurement_artifact=profile["provenance"]["measurement_artifact"],
+            calibration_id="stale",
+        )
+
+
+@pytest.mark.parametrize(("model", "hz"), [(ANATOMICAL, 100), (ROBOT, 50)])
+def test_fixed_command_recovery_preserves_physical_windows(model, hz):
+    _, profile, raw = _committed(model)
+    calibration = json.loads(raw)["quiet_calibration"]
+    with collector._new_env(model, profile["recovery_env_kwargs"]["perturbation_capture_velocity_multiple"]) as env:
+        assert env.dt == pytest.approx(1 / hz)
+        assert env.max_episode_steps * env.dt == pytest.approx(20.0)
+        assert env._push_duration_steps * env.dt == pytest.approx(0.20)
+        assert calibration["settle_steps"] * env.dt == pytest.approx(1.0)
+        assert calibration["postsettle_steps_per_episode"] * env.dt == pytest.approx(19.0)
+        spec = profile["capability_spec"]
+        assert spec["recovery_t_recover_steps"] * env.dt == pytest.approx(0.8)
+        assert spec["recovery_dwell_steps"] * env.dt == pytest.approx(0.4)
 
 
 def test_a_selection_the_recovery_stage_does_not_run_is_refused(monkeypatch):

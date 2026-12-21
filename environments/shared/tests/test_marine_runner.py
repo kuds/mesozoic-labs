@@ -144,7 +144,7 @@ def _archive(path, **metadata):
     from zipfile import ZipFile
 
     with ZipFile(path, "w") as z:
-        z.writestr("data", json.dumps({"clip_range": 0.2, "n_epochs": 2, **metadata}))
+        z.writestr("data", json.dumps({"clip_range": 0.2, "n_epochs": 2, "marine_decision_s": 0.01, **metadata}))
         z.writestr("policy.pth", b"not a policy")
 
 
@@ -161,6 +161,20 @@ def test_preflight_reads_checkpoint_metadata_relative_to_checkout(tmp_path, name
     assert not checks["archive"].bytecode_members
     assert str(archive) in capsys.readouterr().out
     assert list(tmp_path.iterdir()) == [archive]
+
+
+@pytest.mark.parametrize("interval", [None, 0.1])
+def test_plant_override_cannot_resume_a_different_or_unknown_control_rate(tmp_path, interval):
+    from examples.shared.marine_plant import current_plant
+    from examples.shared.train_marine import Task, check_checkpoint
+
+    task = Task()
+    archive = tmp_path / "old.zip"
+    tags = {"marine_decision_s": interval}
+    plant = current_plant(task.species)
+    _archive(archive, marine_species=task.species, marine_behavior="hold", marine_plant=plant, **tags)
+    with pytest.raises(ValueError, match="decision interval"):
+        check_checkpoint(archive.read_bytes(), task, training=True, allow_plant_change=True)
 
 
 def test_preflight_refuses_missing_or_corrupt_checkpoint(tmp_path, monkeypatch):

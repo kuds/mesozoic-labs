@@ -185,7 +185,7 @@ def assemble_recovery_profile(
     *measurement_artifact* is the repository path the measurement is kept at; *calibration_id* names the profile.
     Raises :class:`AssemblyError` when the measurement cannot be the model's profile on this tree.
     """
-    from environments.shared.config import load_stage_config
+    from environments.shared.config import build_env, load_stage_config
     from environments.shared.curriculum.gate_resolver import REQUIRED_PAIRED_NULLS
     from environments.shared.plant_contract import current_plant_identity
     from environments.shared.recovery_calibration import CAPABILITY_KEYS, PROFILE_SCHEMA
@@ -225,6 +225,27 @@ def assemble_recovery_profile(
     missing = [key for key in CAPABILITY_KEYS if key not in curriculum]
     if missing:
         raise AssemblyError(f"the recover stage's curriculum does not set {missing}")
+    measured = evidence.get("recovery_env_kwargs")
+    if measured is None:
+        # The robot's archived measurement stored Hold and the measured push separately.
+        push = heldout["perturbation"]
+        measured = {
+            **evidence["stance_env_kwargs"],
+            "perturbation_capture_velocity_multiple": selected,
+            "perturbation_interval": push["interval_s"],
+            "perturbation_jitter": push["jitter_s"],
+            "perturbation_duration": push["duration_s"],
+            "perturbation_direction": push["direction"],
+        }
+    if measured != env_kwargs:
+        raise AssemblyError("the measured Recover environment differs from the current stage")
+    with build_env(model_id, "recover") as env:
+        if (
+            timing["control_dt_s"] != env.dt
+            or timing["reentry_deadline_steps"] != curriculum["recovery_t_recover_steps"]
+            or timing["dwell_steps"] != curriculum["recovery_dwell_steps"]
+        ):
+            raise AssemblyError("the measured recovery timing differs from the current stage")
     identity = current_plant_identity(model_id).to_dict()
     model_path = identity["model_path"]
     recorded = evidence["provenance"]["source_sha256"].get(model_path)

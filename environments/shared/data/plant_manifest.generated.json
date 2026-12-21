@@ -101,7 +101,7 @@
     },
     "compsognathus_longipes": {
       "anatomical": {
-        "bundle_sha256": "sha256:6173a40fe5041a4afa834a4a9d508e53e46e23dd2582a42645b791c093ea5809",
+        "bundle_sha256": "sha256:18632406f4709a4a7206d9db626d9c6af1d3ccfc475e51d261e4f35f5afe7309",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.compsognathus_longipes.anatomical.env:CompsognathusLongipesAnatomicalEnv",
         "model_path": "environments/compsognathus_longipes/anatomical/assets/compsognathus_longipes_anatomical.xml",
@@ -117,9 +117,9 @@
           "action_dim": 14,
           "observation_dim": 51,
           "observation_schema": "bipedal-heading-free/v1",
-          "revision": 8,
+          "revision": 9,
           "schema": "mesozoic.policy-interface/v1",
-          "sha256": "sha256:f8dd399ebb419a083317b8d535ff5ecc8362cdee3a9278c2acf9d75446672f40"
+          "sha256": "sha256:065c8b11e6e8f94012fe6bb569db724689f092e7d275bec47e102b5b321339db"
         },
         "source": {
           "closure_sha256": "sha256:74c8f9d9a4d50e8bb21247e0e526dda6fb2b80764d0baa1242f7fc8c210d3b6f",

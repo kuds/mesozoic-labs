@@ -26,6 +26,7 @@ from environments.shared.config import load_stage_config
 from environments.shared.curriculum.recovery_gate import binomial_lcb, binomial_ucb
 from environments.shared.episode_outcome import survived_horizon
 from environments.shared.file_io import atomic_write_json, sha256_hex
+from environments.shared.gait.events import steps_for
 from environments.shared.model_id import EMBODIMENTS, ModelId
 from environments.shared.paths import REPOSITORY_ROOT as REPO_ROOT
 from environments.shared.perturbation import derive_push_parameters, home_floor_contacts
@@ -44,9 +45,7 @@ QUIET_SEED = 1042
 SELECTION_SEED = 2042
 HELDOUT_SEED = 7042
 STRESS_SEED = 8042
-SETTLE_STEPS = 50
-RECOVER_STEPS = 40
-DWELL_STEPS = 20
+QUIET_SETTLE_S = 1.0
 MULTIPLES = (0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0)
 FLOORS = {"height_error_max_m": 0.005, "tilt_max_rad": 0.08, "planar_speed_max_mps": 0.08}
 
@@ -65,24 +64,28 @@ def _source_paths(model_id: ModelId) -> list[str]:
 
     This script, the model's environment modules (the embodiment's class and
     its bases inside ``environments/<species>/``), the shared base environment,
-    perturbation and recover-gate judge, the model's MJCF and its hold config.
+    perturbation and recover-gate judge, the model's MJCF and its stage configs.
     """
     env_modules = [
         Path(inspect.getsourcefile(cls) or "").resolve().relative_to(REPO_ROOT).as_posix()
         for cls in env_class(model_id).__mro__
         if cls.__module__.startswith(f"environments.{model_id.species}.")
     ]
-    stance = load_stage_manifest(model_id).resolve("hold").config_file
+    manifest = load_stage_manifest(model_id)
     return [
         "environments/shared/scripts/calibrate_recovery.py",
         *env_modules,
         "environments/shared/base_env.py",
         "environments/shared/perturbation.py",
         "environments/shared/episode_outcome.py",
+        "environments/shared/gait/events.py",
         "environments/shared/recovery_evaluation.py",
         "environments/shared/curriculum/recovery_gate.py",
         str(model_entry(model_id)["model_path"]),
-        (model_id.path(Path("configs")) / stance).as_posix(),
+        *(
+            (model_id.path(Path("configs")) / manifest.resolve(stage).config_file).as_posix()
+            for stage in ("hold", "recover")
+        ),
     ]
 
 
@@ -116,15 +119,11 @@ class TracedEnv:
         return result
 
 
-def _new_env(model_id: ModelId, multiple: float, interval: float = 2.0) -> Any:
-    kwargs = dict(load_stage_config(model_id, "hold")["env_kwargs"])
-    kwargs.update(
-        perturbation_capture_velocity_multiple=multiple,
-        perturbation_interval=interval,
-        perturbation_jitter=0.25,
-        perturbation_duration=0.20,
-        perturbation_direction="uniform_horizontal",
-    )
+def _new_env(model_id: ModelId, multiple: float, interval: float | None = None) -> Any:
+    kwargs = dict(load_stage_config(model_id, "recover")["env_kwargs"])
+    kwargs["perturbation_capture_velocity_multiple"] = multiple
+    if interval is not None:
+        kwargs["perturbation_interval"] = interval
     return get_species_config(model_id).env_class(**kwargs)
 
 
@@ -170,6 +169,8 @@ def _geometry(env: Any) -> dict[str, Any]:
 
 def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
     env = _new_env(model_id, 0.0)
+    settle_steps = steps_for(QUIET_SETTLE_S, env.dt)
+    dwell_steps = load_stage_config(model_id, "recover")["curriculum_kwargs"]["recovery_dwell_steps"]
     traces = []
     lengths = []
     try:
@@ -186,14 +187,14 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
                 raise RuntimeError(f"{model_id}: quiet zero-command null did not survive every calibration episode")
             traces.append(np.asarray(trace))
             lengths.append(len(trace))
-        samples = np.concatenate([trace[SETTLE_STEPS:] for trace in traces])
+        samples = np.concatenate([trace[settle_steps:] for trace in traces])
         reference, p999, safe = quiet_posture_thresholds(samples, floors=FLOORS)
         episode_rows = []
         for index, episode_trace in enumerate(traces):
             mask = _safe_mask(episode_trace, safe, reference)
             unsafe = np.flatnonzero(~mask)
             first_dwell = next(
-                (step for step in range(len(mask) - DWELL_STEPS + 1) if np.all(mask[step : step + DWELL_STEPS])),
+                (step for step in range(len(mask) - dwell_steps + 1) if np.all(mask[step : step + dwell_steps])),
                 None,
             )
             episode_rows.append(
@@ -202,16 +203,16 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
                     "length": lengths[index],
                     "first_safe_dwell_start_s": None if first_dwell is None else (first_dwell + 1) * env.dt,
                     "last_unsafe_state_time_s": None if not len(unsafe) else (int(unsafe[-1]) + 1) * env.dt,
-                    "postsettle_safe_fraction": float(np.mean(mask[SETTLE_STEPS:])),
+                    "postsettle_safe_fraction": float(np.mean(mask[settle_steps:])),
                 }
             )
         return {
             "source_controller": "zero_command_position_pd_not_certified_stance",
             "calibration_seeds": [QUIET_SEED, QUIET_SEED + episodes - 1],
-            "postsettle_steps_per_episode": env.max_episode_steps - SETTLE_STEPS,
+            "postsettle_steps_per_episode": env.max_episode_steps - settle_steps,
             "postsettle_samples": len(samples),
-            "settle_steps": SETTLE_STEPS,
-            "settle_seconds": SETTLE_STEPS * env.dt,
+            "settle_steps": settle_steps,
+            "settle_seconds": settle_steps * env.dt,
             "height_reference_m": reference,
             "quiet_p99_9": p999,
             "engineering_floors": FLOORS,
@@ -229,6 +230,7 @@ def _quiet(model_id: ModelId, episodes: int) -> dict[str, Any]:
 
 def _quiet_brace(model_id: ModelId, calibration: dict[str, Any], episodes: int) -> dict[str, Any]:
     env = _new_env(model_id, 0.0)
+    settle_steps = calibration["settle_steps"]
     rows = []
     try:
         for seed in range(QUIET_SEED, QUIET_SEED + episodes):
@@ -247,8 +249,8 @@ def _quiet_brace(model_id: ModelId, calibration: dict[str, Any], episodes: int) 
                     "terminated": bool(terminated),
                     "truncated": bool(truncated),
                     "full_horizon": survived_horizon(len(trace), env.max_episode_steps, terminated=terminated),
-                    "postsettle_safe_fraction": float(np.mean(mask[SETTLE_STEPS:]))
-                    if len(mask) > SETTLE_STEPS
+                    "postsettle_safe_fraction": float(np.mean(mask[settle_steps:]))
+                    if len(mask) > settle_steps
                     else 0.0,
                 }
             )
@@ -265,8 +267,11 @@ def _panel(
     episodes: int,
     seed: int,
     brace: bool = False,
-    interval: float = 2.0,
+    interval: float | None = None,
 ) -> dict[str, Any]:
+    curriculum = load_stage_config(model_id, "recover")["curriculum_kwargs"]
+    recover_steps = curriculum["recovery_t_recover_steps"]
+    dwell_steps = curriculum["recovery_dwell_steps"]
     env = _new_env(model_id, multiple, interval)
     traced = TracedEnv(env)
     try:
@@ -277,8 +282,8 @@ def _panel(
             controller_id="fixed_brace_pd" if brace else "zero_command_pd",
             episodes=episodes,
             seed=seed,
-            t_recover_steps=RECOVER_STEPS,
-            dwell_steps=DWELL_STEPS,
+            t_recover_steps=recover_steps,
+            dwell_steps=dwell_steps,
             safe_set=calibration["safe_set"],
             height_reference=calibration["height_reference_m"],
         )
@@ -289,7 +294,7 @@ def _panel(
         rows = []
         for row in evidence.shoves:
             trace = np.asarray(traced.traces[row.episode - 1])
-            response = trace[row.start_step : min(len(trace), row.end_step + RECOVER_STEPS + DWELL_STEPS)]
+            response = trace[row.start_step : min(len(trace), row.end_step + recover_steps + dwell_steps)]
             rows.append(
                 {
                     **asdict(row),
@@ -315,8 +320,8 @@ def _panel(
                 "interval_steps": env._push_interval_steps,
                 "jitter_steps": env._push_jitter_steps,
                 "minimum_start_spacing_s": (env._push_interval_steps - 2 * env._push_jitter_steps) * env.dt,
-                "reentry_deadline_steps": RECOVER_STEPS,
-                "dwell_steps": DWELL_STEPS,
+                "reentry_deadline_steps": recover_steps,
+                "dwell_steps": dwell_steps,
             },
             "summary": {
                 "episodes": episodes,
@@ -396,34 +401,27 @@ def _run_model(arguments: tuple[ModelId, int, int, int, int, str | None]) -> dic
                     flush=True,
                 )
             screens.sort(key=lambda panel: panel["perturbation"]["capture_velocity_multiple"])
-    # An engineering task choice, not an optimizer or convergence result.
-    # Prefer the first challenge that defeats >=50% of all-push episodes
-    # while still allowing at least 25% full-horizon PD-null survival.
-    candidates = _candidates(screens)
-    if not candidates:
-        raise RuntimeError(f"{model_id}: no screened multiple meets selection rule; expand/reconsider sweep")
-    selected = candidates[0]["perturbation"]["capture_velocity_multiple"]
-    print(f"SELECTED {model_id}: {selected:g}", flush=True)
-    quiet_brace = _quiet_brace(model_id, calibration, quiet_episodes)
-    heldout = [
-        _panel(model_id, calibration, multiple=selected, episodes=heldout_episodes, seed=HELDOUT_SEED, brace=brace)
-        for brace in (False, True)
-    ]
-    stress = [
-        _panel(
-            model_id,
-            calibration,
-            multiple=1.25 * selected,
-            interval=1.9,
-            episodes=heldout_episodes,
-            seed=STRESS_SEED,
-            brace=brace,
-        )
-        for brace in (False, True)
-    ]
+        candidates = _candidates(screens)
+        if not candidates:
+            raise RuntimeError(f"{model_id}: no screened multiple meets selection rule; expand/reconsider sweep")
+        selected = candidates[0]["perturbation"]["capture_velocity_multiple"]
+        print(f"SELECTED {model_id}: {selected:g}", flush=True)
+        quiet_brace = _quiet_brace(model_id, calibration, quiet_episodes)
+        # The force is frozen before either independent diagnostic panel is run.
+        panel_for = partial(_panel, model_id, calibration, episodes=heldout_episodes)
+        heldout_jobs = [pool.submit(panel_for, multiple=selected, seed=HELDOUT_SEED, brace=b) for b in (False, True)]
+        stress_jobs = [
+            pool.submit(panel_for, multiple=1.25 * selected, interval=1.9, seed=STRESS_SEED, brace=b)
+            for b in (False, True)
+        ]
+        heldout = [job.result() for job in heldout_jobs]
+        stress = [job.result() for job in stress_jobs]
     result = {
         **model_id.record(),
-        "stance_env_kwargs": load_stage_config(model_id, "hold")["env_kwargs"],
+        "recovery_env_kwargs": {
+            **load_stage_config(model_id, "recover")["env_kwargs"],
+            "perturbation_capture_velocity_multiple": selected,
+        },
         "quiet_calibration": calibration,
         "quiet_brace_check": quiet_brace,
         "selection_rule": "first ascending multiple with zero-command success <=0.5 and full-horizon survival >=0.25",

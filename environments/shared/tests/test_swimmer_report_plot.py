@@ -9,9 +9,9 @@ pytest.importorskip("matplotlib")
 
 
 def _checkpoint(step):
-    # The starts passing at 4 ms and 1 ms are different, despite equal marginal counts.
+    # The starts passing at 2 ms and 1 ms are different, despite equal marginal counts.
     return dict(
-        total_decisions=step, trials=2, passed_4ms=1, passed_1ms=1, passed_both=0, mean_hold_s=41, worst_hold_s=32
+        total_decisions=step, trials=2, passed_2ms=1, passed_1ms=1, passed_both=0, mean_hold_s=4.1, worst_hold_s=3.2
     )
 
 
@@ -19,7 +19,7 @@ def test_report_preserves_matched_counts_and_pools_valid_intervals(tmp_path, mon
     earlier, latest = _checkpoint(512), _checkpoint(1024)
     latest["selected"] = True
     trial = dict(
-        task="hold", phase="policy", total_decisions=1024, timestep_s=0.004, decisions=3, left_flap_force_cap_share=0.0
+        task="hold", phase="policy", total_decisions=1024, timestep_s=0.002, decisions=3, left_flap_force_cap_share=0.0
     )
     episodes = [
         trial,
@@ -37,7 +37,7 @@ def test_report_preserves_matched_counts_and_pools_valid_intervals(tmp_path, mon
     report_plot.plot_report(tmp_path, episodes, [latest, earlier], learning)
     held, _, _, limits = figures["report.png"].axes
     lines = {line.get_label(): line for line in held.lines}
-    assert list(lines["4 ms"].get_ydata()) == [0.5, 0.5]
+    assert list(lines["2 ms"].get_ydata()) == [0.5, 0.5]
     assert list(lines["Both on the same start"].get_ydata()) == [0, 0]
     assert limits.patches[0].get_height() == 0.25
     value = figures["learning.png"].axes[4].lines[0]
@@ -45,7 +45,7 @@ def test_report_preserves_matched_counts_and_pools_valid_intervals(tmp_path, mon
 
 
 def test_legacy_screen_without_ppo_or_completed_decisions(tmp_path):
-    failed = dict(_checkpoint(2048), passed_4ms=0, passed_1ms=0, mean_hold_s=0.004, worst_hold_s=0.004)
+    failed = dict(_checkpoint(2048), passed_2ms=0, passed_1ms=0, mean_hold_s=0.002, worst_hold_s=0.002)
     episode = dict(task="hold", phase="policy", total_decisions=2048, decisions=0, first_failure="physics_warning")
     report_plot.plot_report(tmp_path, [episode], [failed], [])
     assert (tmp_path / "report.png").read_bytes().startswith(b"\x89PNG")

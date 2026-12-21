@@ -13,7 +13,7 @@ from examples.shared.swimming import FIN, SwimmingEnv
 from .swimmer_judge import check_with_judge, short_hold
 
 
-@pytest.mark.parametrize(("seed", "dt"), [(9004, 0.004), (8006, 0.001)])
+@pytest.mark.parametrize(("seed", "dt"), [(9004, 0.002), (8006, 0.001)])
 def test_short_hold_matches_frozen_judge(seed, dt):
     check_with_judge(_check_short_hold, seed, dt)
 
@@ -21,7 +21,7 @@ def test_short_hold_matches_frozen_judge(seed, dt):
 def _check_short_hold(recheck, _replay_targets, seed, dt):
     # Replay the original sample-and-hold timing for this historical comparison.
     def sampled(action, step, substeps):
-        return np.repeat(fin_targets(action, step, 1), substeps, axis=0)
+        return np.repeat(fin_targets(action, step // 10 * 10, 1), substeps, axis=0)
 
     with patch("examples.nanaimoteuthis_haggarti.hold.fin_targets", sampled):
         _compare_frozen(recheck, seed, dt)
@@ -31,15 +31,16 @@ def _compare_frozen(recheck, seed, dt):
     swimmer, row = short_hold(recheck, seed, dt)
     env = FinHoldEnv(timestep_s=dt)
     _, info = env.reset(seed=seed)
-    assert info["seed"] == seed and env.substeps == round(0.1 / dt)
+    assert info["seed"] == seed and env.substeps == round(env.decision_dt / dt)
     initial = mujoco.MjData(env.model)
     recheck.harness.apply_start(env.model, initial, recheck.harness.start_of(seed))
     np.testing.assert_allclose(env.data.qpos, initial.qpos, atol=1e-13)
     np.testing.assert_allclose(env.data.qvel, initial.qvel, atol=1e-13)
     for k, action in enumerate(row["trace"]["acts"], start=1):
-        obs, reward, terminated, truncated, info = env.step(np.array(action))
-        assert not terminated and not truncated and not info["is_success"] and np.isfinite(reward)
-        assert env.observation_space.contains(obs)
+        for _ in range(10):  # The frozen judge holds each action for 100 ms.
+            obs, reward, terminated, truncated, info = env.step(np.array(action))
+            assert not terminated and not truncated and not info["is_success"] and np.isfinite(reward)
+            assert env.observation_space.contains(obs)
         assert env.data.time == pytest.approx(0.1 * k)
         np.testing.assert_allclose(env.data.ctrl, swimmer.motion.samples[k]["target_rad"], atol=1e-13)
         for field, metric in [("vertical_m", "dz"), ("drift_m", "drift"), ("tilt_deg", "tilt")]:
@@ -94,8 +95,8 @@ def test_automatic_reset_reports_a_replayable_start():
 
 def test_signed_fin_commands_and_action_validation():
     action = np.array([1, -1, -0.5, 0.25])
-    np.testing.assert_allclose(fin_targets(action, 0, 25)[0], [0, 0.8375, 0, -0.209375])
-    np.testing.assert_allclose(fin_targets(action, 5, 25)[0], [0.95, 0, -0.475, 0], atol=1e-12)
+    np.testing.assert_allclose(fin_targets(action, 0, 5)[0], [0, 0.8375, 0, -0.209375])
+    np.testing.assert_allclose(fin_targets(action, 50, 5)[0], [0.95, 0, -0.475, 0], atol=1e-12)
     env = FinHoldEnv()
     assert env.action_space.shape == (4,)
     env.reset(seed=42)
@@ -107,7 +108,7 @@ def test_signed_fin_commands_and_action_validation():
     np.testing.assert_array_equal(env.data.ctrl, np.zeros(4))
 
 
-@pytest.mark.parametrize("dt", [0.004, 0.001])
+@pytest.mark.parametrize("dt", [0.002, 0.001])
 def test_phase_advances_with_physics_in_both_fin_environments(dt):
     action = np.array([0.8, -0.5, 0.4, 0.25])
     with FinHoldEnv(timestep_s=dt) as hold, SwimmingEnv(FIN, "hold", timestep_s=dt) as swim:
@@ -123,7 +124,7 @@ def test_phase_advances_with_physics_in_both_fin_environments(dt):
             with patch.object(env.solver, "step", capture):
                 env.step(action)
                 env.step(action)
-            phase = np.pi * dt * np.arange(round(0.2 / dt))
+            phase = np.pi * dt * np.arange(round(2 * env.decision_dt / dt))
             flap, pitch = 0.95 * np.sin(phase), -0.8375 * np.cos(phase)
             expected = action * np.column_stack([flap, pitch, flap, pitch])
             np.testing.assert_allclose(targets, expected, rtol=0, atol=1e-14)
@@ -149,8 +150,8 @@ def test_observation_uses_current_heading_and_wet_state():
         data.qvel[3:6],
         heading @ data.qvel[:3],
         heading @ data.qacc[:3],
-        np.sin(np.pi / 10),
-        np.cos(np.pi / 10),
+        np.sin(np.pi / 100),
+        np.cos(np.pi / 100),
         offset[2],
         offset[:2],
         np.zeros(3),
@@ -174,7 +175,7 @@ def test_observation_uses_current_heading_and_wet_state():
 def test_only_a_complete_unbroken_hold_succeeds(crossing):
     env = FinHoldEnv()
     env.reset(seed=42)
-    assert env.max_steps == 1200 and env.decision_dt == 0.1
+    assert env.max_steps == 1000 and env.decision_dt == 0.01
     if crossing == "depth":
         env.data.qpos[2] -= 0.6
     elif crossing == "drift":
@@ -188,7 +189,7 @@ def test_only_a_complete_unbroken_hold_succeeds(crossing):
     assert info["first_failure"] == crossing
     assert info["within_limits"] == (crossing is None)
 
-    # Exercise the horizon decision from a recovered pose without a full 120 s rollout.
+    # Exercise the horizon decision from a recovered pose without a full 10 s rollout.
     mujoco.mj_resetData(env.model, env.data)
     env.steps = env.max_steps - 1
     env.data.time = env.steps * env.decision_dt
@@ -198,7 +199,7 @@ def test_only_a_complete_unbroken_hold_succeeds(crossing):
     assert info["first_failure"] == crossing
     assert info["within_limits"]
     if crossing:
-        assert info["first_failure_s"] == pytest.approx(0.1)
+        assert info["first_failure_s"] == pytest.approx(0.01)
         field, limit = {"depth": ("peak_vertical_m", 0.5), "drift": ("peak_drift_m", 5), "tilt": ("peak_tilt_deg", 15)}[
             crossing
         ]

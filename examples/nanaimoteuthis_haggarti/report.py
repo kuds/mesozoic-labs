@@ -9,14 +9,20 @@ from collections.abc import Callable
 from math import hypot, isclose
 from pathlib import Path
 
-from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
+from environments.shared.action_statistics import OSCILLATION_FIELDS
+from environments.shared.file_io import atomic_write_csv
+from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
 from environments.shared.swimmer_config import FIN
+from examples.shared.swim_report import write_summary
+from examples.shared.swim_saturation import control_summary
 from examples.shared.swim_screen import (
+    DECISION_S,
     checkpoint_metrics,
     checkpoint_table,
     finite,
     hard_stop,
     hold_violations,
+    horizon_s,
     screen_identity,
     select_checkpoint,
     validate_trial_inputs,
@@ -141,6 +147,9 @@ def _validate_hold_trial(trace: dict, trial: dict, metrics: dict) -> None:
     terminated = stop or fault
     if (
         trace.get("partial")
+        or trace["decision_s"] != DECISION_S
+        or trace["horizon_s"] != horizon_s("hold")
+        or trace["max_steps"] != FinHoldEnv.max_steps
         or not 1 <= trial["decisions"] <= FinHoldEnv.max_steps
         or any(hard_stop(s["vertical_m"], s["tilt_deg"]) for s in samples[1:-1])
         or (stop and fault)
@@ -173,7 +182,7 @@ def _evaluations(root: Path, path: Path, screen: dict):
     """Read evaluation traces by their recorded identities. Never discover new trials from stray files."""
     for phase in ("policy", "zero"):
         for pair in screen[phase]["pairs"]:
-            for ms in (4, 1):
+            for ms in SWIM_TIMESTEPS_MS:
                 trial = pair[f"{ms}ms"]
                 trace_path = path.parent / "evaluation" / f"{phase}-{pair['seed']}-{ms}ms.json"
                 trace = _read(trace_path)
@@ -248,6 +257,8 @@ def _paired(episodes: list[dict]) -> list[dict]:
         "target_speed_m_s",
         "target_heading_deg",
         "source_timestep_s",
+        "decision_s",
+        "horizon_s",
         "start_heading_deg",
         "yaw_torque_N_m",
         "torque_onset_s",
@@ -262,13 +273,13 @@ def _paired(episodes: list[dict]) -> list[dict]:
             groups[(Path(row["trace"]).parent, tuple(row.get(k) for k in keys))].append(row)
     pairs = []
     for (_, key), rows in groups.items():
-        by_ms = {r["timestep_s"]: r for r in rows}
-        if len(rows) != 2 or set(by_ms) != {0.004, 0.001}:
+        # The motion reader checks the two allowed physics rates for each task.
+        if len(rows) != 2 or rows[0]["timestep_s"] == rows[1]["timestep_s"]:
             continue
-        a, b = by_ms[0.004], by_ms[0.001]
+        a, b = rows
         pair = dict(zip(keys, key))
         pair.update(passed_both=a["passed"] and b["passed"], disagreement=a["passed"] != b["passed"])
-        for field in (
+        fields: tuple[str, ...] = (
             "trace",
             "passed",
             "complete",
@@ -282,9 +293,13 @@ def _paired(episodes: list[dict]) -> list[dict]:
             "peak_vertical_m",
             "peak_tilt_deg",
             "peak_drift_m",
-        ):
-            pair[f"{field}_4ms"] = a.get(field)
-            pair[f"{field}_1ms"] = b.get(field)
+        )
+        if "action_alternating_rms" in a:
+            fields += OSCILLATION_FIELDS
+        for row in rows:
+            ms = round(row["timestep_s"] * 1000)
+            for field in fields:
+                pair[f"{field}_{ms}ms"] = row.get(field)
         pairs.append(pair)
     return pairs
 
@@ -328,7 +343,8 @@ def _markdown(summary: dict, checkpoints: list[dict], episodes: list[dict]) -> s
         lines += [
             "## Hold by checkpoint",
             "",
-            "A pass requires 120 seconds within the depth, tilt and drift limits. Times use the earlier violation on each start across 4 ms and 1 ms.",
+            f"A pass requires {horizon_s('hold'):g} seconds within the depth, tilt and drift limits. "
+            "Times use the earlier violation on each start across both physics rates.",
             "",
             "A physics fault in either the policy or neutral trials excludes the checkpoint from selection.",
             "",
@@ -439,17 +455,10 @@ def build_report(roots: list[Path], output: Path, *, plot: bool = True) -> dict:
 
         plot_report(output, episodes, checkpoints, learning)
     summary = _summary(episodes, checkpoints, paired)
-    # Report only: the latest checkpoint's policy episodes' saturation, ranked (the swim report's summary and block).
-    from examples.shared.swim_saturation import saturation_block, saturation_summary
-
     policy = [e for e in episodes if e.get("phase") == "policy" and e.get("total_decisions") is not None]
     newest = max((e["total_decisions"] for e in policy), default=None)
-    summary["saturation"] = saturation_summary([e for e in policy if e["total_decisions"] == newest])
-    markdown = _markdown(summary, checkpoints, episodes)
-    if block := saturation_block(summary):
-        markdown += "\n## Actuator saturation\n\n```\n" + block + "\n```\n"
-    atomic_write_text(output / "summary.md", markdown)
-    atomic_write_json(output / "summary.json", summary, allow_nan=False)
+    summary.update(control_summary([e for e in policy if e["total_decisions"] == newest]))
+    write_summary(roots, output, summary, _markdown(summary, checkpoints, episodes))
     return summary
 
 

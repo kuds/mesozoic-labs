@@ -1909,7 +1909,7 @@ class Curriculum:
             # Each judged node's results, from its verdict. A checkpoint the verdict was judged on under another root (a run
             # copied off Drive, or opened under another mount) is found again from the verdict's stage-directory-relative,
             # hash-bound pair. The control step the summary multiplies episode lengths by is not in a verdict: a bare env of
-            # the node's task answers it, as generate_stage_artifacts takes it (the Compsognathus pair steps at 0.02 s).
+            # the node's task answers it, as generate_stage_artifacts takes it.
             _publish_results = {}
             for node in stages:
                 if node.verdict is None:  # Reused from the trunk.

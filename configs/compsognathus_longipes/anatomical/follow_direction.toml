@@ -6,7 +6,7 @@ name = "follow_direction"
 description = "Follow changing headings and speeds on flat ground, including stops and restarts"
 
 [env]
-max_episode_steps = 1250 # 25 seconds at 50 Hz
+max_episode_steps = 2500 # 25 seconds at 100 Hz
 
 [commands]
 # At each switch, draw another speed from the inherited half-to-full cruise range

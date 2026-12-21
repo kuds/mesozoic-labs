@@ -36,8 +36,8 @@ stand_settings_from_hold = [
     "support_force_aggregation", "foot_terms_min_support_force",
 ]
 # The episode.
-frame_skip = 10
-max_episode_steps = 1000
+frame_skip = 5
+max_episode_steps = 2000
 reset_noise_scale = 0.01
 max_tilt_angle = 0.7
 
@@ -54,7 +54,7 @@ speed_range = [0.04, 0.08]              # [0.5, 1] x cruise_speed
 stop_probability = 0.15                # Whole-episode stands: no switch comes within the horizon to draw another
 initial_heading_offset_max = 0.26      # rad: the requested heading is the spawn's turned by U(-0.26, 0.26) (15 deg)
 turn_increment_max = 0.0               # No turns
-switch_interval_s = 600.0              # Longer than the 20 s horizon (1000 steps x 0.02 s), so no scheduled switch
+switch_interval_s = 600.0              # Longer than the 20 s horizon (2000 steps x 0.01 s), so no scheduled switch
 switch_jitter_s = 0.0
 turn_slowdown = true
 yaw_rate_max = 0.3
@@ -62,11 +62,11 @@ yaw_rate_max = 0.3
 # recipes' weight, on every model.
 tracking_weight = 2.5
 # The tracking window (D-D64): at a moving command the term, the metrics and the gate read the trailing mean of the
-# last 1.22 s (61 steps of 0.02 s), so a gait's within-stride sway cancels over a stride; a stop is scored per step.
+# last 1.23 s (123 steps at 100 Hz). A stop is scored per step.
 # The rule on every locomote stage: the stride at the slowest end-state command, 0.5 x cruise (0.04 m/s).  No reference
 # walk runs on this plant, so the stride is the T. rex reference's dimensionless one (T sqrt(g/L) = 3.40 at Froude
 # 0.0445) scaled to this model's Froude number as T sqrt(g/L) ~ Fr^-0.2: L = 0.2396 m (the gait module's), Fr 6.8e-4.
-tracking_window_s = 1.22               # D-D64: 3.40 x (6.8e-4/0.0445)^-0.2 x sqrt(0.2396/9.81) = 1.227 s
+tracking_window_s = 1.23               # D-D64: 3.40 x (6.8e-4/0.0445)^-0.2 x sqrt(0.2396/9.81) = 1.227 s
 # The cruise ramp (D-D62 (5)): training commands start at 0.25 x these speeds and reach them at 2M steps; the
 # evaluation env and the gate panels run the end state.  The ramp is the same fixed 2M steps on every locomote stage,
 # here 2M of the 3M budget (67%, against 12.5-33% on the other locomote stages), so this locomote stage trains only its
@@ -89,11 +89,12 @@ stand_weights_from_hold = [
 learning_rate = 0.00003
 learning_rate_end = 0.00001
 lr_schedule = "linear"
-n_steps = 1024
+# Match the Hold rollout and discount horizons at 100 Hz.
+n_steps = 2048
 batch_size = 64
 n_epochs = 5
-gamma = 0.99
-gae_lambda = 0.95
+gamma = 0.99498743710662
+gae_lambda = 0.9746794344808963
 clip_range = 0.2
 ent_coef = 0.005
 ent_coef_end = 0.001
@@ -111,7 +112,7 @@ buffer_size = 100000
 learning_starts = 1000
 batch_size = 128
 tau = 0.005
-gamma = 0.99
+gamma = 0.99498743710662
 train_freq = 4
 gradient_steps = 1
 ent_coef = "auto"

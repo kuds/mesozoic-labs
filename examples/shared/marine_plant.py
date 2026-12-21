@@ -134,7 +134,7 @@ def plant_fingerprint(model: mujoco.MjModel, species: str) -> dict:
 def _current_plant(species: str) -> str:
     from .swimming import SwimmingEnv
 
-    # Every behavior and the fin Hold environment build the same 4 ms operating plant.
+    # Every behavior and the fin Hold environment build the same operating plant.
     with SwimmingEnv(species, "hold") as env:
         return json.dumps(plant_fingerprint(env.model, species))
 

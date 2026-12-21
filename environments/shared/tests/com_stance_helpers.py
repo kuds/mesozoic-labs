@@ -52,8 +52,8 @@ The window starts at each species' settle time (``window_start_s``): the first w
 statue's and every calibration spawn's horizontal CoM speed stays under 1 mm/s in every second to the end.
 A species whose settle leaves under 5 s of its env's horizon (the T. rex and the Brachiosaurus) runs twice that
 horizon (``horizon_steps``), so its window is the stance it settles into, not the settling.  The window is this
-measured settle, not a hold gate's ``settle_steps`` (1 s on the Velociraptor, 4 s on both Compsognathus
-models): those are training choices, and a window that opens while the statue still rings reads the ringing.
+measured settle. The Hold gate's ``settle_steps`` (2 s on anatomical Compsognathus, 4 s on its robot)
+can end earlier, while the statue still oscillates.
 """
 
 from __future__ import annotations

@@ -159,13 +159,17 @@ def _policy_session(tmp_path, monkeypatch, **options):
 def test_fresh_ppo_uses_the_runners_settings_and_rounds_up(tmp_path, monkeypatch):
     from examples.shared.train_marine import PPO_KWARGS
 
-    session, stage = _policy_session(tmp_path, monkeypatch, total_timesteps=513, eval_seeds="9 11", eval_workers=4)
+    rollout = PPO_KWARGS["n_steps"]
+    assert rollout == 5_120
+    session, stage = _policy_session(
+        tmp_path, monkeypatch, total_timesteps=rollout + 1, eval_seeds="9 11", eval_workers=4
+    )
     settings = stage_settings(session, stage)
     assert PPO_KWARGS.items() <= settings["hyperparameters"].items()
-    assert settings["environment"]["decision_s"] == 0.1 and settings["environment"]["timestep_s"] == 0.004
+    assert settings["environment"]["decision_s"] == 0.01 and settings["environment"]["timestep_s"] == 0.002
     assert settings["evaluation"]["checkpoint_interval_steps"] == settings["evaluation"]["interval_steps"] == 16_384
     assert settings["evaluation"]["seeds"] == [9, 11] and settings["evaluation"]["workers"] == 2
-    assert (settings["n_envs"], settings["rollout_steps"], settings["rounded_budget"]) == (1, 512, 1024)
+    assert (settings["n_envs"], settings["rollout_steps"], settings["rounded_budget"]) == (1, rollout, 2 * rollout)
     assert not list(tmp_path.iterdir())
     session.open_run()
     with pytest.raises(RuntimeError, match="current plan"):

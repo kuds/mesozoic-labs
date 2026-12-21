@@ -447,11 +447,22 @@ SUPERSEDING = {
 }
 
 
+# The 100 Hz controller changes both action duration and the pilot's task digest.
+# Keep the original 50 Hz capture for the integrated-yaw comparison below.
+COMP_100_HZ = pilot_rollout_golden.load_fixture(
+    pilot_rollout_golden.INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_compsognathus_longipes_100hz.json")
+)
+
+
+def _pilot_fixture(key: str) -> dict[str, Any]:
+    return COMP_100_HZ if key == "compsognathus_longipes/anatomical/follow_direction" else INTEGRATED
+
+
 @functools.lru_cache(maxsize=None)
 def _pilot_capture(spec: tuple[Any, ...]) -> dict[str, Any]:
     """One pilot's capture on this tree, shared by the exact and the portable replay."""
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    return pilot_rollout_golden.capture_pilot(*spec, recorded_task=INTEGRATED["captures"][key]["task_sha256"])
+    return pilot_rollout_golden.capture_pilot(*spec, recorded_task=_pilot_fixture(key)["captures"][key]["task_sha256"])
 
 
 @pytest.mark.parametrize("spec", pilot_rollout_golden.PILOT_SPECS, ids=PILOT_IDS)
@@ -462,7 +473,7 @@ def test_the_pilot_recipes_reproduce_the_integrated_yaw_rollouts(spec):
     and the portable replay below is the guard.
     """
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    fixture = INTEGRATED
+    fixture = _pilot_fixture(key)
     if mismatch := _numerics_mismatch(fixture):
         pytest.skip(f"the golden's numerics environment differs here in {mismatch}; its digests are exact only there")
     expected, actual = fixture["captures"][key], _pilot_capture(spec)
@@ -488,7 +499,7 @@ def test_the_pilot_recipes_reproduce_their_first_steps_on_any_machine(spec):
     compared too (it hashes the recipe's config, not a rollout).
     """
     key = pilot_rollout_golden.pilot_key(*spec[:3])
-    fixture = INTEGRATED
+    fixture = _pilot_fixture(key)
     recorded = pilot_rollout_golden.portable_environment(fixture["numerics_environment"])
     running = pilot_rollout_golden.portable_environment()
     if mismatch := sorted(name for name in recorded if recorded[name] != running[name]):
@@ -564,17 +575,24 @@ def test_the_golden_was_captured_before_the_move():
             assert len(episode["portable"]) == min(pilot_rollout_golden.PORTABLE_STEPS, episode["length"]), key
 
 
+def _inherited_stand_settings(model_id: ModelId) -> set[str]:
+    inherited = set(stand_settings_from_hold(model_id))
+    if model_id == TYRANNOSAURUS_REX:
+        inherited.add("stance_width_reference")  # Retained from Recover after Arm M.
+    return inherited
+
+
 @pytest.mark.parametrize("model_id", MODEL_IDS, ids=str)
 def test_the_replay_restores_only_inherited_pilot_settings(model_id):
     """Replay restores inherited stand settings and two quadruped gait weights from the pilot."""
     from environments.shared.train_behaviors import read_recipe
 
-    inherited = set(stand_settings_from_hold(model_id))
-    if model_id == TYRANNOSAURUS_REX:
-        inherited.add("stance_width_reference")  # Retained from Recover after Arm M.
+    inherited = _inherited_stand_settings(model_id)
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
-    assert set(restored) == inherited and len(restored) == len(inherited)
+    # The 100 Hz recapture already includes the inherited support settings.
+    expected = set() if model_id == COMPSOGNATHUS_LONGIPES else inherited
+    assert set(restored) == expected and len(restored) == len(expected)
     recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
     parsed, _, _, env_kwargs = read_recipe(recipe, model_id)
     if model in pilot_rollout_golden.GAIT_SYMMETRY_WEIGHT_AT_CAPTURE:
@@ -593,15 +611,15 @@ def test_the_replay_restores_only_inherited_pilot_settings(model_id):
 )
 def test_the_inherited_walk_stand_term_settings_move_no_recipe_reward(model_id, recipe):
     """D-D62 (14): a recipe built through ``read_recipe`` / ``create_behavior_env`` with the locomote stage's stand-term
-    settings and one built without them (as the pilot golden replays it) step identically: the same reward, the
+    settings and one built without them step identically: the same reward, the
     same observation and the same flags on every step of a seeded random-action rollout, falls and resets included.
     Only those terms' own diagnostics, at weight 0 in the recipe, may differ."""
     from environments.shared.train_behaviors import create_behavior_env, read_recipe
 
     path = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / f"{recipe}.toml"
     parsed, commands, terrain, env_kwargs = read_recipe(path, model_id)
-    settings = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE[(model_id.species, model_id.embodiment)]
-    assert set(settings) <= set(env_kwargs) and not set(settings) & set(parsed.get("env", {}))
+    settings = _inherited_stand_settings(model_id)
+    assert settings and settings <= set(env_kwargs) and not settings & set(parsed.get("env", {}))
     without = {key: value for key, value in env_kwargs.items() if key not in settings}
     envs = [
         create_behavior_env(model_id, commands=commands, terrain=terrain, run_seed=0, **kwargs)

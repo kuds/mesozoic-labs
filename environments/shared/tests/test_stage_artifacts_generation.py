@@ -19,10 +19,11 @@ from environments.shared.species_names import model_ids
             ModelId("compsognathus_longipes", "anatomical"),
             ModelId("compsognathus_longipes", "robot"),
         )
-    ],
+    ]
+    + [(ModelId("compsognathus_longipes", "anatomical"), stage) for stage in ("locomote", "follow_direction")],
     ids=lambda value: f"{value.species}-{value.embodiment}" if isinstance(value, ModelId) else str(value),
 )
-def test_stance_replay_producer_enables_the_same_outputs_and_matched_checkpoints(tmp_path, model_id, stage):
+def test_replay_producer_uses_the_full_stage_and_matched_checkpoints(tmp_path, model_id, stage):
     from environments.shared.config import load_stage_config
     from environments.shared.plant_contract import attach_plant_identity, current_plant_identity
     from environments.shared.reporting.stage_artifacts import _record_stage_replays
@@ -40,13 +41,14 @@ def test_stance_replay_producer_enables_the_same_outputs_and_matched_checkpoints
     algorithm = MagicMock()
     algorithm.load.return_value = model
     replays = tmp_path / "replays"
+    config = load_stage_config(model_id, stage)
     with (
         patch("environments.shared.policy_loading._ensure_sb3", return_value={"PPO": algorithm, "SAC": algorithm}),
         patch("environments.shared.evaluation.record_stage_video") as video,
     ):
         _record_stage_replays(
             species_cfg=get_species_config(model_id),
-            stage_config=load_stage_config(model_id, stage),
+            stage_config=config,
             stage=stage,
             algorithm="ppo",
             stage_dir=tmp_path,
@@ -60,6 +62,12 @@ def test_stance_replay_producer_enables_the_same_outputs_and_matched_checkpoints
     for call, name in zip(calls, ("robust_best_model", final)):
         assert call["vecnorm_path"] == str(models / f"{name}_vecnorm.pkl")
         assert call["output_dir"] == replays
+        assert call["max_steps"] == config["env_kwargs"]["max_episode_steps"]
+        assert call["keep_frames"] is False
+        if stage in ("locomote", "follow_direction"):
+            assert call["camera_views"] is None
+            assert call["collect_stance_diagnostics"] is False
+            continue
         assert call["collect_stance_diagnostics"] is True
         assert set(call["camera_views"]) == {"side", "front"}
         # Other species retain their own camera distance, rather than the
@@ -203,7 +211,7 @@ def test_generate_stage_artifacts_takes_sim_dt_from_the_nodes_env(tmp_path):
         raise Stop
 
     species_cfg = MagicMock()
-    species_cfg.model_id = ModelId("compsognathus_longipes", "anatomical")
+    species_cfg.model_id = ModelId("compsognathus_longipes", "robot")
     species_cfg.env_class = ProbeEnv
     stage_config = {"name": "Locomote", "description": "Locomote", "env_kwargs": {"alive_bonus": 0.5}}
     with patch.object(stage_artifacts, "build_stage_results_from_eval_data", side_effect=fake_build):
@@ -222,20 +230,13 @@ def test_generate_stage_artifacts_takes_sim_dt_from_the_nodes_env(tmp_path):
     assert ProbeEnv.closed
 
 
-@pytest.mark.parametrize(
-    "model_id",
-    [ModelId("compsognathus_longipes", "anatomical"), ModelId("compsognathus_longipes", "robot")],
-    ids=lambda m: f"{m.species}-{m.embodiment}",
-)
-def test_the_compsognathus_longipes_pair_steps_at_twenty_milliseconds(model_id):
-    """The premise of the probe: a 0.01 s default halves this pair's printed sim time."""
+@pytest.mark.parametrize(("embodiment", "dt"), [("anatomical", 0.01), ("robot", 0.02)])
+def test_compsognathus_longipes_control_step_depends_on_embodiment(embodiment, dt):
+    """A common default would misstate the duration for one of the two models."""
     from environments.shared.species_registry import env_class
 
-    env = env_class(model_id)()
-    try:
-        assert env.dt == pytest.approx(0.02)
-    finally:
-        env.close()
+    with env_class(ModelId("compsognathus_longipes", embodiment))() as env:
+        assert env.dt == pytest.approx(dt)
 
 
 @pytest.mark.parametrize("figure_fails", [False, True], ids=["drawn", "raises"])

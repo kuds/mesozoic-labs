@@ -3123,12 +3123,17 @@ def _post_training_stance_verdict(
     model_dir: Path,
 ) -> "tuple[bool, list[str], dict[str, Any]]":
     """Roll and judge the selected checkpoint's Hold panel after training."""
+    from .reporting.hold_endurance import publish_hold_endurance
     from .reporting.stage_artifacts import _write_stance_gate_report, judge_stage
 
     report = _write_stance_gate_report(
         model_id=model_id, stage=stage, stage_config=config, stage_dir=stage_dir, model_dir=model_dir
     )
-    return judge_stage(config.get("curriculum_kwargs", {}), {}, stage=stage, stage_dir=stage_dir, stance_report=report)
+    result = judge_stage(
+        config.get("curriculum_kwargs", {}), {}, stage=stage, stage_dir=stage_dir, stance_report=report
+    )
+    publish_hold_endurance(model_id, config, stage_dir, model_dir, report)
+    return result
 
 
 #: The same for a ``command_tracking/v1`` node (decision D-D61): the

@@ -39,7 +39,14 @@ def _screen(root: Path, step, times, *, start=9001, fault=False, neutral_fault=F
             trace["failures"].append(dict(time_s=miss, reason=reason))
         status = dict(seed=seed, terminated=failed, truncated=not failed, reward_totals={"depth": 0.0})
         trace.update(
-            status, timestep_s=ms / 1000, target_speed_m_s=0, controller=kind, episode_return=0, passed=not failed
+            status,
+            horizon_s=10,
+            max_steps=1000,
+            timestep_s=ms / 1000,
+            target_speed_m_s=0,
+            controller=kind,
+            episode_return=0,
+            passed=not failed,
         )
         save_trace(trace, root / "evaluation" / f"{kind}-{seed}-{ms}ms.json")
         return {
@@ -67,7 +74,7 @@ def _screen(root: Path, step, times, *, start=9001, fault=False, neutral_fault=F
                 {
                     "seed": seed,
                     "kind": kind,
-                    "4ms": result(kind, seed, 4, a),
+                    "2ms": result(kind, seed, 2, a),
                     "1ms": result(kind, seed, 1, b),
                     "passed_both": a is None and b is None,
                 }
@@ -90,14 +97,14 @@ def _screen(root: Path, step, times, *, start=9001, fault=False, neutral_fault=F
 
 def test_comparison_requires_matching_starts_and_excludes_faults(tmp_path):
     a, b, c, d = [tmp_path / name for name in "abcd"]
-    _screen(a, 512, [(None, 86), (90, None)])
-    _screen(b, 1024, [(None, None), (36, 30)])
-    _screen(c, 1536, [(None, None), (119, 119)], fault=True)
+    _screen(a, 512, [(None, 8.6), (9, None)])
+    _screen(b, 1024, [(None, None), (3.6, 3)])
+    _screen(c, 1536, [(None, None), (9.9, 9.9)], fault=True)
     _screen(d, 2048, [(None, None), (None, None)], start=8001)
     first, best, fault = write_comparison([c, b, a], tmp_path)
     assert first["paired_disagreements"] == 2 and first["passed_both"] == 0
-    assert first["worst_hold_s"] == 86 and first["mean_hold_s"] == 88
-    assert best["selected"] and best["passed_both"] == 1 and best["mean_hold_s"] == 75
+    assert first["worst_hold_s"] == 8.6 and first["mean_hold_s"] == 8.8
+    assert best["selected"] and best["passed_both"] == 1 and best["mean_hold_s"] == 6.5
     assert not fault["selected"] and fault["physics_failures"] == 2
     assert not write_comparison([c], tmp_path)[0]["selected"]
     with pytest.raises(ValueError, match="identical evaluation starts"):
@@ -108,9 +115,9 @@ def test_comparison_requires_matching_starts_and_excludes_faults(tmp_path):
 
 def test_no_pass_prefers_worst_start_then_mean_and_verifies_identity(tmp_path):
     a, b, c = [tmp_path / name for name in "abc"]
-    _screen(a, 512, [(100, 100), (18, 19)])
-    _screen(b, 1024, [(30, 20), (25, 24)])
-    _screen(c, 1536, [(20, 22), (28, 25)])
+    _screen(a, 512, [(10, 10), (1.8, 1.9)])
+    _screen(b, 1024, [(3, 2), (2.5, 2.4)])
+    _screen(c, 1536, [(2, 2.2), (2.8, 2.5)])
     rows = write_comparison([a, b, c], tmp_path)
     assert [r["selected"] for r in rows] == [False, False, True]
     record = json.loads((a / "screen.json").read_text())
@@ -133,6 +140,42 @@ def test_neutral_fault_excludes_policy_passes_and_keeps_both_plant_identities(tm
     assert row["neutral_physics_failures"] == row["physics_failures"] == "1"
     assert row["checkpoint_plant_sha256"] == "b" * 64 and row["plant_sha256"] == "a" * 64
     assert "Neutral faults" in (output / "summary.md").read_text()
+
+
+def test_report_rebuild_only_includes_endurance_for_the_selected_panel(tmp_path):
+    from examples.shared.swim_endurance import ENDURANCE_STEM
+
+    _screen(tmp_path, 512, [(0.1, 0.1)])
+    output = tmp_path / "reports"
+    selected = build_report([tmp_path], output, plot=False)["selected"]
+    probe = dict(
+        schema="hold_endurance/v1",
+        diagnostic_only=True,
+        species=FIN,
+        behavior="hold",
+        control_dt=0.01,
+        horizon=2000,
+        settle_steps=400,
+        max_window_displacement_m=5,
+        checkpoint_sha256=selected["checkpoint_sha256"],
+        plant_sha256=selected["plant_sha256"],
+        episodes=[
+            dict(seed=9001, role=role, timestep_s=dt, reached_horizon=role == "policy", over_drift_limit=False)
+            for dt in (0.002, 0.001)
+            for role in ("policy", "zero_action")
+        ],
+    )
+    for record, expected in (
+        (probe, True),
+        (dict(probe, checkpoint_sha256="c" * 64), False),
+        (dict(probe, episodes=probe["episodes"][:-1]), False),
+    ):
+        (output / f"{ENDURANCE_STEM}.json").write_text(json.dumps(record))
+        assert build_report([tmp_path], output, plot=False)["selected"] == selected
+        text = (output / "summary.md").read_text()
+        assert ("20 s Hold diagnostic" in text) == expected
+        if expected:
+            assert "Selected 2/2 full" in text and "Zero action 0/2 full" in text
 
 
 @pytest.mark.parametrize(
@@ -161,10 +204,10 @@ def test_mismatched_or_ambiguous_screens_cannot_rank(tmp_path, change):
 def test_hold_requires_paired_trajectories_matching_the_screen(tmp_path, problem):
     _screen(tmp_path, 512, [(None, 0.1)])
     screen = tmp_path / "screen.json"
-    path = tmp_path / "evaluation/policy-9001-4ms.json"
+    path = tmp_path / "evaluation/policy-9001-2ms.json"
     trace = json.loads(path.read_text())
     record = json.loads(screen.read_text())
-    trial = record["policy"]["pairs"][0]["4ms"]
+    trial = record["policy"]["pairs"][0]["2ms"]
     if problem == "miss":
         trace["samples"][4]["tilt_deg"] = trial["peak_tilt_deg"] = 15.01
     elif problem == "gap":
@@ -180,9 +223,9 @@ def test_hold_requires_paired_trajectories_matching_the_screen(tmp_path, problem
     elif problem == "late_stop":
         path = tmp_path / "evaluation/policy-9001-1ms.json"
         trace = json.loads(path.read_text())
-        trace["samples"].append({**trace["samples"][-1], "time_s": 0.2})
+        trace["samples"].append({**trace["samples"][-1], "time_s": 0.11})
         trace["actions"].append([0] * 4)
-        record["policy"]["pairs"][0]["1ms"]["decisions"] = 2
+        record["policy"]["pairs"][0]["1ms"]["decisions"] = 11
     else:
         (tmp_path / "evaluation/zero-9001-1ms.json").unlink()
     save_trace(trace, path)
@@ -203,7 +246,7 @@ def test_fault_after_integration_does_not_count_the_failed_observation(monkeypat
     row = summarize_motion(trace)
     assert row["first_failure"] == "nonfinite_observation"
     assert len(trace["actions"]) == 2 and row["decisions"] == 1
-    assert row["duration_s"] == 0.1 and row["first_failure_s"] == 0.2
+    assert row["duration_s"] == 0.01 and row["first_failure_s"] == 0.02
 
 
 def test_force_recording_preserves_hold_and_accounts_for_every_reward():

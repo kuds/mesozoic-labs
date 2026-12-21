@@ -9,7 +9,8 @@ from examples.nanaimoteuthis_haggarti.motion_plot import plot_motion
 def test_motion_plot(tmp_path, task):
     matplotlib = pytest.importorskip("matplotlib")
     trace = dict(task=task, seed=None, timestep_s=0.004, target_speed_m_s=0.27, target_heading_deg=0.0, failures=[])
-    count, dt = (60, 0.2) if task == "heading" else (400, 0.1)
+    count, dt = {"heading": (60, 0.2), "cruise": (400, 0.1), "hold": (1000, 0.01)}[task]
+    trace["decision_s"] = dt
     trace["samples"] = [
         dict(
             time_s=i * dt,
@@ -28,6 +29,7 @@ def test_motion_plot(tmp_path, task):
     if task == "cruise":
         trace["source_timestep_s"] = 0.004
     if task == "hold":
+        trace["timestep_s"] = 0.002
         trace["controller"] = "zero"
         trace["partial"] = True
         trace["passed"] = False

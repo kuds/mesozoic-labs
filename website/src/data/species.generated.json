@@ -1487,13 +1487,13 @@
         "nu": 14,
         "dynamic_mass_kg": 1.0,
         "plant_contract": {
-          "bundle_sha256": "sha256:6173a40fe5041a4afa834a4a9d508e53e46e23dd2582a42645b791c093ea5809",
+          "bundle_sha256": "sha256:18632406f4709a4a7206d9db626d9c6af1d3ccfc475e51d261e4f35f5afe7309",
           "source_closure_sha256": "sha256:74c8f9d9a4d50e8bb21247e0e526dda6fb2b80764d0baa1242f7fc8c210d3b6f",
           "policy_interface": {
             "schema": "mesozoic.policy-interface/v1",
-            "revision": 8,
+            "revision": 9,
             "observation_schema": "bipedal-heading-free/v1",
-            "sha256": "sha256:f8dd399ebb419a083317b8d535ff5ecc8362cdee3a9278c2acf9d75446672f40"
+            "sha256": "sha256:065c8b11e6e8f94012fe6bb569db724689f092e7d275bec47e102b5b321339db"
           },
           "physics": {
             "schema": "mesozoic.mujoco-physics/v1",
@@ -1599,7 +1599,7 @@
             "max_hop_or_fall_episodes": null,
             "max_nonfoot_load_fraction": 0.01,
             "max_phantom_support_fraction": 0.05,
-            "max_settle_airborne_substeps": 15,
+            "max_settle_airborne_substeps": 7,
             "max_settle_peak_floor_force_bw": 3.0,
             "max_settle_stance_width_change_m": 0.011,
             "max_settle_touchdowns": null,
@@ -1608,7 +1608,7 @@
             "max_sole_tilt_deg": 2.0,
             "max_sole_tilt_excess_deg": null,
             "max_touchdown_rate": 0.25,
-            "max_window_airborne_substeps": 40,
+            "max_window_airborne_substeps": 20,
             "max_window_displacement_m": 0.05,
             "max_window_peak_floor_force_bw": 2.0,
             "min_all_feet_support": 0.98,
@@ -1622,7 +1622,7 @@
             "min_support_geom_duty": 0.5,
             "settle_steps": 200
           },
-          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 200 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.05, min_foot_load_share ≥ 0.4, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 15, max_settle_peak_floor_force_bw ≤ 3, min_foot_load_share_windowed ≥ 0.35, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.01, max_settle_stance_width_change_m ≤ 0.011, min_support_geom_duty ≥ 0.5, min_support_geom_coverage ≥ 0.8, max_sole_tilt_deg ≤ 2, max_sole_corner_lift_m ≤ 0.003, min_sole_contacts ≥ 1.5, max_sole_cop_fore_aft ≤ 0.7, max_window_airborne_substeps ≤ 40, max_window_peak_floor_force_bw ≤ 2, min_foot_load_share_statue_ratio ≥ 0.8; full-horizon episodes ≥ 95.0% at every heading; reward rail ≥ 2740 at every heading; reward rail ≥ 0.6 × the statue's at the same heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
+          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 200 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.05, min_foot_load_share ≥ 0.4, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 7, max_settle_peak_floor_force_bw ≤ 3, min_foot_load_share_windowed ≥ 0.35, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.01, max_settle_stance_width_change_m ≤ 0.011, min_support_geom_duty ≥ 0.5, min_support_geom_coverage ≥ 0.8, max_sole_tilt_deg ≤ 2, max_sole_corner_lift_m ≤ 0.003, min_sole_contacts ≥ 1.5, max_sole_cop_fore_aft ≤ 0.7, max_window_airborne_substeps ≤ 20, max_window_peak_floor_force_bw ≤ 2, min_foot_load_share_statue_ratio ≥ 0.8; full-horizon episodes ≥ 95.0% at every heading; reward rail ≥ 2740 at every heading; reward rail ≥ 0.6 × the statue's at the same heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
           "video": null
         },
         {
@@ -1650,12 +1650,12 @@
             "max_unsupported_duty_ucb": null,
             "min_recovery_success_lcb": 0.5,
             "min_paired_success_delta_lcb": 0.1,
-            "recovery_t_recover_steps": 40,
-            "recovery_dwell_steps": 20,
+            "recovery_t_recover_steps": 80,
+            "recovery_dwell_steps": 40,
             "min_eval_episodes": 40,
             "required_consecutive": 3
           },
-          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 40 steps + 20-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
+          "pass_criteria": "recovery success LCB95 ≥ 0.5; paired Δ vs each required frozen null LCB95 ≥ 0.1; re-entry ≤ 80 steps + 40-step dwell; ≥ 40 episodes/evaluation; handoff chosen by the gated statistic on a separate selection panel; verdict from the frozen gate_resolution.json (post-stage; fail-closed when absent or stale)",
           "video": null
         },
         {

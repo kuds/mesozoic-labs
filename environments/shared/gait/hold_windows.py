@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Sequence
 import numpy as np
 from numpy.lib.stride_tricks import sliding_window_view
 
+from ..action_statistics import OSCILLATION_FIELDS, action_oscillation
 from .constants import LOAD_WINDOW_S
 from .events import down_mask, steps_for
 from .reductions import NAN, check_settle, finite_max
@@ -24,12 +25,13 @@ if TYPE_CHECKING:
 _QUADRUPED = ("fr", "fl", "rr", "rl")
 _BIPED = ("r", "l")
 HOLD_LEGS = {"biped_hold": _BIPED, "quadruped_hold": _QUADRUPED}
-_LOAD_FIELDS = (
+_COMMON_FIELDS = (
     "foot_load_share_sliding_min",
     "lightest_foot_sliding",
     "lightest_foot_start_s",
     "lightest_window_mean_force_n",
     "lightest_window_all_feet_support",
+    *OSCILLATION_FIELDS,
 )
 _PAIR_FIELDS = (
     "front_load_imbalance_sliding_max",
@@ -52,15 +54,15 @@ def _leg_fields(labels: Sequence[str]) -> tuple[str, ...]:
     )
 
 
-HOLD_WINDOW_FIELDS = _LOAD_FIELDS + _leg_fields(_BIPED + _QUADRUPED) + _PAIR_FIELDS + _PRESSURE_FIELDS
+HOLD_WINDOW_FIELDS = _COMMON_FIELDS + _leg_fields(_BIPED + _QUADRUPED) + _PAIR_FIELDS + _PRESSURE_FIELDS
 
 
 def hold_window_fields(labels: Sequence[str], box_labels: Sequence[str]) -> tuple[str, ...]:
     """Only emit measurements supported by this foot layout, in a stable order."""
     if len(labels) == 2 and set(labels) == set(_BIPED):
-        fields = _LOAD_FIELDS + _leg_fields(_BIPED)
+        fields = _COMMON_FIELDS + _leg_fields(_BIPED)
     elif len(labels) == 4 and set(labels) == set(_QUADRUPED):
-        fields = _LOAD_FIELDS + _leg_fields(_QUADRUPED) + _PAIR_FIELDS
+        fields = _COMMON_FIELDS + _leg_fields(_QUADRUPED) + _PAIR_FIELDS
     else:
         return ()
     return fields + _PRESSURE_FIELDS if box_labels else fields
@@ -116,6 +118,7 @@ def episode_hold_windows(trace: "EpisodeTrace", *, settle_steps: int) -> dict[st
     out: dict[str, float | str] = {k: "" if k in TEXT_FIELDS else NAN for k in keys}
     if trace.length - settle < width:
         return out
+    out.update(action_oscillation(trace.action[settle:], steps_for(1.0, trace.dt)))
     _load_windows(trace, settle, width, out)
     if boxes.size:
         means = sliding_window_view(scores, width, axis=0).mean(axis=-1)

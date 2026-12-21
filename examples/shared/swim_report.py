@@ -8,10 +8,12 @@ from math import cos, hypot, isclose, radians, sin
 from pathlib import Path
 from statistics import fmean
 
+from environments.shared.action_statistics import OSCILLATION_FIELDS
 from environments.shared.file_io import atomic_write_csv, atomic_write_json, atomic_write_text
+from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
 from examples.nanaimoteuthis_haggarti.report_plot import _COLORS, _INK, _history, _save, plot_learning
 
-from .swim_saturation import episode_saturation, saturation_block, saturation_summary
+from .swim_saturation import control_summary, episode_saturation, saturation_block
 from .swim_screen import (
     PUSH_END_S,
     PUSH_START_S,
@@ -261,8 +263,7 @@ def _overview(output: Path, title: str, history: list[dict]) -> None:
     fig.suptitle(f"{title}   /   Paired starts", color=_INK, fontsize=16, weight="bold")
     left, right = fig.subplots(1, 2)
     series = {
-        "passed_4ms": "Policy 4 ms",
-        "passed_1ms": "Policy 1 ms",
+        **{f"passed_{ms}ms": f"Policy {ms} ms" for ms in SWIM_TIMESTEPS_MS},
         "passed_both": "Policy both",
         "neutral_passed_both": "Neutral both",
     }
@@ -366,7 +367,7 @@ def _markdown(title: str, history: list[dict], selected: dict | None, latest: li
     lines = [
         f"# {title}",
         "",
-        "Experimental screens only. A paired pass requires the same start to pass at both 4 ms and 1 ms.",
+        "Experimental screens only. A paired pass requires the same start to pass at both physics rates.",
         "",
         *checkpoint_table(history),
         "",
@@ -472,10 +473,23 @@ def _pair(meta: dict, trials: list[dict]) -> dict:
         if "command_schema" in meta:
             for field in ("horizontal_speed_m_s", "vertical_speed_m_s", "vertical_error_m", "mean_velocity_error_m_s"):
                 pair[f"{field}_{ms}ms"] = e[field]
+        if meta["behavior"] == "hold":
+            for field in OSCILLATION_FIELDS:
+                pair[f"{field}_{ms}ms"] = e[field]
         if meta["behavior"] == "recover":
             for field in ("station_at_deadline", "return_after_push_s", "push_peak_depth_error_m"):
                 pair[f"{field}_{ms}ms"] = e[field]
     return pair
+
+
+def write_summary(roots: list[Path], output: Path, summary: dict, markdown: str) -> None:
+    """Use the same control and diagnostic sections for both swimmers."""
+    from .swim_endurance import endurance_line
+
+    if block := saturation_block(summary):
+        markdown += "\n## Actuator saturation\n\n```\n" + block + "\n```\n"
+    atomic_write_text(output / "summary.md", markdown + endurance_line(roots, summary))
+    atomic_write_json(output / "summary.json", summary, allow_nan=False)
 
 
 def build_report(root: Path) -> dict:
@@ -492,7 +506,7 @@ def build_report(root: Path) -> dict:
             for phase in ("policy", "zero"):
                 starts = screen[phase]["pairs"]
                 if sorted(p["seed"] for p in starts) != seeds or any(
-                    not isinstance(pair.get(ms), dict) for pair in starts for ms in ("4ms", "1ms")
+                    not isinstance(pair.get(f"{ms}ms"), dict) for pair in starts for ms in SWIM_TIMESTEPS_MS
                 ):
                     raise ValueError(f"Expected a policy and a neutral pair for each start in {path}")
         except (KeyError, TypeError, AttributeError) as exc:
@@ -529,7 +543,7 @@ def build_report(root: Path) -> dict:
                 meta = dict(**task, total_decisions=screen["total_decisions"], phase=phase, seed=seed)
                 recorded = next(p for p in screen[phase]["pairs"] if p["seed"] == seed)
                 trials = []
-                for ms in (4, 1):
+                for ms in SWIM_TIMESTEPS_MS:
                     path = directory / "evaluation" / f"{phase}-{seed}-{ms}ms.json"
                     if not path.is_file():
                         raise ValueError(f"Missing swimmer trial evidence in {path}")
@@ -568,7 +582,7 @@ def build_report(root: Path) -> dict:
         episodes=len(episodes),
         pairs=len(pairs),
         first_failures=dict(Counter(e["first_failure"] for e in last if e["first_failure"])),
-        saturation=saturation_summary(last),
+        **control_summary(last),
     )
     if any(e.get("force_commands_unavailable") for e in last):
         summary["force_commands_unavailable"] = next(
@@ -588,8 +602,5 @@ def build_report(root: Path) -> dict:
         if learning:
             plot_learning(output, learning, title=title, action_names=tuple(latest["action_names"]))
     markdown = _markdown(title, history, selected, last)
-    if block := saturation_block(summary):
-        markdown += "\n## Actuator saturation\n\n```\n" + block + "\n```\n"
-    atomic_write_text(output / "summary.md", markdown)
-    atomic_write_json(output / "summary.json", summary, allow_nan=False)
+    write_summary([root], output, summary, markdown)
     return summary

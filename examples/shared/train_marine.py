@@ -27,7 +27,7 @@ from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
 from examples.nanaimoteuthis_haggarti.physics import NET_WEIGHT_FRACTION as FIN_NET_WEIGHT_FRACTION
 
 from .marine_plant import check_plant, current_plant, plant_fingerprint
-from .swim_screen import FOLLOW_COMMAND_SCHEMA, action_names
+from .swim_screen import DECISION_S, FOLLOW_COMMAND_SCHEMA, action_names
 from .swimming import BEHAVIORS, FIN, SPECIES, SwimmingEnv
 from .zero_cache import ZeroCache
 
@@ -38,9 +38,16 @@ class _PPOSettings(TypedDict):
     n_steps: int
     batch_size: int
     gamma: float
+    gae_lambda: float
 
 
-PPO_KWARGS: _PPOSettings = {"n_steps": 512, "batch_size": 64, "gamma": 0.995}
+# Preserve the 51.2 s rollout and effective discount/trace horizons of the 10 Hz recipe.
+PPO_KWARGS: _PPOSettings = {
+    "n_steps": swimmer_config.ROLLOUT_STEPS,
+    "batch_size": 64,
+    "gamma": 0.995 ** (DECISION_S / 0.1),
+    "gae_lambda": 0.95 ** (DECISION_S / 0.1),
+}
 
 
 @dataclass(frozen=True)
@@ -101,11 +108,17 @@ def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_
     ):
         raise ValueError("Checkpoint requires valid marine_species and marine_behavior tags.")
     source = Task(data["marine_species"], data["marine_behavior"])
-    if source != task and not (training and source.species == task.species and source.behavior == "hold"):
+    # The CLI and the report loader can define Task in __main__ and in the package.
+    # Match the stored fields across both entry points. Only training can switch tasks from Hold.
+    from_hold = training and source.behavior == "hold"
+    if source.species != task.species or (source.behavior != task.behavior and not from_hold):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
     if source.behavior == "follow_direction" and data.get("marine_command_schema") != FOLLOW_COMMAND_SCHEMA:
         raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")
     check_plant(data.get("marine_plant"), current_plant(task.species), allow=allow_plant_change)
+    # SB3 restores the stored rollout and discount settings even after a plant override.
+    if training and data.get("marine_decision_s") != DECISION_S:
+        raise ValueError("Checkpoint has a different or unknown decision interval. Start fresh for training.")
     return source
 
 
@@ -223,6 +236,7 @@ def train(
             model = PPO("MlpPolicy", env, device="cpu", seed=seed, **PPO_KWARGS)
         model.marine_species = task.species
         model.marine_behavior = task.behavior
+        model.marine_decision_s = swimmer.decision_dt
         # Every checkpoint of this run, and its screens, carry the plant it trains on.
         model.marine_plant = plant
         if task.behavior == "follow_direction":
@@ -473,6 +487,12 @@ def main(argv: list[str] | None = None) -> None:
     assert path is not None
     report = evaluate(path, args.output)
     summary = task.report(args.output)
+    if task.behavior == "hold" and summary["selected"] is not None:
+        from .swim_endurance import publish_endurance
+
+        publish_endurance(
+            args.output, task, summary["selected"], args.eval_seeds, allow_plant_change=args.allow_plant_change
+        )
     if args.timesteps:
         atomic_write_json(
             progress,

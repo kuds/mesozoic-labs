@@ -15,7 +15,7 @@ Both arms read each model's hold file at its decision D-D33 path,
 D-D82 renamed the stage: a baseline ref older than that rename is read at the
 old name, :func:`_baseline_config_bytes`), so the baseline ref must hold the
 D-D33 layout; the recorded probe (``data/ppo_recipe_probe_v1.json``, baseline
-``BASELINE_REF``) predates it and is re-run from a checkout of ``f40c11d3``.
+``21dfa452``) predates it and is re-run from a checkout of ``f40c11d3``.
 A baseline hold file must also build with the current environment: every
 ref before ``3d3ba61`` sets the prey and target arguments and
 ``reset_height_noise_scale``, which went with the prey (decision D-D59), so
@@ -57,7 +57,7 @@ from environments.shared.train_base import (
     create_vec_env,
 )
 
-BASELINE_REF = "21dfa4521b0822f0bee60be927893c2099c139c7"
+BASELINE_REF = "e8612182e38312b4c23b8aa03374b307d71d216e"
 #: The last commit whose environment takes every ``[env]`` key a hold file before ``3d3ba61`` sets.
 LAST_RUNNABLE_COMMIT = "e3cccca"
 N_ENVS = 4
@@ -146,10 +146,10 @@ def _load_arm_config(model_id: ModelId, arm: str, output: Path, baseline_ref: st
     return config_bytes, load_stage_config(model_id, "hold", config_path=str(config_path))
 
 
-def require_a_runnable_baseline(output: Path, baseline_ref: str) -> None:
+def require_a_runnable_baseline(output: Path, baseline_ref: str, models: tuple[ModelId, ...] = MODEL_IDS) -> None:
     """Refuse, before any arm trains, a baseline whose hold ``[env]`` the current environment does not take."""
     refused: dict[str, list[str]] = {}
-    for model_id in MODEL_IDS:
+    for model_id in models:
         _, config = _load_arm_config(model_id, "baseline", output, baseline_ref)
         accepted = inspect.signature(get_species_config(model_id).env_class).parameters
         names = sorted(set(config["env_kwargs"]) - set(accepted))
@@ -202,6 +202,19 @@ def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updat
         )
         evaluation_seconds = time.perf_counter() - eval_start
         assert np.all(np.isfinite(rewards))
+        # Evaluate both recipes over the same physical interval. The original
+        # 50 Hz arm deliberately uses its own interface and frozen statistics.
+        endurance: list[dict[str, Any]] = []
+        if model_id.embodiment == "anatomical":
+            from environments.shared.reporting.formatting import json_safe_metrics
+            from environments.shared.reporting.hold_endurance import endurance_rows
+
+            def predict(obs: np.ndarray) -> np.ndarray:
+                return np.asarray(model.predict(eval_env.normalize_obs(obs), deterministic=True)[0])
+
+            endurance = json_safe_metrics(
+                endurance_rows(model_id, config, predict, seed=seed + 3000, episodes=2, headings=(0.0,))
+            )
     finally:
         if eval_env is not None:
             eval_env.close()
@@ -215,6 +228,7 @@ def _run_arm(model_id: ModelId, arm: str, output: Path, baseline_ref: str, updat
         "training_seconds": training_seconds,
         "evaluation_seconds": evaluation_seconds,
         "updates": model.update_records,
+        "paired_endurance": endurance,
         "evaluation": {
             "rewards": rewards,
             "lengths": lengths,
@@ -238,14 +252,15 @@ def main() -> None:
     parser.add_argument(
         "--seed", type=_seed, default=42, help="Training seed; deterministic evaluation uses seed + 3000"
     )
+    parser.add_argument("--embodiment", choices=("anatomical", "robot"), help="Limit the comparison to one model")
     args = parser.parse_args()
+    models = tuple(m for m in MODEL_IDS if args.embodiment in (None, m.embodiment))
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     torch.set_num_threads(1)
     torch.set_num_interop_threads(1)
     results = {
-        # 2 since decision D-D33: each arm records species and embodiment.
-        "schema_version": 2,
+        "schema_version": 3,
         "purpose": "Early optimizer-update diagnostic, not a learning qualification or gate evaluation",
         "baseline_ref": args.baseline_ref,
         "working_tree_head": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, text=True).strip(),
@@ -273,12 +288,13 @@ def main() -> None:
             "target_kl can stop an epoch after observing a large KL; it does not guarantee KL stays below the target.",
             "epochs_counted measures attempted epochs, not fully completed epochs; these logs cannot rule out a late minibatch KL stop.",
             "This short, single-seed probe diagnoses initial optimizer behavior; ten evaluation episodes are illustrative, not the hold certification panel.",
+            "Anatomical arms also replay a paired 20 s endurance diagnostic on two resets at 0 degrees. Compare drift and survival across arms, and raw returns only within an arm.",
             "No checkpoints or production configuration files are written.",
         ],
         "arms": [],
     }
-    require_a_runnable_baseline(output, args.baseline_ref)
-    for model_id in MODEL_IDS:
+    require_a_runnable_baseline(output, args.baseline_ref, models)
+    for model_id in models:
         for arm in ("baseline", "candidate"):
             record = _run_arm(model_id, arm, output, args.baseline_ref, args.updates, args.seed)
             results["arms"].append(record)

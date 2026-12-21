@@ -25,7 +25,7 @@ straight_probability = 0.25
 enabled = false
 
 [env]
-max_episode_steps = 1250 # 25 seconds at this species control timestep
+max_episode_steps = 2500 # 25 seconds at this species control timestep
 course_distance = 0.8 # Radial progress diagnostic, not a success gate
 
 [ppo]

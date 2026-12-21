@@ -106,7 +106,8 @@ Use `--checkpoint-every 50000 --eval-freq 50000` in Batch or the managed CLI
 to save and evaluate every 50,000 steps. In the notebook set
 `CHECKPOINT_EVERY` and `EVAL_FREQ` to the same values. Land runs can use
 independent intervals. Swimmers screen each save at the end of the PPO
-update that crosses the threshold. Leave both fields blank for the defaults.
+update that crosses the threshold. For a fresh run at 50,000-step intervals,
+the first such update ends at 51,200 steps. Leave both fields blank for the defaults.
 Resuming a Batch job preserves its original intervals.
 
 **Cloud Storage** mirrors the Colab run as individual files under
@@ -210,10 +211,10 @@ python -m deploy.batch.launch keuppia_levante --total-timesteps 32768
 ```
 
 Omit the budget for the species' full Hold recipe (11 million steps).
-`--behavior locomote`, `follow_direction` and `recover` each default to 512
+`--behavior locomote`, `follow_direction` and `recover` each default to 5,120
 steps and can start from scratch. All four behaviors accept `--seed`,
 `--checkpoint-every`, `--eval-seeds "9001 8006"`, `--eval-workers` and
-`--record-forces` or `--no-record-forces`. Use `--total-timesteps 512` for
+`--record-forces` or `--no-record-forces`. Use `--total-timesteps 5120` for
 one PPO update. The staged `--quick-test` and `--trunk-from` controls are
 for land species.
 
@@ -227,7 +228,7 @@ Use `--allow-plant-change` only for a deliberate comparison.
 python -m deploy.batch.launch keuppia_levante --total-timesteps 0 \
   --checkpoint-path "hold/$RUN_ID/hold.zip"
 python -m deploy.batch.launch keuppia_levante --behavior recover \
-  --checkpoint-path "hold/$RUN_ID/checkpoints/hold-16384.zip"
+  --checkpoint-path "hold/$RUN_ID/checkpoints/hold-20480.zip"
 ```
 
 During training each observed periodic backup contains just the latest
@@ -239,7 +240,9 @@ screens. A sealed retry republishes the finished run without training.
 
 Results go to `mesozoic-labs/logs/marine/<species>/<behavior>/<run_id>/`.
 Read `reports/summary.md` for the leading policy and `screen.json` for
-the final policy. GCS publishes `reports/summary.json` last. A successful
+the final policy. Hold ranks 10-second trials and checks the selected policy
+for 20 seconds in `reports/hold_gate_probe_endurance.txt`.
+GCS publishes `reports/summary.json` last. A successful
 job means the experiment and publication finished. Swimmer screens do
 not certify land stages or enter certification counts.
 

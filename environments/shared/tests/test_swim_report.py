@@ -45,14 +45,14 @@ def _screen(folder, step, *, fault=False, elevation=None):
     )
     for phase in ("policy", "zero"):
         pair = {"seed": 23}
-        for ms in (4, 1):
+        for ms in (2, 1):
             failed = fault and phase == "zero" and ms == 1
-            passed = phase == "policy" and (step > 512 or ms == 4)
+            passed = phase == "policy" and (step > 512 or ms == 2)
             samples = []
             first = miss = None
             speed = 0.04 if passed else 0.0
-            for i in range(401):
-                t = i * 0.1
+            for i in range(4001):
+                t = i * 0.01
                 z = vertical * t if passed else 0.0
                 depth_error = z - vertical * t
                 if not passed and first is None:
@@ -78,7 +78,7 @@ def _screen(folder, step, *, fault=False, elevation=None):
                     physics_failure=False,
                     first_failure=first,
                     first_failure_s=miss,
-                    is_success=passed and i == 400,
+                    is_success=passed and i == 4000,
                 )
                 if elevation is not None:
                     sample.update(
@@ -94,7 +94,7 @@ def _screen(folder, step, *, fault=False, elevation=None):
                         peak_vertical_error_m=abs(depth_error),
                     )
                 if i:
-                    sample.update(water_vertical_N=0.002, water_forward_N=-0.001, positive_actuator_work_J=0.01)
+                    sample.update(water_vertical_N=0.002, water_forward_N=-0.001, positive_actuator_work_J=0.001)
                 samples.append(sample)
                 if failed or abs(depth_error) > 0.2:
                     break
@@ -110,9 +110,9 @@ def _screen(folder, step, *, fault=False, elevation=None):
                 "episode_return": 0.25,
                 "controller": phase,
                 "timestep_s": ms / 1000,
-                "decision_s": 0.1,
+                "decision_s": 0.01,
                 "horizon_s": 40.0,
-                "max_steps": 400,
+                "max_steps": 4000,
                 "duration_s": t,
                 "push_vertical_N": 0.0,
                 "actions": [[speed, 0, 0, 0]] * decisions,
@@ -153,23 +153,23 @@ def test_swimmer_report_preserves_commands_and_excludes_incomplete_intervals(tmp
     assert result["episodes"] == 8 and result["pairs"] == 4
     assert "1,024" in (tmp_path / "reports" / "summary.md").read_text()
     samples = _rows(tmp_path, "latest_samples")
-    assert len(samples) == 3 * 400
+    assert len(samples) == 3 * 4000
     assert float(samples[0]["jet_forward_command_N"]) == pytest.approx(0.04 * 0.015)
     assert float(samples[0]["jet_budget_fraction"]) == pytest.approx(0.04)
     assert samples[0]["jet_clipped"] == samples[0]["jet_budget_saturated"] == "False"
-    assert _rows(tmp_path, "pairs")[0]["heading_error_deg_4ms"] == "-1.0"
+    assert _rows(tmp_path, "pairs")[0]["heading_error_deg_2ms"] == "-1.0"
     trials = _rows(tmp_path, "episodes")
     assert trials[-1]["decisions"] == "0" and trials[-1]["positive_actuator_power_W"] == ""
-    assert trials[0]["scored_decisions"] == "301"
+    assert trials[0]["scored_decisions"] == "3001"
     assert float(trials[0]["jet_resultant_mean_N"]) == pytest.approx(0.04 * 0.015)
     assert trials[-1]["jet_resultant_mean_N"] == ""
-    assert result["saturation"]["jet_budget_saturated_share"]["by_timestep"]["1ms"]["total"] == 400
+    assert result["saturation"]["jet_budget_saturated_share"]["by_timestep"]["1ms"]["total"] == 4000
     assert "Shared jet budget" in (tmp_path / "reports/summary.md").read_text()
     assert float(trials[0]["positive_actuator_power_W"]) == pytest.approx(0.1)
     assert float(trials[0]["water_vertical_N"]) == 0.002
     assert set(pictures) == {"learning.png", "report.png", "policy-23.png"}
     speeds = {line.get_label(): line.get_ydata()[-1] for line in pictures["policy-23.png"].axes[0].lines}
-    assert speeds["Policy 4 ms"] == 0.04 and speeds["Neutral 4 ms"] == 0
+    assert speeds["Policy 2 ms"] == 0.04 and speeds["Neutral 2 ms"] == 0
     assert pictures["learning.png"].axes[1].lines[0].get_label() == "Speed"
     assert pictures["learning.png"].axes[-1].lines[0].get_label() == "Jet forward"
 
@@ -182,7 +182,7 @@ def test_reject_unmatched_trials_and_changed_weights(tmp_path, monkeypatch):
     path.write_text(json.dumps(dict(trace, target_heading_deg=7.0)))
     with pytest.raises(ValueError, match="Mismatched commands"):
         swim_report.build_report(tmp_path)
-    policy_path = tmp_path / "evaluation" / "policy-23-4ms.json"
+    policy_path = tmp_path / "evaluation" / "policy-23-2ms.json"
     policy = json.loads(policy_path.read_text())
     policy["samples"][-1]["scored"] = False
     policy_path.write_text(json.dumps(policy))
@@ -212,14 +212,14 @@ def test_3d_report_compares_dive_and_horizontal_tracking(tmp_path, monkeypatch):
     assert episodes[-1]["mean_velocity_error_m_s"] == ""  # No complete decisions before the fault.
     pair = _rows(tmp_path, "pairs")[0]
     assert float(pair["target_vertical_speed_m_s"]) == pytest.approx(down)
-    assert float(pair["vertical_speed_m_s_4ms"]) == pytest.approx(down)
+    assert float(pair["vertical_speed_m_s_2ms"]) == pytest.approx(down)
     assert float(pair["vertical_speed_m_s_1ms"]) == 0
-    assert float(_rows(tmp_path, "latest_samples")[0]["target_vertical_m"]) == pytest.approx(0.1 * down)
+    assert float(_rows(tmp_path, "latest_samples")[0]["target_vertical_m"]) == pytest.approx(0.01 * down)
     axes = {ax.get_title(loc="left"): ax for ax in pictures["policy-23.png"].axes}
     assert axes["Vertical displacement (m)"].lines[0].get_ydata()[-1] == pytest.approx(40 * down)
     speeds = {line.get_label(): line.get_ydata()[-1] for line in axes["Vertical speed, positive upward (m/s)"].lines}
-    assert speeds["Target"] == speeds["Policy 4 ms"] == pytest.approx(down)
-    assert speeds["Neutral 4 ms"] == 0
+    assert speeds["Target"] == speeds["Policy 2 ms"] == pytest.approx(down)
+    assert speeds["Neutral 2 ms"] == 0
 
 
 def test_report_rejects_changes_in_elevation_or_command_schema(tmp_path, monkeypatch):
@@ -253,24 +253,24 @@ def test_rejects_cross_plant_ranking_and_untagged_direction(tmp_path):
 )
 def test_rejects_contradictory_evidence_even_with_matching_verdict_flags(tmp_path, corruption):
     _screen(tmp_path, 512)
-    path = tmp_path / "evaluation" / "policy-23-4ms.json"
+    path = tmp_path / "evaluation" / "policy-23-2ms.json"
     trace = json.loads(path.read_text())
     screen = json.loads((tmp_path / "screen.json").read_text())
-    trial = screen["policy"]["pairs"][0]["4ms"]
+    trial = screen["policy"]["pairs"][0]["2ms"]
     samples = trace["samples"]
     if corruption == "clock":
         trace["decision_s"] = 0.2
     elif corruption == "horizon":
-        trace.update(max_steps=1, horizon_s=0.1, duration_s=0.1, actions=trace["actions"][:1])
+        trace.update(max_steps=1, horizon_s=0.01, duration_s=0.01, actions=trace["actions"][:1])
         trial.update(decisions=1)
         del samples[2:]
         samples[-1].update(is_success=True, scored=True)
     elif corruption == "hard_stop":
         samples[2].update(tilt_deg=65, within_limits=False)
     elif corruption == "settling":
-        samples[99]["scored"] = True
+        samples[999]["scored"] = True
     elif corruption == "miss":
-        samples[100].update(speed_m_s=0, within_limits=False)
+        samples[1000].update(speed_m_s=0, within_limits=False)
     elif corruption == "peak":
         trace["peak_tilt_deg"] = trial["peak_tilt_deg"] = 10
     elif corruption == "fault":
@@ -280,7 +280,7 @@ def test_rejects_contradictory_evidence_even_with_matching_verdict_flags(tmp_pat
         trace["episode_return"] = trial["return"] = 1
     else:
         samples[10]["tilt_deg"] = float("nan")
-    identity = dict(species=trace["species"], behavior=trace["behavior"], seed=23, timestep_s=0.004, phase="policy")
+    identity = dict(species=trace["species"], behavior=trace["behavior"], seed=23, timestep_s=0.002, phase="policy")
     with pytest.raises(ValueError, match="Invalid or mismatched"):
         swim_report._episode(trace, trial, identity, path)
 
@@ -316,33 +316,33 @@ def test_recovery_rebuild_preserves_the_grace_period_and_first_miss(tmp_path, mo
     original = SwimmingEnv.step
 
     def end_after_recovery(env, action):
-        if env.steps == 102:
+        if env.steps == 1020:
             env.data.warning.number[0] = 1
         return original(env, action)
 
     monkeypatch.setattr(SwimmingEnv, "step", end_after_recovery)
     task = Task("keuppia_levante", "recover")
     pair = evaluate_pair("zero", None, 9001, tmp_path, env_factory=task.factory)
-    path = tmp_path / "zero-9001-4ms.json"
+    path = tmp_path / "zero-9001-2ms.json"
     trace = json.loads(path.read_text())
-    identity = dict(species=task.species, behavior=task.behavior, seed=9001, timestep_s=0.004, phase="zero")
-    episode = swim_report._episode(trace, pair["4ms"], identity, path)
-    assert episode["scored_decisions"] == 23 and episode["physics_failure"]
+    identity = dict(species=task.species, behavior=task.behavior, seed=9001, timestep_s=0.002, phase="zero")
+    episode = swim_report._episode(trace, pair["2ms"], identity, path)
+    assert episode["scored_decisions"] == 221 and episode["physics_failure"]
     assert episode["station_at_deadline"] == "outside" and episode["return_after_push_s"] is None
-    assert episode["push_peak_depth_error_m"] == abs(trace["samples"][100]["vertical_m"])
+    assert episode["push_peak_depth_error_m"] == abs(trace["samples"][1000]["vertical_m"])
     assert episode["push_peak_depth_error_m"] < episode["peak_vertical_m"]
     reference = tmp_path / "zero-9001-1ms.json"
     row = swim_report._episode(
         json.loads(reference.read_text()), pair["1ms"], {**identity, "timestep_s": 0.001}, reference
     )
     comparison = swim_report._pair(identity, [episode, row])
-    assert comparison["station_at_deadline_1ms"] == comparison["station_at_deadline_4ms"] == "outside"
+    assert comparison["station_at_deadline_1ms"] == comparison["station_at_deadline_2ms"] == "outside"
     markdown = swim_report._markdown("Recover", [], None, [episode, row])
     assert "Station at 10 s" in markdown and "Target speed" not in markdown
     assert f"{episode['push_vertical_N']:+.4g} N | {episode['push_peak_depth_error_m']:.4f} m | outside" in markdown
-    trace["samples"][21]["scored"] = True
+    trace["samples"][201]["scored"] = True
     with pytest.raises(ValueError, match="Contradictory sample verdict"):
-        swim_report._episode(trace, pair["4ms"], identity, path)
+        swim_report._episode(trace, pair["2ms"], identity, path)
 
 
 def test_changed_control_fingerprint_does_not_reinterpret_the_saved_commands(tmp_path, monkeypatch):

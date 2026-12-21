@@ -1171,7 +1171,7 @@ def live_stage(tmp_path_factory) -> dict[str, Any]:
     path = directory / load_stage_manifest(COMPSOGNATHUS_LONGIPES).by_id("locomote").config_file
     replace_commands_table(path, WALK_COMMANDS)
     config = load_stage_config(COMPSOGNATHUS_LONGIPES, "locomote", config_path=str(path))
-    config["env_kwargs"]["max_episode_steps"] = 150
+    config["env_kwargs"]["max_episode_steps"] = 300
     curriculum = {k: v for k, v in config["curriculum_kwargs"].items() if k in NON_THRESHOLD_CURRICULUM_KEYS}
     curriculum.update({**WALK_CURRICULUM, "min_cruise_episodes": 2, "min_stand_episodes": 1})
     config["curriculum_kwargs"] = curriculum

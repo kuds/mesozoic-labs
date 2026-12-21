@@ -27,7 +27,8 @@ the tree of decision D-D61 (``fixtures/none_stage_rollout_golden.json``).
   replays the old measurements against their original fixtures and hashes the
   complete current step info against a separate fixture. The two captures
   agree on every other component. Recover stages introduced after revision 2
-  replay only their current measurements.
+  replay only their current measurements. The 100 Hz anatomical Compsognathus
+  likewise has a current capture separate from its two historical 50 Hz fixtures.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -51,6 +52,7 @@ from environments.shared.tests import none_stage_rollout_golden as golden
 
 GOLDEN = golden.load_fixture()
 DIAGNOSTICS = golden.load_fixture(golden.DIAGNOSTICS_PATH)
+COMPSOGNATHUS_LONGIPES = golden.load_fixture(golden.COMPSOGNATHUS_LONGIPES_PATH)
 RECOVER = golden.load_fixture(golden.RECOVER_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
@@ -65,7 +67,8 @@ FIXTURE_OF = {
     **{spec: ALLOSAURUS for spec in golden.ALLOSAURUS_CAPTURE_SPECS},
 }
 CURRENT_FIXTURE_OF = {
-    **{spec: DIAGNOSTICS for spec in golden.DIAGNOSTICS_SPECS},
+    **{spec: DIAGNOSTICS for spec in golden.REPLAYED_DIAGNOSTICS_SPECS},
+    **{spec: COMPSOGNATHUS_LONGIPES for spec in golden.COMPSOGNATHUS_LONGIPES_SPECS},
     **{spec: RECOVER for spec in golden.RECOVER_SPECS},
 }
 REPLAYS = [
@@ -215,7 +218,9 @@ def test_the_golden_covers_every_command_free_stage():
         if entry.id in {"hold", "recover"}
     }
     assert set(CURRENT_FIXTURE_OF) == declared
-    assert len(golden.DIAGNOSTICS_SPECS) + len(golden.RECOVER_SPECS) == len(declared)
+    assert len(golden.REPLAYED_DIAGNOSTICS_SPECS) + len(golden.COMPSOGNATHUS_LONGIPES_SPECS) + len(
+        golden.RECOVER_SPECS
+    ) == len(declared)
     for model_id, stage in CURRENT_FIXTURE_OF:
         env_kwargs = load_stage_config(model_id, stage)["env_kwargs"]
         assert env_kwargs.get("command_mode", "none") == "none", (model_id, stage)
@@ -244,13 +249,30 @@ def test_new_recover_stages_were_captured_on_their_committed_tree():
     assert RECOVER["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
 
 
+def test_compsognathus_longipes_100hz_capture_replaces_only_the_anatomical_stages():
+    _assert_fixture_layout(COMPSOGNATHUS_LONGIPES, golden.COMPSOGNATHUS_LONGIPES_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert COMPSOGNATHUS_LONGIPES["source_commit"] == "e861218"
+    assert COMPSOGNATHUS_LONGIPES["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
+    for model_id, stage in golden.COMPSOGNATHUS_LONGIPES_SPECS:
+        assert f"configs/{model_id.species}/anatomical/{stage}.toml" in COMPSOGNATHUS_LONGIPES["source_modified_files"]
+        assert (model_id, stage) not in FIXTURE_OF
+        old = golden.stored_capture(DIAGNOSTICS, model_id, stage)
+        current = _stored(model_id, stage, current=True)
+        assert old is not None and current["task_sha256"] != old["task_sha256"]
+        for capture, dt in ((old, 0.02), (current, 0.01)):
+            index = len(golden.PORTABLE_PREFIX) + capture["info_keys"].index("control_dt_s")
+            assert capture["rollouts"]["zero"]["42"]["portable"][0][index] == dt
+
+
 def test_land_diagnostics_changed_only_step_info_on_the_same_inputs():
     _assert_fixture_layout(DIAGNOSTICS, golden.DIAGNOSTICS_SPECS, golden.DIAGNOSTICS_SCHEMA)
     assert DIAGNOSTICS["source_commit"] == "cb57125"
     assert DIAGNOSTICS["source_modified_files"] == []
     assert DIAGNOSTICS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION == 2
     for spec in golden.DIAGNOSTICS_SPECS:
-        old, new = _stored(*spec), _stored(*spec, current=True)
+        old = golden.stored_capture(FIXTURE_OF.get(spec, GOLDEN), *spec)
+        new = golden.stored_capture(DIAGNOSTICS, *spec)
+        assert old is not None and new is not None
         for name in ("species", "embodiment", "stage", "command_mode", "task_sha256"):
             assert new[name] == old[name], (spec, name)
         assert "contact_asymmetry" not in new["info_keys"]
@@ -368,7 +390,7 @@ def test_the_allosaurus_golden_was_captured_on_the_tree_that_moved_its_plant():
         "environments/allosaurus_fragilis/anatomical/assets/allosaurus_fragilis_anatomical.xml",
     ):
         assert path in ALLOSAURUS_SOURCE_MODIFIED_FILES, path
-    for spec in golden.SUPERSEDED_CAPTURE_SPECS:
+    for spec in golden.ALLOSAURUS_CAPTURE_SPECS:
         assert spec in golden.CAPTURE_SPECS and spec not in golden.REPLAYED_CAPTURE_SPECS
         assert golden.stored_capture(GOLDEN, *spec) is not None, spec
         stored = _stored(*spec)

@@ -121,14 +121,12 @@ Species notes:
   certified hold first (one behavior a session, D-D79: with none to reuse the session stops before it writes
   anything). [RECOVERY_CALIBRATION.md](RECOVERY_CALIBRATION.md) gives the push, the judge and
   the pilot targets.
-- **Hold.** The anatomical hold passes on a hold-quality check of the floor forces under each foot, rolled at
-  six headings after the stage ends, not on reward. Its bars still admit a soft two-foot bounce, a foot lifted for
-  less than half a control step and a fast weight shuttle, so count a trained hold's lift-offs by hand before using
-  it ([KNOWN_ISSUES](../../docs/KNOWN_ISSUES.md); the amendment in
-  [TRAINING_RECIPE_REVIEW.md](TRAINING_RECIPE_REVIEW.md) says how). The robot uses the same six-heading protocol with limits for
-  its box soles. Both models require at least 40% of the leg load on each foot across the hold and 35% per
-  one-second block. The robot can earn support credit on one grounded foot. Check each foot's load and
-  sole-on-sole contact in the [hold report](../../docs/investigations/BIPED_HOLD_2026_12.md).
+- **Hold.** The anatomical model uses the shared 100 Hz, 10-second trial.
+  At least 37 of 40 starts must stay clean at all six headings. Mean return
+  must reach 2,740 and 60% of the matching zero-action baseline. Check foot
+  loading, edge contact and the separate 20-second endurance replay as well.
+  The robot retains its 50 Hz calibration and box-sole limits.
+  [Measurements and caveats](TRAINING_RECIPE_REVIEW.md)
 - **Exploration noise.** Keep the anatomical hold recipe's `log_std_init` at `-2.0`: the standing model survives that
   initial noise but falls under noise not far above it
   ([`tests/test_anatomical_noise_tolerance.py`](tests/test_anatomical_noise_tolerance.py)). Re-measure after any
@@ -140,7 +138,7 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the hold, recover (from pushes) and locomote stages. The target reach, the hunt that followed
+The stages are Hold, Recover from pushes, Locomote and Follow Direction. The target reach, the hunt that followed
 the locomote stage, was removed by decision D-D59, and with it the target marker, its terms and its kwargs: the scene
 holds the animal and the floor, and the species declares no success event. Under the hold and recover stages, forward,
 sideways and heading are measured against the episode's reference heading, the spawn's own forward.
@@ -158,7 +156,7 @@ is judged on its `command_tracking/v1` panel: the cruise family's survival and s
 and the biped gait clause with its flight cap. The bars are provisional, and no controller has yet been shown to clear
 them; the tracking width (0.02 m/s, the robot 0.01 m/s) lies under the estimated lateral sway of a stepping gait on
 these plants, and neither has a walking controller to measure it (decision D-D62 (16)). The tracking term and the gate
-score a moving command on the trailing mean of the last 1.22 s (the robot 1.50 s), a stride estimated from the leg
+score a moving command on the trailing mean of the last 1.23 s (the robot 1.50 s), a stride estimated from the leg
 length at half the cruise speed (`[commands] tracking_window_s`, decision D-D64). That only partly relieves the risk: on
 a pendulum model of the sway, the windowed error fits the tolerance for about half of the plausible strides at the
 anatomical model's home support width, and for about one in seven on the robot's (decision D-D64 (7)).
@@ -171,7 +169,7 @@ For reward, it takes each sole's minimum floor force over one step (ten substeps
 weight for alive, posture and height credit. The gait term uses the same minima. Touch readings remain available
 to diagnose [feet pressing against each other](../../docs/KNOWN_ISSUES.md).
 
-Checkpoints of the anatomical policy interface r6 or earlier, and of the robot's r3 or earlier, no longer load.
+Start fresh on anatomical interface r9. Earlier policies used 50 Hz. The robot uses its own r5 interface.
 Actions are offsets from the `home` keyframe. Zero holds the standing pose, and -1 and +1 reach each servo's
 limits. The anatomical model's ten leg actions are softened near home (a soft-cubic residual). Its neck, jaw and
 tail, and every robot servo, map linearly.

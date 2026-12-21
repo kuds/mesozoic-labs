@@ -2862,6 +2862,7 @@ class TestHoldWindowLedger:
             expected = episode_hold_windows(trace, settle_steps=settle)
             assert row["lightest_foot_sliding"] in trace.labels
             assert 0 < float(row["foot_load_share_sliding_min"]) <= 1 / len(trace.labels)
+            assert math.isfinite(float(row["action_alternating_rms"]))
             assert {key: row[key] for key in columns} == {key: str(value) for key, value in expected.items()}
 
         old = tmp_path / "prior.csv"

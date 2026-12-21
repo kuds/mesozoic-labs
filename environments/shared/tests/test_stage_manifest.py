@@ -1321,13 +1321,15 @@ PERTURBATION_KEYS = [
     "perturbation_duration",
     "perturbation_direction",
 ]
-#: Recovery retains its timed stance rewards and captures the width before the
-#: first push (200 ± 50 steps), even though Arm M removed both from Hold.
-TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS = {
-    "stance_terms_gate": "settle",
-    "stance_width_weight": 0.1,
-    "stance_width_reference": "settled",
-    "stance_width_settle_steps": 140,
+# Recovery overrides only the timing and reward settings measured on each model.
+RECOVERY_ENV_OVERRIDES = {
+    TYRANNOSAURUS_REX: {
+        "stance_terms_gate": "settle",
+        "stance_width_weight": 0.1,
+        "stance_width_reference": "settled",
+        "stance_width_settle_steps": 140,
+    },
+    COMPSOGNATHUS_LONGIPES: {"max_episode_steps": 2000, "stance_width_settle_steps": 400},
 }
 
 
@@ -1399,7 +1401,7 @@ class TestRecoveryStageConfig:
                 assert "curriculum" not in recovery
             return
         redeclared = ["foot_contact_saturation_force"] if model_id == TYRANNOSAURUS_REX else []
-        overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
+        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
         assert list(recovery) == ["extends", "stage", "env", "ppo", "curriculum"]
         assert list(recovery["stage"]) == ["name", "description"]
         assert list(recovery["env"]) == redeclared + list(overridden) + PERTURBATION_KEYS
@@ -1419,7 +1421,7 @@ class TestRecoveryStageConfig:
         if model_id in RECOVER_FOURTH:
             keys = [*keys[1:], keys[0]]
         perturbation = [(key, recovery["env_kwargs"][key]) for key in keys]
-        overridden = TYRANNOSAURUS_REX_OVERRIDDEN_ENV_KEYS if model_id == TYRANNOSAURUS_REX else {}
+        overridden = RECOVERY_ENV_OVERRIDES.get(model_id, {})
         expected = [(key, _ordered(overridden.get(key, value))) for key, value in stance["env_kwargs"].items()]
         assert _ordered(recovery["env_kwargs"]) == expected + perturbation
 

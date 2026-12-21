@@ -154,7 +154,7 @@ Tyrannosaurus rex keeps its historical 3.4 m side/front framing;
 Brachiosaurus uses a 9 m front view to include its tall neck.
 
 Playback uses `fps = 1 / env.dt`. Models with a 0.01 s step produce 100 fps
-videos. Both Compsognathus embodiments and the Triceratops robot use
+videos. The Compsognathus and Triceratops robots use
 0.02 s steps and 50 fps. A recording
 lasting 10 s in simulation lasts 10 s on playback. Historical videos used
 50 fps universally, making 0.01 s recordings play at half speed.
@@ -1186,7 +1186,7 @@ even left/right split can hide. On box pads, check the loaded fraction
 before interpreting a high CoP score as a shift toward the toe or heel.
 
 The [reducer](../environments/shared/gait/hold_windows.py) reads the recorded
-floor forces after settling. It moves a full one-second window by one control
+floor forces and commands after settling. It moves a full one-second window by one control
 step at a time, including the last possible start. Times are in seconds from
 the end of settling. Ties use the earliest start, then the first leg in the
 recorded order. Bipeds use `r` and `l` for right and left.
@@ -1199,6 +1199,8 @@ rear right and rear left.
 | `<leg>_lightest_window_share` | Each leg's share in that same second. |
 | `<leg>_load_share_sliding_min` | Each leg's own minimum. These can occur at different times. |
 | `lightest_window_mean_force_n`, `lightest_window_all_feet_support` | Mean combined leg load in newtons and fraction of steps with all legs down in the weakest second. |
+| `action_alternating_rms` | Largest one-second amplitude of commands alternating every step, in normalized action units before filtering. The RMS across actuators reads 0.2 when every channel alternates between ±0.2. This measures 25 Hz at 50 Hz control and 50 Hz at 100 Hz control. |
+| `action_25hz_rms` | Peak one-second amplitude of the original 25 Hz pattern at either control rate. At 100 Hz, the even and odd commands each give a 50 Hz stream. Their RMS combines both phases. |
 | `front_load_imbalance_sliding_max`, `rear_load_imbalance_sliding_max` | For each quadruped pair, the largest absolute difference between the two summed loads divided by their sum. Zero means equal loading and one means a single leg carried the pair. Windows with neither leg loaded have no defined split. |
 | `sole_cop_fore_aft_sliding_max`, `worst_sole_sliding`, `worst_sole_start_s` | On box pads only, the highest one-second mean absolute fore-aft centre of pressure in pad half-lengths, its foot and start time. This window can differ from the weakest load window. As in the existing pressure check, an unloaded step scores one. |
 | `worst_sole_loaded_fraction`, `worst_sole_signed_cop_fore_aft` | Fraction of that pressure window with a loaded pad and signed mean over loaded steps only, positive toward the toe. No loaded steps leaves the signed mean unavailable. Only Dibothrosuchus has box pads among the current quadrupeds. |
@@ -1722,7 +1724,7 @@ setting:
 | `ends` | The early ends by `termination_reason` |
 | `mean_length`, `mean_return` | Over every episode, the return at the warm start's commands and reward weights (over the finite returns) |
 | `nonfinite_episodes` | Episodes whose return or displacement was not finite (a `nonfinite_state` end); their record holds `None` |
-| `lift_offs_per_standing_episode`, `standing_episodes_with_lift_off` | Touch-sensor lift-offs of the standing episodes after the 0.1 s spawn grace: a foot is down when its touch force exceeds 0.1 N on at least half the substeps, debounced over 20 ms (the gait rule, in seconds: 2 steps at 0.01 s, 1 step, so no debounce, on the Compsognathus models' 0.02 s; the JSON's `lift_off_debounce_steps`) |
+| `lift_offs_per_standing_episode`, `standing_episodes_with_lift_off` | Touch-sensor lift-offs of the standing episodes after the 0.1 s spawn grace: a foot is down when its touch force exceeds 0.1 N on at least half the substeps, debounced over 20 ms (the gait rule, in seconds: 2 steps at 0.01 s, 1 step, so no debounce, at the robots’ 0.02 s; the JSON's `lift_off_debounce_steps`) |
 | `forward_displacement_mean_m`, `forward_displacement_sd_m` | The slide of the standing episodes along the locomote reward's forward reference at reset (the commanded heading) |
 | `clipped_fraction` | The share of action entries the clip changed |
 | `episode_records` | Every episode's seed, stream, length, end, command family and requested speed, return, lift-offs and displacement |

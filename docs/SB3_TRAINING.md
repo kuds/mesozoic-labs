@@ -4,7 +4,7 @@
    In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
 2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
    A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**
-   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 512` for a swimmer
+   and can take hours. For a short check, set `TOTAL_TIMESTEPS = 5120` for a swimmer
    or choose `RUN_KIND = "quick_test"` with a blank budget for a land animal.
 3. Select **Runtime → Run all**. Grant Drive access if prompted. Colab sets up
    the runtime, runs the selected task, displays the report and finishes the session.
@@ -230,12 +230,34 @@ Turning off `USE_GOOGLE_DRIVE` stores results in the checkout's `logs/`
 directory on the VM. Automatic disconnection stays disabled once a run uses
 that disk. Save those files elsewhere before ending the runtime.
 
+### Compare Hold across training seeds
+
+All nine anatomical species make 100 decisions per second. Hold lasts 10 seconds.
+After selection, full land reports and swimmer runs with an eligible checkpoint
+replay that policy and zero action for up to 20 seconds on the same starts.
+This diagnostic leaves selection and certification unchanged. Land trials cover
+six headings. Swimmers use both physics steps and retain their depth and tilt limits.
+
+Read `hold_gate_probe_endurance.txt` in the Hold stage’s `evaluation/` directory
+or the swimmer’s `reports/`. To compare the matching JSON files, pass run roots.
+
+```bash
+python -m environments.shared.scripts.compare_hold_endurance run_42 run_60 run_80
+```
+
+Check early stops before comparing displacement over the last 16 seconds.
+Alternating action RMS measures reversals every decision. The separate 25 Hz
+measurement tracks the original frequency even after a change of control rate.
+Only paired full trials contribute to the medians. Each training seed counts once.
+Start fresh after a control rate change. A fixed decision budget covers less
+simulated time at a higher rate.
+
 ## Advanced settings
 
 Leave `TOTAL_TIMESTEPS` blank in section 2 to use the default training budget.
 The Hold TOML for every species and embodiment specifies 11,000,000 steps.
 For other behaviors, registered models use each stage's configured
-budget and swimmers use 512 steps in Colab. On a registered model,
+budget and swimmers use 5,120 steps in Colab. On a registered model,
 `RUN_KIND = "quick_test"` with a blank budget runs 50,000 steps per stage.
 
 For a custom budget, enter a positive integer. A quick test has a fixed
@@ -253,8 +275,8 @@ training, the interval rounds down to a multiple of `N_ENVS`, with a minimum
 of one step per environment. Only swimmers accept zero to skip intermediate
 saves. Section 4 shows the interval in timesteps. Swimmers save after the
 PPO update that reaches or crosses each threshold. For example, with a
-512-step rollout and a 1,000-step interval, the first intermediate save
-occurs at 1,024 steps if training continues. The final policy is saved
+5,120-step rollout and a 50,000-step interval, the first intermediate save
+occurs at 51,200 steps if training continues. The final policy is saved
 separately.
 
 `EVAL_FREQ` controls how often to evaluate during training. For example,
@@ -497,12 +519,15 @@ compares those two candidates with the new final policy. See
 ### Set the budget for an experimental PPO run
 
 The two swimmers produce experimental reports outside the certified curriculum.
-Each SB3 step is one control decision. A new PPO policy updates every 512 steps.
-For a single update, set `TOTAL_TIMESTEPS = 512` in section 2. A full Hold run
-rounds up to 11,000,320 steps. At Colab's default interval of 16,384 steps,
+One step is a 10 ms control decision. PPO updates every 5,120 steps, preserving
+51.2 simulated seconds per rollout.
+For a single update, set `TOTAL_TIMESTEPS = 5120` in section 2. A full Hold run
+rounds up to 11,002,880 steps. At Colab's default interval of 16,384 steps,
 that means 671 intermediate checkpoints. Increase `CHECKPOINT_EVERY` to save
 space and spend less time evaluating checkpoints. Use `EVAL_SEEDS` to choose
-evaluation starts.
+evaluation starts. Hold ranks 10-second trials at both 2 ms and 1 ms physics
+steps. A separate 20-second endurance check compares the selected policy with
+neutral controls. The other three behaviors use 40-second episodes.
 
 To continue from a trusted policy, choose `MODE = "resume"` and set
 `CHECKPOINT_PATH` to the absolute policy path with or without `.zip`.
@@ -514,7 +539,7 @@ preserves the source checkpoint. Reports count the earlier steps in
 For `recover`, the swimmer must regain station after a vertical push. Start
 from scratch or set `CHECKPOINT_PATH` to a trusted Hold policy from the
 same species and choose a positive training budget. The default is one
-512-step PPO update. See the [swimming task limits](../examples/shared/SWIMMING.md).
+5,120-step PPO update. See the [swimming task limits](../examples/shared/SWIMMING.md).
 
 For 3D swimming, choose `follow_direction`. The target has both bearing and
 elevation. Each 40-second episode requests one direction at half to full

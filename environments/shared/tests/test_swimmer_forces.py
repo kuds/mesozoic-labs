@@ -121,7 +121,7 @@ def _impulse_errors(species, dt, monkeypatch):
         monkeypatch.setattr(env.solver, "step", capture)
         residuals, depth = [], []
         previous = momentum()
-        for _ in range(20):
+        for _ in range(round(2 / env.decision_dt)):
             thrust.clear()
             power.clear()
             _, _, terminated, truncated, info = env.step(action)
@@ -133,16 +133,18 @@ def _impulse_errors(species, dt, monkeypatch):
             residuals.append((current - previous) / env.decision_dt + submerged_weight - np.mean(thrust) - water)
             depth.append(info["vertical_m"])
             previous = current
-        return np.sqrt(np.mean(np.square(residuals))), np.array(depth)
+        # Retain the study's 100 ms momentum windows as control frequency changes.
+        windows = np.reshape(residuals, (-1, round(0.1 / env.decision_dt))).mean(axis=1)
+        return np.sqrt(np.mean(np.square(windows))), np.array(depth)
 
 
 @pytest.mark.parametrize("species", SPECIES)
 def test_recorded_water_load_converges_to_whole_animal_momentum_balance(species, monkeypatch):
-    coarse, z4 = _impulse_errors(species, 0.004, monkeypatch)
+    coarse, z2 = _impulse_errors(species, 0.002, monkeypatch)
     fine, z1 = _impulse_errors(species, 0.001, monkeypatch)
-    # The sampled force precedes integration. A fourfold timestep refinement
-    # should at least halve the RMS discrepancy. Also bound absolute error so
+    # The sampled force precedes integration. A twofold timestep refinement
+    # should roughly halve the RMS discrepancy. Also bound absolute error so
     # a poor pair cannot pass solely because one timestep is worse.
-    assert fine < coarse * 0.5
+    assert fine < coarse * 0.55
     assert fine < (8.0 if species == FIN else 2e-6)  # N
-    np.testing.assert_allclose(z1, z4, rtol=0, atol=0.0015 if species == FIN else 0.00003)
+    np.testing.assert_allclose(z1, z2, rtol=0, atol=0.0015 if species == FIN else 0.00003)

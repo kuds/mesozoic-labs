@@ -117,7 +117,7 @@ def test_marine_training_and_paired_evaluation(tmp_path, monkeypatch, capsys, sp
         with task.factory() as follow, pytest.raises(ValueError, match="3D follow_direction"):
             train_marine._load_policy(legacy.read_bytes(), task, env=follow)
     for kind in ("policy", "zero"):
-        for ms in (1, 4):
+        for ms in (1, 2):
             row = result[kind]["pairs"][0][f"{ms}ms"]
             assert row["physics_failure"] and not row["is_success"]
             trace = json.loads((tmp_path / f"evaluation/{kind}-9001-{ms}ms.json").read_text())
@@ -179,9 +179,9 @@ def test_hold_cli_saves_and_reloads_a_policy_for_paired_screening(tmp_path, monk
     training = json.loads((tmp_path / "training.json").read_text())
     assert training["requested_decisions"] == 1
     policy = PPO.load(tmp_path / "hold.zip", device="cpu")
-    assert policy.num_timesteps == training["trained_decisions"] == 512
+    assert policy.num_timesteps == training["trained_decisions"] == train_marine.PPO_KWARGS["n_steps"]
     assert all(torch.isfinite(p).all() for p in policy.policy.parameters())
-    for ms in (4, 1):
+    for ms in (2, 1):
         result = screen["policy"]["pairs"][0][f"{ms}ms"]
         assert result["physics_failure"] and result["decisions"] == 3
         trace = json.loads((tmp_path / "evaluation" / f"policy-9001-{ms}ms.json").read_text())
@@ -236,7 +236,7 @@ def test_hold_intermediate_screen_and_rebuild_without_training(tmp_path, monkeyp
     progress = json.loads((first / "progress.json").read_text())
     settings = json.loads((first / "settings.json").read_text())
     assert settings["ppo"]["n_steps"] == 8 and settings["seed"] == 42
-    assert settings["decision_s"] == 0.1 and settings["timestep_s"] == 0.004
+    assert settings["decision_s"] == 0.01 and settings["timestep_s"] == 0.002
     assert progress["state"] == "complete" and progress["total_decisions"] == 16
     assert progress["completed_episodes"] == 8 and progress["selected"] is None
     assert final["total_decisions"] == 16 and final["record_forces"]
@@ -299,7 +299,10 @@ def test_notebook_ppo_defaults_match_installed_sb3(tmp_path, monkeypatch):
     (stage,) = session.resolve()
     session.preflight()
     params = stage_settings(session, stage)["hyperparameters"]
-    for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
+    assert params["n_steps"] * train_marine.DECISION_S == pytest.approx(51.2)
+    assert params["gamma"] ** 10 == pytest.approx(0.995)
+    assert params["gae_lambda"] ** 10 == pytest.approx(0.95)
+    for key in ("learning_rate", "n_epochs", "clip_range", "ent_coef"):
         assert params[key] == signature(sb3.PPO).parameters[key].default
 
 
@@ -445,7 +448,7 @@ def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, cap
     assert simulated == [("zero", 9001), ("zero", 8006)]
     screens = [first / "checkpoints/hold-4", first / "checkpoints/hold-8", first]
     for seed in (9001, 8006):
-        for ms in (4, 1):
+        for ms in (2, 1):
             name = f"evaluation/zero-{seed}-{ms}ms.json"
             assert len({(screen / name).read_bytes() for screen in screens}) == 1
     assert len(list((first / "zero_cache").glob("*.json"))) == 2
@@ -458,3 +461,53 @@ def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, cap
     for root in (continued, evaluated):
         assert {p.name for p in (root / "zero_cache").iterdir()} == {p.name for p in (first / "zero_cache").iterdir()}
         assert (root / "evaluation/zero-8006-1ms.json").read_bytes() == (first / name).read_bytes()
+
+
+@pytest.mark.parametrize("species", train_marine.SPECIES)
+def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, monkeypatch, tiny_ppo, capsys):
+    """A depth stop is a valid short trial. Exclude it from full-window statistics."""
+    import runpy
+    import sys
+
+    from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
+    from examples.shared import swim_report
+    from examples.shared.swim_endurance import ENDURANCE_STEM, publish_endurance
+
+    task = train_marine.Task(species)
+    env_type = train_marine.FinHoldEnv if task.fin_hold else train_marine.SwimmingEnv
+    step = env_type.step
+
+    def depth_stop(env, action):
+        if env.steps == 2:
+            env.data.qpos[2] += 3
+        return step(env, action)
+
+    monkeypatch.setattr(env_type, "step", depth_stop)
+    monkeypatch.setattr(evaluate_hold, "plot_motion", lambda *args: None)
+    monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
+    for plot in ("_overview", "_motion", "plot_learning"):
+        monkeypatch.setattr(swim_report, plot, lambda *args, **kwargs: None)
+    # Exercise python -m, where the CLI's Task and an imported Task are distinct classes.
+    monkeypatch.delitem(sys.modules, train_marine.__name__)
+    monkeypatch.delattr("examples.shared.train_marine")
+    monkeypatch.setattr(
+        sys, "argv", ["train_marine", species, "--timesteps", "4", "--output", str(tmp_path), "--eval-seeds", "9001"]
+    )
+    runpy.run_module(train_marine.__name__, run_name="__main__", alter_sys=True)
+    capsys.readouterr()
+    reports = tmp_path / "reports"
+    assert json.loads((tmp_path / "progress.json").read_text())["state"] == "complete"
+    selected = json.loads((reports / "summary.json").read_text())["selected"]
+    probe = json.loads((reports / f"{ENDURANCE_STEM}.json").read_text())
+    assert probe["diagnostic_only"] and probe["training_seed"] == 42
+    assert probe["checkpoint_sha256"] == selected["checkpoint_sha256"]
+    assert probe["horizon"] == 2000 and probe["settle_steps"] == 400
+    rows = probe["episodes"]
+    assert {(r["role"], r["timestep_s"]) for r in rows} == {
+        (role, dt) for role in ("zero_action", "policy") for dt in (0.002, 0.001)
+    }
+    assert all(r["seed"] == 9001 and r["length"] == 3 and not r["physics_failure"] for r in rows)
+    assert all(r["window_displacement_m"] is None and r["action_alternating_rms"] is None for r in rows)
+    assert "20 s Hold diagnostic" in (reports / "summary.md").read_text()
+    with pytest.raises(ValueError, match="changed since screening"):
+        publish_endurance(tmp_path, task, {**selected, "checkpoint_sha256": "0" * 64}, [9001], allow_plant_change=False)

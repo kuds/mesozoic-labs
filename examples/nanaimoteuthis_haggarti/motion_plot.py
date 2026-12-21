@@ -130,8 +130,8 @@ def plot_motion(traces: list[dict], path: Path) -> None:
                 ends = t
                 activity = data[1:]
                 if task != "heading":
-                    # Pool the 0.1 s decisions by second so the long runs stay legible.
-                    edges = np.r_[np.arange(0, len(activity), 10), len(activity)]
+                    width = round(1 / trace["decision_s"])
+                    edges = np.r_[np.arange(0, len(activity), width), len(activity)]
                     ends = t[edges]
                     activity = np.add.reduceat(activity, edges[:-1], axis=0) / np.diff(edges)[:, None]
                     title += "   ·   1 s means"

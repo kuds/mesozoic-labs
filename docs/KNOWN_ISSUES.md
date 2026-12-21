@@ -2379,7 +2379,7 @@ robustness, **LOW** = cosmetic / QoL.
   - Velociraptor, hold and, on stand steps only, locomote and follow_direction: floor
     impacts are charged from 2.0 body weights on steps 11-100 and from 3.0 on every other
     step.
-  - Compsognathus, anatomical, all four stages: the settled width latch at step 200.
+  - Anatomical Compsognathus latches settled width at step 400 for Recover and step 200 otherwise.
 
   A critic without a clock cannot tell step S from step S + 1, so its value error around
   the gate is a candidate cause of the T. rex's tail and neck habit (the history is in
@@ -2392,10 +2392,10 @@ robustness, **LOW** = cosmetic / QoL.
   6,000 resets drew a walking command first, which runs past the latch), so a later stop
   is scored against a width taken mid-stride. The step-gate guard allowlists the case.
 - **LOW** — **the anatomical Compsognathus recover stage latches its width target inside a
-  push (2026-12-16, decision D-D83).** The latch fires at step 200 whether or not a push is
-  under way. The second push starts within 12 steps of step 200 and lasts 10 steps, so the
-  force is on at the latch in about 42 % of episodes (200,000 drawn schedules), and the
-  stand after the push is scored against a pushed stance. A step-free width (D-D83 (1)),
+  push (2026-12-16, decision D-D83).** At 100 Hz the latch fires at step 400, four seconds
+  after reset. The second push lasts 20 steps and can overlap the latch, so the
+  stand after the push can be scored against a pushed stance. At 50 Hz, about
+  42% of 200,000 drawn schedules overlapped the latch. A step-free width (D-D83 (1)),
   such as the fixed keyframe width of the T. rex screen's arm M′, would remove it.
 - **LOW** — **the Triceratops robot's guided stride reads the step count in its action
   mapping (2026-12-16).** `TriceratopsHorridusRobotEnv._step_body` passes `_step_count * dt` to

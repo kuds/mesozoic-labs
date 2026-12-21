@@ -118,6 +118,8 @@ def test_controller_adapter_tracks_the_frozen_judge_at_both_timesteps(monkeypatc
 
 
 def _check_controller_adapter(recheck, replay_targets):
+    from examples.nanaimoteuthis_haggarti.motion_metrics import summarize_motion
+
     for dt in recheck.TIMESTEPS:
         swimmer, row = short_hold(recheck, 9004, dt)
         recorded = recheck.diagnose(swimmer.motion, recheck.CONTROLLERS["hold"], row["trace"]["acts"])
@@ -125,6 +127,7 @@ def _check_controller_adapter(recheck, replay_targets):
         assert fixed["samples"] == recorded["samples"]
         assert fixed["partial"] and not fixed["passed"] and not fixed["failures"]
         assert fixed["replayed_s"] == pytest.approx(0.3)
+        assert summarize_motion(fixed)["horizon_s"] == 120
         assert len(recorded["samples"]) == 4 and len(recorded["actions"]) == 3
         assert recorded["actions"] == row["trace"]["acts"]
         for key_name, metric in [
@@ -158,8 +161,8 @@ def _check_interrupted_hold(_recheck, replay_targets, tmp_path):
         patch.setattr(replay_targets, "plot_motion", lambda traces, path: None)
         replay_targets.main()
     rows = [json.loads(line) for line in output.getvalue().splitlines()]
-    assert len(rows) == 2 and all(row["partial"] and not row["passed"] and row["replayed_s"] == 0.1 for row in rows)
-    for ms in (4, 1):
+    assert len(rows) == 2 and all(row["partial"] and not row["passed"] and row["replayed_s"] == 0.01 for row in rows)
+    for ms in (2, 1):
         result = json.loads((tmp_path / f"fixed-{ms}ms.json").read_text())
         assert result["actions"] == source["actions"][:1] and len(result["samples"]) == 2
         assert result["failures"] == []
@@ -168,14 +171,14 @@ def _check_interrupted_hold(_recheck, replay_targets, tmp_path):
             env.reset(seed=source["seed"])
             env.step(source["actions"][0])
             assert result["samples"] == env.motion.samples
-        if ms == 4:
+        if ms == 2:
             assert result["samples"] == source["samples"]
     with pytest.raises(ValueError, match="disagrees"):
-        replay_targets.replay(dict(source, actions=[[0] * 4]), 0.004)
+        replay_targets.replay(dict(source, actions=[[0] * 4]), 0.002)
     with pytest.raises(ValueError, match="one action"):
-        replay_targets.replay(dict(source, failures=[]), 0.004)
+        replay_targets.replay(dict(source, failures=[]), 0.002)
     with pytest.raises(ValueError, match="complete hold intervals"):
-        replay_targets.replay(dict(source, samples=source["samples"][:1]), 0.004)
+        replay_targets.replay(dict(source, samples=source["samples"][:1]), 0.002)
 
 
 def test_fixed_cruise_replay_never_scores_a_partial_speed_window():

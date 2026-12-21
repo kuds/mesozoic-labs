@@ -53,7 +53,9 @@ Keep the original v2 fixtures as dated evidence. The first was captured at
 769a657 before decision D-D60, with the Allosaurus pilot later recaptured on
 the change that moved its plant to physics r3. The v3 fixture checks all
 pilots against the integrated-heading measurement and hashes the complete
-step info as emitted, including new diagnostic fields.
+step info as emitted, including new diagnostic fields. To refresh one pilot
+after a model-specific change, pass --pilot <species>/<embodiment>/<recipe>
+and --out <file> together and retain the original capture.
 """
 
 from __future__ import annotations
@@ -307,7 +309,6 @@ WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
         "neck_posture_reference",
         "leg_home_pose_reference",
     ),
-    ("compsognathus_longipes", "anatomical"): ("support_force_aggregation", "foot_terms_min_support_force"),
 }
 
 
@@ -366,8 +367,6 @@ _POLICY_AT_CAPTURE = {
     "sha256:65f595d8135991e1ab320732934f8c26ccc0d0de4e1ee78b05e01e95d8bccf76": "sha256:fe4bfb134423fa0f26d26b5befdf21bcbd99b21f48d14b0a74e37ebcc790b4ce",
     # brachiosaurus_altithorax/anatomical
     "sha256:567b3ca1ec361a819ff66e8dd95d0b009174e3786e769ef70e2d94a59665440a": "sha256:c2a8ca187497af99de136b3f44c72b285f227d7be553672052bb8eb0edc5cd4e",
-    # compsognathus_longipes/anatomical
-    "sha256:f8dd399ebb419a083317b8d535ff5ecc8362cdee3a9278c2acf9d75446672f40": "sha256:0c99a7965f6c7a0cc565ab1b5d247aecadd42a4d9e48aa81f0b2c00a6f7728ad",
     # compsognathus_longipes/robot
     "sha256:97ce2da8ffdade14b3c4e91abbb3d1d4d6704cda7abfc5548c401575b95f9c6d": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
     # dibothrosuchus_elaphros/anatomical
@@ -556,11 +555,17 @@ def main(argv: list[str] | None = None) -> int:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--source-commit")
     source.add_argument("--source-parent")
-    parser.add_argument(
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--pilot", choices=[pilot_key(*spec[:3]) for spec in PILOT_SPECS])
+    selection.add_argument(
         "--allosaurus", action="store_true", help="the Allosaurus pilot's own fixture, captured on its physics r3 plant"
     )
     args = parser.parse_args(argv)
     specs = ALLOSAURUS_PILOT_SPECS if args.allosaurus else PILOT_SPECS
+    if args.pilot:
+        if not args.out:
+            parser.error("--pilot needs --out to preserve the complete fixture")
+        specs = tuple(spec for spec in PILOT_SPECS if pilot_key(*spec[:3]) == args.pilot)
     args.out = args.out or (
         INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_integrated_yaw_allosaurus.json")
         if args.allosaurus

@@ -3,13 +3,15 @@
 import tomllib
 from pathlib import Path
 
+from environments.shared.hold_timing import HOLD_CONTROL_HZ
 from environments.shared.paths import REPOSITORY_ROOT
 
 _CONFIG = REPOSITORY_ROOT / "configs" / "swimmer_training.toml"
 FIN = "nanaimoteuthis_haggarti"
 SPECIES = (FIN, "keuppia_levante")
 BEHAVIORS = ("hold", "locomote", "follow_direction", "recover")
-NON_HOLD_TIMESTEPS = 512
+ROLLOUT_STEPS = round(51.2 * HOLD_CONTROL_HZ)
+NON_HOLD_TIMESTEPS = ROLLOUT_STEPS
 CHECKPOINT_EVERY = 16_384
 EVAL_SEEDS = (9001, 8006)
 EVAL_WORKERS = 2

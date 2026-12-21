@@ -27,6 +27,7 @@ def _checkpoint_parameters(path: Path) -> dict[str, Any]:
 
 def _policy_recipe(session: TrainingSession) -> dict:
     # A sparse Colab checkout gains these sources during preflight.
+    from environments.shared.hold_timing import SWIM_TIMESTEPS_MS
     from examples.nanaimoteuthis_haggarti.hold import DECISION_S
     from examples.shared.train_marine import PPO_KWARGS, Task
 
@@ -45,7 +46,7 @@ def _policy_recipe(session: TrainingSession) -> dict:
             pass
         else:
             defaults = signature(PPO).parameters
-            for key in ("learning_rate", "n_epochs", "gae_lambda", "clip_range", "ent_coef"):
+            for key in ("learning_rate", "n_epochs", "clip_range", "ent_coef"):
                 params.setdefault(key, defaults[key].default)
     seeds = [int(seed) for seed in config.eval_seeds.split()]
     return {
@@ -60,7 +61,7 @@ def _policy_recipe(session: TrainingSession) -> dict:
         "evaluation": {
             "seeds": seeds,
             "workers": min(config.eval_workers, len(seeds)),
-            "timesteps_ms": (4, 1),
+            "timesteps_ms": SWIM_TIMESTEPS_MS,
             "record_forces": config.record_forces,
             "interval_steps": config.checkpoint_interval,
             "checkpoint_interval_steps": config.checkpoint_interval,

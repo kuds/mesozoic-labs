@@ -6,9 +6,12 @@ from statistics import fmean
 
 import numpy as np
 
+from environments.shared.action_statistics import OSCILLATION_FIELDS, action_oscillation
 from environments.shared.actuator_bounds import CLIP_EPS
 from environments.shared.gait.constants import SATURATION_ABS
 from environments.shared.gait.reductions import saturated_steps
+
+from .swim_screen import DECISION_S
 
 _ACTION = "_saturated_share"
 _MOTOR = "_force_command_saturated_share"
@@ -33,6 +36,13 @@ def _rates(names, suffix: str, counts: np.ndarray, total: int, group: str = "") 
         result[f"saturated_{group}"] = names[top] if counts[top] else ""
         result[f"saturated_{group}_fraction"] = int(counts[top]) / total
     return result
+
+
+def oscillation_metrics(actions, completed: int, *, settle_s: float = 0.0) -> dict[str, float | None]:
+    """Only completed decision intervals can contribute to a full second."""
+    start = round(settle_s / DECISION_S)
+    values = action_oscillation(np.asarray(actions[start:completed]), round(1 / DECISION_S))
+    return {key: value if np.isfinite(value) else None for key, value in values.items()}
 
 
 def action_saturation(names, actions) -> dict:
@@ -118,10 +128,13 @@ def episode_saturation(
     trace: dict, actions, intervals: list[dict], *, control_match: bool = True, annotate: bool = False
 ) -> dict:
     """Reduce the same closed intervals in a scripted plant probe or a policy episode."""
+    row: dict = {}
+    if trace.get("behavior") == "hold":
+        row.update(oscillation_metrics(actions, len(intervals)))
     if not len(actions):
-        return {}
+        return row
     names = trace["action_names"]
-    row = action_saturation(names, actions)
+    row.update(action_saturation(names, actions))
     if trace["species"] == "keuppia_levante":
         if not control_match:
             row["force_commands_unavailable"] = (
@@ -175,6 +188,16 @@ def saturation_summary(latest: list[dict]) -> dict:
     return dict(sorted(stats.items(), key=lambda item: (-item[1]["mean"], item[0])))
 
 
+def control_summary(latest: list[dict]) -> dict:
+    """Summarize the latest policy across all starts and both physics rates."""
+    result: dict = {"saturation": saturation_summary(latest)}
+    for key in OSCILLATION_FIELDS:
+        peaks = [r[key] for r in latest if r.get(key) is not None]
+        if peaks:
+            result[key] = max(peaks)
+    return result
+
+
 def _rate_text(stats: dict) -> str:
     counts = ", ".join(f"{v['hits']:,}/{v['total']:,} at {v['physics_hz']} Hz" for v in stats["by_timestep"].values())
     unit = "physics substeps" if stats["unit"] == "physics_substeps" else "completed decisions"
@@ -190,6 +213,10 @@ def saturation_block(summary: dict, top: int = 3) -> str:
         "Actuator saturation for the latest policy. Each measured episode has equal weight.",
         "Counts pool events at each physics rate. Interrupted decisions are excluded.",
     ]
+    if summary.get("action_alternating_rms") is not None:
+        lines.append(f"Peak alternating action RMS across one-second windows  {summary['action_alternating_rms']:.4g}")
+    if summary.get("action_25hz_rms") is not None:
+        lines.append(f"Peak 25 Hz action RMS across one-second windows  {summary['action_25hz_rms']:.4g}")
     if summary.get("force_commands_unavailable"):
         lines.append(summary["force_commands_unavailable"])
     for suffix, title in (

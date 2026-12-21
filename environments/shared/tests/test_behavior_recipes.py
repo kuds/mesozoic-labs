@@ -204,9 +204,11 @@ def test_terrain_scale_fits_the_actual_animal_and_25_second_course(model_id):
     terrain = _terrain(recipe)
     # The control step as the recipe runs it: the frame_skip read_recipe resolves (the locomote stage's [env] under the
     # recipe's), else the class default, at the model's own physics step.
-    frame_skip = _resolved_frame_skip(model_id, "combined_mixed_terrain")
-    duration = recipe["env"]["max_episode_steps"] * frame_skip * model.opt.timestep
-    assert duration == pytest.approx(25.0)
+    duration = 25.0
+    for behavior in BEHAVIORS:
+        frame_skip = _resolved_frame_skip(model_id, behavior)
+        horizon = _recipe(model_id, behavior)["env"]["max_episode_steps"]
+        assert horizon * frame_skip * model.opt.timestep == pytest.approx(duration), behavior
     assert terrain.apron_radius > radius + terrain.cell_diagonal
     assert terrain.extent > recipe["commands"]["cruise_speed"] * duration + radius
     assert 0.01 < terrain.feature_height / data.qpos[2] < 0.03

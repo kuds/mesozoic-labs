@@ -197,8 +197,8 @@ and the failure does not recur, the replay reports that the actions ran out.
   pilot records the actual reset options, including the signed disturbance, and the training seed
   when collected by the training command.
 - `samples[0]` is the initial pose. Its force, commanded angle and interval speed fields are zero
-  placeholders. Action *k* starts at sample *k* and ends at *k* + 1. Hold and cruise set targets
-  from the starting stroke phase every 0.1 s. The pilot updates targets at every physics step
+  placeholders. Action *k* starts at sample *k* and ends at *k* + 1. The scripted Hold and cruise
+  study sets targets from the starting stroke phase every 0.1 s. The pilot updates targets at every physics step
   within a 0.2 s steering interval. The closing row records the last target and torque applied,
   the resulting angles and the phase at that boundary.
 - Forward and leftward displacement use the initial bearing. Vertical change is positive upward.
@@ -220,7 +220,7 @@ from a checkout with the project's `train` extra installed.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
 `SPECIES = "nanaimoteuthis_haggarti"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
-For one PPO update, set `TOTAL_TIMESTEPS = 512` and select **Run all**.
+For one PPO update, set `TOTAL_TIMESTEPS = 5120` and select **Run all**.
 Leaving the budget blank or omitting `--timesteps` from the Hold command below
 requests 11,000,000 steps and can take hours.
 The [shared swimming guide](../shared/SWIMMING.md) explains how to train either animal on
@@ -229,13 +229,14 @@ cruise, directional and recovery commands. These experiments are outside the cer
 ```bash
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
-    --output /tmp/hold-first --timesteps 4096 --seed 42 --workers 2 --eval-seeds 9001 8006
+    --output /tmp/hold-first --timesteps 5120 --seed 42 --workers 2 --eval-seeds 9001 8006
 ```
 
-The first run is a small training and evaluation check. PPO updates every 512 decisions and
-rounds requests up to a full rollout. The training timestep is 4 ms. Evaluation reloads the
+The first run checks training and evaluation. PPO updates every 5,120 decisions
+(51.2 simulated seconds) and rounds requests up to a full rollout. Training uses
+2 ms physics steps. Evaluation reloads the
 saved checkpoint, applies deterministic actions and compares it against neutral fins on the
-same starts at 4 ms and 1 ms. Each simulation feeds its own observations back into the policy.
+same starts at 2 ms and 1 ms. Each simulation feeds its own observations back into the policy.
 `--workers` parallelizes evaluation starts only. Choose a fresh output directory for each run.
 
 Use only a trusted Hold checkpoint. To evaluate it on the full panel without further training,
@@ -253,12 +254,12 @@ restarts from the supplied seed. Pick a new seed to draw different starts.
 
 ```bash
 python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
-    --checkpoint /tmp/hold-first/hold.zip --timesteps 8192 --seed 43 --output /tmp/hold-next
+    --checkpoint /tmp/hold-first/hold.zip --timesteps 10240 --seed 43 --output /tmp/hold-next
 ```
 
 #### The task
 
-The zero command means stay near the spawn position for 120 seconds. Every 0.1 s the policy sets
+The zero command means stay near the spawn position for 10 seconds. Every 10 ms the policy sets
 four signed amplitudes in [−1, 1], in left flap, left pitch, right flap, right pitch order. The
 two-second stroke maps them to hinge targets with scales of 0.95 sin(phase) for flap and
 −0.8375 cos(phase) for pitch. Each amplitude lasts one decision. Targets follow the phase at the start of
@@ -274,8 +275,8 @@ perturbations. Automatic resets draw a new seed that is recorded for replay.
 Every sample must stay within 0.5 m vertically and 5 m horizontally of the initial whole-body
 center of mass, with mantle tilt at most 15°. A miss remains a failure after recovery. Exceeding
 2 m vertically or 60° of tilt ends the episode early, as does a physics fault. The provisional
-reward weights depth, tilt and drift by 0.45, 0.30 and 0.15. Each contribution halves at half
-the respective limit. Being within all three limits adds 0.10. A fall costs 5 and a physics
+reward pays up to 10 points per simulated second. Depth, tilt and drift account for 45%, 30% and 15%.
+Each contribution halves at half the respective limit. Staying within all three adds the last 10%. A fall costs 5 and a physics
 fault returns −10. The success criteria use the entire trajectory regardless of reward.
 
 #### Reading the result
@@ -293,7 +294,7 @@ fault returns −10. The success criteria use the entire trajectory regardless o
 ### Swimmer reports
 
 The Hold command above writes a `reports/` directory automatically. For a longer
-session the following example evaluates the same two starts every 16,384 decisions.
+session the following example evaluates the same two starts at each checkpoint.
 Each evaluation runs the saved policy and neutral fins at both timesteps.
 
 ```bash
@@ -302,7 +303,7 @@ python -m examples.shared.train_marine nanaimoteuthis_haggarti --behavior hold \
     --checkpoint-every 16384 --eval-seeds 9001 8006 --record-forces
 ```
 
-By default the runner saves and evaluates every 16,384 **additional** decisions.
+The default save interval is 16,384 **additional** decisions.
 Use `--checkpoint-every 0` for a final screen only. Each scheduled save follows the
 first completed PPO update at or beyond that point. If it coincides with the final
 update, only the final model is saved. Intermediate archives are named
@@ -327,13 +328,14 @@ preserves the trainer's random generators.
 | `reports/summary.md`, `reports/summary.json` | Read the final results by task, phase and timestep, including first failures and the leading checkpoint for further testing. |
 | `reports/episodes.csv` | Compare recorded episodes, failure and re-entry times, signed offsets, peak excursions, fin tracking and any force data. Evaluation reward columns sum each contribution across decisions. |
 | `reports/strokes.csv` | Inspect each two-second stroke in evaluation or standalone traces. Displacements are signed changes during the stroke. A final fragment has `complete_stroke=False`. |
-| `reports/pairs.csv` | Compare unique 4 ms and 1 ms pairs side by side. The pilot pairs by recorded start, goal and disturbance. Incomplete or ambiguous pairings remain in the episode table. |
+| `reports/pairs.csv` | Compare Hold at 2 ms and 1 ms. The earlier pilot pairs by recorded start, goal and disturbance. Incomplete or ambiguous pairings remain in the episode table. |
+| `reports/hold_gate_probe_endurance.txt`, `.json` | Inspect the selected policy and neutral fins in a separate 20-second trial at both timesteps. This diagnostic does not change selection. |
 
-**Selection.** Each start contributes one pass only if the policy holds for 120 seconds
+**Selection.** Each start contributes one pass only if the policy holds for 10 seconds
 at both timesteps. Any physics fault in a policy or neutral trial excludes that
 checkpoint. The tables show these fault counts separately. Rank eligible checkpoints by
 paired passes, then worst hold time, then mean hold time. For each start use the earlier
-first violation across timesteps, or 120 seconds if both pass. Exact ties favor the
+first violation across timesteps, or 10 seconds if both pass. Exact ties favor the
 earlier checkpoint. A leading checkpoint can have zero passes. Selection is for
 continued testing only. Use separate unseen starts for any later certification.
 
@@ -357,7 +359,7 @@ These commands read JSON and CSV data without loading a policy. Use a fresh repo
 directory. Add `--no-plot` to omit training charts. Combine Hold sessions only on
 distinct decision counts with identical evaluation seeds and the same evaluated plant.
 Each comparison checks both controllers' raw traces against the screen, including
-decision times, first limit crossings and the full 120 s required for a pass.
+decision times, first limit crossings and the full 10 s required for a pass.
 `checkpoints.csv` identifies both the plant used in evaluation and the plant recorded
 in the source checkpoint. A training directory
 with only `learning.csv` can already produce the update chart. Older runs may have
@@ -382,7 +384,7 @@ separate tasks pending the shared Locomote stage.
 
 #### Water forces and actuator work
 
-A 12 s check from rest isolates the stroke clock. At decision `k`, set all four
+A 12 s check from rest at the original 10 Hz isolates the stroke clock. At decision `k`, set all four
 amplitudes to `0.8 × r² × (3 − 2r)` with `r = min(1, k / 20)`. Compare
 `fin_targets` at each substep with repeating its first row for the entire decision.
 

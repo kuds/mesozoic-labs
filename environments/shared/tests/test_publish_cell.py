@@ -454,7 +454,7 @@ def _real_stage_configs(model_id: ModelId) -> "dict[int | str, dict[str, Any]]":
 
 @cache
 def _control_dt(model_id: ModelId, stage: "int | str" = 1) -> float:
-    """The node's control step, from a bare env of its committed task (0.02 s for the Compsognathus pair)."""
+    """The node's control step, from a bare env of its committed task."""
     env = get_species_config(model_id).env_class(**_real_stage_configs(model_id)[stage].get("env_kwargs", {}))
     try:
         return float(env.dt)
@@ -922,12 +922,11 @@ class TestPublishing:
         assert f"| {run_dir.name} | {tree} | complete | {published} |" in (reports / "INDEX.md").read_text(
             encoding="utf-8"
         )
-        # The summary's sim time is the episode length times the node's own control step (a verdict records none:
-        # the cell takes it from a bare env of the task, 0.02 s for the Compsognathus pair, 0.01 s for the rest).
+        # The verdict omits the control step. The cell reads it from a bare env of the task.
         summary = (run_dir / "training_summary.txt").read_text(encoding="utf-8")
         assert f"201.0 +/- 4.9 steps ({201.0 * _control_dt(model_id):.2f}s sim time)" in summary
         if model_id.species == "compsognathus_longipes":
-            assert "(4.02s sim time)" in summary
+            assert ("(4.02s sim time)" if model_id.embodiment == "robot" else "(2.01s sim time)") in summary
 
     def test_a_run_in_the_legacy_stage_layout_is_sealed_as_the_reuse_rule_finds_it(self, tmp_path):
         """A run from before the 2026-08-20 layout (stage1/): the chain loop's reuse finds its verdict through

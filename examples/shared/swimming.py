@@ -10,6 +10,7 @@ import numpy as np
 
 from environments.shared.actuator_bounds import at_cap
 from environments.shared.direction_commands import DirectionCommandConfig, DirectionCommandController
+from environments.shared.hold_timing import SWIM_OPERATING_S
 from environments.shared.swimmer_config import BEHAVIORS, FIN, SPECIES
 from examples.nanaimoteuthis_haggarti.hold import _start, fin_targets
 from examples.nanaimoteuthis_haggarti.motion import physics_fault
@@ -18,7 +19,16 @@ from examples.shared.hydrodynamics import AddedMass, actuator_work
 
 from .swim_observation import DECISION_S, observation_space, swim_observation
 from .swim_screen import FOLLOW_COMMAND_SCHEMA as FOLLOW_COMMAND_SCHEMA
-from .swim_screen import PUSH_END_S, PUSH_START_S, TILT_DEG, action_names, assess, horizon_s, limits
+from .swim_screen import (
+    PUSH_END_S,
+    PUSH_START_S,
+    action_names,
+    assess,
+    decision_substeps,
+    horizon_s,
+    limits,
+    reward_terms,
+)
 
 
 def _jet_start(data, seed):
@@ -47,20 +57,20 @@ class SwimmingEnv(gym.Env):
         species: str,
         behavior: str,
         *,
-        timestep_s: float = 0.004,
+        timestep_s: float = SWIM_OPERATING_S,
+        endurance: bool = False,
         on_episode: Callable[[dict], None] | None = None,
         record_forces: bool = False,
     ):
         if species not in SPECIES or behavior not in BEHAVIORS:
             raise ValueError(f"Unknown marine model or behavior: {species}/{behavior}")
-        if timestep_s not in (0.004, 0.001):
-            raise ValueError("Use the 4 ms operating timestep or the 1 ms reference")
+        self.substeps = decision_substeps(timestep_s)
         if record_forces and on_episode is None:
             raise ValueError("Force recording requires an episode recorder")
         self.species, self.behavior = species, behavior
         self.follow = behavior == "follow_direction"
         self.on_episode, self.record_forces = on_episode, record_forces
-        self.horizon_s = horizon_s(behavior)
+        self.horizon_s = horizon_s(behavior, endurance=endurance)
         self.bounds = limits(species)
         self.depth, self.drift, self.cruise = self.bounds
         self.max_steps = round(self.horizon_s / DECISION_S)
@@ -80,7 +90,6 @@ class SwimmingEnv(gym.Env):
         self.solver = AddedMass(self.model, record_forces=record_forces)
         self.data = mujoco.MjData(self.model)
         self.mantle = self.data.body("mantle")
-        self.substeps = round(DECISION_S / timestep_s)
         self.action_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
         self.observation_space = observation_space(self.model)
         self.controller = DirectionCommandController(
@@ -276,24 +285,6 @@ class SwimmingEnv(gym.Env):
         end = (self.steps + 1) * DECISION_S
         return physics_fault(self.data, end), end, forces
 
-    def _reward(self, info, terminated):
-        moving = self.speed > 0
-        speed_error = (
-            info["velocity_error_m_s"]
-            if self.follow
-            else hypot(info["speed_m_s"] - self.speed, info["lateral_speed_m_s"])
-        )
-        depth_error = info.get("vertical_error_m", info["vertical_m"])
-        return dict(
-            depth=(0.23 if moving else 0.45) / (1 + (2 * depth_error / self.depth) ** 2),
-            tilt=(0.16 if moving else 0.30) / (1 + (2 * info["tilt_deg"] / TILT_DEG) ** 2),
-            drift=0.0 if moving else 0.15 / (1 + (2 * info["drift_m"] / self.drift) ** 2),
-            speed=0.31 / (1 + (speed_error / (0.5 * self.speed)) ** 2) if moving else 0.0,
-            heading=0.20 / (1 + (info["heading_error_deg"] / 5) ** 2) if moving else 0.0,
-            within_limits=0.1 * info["within_limits"],
-            termination=-5.0 * terminated,
-        )
-
     def step(self, action):
         if not self._active:
             raise gym.error.ResetNeeded("Call reset() before starting a swim episode")
@@ -324,14 +315,13 @@ class SwimmingEnv(gym.Env):
                 first_failure=self.first_failure,
                 first_failure_s=self.first_failure_s,
             )
-            terms = dict(depth=0.0, tilt=0.0, drift=0.0, speed=0.0, heading=0.0, within_limits=0.0, termination=-10.0)
             terminated = True
         else:
             self.last_obs, self.last_info = obs, info
             if self.on_episode is not None:
                 self.samples.append({**info, **forces})
             terminated = self.hard_stop
-            terms = self._reward(info, terminated)
+        terms = reward_terms(info, self.bounds, terminated)
         info["reward_terms"] = terms
         truncated = not terminated and self.steps == self.max_steps
         self._active = not (terminated or truncated)

@@ -99,7 +99,7 @@ def job(
 ):
     swimmer = species in marine_training.SPECIES
     if swimmer and kind != "screen":
-        raise ValueError("Swimmers use screens. For a quick test pass --total-timesteps 512.")
+        raise ValueError("Swimmers use screens. For a quick test pass --total-timesteps 5120.")
     if not swimmer and (swimmer_options is not None or kind not in {"quick_test", "certify"}):
         raise ValueError("Screen options apply only to swimmers")
     if species not in batch_species() or not 0 <= seed < 2**32 - 1000:

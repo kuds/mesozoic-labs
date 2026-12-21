@@ -503,7 +503,7 @@ class TestBipedMetrics:
         assert hopping["simultaneous_fraction"] == 1.0
 
     def test_windows_are_in_seconds(self):
-        """At dt 0.02 (both compsognathus) the window starts at step 50 and the merge is one step."""
+        """At dt 0.02 (Compsognathus robot) the window starts at step 50 and the merge is one step."""
         down = cyclic((0.5, 0.0), 0.6, steps=300, dt=0.02)
         walk = metrics(gait_trace(down, dt=0.02, foot_x=swing((0.5, 0.0), steps=300, dt=0.02)))
         assert walk["window_start_step"] == 50 and walk["window_steps"] == 250
