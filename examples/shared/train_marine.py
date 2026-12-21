@@ -108,7 +108,10 @@ def check_checkpoint(archive: bytes, task: Task, *, training: bool, allow_plant_
     ):
         raise ValueError("Checkpoint requires valid marine_species and marine_behavior tags.")
     source = Task(data["marine_species"], data["marine_behavior"])
-    if source != task and not (training and source.species == task.species and source.behavior == "hold"):
+    # The CLI and the report loader can define Task in __main__ and in the package.
+    # Match the stored fields across both entry points. Only training can switch tasks from Hold.
+    from_hold = training and source.behavior == "hold"
+    if source.species != task.species or (source.behavior != task.behavior and not from_hold):
         raise ValueError(f"Checkpoint for {source} cannot be used for {task}")
     if source.behavior == "follow_direction" and data.get("marine_command_schema") != FOLLOW_COMMAND_SCHEMA:
         raise ValueError("Checkpoint lacks the current 3D follow_direction commands. Start fresh or train from Hold.")

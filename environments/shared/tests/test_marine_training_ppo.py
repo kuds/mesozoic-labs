@@ -466,6 +466,9 @@ def test_screens_reuse_the_neutral_pairs_of_their_run(tmp_path, monkeypatch, cap
 @pytest.mark.parametrize("species", train_marine.SPECIES)
 def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, monkeypatch, tiny_ppo, capsys):
     """A depth stop is a valid short trial. Exclude it from full-window statistics."""
+    import runpy
+    import sys
+
     from examples.nanaimoteuthis_haggarti import evaluate_hold, report_plot
     from examples.shared import swim_report
     from examples.shared.swim_endurance import ENDURANCE_STEM, publish_endurance
@@ -484,9 +487,16 @@ def test_hold_endurance_replays_selected_bytes_after_ranking(tmp_path, species, 
     monkeypatch.setattr(report_plot, "plot_report", lambda *args: None)
     for plot in ("_overview", "_motion", "plot_learning"):
         monkeypatch.setattr(swim_report, plot, lambda *args, **kwargs: None)
-    train_marine.main([species, "--timesteps", "4", "--output", str(tmp_path), "--eval-seeds", "9001"])
+    # Exercise python -m, where the CLI's Task and an imported Task are distinct classes.
+    monkeypatch.delitem(sys.modules, train_marine.__name__)
+    monkeypatch.delattr("examples.shared.train_marine")
+    monkeypatch.setattr(
+        sys, "argv", ["train_marine", species, "--timesteps", "4", "--output", str(tmp_path), "--eval-seeds", "9001"]
+    )
+    runpy.run_module(train_marine.__name__, run_name="__main__", alter_sys=True)
     capsys.readouterr()
     reports = tmp_path / "reports"
+    assert json.loads((tmp_path / "progress.json").read_text())["state"] == "complete"
     selected = json.loads((reports / "summary.json").read_text())["selected"]
     probe = json.loads((reports / f"{ENDURANCE_STEM}.json").read_text())
     assert probe["diagnostic_only"] and probe["training_seed"] == 42
