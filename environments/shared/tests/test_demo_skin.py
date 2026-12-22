@@ -285,6 +285,27 @@ def test_the_camera_follows_the_whole_animal(tmp_path):
     assert np.abs(seen[0] - seen[1]).mean() < 2
 
 
+def test_the_rig_carries_a_recorded_motion_in_real_time(tmp_path):
+    """Two seconds recorded at 100 Hz become 24 frames a second of the same movement."""
+    model = _model(MODEL_ID)
+    times = np.arange(201) / 100
+    poses = np.tile(model.key("home").qpos, (len(times), 1))
+    poses[:, 0] += 0.5 * times
+    np.savez(tmp_path / "walk.npz", qpos=poses, times=times)
+    command = ["rig", "--species", MODEL_ID.species, "--embodiment", MODEL_ID.embodiment]
+    cli.main([*command, "--output", str(tmp_path / "rig.npz"), "--trace", str(tmp_path / "walk.npz")])
+    data = mujoco.MjData(model)
+    data.qpos[:] = model.key("home").qpos
+    mujoco.mj_kinematics(model, data)
+    with np.load(tmp_path / "rig.npz") as rig:
+        travel = rig["motion_pos"] - data.xpos[1:]
+        turned = np.abs(np.sum(rig["motion_quat"] * data.xquat[1:], axis=2))
+    assert len(travel) == 49
+    np.testing.assert_allclose(travel[:, :, 0], np.tile(np.arange(49) / 48, (model.nbody - 1, 1)).T, atol=1e-9)
+    np.testing.assert_allclose(travel[:, :, 1:], 0, atol=1e-9)
+    np.testing.assert_allclose(turned, 1, atol=1e-9)
+
+
 def test_the_rig_command_writes_the_file(tmp_path):
     output = tmp_path / "new" / "rig.npz"
     cli.main(["rig", "--species", MODEL_ID.species, "--embodiment", MODEL_ID.embodiment, "--output", str(output)])

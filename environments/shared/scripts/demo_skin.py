@@ -1,15 +1,15 @@
 """Export a model's rig for Blender, and film a finished skin pack.
 
     python -m environments.shared.scripts.demo_skin rig --species tyrannosaurus_rex \
-        --embodiment anatomical --output rig.npz
+        --embodiment anatomical --trace walk.npz --output rig.npz
     python -m environments.shared.scripts.demo_skin render --species tyrannosaurus_rex \
         --embodiment anatomical --skin demo_skin --output still.png
     python -m environments.shared.scripts.demo_skin render --species tyrannosaurus_rex \
         --embodiment anatomical --skin demo_skin --trace walk.npz --output walk.mp4
 
 ``--trace`` replays the joint positions and times saved by a motion audit, such as
-``environments.tyrannosaurus_rex.scripts.audit_motion --trace walk.npz``. Rendering needs the
-``viz`` extra.
+``environments.tyrannosaurus_rex.scripts.audit_motion --trace walk.npz``. With ``rig`` it adds the
+motion to the Blender starter file. Rendering needs the ``viz`` extra.
 """
 
 from __future__ import annotations
@@ -21,7 +21,8 @@ from pathlib import Path
 import mujoco
 import numpy as np
 
-from environments.shared.demo_skin import export_rig, load_model_with_skin
+from environments.shared.demo_skin import MOTION_FPS, export_rig, load_model_with_skin
+from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 
 MAX_FPS = 60
@@ -66,6 +67,12 @@ def _read_trace(path: Path, nq: int) -> tuple[np.ndarray, np.ndarray]:
     return poses, times
 
 
+def _resampled(poses: np.ndarray, times: np.ndarray, rate: float) -> np.ndarray:
+    """The recorded joint positions at an even frame rate."""
+    grid = np.arange(times[0], times[-1] + 1e-9, 1 / rate)
+    return np.column_stack([np.interp(grid, times, column) for column in poses.T])
+
+
 def _render(args: argparse.Namespace, model: mujoco.MjModel) -> None:
     import imageio.v2 as imageio
 
@@ -90,8 +97,8 @@ def main(argv: list[str] | None = None) -> None:
     for command in (rig, render):
         add_model_arguments(command)
         command.add_argument("--output", type=Path, required=True)
+        command.add_argument("--trace", type=Path, help="NPZ saved by a motion audit")
     render.add_argument("--skin", type=Path, required=True, help="Skin pack folder exported from Blender")
-    render.add_argument("--trace", type=Path, help="NPZ saved by a motion audit")
     render.add_argument("--width", type=int, default=1280)
     render.add_argument("--height", type=int, default=720)
     render.add_argument("--azimuth", type=float, default=60.0)
@@ -101,7 +108,11 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "rig":
         if args.output.suffix != ".npz":
             parser.error("rig --output must end in .npz")
-        export_rig(model_id, args.output)
+        motion = None
+        if args.trace is not None:
+            nq = mujoco.MjModel.from_xml_path(str(model_id.asset_path(ENVIRONMENTS_ROOT))).nq
+            motion = _resampled(*_read_trace(args.trace, nq), MOTION_FPS)
+        export_rig(model_id, args.output, motion)
         return
     expected = ".png" if args.trace is None else ".mp4"
     if args.output.suffix != expected:

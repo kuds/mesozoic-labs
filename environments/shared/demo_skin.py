@@ -1,7 +1,7 @@
 """Exchange render skins with Blender without touching a model's physics.
 
-``export_rig`` writes a model's rest skeleton, current skins and a range-of-motion clip for the
-Blender starter file. ``load_model_with_skin`` replaces the skins with an exported skin pack, a
+``export_rig`` writes a model's rest skeleton, current skins, a range-of-motion clip and optionally a
+recorded motion for the Blender starter file. ``load_model_with_skin`` replaces the skins with an exported skin pack, a
 folder holding ``skin.json`` and the ``.skn`` and PNG files it names. The packs are for viewing
 and video. Training and the plant contract keep the model's own skins.
 """
@@ -23,6 +23,8 @@ PACK_SCHEMA = "mesozoic.demo-skin/v1"
 MANIFEST = "skin.json"
 #: Frames each joint spends sweeping from rest to both limits and back.
 CLIP_FRAMES = 12
+#: Frame rate of an exported motion, the same as the Blender starter's timeline.
+MOTION_FPS = 24
 BIND_TOLERANCE_M = 1e-4
 BIND_TOLERANCE_RAD = 1e-3
 
@@ -34,10 +36,21 @@ def _rest_data(model: mujoco.MjModel) -> mujoco.MjData:
     return data
 
 
-def _motion_clip(model: mujoco.MjModel) -> tuple[np.ndarray, np.ndarray, list[str]]:
-    """World poses of every body as each hinge in turn sweeps its range, starting at rest."""
-    data = _rest_data(model)
-    positions, rotations, names = [data.xpos[1:].copy()], [data.xquat[1:].copy()], []
+def _body_poses(model: mujoco.MjModel, poses: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """World position and rotation of every body for each row of joint positions."""
+    data = mujoco.MjData(model)
+    positions = np.empty((len(poses), model.nbody - 1, 3))
+    rotations = np.empty((len(poses), model.nbody - 1, 4))
+    for index, qpos in enumerate(poses):
+        data.qpos[:] = qpos
+        mujoco.mj_kinematics(model, data)
+        positions[index], rotations[index] = data.xpos[1:], data.xquat[1:]
+    return positions, rotations
+
+
+def _range_of_motion(model: mujoco.MjModel) -> tuple[np.ndarray, list[str]]:
+    """Joint positions as each hinge in turn sweeps its range, starting at rest."""
+    poses, names = [model.qpos0.copy()], []
     for joint in range(model.njnt):
         if model.jnt_type[joint] != mujoco.mjtJoint.mjJNT_HINGE or not model.jnt_limited[joint]:
             continue
@@ -46,12 +59,9 @@ def _motion_clip(model: mujoco.MjModel) -> tuple[np.ndarray, np.ndarray, list[st
         low, high = model.jnt_range[joint] - model.qpos0[address]
         for phase in np.arange(1, CLIP_FRAMES + 1) * 2 * np.pi / CLIP_FRAMES:
             swing = np.sin(phase)
-            data.qpos[:] = model.qpos0
-            data.qpos[address] += swing * (high if swing > 0 else -low)
-            mujoco.mj_kinematics(model, data)
-            positions.append(data.xpos[1:].copy())
-            rotations.append(data.xquat[1:].copy())
-    return np.array(positions), np.array(rotations), names
+            poses.append(model.qpos0.copy())
+            poses[-1][address] += swing * (high if swing > 0 else -low)
+    return np.array(poses), names
 
 
 def _texture(model: mujoco.MjModel, material: int) -> np.ndarray | None:
@@ -64,8 +74,11 @@ def _texture(model: mujoco.MjModel, material: int) -> np.ndarray | None:
     return pixels
 
 
-def export_rig(model_id: ModelId, output: Path) -> None:
-    """Write the rest skeleton, the skins merged by material and the motion clip as one NPZ."""
+def export_rig(model_id: ModelId, output: Path, motion: np.ndarray | None = None) -> None:
+    """Write the rest skeleton, the skins merged by material and the range-of-motion clip as one NPZ.
+
+    motion adds a second clip from rows of joint positions recorded at MOTION_FPS.
+    """
     model = mujoco.MjModel.from_xml_path(str(model_id.asset_path(ENVIRONMENTS_ROOT)))
     if not model.nskin:
         raise ValueError(f"{model_id} has no render skins to start from")
@@ -93,7 +106,10 @@ def export_rig(model_id: ModelId, output: Path) -> None:
         faces.append(model.skin_face[start : start + model.skin_facenum[skin]] + first)
         face_materials.append(np.full(model.skin_facenum[skin], materials.index(model.skin_matid[skin])))
 
-    clip_pos, clip_quat, clip_joints = _motion_clip(model)
+    sweep, clip_joints = _range_of_motion(model)
+    clips: dict[str, Any] = dict(zip(("clip_pos", "clip_quat"), _body_poses(model, sweep), strict=True))
+    if motion is not None:
+        clips.update(zip(("motion_pos", "motion_quat"), _body_poses(model, motion), strict=True))
     textures: dict[str, Any] = {
         f"texture_{i}": image for i, m in enumerate(materials) if (image := _texture(model, m)) is not None
     }
@@ -125,8 +141,7 @@ def export_rig(model_id: ModelId, output: Path) -> None:
         weights=weights / weights.sum(axis=1, keepdims=True),
         faces=np.concatenate(faces),
         face_materials=np.concatenate(face_materials),
-        clip_pos=clip_pos,
-        clip_quat=clip_quat,
+        **clips,
         **textures,
     )
 

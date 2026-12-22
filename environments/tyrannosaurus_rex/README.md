@@ -106,7 +106,7 @@ python -m environments.shared.scripts.demo_skin render --species tyrannosaurus_r
 
 Without `--trace`, `render` writes a PNG of the standing pose. If the skeleton has changed since the skin was made,
 loading stops and names the bodies that moved. `demo_skin rig` exports the skeleton and current skin that the Blender
-starter file is built from.
+starter file is built from. Its `--trace walk.npz` adds the recorded walk, so Blender can play and render it too.
 
 ## Training
 
