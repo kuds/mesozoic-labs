@@ -26,6 +26,7 @@ from environments.shared.paths import ENVIRONMENTS_ROOT
 from environments.shared.species_names import add_model_arguments, parsed_model_id
 
 MAX_FPS = 60
+SHADOW_SIZE = 8192
 
 
 def _frames(
@@ -73,9 +74,17 @@ def _resampled(poses: np.ndarray, times: np.ndarray, rate: float) -> np.ndarray:
     return np.column_stack([np.interp(grid, times, column) for column in poses.T])
 
 
+def _cast_shadow(model: mujoco.MjModel) -> None:
+    """Let the brightest light cast a shadow, which the models leave off, so the animal stands on the ground."""
+    if model.nlight:
+        model.light_castshadow[model.light_diffuse.sum(axis=1).argmax()] = True
+        model.vis.quality.shadowsize = SHADOW_SIZE
+
+
 def _render(args: argparse.Namespace, model: mujoco.MjModel) -> None:
     import imageio.v2 as imageio
 
+    _cast_shadow(model)
     view = dict(width=args.width, height=args.height, azimuth=args.azimuth, elevation=args.elevation)
     if args.trace is None:
         pose = model.key("home").qpos if model.nkey else model.qpos0

@@ -267,6 +267,14 @@ def test_a_still_shows_the_home_pose(tmp_path, monkeypatch, video):
     np.testing.assert_array_equal(video.imwrite.call_args.args[1], _model(MODEL_ID).key("home").qpos)
 
 
+def test_the_main_light_casts_a_shadow(tmp_path, monkeypatch, video):
+    _write_pack(MODEL_ID, tmp_path)
+    monkeypatch.setattr(cli, "_frames", lambda model, poses, **view: iter([model.light_castshadow.copy()]))
+    _render_command(tmp_path, tmp_path / "still.png")
+    assert not _model(MODEL_ID).light_castshadow.any()
+    assert video.imwrite.call_args.args[1].tolist() == [True, False]
+
+
 def test_the_camera_follows_the_whole_animal(tmp_path):
     """The animal fills much of the frame, touches no edge, and stays put as it walks away."""
     _write_pack(MODEL_ID, tmp_path)
