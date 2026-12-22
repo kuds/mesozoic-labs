@@ -9,6 +9,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The 60 cm Triceratops robot has a new guided walk, a slow four-beat gait
+  tuned for 0.25 m/s. It eases into motion and squares its feet up on a stop.
+  Locomote and Follow now command 0.125–0.25 m/s with a 0.375 m/s speed
+  scale and a 1.04 s tracking window. Start fresh Locomote and Follow runs.
+  Hold and Recover tasks are unchanged, so an existing Hold checkpoint can parent
+  the new Locomote run, which then parents Follow. To continue an earlier
+  walking run, use its original checkout. Loading an earlier Locomote checkpoint
+  into Follow by hand is not refused. Only the recorded parent task shows it.
+  The 11 behavior recipes share the new speed scale. The terrain recipes keep
+  their 0.15 m/s cruise and tracking tolerances. `robot.reference` replaces
+  `walk`, `guided_control` and `guided_action` with the `Walk` and `Guide`
+  classes. The task fingerprint now records which walk a guided run used, and
+  `reference_drive` requires an `actuation_delay_range_s`.
 - The Compsognathus robot now earns support credit from sole contact with
   the floor. Touch readings remain available for diagnosing self-contact.
   Start fresh runs for the new `sole-floor-min/v1` reward. Use the original

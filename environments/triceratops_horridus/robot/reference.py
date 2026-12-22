@@ -1,8 +1,11 @@
 """Task-level leg guide for the 128 mm foreleg robot. SI units throughout.
 
-The policy supplies a bounded correction. The guide reads only the same
-command the policy receives, plus elapsed control time. It never writes
-positions, velocities, gains, external forces or contacts to MuJoCo.
+The guide is a slow, heavy four-beat walk tuned for 0.25 m/s. It eases into
+motion from a standstill. On a stop it brakes, squares its feet under the hips
+and lets the step die away in about a second. The policy supplies a bounded
+correction. The guide reads only the same command the policy receives, plus its
+own progress through the stride. It never writes positions, velocities, gains,
+external forces or contacts to MuJoCo.
 """
 
 from math import acos, atan2, cos, hypot, pi, sin, sqrt
@@ -10,14 +13,53 @@ from math import acos, atan2, cos, hypot, pi, sin, sqrt
 import numpy as np
 
 REACH = np.tile([0.15, 0.40, 0.40], 4)
-PERIOD = 1.10
 STAND_LIMIT = 0.002
 WALK_LIMIT = np.tile([0.008, 0.020, 0.020], 4)
+#: The build's servo stiffness at rest and this walk's at full stride (N m/rad).
+STAND_KP, WALK_KP = 150.0, 235.0
+
+# The stride. Each foot is down for DUTY of a PERIOD. MIDSWING is where in the stride each foot is halfway
+# through its swing, in the action's leg order: fore left, fore right, hind left, hind right.
+PERIOD, DUTY = 1.04, 0.6214
+MIDSWING = (0.3446, 0.8446, 0.0, 0.5)
+#: The body speed the feet are driven at, per unit of commanded speed.
+SPEED_GAIN = 0.9739
+#: The fastest speed and turn the walk was tuned and tested at. Larger requests get these.
+SPEED_LIMIT, YAW_RATE_LIMIT = 0.25, 0.35
+
+# Foot placement and body motion. Pairs are (fore, hind).
+HIP_X = (0.26, -0.26)
+SHIFT = (-0.0085, -0.0073)
+TRACK = 0.1397
+DROP = (0.2460, 0.2822)
+LIFT = (0.0399, 0.0418)
+LIFT_SKEW = 0.0009
+SWAY, SWAY_PHASE = 0.0139, 0.2202
+HEAVE, HEAVE_PHASE = 0.0019, 0.4999
+SURGE, SURGE_PHASE = 0.0004, 0.0728
+#: The square stance a walk starts from and stops in. The feet lift SQUARE_LIFT as high while it holds.
+SQUARE_TRACK, SQUARE_DROP, SQUARE_LIFT = 0.14, (0.240, 0.280), 0.65
+
+# Starting and stopping.
+START_PHASE = 0.6
+START_TIME = 0.25
+ACCELERATION, BRAKING, YAW_ACCELERATION = 0.18, 0.60, 0.60
+SQUARE_TIME = 0.5 * PERIOD
+SETTLE_TIME = 0.30
+
+#: Steps of a living animal never repeat exactly. The stride rate wanders by VARIATION (one standard deviation) with
+#: this memory in seconds, and by no more than VARIATION_LIMIT.
+VARIATION, VARIATION_TIME, VARIATION_LIMIT = 0.04, 1.5, 0.10
 
 
 def _smooth(u: float) -> float:
     u = max(0.0, min(1.0, u))
     return u**3 * (10.0 - 15.0 * u + 6.0 * u * u)
+
+
+def _toward(value: float, target: float, down: float, up: float) -> float:
+    """Move *value* toward *target* by at most *down* or *up*."""
+    return value + max(-down, min(up, target - value))
 
 
 def _leg(fore: bool, x: float, outward: float, drop: float) -> tuple[float, float, float]:
@@ -34,55 +76,99 @@ def _leg(fore: bool, x: float, outward: float, drop: float) -> tuple[float, floa
     return roll, pitch, flex
 
 
-def walk(t: float, forward: float, yaw_rate: float) -> np.ndarray:
-    """Four equally spaced swing midpoints in hind-left, fore-left, hind-right, fore-right order."""
-    speed = min(0.15, max(0.0, forward)) + 0.004
-    yaw = max(-0.13, min(0.13, yaw_rate))
-    phase = t / PERIOD
-    duty = 0.79
-    sway = 0.034 * cos(2 * pi * (phase - 0.125))
+def stride(phase: float, speed: float, yaw_rate: float, square: float = 0.0) -> np.ndarray:
+    """Joint targets (rad) at a point in the stride, for a body moving at *speed* and *yaw_rate*.
+
+    *phase* counts strides. *square* blends the walking stance (0) into the square one (1). The feet swing
+    hind left, fore left, hind right, fore right.
+    """
+    sway = SWAY * cos(2 * pi * (phase - SWAY_PHASE))
+    heave = HEAVE * cos(4 * pi * (phase - HEAVE_PHASE))
+    surge = SURGE * cos(4 * pi * (phase - SURGE_PHASE))
+    track = TRACK + (SQUARE_TRACK - TRACK) * square
     out: list[float] = []
-    for i, mid in enumerate((0.25, 0.75, 0.0, 0.5)):
-        fore, side = i < 2, 1 if i % 2 == 0 else -1
-        u = (phase - mid + (1 - duty) / 2) % 1
-        swing = min(1.0, u / (1 - duty))
-        s = PERIOD * (_smooth(swing) - duty / 2 - u)
-        x0 = 0.26 if fore else -0.26
-        x, y = x0 + 0.003, side * 0.14
+    for leg, midswing in enumerate(MIDSWING):
+        end, side = leg // 2, 1 if leg % 2 == 0 else -1
+        u = (phase - midswing + (1 - DUTY) / 2) % 1
+        swing = min(1.0, u / (1 - DUTY))
+        s = PERIOD * (_smooth(swing) - DUTY / 2 - u)
+        x, y = HIP_X[end] + SHIFT[end] * (1 - square), side * track
         # Follow a small arc about the commanded instantaneous turn centre.
-        if abs(yaw) > 1e-6:
-            radius, angle = speed / yaw, s * yaw
+        if abs(yaw_rate) > 1e-6:
+            radius, angle = speed / yaw_rate, s * yaw_rate
             x, y = cos(angle) * x - sin(angle) * (y - radius), sin(angle) * x + cos(angle) * (y - radius) + radius
         else:
             x += s * speed
-        lift = 0.027 * sin(pi * swing) ** 2
-        out.extend(_leg(fore, x - x0, side * (y + sway) - 0.076, (0.240 if fore else 0.280) - lift))
-    # The repacked robot counters the extra forefoot lift during hind swing
-    # with roll alone. Adding this shift before IK also changes pitch and flexion.
-    q = np.asarray(out)
-    q[::3] += 0.005 * cos(6 * pi * phase + 0.55) / np.array([0.242, -0.242, 0.282, -0.282])
-    return q * _smooth(t)
+        lift = LIFT[end] * (1 - (1 - SQUARE_LIFT) * square) * sin(pi * swing ** (1 - LIFT_SKEW)) ** 2
+        drop = DROP[end] + (SQUARE_DROP[end] - DROP[end]) * square
+        out.extend(_leg(end == 0, x - HIP_X[end] + surge, side * (y + sway) - 0.076, drop + heave - lift))
+    return np.asarray(out)
 
 
-def guided_control(
-    action: np.ndarray, t: float, forward: float, yaw_rate: float, drive: float
-) -> tuple[np.ndarray, float]:
-    """Return the normalized servo target and the fraction of a full stride."""
-    residual = np.clip(action, -1.0, 1.0)
-    # The four pitch outputs decompose into one common drive and three
-    # independent trims. Zero drive has no gait, even on a cruise request.
-    common = 0.0
-    if drive:
+class Walk:
+    """One episode of the scripted walk: follows a speed and yaw rate request from a standstill, and stops again."""
+
+    def __init__(self) -> None:
+        self.phase = START_PHASE
+        self.speed = self.yaw_rate = 0.0
+        self._stepping = False
+        self._square = 1.0
+        self._engaged = 0.0
+        # The same variation every episode, so a replay repeats the walk exactly.
+        self._rng = np.random.default_rng(0)
+        self._drift = 0.0
+
+    def step(self, forward: float, yaw_rate: float, dt: float) -> tuple[np.ndarray, float]:
+        """Advance one control step. Return the joint targets (rad) and how far the walk is engaged, 0 to 1."""
+        go = forward > 0
+        if go and not self._stepping:
+            self._stepping, self.phase, self._square = True, START_PHASE, 1.0
+        forward = max(0.0, min(SPEED_LIMIT, forward))
+        yaw_rate = max(-YAW_RATE_LIMIT, min(YAW_RATE_LIMIT, yaw_rate))
+        self.speed = _toward(self.speed, forward, BRAKING * dt, ACCELERATION * dt)
+        self.yaw_rate = _toward(self.yaw_rate, yaw_rate, YAW_ACCELERATION * dt, YAW_ACCELERATION * dt)
+        if go:
+            self._engaged = min(1.0, self._engaged + dt / START_TIME)
+            self._square = max(0.0, self._square - dt / PERIOD)
+        elif self._stepping:
+            # Square the feet up while still stepping, then let the step die away.
+            self._square = min(1.0, self._square + dt / SQUARE_TIME)
+            if self._square >= 1.0 and self.speed < 0.01:
+                self._engaged = max(0.0, self._engaged - dt / SETTLE_TIME)
+                self._stepping = self._engaged > 0.0
+        if not self._stepping:
+            return np.zeros(12), 0.0
+        engaged = _smooth(self._engaged)
+        target = engaged * stride(self.phase, self.speed * SPEED_GAIN, self.yaw_rate, _smooth(self._square))
+        kick = VARIATION * sqrt(2 * dt / VARIATION_TIME) * self._rng.normal()
+        self._drift += kick - self._drift * dt / VARIATION_TIME
+        self.phase += dt / PERIOD * (1 + max(-VARIATION_LIMIT, min(VARIATION_LIMIT, self._drift)))
+        return target, engaged
+
+
+class Guide:
+    """Combine one episode's walk with the policy's action. A *drive* of 0 gives the hold task's small corrections."""
+
+    def __init__(self, drive: float) -> None:
+        self.drive = drive
+        self.walk = Walk()
+        self._size = 0.0
+
+    def step(self, action: np.ndarray, forward: float, yaw_rate: float, dt: float) -> tuple[np.ndarray, float]:
+        """Return the normalized servo target and the fraction of a full stride under way."""
+        residual = np.clip(action, -1.0, 1.0)
+        if not self.drive:
+            return np.asarray(residual * STAND_LIMIT / REACH), 0.0
+        # The four pitch outputs decompose into one common drive and three
+        # independent trims. Zero drive has no gait, even on a cruise request.
         common = float(np.mean(residual[1::3]))
         residual[1::3] -= common
         residual = np.clip(residual, -1.0, 1.0)
-    if forward <= 0 or not drive:
-        return np.asarray(residual * STAND_LIMIT / REACH), 0.0
-    stride = min(1.0, max(0.0, common / drive))
-    target = (stride * walk(t, forward, yaw_rate) + residual * WALK_LIMIT) / REACH
-    return np.asarray(np.clip(target, -1.0, 1.0)), stride
-
-
-def guided_action(action: np.ndarray, t: float, forward: float, yaw_rate: float, drive: float) -> np.ndarray:
-    """Return just the target for callers inspecting the reference trajectory."""
-    return guided_control(action, t, forward, yaw_rate, drive)[0]
+        reference, engaged = self.walk.step(forward, yaw_rate, dt)
+        # A stop finishes at the stride the policy last walked with. The common drive
+        # has no effect on a stand, so training leaves it free to drop mid-stop.
+        if forward > 0:
+            self._size = min(1.0, max(0.0, common / self.drive))
+        limit = STAND_LIMIT + (WALK_LIMIT - STAND_LIMIT) * (1.0 if forward > 0 else engaged)
+        target = (self._size * reference + residual * limit) / REACH
+        return np.asarray(np.clip(target, -1.0, 1.0)), self._size * engaged

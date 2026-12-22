@@ -2,7 +2,7 @@
 # Supported SB3/PPO behavior, one of main's own command tasks (decision D53), inert until a committed locomote run
 # can parent it (decision D-D62 (17)). Parent resolves through ../stages.toml; frame_skip, timestep and the
 # feature block come from the locomote stage's [env], which train_behaviors.read_recipe copies under this one.
-# The command contract is the locomote stage's (cruise 0.15 m/s, speed_scale 0.225, decision D51); the terrain is
+# The command contract is the locomote stage's (cruise 0.25 m/s, speed_scale 0.375); the terrain is
 # scaled to the 0.319 m torso height and the 0.66 m footprint radius (design record §8.7).
 [behavior]
 name = "follow_direction"
@@ -12,9 +12,9 @@ parent = "locomote"
 timesteps = 3000000
 
 [commands]
-cruise_speed = 0.15
-speed_scale = 0.225
-lateral_speed_scale = 0.225
+cruise_speed = 0.25
+speed_scale = 0.375
+lateral_speed_scale = 0.375
 yaw_rate_scale = 0.6
 turn_increment_max = 0.5235987756
 yaw_rate_max = 0.3
@@ -28,7 +28,7 @@ enabled = false
 [env]
 reference_drive = 0.0  # Keep the original direct actions on this separate task.
 max_episode_steps = 1250 # 25 seconds at this model's 0.02 s control step
-course_distance = 3.0 # Radial progress diagnostic, not a success gate; below cruise x 25 s = 3.75 m
+course_distance = 3.0 # Radial progress diagnostic, not a success gate; below cruise x 25 s = 6.25 m
 
 [ppo]
 learning_rate = 0.00005

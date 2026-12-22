@@ -4,6 +4,10 @@ Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train t
 robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
 12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
+> **The guided walk changed on 22 December 2026.** [Its first results](#the-025-ms-walk) come first. The revision 2
+> and revision 1 results after them used the earlier 1.10 s guide at 0.075–0.15 m/s. Use commit `36f0ffb8` to reproduce
+> those for revision 2.
+
 ## What PPO controls
 
 The twelve leg servos still receive position targets through the same action filter and delay.
@@ -11,15 +15,38 @@ The hold policy can correct the powered home pose by 2 mrad per axis. During loc
 pitch outputs jointly control stride amplitude. The remaining differences trim individual legs.
 On transfer the actor starts with an added 0.50 pitch bias for each leg. This puts the nominal gait
 within reach of the inherited policy immediately. A zero action produces no steps. A stationary
-request suppresses the guide even with a positive drive. The [controller](robot/reference.py)
-calculates nominal leg trajectories for a 1.10 s stride. PPO does not have to discover footfall order.
+request keeps a standing robot still and brings a walking one to a stop, even with a positive drive. The [controller](robot/reference.py)
+calculates nominal leg trajectories for a 1.04 s stride. PPO does not have to discover footfall order.
 
 Each 20-second episode contains one fixed heading and speed, or a stationary request. The test
-uses the normal command distribution with cruise speeds between 0.075 and 0.15 m/s and an initial
+uses the normal command distribution with cruise speeds between 0.125 and 0.25 m/s and an initial
 heading offset of up to 0.26 rad. The live controller corrects deviations. Command changes,
 expressive cues and following a sequence of directions are outside this experiment.
 
-## Revision 2 at 15.5 kg
+## The 0.25 m/s walk
+
+These checks ran on 22 December 2026 with the same panels as the pilots below, 20 cruises and five stands from reset
+seed 3042. They are simulation only.
+
+| Controller | Final cruises | Final stands | Speed error | Gate |
+|---|---:|---:|---:|---|
+| Fixed guide | 20/20 | 5/5 | 4.4 mm/s | Pass |
+| PPO 42 | 20/20 | 5/5 | 6.1 mm/s | Pass |
+
+PPO 42 trained for 8,192 hold steps and 16,384 locomote steps. Its hold was not scored on the hold gate. The run
+shows that the trainer can start from the new guide. It does not show a learned improvement.
+
+Three wider checks drove the fixed guide on fresh reset seeds:
+
+* **Cruising at 0.25 m/s:** 40 of 40 cruises passed the walk gate at a mean of 0.244 m/s. The hottest drive averaged
+  0.63 of its provisional continuous rating and reached 0.72 in the worst run. X4 joints peaked at 50 rpm against the
+  83 rpm rating. In 2 of the 40 runs a drive briefly wanted more torque than its simulated limit.
+* **Following directions:** 18 of 20 episodes passed the follow gate. The two misses were turns that settled too late.
+* **Stopping from 0.25 m/s:** the robot was still 0.84–0.94 s after the request in eight trials spread over the stride.
+
+No run fell. The X4's rotor inertia and its continuous rating on the real mount are still unmeasured.
+
+## Revision 2 at 15.5 kg, earlier walk
 
 [Measurements, gate identifiers and checkpoint hashes](data/robot_ppo_pilot_r2.json)
 

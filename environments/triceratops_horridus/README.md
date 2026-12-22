@@ -80,8 +80,8 @@ The powered home pose settles for 3 s at zero command. Control runs at 50 Hz wit
 a 4 Hz filter and the same ±0.15 rad roll and ±0.40 rad pitch and flexion ranges.
 
 The leg position gain starts at 150 N·m/rad. During a guided cruise it increases linearly with stride
-amplitude to 285 N·m/rad, preserving the sampled gain tolerances and torque limits. Damping stays at
-5 N·m·s/rad. A 5 mm lateral correction acts through the roll joints after inverse kinematics.
+amplitude to 235 N·m/rad, preserving the sampled gain tolerances and torque limits. Damping stays at
+5 N·m·s/rad.
 
 ## Run the model
 
@@ -190,7 +190,7 @@ In section 2, set `TOTAL_TIMESTEPS` to `8192` for hold and `16384` for locomote.
 These budgets give two and four PPO rollouts respectively. Both finish before the first periodic backup
 at the default interval. Use `CHECKPOINT_EVERY` to request more frequent backups.
 Locomote stays in the 100,000-step warm-up and reaches only 25.375% of the final commanded speeds. Selection and
-certification still test the full 0.075–0.15 m/s cruise range. The pilot scripts score final checkpoints.
+certification still test the full 0.125–0.25 m/s cruise range. The pilot scripts score final checkpoints.
 The notebook can select another checkpoint in `models/handoff_choice.json`, so results can differ.
 Use the short hold's exact run ID as `TRUNK_FROM` only if it passes. A passing short run enters the
 certification tree. Keep its label visible and use an explicit full-length parent for full-length runs.
@@ -270,12 +270,12 @@ The CLI uses the same [stage definitions](../../configs/triceratops_horridus/rob
 ## Task and rewards
 
 The hold stage holds the home pose for 20 s. **The locomote stage follows a live command** (decision D-D62): each
-episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.075-0.15 m/s along a
+episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.125-0.25 m/s along a
 heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command,
-which asks the robot to stand still. 0.15 m/s is the fastest command and `speed_scale` 0.225 caps every request (D51):
-the earlier build's policies ran their worst drive at 0.70-0.83 of its rating at 0.15 m/s, against 0.83-0.95 at 0.25 m/s, and
-main's reward has no heat cost. So the pipeline does not train the adopted design's 0.25 m/s walk. A Gaussian term
-pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.10 s at a moving
+which asks the robot to stand still. 0.25 m/s is the fastest walk. It replaces the 0.15 m/s cap of D51, which was set
+for heat: the earlier build's policies ran their worst drive at 0.83-0.95 of its rating at 0.25 m/s. With the
+present guide alone, the hottest drive averages 0.63 of a provisional rating in simulation. Main's reward still has no heat cost. A Gaussian term
+pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.04 s at a moving
 command (one full stride of the guided gait); it subsumes the forward, heading,
 sideways and drift terms, which the locomote stage sets to 0. On a zero command a stand block pays the hold stage's
 position hold (drift 0.5) and, since the second hold round (D67), its smoothness and spin weights (1.0 and 0.2,
@@ -295,10 +295,16 @@ record §8.4); an own-sensors schema is a follow-up.
 The [hold configuration](../../configs/triceratops_horridus/robot/hold.toml) enables `build_reference`
 and limits each correction to ±0.002 rad. The [locomote configuration](../../configs/triceratops_horridus/robot/locomote.toml)
 sets `reference_drive = 0.50`. On a cruise, the [leg controller](robot/reference.py) divides the mean of the
-four clipped pitch outputs by 0.50 and clamps the result to [0, 1]. This scales a scripted walking pattern
-based on elapsed time and commanded speed and yaw rate. The remaining pitch differences and the roll and
+four clipped pitch outputs by 0.50 and clamps the result to [0, 1]. This scales a scripted walk that follows
+the commanded speed and yaw rate. The remaining pitch differences and the roll and
 flexion outputs trim the targets by up to ±0.020 rad for pitch and flexion and ±0.008 rad for roll.
-Stop commands suppress the stride and limit the trims to ±0.002 rad.
+Standing limits the trims to ±0.002 rad.
+
+The scripted walk is a slow, heavy four-beat gait tuned for 0.25 m/s: hind left, fore left, hind right, fore right, 1.04 s a
+stride. It accelerates from rest at 0.18 m/s². On a stop command it brakes, squares its feet under the hips and is still
+in about a second. Stride timing wanders by about 4% so steps don't repeat exactly, with the same sequence every episode.
+On this stage the servo targets move in 1 ms increments between the 50 Hz updates, so the legs don't step from
+target to target. The robot model here has no head or tail servos, so the walk moves the legs only.
 
 PPO adds 0.50 to each pitch output bias once on entry to locomote. This starts the actor near full stride
 while preserving the hold's learned corrections. A resume keeps the saved bias. The combined targets pass
@@ -314,7 +320,8 @@ in [`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
 ## Behaviour recipes
 
 The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as
-decision D53 words it, at the locomote stage's command contract and with terrain scaled to the robot. They are inert:
+decision D53 words it, at the locomote stage's command scaling and with terrain scaled to the robot. The two flat follow recipes cruise at
+0.25 m/s and the nine terrain recipes at 0.15 m/s. They are inert:
 they run only when someone starts them, and no committed locomote stage can parent them, since every locomote stage
 now follows a command (D-D62 (17)). Behaviour training would draw the delay and the whole-robot factors like a stage's
 training (the trainer marks its environment).

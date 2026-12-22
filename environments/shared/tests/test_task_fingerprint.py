@@ -93,6 +93,19 @@ class TestResumeSameStage:
         with pytest.raises(TaskFingerprintError, match="reward_implementation"):
             validate_recorded_task(recorded, current, mode="resume_same_stage")
 
+    def test_guided_robot_cannot_resume_a_checkpoint_of_another_walk(self, monkeypatch):
+        from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
+
+        robot = ModelId("triceratops_horridus", "robot")
+        guided = {"reference_drive": 0.5}
+        current = _fingerprint(model_id=robot, env_kwargs=guided)
+        assert current["guide"] == {"implementation": TriceratopsHorridusRobotEnv.GUIDE_IMPLEMENTATION}
+        assert "guide" not in _fingerprint(model_id=robot, env_kwargs={})
+        monkeypatch.setattr(TriceratopsHorridusRobotEnv, "GUIDE_IMPLEMENTATION", "another-walk/v1")
+        recorded = _fingerprint(model_id=robot, env_kwargs=guided)
+        with pytest.raises(TaskFingerprintError, match="guide"):
+            validate_recorded_task(recorded, current, mode="resume_same_stage")
+
     def test_mismatch_is_fatal_and_names_the_sections(self):
         recorded = _fingerprint()
         current = _fingerprint(perturbation_manifest={"force_n": 165.5})

@@ -344,8 +344,13 @@ def compute_task_fingerprint(
     # Reward changes independent of constructor values must also separate resume identities.
     from .species_registry import get_species_config
 
-    if implementation := getattr(get_species_config(model_id).env_class, "REWARD_IMPLEMENTATION", None):
+    env_class = get_species_config(model_id).env_class
+    if implementation := getattr(env_class, "REWARD_IMPLEMENTATION", None):
         payload["reward_implementation"] = implementation
+    # A scripted guide moves the robot along with the policy: its drive is in the env section, and while it is on
+    # this section names the gait. Stages without a guide keep their hash.
+    if payload["env"].get("reference_drive"):
+        payload["guide"] = {"implementation": getattr(env_class, "GUIDE_IMPLEMENTATION", None)}
     payload["task_sha256"] = _task_digest(payload)
     return payload
 
@@ -417,6 +422,7 @@ def _differing_sections(recorded: Mapping[str, Any], current: Mapping[str, Any])
         "episode_physics",
         "observation_noise",
         "reward_implementation",
+        "guide",
     )
     return [name for name in sections if _canonical(recorded.get(name)) != _canonical(current.get(name))]
 

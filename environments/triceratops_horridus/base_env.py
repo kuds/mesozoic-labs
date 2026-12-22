@@ -113,6 +113,9 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
             raise ValueError("build_reference requires the 60 cm robot")
         if not 0 <= reference_drive <= 1 or (reference_drive and command_mode == "none"):
             raise ValueError("reference_drive needs a live command and a drive setting in (0, 1]")
+        if reference_drive and actuation_delay_range_s is None:
+            # The walk's targets are smoothed on their way into the delay line, so there has to be one.
+            raise ValueError("reference_drive needs an actuation_delay_range_s; use (0.0, 0.0) for no delay")
         self.reference_drive = reference_drive
         self.build_reference = build_reference
         self.backward_vel_penalty_weight = backward_vel_penalty_weight

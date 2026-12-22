@@ -176,7 +176,7 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
       detailLabel: 'Leg drives', detail: '12 servos',
       studies: {
         hold: {title: 'Stand on four soles', description: 'The hold check turns the whole scene to six headings and asks, at each, that all four feet stay down and share the load without hopping, sliding or holding a drive at its limit.'},
-        locomote: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.15 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
+        locomote: {title: 'Follow one command', description: 'Each trial gives the robot one command: walk forward at up to 0.25 m/s, holding a heading close to the one it starts on, or, in about one trial in seven, stand still. A trial ends as soon as anything but a sole touches the floor.'},
       },
     },
     studies: {},

@@ -2,7 +2,7 @@
 # Supported SB3/PPO behavior, one of main's own command tasks (decision D53), inert until a committed locomote run
 # can parent it (decision D-D62 (17)). Parent resolves through ../stages.toml; frame_skip, timestep and the
 # feature block come from the locomote stage's [env], which train_behaviors.read_recipe copies under this one.
-# The command contract is the locomote stage's (cruise 0.15 m/s, speed_scale 0.225, decision D51); the terrain is
+# The command scaling is the locomote stage's (speed_scale 0.375); the cruise stays at 0.15 m/s on terrain, which is
 # scaled to the 0.319 m torso height and the 0.66 m footprint radius (design record §8.7).
 [behavior]
 name = "terrain_contact"
@@ -13,8 +13,12 @@ timesteps = 300000
 
 [commands]
 cruise_speed = 0.15
-speed_scale = 0.225
-lateral_speed_scale = 0.225
+speed_scale = 0.375
+lateral_speed_scale = 0.375
+# Tracking stays as strict as this slower cruise needs. The speed scale alone would loosen it by two thirds.
+tracking_velocity_sigma = 0.0375
+tracking_velocity_tolerance = 0.030
+tracking_stop_speed_tolerance = 0.015
 yaw_rate_scale = 0.6
 turn_increment_max = 0.0
 yaw_rate_max = 0.3
