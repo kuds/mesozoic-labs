@@ -31,11 +31,15 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from environments.shared.curriculum.command_tracking_evidence import COMMAND_TRACKING_PANEL_CSV
+from environments.shared.gait.locomotion_metrics import EARLIER_GAIT_MEASUREMENT, GAIT_MEASUREMENT
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import save_result_bundle
 from environments.shared.result_bundle import initialize_result_bundle, write_artifact_manifest
+from environments.shared.run_layout import stage_file
 from environments.shared.stage_manifest import load_stage_manifest, stage_dirname
 from notebook_support.drive_summary import scan_logs
+from notebook_support.sb3.curriculum import Curriculum
 
 from .notebook_cells import REPO_ROOT, cell_index, code_cell, code_cell_sources
 from .result_bundle_helpers import _complete_bundle, _complete_bundle_inputs, _plant_identity
@@ -318,6 +322,56 @@ def test_the_reader_cells_read_todays_layout(tmp_path, monkeypatch, capsys, stab
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
     namespace["show_full_config"]("tyrannosaurus_rex", "anatomical", partial, 1)
     assert json.loads(capsys.readouterr().out.split("---\n", 1)[1])["name"] == "Stage 1"
+
+
+def test_a_pass_under_the_earlier_stride_count_is_listed_with_its_warning_on_screen(
+    tmp_path, capsys, stable_provenance
+):
+    """The scan accepts it, and the summary tables and the training notebook's last step show the whole warning."""
+    pd = pytest.importorskip("pandas")
+    logs = tmp_path / "logs"
+    model = ModelId("velociraptor_mongoliensis", "anatomical")
+    run = model.path(logs) / "ppo" / "20261121_175147"
+    _initialize_run(run, model)
+    _publish(_namespace(run, model, "locomote", _judged_run(run, model, (1, 2))))
+    panel = stage_file(run / "stages" / stage_dirname(model, 2), COMMAND_TRACKING_PANEL_CSV)
+    text = panel.read_text(encoding="utf-8")
+    assert GAIT_MEASUREMENT in text
+    panel.write_text(text.replace(GAIT_MEASUREMENT, EARLIER_GAIT_MEASUREMENT), encoding="utf-8")
+    write_artifact_manifest(run, status="complete")
+
+    scan = scan_logs(logs)
+    assert scan.quarantined == [] and [row["certified"] for row in scan.rows] == [True, True]
+    (audit,) = scan.audits.values()
+    (warning,) = [text for text in audit["warnings"] if "earlier stride count" in text]
+    audit["warnings"] = ["stage 2 trained 102,400 timesteps, short of its curriculum budget of 10,000,000", warning]
+
+    shown: list[str] = []
+    namespace = {
+        "pd": pd,
+        "df": pd.DataFrame(scan.rows),
+        "BUNDLE_AUDITS": scan.audits,
+        "QUARANTINED_RUNS": [audit],
+        "_display_labels": lambda frame: frame,
+        "display": lambda frame: shown.append(frame._repr_html_()),  # rendered when shown, as a notebook does
+    }
+    exec(compile(code_cell(DRIVE_SUMMARY_PATH, READER_CELL_MARKERS[-1]), "audit", "exec"), namespace)
+    assert len(shown) == 3 and all(warning in html for html in shown)
+
+    manifest = load_stage_manifest(model)
+    capsys.readouterr()
+    Curriculum.verify_bundle(
+        types.SimpleNamespace(
+            config=types.SimpleNamespace(algorithm="ppo", behavior="locomote"),
+            chain=manifest.chain_for("locomote"),
+            node_handoff={},
+            run_dir=run,
+            target_node=manifest.resolve_behavior("locomote"),
+            write_run_report_quietly=lambda: None,
+        )
+    )
+    out = capsys.readouterr().out
+    assert f"Warning: {warning}" in out and "Result bundle verified: canonical-valid" in out
 
 
 def test_scan_quarantines_copied_screens_under_a_different_model_algorithm_or_kind(tmp_path, stable_provenance):

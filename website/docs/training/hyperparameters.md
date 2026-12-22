@@ -435,8 +435,11 @@ handoff choice in `models/` and the certificate files at the stage root.
   carries its measurement and tracking window under `command_panel/v3`.
   Earlier panels sampled cached body transforms that can lag the integrated
   pose by one physics substep. A fresh rollout is required for a current
-  verdict. Keep the original protocol on historical records. The same holds
-  for panels whose gait was counted before `locomotion-gait/v3`.
+  verdict. Keep the original protocol on historical records. A new verdict
+  also needs a panel counted under `locomotion-gait/v3`. A stage that already
+  passed on a `command_panel/v3` panel counted under `locomotion-gait/v2` stays
+  published, with a warning in its audit. Earlier `command_panel` protocols
+  are still refused.
 
 For runs with `"report_layout": "run/v1"` in `provenance.json`, open
 `<run>/reports/summary.md` and look for the figures below in

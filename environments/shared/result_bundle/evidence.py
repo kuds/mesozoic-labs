@@ -1097,6 +1097,7 @@ def _validate_command_tracking_panel_evidence(
     certified_normalization: "str | None",
     task_sha256: "str | None",
     parent_checkpoint_sha256: "str | None",
+    warnings: list[str],
     provenance: Mapping[str, Any] | None = None,
 ) -> None:
     """Re-derive a ``command_tracking/v1`` pass from ``command_tracking_panel_selected.csv`` alone (D-D61).
@@ -1125,6 +1126,10 @@ def _validate_command_tracking_panel_evidence(
       reduced under another measurement (tolerances, ``yaw_rate_max``, the
       protocol or the gait metrics' definition).
 
+    A panel counted under ``locomotion_metrics.EARLIER_GAIT_MEASUREMENT`` is
+    checked under that count.  When it passes, the pass stands and
+    *warnings* names the count.
+
     Without this arm a recorded pass would take the legacy loop below and
     publish on whichever reward threshold the block happened to set.
     """
@@ -1136,6 +1141,7 @@ def _validate_command_tracking_panel_evidence(
         thresholds_from_curriculum,
     )
     from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
+    from ..gait.locomotion_metrics import EARLIER_GAIT_MEASUREMENT, GAIT_MEASUREMENT
 
     kind = COMMAND_TRACKING_GATE_KIND
     if not panel_path.is_file():
@@ -1238,8 +1244,13 @@ def _validate_command_tracking_panel_evidence(
                 "(other seeds or families)"
             )
         reference = list(evidence.reference)
+    earlier = evidence.measurement.gait_measurement == EARLIER_GAIT_MEASUREMENT
     result = evaluate_command_tracking_gate(
-        evidence.policy, thresholds, command_config=command_config, reference=reference
+        evidence.policy,
+        thresholds,
+        command_config=command_config,
+        reference=reference,
+        gait_measurement=EARLIER_GAIT_MEASUREMENT if earlier else GAIT_MEASUREMENT,
     )
     rederived = [not reasons for reasons in result.episode_reasons]
     if rederived != list(evidence.policy_success):
@@ -1252,6 +1263,11 @@ def _validate_command_tracking_panel_evidence(
         raise ResultBundleError(
             f"stage {stage} publication gate fails {kind}, re-derived from {panel_path.name}: "
             + "; ".join(result.failures)
+        )
+    if earlier:
+        warnings.append(
+            f"stage {stage} passed under the earlier stride count ({EARLIER_GAIT_MEASUREMENT}), which also counted "
+            "strides while the animal was told to stand"
         )
 
 
@@ -1549,7 +1565,8 @@ def validate_evaluation_evidence(
     """Bind selected and terminal-policy episode rows to canonical claims.
 
     Missing checkpoint identities and contradictions raise. Training-budget
-    shortfalls go to *warnings* when given and are logged otherwise.
+    shortfalls and passes under an earlier stride count go to *warnings* when
+    given and are logged otherwise.
     """
     sink = warnings if warnings is not None else []
     run_path = Path(run_dir).resolve()
@@ -1831,6 +1848,7 @@ def validate_evaluation_evidence(
             _validate_command_tracking_panel_evidence(
                 layout.file(COMMAND_TRACKING_PANEL_CSV),
                 curriculum,
+                warnings=sink,
                 provenance=provenance,
                 env_kwargs=config_value.get("reward_weights", config_value.get("env_kwargs", {})),
                 stage=stage,

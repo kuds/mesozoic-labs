@@ -150,6 +150,10 @@ LOCOMOTION_METRICS_VERSION = "locomotion-gait/v3"
 #: constants' version and these definitions'.  A panel episode records it, and
 #: the gate refuses one measured under another.
 GAIT_MEASUREMENT = f"{MEASUREMENT_VERSION}+{LOCOMOTION_METRICS_VERSION}"
+#: The one earlier measurement whose recorded ``command_panel/v3`` passes stay
+#: published, with a warning.  It also counted strides while the animal was
+#: told to stand.  New verdicts are never judged under it.
+EARLIER_GAIT_MEASUREMENT = "floor-truth/v2+locomotion-gait/v2"
 
 #: The locomotion window starts this long after reset (seconds): §3.3.
 GAIT_WINDOW_S = 1.0

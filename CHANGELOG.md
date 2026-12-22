@@ -27,10 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its 25 s was charged for strides it was never asked to take, so a clean
   walk after the stand could miss `min_lead_swaps_per_stride`. Drives with no
   stand command read as before, and no threshold changed. A certified model
-  can still parent a new run. Publish and audit Locomote and Follow runs
-  judged under `locomotion-gait/v2` from their original checkout: this
-  version refuses their command panels, and the Drive summary lists them as
-  conflicts. A handoff chosen under v2 is chosen again before judging.
+  can still parent a new run. A Locomote or Follow stage that passed on a
+  `command_panel/v3` panel counted under `locomotion-gait/v2` stays published,
+  and its audit and the Drive summary warn that it used the earlier count. New
+  verdicts always use `locomotion-gait/v3`: an older report must be rolled
+  again, and a handoff chosen on the earlier count is chosen again before
+  judging. The Drive summary shows warnings and errors in full.
 - The Compsognathus robot now earns support credit from sole contact with
   the floor. Touch readings remain available for diagnosing self-contact.
   Start fresh runs for the new `sole-floor-min/v1` reward. Use the original

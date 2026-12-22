@@ -61,6 +61,7 @@ from environments.shared.curriculum.command_tracking_gate import (
     thresholds_from_curriculum,
 )
 from environments.shared.curriculum.gate_schema import gate_config_sha256, gate_config_view
+from environments.shared.gait.locomotion_metrics import GAIT_MEASUREMENT
 from environments.shared.model_id import ModelId
 from environments.shared.replication import discover_replicates_for_run
 from environments.shared.reporting import save_result_bundle
@@ -258,6 +259,7 @@ def _choose_walk_handoff(models: Path, selected: str = "best_model") -> None:
             "selection_seed_start": HANDOFF_SELECTION_SEED_START,
             "plan": selection.as_dict(),
             "task_sha256": WALK_TASK_SHA256,
+            "gait_measurement": GAIT_MEASUREMENT,
             "selected": selected,
             **_handoff_digests(models, selected),
             "candidates": [{"name": name, **_handoff_digests(models, name)} for name in ranked],

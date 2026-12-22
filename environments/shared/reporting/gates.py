@@ -1127,7 +1127,8 @@ def _handoff_choice_refusals(
     Refused: no valid ``handoff_choice.json``; a choice made under
     another gate kind or gate digest than *gate*; one naming another pair
     than the handoff (*handoff_digests*: its checkpoint and normalizer
-    digests); one that no longer ranks exactly the stage's pairs; one whose
+    digests); a command-tracking choice ranked on another gait measurement;
+    one that no longer ranks exactly the stage's pairs; one whose
     selection plan meets *certification_plan* or cannot be read; one made on
     another task than *task* (unchecked when ``None``: the caller refuses an
     unknown task itself); and, for a frozen-null gate, one made under another
@@ -1137,6 +1138,8 @@ def _handoff_choice_refusals(
         handoff_choice_candidates_problem,
         recorded_handoff_choice,
     )
+    from environments.shared.curriculum.command_tracking_gate import COMMAND_TRACKING_GATE_KIND
+    from environments.shared.gait.locomotion_metrics import GAIT_MEASUREMENT
 
     from .handoff_choice import CHOOSER_NAMES
 
@@ -1154,6 +1157,11 @@ def _handoff_choice_refusals(
             f"stage {stage}'s handoff was chosen under gate {choice.get('gate_kind')!r} "
             f"{choice.get('gate_sha256')!r}, not the gate judged under ({gate}); choose it again under this "
             "gate (evaluate_stage_checkpoints does on the JUDGE branch)"
+        )
+    if kind == COMMAND_TRACKING_GATE_KIND and choice.get("gait_measurement") != GAIT_MEASUREMENT:
+        refusals.append(
+            f"stage {stage}'s handoff was ranked with its gait counted under {choice.get('gait_measurement')!r}, not "
+            f"{GAIT_MEASUREMENT!r}; choose it again (evaluate_stage_checkpoints does on the JUDGE branch)"
         )
     if (choice.get("checkpoint_sha256"), choice.get("normalization_sha256")) != handoff_digests:
         refusals.append(f"stage {stage}'s handoff choice names another pair than the handoff {handoff_name}")

@@ -220,7 +220,7 @@ from __future__ import annotations
 import math
 import numbers
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, ClassVar
 
 from ..behavior_evaluation import DWELL_S, SETTLE_BASE_S, settling_allowance_s, summarize_episode
@@ -2101,6 +2101,7 @@ def evaluate_command_tracking_gate(
     *,
     command_config: Any,
     reference: Sequence[CommandTrackingEpisode] | None = None,
+    gait_measurement: str = GAIT_MEASUREMENT,
 ) -> CommandTrackingResult:
     """Judge a panel under the profile *thresholds* declares, against the stage's *command_config*.
 
@@ -2109,6 +2110,8 @@ def evaluate_command_tracking_gate(
     for the follow profile, whether the schedule draws stops and turns.  A
     stage with no live command (``None``) fails closed: there is nothing to
     track.  *reference* is the follow profile's paired reference panel.
+    *gait_measurement* is what every episode's gait must have been counted
+    under; only publication names an earlier one, to check a recorded pass.
     """
     rows = list(episodes)
     try:
@@ -2132,7 +2135,7 @@ def evaluate_command_tracking_gate(
             n_episodes=len(rows),
             families=(),
         )
-    measurement = panel_measurement(command_config, thresholds)
+    measurement = replace(panel_measurement(command_config, thresholds), gait_measurement=gait_measurement)
     if isinstance(thresholds, WalkThresholds):
         return evaluate_walk_profile(rows, thresholds, measurement=measurement)
     return evaluate_follow_profile(
