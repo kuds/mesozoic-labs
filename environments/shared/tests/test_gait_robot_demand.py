@@ -144,7 +144,8 @@ def test_live_guide_gain_and_delayed_target_are_used_before_reset():
         assert 0 < delay < env.frame_skip
         assert np.all(target[:delay] == 0)
         assert target[delay] > 0
-        assert kp[0] > kp[-1] > gain
+        # The walk eases in, so the live gain rises above the episode's draw from one step to the next.
+        assert kp[-1] > kp[0] > gain
         expected = kp * (target - position) - 5 * velocity
         peak = int(np.argmax(abs(expected)))
         rows = trace.robot_loads["demand"].rows(trace)

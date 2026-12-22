@@ -1,5 +1,7 @@
 """The fore128 leg guide is task-specific and a zero policy still commands home."""
 
+import copy
+
 import numpy as np
 import pytest
 
@@ -9,11 +11,33 @@ from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.task_fingerprint import compute_task_fingerprint, stage_command_manifest
 from environments.shared.train_behaviors import read_recipe
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv as Robot
-from environments.triceratops_horridus.robot.reference import PERIOD, REACH, guided_action, walk
+from environments.triceratops_horridus.robot.reference import (
+    PERIOD,
+    REACH,
+    SPEED_LIMIT,
+    START_PHASE,
+    YAW_RATE_LIMIT,
+    Guide,
+    Walk,
+    stride,
+)
 
 MODEL = ModelId("triceratops_horridus", "robot")
 ZERO = np.zeros(12)
 PITCH = np.tile([0.0, 1.0, 0.0], 4)
+DT = 0.02
+
+
+def cruising(forward=0.25, yaw_rate=0.0, seconds=3.0, drive=0.5, action=0.5 * PITCH):
+    """A guide that has walked long enough to finish its start."""
+    guide = Guide(drive)
+    for _ in range(round(seconds / DT)):
+        guide.step(action, forward, yaw_rate, DT)
+    return guide
+
+
+def next_reference(guide, forward, yaw_rate=0.0):
+    return copy.deepcopy(guide.walk).step(forward, yaw_rate, DT)[0]
 
 
 def settings(stage):
@@ -58,37 +82,114 @@ def test_only_opted_in_tasks_change_identity(stage, key, setting, off):
 @pytest.mark.parametrize("common,fraction", [(-0.3, 0), (0, 0), (0.125, 0.25), (0.25, 0.5), (0.50, 1), (1, 1)])
 def test_common_pitch_controls_stride_only_during_cruise(common, fraction):
     action = common * PITCH
-    np.testing.assert_array_equal(guided_action(action, PERIOD, 0, 0, 0.5), ZERO)
-    target = guided_action(action, PERIOD, 0.1, 0, 0.5)
-    np.testing.assert_allclose(target * REACH, fraction * walk(PERIOD, 0.1, 0))
+    standing = Guide(0.5)
+    target, engaged = standing.step(action, 0, 0, DT)
+    np.testing.assert_array_equal(target, ZERO)
+    assert engaged == 0
+    guide = cruising()
+    reference = next_reference(guide, 0.25)
+    target, engaged = guide.step(action, 0.25, 0, DT)
+    np.testing.assert_allclose(target * REACH, fraction * reference)
+    assert engaged == fraction
     np.testing.assert_array_equal(action, common * PITCH)
 
 
 def test_differential_trims_and_limits():
     # Zero common pitch leaves four opposite pitch trims, with no stride.
     trim = np.array([1, 1, 1, -1, -1, -1] * 2, dtype=float)
-    np.testing.assert_allclose(
-        guided_action(trim * 4, PERIOD, 0.1, 0, 0.5) * REACH, trim * np.tile([0.008, 0.020, 0.020], 4)
-    )
-    np.testing.assert_allclose(guided_action(trim * 4, PERIOD, 0, 0, 0.5) * REACH, trim * 0.002)
+    for guide in (Guide(0.5), cruising()):
+        target, _ = guide.step(trim * 4, 0.25, 0, DT)
+        np.testing.assert_allclose(target * REACH, trim * np.tile([0.008, 0.020, 0.020], 4))
+    np.testing.assert_allclose(Guide(0.5).step(trim * 4, 0, 0, DT)[0] * REACH, trim * 0.002)
     # Subtracting the common pitch can put the outlying trim outside [-1, 1].
     uneven = PITCH.copy()
     uneven[1] = -1
-    np.testing.assert_allclose(guided_action(uneven, PERIOD, 0, 0, 0.5)[1::3] * 0.40, [-0.002, 0.001, 0.001, 0.001])
+    np.testing.assert_allclose(Guide(0.5).step(uneven, 0, 0, DT)[0][1::3] * 0.40, [-0.002, 0.001, 0.001, 0.001])
 
 
 def test_side_order_and_command_clamps():
-    # A half-period delay and a reversed turn exchange left/right on each axle.
+    # A half-stride delay and a reversed turn exchange left/right on each axle.
     for phase in np.linspace(1.0, 2.0, 17):
-        t = phase * PERIOD
-        left = walk(t, 0.15, 0.13)
-        right = walk(t + PERIOD / 2, 0.15, -0.13)
-        np.testing.assert_allclose(left.reshape(4, 3), right.reshape(4, 3)[[1, 0, 3, 2]], atol=1e-12)
-        np.testing.assert_array_equal(walk(t, 0.30, 0.60), left)
-        target = guided_action(PITCH, t, 0.30, 0.60, 0.5)
-        np.testing.assert_allclose(target, np.clip(left / REACH, -1, 1))
+        left = stride(phase, 0.25, 0.3).reshape(4, 3)
+        right = stride(phase + 0.5, 0.25, -0.3).reshape(4, 3)
+        np.testing.assert_allclose(left, right[[1, 0, 3, 2]], atol=1e-12)
     # The most flexed leg at each swing midpoint follows RL, FL, RR, FR.
-    assert [walk((1 + i / 4) * PERIOD, 0.1, 0)[2::3].argmax() for i in range(4)] == [2, 0, 3, 1]
+    assert [stride(phase, 0.25, 0)[2::3].argmax() for phase in (0.0, 0.3446, 0.5, 0.8446)] == [2, 0, 3, 1]
+    limit, beyond = Walk(), Walk()
+    for _ in range(200):
+        expected, _ = limit.step(SPEED_LIMIT, YAW_RATE_LIMIT, DT)
+        np.testing.assert_array_equal(beyond.step(0.375, 0.60, DT)[0], expected)
+
+
+def test_walk_eases_in_and_repeats_its_variation():
+    walk, again = Walk(), Walk()
+    previous, speeds, phases = ZERO, [], []
+    for _ in range(300):
+        target, engaged = walk.step(0.25, 0, DT)
+        np.testing.assert_array_equal(again.step(0.25, 0, DT)[0], target)
+        # From the first step on, no leg target moves faster than the X4 drive's 83 rpm rating.
+        assert np.abs(target - previous).max() < 83 * 2 * np.pi / 60 * DT
+        previous = target
+        speeds.append(walk.speed)
+        phases.append(walk.phase)
+    assert engaged == 1
+    assert 0 < speeds[0] < 0.01 and speeds[-1] == pytest.approx(0.25)
+    rates = np.diff(phases) * PERIOD / DT
+    assert 0.90 - 1e-9 <= rates.min() < 0.99 and 1.01 < rates.max() <= 1.10 + 1e-9
+
+
+@pytest.mark.parametrize("cruise_steps", range(150, 202, 7))
+def test_a_stop_squares_up_and_ends_at_home_from_any_point_in_the_stride(cruise_steps):
+    guide = cruising(seconds=cruise_steps * DT)
+    sizes = []
+    for _ in range(60):
+        # The policy's common drive no longer counts, so letting go of it can't cut the last steps short.
+        target, engaged = guide.step(ZERO, 0, 0, DT)
+        sizes.append(engaged)
+    assert sizes[0] == 1 and np.all(np.diff(sizes) <= 0)
+    first_still = sizes.index(0)
+    assert 0.5 < first_still * DT <= 1.0
+    np.testing.assert_array_equal(target, ZERO)
+    # Walking again starts from the square stance, as at the start of the episode.
+    guide.step(0.5 * PITCH, 0.25, 0, DT)
+    assert guide.walk.phase == pytest.approx(START_PHASE + DT / PERIOD, abs=0.1 * DT / PERIOD + 1e-12)
+
+
+def test_a_new_cruise_during_a_stop_keeps_the_feet_moving():
+    guide = cruising()
+    for _ in range(20):
+        guide.step(0.5 * PITCH, 0, 0, DT)
+    phase = guide.walk.phase
+    guide.step(0.5 * PITCH, 0.25, 0, DT)
+    assert 0 < guide.walk.phase - phase < 0.03
+
+
+def test_start_stop_resume_and_turn_match_the_tuned_walk():
+    # Values from the separate script the gait was tuned with. Stop at step 150, walk again on a turn at 170 before the
+    # stop is over, stop for good at 260. One weighted sum a step stands for all 12 targets. They cover the start, the
+    # braking, squaring up, the resumed walk, the turn's easing and the stride variation.
+    # A change here is a new walk: bump GUIDE_IMPLEMENTATION in robot/env.py with it.
+    walk, seen = Walk(), []
+    for i in range(310):
+        turning = 170 <= i < 260
+        seen.append(walk.step(0.25 if i < 150 or turning else 0.0, -0.3 if turning else 0.0, DT)[0])
+    got = np.array(seen)[[8, 60, 169, 171, 180, 272, 285, 292]] @ np.arange(1, 13)
+    expected = [2.431129958, 2.196968284, 3.304337931, 2.688872781, 0.556629635, 4.234539853, 1.19864368, 0.829310419]
+    np.testing.assert_allclose(got, expected, atol=1e-8)
+    np.testing.assert_array_equal(seen[301], ZERO)
+
+
+def test_a_stop_eases_the_policy_trims_down_with_the_stride():
+    trimmed, plain = Guide(0.5), Guide(0.5)
+    trim = np.array([0, 0, 1, 0, 0, -1] * 2, dtype=float)
+    shares = []
+    for i in range(210):
+        forward = 0.25 if i < 150 else 0
+        with_trim, _ = trimmed.step(0.5 * PITCH + trim, forward, 0, DT)
+        without, _ = plain.step(0.5 * PITCH, forward, 0, DT)
+        shares.append(abs((with_trim - without) * REACH)[5])
+    assert shares[150] == pytest.approx(0.020) and shares[-1] == pytest.approx(0.002)
+    assert np.abs(np.diff(shares[150:])).max() < 0.004
 
 
 def test_cruise_command_reaches_filter_and_resets_at_home():
@@ -97,20 +198,26 @@ def test_cruise_command_reaches_filter_and_resets_at_home():
     np.testing.assert_array_equal(bias, PITCH * 0.5)
     with Robot(**kwargs) as env:
         env.reset(seed=3042)
-        expected = ZERO.copy()
-        for i in range(24):
-            forward, _, yaw = env._command_state.physical
-            target = walk(i * env.dt, forward, yaw)
-            expected += env._action_filter_alpha * (target - expected)
+        walk, filtered, targets = Walk(), None, []
+        delay = env._actuation_delay_k
+        assert 0 < delay < env.frame_skip
+        for _ in range(24):
+            forward, _, yaw = map(float, env._command_state.physical)
+            target = np.clip(walk.step(forward, yaw, env.dt)[0], -REACH, REACH)
+            filtered = target if filtered is None else filtered + env._action_filter_alpha * (target - filtered)
+            targets.append(filtered)
             env.step(bias)
-            np.testing.assert_allclose(env.data.ctrl, expected, atol=1e-9)
-        assert np.max(np.abs(expected)) > 0.01
+            # The step ends part-way up the ramp between the last two targets, short of it by the servo delay.
+            share = (env.frame_skip - delay) / env.frame_skip
+            start = targets[-2] if len(targets) > 1 else filtered
+            np.testing.assert_allclose(env.data.ctrl, start + share * (filtered - start), atol=1e-9)
+        assert np.max(np.abs(filtered)) > 0.01
+        # A new episode forgets the walk, and a stationary request never starts one.
         env.reset(seed=3042)
-        env.step(bias)
-        np.testing.assert_array_equal(env.data.ctrl, ZERO)
         env.set_direction(0.2, 0)
-        env.step(bias)
-        np.testing.assert_array_equal(env.data.ctrl, ZERO)
+        for _ in range(3):
+            env.step(bias)
+            np.testing.assert_array_equal(env.data.ctrl, ZERO)
 
 
 def test_standing_bounds_and_direct_defaults_and_recipes():
@@ -136,46 +243,67 @@ def test_drive_requires_live_commands_and_valid_scale(stage, drive):
         Robot(**{**settings(stage), "reference_drive": drive})
 
 
-def test_quarter_stride_matches_the_repacked_build_on_a_turn():
-    # validation60.locomote.reference(1.375, 0.1125, -0.08, refined=True) at 2ef9868a.
-    # A nonzero turn at left fore swing distinguishes roll-only compensation
-    # from moving the whole foot laterally before inverse kinematics.
+def test_guided_walk_refuses_a_missing_delay_line_and_accepts_a_zero_one():
+    kwargs = {**settings("locomote"), "actuation_delay_eval_s": None}
+    with pytest.raises(ValueError, match="actuation_delay_range_s"):
+        Robot(**{**kwargs, "actuation_delay_range_s": None})
+    with Robot(**{**kwargs, "actuation_delay_range_s": (0.0, 0.0)}) as env:
+        env.reset(seed=3042)
+        env.step(PITCH * 0.5)
+
+
+def test_stride_matches_the_tuned_walk_on_a_turn():
+    # Values from the separate script the gait was tuned with, in simulation at 0.25 m/s (22 Dec 2026).
+    # A turn while the left fore foot is in the air covers the arc, the swing and the body motion together.
     expected = [
-        [0.121371769846, 0.134783313738, 0.224275156063],
-        [-0.111997225812, 0.049261834233, 0.095088544466],
-        [0.112355472508, -0.104161454322, -0.056165523418],
-        [-0.074192887790, 0.067814705959, 0.052147948764],
+        [0.111904399643, 0.362068571299, 0.197439678877],
+        [-0.036723699651, 0.018194709488, 0.018049904254],
+        [0.094844046523, -0.118510227081, -0.061306961120],
+        [0.052372365386, 0.217764053310, -0.049172097187],
     ]
-    np.testing.assert_allclose(walk(1.375, 0.1125, -0.08).reshape(4, 3), expected, atol=1e-11, rtol=0)
+    np.testing.assert_allclose(stride(0.3, 0.2, -0.3).reshape(4, 3), expected, atol=1e-11, rtol=0)
+    # The feet are driven a little slower than the request. Contact makes up the difference.
+    walk = Walk()
+    for _ in range(300):
+        phase = walk.phase
+        target, _ = walk.step(0.2, -0.3, DT)
+    np.testing.assert_allclose(target, stride(phase, 0.2 * 0.9739, -0.3), atol=1e-12)
 
 
 def test_cruise_stiffness_preserves_each_draw_and_resets_without_compounding(monkeypatch):
     from environments.triceratops_horridus.base_env import TriceratopsHorridusEnv
 
     step = TriceratopsHorridusEnv._step_body
-    scales = iter([1.0, 1.45, 1.90, 1.90, 1.0, 1.90])
+    full = 235 / 150
+    seen = []
 
     def observe_step(env, action):
-        scale = next(scales)
+        scale = env.model.actuator_gainprm[0, 0] / gain[0, 0]
         np.testing.assert_allclose(env.model.actuator_gainprm[:, 0], gain[:, 0] * scale)
         np.testing.assert_allclose(env.model.actuator_biasprm[:, 1], bias[:, 1] * scale)
         np.testing.assert_array_equal(env.model.actuator_biasprm[:, 2], bias[:, 2])
         np.testing.assert_array_equal(env.model.actuator_forcerange, limits)
+        seen.append(scale)
         return step(env, action)
 
     monkeypatch.setattr(TriceratopsHorridusEnv, "_step_body", observe_step)
     with Robot(**settings("locomote")) as env:
-        for seed, drives in [(3042, [0, 0.25, 0.50, 1.0, 0.5]), (3043, [0.5])]:
+        for seed in (3042, 3043):
             env.reset(seed=seed)
-            env.set_direction(0, 0.1)
+            env.set_direction(0, 0.25)
             gain = env.model.actuator_gainprm.copy()
             bias = env.model.actuator_biasprm.copy()
             limits = env.model.actuator_forcerange.copy()
             assert np.all((gain[:, 0] >= 135) & (gain[:, 0] <= 165))
-            for index, drive in enumerate(drives):
-                if index == 4:
-                    env.set_direction(0, 0)
+            seen.clear()
+            for drive in [0.5] * 20 + [0, 0.25, 0.5, 1.0]:
                 env.step(PITCH * drive)
                 np.testing.assert_array_equal(env.model.actuator_gainprm, gain)
                 np.testing.assert_array_equal(env.model.actuator_biasprm, bias)
-    assert next(scales, None) is None
+            assert 1 < seen[0] < 1.05 and np.all(np.diff(seen[:20]) >= 0)
+            np.testing.assert_allclose(seen[19:], [full, 1, (1 + full) / 2, full, full])
+            env.set_direction(0, 0)
+            for _ in range(50):
+                env.step(ZERO)
+            np.testing.assert_allclose(seen[24], full)
+            assert np.all(np.diff(seen[24:]) <= 1e-12) and seen[-1] == 1

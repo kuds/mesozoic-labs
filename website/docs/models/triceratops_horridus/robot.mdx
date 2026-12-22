@@ -14,7 +14,7 @@ The 60 cm robot weighs 15.5 kg in simulation. Each leg has three position servos
 
 The policy uses 59 inputs and commands twelve leg drives at 50 Hz. Physics advances in 1 ms steps. Fifteen inputs rely on simulator measurements unavailable on the core robot, including body velocity, foot loads, and passive ankle angles and speeds. A physical deployment would need additional sensing or estimation.
 
-**Hold and locomote.** Hold keeps the robot near its powered home pose for 20 seconds. The gate checks 40 randomized resets at six headings. Locomote asks for one fixed cruise or a stationary stance per episode. Cruises range from 0.075 to 0.15 m/s with up to 15° of initial heading error. The policy controls the strength of a four-beat walking pattern and adjusts individual leg targets. A 1.10 s tracking window spans one stride. A zero action produces no steps.
+**Hold and locomote.** Hold keeps the robot near its powered home pose for 20 seconds. The gate checks 40 randomized resets at six headings. Locomote asks for one fixed cruise or a stationary stance per episode. Cruises range from 0.125 to 0.25 m/s with up to 15° of initial heading error. The policy controls the strength of a four-beat walking pattern and adjusts individual leg targets. The pattern eases into motion, and on a stop it squares the feet up in about a second. A 1.04 s tracking window spans one stride. A zero action produces no steps.
 
 **Variation in simulation.** Training varies servo delay from 0 to 20 ms. Evaluation fixes it at 10 ms. Both stages vary friction, part masses, servo gains and torque limits and add sensor noise. Training also varies total mass and adds up to 1 kg of payload.
 
@@ -34,6 +34,6 @@ python -m environments.triceratops_horridus.scripts.view_model --embodiment robo
 python -m environments.shared.train --species triceratops_horridus --embodiment robot curriculum --algorithm ppo
 ```
 
-Two short [local PPO pilots](https://github.com/kuds/mesozoic-labs/blob/main/environments/triceratops_horridus/ROBOT_PILOT.md) passed both gates. Each cleared 38 of 40 hold resets across all six headings. The walkers cleared 18 and 17 of 20 cruises and all five stationary requests. The missed cruises had irregular front-foot timing. A fixed gait guide alone passed 17 cruises. These experiments used 8,192 hold steps and 16,384 locomote steps per seed. Full notebook certification and physical validation remain open.
+Two short [local PPO pilots](https://github.com/kuds/mesozoic-labs/blob/main/environments/triceratops_horridus/ROBOT_PILOT.md) passed both gates with the earlier walk, which cruised at up to 0.15 m/s. Each cleared 38 of 40 hold resets across all six headings. The walkers cleared 18 and 17 of 20 cruises and all five stationary requests. The missed cruises had irregular front-foot timing. A fixed gait guide alone passed 17 cruises. These experiments used 8,192 hold steps and 16,384 locomote steps per seed. Full notebook certification and physical validation remain open.
 
 See the [model README](https://github.com/kuds/mesozoic-labs/blob/main/environments/triceratops_horridus/README.md) for the derivation and training settings, and the [Triceratops page](/animals/triceratops) for the robot design and earlier studies.

@@ -2320,8 +2320,8 @@ Check `demand_coverage`, `law_max_error_nm` and the synchronized
 **Separate saturation from rating comparisons.** Negative
 `simulation_headroom` means demand exceeded the episode's active cap in
 the requested direction. `demand_clipped_ms` measures actual clipping.
-For example, on Triceratops physics revision 2, fixed guide seed 3042,
-the front-left pitch drive spent 17 ms at or above 99% during 20 s. Its
+For example, on Triceratops physics revision 2 with the guide used before
+22 December 2026 (commit `36f0ffb8`), seed 3042, the front-left pitch drive spent 17 ms at or above 99% during 20 s. Its
 peak demand was 19.794 N·m against a 19.416 N·m cap. Clipping lasted 1 ms.
 
 * `rolling_1s_rms_nm` and `rolling_5s_rms_nm` are maxima over complete,

@@ -26,6 +26,9 @@ it (the reset keyframe's ``key_ctrl``), and immediately before each
 exactly k physics steps later, and substeps 0 to k-1 of an episode hold the
 prime.  k = 0 is bit-identical to the delay off; k may exceed ``frame_skip``.
 The FIFO never touches ``env.model``, so plant validation holds at any time.
+The Triceratops robot's guided stages feed the line a ramp between control
+targets instead of one held target; the task fingerprint's ``guide`` section
+records that.
 
 Not fingerprinted: the task fingerprint records the keys in its ``env``
 section and, while the delay is on, :data:`ACTUATION_DELAY_IMPLEMENTATION` in

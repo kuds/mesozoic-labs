@@ -27,13 +27,13 @@ reward, 2026-12-16):
 
 * Hidden time-like memory that is not a step count. Examples are the spawn-position drift anchor and a latched
   reference read after its latch step.
-* A clock in the action mapping. The Triceratops robot's guide gait advances with ``step * dt``
+* A clock in the action mapping. The Triceratops robot's guide gait advances every step
   (``environments/triceratops_horridus/robot/env.py``) on its locomote and follow_direction stages, and the policy
   does not observe that phase. It moves the dynamics, and it reaches the reward too: ``reward_energy`` and
-  ``reward_smoothness`` price the guided, filtered target, so they change with the guide's 55-step period, with no
+  ``reward_smoothness`` price the guided, filtered target, so they change with the guide's 52-step period, with no
   last step (about 1e-3 a step). A :class:`RewardStepGate` cannot express a gate with no last step.
 * The command-tracking window (D-D64). At a moving command ``reward_tracking`` averages the samples since reset until
-  the window fills, ``min(k, N)`` of them (``N`` 55-240 steps by model). D-D65 (3) accepted that window fill.
+  the window fills, ``min(k, N)`` of them (``N`` 52-240 steps by model). D-D65 (3) accepted that window fill.
 * Schedules drawn at reset and advanced by ``step()``: push start steps and command switches.
 * First-step initialisation. The shared action filter seeds itself from the first action (``_step_count == 0``), so
   on a filtered stage (the T. rex, the Triceratops robot) the first reward prices the unfiltered command; the
