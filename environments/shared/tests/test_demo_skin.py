@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import runpy
 import struct
 import sys
 import zlib
@@ -10,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import mujoco
+import mujoco.viewer
 import numpy as np
 import pytest
 
@@ -275,22 +277,58 @@ def test_the_main_light_casts_a_shadow(tmp_path, monkeypatch, video):
     assert video.imwrite.call_args.args[1].tolist() == [True, False]
 
 
-def test_the_camera_follows_the_whole_animal(tmp_path):
+def test_the_shadow_follows_the_animal(tmp_path, monkeypatch):
+    """A light's shadow covers only the area around it, and films run for many meters."""
+    _write_pack(MODEL_ID, tmp_path)
+    monkeypatch.setattr(cli, "SHADOW_SIZE", 2048)
+    home = _model(MODEL_ID).key("home").qpos
+    away = home + np.eye(1, len(home))[0] * 25
+    view = {"width": 160, "height": 90, "azimuth": 60.0, "elevation": -20.0}
+
+    def film(shadow):
+        model = load_model_with_skin(MODEL_ID, tmp_path)
+        model.geom_matid[:] = -1  # A plain floor looks the same everywhere.
+        if shadow:
+            cli._cast_shadow(model)
+        return [frame.astype(int) for frame in cli._frames(model, np.array([home, away]), **view)]
+
+    bare = film(shadow=False)[0]
+    near, far = film(shadow=True)
+    assert ((bare - near).max(axis=2) > 20).sum() > 100
+    assert (np.abs(near - far).max(axis=2) > 20).sum() < 20
+
+
+@pytest.mark.parametrize("azimuth, elevation", [(90.0, 0.0), (0.0, -90.0), (180.0, -45.0)])
+def test_the_camera_follows_the_whole_animal(azimuth, elevation, tmp_path):
     """The animal fills much of the frame, touches no edge, and stays put as it walks away."""
     _write_pack(MODEL_ID, tmp_path)
     model = load_model_with_skin(MODEL_ID, tmp_path)
     home = model.key("home").qpos
     away = home + np.eye(1, model.nq)[0] * 3
     model.geom_matid[:], model.geom_rgba[:, 3] = -1, 0  # Hide the floor, which would catch a shadow.
-    view = {"width": 160, "height": 90, "azimuth": 90.0, "elevation": 0.0}
+    view = {"width": 160, "height": 90, "azimuth": azimuth, "elevation": elevation}
     seen = [frame.astype(int) for frame in cli._frames(model, np.array([home, away]), **view)]
     model.mat_rgba[:, 3] = 0
     empty = next(cli._frames(model, np.array([home]), **view)).astype(int)
     for frame in seen:
         rows, columns = np.nonzero(np.abs(frame - empty).max(axis=2) > 8)
         assert 0 < rows.min() and rows.max() < 89 and 0 < columns.min() and columns.max() < 159
-        assert np.ptp(columns) > 80
+        assert max(np.ptp(columns), np.ptp(rows)) > 45
     assert np.abs(seen[0] - seen[1]).mean() < 2
+
+
+def test_the_viewer_shows_the_pack(tmp_path, monkeypatch):
+    _write_pack(MODEL_ID, tmp_path)
+    launch = MagicMock()
+    launch.return_value.__enter__.return_value.is_running.return_value = False
+    monkeypatch.setattr(mujoco.viewer, "launch_passive", launch)
+    script = ENVIRONMENTS_ROOT / MODEL_ID.species / "scripts" / "view_model.py"
+    command = [str(script), "--embodiment", MODEL_ID.embodiment, "--skin", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", command)
+    runpy.run_path(str(script), run_name="__main__")
+    model = launch.call_args.args[0]
+    names = [model.skin(i).name for i in range(model.nskin)]
+    assert names and all(name.startswith("demo_") for name in names)
 
 
 def test_the_rig_carries_a_recorded_motion_in_real_time(tmp_path):

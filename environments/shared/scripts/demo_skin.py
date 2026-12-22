@@ -38,6 +38,10 @@ def _frames(
     data = mujoco.MjData(model)
     camera = mujoco.MjvCamera()
     camera.azimuth, camera.elevation = azimuth, elevation
+    turn, tilt = np.deg2rad([azimuth, elevation])
+    forward = np.array([np.cos(tilt) * np.cos(turn), np.cos(tilt) * np.sin(turn), np.sin(tilt)])
+    right = np.array([np.sin(turn), -np.cos(turn), 0.0])
+    axes = np.column_stack([forward, right, np.cross(right, forward)])
     root = model.jnt_bodyid[0]
     offset = None
     with mujoco.Renderer(model, height=height, width=width) as renderer:
@@ -51,7 +55,11 @@ def _frames(
                 offset = (low + high) / 2 - data.xpos[root]
                 slope = np.tan(np.deg2rad(model.vis.global_.fovy / 2))
                 half_length, half_height = np.linalg.norm((high - low)[:2]) / 2, (high - low)[2] / 2
-                camera.distance = 1.2 * max(half_length * height / width, half_height) / slope + 0.5 * half_length
+                usual = 1.2 * max(half_length * height / width, half_height) / slope + 0.5 * half_length
+                # From above or head on, the length runs up the frame and the near end looks larger.
+                depth, across, up = ((points - (low + high) / 2) @ axes).T
+                fit = 1.1 * np.maximum(np.abs(across) * height / width, np.abs(up)) / slope - depth
+                camera.distance = max(usual, fit.max())
             camera.lookat[:] = data.xpos[root] + offset
             renderer.update_scene(data, camera=camera)
             yield renderer.render()
@@ -76,9 +84,17 @@ def _resampled(poses: np.ndarray, times: np.ndarray, rate: float) -> np.ndarray:
 
 def _cast_shadow(model: mujoco.MjModel) -> None:
     """Let the brightest light cast a shadow, which the models leave off, so the animal stands on the ground."""
-    if model.nlight:
-        model.light_castshadow[model.light_diffuse.sum(axis=1).argmax()] = True
-        model.vis.quality.shadowsize = SHADOW_SIZE
+    if not model.nlight:
+        return
+    light = model.light_diffuse.sum(axis=1).argmax()
+    model.light_castshadow[light] = True
+    model.vis.quality.shadowsize = SHADOW_SIZE
+    if model.light_bodyid[light] == 0:
+        # The shadow covers only the area near its light, so the light travels with the animal.
+        root = model.jnt_bodyid[0]
+        model.light_mode[light] = mujoco.mjtCamLight.mjCAMLIGHT_TRACK
+        model.light_bodyid[light] = root
+        model.light_pos0[light] -= model.body_pos[root]
 
 
 def _render(args: argparse.Namespace, model: mujoco.MjModel) -> None:
