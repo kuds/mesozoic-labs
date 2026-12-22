@@ -42,7 +42,9 @@ are found on the whole episode and counted in the window.
 * ``simultaneous_fraction``: ``B`` events / events (NaN with none); the
   HIGHER of the two pairs' on a quadruped.
 * ``lead_swaps_per_stride``: changes of the leading foot per stride (NaN
-  without a stride); the LOWER of the two pairs' on a quadruped.  The lead
+  without a stride), both counted on the WALKING STEPS alone: the window
+  steps on which the animal is asked to move, every window step when the
+  caller names none; the LOWER of the two pairs' on a quadruped.  The lead
   is read from the fore-aft offset ``x_left - x_right`` of the pair's foot
   reference sites along the root's heading of the step, through a DEAD BAND
   of :data:`LEAD_DEAD_BAND_L` leg lengths: the left foot leads once the
@@ -64,9 +66,17 @@ are found on the whole episode and counted in the window.
   length L is the home keyframe's hip height; the two agree to within the
   foot sites' height on every model).  NaN when it is not positive, which
   leaves the lead swaps unmeasured.
-* ``strides``: window seconds x the stride frequency, the mean over limbs of
-  1 / the limb's mean touchdown-to-touchdown interval (limbs with fewer than
-  two window touchdowns left out; NaN when none has two).
+* ``strides``: the walking steps x the mean over limbs of 1 / the limb's
+  mean touchdown-to-touchdown interval in walking steps (limbs with fewer
+  than two touchdowns on walking steps left out; NaN when none has two).
+  The walking steps are what ``locomotion-gait/v3`` changed: v2 counted
+  strides over the whole window, so a follow episode told to stand for 18
+  of its 25 s was charged for over three times the strides it was asked for,
+  and a clean walk after the stand read 0.5 lead swaps a stride.  Skidding,
+  or standing when asked to walk, is still charged before the first and
+  after the last footfall; between two footfalls it lengthens the mean
+  interval instead and is not, as in v2.  With no stand commanded v3 reads
+  what v2 did.
 * ``min_limb_duty``: the lowest over limbs of the fraction of window steps
   down.
 * ``foot_contact_fraction``: the window mean of the fraction of substeps
@@ -80,7 +90,8 @@ The walk profile can also check ``all_limb_support_fraction`` (every limb
 down), ``touchdown_rate`` (touchdowns per limb per second) and
 ``window_displacement_m`` (net horizontal displacement) on stand episodes.
 
-Report-only metrics include ``stride_frequency_hz``,
+Report-only metrics include ``stride_frequency_hz`` (over the whole window:
+the mean over limbs of 1 / the limb's mean touchdown-to-touchdown interval),
 ``displacement_speed_mps``, ``leg_length_m``, ``lead_amplitude_m`` (half the
 5th-to-95th percentile range of the fore-aft offset over the window, the
 probe's ``lead_amplitude_m``; the LOWER of the two pairs' on a quadruped),
@@ -134,11 +145,15 @@ NAN = float("nan")
 #: The version of the definitions above.  Bump it whenever one changes what a
 #: metric means; :data:`GAIT_MEASUREMENT` joins it to the floor-truth
 #: measurement version the down state is read under.
-LOCOMOTION_METRICS_VERSION = "locomotion-gait/v2"
+LOCOMOTION_METRICS_VERSION = "locomotion-gait/v3"
 #: Everything that fixes what a locomotion metric means: the floor-truth
 #: constants' version and these definitions'.  A panel episode records it, and
 #: the gate refuses one measured under another.
 GAIT_MEASUREMENT = f"{MEASUREMENT_VERSION}+{LOCOMOTION_METRICS_VERSION}"
+#: The one earlier measurement whose recorded ``command_panel/v3`` passes stay
+#: published, with a warning.  It also counted strides while the animal was
+#: told to stand.  New verdicts are never judged under it.
+EARLIER_GAIT_MEASUREMENT = "floor-truth/v2+locomotion-gait/v2"
 
 #: The locomotion window starts this long after reset (seconds): §3.3.
 GAIT_WINDOW_S = 1.0
@@ -338,18 +353,26 @@ def _leg_length(trace: "EpisodeTrace") -> float:
 
 
 def episode_locomotion_metrics(
-    trace: "EpisodeTrace", *, window_start_s: float = GAIT_WINDOW_S
+    trace: "EpisodeTrace", *, window_start_s: float = GAIT_WINDOW_S, walking: np.ndarray | None = None
 ) -> LocomotionEpisodeMetrics:
     """The locomotion gait metrics of one recorded episode, over the window from *window_start_s* on.
 
+    *walking* marks the trace's steps on which the animal is asked to move,
+    one boolean a step; the strides and the lead swaps are counted on those
+    alone.  ``None`` marks every step.
+
     Raises ``ValueError`` for a trace with no steps, a negative window start,
-    and limbs that are neither a biped's nor a quadruped's.
+    a *walking* that is not one boolean a step, and limbs that are neither a
+    biped's nor a quadruped's.
     """
     if not (math.isfinite(window_start_s) and window_start_s >= 0.0):
         raise ValueError(f"window_start_s must be a non-negative number of seconds, got {window_start_s!r}")
     steps, n_limbs = trace.leg_floor_mean.shape
     if steps == 0:
         raise ValueError("the trace has no steps")
+    asked = np.ones(steps, dtype=bool) if walking is None else np.asarray(walking)
+    if asked.shape != (steps,) or asked.dtype != np.bool_:
+        raise ValueError(f"walking must hold one boolean for each of the trace's {steps} steps")
     pairs = _pairs(tuple(trace.labels))
     dt = float(trace.dt)
     start = int(round(window_start_s / dt))
@@ -395,7 +418,13 @@ def episode_locomotion_metrics(
 
     frequencies = [1.0 / (float(np.mean(np.diff(limb))) * dt) for limb in in_window if limb.size >= 2]
     stride_frequency = float(np.mean(frequencies)) if frequencies else NAN
-    strides = window_s * stride_frequency if math.isfinite(stride_frequency) else NAN
+    # Strides on the walking steps' own clock, which stops while the animal is told to stand.
+    asked_window = asked[window]
+    clock = np.cumsum(asked)
+    paced = [clock[limb[asked[limb]]] for limb in in_window]
+    strides = float(np.count_nonzero(asked_window)) * _mean(
+        np.array([1.0 / float(np.mean(np.diff(limb))) for limb in paced if limb.size >= 2])
+    )
 
     heading = _yaw(np.asarray(trace.root_quat[window], dtype=np.float64))
     forward = np.stack([np.cos(heading), np.sin(heading)], axis=1)
@@ -417,7 +446,7 @@ def episode_locomotion_metrics(
         alternation[name], simultaneous[name] = _sequence_indices(sequence)
         offset = along[:, left] - along[:, right]
         lead_amplitude[name] = float((np.percentile(offset, 95) - np.percentile(offset, 5)) / 2.0)
-        leading = events.debounce(_leading(offset, band), debounce_steps)
+        leading = events.debounce(_leading(offset[asked_window], band), debounce_steps)
         swaps = int(np.count_nonzero(np.diff(leading.astype(np.int8))))
         measured = math.isfinite(strides) and strides > 0.0 and math.isfinite(band)
         lead_swaps[name] = swaps / strides if measured else NAN

@@ -290,17 +290,43 @@ class TestGaitMeasurement:
     def test_every_record_carries_its_episodes_floor_truth_gait(self, rollout):
         assert rollout.traces is not None and len(rollout.traces) == len(rollout.episodes)
         assert rollout.measurement.gait_measurement == GAIT_MEASUREMENT
-        for episode, trace in zip(rollout.episodes, rollout.traces):
+        for episode, trace, rows in zip(rollout.episodes, rollout.traces, rollout.steps):
             gait = dict(episode.gait_metrics)
             assert gait["limbs"] == 2.0 and trace.labels == ("r", "l")
             assert trace.length == episode.length
             # The kept trace reduces to the record's metrics again: the record is that episode's measurement.
-            again = episode_locomotion_metrics(trace).as_gait_metrics()
+            walking = np.array([row["desired_speed"] != 0.0 for row in rows])
+            again = episode_locomotion_metrics(trace, walking=walking).as_gait_metrics()
             assert again.keys() == gait.keys()
             assert all(again[key] == gait[key] or (np.isnan(again[key]) and np.isnan(gait[key])) for key in gait)
             # The statue stands on both feet from the 1 s window on: no flight, nothing between the feet.
             assert gait["flight_fraction"] == 0.0 and gait["touchdown_events"] == 0.0
             assert gait["foot_contact_fraction"] == 0.0 and gait["phantom_support_fraction"] == 0.0
+
+    def test_a_follow_drive_counts_its_strides_only_where_a_walk_is_commanded(self, stage_config, statue, monkeypatch):
+        """The panel hands the metrics each step's own command, across a drive that stops and walks on."""
+        handed = []
+
+        def spy(trace, *, walking):
+            handed.append(walking)
+            return episode_locomotion_metrics(trace, walking=walking)
+
+        monkeypatch.setattr("environments.shared.gait.locomotion_metrics.episode_locomotion_metrics", spy)
+        thresholds = thresholds_from_curriculum(FOLLOW_BLOCK)
+        config = {**stage_config, "env_kwargs": dict(stage_config["env_kwargs"])}
+        config["env_kwargs"]["command_config"] = replace(
+            config["env_kwargs"]["command_config"], stop_probability=0.5, switch_interval_s=2.0, switch_jitter_s=0.5
+        )
+        command = config["env_kwargs"]["command_config"]
+        full = plan_command_panel(thresholds, command)
+        plan = replace(full, seeds=full.seeds[:4], families=full.families[:4])
+        result = roll_command_panel(
+            TYRANNOSAURUS_REX, config, predict=statue, thresholds=thresholds, plan=plan, keep_steps=True
+        )
+        assert len(handed) == len(result.episodes) == 4
+        for walking, rows in zip(handed, result.steps):
+            assert walking.tolist() == [row["desired_speed"] > 0.0 for row in rows]
+        assert any(walking.any() and not walking.all() for walking in handed)
 
     def test_traces_are_kept_only_on_request(self, stage_config, statue, rollout):
         plan = replace(rollout.plan, seeds=rollout.plan.seeds[:1], families=rollout.plan.families[:1])

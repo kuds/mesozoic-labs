@@ -83,6 +83,7 @@ from ..curriculum.command_tracking_gate import (
 )
 from ..curriculum.gate_schema import gate_config_sha256, gate_config_view
 from ..file_io import atomic_write_csv, atomic_write_json, atomic_write_text
+from ..gait.locomotion_metrics import GAIT_MEASUREMENT
 from ..model_id import ModelId
 from ..run_layout import StageLayout
 from .handoff_choice import (
@@ -649,7 +650,7 @@ def choose_command_handoff(
         scored=scored,
         winner=winner,
         best_key=best_key,
-        extra={"profile": thresholds.profile},
+        extra={"profile": thresholds.profile, "gait_measurement": GAIT_MEASUREMENT},
     )
 
 

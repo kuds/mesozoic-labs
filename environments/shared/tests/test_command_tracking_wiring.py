@@ -77,6 +77,7 @@ from environments.shared.curriculum.command_tracking_gate import (
 )
 from environments.shared.curriculum.gate_schema import GATE_SCHEMA_VERSION, gate_config_sha256, gate_config_view
 from environments.shared.direction_commands import DirectionCommandConfig
+from environments.shared.gait.locomotion_metrics import EARLIER_GAIT_MEASUREMENT
 from environments.shared.model_id import ModelId
 from environments.shared.reporting import command_tracking_report as report_module
 from environments.shared.reporting.command_tracking_report import (
@@ -263,6 +264,7 @@ def _choose(
         "selection_seed_start": seed_start,
         "plan": selection.as_dict(),
         "task_sha256": TASK_SHA256,
+        "gait_measurement": MEASUREMENT.gait_measurement,
         "selected": name,
         "checkpoint_sha256": sha256_file(models / f"{name}.zip"),
         "normalization_sha256": sha256_file(models / f"{name}_vecnorm.pkl"),
@@ -375,6 +377,8 @@ class TestJudge:
             (lambda r: r["plan"].update(profile="follow"), "panel plan"),
             (lambda r: r["handoff"].update(checkpoint="best_model.zip"), "report names checkpoint"),
             (lambda r: r.update(protocol="command_panel/v0"), "protocol"),
+            (lambda r: r["measurement"].update(gait_measurement=EARLIER_GAIT_MEASUREMENT), "roll the panel"),
+            (lambda r: r.pop("measurement"), "roll the panel"),
             (lambda r: r.update(policy_deterministic=False), "policy_deterministic"),
             (lambda r: r.update(normalization={"mode": "none"}), "frozen VecNormalize"),
             (lambda r: r.update(checkpoint_plant_validated=False), "checkpoint_plant_validated"),
@@ -414,6 +418,16 @@ class TestJudge:
         report = _report(directory, _panel())
         refusals = command_tracking_report_refusals(WALK_CURRICULUM, report, stage=2, stage_dir=directory)
         assert any("was chosen under gate" in refusal for refusal in refusals), refusals
+
+    @pytest.mark.parametrize("counted", [{"gait_measurement": EARLIER_GAIT_MEASUREMENT}, {}])
+    def test_a_choice_ranked_on_another_gait_count_is_refused(self, tmp_path, counted):
+        """Choosing again can fail, and backfill never chooses, so the judge checks the count itself."""
+        directory = _stage_dir(tmp_path)
+        record = _choose(directory)
+        record.pop("gait_measurement")
+        write_handoff_choice(directory / "models", {**record, **counted})
+        passed, failures = _judge(directory, _report(directory, _panel()))
+        assert passed is False and len(failures) == 1 and "ranked with its gait counted under" in failures[0]
 
     def test_a_choice_made_on_the_certification_seeds_is_refused(self, tmp_path):
         """The draws that chose the handoff must not certify it: a selection panel sharing a seed with the
@@ -716,6 +730,13 @@ class TestHandoffChoice:
         assert ensure() is None and calls == [], "a current choice under this gate and task is kept"
         _pair(models, "stage2_final", b"continued")
         assert ensure()["selected"] == "stage2_final" and calls == ["stage2_final"]
+        for measured in ({"gait_measurement": EARLIER_GAIT_MEASUREMENT}, {}):
+            old = _choose(directory, "stage2_final")
+            old.pop("gait_measurement")
+            write_handoff_choice(models, {**old, **measured})
+            calls.clear()
+            assert ensure() is not None and len(calls) == 1, "a choice ranked on another gait count is made again"
+            assert ensure() is None and len(calls) == 1
         edited = {**stage_config, "curriculum_kwargs": {**WALK_CURRICULUM, "min_cruise_success_lcb": 0.4}}
         stage_config = edited
         assert ensure() is not None and len(calls) == 2, "a choice made under another gate is made again"
@@ -853,6 +874,7 @@ class TestHandoffChoice:
         assert [name for name, _ in calls] == list(panels)
         assert record["selected"] == "robust_best_model"  # first in a tie
         assert record["profile"] == "walk"
+        assert record["gait_measurement"] == MEASUREMENT.gait_measurement
         assert all(entry["key"] is not None for entry in record["candidates"])
 
 
@@ -1011,7 +1033,7 @@ class TestEvidence:
             with pytest.raises(ValueError, match=f"lacks the column\\(s\\) \\['{dropped}'\\]"):
                 read_command_tracking_panel(target)
 
-    def _validate(self, stage_dir: Path, **overrides: Any) -> None:
+    def _validate(self, stage_dir: Path, **overrides: Any) -> list[str]:
         record = json.loads((stage_dir / "stage_config.json").read_text())
         kwargs: dict[str, Any] = dict(
             env_kwargs=record["reward_weights"],
@@ -1024,12 +1046,42 @@ class TestEvidence:
         )
         kwargs.update(overrides)
         curriculum = kwargs.pop("curriculum", WALK_CURRICULUM)
-        _validate_command_tracking_panel_evidence(stage_dir / COMMAND_TRACKING_PANEL_CSV, curriculum, **kwargs)
+        warnings: list[str] = []
+        _validate_command_tracking_panel_evidence(
+            stage_dir / COMMAND_TRACKING_PANEL_CSV, curriculum, warnings=warnings, **kwargs
+        )
+        return warnings
 
     def test_publication_re_derives_a_pass_from_the_csv_alone(self, stage_dir):
         write_command_tracking_report(stage_dir, _report(stage_dir, _panel(), reference=_panel()))
         (stage_dir / COMMAND_TRACKING_REPORT_JSON).unlink()
-        self._validate(stage_dir)
+        assert self._validate(stage_dir) == []
+
+    def test_publication_keeps_a_pass_under_the_earlier_stride_count_and_says_so(self, stage_dir):
+        path = stage_dir / COMMAND_TRACKING_PANEL_CSV
+
+        def stamp(report: dict, gait: str) -> None:
+            write_command_tracking_report(stage_dir, report)
+            path.write_text(path.read_text().replace(MEASUREMENT.gait_measurement, gait))
+            assert read_command_tracking_panel(path).measurement.gait_measurement == gait
+
+        stamp(_report(stage_dir, _panel(), reference=_panel()), EARLIER_GAIT_MEASUREMENT)
+        (warning,) = self._validate(stage_dir)
+        assert warning.startswith("stage 2 passed under the earlier stride count (floor-truth/v2+locomotion-gait/v2)")
+        # Its own rows must still pass every bar.
+        seed = PLAN.seeds[PLAN.families.index(CRUISE_FAMILY)]
+        stamp(_report(stage_dir, _panel(**{f"seed_{seed}": {"first_event_settled": False}})), EARLIER_GAIT_MEASUREMENT)
+        with pytest.raises(ResultBundleError, match="publication gate fails command_tracking/v1"):
+            self._validate(stage_dir)
+        # No other count is accepted, and one panel holds one count.
+        for other in ("floor-truth/v2+locomotion-gait/v1", "floor-truth/v1+locomotion-gait/v2"):
+            stamp(_report(stage_dir, _panel()), other)
+            with pytest.raises(ResultBundleError, match="another measurement"):
+                self._validate(stage_dir)
+        write_command_tracking_report(stage_dir, _report(stage_dir, _panel()))
+        path.write_text(path.read_text().replace(MEASUREMENT.gait_measurement, EARLIER_GAIT_MEASUREMENT, 1))
+        with pytest.raises(ResultBundleError, match="more than one gait_measurement"):
+            self._validate(stage_dir)
 
     def test_publication_refuses_a_csv_measured_with_cached_heading(self, stage_dir):
         write_command_tracking_report(stage_dir, _report(stage_dir, _panel()))
@@ -1283,6 +1335,7 @@ class TestFollowProfile:
             certified_normalization=sha256_file(stage_dir / "models" / "robust_best_model_vecnorm.pkl"),
             task_sha256=TASK_SHA256,
             parent_checkpoint_sha256=PARENT_SHA256,
+            warnings=[],
         )
         _validate_command_tracking_panel_evidence(stage_dir / COMMAND_TRACKING_PANEL_CSV, FOLLOW_CURRICULUM, **kwargs)
         with pytest.raises(ResultBundleError, match="reference rows"):
@@ -1321,6 +1374,7 @@ class TestFollowProfile:
                 certified_normalization=sha256_file(stage_dir / "models" / "robust_best_model_vecnorm.pkl"),
                 task_sha256=TASK_SHA256,
                 parent_checkpoint_sha256=PARENT_SHA256,
+                warnings=[],
             )
 
     def test_the_results_csv_carries_the_follow_columns(self):
@@ -1623,6 +1677,7 @@ class TestEndToEnd:
             certified_normalization=sha256_file(handoff[2]),
             task_sha256=recorded["task_fingerprint"]["task_sha256"],
             parent_checkpoint_sha256=None,
+            warnings=[],
         )
         if report["passed"]:
             _validate_command_tracking_panel_evidence(stage_dir / COMMAND_TRACKING_PANEL_CSV, curriculum, **kwargs)

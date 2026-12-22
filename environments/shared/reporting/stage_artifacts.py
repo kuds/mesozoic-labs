@@ -704,7 +704,8 @@ def _ensure_command_handoff_choice(
 
     A no-op (``None``) for every other kind and for a stage whose
     ``handoff_choice.json`` is valid, was made under the gate and
-    task the stage declares now, and still ranks exactly the stage's pairs
+    task the stage declares now and the current gait measurement, and still
+    ranks exactly the stage's pairs
     (``checkpoints.handoff_choice_candidates_problem``: none rewritten or
     added since); otherwise the choice is made
     (``command_tracking_report.choose_command_handoff``) and its record
@@ -719,6 +720,7 @@ def _ensure_command_handoff_choice(
     if curriculum.get("gate_kind") != COMMAND_TRACKING_GATE_KIND:
         return None
     try:
+        from ..gait.locomotion_metrics import GAIT_MEASUREMENT
         from ..task_fingerprint import stage_task_fingerprint
         from .command_tracking_report import choose_command_handoff
 
@@ -729,6 +731,7 @@ def _ensure_command_handoff_choice(
             choice is not None
             and choice.get("gate_sha256") == gate
             and choice.get("task_sha256") == task
+            and choice.get("gait_measurement") == GAIT_MEASUREMENT
             and handoff_choice_candidates_problem(choice, model_dir) is None
         ):
             return None
