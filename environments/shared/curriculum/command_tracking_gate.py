@@ -130,7 +130,7 @@ animal, and with it the bars that must be declared
   so of the required separators only the lead swaps refuse it: they count a
   change of the leading foot only once the fore-aft offset has passed a
   dead band of ``gait.locomotion_metrics.LEAD_DEAD_BAND_L`` (0.03) leg
-  lengths (``locomotion-gait/v2``), which feet side by side never do.  (A
+  lengths (since ``locomotion-gait/v2``), which feet side by side never do.  (A
   plain sign change, the probe's and v1's, flickered about zero on the
   real plants, so the T. rex hop with its feet landing 30 ms apart passed
   every required biped separator.)
@@ -169,8 +169,10 @@ another number of limbs fails ``gait_limbs``, and a panel holding one is
 refused. Stand episodes have separate optional criteria
 (:data:`STAND_CRITERIA`) because even a slow walk or march in place can
 meet the pelvis tolerances. A stationary animal needs no alternating
-footfalls. Stages without stand limits retain their pelvis-only test. The
-starting bars are PROVISIONAL (:data:`PROVISIONAL_BIPED_GAIT_THRESHOLDS`,
+footfalls. For the same reason a follow episode's lead swaps and strides are
+counted only while it is asked to walk (``locomotion-gait/v3``). Stages
+without stand limits retain their pelvis-only test. The starting bars are
+PROVISIONAL (:data:`PROVISIONAL_BIPED_GAIT_THRESHOLDS`,
 :data:`PROVISIONAL_QUADRUPED_GAIT_THRESHOLDS`), copied from the plan's §4.3.
 
 Tolerances and the measurement

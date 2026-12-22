@@ -1000,6 +1000,7 @@ def _admit_command_tracking_report(
         gate_config_view,
     )
     from environments.shared.curriculum.stance_heading_gate import FROZEN_VECNORMALIZE_MODE
+    from environments.shared.gait.locomotion_metrics import GAIT_MEASUREMENT
 
     kind = COMMAND_TRACKING_GATE_KIND
     if report is None:
@@ -1024,6 +1025,13 @@ def _admit_command_tracking_report(
     if report.get("protocol") != COMMAND_PANEL_PROTOCOL:
         refusals.append(
             f"stage {stage} report was rolled under protocol {report.get('protocol')!r}, not {COMMAND_PANEL_PROTOCOL!r}"
+        )
+    measurement = report.get("measurement")
+    gait = measurement.get("gait_measurement") if isinstance(measurement, Mapping) else None
+    if gait != GAIT_MEASUREMENT:
+        refusals.append(
+            f"stage {stage} report counted its gait under {gait!r}, not {GAIT_MEASUREMENT!r}: roll the panel again to "
+            "judge the checkpoint with this version"
         )
     recorded = report.get("thresholds")
     view = gate_config_view(curriculum)

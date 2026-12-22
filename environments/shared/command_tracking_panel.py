@@ -361,6 +361,8 @@ def roll_command_panel(
             trace = recorder.end_episode(
                 terminated=bool(terminated), truncated=bool(truncated), termination_reason=reason
             )
+            # The strides are counted where a walk is commanded; a step with no recorded speed counts as one.
+            walking = np.array([row.get("desired_speed") != 0.0 for row in rows], dtype=bool)
             episodes.append(
                 reduce_command_episode(
                     rows,
@@ -371,7 +373,7 @@ def roll_command_panel(
                     planned_events=planned,
                     initial_heading=initial_heading,
                     measurement=measurement,
-                    gait_metrics=episode_locomotion_metrics(trace).as_gait_metrics(),
+                    gait_metrics=episode_locomotion_metrics(trace, walking=walking).as_gait_metrics(),
                 )
             )
             if keep_steps:

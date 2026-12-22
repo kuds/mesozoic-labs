@@ -263,6 +263,7 @@ def _choose(
         "selection_seed_start": seed_start,
         "plan": selection.as_dict(),
         "task_sha256": TASK_SHA256,
+        "gait_measurement": MEASUREMENT.gait_measurement,
         "selected": name,
         "checkpoint_sha256": sha256_file(models / f"{name}.zip"),
         "normalization_sha256": sha256_file(models / f"{name}_vecnorm.pkl"),
@@ -375,6 +376,8 @@ class TestJudge:
             (lambda r: r["plan"].update(profile="follow"), "panel plan"),
             (lambda r: r["handoff"].update(checkpoint="best_model.zip"), "report names checkpoint"),
             (lambda r: r.update(protocol="command_panel/v0"), "protocol"),
+            (lambda r: r["measurement"].update(gait_measurement="floor-truth/v2+locomotion-gait/v2"), "roll the panel"),
+            (lambda r: r.pop("measurement"), "roll the panel"),
             (lambda r: r.update(policy_deterministic=False), "policy_deterministic"),
             (lambda r: r.update(normalization={"mode": "none"}), "frozen VecNormalize"),
             (lambda r: r.update(checkpoint_plant_validated=False), "checkpoint_plant_validated"),
@@ -716,6 +719,13 @@ class TestHandoffChoice:
         assert ensure() is None and calls == [], "a current choice under this gate and task is kept"
         _pair(models, "stage2_final", b"continued")
         assert ensure()["selected"] == "stage2_final" and calls == ["stage2_final"]
+        for measured in ({"gait_measurement": "floor-truth/v2+locomotion-gait/v2"}, {}):
+            old = _choose(directory, "stage2_final")
+            old.pop("gait_measurement")
+            write_handoff_choice(models, {**old, **measured})
+            calls.clear()
+            assert ensure() is not None and len(calls) == 1, "a choice ranked on another gait count is made again"
+            assert ensure() is None and len(calls) == 1
         edited = {**stage_config, "curriculum_kwargs": {**WALK_CURRICULUM, "min_cruise_success_lcb": 0.4}}
         stage_config = edited
         assert ensure() is not None and len(calls) == 2, "a choice made under another gate is made again"
@@ -853,6 +863,7 @@ class TestHandoffChoice:
         assert [name for name, _ in calls] == list(panels)
         assert record["selected"] == "robust_best_model"  # first in a tie
         assert record["profile"] == "walk"
+        assert record["gait_measurement"] == MEASUREMENT.gait_measurement
         assert all(entry["key"] is not None for entry in record["candidates"])
 
 
