@@ -12,11 +12,11 @@ export const MODEL = requireModel('tyrannosaurus_rex', 'anatomical');
 
 # T-Rex Model
 
-This 85.5 kg simulation models a scaled adult *Tyrannosaurus rex*. Its hip stands 0.877 m above the floor at home. The tibia measures 91% of femur length. A broad posterior skull, two-fingered forelimbs and tapering tail follow the simulated skeleton. Each foot rests on a plantar pad and three independently hinged toes. The smaller first digit sits above the floor.
+This 85.6 kg simulation models an adult *Tyrannosaurus rex* the size of “Sue” (FMNH PR 2081) at 21% scale. Its hip stands 0.625 m above the floor at home. The animal is 2.556 m long from snout to tail tip, which is 12.17 m at life size. A broad posterior skull, two-fingered forelimbs and tapering tail follow the simulated skeleton. Each foot rests on a plantar pad and three independently hinged toes. The smaller first digit sits above the floor.
 
 Since policy interface r14 the T-Rex's observation reads no world heading: the policy sees the direction of gravity in its own body frame and its velocity relative to the way it faces, so turning the whole scene changes nothing it observes. Since policy interface r17 (decision D-D59) it reads no prey either, as the prey has left the scene. T-Rex trains on Stable-Baselines3 only.
 
-**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 10 s: a forward cruise at 0.525-1.05 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (26 weights, the standing lean, foot stagger and center-of-pressure terms among them) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). Because a walk sways within its stride, a moving command is scored on the trailing mean of the last 1.12 s, about one stride (decision D-D64): at a command it matches (0.633 m/s) the reference walk reads tracking quality 0.84 (0.13 a step on its own), clears the in-tolerance fraction and the speed ratio, and fails the heading settle on every episode, on its scripted start: the gate's trailing window first reads in tolerance at about 2.5 s, after the 2.12 s allowance. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
+**The locomote stage.** Since decision D-D62 the `locomote` node follows a live command, the first stage that does; the hold and recover stages run no command. Each locomote episode draws one request at reset and holds it for its whole 10 s: a forward cruise at 0.445-0.89 m/s along a heading up to 15° (0.26 rad) off the spawn heading, or, in about 15% of episodes, an exactly zero command that asks the animal to stand still. A Gaussian tracking term on the commanded velocity and yaw rate (weight 2.5) replaces the forward, heading and sideways terms; on a zero command a stand block (26 weights, the standing lean, foot stagger and center-of-pressure terms among them) pays the hold's reward weights, so zero means stand still rather than march in place; and the commanded speeds ramp from a quarter of their end values to the full range over the first 2M training steps. The locomote stage is judged after training on its `command_tracking/v1` panel (the cruise family's survival and success bounds, the stand family's hold, and the biped gait clause with its flight cap), on the checkpoint the gate's own statistic chose on a separate selection panel. Its bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). Because a walk sways within its stride, a moving command is scored on the trailing mean of the last 0.92 s, about one stride (decision D-D64): at a command it matches (0.586 m/s) the reference walk reads tracking quality 0.88 (0.31 a step on its own), clears the in-tolerance fraction and the speed ratio, and fails the heading settle on every episode, on its scripted slow start. The later follow nodes will widen this distribution as the locomote stage's exact continuation.
 
 <SpeciesCatalog species={MODEL} />
 
@@ -47,7 +47,7 @@ recover and locomote — every one of them a published deliverable:
    ([mirror symmetry](/docs/training/mirror-symmetry)).
 2. **`recover`** (recipe `recover`; `warm_start_from = "hold"`; no legacy
    number, addressed by id) — the same task plus scheduled external pushes
-   (159.7 N for 0.20 s on the current plant, derived from the plant's own
+   (143.7 N for 0.20 s on the current plant, derived from the plant's own
    mass and stance geometry), warm-started from the certified hold
    checkpoint. Only a disturbance can certify *active* balance control; the
    `recover_quality/v1` gate judges per-shove recovery against frozen null
@@ -68,6 +68,17 @@ physics r12 and policy interface r17 (the same decision) so are the prey
 sphere, its observation channels and the 0.2 kg head-contact box the bite
 read.
 
+Physics r13 (decision D-D85, 2026-12-22) gives the model the
+evidence-based proportions of an adult. Its hips stand at 0.245 of its length above the floor,
+where those of physics r12 stood at 0.32, because the leg joints are about a
+third closer together. The mass stays at 85.6 kg. Lengths in the stage configs
+scale by 0.7125 and speeds by its square root, which lowers the top cruise from
+1.05 to 0.89 m/s. The 59 observations and 15 actions keep their order. Policy
+interface r19 marks new home controls and touch volumes, so every checkpoint
+of physics r12 or earlier is retired and Hold trains first. The
+[proportions review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md)
+lists the measurements and their sources.
+
 Each recipe label names one node: the notebook's `BEHAVIOR = "hold"` trains
 the hold node alone, and `BEHAVIOR = "recover"` trains the recover node on a
 certified hold (reused from this run or through `TRUNK_FROM`; one behavior a
@@ -85,11 +96,11 @@ parent, and the video cards below are keyed by stage id. See
 
 ## Anatomy
 
-The 2.88 m surface follows the broad ribcage, neck and five tail bodies as the animal moves. The three proximal tail bodies articulate, while the distal pair moves together. The pelvis settles about 0.7 degrees nose-down. The head and neck servos control carriage and the short arms carry two visible fingers apiece.
+The skin of a finished adult sculpture covers the simulated skeleton at 21% scale. It is 2.556 m long, 0.330 m wide and 0.804 m high, and follows the broad ribcage, neck and five tail bodies as the animal moves. The three proximal tail bodies articulate, while the distal pair moves together. The pelvis settles level. The head and neck servos control carriage and the short arms carry two visible fingers apiece.
 
-The femur and tibia measure 0.368 m and 0.335 m. At home the knee has a 135° interior angle and the ankle stands about 0.228 m above the floor. Digit III projects farthest, digit IV turns slightly farther outward than digit II turns inward, and the small medial hallux sits above the weight-bearing toes. Each foot's load signal combines the plantar pad and three digital touch sensors.
+The hip and knee turn about centers 0.236 m apart, and the knee and ankle about centers 0.237 m apart. At home the knee has a 139° interior angle and the ankle stands about 0.183 m above the floor. In quiet standing the plantar pads carry 69% of the weight and the toes 31%. Digit III projects farthest, digit IV turns slightly farther outward than digit II turns inward, and the small medial hallux sits above the weight-bearing toes. Each foot's load signal combines the plantar pad and three digital touch sensors.
 
-![At the same scale, the previous T. rex has rounded cylindrical segments and the revised model has a continuous body surface and tapering tail. Foot close-ups show three rounded toes replaced by three jointed toes with claws.](../../../../docs/reviews/trex_2026_11/anatomy.png)
+![At the same scale, the previous T. rex stands 0.877 m high at the hip on long slender legs and the revised model stands 0.625 m high on shorter, thicker ones. The revised model has mottled brown skin, a deep head on a level neck and shorter toes with dark claws.](../../../../docs/reviews/tyrannosaurus_rex_2026_12/anatomy.png)
 
 ## Diagnostic Metrics
 
@@ -105,11 +116,11 @@ After each training stage the `eval` command reports:
 
 <video controls playsInline preload="metadata" width="100%" src={useBaseUrl('/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4')} aria-describedby="walk-description" aria-label="Silent video. Anatomical T. rex walking on level ground, with a synchronized close-up of its feet and measured foot loads" />
 
-<p id="walk-description">The reference controller uses the model's 15 actuators. The two views show the same 16-second simulation on level ground. The force readouts beneath the feet are in body weights. In the final 12 seconds the animal averaged 0.638 m/s and made 23 alternating touchdowns. Both feet shared support for 21.5% of that interval.</p>
+<p id="walk-description">The reference controller uses the model's 15 actuators. The two views show the same 16-second simulation on level ground. The force readouts beneath the feet are in body weights. In the final 12 seconds the animal averaged 0.585 m/s and made 29 alternating touchdowns. Both feet shared support for 28.9% of that interval.</p>
 
-![Nine alternating T. rex landings form a regular zigzag. The force traces overlap briefly at each transfer, with each foot bearing up to about 1.2 body weights.](../../../../docs/reviews/trex_2026_11/footfalls.png)
+![Ten alternating T. rex landings form a regular zigzag. The force traces overlap briefly at each transfer, with each foot bearing up to about 1.25 body weights.](../../../../docs/reviews/tyrannosaurus_rex_2026_12/footfalls.png)
 
-The track is broad for its step length. Successive landings were a median 0.33 m apart forward and 0.27 m across. The plantar pads carried 82% of the vertical impulse and the three forward toes shared 18%.
+The controller aims for the 1.28 m/s that [van Bijlert and others (2021)](https://doi.org/10.1098/rsos.201441) estimated for a walking adult, scaled by the square root of this model's length scale. Successive landings were a median 0.24 m apart forward and 0.17 m across, and the angle from one step to the next was 110°. Tyrannosaurid trackways run nearer 180°, with each foot almost in front of the other. The plantar pads carried 54% of the vertical impulse and the three forward toes shared 46%.
 
 ## Historical training videos
 

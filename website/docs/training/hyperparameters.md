@@ -77,11 +77,11 @@ shows the T. rex Locomote settings.
 ```toml
 [commands]
 mode = "heading_and_speed"             # or "heading", which holds cruise_speed
-cruise_speed = 1.05                    # the scaling of the model's behaviors/follow_direction.toml
-speed_scale = 1.5
-lateral_speed_scale = 1.0
+cruise_speed = 0.89                    # the scaling of the model's behaviors/follow_direction.toml
+speed_scale = 1.27
+lateral_speed_scale = 0.85
 yaw_rate_scale = 0.6
-speed_range = [0.525, 1.05]            # [0.5, 1] x cruise_speed
+speed_range = [0.445, 0.89]            # [0.5, 1] x cruise_speed
 stop_probability = 0.15                # drawn at reset: with no turns and no switch, a whole-episode stand
 initial_heading_offset_max = 0.26      # rad, about the spawn heading
 turn_increment_max = 0.0
@@ -90,13 +90,13 @@ switch_jitter_s = 0.0
 turn_slowdown = true
 yaw_rate_max = 0.3
 tracking_weight = 2.5
-tracking_window_s = 1.12               # one stride: the moving command is scored on its trailing mean
+tracking_window_s = 0.92               # one stride: the moving command is scored on its trailing mean
 cruise_ramp_start_fraction = 0.25
 cruise_ramp_timesteps = 2000000
 
 [commands.stand_weights]               # paid in place of the [env] weights at an exactly zero command
-drift_penalty_weight = 0.3             # hold.toml:8
-alive_bonus = 1.0                      # hold.toml:12
+drift_penalty_weight = 0.3             # hold.toml:10
+alive_bonus = 1.0                      # hold.toml:14
 # ... 24 more, each the hold's weight where it differs from the locomote stage's [env]
 ```
 

@@ -62,7 +62,7 @@ test('models retain the physical scales documented by the source studies', () =>
     'triceratops-60cm-capsule': 1.2,
     'triceratops-concept': 1.5,
     'triceratops_horridus-robot': 1.2,
-    'tyrannosaurus_rex-anatomical': 2.88,
+    'tyrannosaurus_rex-anatomical': 2.557,
     'velociraptor_mongoliensis-anatomical': 1.736,
   };
   for (const [key, length] of Object.entries(referenceLengths)) {
