@@ -118,6 +118,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Demonstration skins from Blender.** The T. rex viewer takes `--skin PACK`, and
+  `python -m environments.shared.scripts.demo_skin render` films a pack on a recorded walk. A pack replaces the
+  model's render skins and leaves its physics and plant fingerprints unchanged. `demo_skin rig` exports the skeleton
+  and current skin for a Blender starter file. See the
+  [T. rex guide](environments/tyrannosaurus_rex/README.md#demonstration-skins).
+
 - Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
   and where pressure falls on loaded box pads. Quadrupeds also report front
   and rear load imbalance. Periodic evaluations and selected checkpoints

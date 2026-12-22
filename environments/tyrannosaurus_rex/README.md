@@ -89,6 +89,25 @@ them with `mjpython` instead of `python`. `test_env` is a smoke test: it resets 
 the reward components, determinism and observation bounds over short random rollouts. `--render`, `--episodes` and
 `--steps` adjust it.
 
+### Demonstration skins
+
+A skin made in Blender can replace the model's own for the viewer and for videos. Physics, training and the plant
+fingerprints do not change. The Blender exporter writes a skin pack, a folder with a `skin.json`:
+
+```bash
+python -m environments.tyrannosaurus_rex.scripts.view_model --embodiment anatomical --skin path/to/demo_skin
+
+# Film the scripted reference walk
+pip install -e ".[viz]"
+python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seconds 8 --trace walk.npz
+python -m environments.shared.scripts.demo_skin render --species tyrannosaurus_rex --embodiment anatomical \
+    --skin path/to/demo_skin --trace walk.npz --output walk.mp4
+```
+
+Without `--trace`, `render` writes a PNG of the standing pose. If the skeleton has changed since the skin was made,
+loading stops and names the bodies that moved. `demo_skin rig` exports the skeleton and current skin that the Blender
+starter file is built from.
+
 ## Training
 
 Every model trains from the repository root through one command:

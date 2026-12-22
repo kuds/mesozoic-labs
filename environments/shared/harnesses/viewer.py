@@ -12,6 +12,9 @@ from pathlib import Path
 import mujoco
 import mujoco.viewer
 
+from environments.shared.demo_skin import load_model_with_skin
+from environments.shared.model_id import ModelId
+
 
 @dataclass
 class ViewerConfig:
@@ -24,13 +27,19 @@ class ViewerConfig:
     camera_lookat_z: float = 0.5
     animal_root: str | None = None
     initial_keyframe: str | None = None
+    # A skin pack exported from Blender (environments/shared/demo_skin.py) and the model it dresses.
+    skin: tuple[ModelId, Path] | None = None
 
 
 def view_model(cfg: ViewerConfig) -> None:
     """Load a MuJoCo model, print diagnostics, and launch the passive viewer."""
     print(f"Loading model from: {cfg.model_path}")
 
-    model = mujoco.MjModel.from_xml_path(str(cfg.model_path))
+    if cfg.skin is None:
+        model = mujoco.MjModel.from_xml_path(str(cfg.model_path))
+    else:
+        print(f"With the skin pack: {cfg.skin[1]}")
+        model = load_model_with_skin(*cfg.skin)
     data = mujoco.MjData(model)
     if cfg.initial_keyframe is not None:
         mujoco.mj_resetDataKeyframe(model, data, model.key(cfg.initial_keyframe).id)
