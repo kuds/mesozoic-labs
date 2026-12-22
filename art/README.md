@@ -15,13 +15,13 @@ This folder is laid out to become a repository of its own.
 | `tools/export_training_skin.py` | Turns the adult's skin into the light one that the training model wears |
 | `tools/build_starter.py` | Builds a starter `.blend` from a skeleton exported by `mesozoic-labs` |
 
-**Git ignores the large files**, about 125 MB together, because the scripts rebuild them:
+**Git ignores the large files**, about 120 MB together, because the scripts rebuild them:
 
 | Path | Size | How to get it |
 | --- | --- | --- |
 | `tyrannosaurus_rex/tyrannosaurus_rex.blend` | 80 MB | [Build it](#build-the-large-files) |
 | `tyrannosaurus_rex/demo_skin/` | 32 MB | [Export it](#export) from the `.blend` |
-| `training_model/` | 13 MB | [Build it](#make-a-skin-for-the-training-model) from the training model |
+| `training_model/` | 9 MB | [Build it](#make-a-skin-for-the-training-model) from the training model |
 
 A repository for this folder should store `.blend` files and textures in [Git LFS](https://git-lfs.com).
 
@@ -49,7 +49,8 @@ Then [export](#export) the skin, so that MuJoCo can show it.
 
 ## Watch the adult in MuJoCo
 
-In a Python environment with `mujoco`, `imageio` and `imageio-ffmpeg`, such as the one for `mesozoic-labs`:
+In a Python environment with `mujoco`, `imageio` and `imageio-ffmpeg`, such as the one for `mesozoic-labs` with its
+`viz` extra (`pip install -e ".[viz]"` in the root of that repository):
 
 ```bash
 cd tyrannosaurus_rex

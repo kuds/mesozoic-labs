@@ -8,7 +8,7 @@ The anatomical T. rex is now an adult the size of FMNH PR 2081 ("Sue") at 21% sc
 
 ## What was wrong
 
-The hips of physics r12 stood at 0.32 of its snout-to-tail length. Those of the reconstructed adult stand at 0.25. Enlarged to the adult's 12.14 m, the old body would have had its hips 3.8 m up instead of 2.98 m, on a thigh of 1.61 m instead of 1.12 m between joint centers.
+The hips of physics r12 stood at 0.30 of its snout-to-tail length. Those of the reconstructed adult stand at 0.25. Enlarged to the adult's 12.14 m, the old body would have had its hips 3.7 m up instead of 2.98 m, on a thigh of 1.55 m instead of 1.12 m between joint centers.
 
 The [November review](TREX_ANATOMICAL_REVIEW_2026_11.md) compared the leg segments with each other and with whole bones. It noted a thigh of 13% of body length against roughly 11% in adults, and kept the old hip height. Two things were missing: the leg measured against the whole animal, and distances between joint centers. Joint centers lie inside the bones, so they are closer together than the bones are long.
 
@@ -43,7 +43,7 @@ Lengths are the adult's times 0.21, masses times 0.21³ and moments of inertia t
 | --- | ---: | ---: |
 | Mass | 85.52 kg | 85.57 kg |
 | Hip height | 0.877 m | 0.625 m |
-| Hip height / snout-to-tail length | 0.32 | 0.25 |
+| Hip height / snout-to-tail length | 0.30 | 0.25 |
 | Hip to knee / knee to ankle | 0.368 / 0.335 m | 0.236 / 0.237 m |
 | Ankle height | 0.228 m | 0.183 m |
 | Knee angle | 135° | 139° |
@@ -78,7 +78,7 @@ In the adult's narrow walking track, the inner toes of the two feet touched on 3
 | Hold reward | 4312.24 ± 39.04 | 4341.64 ± 33.24 |
 | Starts that pass every Hold criterion at all six headings | 40 of 40 | 40 of 40 |
 | Locomote reward | 1248.71 ± 1575.65 | 1253.99 ± 1594.00 |
-| Recover reward, with pushes | 1730.6 ± 675.4 | 1833.6 ± 893.0 |
+| Recover reward, with pushes | 1730.6 ± 666.9 | 1833.6 ± 893.0 |
 | Largest slow push survived: forward / backward / sideways | 3.9 / 2.8 / 6.0% | 3.0 / 4.5 / 7.6% |
 
 - On 240 further starts, 238 pass every criterion. Seeds 3138 and 3192 tilt a pad 2.04 and 2.16°, where 2.0° is allowed.

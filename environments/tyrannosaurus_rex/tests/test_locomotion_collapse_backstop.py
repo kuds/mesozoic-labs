@@ -273,7 +273,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
     assert expected > 1.1 * settings["peak_floor"] > _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1)
     assert _stander_evaluation(4, cruise=total) > settings["peak_floor"]
     # The stride-averaged tracking is what lifts it: the walker clears the floor at a cruise-episode reward of
-    # (floor - 0.15 x stand) / 0.85 = 1979, over the 1002 r12's reference walk read per step.
+    # (floor - 0.15 x stand) / 0.85 = 1989, over the 1002 r12's reference walk read per step.
     clearing = (settings["peak_floor"] - stop_probability * STATUE_STAND[0]) / (1 - stop_probability)
     assert 1002.2 < clearing < total
 

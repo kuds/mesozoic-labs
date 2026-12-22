@@ -242,9 +242,10 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
      reference heading `_reference_heading_2d` itself, just before it calls
      `_reset_episode_state`; the hook clears the species' per-episode state
      (action history, gait state), may read both anchors, and must neither
-     set them nor draw from `np_random`. Put every method the plant contract
-     hashes here, on the species base, so a later robot of the species does
-     not move the anatomical model's policy-interface digest
+     set them nor draw from `np_random` (the one exception is the T. rex,
+     which redraws a start whose feet touch). Put every method the plant
+     contract hashes here, on the species base, so a later robot of the
+     species does not move the anatomical model's policy-interface digest
    - Give the species base the class attributes the species registry reads:
      `HEIGHT_LABEL` and `SUCCESS_KEYS` (the info keys of the model's success
      event; `()` when it has none, and its evaluations then record no success

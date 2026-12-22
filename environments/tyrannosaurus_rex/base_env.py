@@ -1568,8 +1568,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
 
         The adult stands on a narrow track, so the inner toes start 35 mm apart
         and noise of 0.05 rad can close more than that.  Two feet cannot share
-        a place, and the solver answered such a start with up to 3.7 body
-        weights.
+        a place.
         """
         mujoco.mj_fwdPosition(self.model, self.data)
         while self._feet_touch():

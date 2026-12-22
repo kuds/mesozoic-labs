@@ -947,13 +947,13 @@ observation_schema = "bipedal-heading-free/v1"
 #     walking trials and evaluation-only transfers of archived r10 policies.
 # 30. The T-Rex rebuilt to the proportions of an evidence-based adult
 #     (decision D-D85, December 2026).  Physics r12 stood on legs a third too
-#     long: its hips were 0.32 of its snout-to-tail length up, and those of an
+#     long: its hips were 0.30 of its snout-to-tail length up, and those of an
 #     adult the size of FMNH PR 2081 (Sue) are at 0.25.  R13 is that adult at
 #     21% scale.  Every joint centre, mass, centre of mass and inertia comes
 #     from the finished animal of art/tyrannosaurus_rex, whose
 #     sculpt/adult.json gives the published source of each measurement:
-#     9240 kg x 0.21^3 = 85.57 kg (r12 85.52), hips 0.626 m up in the rig pose
-#     (0.877), hip to knee 0.236 m and knee to ankle 0.237 m (0.368 and 0.335).
+#     9240 kg x 0.21^3 = 85.57 kg (r12 85.52), hips 0.625 m up at home (0.877),
+#     hip to knee 0.236 m and knee to ankle 0.237 m (0.368 and 0.335).
 #     The home keyframe holds the hip -3.3 deg and the ankle +3.3 deg from that
 #     pose, which puts the soles under the centre of mass.  The feet stand
 #     12 mm further out each than in the adult's narrow walking track, because
@@ -963,10 +963,11 @@ observation_schema = "bipedal-heading-free/v1"
 #     noise again (base_env.py, _part_feet).
 #
 #     The joint tree, the actuator and sensor order, the 59 observations and
-#     the 15 actions are unchanged.  The springs of the neck and head are now
-#     preloaded like the tail's, and the stance midpoints of the hip, knee and
-#     ankle servos carry the settled gravity load, so the statue settles on the
-#     home pose (within 0.012 deg on every sagittal leg joint; r12 2.5 deg).
+#     the 15 actions are unchanged.  The neck pitch and head pitch joints gain
+#     springs of 40 and 20 N.m/rad (r12 had none), preloaded like the tail's,
+#     and the stance midpoints of the hip, knee and ankle servos carry the
+#     settled gravity load, so the statue settles on the home pose (within
+#     0.012 deg on every sagittal leg joint; r12 2.5 deg).
 #     Gains: hip pitch kp 1200 -> 700, hip roll 600 -> 400, knee 1500 -> 1800,
 #     ankle 900 -> 1000, neck 200 / 80 -> 140 / 55; leg damping 45 -> 30.
 #     Also: neck yaw kp 100 -> 70; damping of the neck pitch / neck yaw / head

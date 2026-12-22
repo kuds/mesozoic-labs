@@ -1,7 +1,7 @@
 """Trunk, tail and neck.
 
-Proportions follow brief.md. Masses, muscles and bones come first (add). The skin folds (add_folds) are
-applied last by animal.form(), so that they run across the joins with the thighs, arms and head.
+Masses, muscles and bones come first (add). The skin folds (add_folds) are applied last by animal.form(),
+so that they run across the joins with the thighs, arms and head.
 """
 
 import numpy as np

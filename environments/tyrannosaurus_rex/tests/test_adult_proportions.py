@@ -80,7 +80,7 @@ def test_every_joint_is_where_the_adults_is(built):
 
 
 def test_the_legs_have_the_adults_length_for_the_body(built):
-    """The hips stand at 0.25 of the snout-to-tail length. Through physics r12 they stood at 0.32."""
+    """The hips stand at 0.25 of the snout-to-tail length. Through physics r12 they stood at 0.30."""
     length = built.site("head_tip").xpos[0] - built.site("tail_tip").xpos[0]
     hip = built.body("l_thigh").xpos[2]
     assert hip / length == pytest.approx(2.981 / 12.144, rel=1e-3)

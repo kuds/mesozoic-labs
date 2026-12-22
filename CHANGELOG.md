@@ -3489,7 +3489,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Train two fresh Hold runs, `trex_hold_r13_m_s44` and `trex_hold_r13_m_s43`
     ([settings](docs/NEXT_STEPS.md#3-recommended-training-sessions)). They replace the pair planned on r12. The PPO
     recipe is unchanged (`hyperparameters_sha256` `sha256:054ab483…`). The task fingerprint of every T. rex stage and
-    behavior recipe moved, and so did the Hold gate's.
+    behavior recipe moved, and so did the Hold and Locomote gates'.
   - Export Blender demonstration packs again on the current skeleton. `demo_skin` refuses a pack made before r13 and
     names the bodies that moved.
 
