@@ -358,8 +358,10 @@ to alternation, simultaneous touchdowns, hop flight, lead swaps, limb duty
 and foot-on-foot and phantom support. A lead swap counts only once the feet's fore-aft offset has passed
 3% of the leg length, so a two-footed hop with its feet side by side reads
 no lead swaps even when its feet land more than 20 ms apart (which reads as
-alternating footfalls). `gait_limbs` names the animal and the bars it must
-declare; an unmeasured metric fails its bar.
+alternating footfalls). Strides and lead swaps are counted only while a walk is
+commanded, so a stop in a follow drive is not charged as missing steps.
+`gait_limbs` names the animal and the bars it must declare; an unmeasured
+metric fails its bar.
 
 | Gait key | Biped (`gait_limbs = 2`) | Quadruped (`gait_limbs = 4`) |
 |---|---|---|
@@ -433,7 +435,11 @@ handoff choice in `models/` and the certificate files at the stage root.
   carries its measurement and tracking window under `command_panel/v3`.
   Earlier panels sampled cached body transforms that can lag the integrated
   pose by one physics substep. A fresh rollout is required for a current
-  verdict. Keep the original protocol on historical records.
+  verdict. Keep the original protocol on historical records. A new verdict
+  also needs a panel counted under `locomotion-gait/v3`. A stage that already
+  passed on a `command_panel/v3` panel counted under `locomotion-gait/v2` stays
+  published, with a warning in its audit. Earlier `command_panel` protocols
+  are still refused.
 
 For runs with `"report_layout": "run/v1"` in `provenance.json`, open
 `<run>/reports/summary.md` and look for the figures below in

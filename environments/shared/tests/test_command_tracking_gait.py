@@ -232,8 +232,32 @@ def quadruped(phases: tuple[float, ...], stance: float = 0.6, **kwargs: Any) -> 
     return gait_trace(cyclic(phases, stance), foot_x=swing(phases), speed=0.3, **kwargs)
 
 
-def metrics(trace: EpisodeTrace) -> dict[str, float]:
-    return episode_locomotion_metrics(trace).as_gait_metrics()
+def metrics(trace: EpisodeTrace, walking: np.ndarray | None = None) -> dict[str, float]:
+    return episode_locomotion_metrics(trace, walking=walking).as_gait_metrics()
+
+
+def biped_drive(*legs: tuple[str, float]) -> tuple[EpisodeTrace, np.ndarray]:
+    """A drive of ``(kind, seconds)`` legs and the steps on which it is asked to walk.
+
+    The kinds are ``walk``, ``stand`` (told to), and three faults:
+    ``refuse`` (stands when asked to walk), ``shuffle`` (steps with one foot
+    always ahead) and ``march`` (told to stand, walks in place).
+    """
+    down, feet, asked = [], [], []
+    for kind, seconds in legs:
+        steps = round(seconds / DT)
+        still = kind in ("stand", "refuse")
+        stepping, x = cyclic((0.5, 0.0), 0.6, steps=steps), swing((0.5, 0.0), steps=steps)
+        if kind == "shuffle":
+            x = np.column_stack([np.zeros(steps), np.full(steps, 0.1)])
+        down.append(np.ones_like(stepping) if still else stepping)
+        feet.append(np.zeros_like(x) if still else x)
+        asked.append(np.full(steps, kind not in ("stand", "march")))
+    return gait_trace(np.concatenate(down), foot_x=np.concatenate(feet)), np.concatenate(asked)
+
+
+def same(first: float, second: float) -> bool:
+    return first == second or (math.isnan(first) and math.isnan(second))
 
 
 def failing_keys(gait: dict[str, float], clause: GaitClause) -> set[str]:
@@ -619,6 +643,66 @@ class TestQuadrupedMetrics:
         assert isinstance(values, LocomotionEpisodeMetrics)
         assert tuple(values.as_gait_metrics()) == LOCOMOTION_METRIC_FIELDS
         assert all(isinstance(value, float) for value in values.as_gait_metrics().values())
+
+
+class TestWalkingSteps:
+    """Strides and lead swaps are counted only while the animal is asked to walk (locomotion-gait/v3)."""
+
+    @pytest.mark.parametrize("legs", [(("stand", 18), ("walk", 7)), (("walk", 7), ("stand", 18))])
+    def test_a_clean_walk_beside_a_long_stand_passes(self, legs):
+        """Counted over the whole drive (v2) the stand is charged as strides, and the clean walk fails."""
+        trace, asked = biped_drive(*legs)
+        whole, drive = metrics(trace), metrics(trace, asked)
+        assert whole["strides"] == pytest.approx(24.0) and failing_keys(whole, BIPED) == {"min_lead_swaps_per_stride"}
+        assert drive["strides"] == pytest.approx(7.0, abs=1.0)
+        assert drive["lead_swaps_per_stride"] == pytest.approx(2.0, abs=0.2)
+        assert failing_keys(drive, BIPED) == set()
+
+    def test_a_stop_between_two_walks(self):
+        trace, asked = biped_drive(("walk", 8), ("stand", 9), ("walk", 8))
+        drive = metrics(trace, asked)
+        # 15 s of walking after the first second, one stride a second; the part strides beside the stop join into one.
+        assert drive["strides"] == pytest.approx(15.0, abs=1.0)
+        assert drive["lead_swaps_per_stride"] == pytest.approx(2.0, abs=0.1)
+
+    def test_standing_when_asked_to_walk_is_still_charged(self):
+        trace, asked = biped_drive(("stand", 5), ("refuse", 13), ("walk", 7))
+        drive = metrics(trace, asked)
+        assert drive["strides"] > 18.0 and failing_keys(drive, BIPED) == {"min_lead_swaps_per_stride"}
+
+    def test_lead_swaps_made_while_told_to_stand_do_not_count(self):
+        """Walking in place through the stand must not make up for a shuffle with one foot always ahead."""
+        trace, asked = biped_drive(("march", 18), ("shuffle", 7))
+        assert metrics(trace)["lead_swaps_per_stride"] > 1.0
+        drive = metrics(trace, asked)
+        assert drive["lead_swaps_per_stride"] == 0.0 and failing_keys(drive, BIPED) == {"min_lead_swaps_per_stride"}
+
+    def test_only_the_strides_and_lead_swaps_read_the_walking_steps(self):
+        trace, asked = biped_drive(("stand", 6), ("walk", 6), ("stand", 6))
+        whole, drive = metrics(trace), metrics(trace, asked)
+        assert {key for key in whole if not same(whole[key], drive[key])} == {"strides", "lead_swaps_per_stride"}
+
+    def test_every_step_is_a_walking_step_by_default(self):
+        for trace in (biped_walk(), biped_hop(0.03), biped_slide(), quadruped(LATERAL_WALK)):
+            default, named = metrics(trace), metrics(trace, np.ones(STEPS, dtype=bool))
+            assert all(same(default[key], named[key]) for key in default)
+            if default["touchdown_events"]:
+                window_s = default["window_steps"] * DT
+                assert default["strides"] == pytest.approx(window_s * default["stride_frequency_hz"])
+
+    def test_no_stride_while_asked_to_walk_is_unmeasured(self):
+        """Told to stand throughout, or stepping only while told to stand: NaN, which fails the bar."""
+        for legs in ((("march", 6),), (("march", 6), ("refuse", 6))):
+            drive = metrics(*biped_drive(*legs))
+            assert math.isnan(drive["strides"]) and math.isnan(drive["lead_swaps_per_stride"])
+            assert failing_keys(drive, BIPED) == {"min_lead_swaps_per_stride"}
+
+    @pytest.mark.parametrize(
+        "walking", [np.ones(STEPS - 1, dtype=bool), np.ones(STEPS), np.ones((STEPS, 1), dtype=bool)]
+    )
+    def test_the_walking_steps_are_one_boolean_a_step(self, walking):
+        with pytest.raises(ValueError, match="one boolean for each"):
+            metrics(biped_walk(), walking)
 
 
 # ── the clause ───────────────────────────────────────────────────────────────

@@ -130,7 +130,7 @@ animal, and with it the bars that must be declared
   so of the required separators only the lead swaps refuse it: they count a
   change of the leading foot only once the fore-aft offset has passed a
   dead band of ``gait.locomotion_metrics.LEAD_DEAD_BAND_L`` (0.03) leg
-  lengths (``locomotion-gait/v2``), which feet side by side never do.  (A
+  lengths (since ``locomotion-gait/v2``), which feet side by side never do.  (A
   plain sign change, the probe's and v1's, flickered about zero on the
   real plants, so the T. rex hop with its feet landing 30 ms apart passed
   every required biped separator.)
@@ -169,8 +169,10 @@ another number of limbs fails ``gait_limbs``, and a panel holding one is
 refused. Stand episodes have separate optional criteria
 (:data:`STAND_CRITERIA`) because even a slow walk or march in place can
 meet the pelvis tolerances. A stationary animal needs no alternating
-footfalls. Stages without stand limits retain their pelvis-only test. The
-starting bars are PROVISIONAL (:data:`PROVISIONAL_BIPED_GAIT_THRESHOLDS`,
+footfalls. For the same reason a follow episode's lead swaps and strides are
+counted only while it is asked to walk (``locomotion-gait/v3``). Stages
+without stand limits retain their pelvis-only test. The starting bars are
+PROVISIONAL (:data:`PROVISIONAL_BIPED_GAIT_THRESHOLDS`,
 :data:`PROVISIONAL_QUADRUPED_GAIT_THRESHOLDS`), copied from the plan's §4.3.
 
 Tolerances and the measurement
@@ -218,7 +220,7 @@ from __future__ import annotations
 import math
 import numbers
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from typing import Any, ClassVar
 
 from ..behavior_evaluation import DWELL_S, SETTLE_BASE_S, settling_allowance_s, summarize_episode
@@ -2099,6 +2101,7 @@ def evaluate_command_tracking_gate(
     *,
     command_config: Any,
     reference: Sequence[CommandTrackingEpisode] | None = None,
+    gait_measurement: str = GAIT_MEASUREMENT,
 ) -> CommandTrackingResult:
     """Judge a panel under the profile *thresholds* declares, against the stage's *command_config*.
 
@@ -2107,6 +2110,8 @@ def evaluate_command_tracking_gate(
     for the follow profile, whether the schedule draws stops and turns.  A
     stage with no live command (``None``) fails closed: there is nothing to
     track.  *reference* is the follow profile's paired reference panel.
+    *gait_measurement* is what every episode's gait must have been counted
+    under; only publication names an earlier one, to check a recorded pass.
     """
     rows = list(episodes)
     try:
@@ -2130,7 +2135,7 @@ def evaluate_command_tracking_gate(
             n_episodes=len(rows),
             families=(),
         )
-    measurement = panel_measurement(command_config, thresholds)
+    measurement = replace(panel_measurement(command_config, thresholds), gait_measurement=gait_measurement)
     if isinstance(thresholds, WalkThresholds):
         return evaluate_walk_profile(rows, thresholds, measurement=measurement)
     return evaluate_follow_profile(

@@ -2275,6 +2275,9 @@ class Curriculum:
                 f"Result bundle is publishable but not complete ({bundle_report['status']}): uncertified {_uncertified}"
             )
             print(f"  {incomplete}")
+        else:
+            for warning in bundle_report["warnings"]:
+                print(f"  Warning: {warning}")
         print(f"Result bundle verified: {bundle_report['status']}")
 
         print("Training complete!")
