@@ -10,6 +10,11 @@
 > runs only in a checkout of `3368abe` or earlier: the current environment refuses the bite arguments and the prey
 > range the checkpoints' recorded config passes, and its observation is 59 values wide where theirs is 63.
 
+> **Status update (2026-12-22):** physics r13 (note 30, decision D-D85) replaced this body with the evidence-based proportions
+> of an adult. The legs described below are about a third too long for the body. The segment ratios within the leg were
+> checked here, but not the leg against the whole animal. The current body is described in
+> [TREX_ADULT_PROPORTIONS_2026_12.md](TREX_ADULT_PROPORTIONS_2026_12.md).
+
 The revised 85.72 kg model stands on both feet and walks freely under joint control. Its hindlimb segment lengths now reflect measured adult proportions more closely. The original model already had a useful flexed stance, a spring-supported tail and separate touch sensors on three passive toes. Its visible capsule chain obscured the ribcage, skull, hands and feet. The largest remaining gait discrepancies are the wide track, lateral pelvic roll and a push-off that still carries most of the load on the plantar pad.
 
 ## Proportions and design

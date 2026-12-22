@@ -605,7 +605,7 @@ def _whole_foot_rollout(envs, steps: int, *, jitter: float = 0.0, settle: int = 
     return trace, probe, morphology
 
 
-@pytest.mark.parametrize("jitter", [0.0, 0.1], ids=["statue", "jittered"])
+@pytest.mark.parametrize("jitter", [0.0, 0.06], ids=["statue", "jittered"])
 def test_the_whole_foot_cop_is_its_definition_and_the_vertical_load_moment_about_the_ankle(envs, jitter):
     """``foot_cop`` is the force-weighted lever arm of every limb contact along the sole, from the ankle axis.
 
@@ -613,7 +613,7 @@ def test_the_whole_foot_cop_is_its_definition_and_the_vertical_load_moment_about
     tolerance of the vertical load's moment about the ankle axis divided by the limb's floor force: a lever arm
     measured along the sole, not along the floor, differs from it by at most ``|d . n| sin(tilt) + |d . f| (1 -
     cos(tilt))`` per contact (``d`` from the ankle anchor, ``n`` / ``f`` the sole's normal and forward axes, tilt
-    the sole's angle from level), about the ankle's 0.23 m height times the sine of the tilt.  The bound is exact:
+    the sole's angle from level), about the ankle's 0.18 m height times the sine of the tilt.  The bound is exact:
     in the sole frame the vertical's lever about the lateral ankle axis is ``v_n d_f - v_f d_n``, with the
     vertical's normal component ``v_n = cos(tilt)`` and its forward one ``|v_f| <= sin(tilt)``.  Not the ankle
     actuator's torque over the load, which also carries the floor's shear times that height.
@@ -629,13 +629,13 @@ def test_the_whole_foot_cop_is_its_definition_and_the_vertical_load_moment_about
     assert np.all(difference[np.isfinite(difference)] <= bound[np.isfinite(difference)] + 1e-12)
     if not jitter:
         # On the statue after the settle (the sole within about 1.3 degrees of level) the two agree within 2 mm
-        # (measured 1.0, median 0.5, on physics r9; 1.1 and 0.3 on r10; the pad spans 140 mm).  Under N(0, 0.1)
-        # command noise the sole tilts up to about 5 degrees and they differ by up to 21 mm, inside the bound on
-        # every step.
+        # (measured 1.7, median 0.8, on physics r13, whose pad spans 84 mm).  Under N(0, 0.06) command noise the sole
+        # tilts up to about 4 degrees and they differ by up to 12 mm, inside the bound on every step.  (R12 stood
+        # with both feet down under N(0, 0.1); r13 falls under it and lifts a foot for a step at 0.08.)
         assert np.nanmax(difference[100:]) < 0.002
     # The span is the registry's, and the trace's whole-foot CoP sits well inside it on a statue.
-    assert trace.foot_support_span.tolist() == [[0.07, 0.21], [0.07, 0.21]]
-    assert 0.12 < np.nanmean(trace.foot_cop[100:]) < 0.17
+    assert trace.foot_support_span.tolist() == [[0.005, 0.089], [0.005, 0.089]]
+    assert 0.035 < np.nanmean(trace.foot_cop[100:]) < 0.065
 
 
 def test_each_hinged_digits_load_position_is_reproduced_and_other_support_geoms_have_none(envs):
@@ -648,9 +648,9 @@ def test_each_hinged_digits_load_position_is_reproduced_and_other_support_geoms_
     np.testing.assert_allclose(trace.support_load_pos[:, hinged], reference[:, hinged], rtol=0, atol=1e-12)
     others = [support for support in range(len(morphology.support_geom_ids)) if support not in hinged]
     assert np.isnan(trace.support_load_pos[:, others]).all()  # the pads
-    # On the r9 statue the digits are loaded near their MTP joints (about 0.05-0.08 of their length; median 0.05
-    # on r10).
-    assert 0.0 <= np.nanmedian(trace.support_load_pos[100:, hinged]) < 0.2
+    # On the r13 statue the digits are loaded nearer their MTP joints than their tips: a median of 0.20 of their
+    # length ahead of the joint, 0.06 to 0.30 over the steps (a median of 0.05 on r10).
+    assert 0.1 < np.nanmedian(trace.support_load_pos[100:, hinged]) < 0.3
 
 
 def test_a_foot_that_declares_no_ankle_has_no_whole_foot_cop(envs):
@@ -670,12 +670,16 @@ def test_a_foot_that_declares_no_ankle_has_no_whole_foot_cop(envs):
     assert math.isnan(episode_stance_metrics(trace, settle_steps=10).max_foot_cop_fore_aft)
 
 
-def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
-    """Seed 3042 of the T. rex statue panel, the full 1,000 steps: the whole-foot reading on the span 0.070-0.210 m.
+def test_the_physics_r13_statue_whole_foot_cop_reading(envs):
+    """Seed 3042 of the T. rex statue panel, the full 1,000 steps: the whole-foot reading on the span 0.005-0.089 m.
 
-    On physics r12 (the 0.2 kg bite box gone from the skull, plant_versions note 24) the statue stands 4.6 mm
-    further back and the seed-3042 magnitudes read 0.1076 (right) and 0.2435 (left), signed -0.1014 and -0.2435;
-    the right CoP averages 0.13290 m ahead of the ankle, so the left foot stays the episode's metric.
+    On physics r13 (the adult's proportions, plant_versions note 30) the seed-3042 magnitudes read 0.3211 (right)
+    and 0.2096 (left), signed +0.3211 and +0.2089: the toes carry 31% of the load, so the whole-foot CoP sits ahead
+    of the pad's middle on both feet.  The right CoP averages 0.06049 m ahead of the ankle, and the right foot is the
+    episode's metric.
+    On physics r12, whose span was 0.070-0.210 m as on every plant before it, the magnitudes read 0.1076 (right) and
+    0.2435 (left), signed -0.1014 and -0.2435; the right CoP averaged 0.13290 m ahead of the ankle, and the left foot
+    was the episode's metric.
     On physics r11 the wider toe contact pattern brings the seed-3042 magnitudes to 0.0617 (right) and 0.1806
     (left); the signed right reading is -0.0312. The right CoP averages 0.13781 m ahead of the ankle.
     On physics r10 (the tail pitch springs preloaded, D-D44) this test's reading was 0.0624 (right foot) and
@@ -699,19 +703,19 @@ def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
             recorder.end_step(zero, 0.0)
         trace = recorder.end_episode(truncated=True)
     pads = episode_pad_telemetry(trace, PadLayout.from_morphology(morphology), settle_steps=200)
-    assert pads["r_foot_cop_fore_aft_gate"] == pytest.approx(0.10764313212822404, abs=1e-6)
-    assert pads["l_foot_cop_fore_aft_gate"] == pytest.approx(0.24350205671248948, abs=1e-6)
-    assert pads["r_foot_cop_fore_aft"] == pytest.approx(-0.10138044884670336, abs=1e-6)
-    assert pads["l_foot_cop_fore_aft"] == pytest.approx(-0.24350205671248948, abs=1e-6)
-    assert np.mean(trace.foot_cop[200:, 0]) == pytest.approx(0.1329033685807308, abs=1e-6)
-    assert episode_stance_metrics(trace, settle_steps=200).max_foot_cop_fore_aft == pads["l_foot_cop_fore_aft_gate"]
+    assert pads["r_foot_cop_fore_aft_gate"] == pytest.approx(0.3211365839885712, abs=1e-6)
+    assert pads["l_foot_cop_fore_aft_gate"] == pytest.approx(0.20962883040141292, abs=1e-6)
+    assert pads["r_foot_cop_fore_aft"] == pytest.approx(0.3211365839885712, abs=1e-6)
+    assert pads["l_foot_cop_fore_aft"] == pytest.approx(0.2088879080184355, abs=1e-6)
+    assert np.mean(trace.foot_cop[200:, 0]) == pytest.approx(0.060487736527519986, abs=1e-6)
+    assert episode_stance_metrics(trace, settle_steps=200).max_foot_cop_fore_aft == pads["r_foot_cop_fore_aft_gate"]
 
 
 # ── the six statues put their floor load on the registry ─────────────────────
 
 
 #: The most each statue's pads read of ``max_sole_cop_fore_aft`` on this episode (D-D28; seed 3042, steps 1 s
-#: to 1 s + 150): trex 0.349 on its r10 plant (0.441 on r9; 0.356 on r8, before the elliptic cone of D-D29),
+#: to 1 s + 150): trex 0.258 on its r13 plant (0.349 on r10, 0.441 on r9; 0.356 on r8, before the elliptic cone of D-D29),
 #: compsognathus 0.293 on its shorter r3 metatarsal cushion (r2 0.173, r1 0.464), its robot 0.319, dibothrosuchus
 #: 0.618 on its r3 cushions (0.758 on the wider r2 pads).
 #: None where the foot has no box sole, so the metric is unmeasured: velociraptor (no sole), allosaurus and
@@ -719,7 +723,7 @@ def test_the_physics_r12_statue_whole_foot_cop_reading(envs):
 #: (capsule soles).
 STATUE_COP_FORE_AFT_CEILING = {
     ALLOSAURUS_FRAGILIS: None,
-    TYRANNOSAURUS_REX: 0.47,
+    TYRANNOSAURUS_REX: 0.29,
     VELOCIRAPTOR_MONGOLIENSIS: None,
     COMPSOGNATHUS_LONGIPES: 0.32,
     COMPSOGNATHUS_LONGIPES_ROBOT: 0.35,

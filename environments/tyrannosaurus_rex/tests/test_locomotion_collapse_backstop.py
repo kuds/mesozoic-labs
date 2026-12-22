@@ -11,17 +11,16 @@ of the real variance.
 
 With the stride-averaged tracking of decision D-D64 a walk as steady as the reference walk evaluates above every
 stander's mix up to 10 stands of 30 (the per-step tracking put it under the 9-stand level), so the D-D62 (15) rule
-now places the floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 2.16 x 1248.7 = 2697.2)
+now places the floor (``collapse_peak_floor_fraction`` x ``collapse_peak_floor_reference``, 2.17 x 1254.0 = 2721.2)
 between a stander's 9-stand and 10-stand evaluations, as on the velociraptor locomote stage: a standing plateau arms
 the backstop only on the 0.97% of seeds that draw k >= 10, where a level that holds never reads as a collapse, while
 a walk that tracks its command clears it.
 
-The statue's family rewards below were measured on the committed locomote stage with the zero action (physics r12,
-2026-11-26, with the tracking window): the 37 cruise episodes of seeds 3042-3081 (``zero_action_baseline.score``),
-800.06 +/- 4.15 (796.48 to 817.33; 800.24 +/- 4.64 per step), and the first 10 stand seeds from 3042 (3052, 3060,
-3074, 3082, 3112, 3117, 3120, 3121, 3127, 3130), 6791.35 +/- 65.83 (6648.85 to 6874.15; a stop is scored per step, so
-the stand family is unchanged).  The real-plant tests re-measure one episode of each family and one of the reference
-walk.
+The statue's family rewards below were measured on the committed locomote stage with the zero action (physics r13,
+2026-12-22, with the tracking window): the 37 cruise episodes of seeds 3042-3081 (``zero_action_baseline.score``),
+800.11 +/- 4.41 (796.19 to 817.76), and the first 10 stand seeds from 3042 (3052, 3060, 3074, 3082, 3112, 3117, 3120,
+3121, 3127, 3130), 6867.59 +/- 28.69 (6812.89 to 6903.02; a stop is scored per step). The real-plant tests re-measure
+one episode of each family and one of the reference walk.
 """
 
 from __future__ import annotations
@@ -42,8 +41,8 @@ from environments.tyrannosaurus_rex.scripts.reference_walk import ReferenceWalk
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 #: The statue's episode reward on the committed locomote stage, per family: mean and standard deviation.
-STATUE_CRUISE = (800.06, 4.15)
-STATUE_STAND = (6791.35, 65.83)
+STATUE_CRUISE = (800.11, 4.41)
+STATUE_STAND = (6867.59, 28.69)
 #: Episodes per in-training evaluation (train_base._DEFAULT_EVAL_EPISODES) and its spacing in steps.
 EVAL_EPISODES = 30
 EVAL_FREQ = 50_000  # the spacing the traces are written at: the runs evaluated every 50,000 steps
@@ -114,19 +113,19 @@ def _statue_episode(env, seed):
 
 
 def test_the_floor_is_the_relative_pair_above_the_stander_and_the_cruise_statue():
-    """2.16 x 1248.7 = 2697.2, the midpoint of a stander's evaluations with 9 stands (2597.4) and 10 (2797.2)."""
+    """2.17 x 1254.0 = 2721.2, the midpoint of a stander's evaluations with 9 stands (2620.4) and 10 (2822.6)."""
     curriculum = _walk()["curriculum_kwargs"]
     settings = _settings()
     assert "collapse_peak_floor" not in curriculum
-    assert curriculum["collapse_peak_floor_reference"] == 1248.7
-    assert curriculum["collapse_peak_floor_fraction"] == 2.16
-    assert settings["peak_floor"] == pytest.approx(2.16 * 1248.7)
+    assert curriculum["collapse_peak_floor_reference"] == 1254.0
+    assert curriculum["collapse_peak_floor_fraction"] == 2.17
+    assert settings["peak_floor"] == pytest.approx(2.17 * 1254.0)
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR) < settings["peak_floor"]
     assert _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1) >= settings["peak_floor"]
     midpoint = 0.5 * (_stander_evaluation(STANDS_BELOW_THE_FLOOR) + _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1))
     assert settings["peak_floor"] == pytest.approx(midpoint, abs=1.0)
     # The 40-episode statue reference is the family mix at the 3 stand episodes seeds 3042-3081 hold.
-    assert 37 / 40 * STATUE_CRUISE[0] + 3 / 40 * 6782.01 == pytest.approx(1248.7, abs=0.05)
+    assert 37 / 40 * STATUE_CRUISE[0] + 3 / 40 * 6851.85 == pytest.approx(1254.0, abs=0.05)
     # The statue's cruise episodes alone come to under a third of it.
     assert STATUE_CRUISE[0] < 0.30 * settings["peak_floor"]
 
@@ -208,10 +207,10 @@ def test_a_standing_walk_never_arms_the_backstop():
 
 
 def test_the_scaled_standing_plateau_never_arms_with_or_without_the_warmup():
-    """Run 20260923_020654's locomotion series scaled to this locomote stage's 1248.7 statue peaks at the statue's
+    """Run 20260923_020654's locomotion series scaled to this locomote stage's 1254.0 statue peaks at the statue's
     level, under the floor, so the floor alone now holds it; under the per-step locomote stage's 0.45 x 1248.9 floor
     it stopped at 1.45M without the warm-up, which alone kept it running (decision D-D62)."""
-    trace = [value * 1248.7 / RUN_20260923_PLATEAU for value in RUN_20260923]
+    trace = [value * 1254.0 / RUN_20260923_PLATEAU for value in RUN_20260923]
     for settings in (_settings(), _settings(peak_warmup_timesteps=0.0)):
         stopped_at, cb = _drive(trace, settings)
         assert stopped_at is None and not cb._peak_score >= settings["peak_floor"]
@@ -246,7 +245,7 @@ def test_the_statue_reads_the_family_rewards_the_floor_is_derived_from(walk_env,
     stand, reward, full_horizon = _statue_episode(walk_env, seed)
     assert full_horizon
     assert stand == (family == "stand")
-    low, high = {"cruise": (796.0, 818.0), "stand": (6645.0, 6880.0)}[family]
+    low, high = {"cruise": (795.0, 819.0), "stand": (6730.0, 6905.0)}[family]
     assert low <= reward <= high
 
 
@@ -254,7 +253,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
     """The reference walk under a command matched to its own speed, on the real plant, as the walking estimate.
 
     Its episode reward (the tracking term at quality about 0.9 once it walks, with the tracking window of decision
-    D-D64) gives the cruise family of a walker, 2472 on seed 3042 (1002 a cruise episode per step); with stand episodes
+    D-D64) gives the cruise family of a walker, about 2500 on seed 3042; with stand episodes
     at the statue's its expected evaluation clears the floor, as does its evaluation at the default seed's 4 stands,
     and a simulated run that stands to 2.5M, walks to 5M and then falls is stopped from a peak above the floor.
     """
@@ -274,7 +273,7 @@ def test_a_walk_that_tracks_its_command_clears_the_floor_and_its_collapse_still_
     assert expected > 1.1 * settings["peak_floor"] > _stander_evaluation(STANDS_BELOW_THE_FLOOR + 1)
     assert _stander_evaluation(4, cruise=total) > settings["peak_floor"]
     # The stride-averaged tracking is what lifts it: the walker clears the floor at a cruise-episode reward of
-    # (floor - 0.15 x stand) / 0.85 = 1975, over the 1002 it read per step.
+    # (floor - 0.15 x stand) / 0.85 = 1989, over the 1002 r12's reference walk read per step.
     clearing = (settings["peak_floor"] - stop_probability * STATUE_STAND[0]) / (1 - stop_probability)
     assert 1002.2 < clearing < total
 

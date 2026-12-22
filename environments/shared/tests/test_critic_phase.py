@@ -195,7 +195,7 @@ def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
     from environments.shared.config import load_all_stages
     from environments.shared.task_fingerprint import stage_task_fingerprint
 
-    from .critic_phase_off_scenario import archived_plant_identity, pre_landing_stance
+    from .critic_phase_off_scenario import archived_plant_identity, plant_sizes_before_r13, pre_landing_stance
 
     committed = load_all_stages(TYRANNOSAURUS_REX)
     configs = copy.deepcopy(committed)
@@ -205,13 +205,16 @@ def test_the_off_path_scenario_restores_the_pre_landing_recipe_on_each_plant():
         "sha256:9d1598a6b2a96a1f87412bb0398abb49d1f23430aa72462f03cbcd68ab5d7a2e"
     )
     # Both use today's constructor defaults without the retired MJX settings.
-    # The plant identities come from the archived r10/r15 and current r12/r18 models.
+    # The plant identities come from the archived r10/r15 and current r13/r19 models. The archived one also gets back
+    # the lengths and speeds sized on it, which physics r13 rescaled.
+    sized = copy.deepcopy(configs)
+    plant_sizes_before_r13(sized)
     archived = stage_task_fingerprint(
-        TYRANNOSAURUS_REX, 1, stage_config=stance, plant_identity=archived_plant_identity()
+        TYRANNOSAURUS_REX, 1, stage_config=sized[1], plant_identity=archived_plant_identity()
     )
     assert archived["task_sha256"] == "sha256:1f4ac7eb076a2d1153e8acd948528d05eb6b77be495737f3e659a637de0f2fb1"
     assert stage_task_fingerprint(TYRANNOSAURUS_REX, 1, stage_config=stance)["task_sha256"] == (
-        "sha256:479cbf6eb2e589ee56e1684822ade702948cd6695729302da46845b80db723be"
+        "sha256:21121bc4bd1612f540bc84d06290a802cee597a46d1d332c2952a3cfe7963664"
     )
     assert stance["curriculum_kwargs"]["collapse_peak_floor_reference"] == 3766.6
     assert configs[2] == committed[2]

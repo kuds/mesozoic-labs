@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "website" / "static" / "videos" / "turntables"
 WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
+# The sRGB light and dark specimen panels in the site stylesheet.
+LIGHT, DARK = (243, 243, 235), (34, 46, 39)
 # Elevated three-quarter views keep the fins and the fan of arms visible on small cards.
 CEPHALOPOD_VIEWS = {
     "nanaimoteuthis_haggarti-anatomical": (248, -29),
@@ -180,6 +182,38 @@ def transparent_plate(light, dark):
     return Image.fromarray(rgba)
 
 
+def save_card(plate, size, destination):
+    """Fit the visible animal to a transparent card."""
+    width, height = size
+    specimen = plate.crop(plate.getchannel("A").getbbox())
+    scale = min(width * 0.91 / specimen.width, height * 0.88 / specimen.height)
+    specimen = specimen.resize(
+        (round(specimen.width * scale), round(specimen.height * scale)), Image.Resampling.LANCZOS
+    )
+    card = Image.new("RGBA", size)
+    card.paste(specimen, ((width - specimen.width) // 2, (height - specimen.height) // 2))
+    card.save(destination, quality=94, method=6)
+
+
+def render_wide_card(model, data, options, view, destination):
+    """Photograph the opening view at four times the turntable's width for a 1600 x 800 card."""
+    size = 4 * WIDTH, 4 * HEIGHT
+    model.vis.global_.offwidth, model.vis.global_.offheight = size
+    plates = []
+    for background in (LIGHT, DARK):
+        set_background(model, background)
+        with mujoco.Renderer(model, width=size[0], height=size[1]) as renderer:
+            renderer.update_scene(data, scene_option=options)
+            for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
+                renderer.scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
+            camera = orbit_camera(model, data, renderer.scene, options, view[1])
+            camera.azimuth = view[0]
+            mujoco.mjv_updateCamera(model, data, camera, renderer.scene)
+            mujoco.mjv_makeLights(model, data, renderer.scene)
+            plates.append(renderer.render().astype(float))
+    save_card(transparent_plate(*plates), (1600, 800), destination)
+
+
 def render_adult_profile(model, data, options, destination):
     """Crop the orthographic profile to the exact silhouette for the metre scale."""
     width, height = 1920, 1000
@@ -191,7 +225,7 @@ def render_adult_profile(model, data, options, destination):
     model.vis.global_.orthographic = True
     model.vis.global_.fovy = 5.0  # orthographic vertical span in metres
     plates = []
-    for background in ((243, 243, 235), (34, 46, 39)):
+    for background in (LIGHT, DARK):
         set_background(model, background)
         with mujoco.Renderer(model, width=width, height=height) as renderer:
             renderer.update_scene(data, camera=camera, scene_option=options)
@@ -230,7 +264,7 @@ def render(path, name):
         mujoco.mj_resetDataKeyframe(model, data, 0)
     mujoco.mj_forward(model, data)
     options = studio(model)
-    if name in {"triceratops-anatomical", "compsognathus_longipes-robot"}:
+    if name in {"triceratops-anatomical", "compsognathus_longipes-robot", "tyrannosaurus_rex-anatomical"}:
         model.vis.headlight.ambient[:] = 0.59
         model.vis.headlight.diffuse[:] = 0.55
     if name == "compsognathus_longipes-robot":
@@ -242,10 +276,9 @@ def render(path, name):
     with TemporaryDirectory(dir=ROOT / "website") as temp:
         stage = Path(temp)
         view = CEPHALOPOD_VIEWS.get(name, (102, -11))
-        # Match the sRGB light and dark specimen panels in the site stylesheet.
-        set_background(model, (243, 243, 235))
+        set_background(model, LIGHT)
         light = render_orbit(model, data, options, stage / f"{name}.mp4", *view, name in CEPHALOPOD_VIEWS).astype(float)
-        set_background(model, (34, 46, 39))
+        set_background(model, DARK)
         dark = render_orbit(model, data, options, stage / f"{name}-dark.mp4", *view, name in CEPHALOPOD_VIEWS).astype(
             float
         )
@@ -256,14 +289,9 @@ def render(path, name):
         if name in CEPHALOPOD_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
-            specimen = poster.crop(poster.getchannel("A").getbbox())
-            scale = min(WIDTH * 0.91 / specimen.width, HEIGHT * 0.88 / specimen.height)
-            specimen = specimen.resize(
-                (round(specimen.width * scale), round(specimen.height * scale)), Image.Resampling.LANCZOS
-            )
-            card = Image.new("RGBA", (WIDTH, HEIGHT))
-            card.paste(specimen, ((WIDTH - specimen.width) // 2, (HEIGHT - specimen.height) // 2))
-            card.save(card_dir / f"{name}.webp", quality=94, method=6)
+            save_card(poster, (WIDTH, HEIGHT), card_dir / f"{name}.webp")
+        if name == "tyrannosaurus_rex-anatomical":
+            render_wide_card(model, data, options, view, card_dir / f"{name}.webp")
         if name == "triceratops-anatomical":
             render_adult_profile(model, data, options, card_dir)
         for asset in stage.iterdir():

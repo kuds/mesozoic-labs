@@ -170,6 +170,7 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 | [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
 | [`results/`](results) | Curated run artifacts and offline judgments |
 | [`docs/`](docs/README.md) | Model catalog, design decisions, investigations and reviews |
+| [`art/`](art/README.md) | Blender sources of the adult T. rex and the tools that export skins |
 | [`website/`](website) | Docusaurus source for [mesozoiclabs.com](https://mesozoiclabs.com) |
 
 ## Documentation

@@ -105,18 +105,18 @@ export const INTERPRETATIONS: Record<string, Interpretation> = {
   tyrannosaurus_rex: {
     classification: 'Late Cretaceous · Theropod',
     title: 'Balancing a heavy head',
-    anatomy: 'A five-segment tail extends behind the hips, counterbalancing a forward-leaning body and a large skull. The two hind limbs carry the model while the small forelimbs stay folded.',
+    anatomy: 'A five-segment tail extends behind the hips, counterbalancing a deep, level trunk and a large skull. The two hind limbs carry the model while the small forelimbs hang still.',
     alt: 'Tyrannosaurus model with a large skull, small arms, two weight-bearing legs and a segmented tail',
     detailLabel: 'Tail structure', detail: '5 segments',
     studies: {
-      hold: {title: 'Stand over the feet', description: 'The model balances its forward-leaning trunk and skull above two planted hind feet.'},
+      hold: {title: 'Stand over the feet', description: 'The model balances its level trunk and heavy skull above two planted hind feet.'},
       recover: {title: 'Recover from a push', description: 'Scheduled pushes disturb a standing model. The controller tries to recover its upright stance.'},
       locomote: {
         title: 'Follow the weight from foot to foot',
-        description: 'The two views show the same walk. The force readings under the feet track the transfer of weight through 23 alternating touchdowns in the final 12 seconds.',
+        description: 'The two views show the same walk. The force readings under the feet track the transfer of weight through 29 alternating touchdowns in the final 12 seconds.',
         referenceRecording: {
           path: '/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4',
-          caption: 'Scripted reference walk · Level ground · Mean speed 0.638 m/s in the final 12 seconds',
+          caption: 'Scripted reference walk · Level ground · Mean speed 0.585 m/s in the final 12 seconds',
           controllerPath: 'environments/tyrannosaurus_rex/scripts/reference_walk.py',
         },
       },

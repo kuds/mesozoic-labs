@@ -111,10 +111,11 @@ def test_catalog_derives_current_model_and_stage_facts() -> None:
         # seven and made the brachiosaurus, the dibothrosuchus and the robot
         # heading-free too: 45/71/63/86/80/55/46 -> 41/67/59/81/75/51/41; the
         # T-Rex's bite box (0.2 kg) and the dibothrosuchus's snap box
-        # (0.02 kg) left with it (85.72 -> 85.52, 8.65 -> 8.63 kg).
+        # (0.02 kg) left with it (85.72 -> 85.52, 8.65 -> 8.63 kg).  The T-Rex
+        # rebuilt to the adult's proportions (note 30) weighs 85.57 kg.
         ALLOSAURUS_FRAGILIS: (41, 10, 19, 18, 10, 1482.2),
         VELOCIRAPTOR_MONGOLIENSIS: (67, 17, 30, 29, 17, 15.0),
-        TYRANNOSAURUS_REX: (59, 15, 28, 27, 15, 85.52),
+        TYRANNOSAURUS_REX: (59, 15, 28, 27, 15, 85.57068),
         BRACHIOSAURUS_ALTITHORAX: (81, 30, 38, 37, 30, 175.3),
         DIBOTHROSUCHUS_ELAPHROS: (75, 27, 35, 34, 27, 8.63),
         COMPSOGNATHUS_LONGIPES: (51, 14, 24, 23, 14, 1.0),
@@ -207,7 +208,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
     expected = {
         ALLOSAURUS_FRAGILIS: (4, 3, 2, biped),
         VELOCIRAPTOR_MONGOLIENSIS: (16, 6, 7, biped),
-        TYRANNOSAURUS_REX: (18, 12, 6, biped),
+        TYRANNOSAURUS_REX: (19, 13, 7, biped),
         BRACHIOSAURUS_ALTITHORAX: (13, 7, 6, quadruped),
         DIBOTHROSUCHUS_ELAPHROS: (12, 4, 4, quadruped),
         COMPSOGNATHUS_LONGIPES: (9, 4, 4, biped),
@@ -356,9 +357,10 @@ def test_catalog_exports_effective_stage_gates() -> None:
         # again for the 20260810 shaping pack: statue 3495.2, x0.60 = 2097.1
         # -> 2100 nearest-10, for physics r8 with its hold task: statue
         # 3766.1, x0.60 = 2259.7 -> 2260, for the D-D27 follow-up: statue
-        # 3756.8, x0.60 = 2254.1 -> 2250, and for physics r10 (D-D44): statue
-        # 3766.6, x0.60 = 2260.0 -> 2260.
-        TYRANNOSAURUS_REX: 2260.0,
+        # 3756.8, x0.60 = 2254.1 -> 2250, for physics r10 (D-D44): statue
+        # 3766.6, x0.60 = 2260.0 -> 2260, and for physics r13 (D-D85): statue
+        # 4341.6, x0.60 = 2605.0 -> 2600.
+        TYRANNOSAURUS_REX: 2600.0,
         # 0.60 x 3241.7 = 1945.0 -> 1950 nearest-10 (physics r6; 2000 on r5's 3341.0, 1850 on r4's 3091.3, 1710 on
         # 2842.8 before the 2026-11-06 [env], 1050 on the r2 plant).
         VELOCIRAPTOR_MONGOLIENSIS: 1950.0,
@@ -403,19 +405,20 @@ def test_catalog_exports_effective_stage_gates() -> None:
         "max_settle_touchdowns": 2,
         "max_episode_yaw_change_deg": 25.0,
     }
-    # T-Rex 1a's hold_quality/v2 block (D-D24), judged at six headings since D-D32.
+    # T-Rex 1a's hold_quality/v2 block (D-D24), judged at six headings since D-D32.  Its three
+    # lengths follow the smaller animal of physics r13 (0.10, 0.004 and 0.08 m through r12).
     tyrannosaurus_rex_stance_v2 = biped_settle | {
         "settle_steps": 200,
-        "max_window_displacement_m": 0.10,
+        "max_window_displacement_m": 0.07,
         "max_window_airborne_substeps": 0,
         "max_settle_peak_floor_force_bw": 1.5,
         "max_nonfoot_load_fraction": 0.02,
         "max_sole_tilt_deg": 2.0,
-        "max_sole_corner_lift_m": 0.004,
+        "max_sole_corner_lift_m": 0.0029,
         "min_sole_contacts": 1.5,
         "min_avg_reward_statue_ratio": 0.60,
         # The hold follow-up (D-D27): the settle re-seat, settle steps, turning and the hop-or-fall rail.
-        "max_settle_stance_width_change_m": 0.08,
+        "max_settle_stance_width_change_m": 0.06,
         "max_hop_or_fall_episodes": 1,
         # The pad's fore-aft centre of pressure (D-D28): the seed-44 left foot on its pad's front edge.
         "max_sole_cop_fore_aft": 0.80,
@@ -602,7 +605,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         expected_walk = _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS)
         if model_id in (VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX):
             expected_walk.update(
-                max_stand_displacement_m=0.10,
+                max_stand_displacement_m=0.07 if model_id == TYRANNOSAURUS_REX else 0.10,
                 min_stand_all_limb_support_fraction=0.98,
                 max_stand_touchdown_rate=0.125 if model_id == TYRANNOSAURUS_REX else 0.25,
             )

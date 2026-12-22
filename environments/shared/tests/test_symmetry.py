@@ -638,23 +638,26 @@ def _smooth_actions(n: int, seed: int, amplitude: float) -> list[np.ndarray]:
     return out
 
 
-#: The T. rex hold options as the 2026-10 screen trained them (lean term and settled leg target on).
+#: The T. rex hold options the 2026-10 screen trained (lean term and settled leg target on), here and below at the
+#: widths the committed stage gives them on physics r13 (the screens': lean 0.015 m, stagger 0.045 m, CoP band
+#: [-0.6, 0.4]).
 _SCREENED_OPTIONS = {
     "lateral_lean_weight": 0.25,
-    "lateral_lean_tolerance_m": 0.015,
+    "lateral_lean_tolerance_m": 0.011,
     "leg_home_pose_reference": "settled",
 }
 #: The screened options plus the standing foot stagger penalty (stance4's arm LTS, decision D-D39).
-_STAGGER_OPTIONS = {**_SCREENED_OPTIONS, "stance_stagger_weight": 0.30, "stance_stagger_tolerance_m": 0.045}
+_STAGGER_OPTIONS = {**_SCREENED_OPTIONS, "stance_stagger_weight": 0.30, "stance_stagger_tolerance_m": 0.034}
 #: The screened options plus the per-foot CoP band (the stance5 band screen, decision D-D40).
-_BAND_OPTIONS = {**_SCREENED_OPTIONS, "stance_cop_band_weight": 0.30}
-#: All six opt-in hold options as the committed T. rex hold stage sets them (the r10 LTSB recipe, the stance-landing
+_BAND = {"stance_cop_band_weight": 0.30, "stance_cop_band_lower": -0.2, "stance_cop_band_upper": 0.8}
+_BAND_OPTIONS = {**_SCREENED_OPTIONS, **_BAND}
+#: All eight opt-in hold options as the committed T. rex hold stage sets them (the r10 LTSB recipe, the stance-landing
 #: decision of 2026-11-06).
-_LTSB_OPTIONS = {**_STAGGER_OPTIONS, "stance_cop_band_weight": 0.30}
+_LTSB_OPTIONS = {**_STAGGER_OPTIONS, **_BAND}
 #: The opt-in hold options; "options off" is the committed hold stage without any of them.
 _OPTION_KEYS = frozenset(_LTSB_OPTIONS)
 #: The band with its load guard's ramp widened to 0.40 -> 0.49, so a foot sits on the ramp on most steps of every
-#: rollout here (measured: 145-233 of 260 per seed and action set; the default 0.25 -> 0.35 ramp, 0-22).
+#: rollout here (measured on physics r13: 182-255 of 260 per seed and action set; the default 0.25 -> 0.35 ramp, 0-22).
 _BAND_RAMP_OPTIONS = {
     **_BAND_OPTIONS,
     "stance_cop_band_full_price_load_share": 0.40,
@@ -686,14 +689,15 @@ _BAND_RAMP_OPTIONS = {
 def test_the_simulator_is_mirror_equivariant_on_the_stance(stance_kwargs, mirror_map, seed, options, steps):
     """Zero action (the statue) and small smooth actions from a mirrored reset: the mirrored episode is the
     mirror image of the source, its observation to float32 rounding, its reward and info to 1e-9, with the hold
-    options off (the committed hold stage without its six opt-in options, as every other stage has them), with the
+    options off (the committed hold stage without its eight opt-in options, as every other stage has them), with the
     lean term and the settled leg target on, and with the stagger penalty on as well; with the CoP band on instead,
-    its load guard's ramp at its defaults and widened; and with all six on, as the committed hold stage has them."""
+    its load guard's ramp at its defaults and widened; and with all eight on, as the committed hold stage has them."""
     off = {key: value for key, value in stance_kwargs.items() if key not in _OPTION_KEYS}
     kwargs = {**off, **options}
     stagger_live = steps > kwargs.get("stance_width_settle_steps", 200) and kwargs.get("stance_stagger_weight", 0) > 0
     band_on = steps > kwargs.get("stance_width_settle_steps", 200) and kwargs.get("stance_cop_band_weight", 0) > 0
-    for actions in ([np.zeros(15)] * steps, _smooth_actions(steps, seed, 0.03)):
+    # 0.02 stands both seeds past the settle on physics r13; at r12's 0.03 seed 3047 falls at step 245.
+    for actions in ([np.zeros(15)] * steps, _smooth_actions(steps, seed, 0.02)):
         rows = _paired_rollout(kwargs, seed, actions, mirror_map)
         assert rows[0]["obs"] == 0.0
         assert rows[1]["obs"] <= 1e-9, "step 1"

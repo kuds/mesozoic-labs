@@ -768,8 +768,10 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         ``_prev_prev_action``), the gait state (:meth:`_reset_gait_state` or
         :meth:`_reset_quadruped_gait_state`) and any species state such as a
         stance-width target or a policy-action tag.  It draws no random
-        number: the reset draw stream is the joint and velocity jitter, then
-        the push-schedule seed, then the command.
+        number, except that the T. rex draws the joint jitter again while one
+        foot is inside the other (``_part_feet``): the reset draw stream is
+        the joint and velocity jitter, any such redraw, then the push-schedule
+        seed, then the command.
         """
 
     # ------------------------------------------------------------------

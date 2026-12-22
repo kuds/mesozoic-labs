@@ -81,7 +81,10 @@ robustness, **LOW** = cosmetic / QoL.
       the speed tolerance at 1.95 s and 2.70 s, so the gate's trailing
       window first reads in tolerance at about 2.5 s and 3.5 s, after their
       2.12 s and 2.31 s allowances. A quicker T. rex start passes every
-      episode.
+      episode. *Update (2026-12-22):* the T. rex walk rewritten for physics
+      r13 behaves the same way under its matched 0.586 m/s: about 2.2 s for
+      the centred mean and 2.6-2.7 s for the gate's window (seeds
+      3042-3045), after a 1.92 s allowance.
     - On the velociraptor one episode, seed 3045, falls at step 373, and its
       truncated trace also fails the lead-swap bar; the other 19 pass every
       bar.
@@ -1937,6 +1940,11 @@ robustness, **LOW** = cosmetic / QoL.
   reward kit's `terminate_on_leg_contact`, set in the dibothrosuchus and
   brachiosaurus `gait-r1` revisions ([gait plan](GAIT_QUALITY_PLAN_2026_09.md)
   PR-G6 and PR-G7); none is planned for T-Rex or velociraptor.
+  *Update (2026-12-22):* on T. rex physics r13 the shorter legs bring the
+  tibia to 0.153 m above the floor in the settled statue, and the height
+  floor of 0.47 m allows a root drop of 0.155 m, so a level squat ends the
+  episode at about the moment the shins touch. A pitched or twisted animal
+  can still rest a shin on the floor.
   *Update (2026-11-09; the maintainer's decision of 2026-11-08):* on
   velociraptor physics r5 `_body_ground_geoms` holds the torso, belly,
   ribcage, `skull_upper`, `snout` and `tail_3` to `tail_5` (the neck no
@@ -2977,20 +2985,18 @@ Neutral-action stability and truly actuator-disabled passive behavior are now
 separate test contracts. Layered policy, physics, visual, and source identities
 are documented in [PLANT_CONTRACT.md](PLANT_CONTRACT.md).
 
-### Two MJCF comments name the stages by their names before D-D82 — open (2026-12-10)
+### An MJCF comment names the stages by their names before D-D82 — open (2026-12-10)
 
-- **LOW** — **two lists of load-bearing constants still use the old stage names.**
-  `tyrannosaurus_rex_anatomical.xml:8214` names
-  `configs/tyrannosaurus_rex/anatomical/stance.toml` as the home of
-  `nosedive_termination_threshold`. Since decision D-D82 that setting is in
-  `hold.toml`. `velociraptor_mongoliensis_anatomical.xml:498` names "the
+- **LOW** — **a list of load-bearing constants still uses the old stage names.**
+  `velociraptor_mongoliensis_anatomical.xml:498` names "the
   stance and locomotion gate rails", which are now the hold and locomote
-  stages' rails. Both comments are standing instructions (what to re-measure
-  after an edit), not records. They were left unchanged because the plant
+  stages' rails. The comment is a standing instruction (what to re-measure
+  after an edit), not a record. It was left unchanged because the plant
   contract's source closure hashes the MJCF bytes
   ([PLANT_CONTRACT.md](PLANT_CONTRACT.md)), and the D-D82 renames move no
-  plant digest. Update each comment at the next edit of its MJCF, which moves
-  that source closure anyway.
+  plant digest. Update the comment at the next edit of its MJCF, which moves
+  that source closure anyway. (The T. rex's comment was updated with physics
+  r13.)
 
 ### Brachiosaurus mesh fingerprints on macOS ARM64
 
@@ -3192,6 +3198,16 @@ Still open:
   run on the finals; they are among the proposals' report-only checks. The
   ±0.03 ankle probe of the r10 statue is still not re-run, and no proposal
   includes it (§27 of the stance record).
+  *Update (2026-12-22):* physics r13 (D-D85, `configs/plant_versions.toml`
+  note 30) re-derives the ankle gain and the preloads on the adult's
+  proportions. The statue reaches the horizon on all 280 stance-panel seeds.
+  The ±0.03 ankle probe: +0.03 reaches it on 32/40 (the rest `tail_contact`),
+  −0.03 on 13/40 (the rest `nosedive`). Quasi-static push capacity is 3.0% of
+  body weight forward, 4.5% backward and 7.6% laterally (r12 on the same
+  protocol: 3.9, 2.8 and 6.0%). The pushed recovery statue still falls on 38
+  of 40. Fore-aft balance stays marginal, now toward the front: the support ends
+  0.079 m ahead of the centre of mass instead of 0.142 m, so every r13 policy
+  has to hold it actively.
 - ~~**LOW** — the raptor's toe-clipping margin now sits at the toes~~
   **FIXED** (physics r5, 2026-11-09): the toes are passive, with no
   actuators, and the velociraptor actuator-bound tests' clip protocols (home
@@ -3386,8 +3402,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   readout. Their comments describe older plants: the release ablation counts
   "17 on the current r7 plant" (:1258-1260), and the constant-hold and impulse probes
   quote the August checkpoint `20260805_011234` (:1236-1238, :1278-1281), on a
-  plant now at physics r12 (`configs/plant_versions.toml:944-946`). The
-  impulse grid `[0.5, 1.0, 2.0]` m/s is the one the October battery found
+  plant now at physics r13 (`configs/plant_versions.toml` note 30). The
+  impulse grid, `[0.4, 0.85, 1.7]` m/s on r13, is the scaled form of the
+  `[0.5, 1.0, 2.0]` that the October battery found
   "starts above every role's envelope", so every sagittal row falls
   (`docs/investigations/stance_2026_10/battery/battery_report.md:83`; its item
   2, :140, proposes forward and backward rows and a 0.05-0.5 m/s grid). Fix:

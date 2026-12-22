@@ -90,12 +90,11 @@ BAND_INFO_KEYS = {f"{side}_cop_band_{name}" for side in "rl" for name in PER_FOO
 #: The screened dose (D-D40): the stagger term's maximum price.
 ON = {"stance_cop_band_weight": 0.30}
 SETTLE_STEPS = 250
-#: Both ankles opened from the settled stance until the right foot's whole-foot CoP sits just past the band's toe edge
-#: (+0.55 against the upper edge 0.4; the pad CoP +0.43, inside its band), both feet fully counted (load shares 0.55 /
-#: 0.45): 0.135 rad on physics r10, whose settled stance stands further back on its feet (right foot -0.02, left -0.31
-#: as stood).  On physics r9 (right +0.27, left -0.01) 0.06 rad did the same (+0.58); on r10 0.06 rad leaves it at
-#: +0.12, inside the band.  Re-calibrated for physics r10 (D-D44) by the r10 round's decision D19 (a).
-OPENED_ANKLES = {"r_ankle": 0.135, "l_ankle": 0.135}
+#: The right hip swung back from the settled stance until the right foot's whole-foot CoP sits just past the band's toe
+#: edge (+0.66 against the upper edge 0.4; the pad CoP +0.33, inside its band), both feet fully counted (load shares
+#: 0.48 / 0.52): 0.025 rad on physics r13 (D-D85).  Through physics r12 this state was both ankles opened (0.06 rad on
+#: r9, 0.135 rad on r10 to r12); on r13's shorter foot the opened ankles' servos carry the CoP to the heel instead.
+SWUNG_HIP = {"r_hip_pitch": 0.025}
 
 
 def _off_kwargs() -> dict:
@@ -250,8 +249,12 @@ def _oracle(env, morphology):
     return out
 
 
-def _settled(kwargs, seed=3042):
-    """An env stood SETTLE_STEPS zero-action steps from a seeded reset, and that state's qpos."""
+def _settled(kwargs, seed=3052):
+    """An env stood SETTLE_STEPS zero-action steps from a seeded reset, and that state's qpos.
+
+    On physics r13 seed 3052 stands well inside both bands, its feet unlike each other (right, left: whole-foot CoP
+    -0.07, +0.20; pad CoP -0.41, -0.15).  Seed 3042, used through r12, stands its right foot at +0.399 on r13, on the
+    band's toe edge."""
     env = TyrannosaurusRexAnatomicalEnv(**kwargs)
     env.reset(seed=seed)
     for _ in range(SETTLE_STEPS):
@@ -408,16 +411,17 @@ def test_on_the_reading_is_the_recorders_bit_for_bit(off_kwargs):
 
 
 def test_on_it_matches_the_formula_and_an_independent_oracle_on_constructed_states(off_kwargs):
-    """Hand-posed states from a settled stance: as stood (inside the band), both ankles opened (OPENED_ANKLES: the
-    right foot's whole-foot CoP past the toe edge), and the right toes flexed 0.2 rad (the right foot's load onto its
-    digits: whole-foot CoP far past the toe edge, pad CoP on its heel edge).  The readings match a plain
-    mj_contactForce loop and the reward matches the formula."""
+    """Hand-posed states from a settled stance: as stood (inside the band), the right hip swung back (SWUNG_HIP: the
+    right foot's whole-foot CoP past the toe edge), the same hip swung 0.1 rad back (61% of the right foot's load on
+    its digits: whole-foot CoP far past the toe edge, +1.30, pad CoP on its toe edge), and the right toes flexed 0.2 rad
+    (half of it on the digits: whole-foot CoP +0.20, pad CoP -0.57, on opposite sides of the pad and each inside its
+    band).  The readings match a plain mj_contactForce loop and the reward matches the formula."""
     env, base = _settled({**off_kwargs, **ON})
     try:
         morphology = Morphology.from_env(env, TYRANNOSAURUS_REX)
         toes = {f"r_toe_d{d}_joint": 0.2 for d in (2, 3, 4)}
         rewards = []
-        for edits in ({}, OPENED_ANKLES, toes):
+        for edits in ({}, SWUNG_HIP, {"r_hip_pitch": 0.1}, toes):
             info = _pose(env, base, edits)
             oracle = _oracle(env, morphology)
             for index, side in enumerate("rl"):
@@ -433,6 +437,8 @@ def test_on_it_matches_the_formula_and_an_independent_oracle_on_constructed_stat
         assert rewards[0] == 0.0  # the settled stance stands inside both bands
         assert -0.3 < rewards[1] < -0.01  # the right foot's CoP just past the toe edge
         assert rewards[2] < rewards[1]  # the digit-loaded right foot: far past it
+        assert rewards[3] == 0.0 and info["r_cop_band_digit_share"] > 0.4  # digits loaded, both readings in band
+        assert info["r_cop_band_pad_cop"] < -0.5 and info["r_cop_band_foot_cop"] > 0.1  # and the two far apart
     finally:
         env.close()
 
@@ -442,7 +448,7 @@ def test_the_gate_pays_nothing_at_or_before_the_settle_whatever_the_command(off_
     zero command through its stand block (environments/shared/tests/test_walk_command_mechanism.py)."""
     env, base = _settled({**off_kwargs, **ON})
     try:
-        edits = OPENED_ANKLES
+        edits = SWUNG_HIP
         paid = _pose(env, base, edits)
         assert paid["reward_stance_cop_band"] < 0.0
         for step in (0, 1, env.stance_width_settle_steps):
@@ -456,6 +462,21 @@ def test_the_gate_pays_nothing_at_or_before_the_settle_whatever_the_command(off_
         assert info["reward_stance_cop_band"] == pytest.approx(
             -env.stance_cop_band_weight * (1.0 - info["stance_cop_band_quality"]), rel=1e-12
         )
+    finally:
+        env.close()
+
+
+def test_holds_own_band_is_centred_on_the_standing_animal():
+    """The zero action, started without noise, carries its weight near the middle of hold.toml's band and pays nothing."""
+    kwargs = {**load_stage_config(TYRANNOSAURUS_REX, "hold")["env_kwargs"], "reset_noise_scale": 0.0}
+    env, _ = _settled(kwargs)
+    try:
+        for _ in range(100):
+            *_, info = env.step(np.zeros(15))
+            assert info["reward_stance_cop_band"] == pytest.approx(0.0, abs=1e-9)
+        middle = 0.5 * (kwargs["stance_cop_band_lower"] + kwargs["stance_cop_band_upper"])
+        for side in "rl":
+            assert info[f"{side}_cop_band_foot_cop"] == pytest.approx(middle, abs=0.1)
     finally:
         env.close()
 
@@ -634,25 +655,28 @@ def test_on_the_env_loads_no_gait_curriculum_or_registry_module_at_run_time():
 #: Re-pinned for physics r12 (the 0.2 kg head_bite box removed from the skull with the hunt, decision D-D59), the
 #: band's code unchanged: the lighter head stands the statue further back, and every key but the two counted ones
 #: moves.  The same 60 steps still cover 20 ramp foot-steps (15 at guard 0) and 50 paid steps.
+#: Re-pinned for physics r13 (the adult's proportions, decision D-D85), the band's code unchanged: every key moves.
+#: The body rocks more on its feet under the same actions: the 60 steps now read 1 lifted, 34 light and 3 off-pad
+#: foot-steps (38 at guard 0), 11 ramp foot-steps and 50 paid steps.
 GOLDEN_MUJOCO = "3.10.0"
 GOLDEN_STEPS = 60
 GOLDEN = {
-    "l_cop_band_counted": "180b48735f6487974b9ada3609b1564309fc76d41bb20680c87832cac73fdf0f",
-    "l_cop_band_digit_share": "555928bc9f097d3ac06ae25d999aa38462f6c3e0ff088cdb3746bb17f37a5cfb",
-    "l_cop_band_foot_cop": "2e2ed8eaf50ea9a9b3a1d37a31d95f24d97522702f79a296c8ba4931a20c303f",
-    "l_cop_band_guard": "d4cc693f469c062ffabcb1c2bdf9aee7376227bb59c6e4d7da8fb7ab323f911e",
-    "l_cop_band_load_share": "c92ac4f20a5eef23d53fdfe9785ac0bc48755b79dbc1b45e3764870849606820",
-    "l_cop_band_pad_cop": "4b3e7dd601fb867da4785aa7fb85f1ac6e2d9792c9ba689ed2b94242cfce2acb",
-    "l_cop_band_quality": "fc18898ea7762b2325a8f937bef3ebd2f95e8a760dac0cb39463cbdd84fababe",
-    "r_cop_band_counted": "a9c84afa603695a5aa9b72c9ded275d12015c80b174db528e96b8199daf8b583",
-    "r_cop_band_digit_share": "7739660ae796194f689161905411c4bdf1707643a13f6845dd37208a3097751a",
-    "r_cop_band_foot_cop": "b86bf1efe5a3727e0b44a3fc11794504bda83d9e0bc2c56ca0a460630b0e4551",
-    "r_cop_band_guard": "ec8771f8d812dcc385ef3bf622404a6da7cc5467df5fd950805ee7ec634aac2d",
-    "r_cop_band_load_share": "003601ac107a3aaeb8afffb7565d4be18cd9b69b8e02c6af1b5efe1e60b1123d",
-    "r_cop_band_pad_cop": "3dc04fe11a234bf0274f510e4f0316d1bd32239f1e6f2bd7db7bf469440dfb6d",
-    "r_cop_band_quality": "cfeb5b9bfd903eabe339e75c71c1b28fe6b6944a8e8e2d19a4d3e3e416e76267",
-    "reward_stance_cop_band": "9621d47ade8b59f679a3322892381eef3424488507df627a1e1f9e47615179b5",
-    "stance_cop_band_quality": "77da4ce5b5a6fffaf90ed7a20360f4d3d7b7d5c4b3759f882f7d0a107a71dc98",
+    "l_cop_band_counted": "561f900441739a628f72941933405a52c3b17ad08e795ae3001e767bfc55520e",
+    "l_cop_band_digit_share": "66b5310de01db2508d0a8e5bfe8f9bd7d9119ff2b7dbcd179663c62ce6742aa9",
+    "l_cop_band_foot_cop": "82c057021858f8f54a02933463c02eb1fad451470854be0eeda8f21758693c4f",
+    "l_cop_band_guard": "1fae23224da54da1c5cadd94e22a0249d1414040b73f5ede230eb70ab682dcef",
+    "l_cop_band_load_share": "9cc69a056b6bb55f22a8270aed353b8e43e3284998dba0a4ab6736b3c1b7fe18",
+    "l_cop_band_pad_cop": "9885a58385f3abfd832ea1469825408d9ca65a6d13d2828ce2b52089b0269bf3",
+    "l_cop_band_quality": "00dd35e70a2618dab7d0a06cc48c34dc45046e48591996ca0542251738b0df1a",
+    "r_cop_band_counted": "98f5fbb22bd73582800439eb30a0c0edffa60f241d2e4c42f4c908358f6f7e6f",
+    "r_cop_band_digit_share": "17ef7a4de95cfd6f8aaaded90011fc31d24908fb0945d416be71603ec2f501ee",
+    "r_cop_band_foot_cop": "7329adfc1bae4a06a89650ff93c4b7d4ebd210601ccedfff20d7cd69bdf063e8",
+    "r_cop_band_guard": "9c235e3e69d51a421c853a3a5993b5c0290476c197617bab0624cbe445306880",
+    "r_cop_band_load_share": "5645c64bfb738c49fbea06e7cc5c767eb12ec4e6c42b22f98d4916ea6b31a982",
+    "r_cop_band_pad_cop": "48697d925540c9b6403794ad593e4c72a3dd2b01a10a6e7aae8ef36f66ba342f",
+    "r_cop_band_quality": "121e047c54e0969c35c442a8f85a93ee6bb848ccea01df0e9c124065dd939f39",
+    "reward_stance_cop_band": "d294cd56f1aaadedd117417c1a6bf3f08b3e8d517ba3bc795556a6aed55c11be",
+    "stance_cop_band_quality": "d7f762529e4cc274bb5b5f4d0cb21c360e824070f5044af9df617ffa2e40e8ae",
 }
 
 
@@ -692,7 +716,7 @@ def test_the_shared_reduction_is_pinned_by_a_golden_band_on_rollout(off_kwargs):
     quality = np.array([[row["r_cop_band_quality"], row["l_cop_band_quality"]] for row in rows])
     assert (counted == 0.0).any() and ((quality > 0.0) & (quality < 1.0)).any()  # guards and the slope both read
     guard = np.array([[row["r_cop_band_guard"], row["l_cop_band_guard"]] for row in rows])
-    assert ((guard > 0.0) & (guard < 1.0)).sum() == 20  # the load guard's ramp on r11 (22 on r10)
+    assert ((guard > 0.0) & (guard < 1.0)).sum() == 11  # the load guard's ramp on r13 (20 on r11 and r12)
     digests = _golden_digests(rows)
     moved = sorted(key for key in GOLDEN.keys() | digests.keys() if GOLDEN.get(key) != digests.get(key))
     assert moved == [], f"the band's readings moved ({moved}): {digests}"
@@ -1012,14 +1036,12 @@ def test_guard_1_a_lifted_foot_pays_the_maximum(off_kwargs):
 
 
 def test_guard_1_a_lightly_loaded_foot_pays_by_the_load_ramp(off_kwargs):
-    """Opening the right ankle 0.06 rad leaves the right foot about 44% of the limbs' load.  Its guard factor is 1 on
-    the default ramp (0.25 -> 0.35), about 0.94 on a 0.25 -> 0.45 ramp, and 0 on a 0.44 -> 0.45 ramp, where it pays
-    the full per-foot price: the lighter the foot against the ramp, the higher the price.  The quality is the guard
-    times the band's Gaussian.  On physics r10 (D-D44), whose settled stance stands further back on its feet, this
-    pose leaves the right foot's whole-foot CoP inside the band (+0.15; pad +0.27), so the Gaussian is 1 and the
-    quality is the guard factor alone.  On physics r9 the same pose put it just past the toe edge (+0.59; share 0.43,
-    guard about 0.90 on the 0.25 -> 0.45 ramp).  The pose and every assertion are r9's; only this docstring was
-    corrected for r10 (the r10 round's decision D19 (a))."""
+    """Rolling the left hip 0.042 rad inward leaves the right foot about 42% of the limbs' load.  Its guard factor is
+    1 on the default ramp (0.25 -> 0.35), about 0.87 on a 0.25 -> 0.45 ramp, and 0 on a 0.44 -> 0.45 ramp, where it
+    pays the full per-foot price: the lighter the foot against the ramp, the higher the price.  The quality is the
+    guard times the band's Gaussian.  Both feet stand inside both bands here (right whole-foot CoP -0.07, pad -0.40),
+    so the Gaussian is 1 and the quality is the guard factor alone.  Through physics r12 the pose was the right ankle
+    opened 0.06 rad, which on r13 leaves that foot 26% of the load, on its pad's heel edge."""
     rewards = []
     for ramp, low, high in (
         ({}, 1.0, 1.0),
@@ -1028,7 +1050,7 @@ def test_guard_1_a_lightly_loaded_foot_pays_by_the_load_ramp(off_kwargs):
     ):
         env, base = _settled({**off_kwargs, **ON, **ramp})
         try:
-            info = _pose(env, base, {"r_ankle": 0.06})
+            info = _pose(env, base, {"l_hip_roll": -0.042})
             share = info["r_cop_band_load_share"]
             assert 0.35 < share < 0.44 and 0.45 < info["l_cop_band_load_share"]
             guard = info["r_cop_band_guard"]
@@ -1047,13 +1069,14 @@ def test_guard_1_a_lightly_loaded_foot_pays_by_the_load_ramp(off_kwargs):
 
 
 def test_guard_2_a_foot_off_its_pad_pays_the_maximum(off_kwargs):
-    """The right toes flexed 0.4 rad lift the right pad: the limb is loaded, on its digits alone.  The pad is
+    """The right hip swung 0.35 rad back lifts the right pad: the limb is loaded, on its digits alone.  The pad is
     unloaded, so the foot's guard is 0 and it pays the full per-foot price, whatever its whole-foot CoP.  The left
-    foot, now carrying about 32% of the load, sits on the load guard's ramp (0.25 -> 0.35) and pays part of its
-    price; it stands inside both bands, so its quality is its guard factor."""
+    knee, straightened 0.02 rad, lightens the left foot to about 30% of the load: it sits on the load guard's ramp
+    (0.25 -> 0.35) and pays part of its price; it stands inside both bands, so its quality is its guard factor.
+    Through physics r12 the right toes flexed 0.4 rad did both; r13's shorter toes leave that pad on the floor."""
     env, base = _settled({**off_kwargs, **ON})
     try:
-        info = _pose(env, base, {f"r_toe_d{d}_joint": 0.4 for d in (2, 3, 4)})
+        info = _pose(env, base, {"r_hip_pitch": 0.35, "l_knee": -0.02})
         oracle = _oracle(env, Morphology.from_env(env, TYRANNOSAURUS_REX))
         assert oracle[0]["foot_loaded"] and not oracle[0]["pad_loaded"]
         assert info["r_cop_band_digit_share"] == pytest.approx(1.0)
@@ -1067,27 +1090,27 @@ def test_guard_2_a_foot_off_its_pad_pays_the_maximum(off_kwargs):
 
 
 def test_guard_2_the_pad_band_prices_load_moved_onto_the_digits(off_kwargs):
-    """Open the ankle and extend the toes to load both the pad and digits. On physics r11 the
-    ankle alone puts the right whole-foot CoP at +0.19. Extending the digits transfers 43% of
-    the right load to them and brings its whole-foot CoP to -0.03, with pad CoP still +0.59.
-    Both default bands are free at this pose. Tightening only the pad edge to +0.50 must charge
-    the pad's excursion. The wider digits need 0.055 rad of ankle opening (0.08 rad on r10).
+    """Flex the right toes 0.2 rad to load both the pad and digits. On physics r13 the digits take 51% of the
+    right load and hold the whole-foot CoP at +0.20, while the pad CoP moves back to -0.57. Both default bands
+    are free at this pose. Tightening only the pad edge to -0.40 must charge the pad's excursion. R13's digits
+    are hinged at the front of the pad, so the load they take leaves the pad towards its heel. Through
+    r12 they were hinged near its rear, and the pose had the pad CoP at +0.59 against an upper edge of +0.50.
     """
-    toes = {"r_ankle": 0.055, **{f"r_toe_d{d}_joint": -0.4 for d in (2, 3, 4)}}
+    toes = {f"r_toe_d{d}_joint": 0.2 for d in (2, 3, 4)}
     env, base = _settled({**off_kwargs, **ON})
     try:
         info = _pose(env, base, toes)
-        assert -0.6 < info["r_cop_band_foot_cop"] < 0.4 < info["r_cop_band_pad_cop"] < 0.65
+        assert -0.65 < info["r_cop_band_pad_cop"] < -0.5 < 0.0 < info["r_cop_band_foot_cop"] < 0.4
         assert info["r_cop_band_digit_share"] > 0.3
         assert info["reward_stance_cop_band"] == 0.0
     finally:
         env.close()
-    tight = {"stance_cop_band_pad_upper": 0.5}
+    tight = {"stance_cop_band_pad_lower": -0.4}
     env, base = _settled({**off_kwargs, **ON, **tight})
     try:
         info = _pose(env, base, toes)
         pad = info["r_cop_band_pad_cop"]
-        want = 0.30 * (1.0 - math.exp(-(((pad - 0.5) / 0.357) ** 2))) / 2.0
+        want = 0.30 * (1.0 - math.exp(-(((-0.4 - pad) / 0.357) ** 2))) / 2.0
         assert info["r_cop_band_quality"] < 1.0
         assert info["reward_stance_cop_band"] == pytest.approx(-want, rel=1e-12)
         assert info["reward_stance_cop_band"] == pytest.approx(_expected(info, kwargs=tight)[0], rel=1e-12)
@@ -1096,11 +1119,12 @@ def test_guard_2_the_pad_band_prices_load_moved_onto_the_digits(off_kwargs):
 
 
 # ---------------------------------------------------------------------------------------------------- on: the mirror
-#: The second case's ramp brackets the right foot's load share in this state: 0.384 on physics r10 (0.34 -> 0.43;
-#: re-calibrated by the r10 round's decision D19 (a)), 0.452 on physics r9 (0.40 -> 0.49).
+#: The second case's ramp brackets the right foot's load share in this state: 0.429 on physics r13 (0.38 -> 0.47),
+#: 0.384 on r10 (0.34 -> 0.43), 0.452 on r9 (0.40 -> 0.49).  R13 is read after 42 steps, not 40: at 40 its right foot
+#: carries 0.270, which is on the default ramp too, and no case would have both feet fully counted.
 @pytest.mark.parametrize(
     "ramp",
-    [{}, {"stance_cop_band_full_price_load_share": 0.34, "stance_cop_band_min_load_share": 0.43}],
+    [{}, {"stance_cop_band_full_price_load_share": 0.38, "stance_cop_band_min_load_share": 0.47}],
     ids=["defaults", "the right foot on the load ramp"],
 )
 def test_the_readings_swap_feet_under_the_mirror_and_the_term_does_not_move(off_kwargs, ramp):
@@ -1108,7 +1132,7 @@ def test_the_readings_swap_feet_under_the_mirror_and_the_term_does_not_move(off_
     try:
         mirror = SY.build_env_mirror(env, SY.BIPEDAL_HEADING_FREE_SCHEMA)
         env.reset(seed=3052)
-        for action in np.random.default_rng(2).uniform(-0.2, 0.2, (40, 15)):
+        for action in np.random.default_rng(2).uniform(-0.2, 0.2, (42, 15)):
             env.step(action)
         mujoco.mj_forward(env.model, env.data)
         env._invalidate_substep_aggregates()
@@ -1118,8 +1142,10 @@ def test_the_readings_swap_feet_under_the_mirror_and_the_term_does_not_move(off_
         env._invalidate_substep_aggregates()
         _, after = env._get_reward_info(np.zeros(15))
         assert before["reward_stance_cop_band"] < 0.0
-        if ramp:  # the right foot carries about 38% of the load here on physics r10: on the 0.34 -> 0.43 ramp
+        if ramp:  # the right foot carries about 43% of the load here on physics r13: on the 0.38 -> 0.47 ramp
             assert 0.0 < before["r_cop_band_guard"] < 1.0 == before["l_cop_band_guard"]
+        else:
+            assert before["r_cop_band_guard"] == before["l_cop_band_guard"] == 1.0
         for name in PER_FOOT:
             assert after[f"r_cop_band_{name}"] == pytest.approx(before[f"l_cop_band_{name}"], abs=1e-9)
             assert after[f"l_cop_band_{name}"] == pytest.approx(before[f"r_cop_band_{name}"], abs=1e-9)

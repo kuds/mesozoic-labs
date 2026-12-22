@@ -33,16 +33,16 @@ from environments.shared.reporting.stance_report import SpawnYaw, _apply_spawn_y
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 
 MODEL = ModelId("tyrannosaurus_rex", "anatomical")
-# (count, spacing, duration in 10 ms steps, peak hip pitch / knee / ankle residuals).
-# Flexion with ankle compensation shortens a leg. A short, smaller pulse can
-# displace a foot without a debounced touchdown. The longer pulse lifts it.
-LIFT = (-0.270, 0.432, -0.081)
+# (count, spacing, duration in 10 ms steps, peak hip pitch / knee / ankle residuals), sized for physics r13.
+# Flexion with ankle compensation shortens a leg. A shallow pulse can displace
+# a foot without a debounced touchdown. The deeper pulse lifts it once.
+LIFT = (-0.243, 0.363, -0.088)
 PULSES = {
-    "adjust": (1, 50, 18, LIFT),
-    "adjust_pair": (2, 50, 18, LIFT),
-    "creep": (16, 40, 14, (-0.10915, 0.295, -0.1534)),
-    "march": (12, 50, 18, LIFT),
-    "intermittent": (4, 180, 18, LIFT),
+    "adjust": (1, 50, 10, LIFT),
+    "adjust_pair": (2, 50, 10, LIFT),
+    "creep": (20, 34, 12, (-0.057, 0.192, -0.100)),
+    "march": (12, 50, 10, LIFT),
+    "intermittent": (4, 180, 10, LIFT),
 }
 POSITIVES = ("zero", "recenter", "adjust", "adjust_pair")
 SCRIPTS = ("zero", "recenter", *PULSES)

@@ -323,10 +323,10 @@ def statue_episode():
     return trace, layout
 
 
-#: The nosedive's ankle offset.  The probe's -0.05 nosedived at step 500; on physics r12, whose statue stands 4.6 mm
-#: further back (the skull's 0.2 kg bite box gone, plant_versions note 24), -0.05 stands the 600 steps, and -0.06
-#: nosedives at step 468 with the XcoM 1.53 s past the toe line and the friction cone at most 0.231 used.
-NOSEDIVE_ANKLE_OFFSET = -0.06
+#: The nosedive's ankle offset, the probe's own: it nosedived there at step 500.  On physics r13 -0.05 nosedives at
+#: step 439 with the XcoM 1.57 s past the toe line and the friction cone at most 0.225 used.  (R12 stood the 600
+#: steps at -0.05 and nosedived at -0.06, at step 468.)
+NOSEDIVE_ANKLE_OFFSET = -0.05
 
 
 @pytest.fixture(scope="module")
@@ -352,22 +352,23 @@ def test_the_statue_stands_inside_its_toe_line_with_a_quiet_hof_split_and_little
     assert balance["xcom_tip_margin_min_m"] > balance["xcom_toe_margin_min_m"]  # the digit tips lie past the pad
     for label in layout.labels:
         assert forces[f"{label}_cone_use_mean"] < 0.1  # the probe: 0.042-0.056
-        # The ankle torque over the foot's load is the whole-foot CoP's lever ahead of the ankle (probe: 0.144 m).
+        # The ankle torque over the foot's load is the whole-foot CoP's lever ahead of the ankle: 0.056-0.059 m on
+        # physics r13, within 3 mm of the measured lever (the probe: 0.144 m on the longer foot before it).
         window = slice(SETTLE, trace.length)
         index = layout.labels.index(label)
         load = trace.leg_floor_mean[window, index]
         lever = float(np.nansum(trace.foot_cop[window, index] * load) / load.sum())
-        assert forces[f"{label}_ankle_moment_arm_m"] == pytest.approx(lever, abs=0.03)
-        assert forces[f"{label}_ankle_moment_arm_m"] > 0.1  # + ahead of the ankle
+        assert forces[f"{label}_ankle_moment_arm_m"] == pytest.approx(lever, abs=0.012)
+        assert forces[f"{label}_ankle_moment_arm_m"] > 0.04  # + ahead of the ankle
     assert 0.0 < forces["actuator_force_frac_max"] < 1.0 and forces["actuator_force_limited_fraction"] == 0.0
 
 
 def test_a_scripted_nosedive_shows_the_xcom_past_the_toe_line_well_before_the_fall(nosedive_episode):
     trace, layout = nosedive_episode
-    assert trace.terminated and not trace.truncated and trace.length < 600  # the probe: step 500 (r12: 468)
+    assert trace.terminated and not trace.truncated and trace.length < 600  # the probe: step 500 (r13: 439)
     balance = episode_balance_telemetry(trace, layout, settle_steps=SETTLE)
     forces = episode_force_telemetry(trace, layout, settle_steps=SETTLE)
-    assert 1.0 <= balance["xcom_toe_lead_s"] <= 2.5  # the probe: 1.64 s against the ankle-anchored toe line (r12: 1.53)
+    assert 1.0 <= balance["xcom_toe_lead_s"] <= 2.5  # the probe: 1.64 s against the ankle-anchored toe line (r13: 1.57)
     assert balance["xcom_past_toe_fraction"] > 0.0 and balance["xcom_toe_margin_min_m"] < 0.0
     assert balance["time_to_toe_min_s"] < 1.0
     assert max(forces[f"{label}_cone_use_max"] for label in layout.labels) > 0.15  # the probe: 0.236

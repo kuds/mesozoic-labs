@@ -145,11 +145,10 @@ def test_the_bar_admits_37_of_40_and_refuses_36(curriculum):
     assert binomial_lcb(40, n) == pytest.approx(0.9278, abs=1e-4)
 
 
-#: The statue reference min_avg_reward was derived from: the D-D27 hold task on physics r10.  The r10 LTSB
-#: recipe (the stance-landing decision of 2026-11-06) moved collapse_peak_floor_reference to its own statue (4470.4) and
-#: kept the gate and its bars as they were (gate d26c34e6, the one the r10 screens were judged under), so the fixed rail
-#: stays at 0.60 of this.
-RAIL_REFERENCE = 3766.6
+#: The statue reference min_avg_reward was derived from: the hold task on physics r13 (plant_versions note 30), whose
+#: statue is also collapse_peak_floor_reference.  Before it the fixed rail was 2260, 0.60 of the D-D27 task's statue on
+#: physics r10 (3766.6), kept while the r10 LTSB recipe and physics r11 and r12 moved the statue.
+RAIL_REFERENCE = 4341.6
 
 
 def test_the_reward_rails_are_the_same_fraction_of_the_statue(curriculum):
@@ -157,7 +156,7 @@ def test_the_reward_rails_are_the_same_fraction_of_the_statue(curriculum):
     statue reference (a rail, not a bar on a competent policy); the statue ratio states 0.60 itself and re-derives
     against each report's own statue panel."""
     reference = curriculum["collapse_peak_floor_reference"]
-    assert curriculum["min_avg_reward"] == round(0.60 * RAIL_REFERENCE, -1) == 2260.0
+    assert curriculum["min_avg_reward"] == round(0.60 * RAIL_REFERENCE, -1) == 2600.0
     assert curriculum["min_avg_reward"] <= round(0.60 * reference, -1)
     assert curriculum["min_avg_reward_statue_ratio"] == 0.60
     assert curriculum["min_full_horizon_fraction"] == 0.95
@@ -165,9 +164,10 @@ def test_the_reward_rails_are_the_same_fraction_of_the_statue(curriculum):
 
 # ── the hold follow-up (decision D-D27, 2026-10-07) ───────────────────────────
 
-#: The bars D-D27 added to the trex block, at their adopted values.
+#: The bars D-D27 added to the trex block, at their adopted values; the width bar, a length, follows the smaller
+#: animal of physics r13 (0.08 before it).
 FOLLOWUP_BARS = {
-    "max_settle_stance_width_change_m": 0.08,
+    "max_settle_stance_width_change_m": 0.06,
     "max_settle_touchdowns": 2,
     "max_episode_yaw_change_deg": 25.0,
     "max_hop_or_fall_episodes": 1,
@@ -188,7 +188,7 @@ def test_arm_m_removes_the_width_reward_but_keeps_the_landing_test(stage, curric
     assert env["stance_width_reference"] == "keyframe"
     assert env["reset_noise_scale"] == 0.05
     assert curriculum["settle_steps"] == 200
-    assert curriculum["max_settle_stance_width_change_m"] == 0.08
+    assert curriculum["max_settle_stance_width_change_m"] == 0.06
 
 
 def test_a_settle_re_seat_and_a_turn_are_refused(curriculum):

@@ -11,8 +11,8 @@ export const LIFE_SIZE: Readonly<Record<string, {length: number; source: string;
     label: 'Canjuers specimen, Peyer (2006)',
   },
   'tyrannosaurus_rex-anatomical': {
-    length: 12,
-    source: 'https://github.com/kuds/mesozoic-labs/blob/9349cd563acdfd779f3df1d853434742178623e5/docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md#walking-and-overall-motion',
-    label: 'Mesozoic Labs adult reference',
+    length: 12.17,
+    source: 'https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md',
+    label: 'Mesozoic Labs reconstruction of an adult the size of FMNH PR 2081 (Sue), straight from snout to tail tip',
   },
 };

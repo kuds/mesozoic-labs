@@ -425,25 +425,25 @@
         "nq": 28,
         "nv": 27,
         "nu": 15,
-        "dynamic_mass_kg": 85.52,
+        "dynamic_mass_kg": 85.57068,
         "plant_contract": {
-          "bundle_sha256": "sha256:60cff6abb619cd28b7bce9774f68bfbfd1645a4d9c0857f66fb85437d9a13d7d",
-          "source_closure_sha256": "sha256:9ed596508f6a94b6008588692ad380aa226c2897e7db0f6c8349447af8a00394",
+          "bundle_sha256": "sha256:c8213b376921c7e5ca93fd2515a3092022e6e1390668a3b7d5883395dfdcf662",
+          "source_closure_sha256": "sha256:32f4935a05049a6fbb47fb59d32a62aac38cd1a42f31678ad34478d60e8ba2d6",
           "policy_interface": {
             "schema": "mesozoic.policy-interface/v1",
-            "revision": 18,
+            "revision": 19,
             "observation_schema": "bipedal-heading-free/v1",
-            "sha256": "sha256:2850a37ebb73280288109d73641317f55787b06a6595f566c33c8b171e01c0b7"
+            "sha256": "sha256:538b458bd9a29fc0410523c6a459d055ece59cae827a26ca24adfce18b36d100"
           },
           "physics": {
             "schema": "mesozoic.mujoco-physics/v1",
-            "revision": 12,
-            "sha256": "sha256:fbb083ed88d2f4fedefc4a7f6b59f543c9aa6bd2fae3ac95fd6f20110ef57ca0"
+            "revision": 13,
+            "sha256": "sha256:e2938844b000a8ac2e8347dc810b7cc6c3604091dc672bb3840b32b2eabbfad7"
           },
           "visual": {
             "schema": "mesozoic.mujoco-visual/v1",
-            "revision": 6,
-            "sha256": "sha256:179cb733b0a86f32412656b399a544e56025db719c2f7d047ac93333f3fad134"
+            "revision": 7,
+            "sha256": "sha256:68da3ca7ebd02b06f2083b53f76a29fc05677165a1466e985a7f17b9028133d1"
           }
         }
       },
@@ -520,7 +520,7 @@
           "advancement_gate": {
             "gate_kind": "hold_quality_heading/v1",
             "pending_gate_kind": null,
-            "min_avg_reward": 2260.0,
+            "min_avg_reward": 2600.0,
             "min_avg_episode_length": null,
             "min_avg_forward_velocity": null,
             "min_full_horizon_fraction": 0.95,
@@ -541,15 +541,15 @@
             "max_phantom_support_fraction": 0.05,
             "max_settle_airborne_substeps": 0,
             "max_settle_peak_floor_force_bw": 1.5,
-            "max_settle_stance_width_change_m": 0.08,
+            "max_settle_stance_width_change_m": 0.06,
             "max_settle_touchdowns": 2,
             "max_sole_cop_fore_aft": 0.8,
-            "max_sole_corner_lift_m": 0.004,
+            "max_sole_corner_lift_m": 0.0029,
             "max_sole_tilt_deg": 2.0,
             "max_sole_tilt_excess_deg": null,
             "max_touchdown_rate": 0.25,
             "max_window_airborne_substeps": 0,
-            "max_window_displacement_m": 0.1,
+            "max_window_displacement_m": 0.07,
             "max_window_peak_floor_force_bw": null,
             "min_all_feet_support": 0.98,
             "min_avg_reward_statue_ratio": 0.6,
@@ -562,7 +562,7 @@
             "min_support_geom_duty": null,
             "settle_steps": 200
           },
-          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 200 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.1, min_foot_load_share ≥ 0.4, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 0, max_settle_peak_floor_force_bw ≤ 1.5, min_foot_load_share_windowed ≥ 0.35, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.02, max_settle_stance_width_change_m ≤ 0.08, max_sole_tilt_deg ≤ 2, max_sole_corner_lift_m ≤ 0.004, min_sole_contacts ≥ 1.5, max_episode_yaw_change_deg ≤ 25, max_settle_touchdowns ≤ 2, max_sole_cop_fore_aft ≤ 0.8, max_window_airborne_substeps ≤ 0; full-horizon episodes ≥ 95.0% at every heading; hop-or-fall episodes ≤ 1 at every heading; reward rail ≥ 2260 at every heading; reward rail ≥ 0.6 × the statue's at the same heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
+          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 200 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.07, min_foot_load_share ≥ 0.4, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 0, max_settle_peak_floor_force_bw ≤ 1.5, min_foot_load_share_windowed ≥ 0.35, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.02, max_settle_stance_width_change_m ≤ 0.06, max_sole_tilt_deg ≤ 2, max_sole_corner_lift_m ≤ 0.0029, min_sole_contacts ≥ 1.5, max_episode_yaw_change_deg ≤ 25, max_settle_touchdowns ≤ 2, max_sole_cop_fore_aft ≤ 0.8, max_window_airborne_substeps ≤ 0; full-horizon episodes ≥ 95.0% at every heading; hop-or-fall episodes ≤ 1 at every heading; reward rail ≥ 2600 at every heading; reward rail ≥ 0.6 × the statue's at the same heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
           "video": {
             "path": "/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
             "algorithm": "PPO",
@@ -649,7 +649,7 @@
             "max_hop_flight_fraction": 0.15,
             "max_phantom_support_fraction": 0.05,
             "max_simultaneous_fraction": 0.15,
-            "max_stand_displacement_m": 0.1,
+            "max_stand_displacement_m": 0.07,
             "max_stand_falls": 0,
             "max_stand_touchdown_rate": 0.125,
             "min_alternation_index": 0.75,
@@ -678,7 +678,7 @@
             "min_stand_success_fraction": 0.6,
             "profile": "walk"
           },
-          "pass_criteria": "cruise episodes (a non-zero reset command) success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes; a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + |error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) and holds it 1 s, stays in tolerance on ≥ 60.0% of its steps after the settle (its velocity and yaw-rate errors read on that window's means), makes ≥ 0.5 × the commanded speed along the heading after 2 s and passes the gait clause; stand episodes (an exactly zero command) over ≥ 5: ≥ 60.0% hold the stop (it settles, and holds on ≥ 60.0% of the steps after 1 s) and ≤ 0 fall; stand displacement after 1 s ≤ 0.1 m; all feet supporting after 1 s on ≥ 98.0% of stand steps; stand touchdowns after 1 s ≤ 0.125 per foot per second; gait clause (gait_limbs 2): min_alternation_index ≥ 0.75, max_simultaneous_fraction ≤ 0.15, max_hop_flight_fraction ≤ 0.15, min_lead_swaps_per_stride ≥ 1, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_flight_fraction ≤ 0.05; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
+          "pass_criteria": "cruise episodes (a non-zero reset command) success LCB95 ≥ 0.6 and survival LCB95 ≥ 0.8 over ≥ 20 episodes; a cruise episode succeeds when it reaches the horizon, settles its initial heading within 1 s + |error| / yaw_rate_max + the stage's tracking window ([commands] tracking_window_s, decision D-D64) and holds it 1 s, stays in tolerance on ≥ 60.0% of its steps after the settle (its velocity and yaw-rate errors read on that window's means), makes ≥ 0.5 × the commanded speed along the heading after 2 s and passes the gait clause; stand episodes (an exactly zero command) over ≥ 5: ≥ 60.0% hold the stop (it settles, and holds on ≥ 60.0% of the steps after 1 s) and ≤ 0 fall; stand displacement after 1 s ≤ 0.07 m; all feet supporting after 1 s on ≥ 98.0% of stand steps; stand touchdowns after 1 s ≤ 0.125 per foot per second; gait clause (gait_limbs 2): min_alternation_index ≥ 0.75, max_simultaneous_fraction ≤ 0.15, max_hop_flight_fraction ≤ 0.15, min_lead_swaps_per_stride ≥ 1, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_flight_fraction ≤ 0.05; handoff chosen by the gated statistic on a separate selection panel; verdict from command_tracking_report.json on that pair (post-stage; fail-closed when absent)",
           "video": {
             "path": "/videos/tyrannosaurus_rex_anatomical_ppo_stage2_best.mp4",
             "algorithm": "PPO",

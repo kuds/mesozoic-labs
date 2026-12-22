@@ -68,7 +68,9 @@ EDITED_SINCE_MEASUREMENT = {
     # denominator, controller and policy inputs. Seeded reward and motion traces match before and after.
     # Reject negative and non-finite push scales in the shared validator. Valid zero and positive scales
     # use the same paths. Both measured models reproduce their seeded quiet and pushed motion.
-    "environments/shared/base_env.py": "f5a0529e8362ee8591e283fd7eac21cafef36ce63c999a3112fec3ca29e62364",
+    # 2026-12-22. Docstring only: _reset_episode_state names the one species that draws its joint jitter again (the
+    # T. rex, while one foot is inside the other). The code is identical, and Compsognathus draws nothing there.
+    "environments/shared/base_env.py": "b3c36547e07ab5be9eb139ec94abf740272d8a865e49e64b59ff4a91d1be4ddd",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.

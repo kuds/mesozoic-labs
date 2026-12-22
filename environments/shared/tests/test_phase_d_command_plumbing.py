@@ -452,10 +452,18 @@ SUPERSEDING = {
 COMP_100_HZ = pilot_rollout_golden.load_fixture(
     pilot_rollout_golden.INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_compsognathus_longipes_100hz.json")
 )
+# The T. rex pilot on the plant built to an adult's proportions (physics r13).
+ADULT_PROPORTIONS = pilot_rollout_golden.load_fixture(
+    pilot_rollout_golden.INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_tyrannosaurus_rex_r13.json")
+)
+RECAPTURED = {
+    "compsognathus_longipes/anatomical/follow_direction": COMP_100_HZ,
+    "tyrannosaurus_rex/anatomical/follow_direction": ADULT_PROPORTIONS,
+}
 
 
 def _pilot_fixture(key: str) -> dict[str, Any]:
-    return COMP_100_HZ if key == "compsognathus_longipes/anatomical/follow_direction" else INTEGRATED
+    return RECAPTURED.get(key, INTEGRATED)
 
 
 @functools.lru_cache(maxsize=None)
@@ -590,8 +598,8 @@ def test_the_replay_restores_only_inherited_pilot_settings(model_id):
     inherited = _inherited_stand_settings(model_id)
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
-    # The 100 Hz recapture already includes the inherited support settings.
-    expected = set() if model_id == COMPSOGNATHUS_LONGIPES else inherited
+    # The two recaptured pilots already include the inherited support settings.
+    expected = set() if model_id in (COMPSOGNATHUS_LONGIPES, TYRANNOSAURUS_REX) else inherited
     assert set(restored) == expected and len(restored) == len(expected)
     recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
     parsed, _, _, env_kwargs = read_recipe(recipe, model_id)

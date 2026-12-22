@@ -16,6 +16,10 @@ trailing average. Stop tracking uses instantaneous speed and yaw rate.
 | [Allosaurus](ALLOSAURUS_HOLD_LOCOMOTE.md) | 0.175–0.35 | 1.31 s | 30 s | 8 cm | 97% | 0.07 |
 | [T. rex](../investigations/trex_rl/README.md) | 0.525–1.05 | 1.12 s | 10 s | 10 cm | 98% | 0.125 |
 
+> **Status note (2026-12-22):** the T. rex row describes physics r12. Physics r13 (decision D-D85) scales its speeds
+> and lengths with the shorter legs: cruise 0.445–0.89 m/s, a 0.92 s window and at most 7 cm of net travel at rest.
+> The other columns are unchanged.
+
 The last three columns apply to each stop episode after its first second. A missing
 measurement fails the corresponding check. Net travel catches creeping. Support and
 touchdowns catch marching in place, where net travel can be small. Some shuffling can

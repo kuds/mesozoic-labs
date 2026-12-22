@@ -1,9 +1,9 @@
 # Tyrannosaurus rex
 
-A scaled-down reconstruction of an adult *Tyrannosaurus rex*: a heavy biped with a broad skull, two-fingered arms and
-a long counterbalancing tail. It stands on a plantar pad and three forward toes per foot. The model is for learning to
-stand, to recover from pushes and to walk. It is a research abstraction, not a validated account of the animal's
-mechanics.
+An adult *Tyrannosaurus rex* the size of FMNH PR 2081 ("Sue") at 21% scale: a heavy biped with a broad skull,
+two-fingered arms and a long counterbalancing tail. It stands on a plantar pad and three forward toes per foot. The
+model is for learning to stand, to recover from pushes and to walk. It is a research abstraction, not a validated
+account of the animal's mechanics.
 
 ## Models
 
@@ -25,24 +25,28 @@ The posture limits from physics r7 are retired.
 
 ## Anatomical review
 
-- **Proportions.** The femur and tibia, measured between joint centers, follow the ratio of the adult specimens
-  CM 9380 and MOR 555. The metatarsus is longer relative to the femur than in those adults. The whole animal is
-  scaled down to simulation size, and its mass distribution is a modeling choice.
+- **Proportions.** Every joint center, mass, center of mass and inertia is that of a 9.2-tonne adult times the scale.
+  The hips stand 0.625 m up, 0.25 of the snout-to-tail length, and the visible animal is 2.56 m long. The
+  [measurements and their sources](../../art/tyrannosaurus_rex/sculpt/adult.json) are kept with the art, and
+  [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the joint centers, the total mass and the
+  center of mass to them. One thing departs from the adult: each foot stands 12 mm further out than in its narrow
+  walking track, which keeps the inner toes of the two feet apart once the animal has settled.
 - **Joints.** Position servos drive neck pitch and yaw, head pitch, each leg's hip pitch, hip roll, knee and ankle,
   and four tail joints. The three forward toes of each foot are passive sprung hinges. The hip-roll servos are stiff
-  enough that the two legs together resist the body's sideways sway.
+  enough that the two legs together resist the body's sideways sway. The jaw does not open.
 - **Feet.** Each foot rests on a rigid plantar pad and three hinged forward digits, each with its own touch volume.
   Digit III is the longest. The small raised hallux and the claw sheaths are visual only. The friction cone is
   elliptic, so the pads grip the same way at every heading.
-- **Tail, head and arms.** Spring preloads hold the tail level with its servos near zero. Its three proximal bodies
-  articulate and the distal pair moves together. The arms are fixed to the trunk. The head-contact task uses a fixed
-  snout geom.
-- **Known limits.** The reference walk lands its feet wide apart compared with the near-inline steps of tyrannosaurid
-  trackways, the pelvis rolls markedly as weight shifts, and the pad still carries most of the load late in stance.
-  With zero action the model falls under the standard push schedule.
+- **Tail, head and arms.** Spring preloads carry the weight of the tail, neck and head with their servos near zero. The
+  three proximal bodies of the tail articulate and the distal pair moves together. The arms are fixed to the trunk.
+- **Known limits.** The reference walk sets its feet 0.17 m apart, side to side, wider than the nearly in-line steps of
+  tyrannosaurid trackways. In that walk the pelvis rolls up to 7 degrees each way, and the outer toe carries more than
+  the middle one. From 40 noisy starts it falls once in 20 s. With zero action the model falls under the standard push
+  schedule on 38 of 40 starts.
 
-The full review, with landmark comparisons, balance and walking measurements, PPO transfer trials and sources, is
-[docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md](../../docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md).
+The review of the current body, with the evidence, the choices made and the measurements, is
+[docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md](../../docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md). The
+[November review](../../docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md) describes the earlier, longer-legged body.
 
 ## Reference walk
 
@@ -60,10 +64,13 @@ python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seco
 report: touchdowns, stance duty, stride, swing clearance and contact slip per foot, the share of floor load on the pad
 and toes, and the motion of the pelvis, head and tail. The stand report also gives how far the center of mass lies
 inside the loaded contacts. `--noise` and `--seeds` repeat a trial from perturbed starts, `--actuators` adds force and
-joint-limit margins, and `--trace FILE.npz` saves the first seed's poses, foot forces and clearances. The review gives
-the exact runs behind its tables, and the command that replays archived PPO walking checkpoints on the physics r11
-model ([`scripts/replay_walk.py`](scripts/replay_walk.py), which runs in a checkout of `3368abe` or earlier: the
-current environment refuses the archived configs' bite and prey arguments and observes 59 values, not their 63). [`tests/test_reference_walk.py`](tests/test_reference_walk.py)
+joint-limit margins, and `--trace FILE.npz` saves the first seed's poses, foot forces and clearances. The walk moves
+at 0.586 m/s, the speed estimated for a life-size adult scaled to this model at the same Froude number. In code,
+`ReferenceWalk.brake(strides)` slows it to a stand that many strides after the start. The review of the current body
+gives the exact runs behind its tables. The November review gives the command that replays archived PPO walking
+checkpoints on the physics r11 model ([`scripts/replay_walk.py`](scripts/replay_walk.py),
+which runs in a checkout of `3368abe` or earlier: the current environment refuses the archived configs' bite and prey
+arguments and observes 59 values, not their 63). [`tests/test_reference_walk.py`](tests/test_reference_walk.py)
 checks the walk, [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and
 the [walking replay](../../website/static/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4) shows a noisy
 walking trial with a close-up of the feet and their measured loads.
@@ -88,6 +95,33 @@ pytest environments/tyrannosaurus_rex/tests
 them with `mjpython` instead of `python`. `test_env` is a smoke test: it resets and steps the environment and checks
 the reward components, determinism and observation bounds over short random rollouts. `--render`, `--episodes` and
 `--steps` adjust it.
+
+### Demonstration skins
+
+A skin made in Blender can replace the model's own for the viewer and for videos. Physics, training and the plant
+fingerprints do not change. The Blender exporter writes a skin pack, a folder with a `skin.json`:
+
+```bash
+python -m environments.tyrannosaurus_rex.scripts.view_model --embodiment anatomical --skin path/to/demo_skin
+
+# Film the scripted reference walk
+pip install -e ".[viz]"
+python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seconds 8 --trace walk.npz
+python -m environments.shared.scripts.demo_skin render --species tyrannosaurus_rex --embodiment anatomical \
+    --skin path/to/demo_skin --trace walk.npz --output walk.mp4
+```
+
+Without `--trace`, `render` writes a PNG of the standing pose. On Linux without a display, put `MUJOCO_GL=egl` or
+`MUJOCO_GL=osmesa` before the `render` command. If the skeleton has changed since the skin was made, loading stops and
+names the bodies that moved. A pack made before physics r13 is refused this way: export it again on the current
+skeleton. `demo_skin rig` exports the skeleton and current skin that the Blender starter file is built from. Its
+`--trace walk.npz` adds the recorded walk, so Blender can play and render it too.
+
+The model's own skin is a lighter copy of the adult sculpted in Blender.
+[`art/tools/export_training_skin.py`](../../art/tools/export_training_skin.py) makes it: it scales the sculpt, moves
+it onto this skeleton and thins it out. The Blender scene is too large for this repository, so the
+[art folder's guide](../../art/README.md) explains how to build it and export this skin. After any change to a leg,
+trunk or tail measurement, export the skin again.
 
 ## Training
 
@@ -143,7 +177,7 @@ policy interface r16 or earlier no longer load. Under the hold and recover stage
 measure from the spawn: the pelvis's starting position and the unit forward of its starting orientation.
 
 **The locomote stage follows a live command** (decision D-D62); the hold and recover stages run no command. Each
-locomote episode draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.525-1.05
+locomote episode draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.445-0.89
 m/s along a heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero
 command, which asks the animal to stand still. The command is the observation's last three values. A Gaussian term
 pays tracking the commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms,
@@ -153,17 +187,17 @@ stagger, center of pressure and stance width start after step 200. Locomote stil
 one-sided height credit and its own fall penalty. The commanded speeds ramp from 25% to 100% of their
 target values over the first 2M training steps.
 After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's survival
-and success bounds, the stand family's hold and the biped gait clause with its flight cap (Froude 0.12 at cruise). The
+and success bounds, the stand family's hold and the biped gait clause with its flight cap (Froude 0.13 at cruise). The
 bars are provisional, and no controller has yet passed the committed panel (decision D-D62 (16)). The reference walk
 sways within its stride, so the tracking term and the gate score a moving command on the trailing mean of the last
-1.12 s, about one stride (`[commands] tracking_window_s`, decision D-D64). At a command it matches (0.633 m/s) the
-reference walk then reads tracking quality 0.84 (0.13 a step on its own), clears the in-tolerance fraction and the
+0.92 s, about one stride (`[commands] tracking_window_s`, decision D-D64). At a command it matches (0.586 m/s) the
+reference walk then reads tracking quality 0.88 (0.31 a step on its own), clears the in-tolerance fraction and the
 speed ratio, and fails `heading_settle` on 20 of 20, on its scripted start: a centred stride mean of its speed reaches
-the speed tolerance at about 1.95 s, so the gate's trailing window first reads in tolerance at about 2.5 s, after the
-2.12 s allowance. A quicker start passes every episode.
+the speed tolerance at about 2.2 s, so the gate's trailing window first reads in tolerance at 2.6 to 2.7 s, after the
+1.92 s allowance. A quicker start passes every episode.
 
 In Hold, both feet leaving the ground for even one physics substep after settling fails that episode.
-For a Locomote stop, the gate also checks displacement (≤0.10 m), bilateral support (≥98%) and
+For a Locomote stop, the gate also checks displacement (≤0.07 m), bilateral support (≥98%) and
 touchdowns (≤0.125 per foot per second) after the first second. The
 [T. rex RL review](../../docs/investigations/trex_rl/README.md) gives the matched controls,
 reward scales and an optional moving-command experiment. The default tracking reward stays Gaussian.
@@ -200,15 +234,17 @@ dropping too low, or the head, torso or tail touching the floor. The thresholds 
 |---|---|
 | [`base_env.py`](base_env.py) | `TyrannosaurusRexEnv`, the species base: task, observation, action mapping, rewards and termination |
 | [`anatomical/env.py`](anatomical/env.py) | `TyrannosaurusRexAnatomicalEnv`, the registered model |
-| [`anatomical/assets/`](anatomical/assets/) | The MJCF model |
-| [`data/`](data/) | The review's measurements (`anatomical_review.json`) |
-| [`scripts/`](scripts/) | The viewer (`view_model.py`), the actuator sweep (`test_actuators.py`), the smoke test (`test_env.py`), the reference walk and motion audit (`reference_walk.py`, `audit_motion.py`), the PPO transfer replay (`replay_walk.py`) and the builders of the rendered surface (`build_integument.py`, `hindlimb_surface.py`) |
-| [`tests/`](tests/) | Environment, reward, actuator-bound, static-balance, lean and settled-leg, stance-stagger, center-of-pressure, stance-quality and reference-walk tests |
+| [`anatomical/assets/`](anatomical/assets/) | The MJCF model and its visible skin (`skins/`) |
+| [`data/`](data/) | The November review's measurements (`anatomical_review.json`), taken on physics r11 |
+| [`scripts/`](scripts/) | The viewer (`view_model.py`), the actuator sweep (`test_actuators.py`), the smoke test (`test_env.py`), the reference walk and motion audit (`reference_walk.py`, `audit_motion.py`), the review's film and figures (`render_review.py`), and the PPO transfer replay (`replay_walk.py`) |
+| [`tests/`](tests/) | Adult-proportion, environment, reward, actuator-bound, static-balance, lean and settled-leg, stance-stagger, center-of-pressure, stance-quality and reference-walk tests |
 
 ## Further reading
 
-- [Anatomical review](../../docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md): proportions, balance, the reference walk
-  and the transfer of archived PPO checkpoints.
+- [Adult proportions review](../../docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md): the evidence for the current body,
+  its balance and the reference walk.
+- [November review](../../docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md): the earlier body on physics r11 and the
+  transfer of archived PPO checkpoints.
 - [Stance-hack audit, 2026-10](../../docs/investigations/STANCE_HACK_AUDIT_2026_10.md): why the hold is judged on
   floor forces; §9 and §10 cover the first hold runs it judged and the center-of-pressure bar.
 - [T. rex stance record](../../docs/investigations/TREX_STANCE_SYMMETRY_AND_FOOT_2026_10.md): the symmetry, foot and

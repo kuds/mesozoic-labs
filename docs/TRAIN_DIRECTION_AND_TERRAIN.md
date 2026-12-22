@@ -111,7 +111,7 @@ recipes use 1,250 control steps; the other models use 2,500, giving the same
 | Species ID | Embodiment | Cruise speed (m/s) | Bump height / depression depth (mm) | Feature radius (m) | Flat spawn radius (m) | Map width (m) |
 |---|---|---:|---:|---|---:|---:|
 | `velociraptor_mongoliensis` | `anatomical` | 2.00 | 10 | 0.45–0.70 | 1.50 | 110 |
-| `tyrannosaurus_rex` | `anatomical` | 1.05 | 20 | 0.70–1.20 | 3.00 | 70 |
+| `tyrannosaurus_rex` | `anatomical` | 0.89 | 13.5 | 0.52–0.86 | 3.00 | 60 |
 | `brachiosaurus_altithorax` | `anatomical` | 0.75 | 25 | 0.90–1.50 | 3.50 | 50 |
 | `dibothrosuchus_elaphros` | `anatomical` | 0.90 | 6 | 0.32–0.50 | 1.25 | 60 |
 | `compsognathus_longipes` | `anatomical` | 0.08 | 5 | 0.18–0.32 | 0.80 | 8 |
@@ -386,7 +386,7 @@ dialect and the `environments/trex/scripts/train_behaviors.py` entry point. Six
 of them were the `configs/trex/behaviors/` recipes with the defaults left
 unwritten (`trex_gentle_terrain` was `sloped_terrain`); `trex_combined_terrain`
 and `trex_follow_direction_speed` commanded a minimum speed of 0.5 where the
-supported recipes command 0.525 (half the 1.05 cruise speed). A 2026-09-15 pilot
+supported recipes then commanded 0.525 (half the 1.05 cruise speed of the time). A 2026-09-15 pilot
 run stays self-describing, because its `run.json` `recipe` and `bundle.json`
 `training_recipe` hold the recipe inline, and its outputs are evaluation-only
 (decision D-D9); no recipe in the repository reproduces it for `--resume` or

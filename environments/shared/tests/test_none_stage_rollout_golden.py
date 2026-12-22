@@ -53,6 +53,7 @@ from environments.shared.tests import none_stage_rollout_golden as golden
 GOLDEN = golden.load_fixture()
 DIAGNOSTICS = golden.load_fixture(golden.DIAGNOSTICS_PATH)
 COMPSOGNATHUS_LONGIPES = golden.load_fixture(golden.COMPSOGNATHUS_LONGIPES_PATH)
+TYRANNOSAURUS_REX = golden.load_fixture(golden.TYRANNOSAURUS_REX_PATH)
 RECOVER = golden.load_fixture(golden.RECOVER_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
@@ -69,6 +70,7 @@ FIXTURE_OF = {
 CURRENT_FIXTURE_OF = {
     **{spec: DIAGNOSTICS for spec in golden.REPLAYED_DIAGNOSTICS_SPECS},
     **{spec: COMPSOGNATHUS_LONGIPES for spec in golden.COMPSOGNATHUS_LONGIPES_SPECS},
+    **{spec: TYRANNOSAURUS_REX for spec in golden.TYRANNOSAURUS_REX_SPECS},
     **{spec: RECOVER for spec in golden.RECOVER_SPECS},
 }
 REPLAYS = [
@@ -218,9 +220,15 @@ def test_the_golden_covers_every_command_free_stage():
         if entry.id in {"hold", "recover"}
     }
     assert set(CURRENT_FIXTURE_OF) == declared
-    assert len(golden.REPLAYED_DIAGNOSTICS_SPECS) + len(golden.COMPSOGNATHUS_LONGIPES_SPECS) + len(
-        golden.RECOVER_SPECS
-    ) == len(declared)
+    assert len(declared) == sum(
+        len(specs)
+        for specs in (
+            golden.REPLAYED_DIAGNOSTICS_SPECS,
+            golden.COMPSOGNATHUS_LONGIPES_SPECS,
+            golden.TYRANNOSAURUS_REX_SPECS,
+            golden.RECOVER_SPECS,
+        )
+    )
     for model_id, stage in CURRENT_FIXTURE_OF:
         env_kwargs = load_stage_config(model_id, stage)["env_kwargs"]
         assert env_kwargs.get("command_mode", "none") == "none", (model_id, stage)
@@ -262,6 +270,20 @@ def test_compsognathus_longipes_100hz_capture_replaces_only_the_anatomical_stage
         for capture, dt in ((old, 0.02), (current, 0.01)):
             index = len(golden.PORTABLE_PREFIX) + capture["info_keys"].index("control_dt_s")
             assert capture["rollouts"]["zero"]["42"]["portable"][0][index] == dt
+
+
+def test_the_tyrannosaurus_rex_golden_holds_the_plant_built_to_an_adults_proportions():
+    _assert_fixture_layout(TYRANNOSAURUS_REX, golden.TYRANNOSAURUS_REX_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert TYRANNOSAURUS_REX["source_modified_files"] == []
+    assert TYRANNOSAURUS_REX["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
+    for model_id, stage in golden.TYRANNOSAURUS_REX_SPECS:
+        assert (model_id, stage) not in FIXTURE_OF
+        old = golden.stored_capture(DIAGNOSTICS, model_id, stage)
+        current = _stored(model_id, stage, current=True)
+        assert old is not None and current["task_sha256"] != old["task_sha256"]
+        # The statue stands through every zero-action rollout.
+        for record in current["rollouts"]["zero"].values():
+            assert record["episodes"] == [{"start_step": 0, "length": golden.STEPS, "ended_by": "running"}]
 
 
 def test_land_diagnostics_changed_only_step_info_on_the_same_inputs():

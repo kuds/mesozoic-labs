@@ -159,10 +159,12 @@ leg_home_pose_reference = "settled"   # default "keyframe"
 - **The settled leg target** (`leg_home_pose_reference = "settled"`) centres
   the `leg_home_pose` term on the pose the legs actually settle into when the
   animal stands still (averaged left and right) instead of the authored
-  keyframe. Under the animal's weight the legs settle a few degrees away from
-  the keyframe at the hips and ankles, and a policy paid for pulling them
-  back toward it tips the body forward. The settled pose is measured on the
-  current plant and re-measured with any plant revision (a test checks it).
+  keyframe. On the plants of the screen the legs settled a few degrees away
+  from the keyframe at the hips and ankles, and a policy paid for pulling them
+  back toward it tipped the body forward. Since physics r13 the servos carry
+  the standing load, and the two poses agree within 0.012 degrees. The settled
+  pose is measured on the current plant and re-measured with any plant
+  revision (a test checks it).
 
 Off, the options change no reward, no logged value and no task fingerprint.
 On, they are part of the task like any other `[env]` setting.
@@ -182,7 +184,8 @@ for other species once they have a map.
 
 ## The committed T. rex hold
 
-Arm M on physics r12 keeps mirror-KL PPO. Hold scores lean, stagger and foot
+Arm M, chosen on physics r12 and carried unchanged to r13, keeps mirror-KL PPO.
+No hold has been trained on r13 yet. Hold scores lean, stagger and foot
 pressure from the first step when the physical conditions allow it. It drops
 the width bonus. Recover retains the 140-step delay and the settled width
 target. The critic clock defaults to off across all species and stages.

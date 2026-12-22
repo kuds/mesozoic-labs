@@ -173,14 +173,14 @@ def test_golden_fixture_records_its_provenance():
 
 #: Each capture pins the physics revision, policy interface revision and observation schema.
 RECAPTURED = {
-    (TYRANNOSAURUS_REX, "hold"): 12,
-    (TYRANNOSAURUS_REX, "recover"): 12,
+    (TYRANNOSAURUS_REX, "hold"): 13,
+    (TYRANNOSAURUS_REX, "recover"): 13,
     (COMPSOGNATHUS_LONGIPES, "recover"): 4,
     (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): 2,
 }
 RECAPTURED_INTERFACES = {
-    (TYRANNOSAURUS_REX, "hold"): (18, "bipedal-heading-free/v1"),
-    (TYRANNOSAURUS_REX, "recover"): (18, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "hold"): (19, "bipedal-heading-free/v1"),
+    (TYRANNOSAURUS_REX, "recover"): (19, "bipedal-heading-free/v1"),
     (COMPSOGNATHUS_LONGIPES, "recover"): (9, "bipedal-heading-free/v1"),
     (COMPSOGNATHUS_LONGIPES_ROBOT, "recover"): (5, "bipedal-heading-free/v1"),
 }

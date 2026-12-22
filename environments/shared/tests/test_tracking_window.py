@@ -52,7 +52,7 @@ TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
 
 #: D-D64's per-model windows (seconds) and the control steps each spans.
 WALK_WINDOWS: dict[str, tuple[float, int]] = {
-    "tyrannosaurus_rex/anatomical": (1.12, 112),
+    "tyrannosaurus_rex/anatomical": (0.92, 92),  # physics r13 (r12 1.12)
     "allosaurus_fragilis/anatomical": (1.31, 131),
     "brachiosaurus_altithorax/anatomical": (1.40, 140),
     "dibothrosuchus_elaphros/anatomical": (0.80, 80),
@@ -240,10 +240,10 @@ def test_the_record_round_trips_and_a_record_from_before_it_rebuilds_per_step():
 def test_the_walk_task_records_its_window_and_the_per_step_task_does_not():
     config = load_stage_config(TYRANNOSAURUS_REX, "locomote")
     command = config["env_kwargs"]["command_config"]
-    assert command.tracking_window_s == 1.12
+    assert command.tracking_window_s == 0.92
     fingerprint = stage_task_fingerprint(TYRANNOSAURUS_REX, "locomote", stage_config=config)
-    assert fingerprint["command"]["config"]["tracking_window_s"] == 1.12
-    assert fingerprint["env"]["command_config"]["tracking_window_s"] == 1.12
+    assert fingerprint["command"]["config"]["tracking_window_s"] == 0.92
+    assert fingerprint["env"]["command_config"]["tracking_window_s"] == 0.92
     per_step = {
         **config,
         "env_kwargs": {**config["env_kwargs"], "command_config": replace(command, tracking_window_s=0.0)},
@@ -278,7 +278,7 @@ def test_extends_inherits_the_window_unless_the_child_restates_it(tmp_path: Path
         value: float = loaded["env_kwargs"]["command_config"].tracking_window_s
         return value
 
-    assert window() == 1.12, "a node that continues the locomote stage inherits its window"
+    assert window() == 0.92, "a node that continues the locomote stage inherits its window"
     child.write_text(
         child.read_text().replace("cruise_ramp_timesteps = 0\n", "cruise_ramp_timesteps = 0\ntracking_window_s = 0.5\n")
     )
@@ -342,7 +342,7 @@ def _same(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 @pytest.fixture(scope="module")
 def envs():
-    """The per-step locomote env (window 0), the committed one (1.12 s) and a one-step window (0.01 s)."""
+    """The per-step locomote env (window 0), the committed one (0.92 s) and a one-step window (0.01 s)."""
     built = {"per_step": _walk_env(0.0), "walk": _walk_env(), "one_step": _walk_env(0.01)}
     yield built
     for env in built.values():
@@ -371,7 +371,7 @@ def test_a_one_step_window_scores_exactly_as_per_step(envs):
 
 
 def test_the_walk_window_matches_an_offline_recomputation_and_keeps_the_step_values(envs):
-    env, size = envs["walk"], 112
+    env, size = envs["walk"], 92
     assert env._tracking_window.size == size
     seed = _seed("cruise")
     per_step = _roll(envs["per_step"], seed, 200)
@@ -410,7 +410,7 @@ def test_the_window_is_emptied_at_every_reset_and_at_no_command_event(envs):
     env = envs["walk"]
     cruise = _seed("cruise")
     _roll(env, cruise, 150)
-    assert len(env._tracking_window) == 112
+    assert len(env._tracking_window) == 92
     # The next episode's first step is scored on its own sample (an unseeded reset, then a seeded one).
     env.reset()
     assert len(env._tracking_window) == 0
@@ -439,7 +439,7 @@ def test_a_stand_episode_is_scored_exactly_as_per_step(envs):
     assert all(info["desired_speed"] == 0.0 for _, info in windowed)
     for (reward, info), (reward_w, info_w) in zip(per_step, windowed):
         assert reward == reward_w and _same(info, info_w)
-    assert len(envs["walk"]._tracking_window) == 112, "a stop's samples enter the window too"
+    assert len(envs["walk"]._tracking_window) == 92, "a stop's samples enter the window too"
 
 
 def test_a_window_that_is_not_a_whole_number_of_control_steps_is_refused():
@@ -477,5 +477,5 @@ def test_the_panel_refuses_an_env_whose_window_is_not_the_measurements(monkeypat
 
     monkeypatch.setattr(species_registry, "env_class", per_step_env)
     zero = np.zeros(1, dtype=np.float32)
-    with pytest.raises(CommandPanelError, match=r"a 0 s tracking window and the panel's measurement records 1\.12 s"):
+    with pytest.raises(CommandPanelError, match=r"a 0 s tracking window and the panel's measurement records 0\.92 s"):
         roll_command_panel(TYRANNOSAURUS_REX, config, predict=lambda _obs: zero)

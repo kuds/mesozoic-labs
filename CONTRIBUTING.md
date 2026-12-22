@@ -30,6 +30,7 @@ mesozoic-labs/
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
 ├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
+├── art/                  # Blender sources of the adult T. rex and the tools that export skins (see art/README.md)
 └── website/              # the documentation site (Docusaurus)
 ```
 
@@ -171,8 +172,9 @@ step.
    [shared water preset and trajectory sampler](examples/shared/README.md#add-another-fully-submerged-animal).
    Choose the animal's mass, buoyancy, fluid geoms and actuator layout. A seafloor crawler also needs
    terrain contact. For a dry mechanism, use gravity, joints and surface contacts appropriate to the bench.
-   For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical T. rex
-   and Velociraptor use the [skin builder](environments/shared/skin_builder.py) for this. Give collision,
+   For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical
+   Velociraptor uses the [skin builder](environments/shared/skin_builder.py) for this. The anatomical
+   T. rex wears a [sculpted skin exported from Blender](art/tools/export_training_skin.py). Give collision,
    mass and fluid response to the underlying physics geoms. Compare trajectories before and after a
    visual change, and inspect both the resting and fully actuated poses for gaps or detached detail.
 3. Publish a reproducible scripted trial. For swimming, measure forward and lateral travel, heading and
@@ -240,9 +242,10 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
      reference heading `_reference_heading_2d` itself, just before it calls
      `_reset_episode_state`; the hook clears the species' per-episode state
      (action history, gait state), may read both anchors, and must neither
-     set them nor draw from `np_random`. Put every method the plant contract
-     hashes here, on the species base, so a later robot of the species does
-     not move the anatomical model's policy-interface digest
+     set them nor draw from `np_random` (the one exception is the T. rex,
+     which redraws a start whose feet touch). Put every method the plant
+     contract hashes here, on the species base, so a later robot of the
+     species does not move the anatomical model's policy-interface digest
    - Give the species base the class attributes the species registry reads:
      `HEIGHT_LABEL` and `SUCCESS_KEYS` (the info keys of the model's success
      event; `()` when it has none, and its evaluations then record no success

@@ -93,6 +93,7 @@ exclude = ["environments.*.tests", "environments.*.tests.*"]
 "environments.brachiosaurus_altithorax.anatomical" = ["assets/textures/*.png"]
 "environments.dibothrosuchus_elaphros.anatomical" = ["assets/textures/*.png"]
 "environments.triceratops_horridus.anatomical" = ["assets/adult_hide.png"]
+"environments.tyrannosaurus_rex.anatomical" = ["assets/skins/*"]
 # Certified Hold profiles require their archived samples at load time.
 "environments.allosaurus_fragilis" = ["data/*.json.gz"]
 "environments.brachiosaurus_altithorax" = ["data/*.json.gz"]

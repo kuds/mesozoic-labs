@@ -505,11 +505,10 @@ def test_the_full_run_writes_the_ledger_and_the_progress_blocks(trained):
     assert not {"policy", "training_rollouts"} & set(plain_record)
     with np.load(full.training / "policy_probe.npz", allow_pickle=False) as probe:
         # One row per PPO update, and every bank row the T. rex holds although the stage's horizon is 240 steps:
-        # 9 of 10 since physics r12, whose statue falls from the +0.03 lean on seed 3043 at step 515
-        # (test_curriculum_policy_probe.TYRANNOSAURUS_REX_DROPPED_ROWS).
+        # all 10 on physics r13, 9 on r12 (test_curriculum_policy_probe.TYRANNOSAURUS_REX_DROPPED_ROWS).
         assert probe["update_timesteps"].tolist() == [256, 512, 768]
-        assert len(probe["bank_labels"]) == 9 and int(probe["bank_horizon"]) == 601
-        assert probe["bank_action_now"].shape == (3, 9, 15)
+        assert len(probe["bank_labels"]) == 10 and int(probe["bank_horizon"]) == 601
+        assert probe["bank_action_now"].shape == (3, 10, 15)
         # The rollout clip shares: each update's whole buffer (256 steps of one env), per actuator.
         assert probe["rollout_rows"].tolist() == [256, 256, 256]
         for key in ("rollout_action_clip_high_share", "rollout_mu_beyond_low_share", "rollout_mu_q95"):
