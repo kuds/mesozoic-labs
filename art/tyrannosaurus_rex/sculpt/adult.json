@@ -1,0 +1,1423 @@
+{
+ "about": {
+  "animal": "adult Tyrannosaurus rex, FMNH PR 2081 (Sue) size",
+  "units": "metres, degrees, kilograms",
+  "frame": "origin on the ground below the midpoint between the hips; x forward, y left, z up",
+  "pose": "standing square on both feet, mirrored left and right, mouth closed. This is a rig pose, not a natural stance: walking feet fall only 0.09-0.11 m from the midline",
+  "mirroring": "paired joints are the left side; use -y for the right",
+  "model_scale": {
+   "mm_per_m_straight_length": 233.444,
+   "note": "2835 mm read as straight snout-to-tail-tip length and matched to 12.14 m. If 2835 mm is instead matched to the 12.29 m spine length use 230.7"
+  }
+ },
+ "joints": {
+  "hip": [
+   0.0,
+   0.355,
+   2.981
+  ],
+  "knee": [
+   0.381,
+   0.48,
+   1.933
+  ],
+  "ankle": [
+   -0.004,
+   0.4,
+   0.874
+  ],
+  "toe_base_2": [
+   0.129,
+   0.29,
+   0.25
+  ],
+  "toe_base_3": [
+   0.149,
+   0.38,
+   0.26
+  ],
+  "toe_base_4": [
+   0.129,
+   0.47,
+   0.25
+  ],
+  "toe_tip_2": [
+   0.641,
+   0.029,
+   0.02
+  ],
+  "toe_tip_3": [
+   0.812,
+   0.38,
+   0.02
+  ],
+  "toe_tip_4": [
+   0.565,
+   0.722,
+   0.02
+  ],
+  "shoulder": [
+   2.22,
+   0.4,
+   2.401
+  ],
+  "elbow": [
+   2.022,
+   0.66,
+   2.194
+  ],
+  "wrist": [
+   2.122,
+   0.66,
+   2.024
+  ],
+  "neck_base": [
+   2.52,
+   0.0,
+   3.101
+  ],
+  "head_joint": [
+   3.69,
+   0.0,
+   3.401
+  ],
+  "jaw_joint": [
+   3.603,
+   0.35,
+   3.097
+  ],
+  "snout_tip": [
+   4.934,
+   0.0,
+   3.051
+  ],
+  "tail_base": [
+   -0.92,
+   0.0,
+   2.981
+  ],
+  "tail_a": [
+   -2.177,
+   0.0,
+   2.961
+  ],
+  "tail_b": [
+   -3.346,
+   0.0,
+   2.951
+  ],
+  "tail_c": [
+   -4.697,
+   0.0,
+   2.936
+  ],
+  "tail_d": [
+   -5.985,
+   0.0,
+   2.926
+  ],
+  "tail_tip": [
+   -7.21,
+   0.0,
+   2.916
+  ],
+  "sources": [
+   "Hutchinson 2011 PMC3192160 Table 3 (body 12.29, tail 6.29, femur 1.312)",
+   "Sellers 2017 PMC5518979 s004.xml (laser-scanned Stan BHI 3033, joint centres x1.0266 by femur) (hip, thigh, shank, metatarsus, upper arm, forearm segments)",
+   "Bishop 2018 PMC6215443 Fig. 4 (Daspletosaurus) (leg angles)",
+   "Snively 2019 PMC6387760 Fig. 1 (trunk, shoulder, neck base, from a drawing of Sue)",
+   "van Bijlert 2021 PMC8059583 Fig. 1 (tail divisions)",
+   "Gignac & Erickson 2017 PMC5435714 Figs 2-3, Tables 1, S2 (skull, head and jaw joints)",
+   "Assembly, toe-base height and square stance: judgement"
+  ],
+  "confidence": {
+   "leg_segment_lengths": "high",
+   "hip_height": "medium (2.9-3.1)",
+   "hip_spacing": "medium (one mount)",
+   "tail_length": "high to caudal 27, reconstructed beyond",
+   "trunk": "medium (2.49-2.56 neck base to hip)",
+   "shoulder": "low (x 2.2-2.75 between sources)",
+   "neck_curve": "low",
+   "head_joint": "medium (x +-0.05, z 0.35-0.45 above hip)",
+   "arm_pose": "low",
+   "foot_spacing": "judgement"
+  },
+  "notes": [
+   "snout_tip is the bone; skin adds 0.03",
+   "spine joints follow the vertebral centra, not the middle of the flesh",
+   "tail_a to tail_d are modelling divisions, not anatomical joints",
+   "head_joint is the occipital condyle, 1.27 behind the snout along the head line",
+   "shoulder, elbow, wrist and finger tip lie 0.05 to 0.12 farther out than the sources put them, so that the arm hangs beside the ribs instead of inside the skin; segment lengths are unchanged"
+  ]
+ },
+ "joints_extra": {
+  "trunk_mid": [
+   1.3,
+   0.0,
+   3.131
+  ],
+  "neck_low": [
+   2.9,
+   0.0,
+   3.311
+  ],
+  "neck_high": [
+   3.3,
+   0.0,
+   3.471
+  ],
+  "finger_2_tip": [
+   2.164,
+   0.6225,
+   1.679
+  ],
+  "scapula_blade_length": 1.08,
+  "scapula_with_coracoid": 1.32,
+  "scapula_angle_above_horizontal": {
+   "value": 60,
+   "range": [
+    21,
+    67
+   ],
+   "note": "67 in the Sue drawing, 21 is a group value in Senter & Robins 2015 PMC4684415; unresolved, judgement"
+  },
+  "confidence": "low; helpers for rigging, placed by judgement on Snively 2019 PMC6387760 Fig. 1",
+  "note_arm": "elbow, wrist and finger tip moved outward to match the elbow of the mounted Stan (Sellers 2017), 0.26 m wider than the shoulder"
+ },
+ "lengths": {
+  "skull": 1.292,
+  "neck": 1.261,
+  "trunk": 2.529,
+  "hip_to_tail": 0.92,
+  "tail": 6.29,
+  "spine_total": 12.293,
+  "straight": 12.144,
+  "note": "centreline sums of the joints above; spine_total should match 12.29. The plain sum of the figure measurements was 0.19 short, so neck, trunk and tail root were each lengthened inside or close to their ranges",
+  "shoulder_from_hip_3d": 2.295,
+  "bones": {
+   "femur": 1.312,
+   "tibia_without_ankle_bones": 1.143,
+   "tibia_with_ankle_bones": 1.18,
+   "metatarsal_3": 0.67,
+   "humerus": 0.39,
+   "ulna": 0.21,
+   "radius": 0.17,
+   "ilium": 1.6,
+   "note": "whole bones; do not use as joint-to-joint lengths"
+  },
+  "sources": [
+   "Hutchinson 2011 PMC3192160",
+   "PMC12982495 (Sue tibia 1143 mm, citing Brochu 2003)",
+   "PMC6889632 MOESM2 (Sue humerus 390 mm)",
+   "Persons & Currie 2016 PMC4728391 and Dececchi 2020 PMC7220109 (metatarsal III of other adults by femur)"
+  ],
+  "confidence": "high for femur, tibia, humerus; medium for the rest"
+ },
+ "body_stations": {
+  "stations": [
+   {
+    "x": 3.95,
+    "top_z": 3.601,
+    "bottom_z": 3.001,
+    "width": 0.6
+   },
+   {
+    "x": 3.8,
+    "top_z": 3.736,
+    "bottom_z": 2.881,
+    "width": 0.8
+   },
+   {
+    "x": 3.6,
+    "top_z": 3.806,
+    "bottom_z": 2.851,
+    "width": 0.84
+   },
+   {
+    "x": 3.4,
+    "top_z": 3.836,
+    "bottom_z": 2.801,
+    "width": 0.79
+   },
+   {
+    "x": 3.2,
+    "top_z": 3.831,
+    "bottom_z": 2.746,
+    "width": 0.76
+   },
+   {
+    "x": 3.0,
+    "top_z": 3.801,
+    "bottom_z": 2.696,
+    "width": 0.75
+   },
+   {
+    "x": 2.8,
+    "top_z": 3.741,
+    "bottom_z": 2.631,
+    "width": 0.76
+   },
+   {
+    "x": 2.6,
+    "top_z": 3.661,
+    "bottom_z": 2.491,
+    "width": 0.81
+   },
+   {
+    "x": 2.4,
+    "top_z": 3.593,
+    "bottom_z": 2.301,
+    "width": 0.93
+   },
+   {
+    "x": 2.2,
+    "top_z": 3.586,
+    "bottom_z": 2.106,
+    "width": 1.13
+   },
+   {
+    "x": 2.0,
+    "top_z": 3.609,
+    "bottom_z": 1.971,
+    "width": 1.32
+   },
+   {
+    "x": 1.8,
+    "top_z": 3.634,
+    "bottom_z": 1.871,
+    "width": 1.41
+   },
+   {
+    "x": 1.6,
+    "top_z": 3.654,
+    "bottom_z": 1.791,
+    "width": 1.44
+   },
+   {
+    "x": 1.4,
+    "top_z": 3.666,
+    "bottom_z": 1.731,
+    "width": 1.45
+   },
+   {
+    "x": 1.2,
+    "top_z": 3.677,
+    "bottom_z": 1.676,
+    "width": 1.4
+   },
+   {
+    "x": 1.0,
+    "top_z": 3.689,
+    "bottom_z": 1.626,
+    "width": 1.29
+   },
+   {
+    "x": 0.8,
+    "top_z": 3.704,
+    "bottom_z": 1.581,
+    "width": 1.19,
+    "width_over_thighs": 1.19
+   },
+   {
+    "x": 0.6,
+    "top_z": 3.722,
+    "bottom_z": 1.561,
+    "width": 1.13,
+    "width_over_thighs": 1.26
+   },
+   {
+    "x": 0.4,
+    "top_z": 3.731,
+    "bottom_z": 1.586,
+    "width": 1.09,
+    "width_over_thighs": 1.33
+   },
+   {
+    "x": 0.2,
+    "top_z": 3.729,
+    "bottom_z": 1.646,
+    "width": 1.05,
+    "width_over_thighs": 1.38
+   },
+   {
+    "x": 0.0,
+    "top_z": 3.721,
+    "bottom_z": 1.716,
+    "width": 1.02,
+    "width_over_thighs": 1.4
+   },
+   {
+    "x": -0.2,
+    "top_z": 3.698,
+    "bottom_z": 1.772,
+    "width": 0.99,
+    "width_over_thighs": 1.4
+   },
+   {
+    "x": -0.4,
+    "top_z": 3.653,
+    "bottom_z": 1.837,
+    "width": 0.96,
+    "width_over_thighs": 1.36
+   },
+   {
+    "x": -0.6,
+    "top_z": 3.596,
+    "bottom_z": 1.906,
+    "width": 0.93,
+    "width_over_thighs": 1.22
+   },
+   {
+    "x": -0.8,
+    "top_z": 3.541,
+    "bottom_z": 1.971,
+    "width": 0.88,
+    "width_over_thighs": 1.05
+   },
+   {
+    "x": -1.0,
+    "top_z": 3.481,
+    "bottom_z": 2.021,
+    "width": 0.81,
+    "width_over_thighs": 0.88
+   },
+   {
+    "x": -1.2,
+    "top_z": 3.418,
+    "bottom_z": 2.068,
+    "width": 0.76,
+    "width_over_thighs": 0.76
+   },
+   {
+    "x": -1.4,
+    "top_z": 3.364,
+    "bottom_z": 2.126,
+    "width": 0.75
+   },
+   {
+    "x": -1.6,
+    "top_z": 3.341,
+    "bottom_z": 2.183,
+    "width": 0.72
+   },
+   {
+    "x": -1.8,
+    "top_z": 3.33,
+    "bottom_z": 2.229,
+    "width": 0.702
+   },
+   {
+    "x": -2.0,
+    "top_z": 3.321,
+    "bottom_z": 2.271,
+    "width": 0.66
+   },
+   {
+    "x": -2.4,
+    "top_z": 3.297,
+    "bottom_z": 2.34,
+    "width": 0.598
+   },
+   {
+    "x": -2.8,
+    "top_z": 3.272,
+    "bottom_z": 2.41,
+    "width": 0.533
+   },
+   {
+    "x": -3.2,
+    "top_z": 3.248,
+    "bottom_z": 2.478,
+    "width": 0.48
+   },
+   {
+    "x": -3.6,
+    "top_z": 3.214,
+    "bottom_z": 2.528,
+    "width": 0.392
+   },
+   {
+    "x": -4.0,
+    "top_z": 3.191,
+    "bottom_z": 2.563,
+    "width": 0.32
+   },
+   {
+    "x": -4.4,
+    "top_z": 3.154,
+    "bottom_z": 2.614,
+    "width": 0.27
+   },
+   {
+    "x": -4.8,
+    "top_z": 3.116,
+    "bottom_z": 2.669,
+    "width": 0.231
+   },
+   {
+    "x": -5.2,
+    "top_z": 3.091,
+    "bottom_z": 2.712,
+    "width": 0.207
+   },
+   {
+    "x": -5.6,
+    "top_z": 3.07,
+    "bottom_z": 2.75,
+    "width": 0.19
+   },
+   {
+    "x": -6.0,
+    "top_z": 3.054,
+    "bottom_z": 2.784,
+    "width": 0.16
+   },
+   {
+    "x": -6.4,
+    "top_z": 3.022,
+    "bottom_z": 2.821,
+    "width": 0.131
+   },
+   {
+    "x": -6.8,
+    "top_z": 2.983,
+    "bottom_z": 2.861,
+    "width": 0.086
+   },
+   {
+    "x": -7.15,
+    "top_z": 2.936,
+    "bottom_z": 2.9,
+    "width": 0.042
+   },
+   {
+    "x": -7.2,
+    "top_z": 2.928,
+    "bottom_z": 2.904,
+    "width": 0.03
+   }
+  ],
+  "section": "superellipse, exponent about 2.15 (2.0-2.3); widest at mid-height",
+  "notes": [
+   "vertical slices, full widths",
+   "width leaves out the thighs; width_over_thighs is the finished outer width at the hips",
+   "x above 3.6 runs inside the back of the head so that skull and neck merge",
+   "belly line convex, lowest at the pubic boot, x 0.6"
+  ],
+  "sources": [
+   "Snively 2019 PMC6387760 Fig. 1",
+   "Bates 2009 PMC2639725 Fig. 5 (Stan x1.027)",
+   "Hutchinson 2011 PMC3192160 Figs 3, 4, 7",
+   "van Bijlert 2021 PMC8059583 Fig. 1c (tail)",
+   "tail and hips follow the corrected values"
+  ],
+  "confidence": {
+   "trunk_height": "medium +-0.05",
+   "chest_width": "medium, 1.45 (1.35-1.65)",
+   "hip_width": "medium, 1.40 (1.20-1.55)",
+   "tail": "medium, base width 0.76 (0.53-0.91)",
+   "neck": "medium, depth 1.0 (0.88-1.15), width 0.75 (0.62-1.0)",
+   "section_shape": "low, assumed"
+  }
+ },
+ "head_stations": {
+  "stations": [
+   {
+    "x": 4.954,
+    "top_z": 3.081,
+    "bottom_z": 2.985,
+    "width": 0.06
+   },
+   {
+    "x": 4.944,
+    "top_z": 3.115,
+    "bottom_z": 2.965,
+    "width": 0.115
+   },
+   {
+    "x": 4.924,
+    "top_z": 3.165,
+    "bottom_z": 2.93,
+    "width": 0.17
+   },
+   {
+    "x": 4.894,
+    "top_z": 3.203,
+    "bottom_z": 2.882,
+    "width": 0.22
+   },
+   {
+    "x": 4.874,
+    "top_z": 3.222,
+    "bottom_z": 2.86,
+    "width": 0.248
+   },
+   {
+    "x": 4.844,
+    "top_z": 3.245,
+    "bottom_z": 2.836,
+    "width": 0.3
+   },
+   {
+    "x": 4.814,
+    "top_z": 3.266,
+    "bottom_z": 2.818,
+    "width": 0.344
+   },
+   {
+    "x": 4.784,
+    "top_z": 3.287,
+    "bottom_z": 2.802,
+    "width": 0.375
+   },
+   {
+    "x": 4.755,
+    "top_z": 3.306,
+    "bottom_z": 2.788,
+    "width": 0.401
+   },
+   {
+    "x": 4.695,
+    "top_z": 3.33,
+    "bottom_z": 2.779,
+    "width": 0.429
+   },
+   {
+    "x": 4.636,
+    "top_z": 3.354,
+    "bottom_z": 2.779,
+    "width": 0.451
+   },
+   {
+    "x": 4.576,
+    "top_z": 3.374,
+    "bottom_z": 2.786,
+    "width": 0.455
+   },
+   {
+    "x": 4.517,
+    "top_z": 3.397,
+    "bottom_z": 2.789,
+    "width": 0.457
+   },
+   {
+    "x": 4.457,
+    "top_z": 3.422,
+    "bottom_z": 2.792,
+    "width": 0.456
+   },
+   {
+    "x": 4.397,
+    "top_z": 3.451,
+    "bottom_z": 2.793,
+    "width": 0.451
+   },
+   {
+    "x": 4.338,
+    "top_z": 3.486,
+    "bottom_z": 2.793,
+    "width": 0.451
+   },
+   {
+    "x": 4.278,
+    "top_z": 3.525,
+    "bottom_z": 2.791,
+    "width": 0.449
+   },
+   {
+    "x": 4.219,
+    "top_z": 3.562,
+    "bottom_z": 2.788,
+    "width": 0.469
+   },
+   {
+    "x": 4.159,
+    "top_z": 3.599,
+    "bottom_z": 2.786,
+    "width": 0.518
+   },
+   {
+    "x": 4.099,
+    "top_z": 3.626,
+    "bottom_z": 2.784,
+    "width": 0.583
+   },
+   {
+    "x": 4.04,
+    "top_z": 3.669,
+    "bottom_z": 2.781,
+    "width": 0.704
+   },
+   {
+    "x": 3.98,
+    "top_z": 3.68,
+    "bottom_z": 2.778,
+    "width": 0.856
+   },
+   {
+    "x": 3.921,
+    "top_z": 3.701,
+    "bottom_z": 2.784,
+    "width": 0.93
+   },
+   {
+    "x": 3.861,
+    "top_z": 3.71,
+    "bottom_z": 2.788,
+    "width": 0.956
+   },
+   {
+    "x": 3.802,
+    "top_z": 3.691,
+    "bottom_z": 2.803,
+    "width": 0.98
+   },
+   {
+    "x": 3.742,
+    "top_z": 3.668,
+    "bottom_z": 2.835,
+    "width": 0.985
+   },
+   {
+    "x": 3.682,
+    "top_z": 3.636,
+    "bottom_z": 2.869,
+    "width": 0.978
+   },
+   {
+    "x": 3.623,
+    "top_z": 3.592,
+    "bottom_z": 2.92,
+    "width": 0.947
+   },
+   {
+    "x": 3.563,
+    "top_z": 3.553,
+    "bottom_z": 2.936,
+    "width": 0.866
+   }
+  ],
+  "local": {
+   "note": "same skin outline in the head frame: x back from the front of the snout bone, up from the line first tooth socket to jaw joint; head_joint at (1.27, 0.31), jaw_joint at (1.33, 0)",
+   "stations": [
+    {
+     "x": 0,
+     "top": 0.156,
+     "bottom": -0.03,
+     "width": 0.098
+    },
+    {
+     "x": 0.053,
+     "top": 0.217,
+     "bottom": -0.08,
+     "width": 0.226
+    },
+    {
+     "x": 0.106,
+     "top": 0.256,
+     "bottom": -0.088,
+     "width": 0.324
+    },
+    {
+     "x": 0.2,
+     "top": 0.308,
+     "bottom": -0.185,
+     "width": 0.414
+    },
+    {
+     "x": 0.3,
+     "top": 0.338,
+     "bottom": -0.224,
+     "width": 0.451
+    },
+    {
+     "x": 0.4,
+     "top": 0.364,
+     "bottom": -0.228,
+     "width": 0.457
+    },
+    {
+     "x": 0.5,
+     "top": 0.395,
+     "bottom": -0.233,
+     "width": 0.454
+    },
+    {
+     "x": 0.6,
+     "top": 0.436,
+     "bottom": -0.242,
+     "width": 0.451
+    },
+    {
+     "x": 0.7,
+     "top": 0.487,
+     "bottom": -0.256,
+     "width": 0.46
+    },
+    {
+     "x": 0.8,
+     "top": 0.538,
+     "bottom": -0.268,
+     "width": 0.532
+    },
+    {
+     "x": 0.9,
+     "top": 0.582,
+     "bottom": -0.282,
+     "width": 0.692
+    },
+    {
+     "x": 1.0,
+     "top": 0.613,
+     "bottom": -0.285,
+     "width": 0.908
+    },
+    {
+     "x": 1.1,
+     "top": 0.634,
+     "bottom": -0.278,
+     "width": 0.962
+    },
+    {
+     "x": 1.2,
+     "top": 0.601,
+     "bottom": -0.236,
+     "width": 0.985
+    },
+    {
+     "x": 1.3,
+     "top": 0.542,
+     "bottom": -0.171,
+     "width": 0.963
+    },
+    {
+     "x": 1.383,
+     "top": 0.453,
+     "bottom": -0.159,
+     "width": 0.866
+    }
+   ]
+  },
+  "pitch_nose_down": 5.0,
+  "sources": [
+   "Gignac & Erickson 2017 PMC5435714 (Sue skull length and 0.902 m quadrate width measured; shape traced from Stan CT)",
+   "Wolff 2009 PMC2748709 Fig. 1 (Sue lower jaw)",
+   "Snively 2019 PMC6387760 Fig. 1",
+   "Komodo dragon CT PMC8070356 and Carr 2017 PMC5372470 (skin thickness)"
+  ],
+  "confidence": {
+   "length": "high",
+   "rear_width": "high for bone",
+   "snout_width": "medium, 0.40 bone (0.32-0.43)",
+   "skin_thickness": "low, estimated from Komodo dragons",
+   "lips": "low, still argued"
+  }
+ },
+ "limb_sections": {
+  "sections": [
+   {
+    "segment": "thigh",
+    "fraction": 0,
+    "depth": 1.48,
+    "width": 0.5,
+    "forward_offset": 0.0,
+    "outward_offset": 0.085
+   },
+   {
+    "segment": "thigh",
+    "fraction": 0.25,
+    "depth": 1.35,
+    "width": 0.49,
+    "forward_offset": -0.02,
+    "outward_offset": 0.065
+   },
+   {
+    "segment": "thigh",
+    "fraction": 0.5,
+    "depth": 1.16,
+    "width": 0.47,
+    "forward_offset": -0.05,
+    "outward_offset": 0.035
+   },
+   {
+    "segment": "thigh",
+    "fraction": 0.75,
+    "depth": 0.92,
+    "width": 0.45,
+    "forward_offset": -0.07,
+    "outward_offset": 0.012
+   },
+   {
+    "segment": "thigh",
+    "fraction": 1,
+    "depth": 0.68,
+    "width": 0.42,
+    "forward_offset": -0.08,
+    "outward_offset": 0
+   },
+   {
+    "segment": "shank",
+    "fraction": 0,
+    "depth": 0.68,
+    "width": 0.42,
+    "forward_offset": -0.08,
+    "outward_offset": 0
+   },
+   {
+    "segment": "shank",
+    "fraction": 0.25,
+    "depth": 0.65,
+    "width": 0.42,
+    "forward_offset": -0.09,
+    "outward_offset": 0
+   },
+   {
+    "segment": "shank",
+    "fraction": 0.5,
+    "depth": 0.46,
+    "width": 0.4,
+    "forward_offset": -0.05,
+    "outward_offset": 0
+   },
+   {
+    "segment": "shank",
+    "fraction": 0.75,
+    "depth": 0.36,
+    "width": 0.36,
+    "forward_offset": -0.02,
+    "outward_offset": 0
+   },
+   {
+    "segment": "shank",
+    "fraction": 1,
+    "depth": 0.34,
+    "width": 0.36,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "metatarsus",
+    "fraction": 0,
+    "depth": 0.34,
+    "width": 0.36,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "metatarsus",
+    "fraction": 0.25,
+    "depth": 0.29,
+    "width": 0.34,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "metatarsus",
+    "fraction": 0.5,
+    "depth": 0.28,
+    "width": 0.33,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "metatarsus",
+    "fraction": 0.75,
+    "depth": 0.28,
+    "width": 0.36,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "metatarsus",
+    "fraction": 1,
+    "depth": 0.3,
+    "width": 0.42,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "upper_arm",
+    "fraction": 0,
+    "depth": 0.19,
+    "width": 0.15,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "upper_arm",
+    "fraction": 0.5,
+    "depth": 0.15,
+    "width": 0.13,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "upper_arm",
+    "fraction": 1,
+    "depth": 0.12,
+    "width": 0.11,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "forearm",
+    "fraction": 0,
+    "depth": 0.12,
+    "width": 0.11,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "forearm",
+    "fraction": 0.5,
+    "depth": 0.1,
+    "width": 0.09,
+    "forward_offset": 0,
+    "outward_offset": 0
+   },
+   {
+    "segment": "forearm",
+    "fraction": 1,
+    "depth": 0.075,
+    "width": 0.07,
+    "forward_offset": 0,
+    "outward_offset": 0
+   }
+  ],
+  "notes": [
+   "cut at right angles to the joint-to-joint line; fraction 0 at the upper joint",
+   "offsets move the centre of the section forward and outward from that line",
+   "thigh at fraction 0 is buried in the hip"
+  ],
+  "sources": [
+   "Snively 2019 PMC6387760 Fig. 1C",
+   "Hutchinson 2011 PMC3192160 Figs 2, 3",
+   "Bates 2009 PMC2639725 Figs 5, 6, Tables 2, 3",
+   "offsets and arm sections: judgement"
+  ],
+  "confidence": {
+   "depth": "medium",
+   "width": "low for the thigh (0.30-0.55), medium below the knee",
+   "offsets": "low",
+   "arm": "low, estimated"
+  }
+ },
+ "foot": {
+  "length_heel_pad_to_claw_3": 0.8,
+  "width_toe_tips_2_to_4": 0.692,
+  "heel_back_x": 0.012,
+  "heel_pad": {
+   "width": 0.35,
+   "thickness_under_toe_base": 0.13,
+   "note": "broad in adults; size is judgement"
+  },
+  "toe_joints": {
+   "toe_2": [
+    [
+     0.129,
+     0.29,
+     0.25
+    ],
+    [
+     0.289,
+     0.208,
+     0.11
+    ],
+    [
+     0.427,
+     0.138,
+     0.09
+    ],
+    [
+     0.641,
+     0.029,
+     0.02
+    ]
+   ],
+   "toe_3": [
+    [
+     0.149,
+     0.38,
+     0.26
+    ],
+    [
+     0.345,
+     0.38,
+     0.11
+    ],
+    [
+     0.501,
+     0.38,
+     0.085
+    ],
+    [
+     0.623,
+     0.38,
+     0.085
+    ],
+    [
+     0.812,
+     0.38,
+     0.02
+    ]
+   ],
+   "toe_4": [
+    [
+     0.129,
+     0.47,
+     0.25
+    ],
+    [
+     0.232,
+     0.529,
+     0.16
+    ],
+    [
+     0.315,
+     0.577,
+     0.095
+    ],
+    [
+     0.381,
+     0.616,
+     0.08
+    ],
+    [
+     0.427,
+     0.642,
+     0.08
+    ],
+    [
+     0.565,
+     0.722,
+     0.02
+    ]
+   ]
+  },
+  "toe_joint_note": "toe base, then each toe joint, then claw tip; toe 2 has 3 bones, toe 3 has 4, toe 4 has 5",
+  "toe_width_at_base": {
+   "toe_2": 0.165,
+   "toe_3": 0.19,
+   "toe_4": 0.155
+  },
+  "toe_height_at_first_joint": 0.2,
+  "toe_shape": "thick at the base, strong taper, pads very faint",
+  "angle_between_toe_bones": {
+   "toes_2_3": 27,
+   "toes_3_4": 30
+  },
+  "angle_heel_to_tips": {
+   "toes_2_3": 29.2,
+   "toes_3_4": 31.7,
+   "measured_total_range": [
+    51,
+    80
+   ]
+  },
+  "claw_with_keratin": {
+   "toe_2": 0.25,
+   "toe_3": 0.2,
+   "toe_4": 0.17
+  },
+  "claw_bone": {
+   "toe_2": 0.195,
+   "toe_3": 0.153,
+   "toe_4": 0.127
+  },
+  "hallux": {
+   "base": [
+    0.06,
+    0.24,
+    0.34
+   ],
+   "tip": [
+    0.14,
+    0.135,
+    0.14
+   ],
+   "length_with_claw": 0.24,
+   "direction": "inward and forward, never backward"
+  },
+  "foot_turn_walking_inward": [
+   5,
+   7
+  ],
+  "foot_turn_in_this_pose": 0,
+  "walking_foot_centre_from_midline": [
+   0.09,
+   0.11
+  ],
+  "standing_natural_from_midline": [
+   0.15,
+   0.25
+  ],
+  "stride_slow_walk": 3.63,
+  "sources": [
+   "McCrea 2014 PMC4108409 (Bellatoripes tracks; scaled to Sue for this model)",
+   "Sellers 2017 PMC5518979 s004.xml (laser-scanned Stan BHI 3033, joint centres x1.0266 by femur) (claw bones)",
+   "Mallon 2020 PMC7079176 Table 1 (CMN 11315, juvenile Albertosaurus) (toe joint fractions)",
+   "Hedrick 2019 PMC6822041 (claw keratin from birds)"
+  ],
+  "confidence": {
+   "length": "medium 0.72-0.90",
+   "width": "medium 0.57-0.75",
+   "claw_bone": "high",
+   "keratin": "low",
+   "hallux": "low",
+   "pads": "medium",
+   "standing_spacing": "judgement"
+  },
+  "toe_bend": {
+   "toe_2": [
+    0.355,
+    0.1745,
+    0.1
+   ],
+   "toe_3": [
+    0.42,
+    0.38,
+    0.095
+   ],
+   "toe_4": [
+    0.355,
+    0.6,
+    0.086
+   ],
+   "note": "one joint stands for the joints within each toe, so that the front of the toe stays on the ground while the heel rises"
+  }
+ },
+ "hand": {
+  "fingers": 2,
+  "palm": "faces inward",
+  "finger_1": {
+   "metacarpal": 0.063,
+   "length_with_bone_claw": 0.2,
+   "claw_bone": 0.1,
+   "claw_with_keratin": 0.125
+  },
+  "finger_2": {
+   "metacarpal": 0.108,
+   "length_with_bone_claw": 0.24,
+   "claw_bone": 0.09,
+   "claw_with_keratin": 0.115
+  },
+  "spread_between_fingers": 15,
+  "wrist_to_finger_2_tip": 0.35,
+  "palm_width": 0.1,
+  "sources": [
+   "Mallon 2020 PMC7079176 Table 1 (CMN 11315, juvenile Albertosaurus) scaled by humerus 0.390/0.222",
+   "Senter & Robins 2015 PMC4684415 (palms)"
+  ],
+  "confidence": "low: scaled from one juvenile of another genus; finger count high"
+ },
+ "eye": {
+  "eyeball_centre": [
+   4.071,
+   0.21,
+   3.458
+  ],
+  "eyeball_diameter": 0.125,
+  "eyeball_range": [
+   0.12,
+   0.17
+  ],
+  "visible_opening": [
+   0.07,
+   0.055
+  ],
+  "direction_off_straight_ahead": 53,
+  "direction_range": [
+   49,
+   65
+  ],
+  "sources": [
+   "Gignac & Erickson 2017 PMC5435714 Fig. 2C",
+   "Snively 2019 PMC6387760 Fig. 1",
+   "Lautenschlager 2022 PMC9372157 (eye in the upper part of the socket)"
+  ],
+  "confidence": {
+   "x_and_z": "high",
+   "y": "low, estimated",
+   "opening": "low",
+   "direction": "derived"
+  }
+ },
+ "nostril": {
+  "position": [
+   4.873,
+   0.11,
+   3.097
+  ],
+  "back_from_snout": [
+   0.045,
+   0.08
+  ],
+  "above_tooth_line": [
+   0.07,
+   0.145
+  ],
+  "sources": [
+   "Gignac & Erickson 2017 PMC5435714 Fig. 2C (bony opening)",
+   "Carr 2017 PMC5372470 Fig. 4"
+  ],
+  "confidence": "medium; fleshy position is inferred"
+ },
+ "ear": {
+  "position": [
+   3.698,
+   0.42,
+   3.38
+  ],
+  "form": "small opening, no outer ear",
+  "sources": [
+   "Gignac & Erickson 2017 PMC5435714 Fig. 2C",
+   "Carr 2017 PMC5372470 Fig. 4"
+  ],
+  "confidence": "medium, +-0.05"
+ },
+ "mouth_corner": {
+  "position": [
+   4.029,
+   0.32,
+   3.03
+  ],
+  "back_from_snout_range": [
+   0.8,
+   1.0
+  ],
+  "lip_edge_head_frame": [
+   [
+    0.05,
+    -0.07
+   ],
+   [
+    0.2,
+    -0.095
+   ],
+   [
+    0.38,
+    -0.11
+   ],
+   [
+    0.6,
+    -0.075
+   ],
+   [
+    0.9,
+    -0.03
+   ]
+  ],
+  "sources": [
+   "Gignac & Erickson 2017 PMC5435714 (last upper tooth 0.62-0.67 back)",
+   "Carr 2017 PMC5372470 Fig. 4"
+  ],
+  "confidence": "low, inferred"
+ },
+ "angles": {
+  "femur_above_horizontal": 70.0,
+  "knee_inside": 138.719,
+  "ankle_inside": 145.974,
+  "shank_back_from_vertical": 20,
+  "metatarsus_forward_from_vertical": 14,
+  "elbow_inside": 101.422,
+  "wrist_inside": 154.996,
+  "upper_arm_below_horizontal_backward": 45,
+  "head_nose_down": 5.0,
+  "neck_base_to_head_slope": 14.381,
+  "tail": "level, drops 0.06 m to the tip",
+  "ranges": {
+   "femur_above_horizontal": [
+    65,
+    75
+   ],
+   "knee_inside": [
+    125,
+    145
+   ],
+   "ankle_inside": [
+    107.5,
+    151
+   ],
+   "elbow_inside": [
+    90,
+    106
+   ],
+   "wrist_inside": [
+    150,
+    158
+   ],
+   "head_nose_down": [
+    0,
+    10
+   ],
+   "tail_tip_below_hip": [
+    0,
+    0.5
+   ]
+  },
+  "ranges_note": "the leg's ranges are the span of the five poses tried in Bishop 2018 Fig. 4; the best fit is 70, 140 and 146",
+  "sources": [
+   "Bishop 2018 PMC6215443 Fig. 4 (Daspletosaurus)",
+   "Senter & Robins 2015 PMC4684415 and White 2015 PMC4569425 (arm)",
+   "Marugan-Lobon 2013 PMC3740149 and Bever 2011 PMC3154410 (head)",
+   "van Bijlert 2021 PMC8059583 (level tail)"
+  ],
+  "confidence": "medium for the leg (close relative), low for arm, neck and head; McCrea 2014 PMC4108409 uses knee 110, ankle 140 for a tyrannosaurid trackmaker, citing Hutchinson & Garcia 2002"
+ },
+ "masses_kg": {
+  "this_outline": {
+   "total": 9240.0,
+   "total_with_lighter_head": 9150.0,
+   "volume_m3": 9.833,
+   "head": 437.0,
+   "neck": 752.0,
+   "trunk_with_pelvis_and_thighs": 5764.0,
+   "tail": 1796.0,
+   "both_shanks": 343.0,
+   "both_metatarsi_and_feet": 148.0,
+   "centre_of_mass": [
+    0.389,
+    0,
+    2.713
+   ]
+  },
+  "published": {
+   "total_range": [
+    8302,
+    9713
+   ],
+   "hutchinson_minimal": {
+    "total": 9502,
+    "head": 392,
+    "neck": 504,
+    "body": 5560,
+    "tail": 1171,
+    "both_thighs": 1287,
+    "both_shanks": 407,
+    "both_feet": 123,
+    "arms": 11
+   },
+   "centre_of_mass_ahead_of_hip_sue": [
+    0.57,
+    0.8
+   ],
+   "centre_of_mass_ahead_of_hip_other_adults": [
+    0.38,
+    0.57
+   ]
+  },
+  "densities_kg_m3": {
+   "head": 990,
+   "head_alternative": 791,
+   "neck": 930,
+   "trunk": 740,
+   "behind_x_0_65_and_limbs": 1060
+  },
+  "sources": [
+   "Hutchinson 2011 PMC3192160 Tables 4-6",
+   "Snively 2019 PMC6387760 densities and Table 5",
+   "Mallon & Hone 2024 PMC11267449 Table S1 (8462 kg)"
+  ],
+  "confidence": "medium; this_outline is measured on the finished skin with the densities above"
+ }
+}

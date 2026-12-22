@@ -1,0 +1,15 @@
+# Large files that the scripts rebuild (see README.md)
+*.blend
+*.blend1
+*.blend2
+demo_skin/
+render/
+training_model/
+
+# The repository ignores .npz files elsewhere
+!tyrannosaurus_rex/walk.npz
+
+build/
+venv/
+__pycache__/
+.ruff_cache/
