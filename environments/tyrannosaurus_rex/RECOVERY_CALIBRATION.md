@@ -6,7 +6,8 @@ Recover stage's `config/` directory. Pin the same parent across training seeds.
 Use the optional procedure below to register a shared reference for the model.
 
 The [physics-r7 measurements](../../docs/investigations/TREX_RECOVERY_STAGE_FIRST_RUNS_2026_08.md)
-remain historical diagnostics. The r12 pushed-statue reward serves the collapse monitor.
+remain historical diagnostics. No Hold is certified on the current body (physics r13), so no
+profile is registered. The pushed statue's reward in `recover.toml` serves the collapse monitor.
 It measures neither the settled Hold height nor limits for returning to a stable posture.
 
 ## Register a shared profile

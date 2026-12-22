@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
+  (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
+  refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
+  down from 0.525–1.05 m/s. See the [review](docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) and the
+  [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The 60 cm Triceratops robot has a new guided walk, a slow four-beat gait
   tuned for 0.25 m/s. It eases into motion and squares its feet up on a stop.
   Locomote and Follow now command 0.125–0.25 m/s with a 0.375 m/s speed
@@ -121,8 +126,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Demonstration skins from Blender.** The T. rex viewer takes `--skin PACK`, and
   `python -m environments.shared.scripts.demo_skin render` films a pack on a recorded walk. A pack replaces the
   model's render skins and leaves its physics and plant fingerprints unchanged. `demo_skin rig` exports the skeleton
-  and current skin for a Blender starter file. See the
+  and current skin for a Blender starter file and, with `--trace`, a recorded walk to play there. See the
   [T. rex guide](environments/tyrannosaurus_rex/README.md#demonstration-skins).
+
+- **The sources of the sculpted adult T. rex** are in `art/`: its measurements with the paper behind each one, the
+  scripts that build it in Blender, and `art/tools/export_training_skin.py`, which makes the training model's skin from
+  it. The Blender scene and the full-size skin are too large to commit. The [art guide](art/README.md) explains how to
+  rebuild them.
 
 - Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
   and where pressure falls on loaded box pads. Quadrupeds also report front
@@ -3473,6 +3483,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
+  T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
+  earlier run only from its original checkout.
+  - Train two fresh Hold runs, `trex_hold_r13_m_s44` and `trex_hold_r13_m_s43`
+    ([settings](docs/NEXT_STEPS.md#3-recommended-training-sessions)). They replace the pair planned on r12. The PPO
+    recipe is unchanged (`hyperparameters_sha256` `sha256:054ab483…`). The task fingerprint of every T. rex stage and
+    behavior recipe moved, and so did the Hold gate's.
+  - Export Blender demonstration packs again on the current skeleton. `demo_skin` refuses a pack made before r13 and
+    names the bodies that moved.
+
 - **Runs started after R2 and before R3 do not resume, re-enter or serve as a trunk; start a new run** (decision
   D-D82, its third change, R3).
   - Their hold reports (`stance_gate_report.*`, `stance_heading_report.*`, the `stance_…panel_selected.csv`
@@ -4201,6 +4221,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
+  r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).
+  - **Body.** The old legs were about a third too long for the body. Every joint center, mass, center of mass and
+    inertia now comes from a 9.2-tonne adult at 21% scale: 85.57 kg (was 85.52), hips 0.625 m up (0.877), hip to knee
+    0.236 m (0.368) and knee to ankle 0.237 m (0.335). The 59 observations and 15 actions are the same in order and
+    meaning. `test_adult_proportions.py` holds the joint centers, the total mass and the center of mass to
+    the life-size measurements. Each foot stands 12 mm further out than the adult's, so that the inner toes stay
+    apart, and a reset whose noise pushes one foot into the other draws it again.
+  - **Servos.** Hip pitch 1200 → 700, hip roll 600 → 400, knee 1500 → 1800, ankle 900 → 1000 and neck and head
+    200/80 → 140/55 N·m/rad. The neck and head springs carry their own weight, as the tail's do.
+  - **Settings.** Lengths scale by 0.7125 and speeds by its square root. Cruise goes from 1.05 to 0.89 m/s and the
+    tracking window from 1.12 to 0.92 s. The height range is 0.47–1.05 m (0.70–1.55). The statue-derived references are
+    re-measured: hold 4341.64 ± 33.24, locomote 1253.99 ± 1594.00 and recover 1833.6 ± 893.0. The recover push is 143.7 N
+    (159.7). Hold's center-of-pressure band keeps its width and moves forward with the zero action's own pressure, from
+    [-0.6, +0.4] to [-0.2, +0.8] half-lengths. Reward weights and the bars on angles, loads and counts are unchanged.
+  - **Statue.** Clean on 40 of 40 certification seeds at all six headings and on 238 of 240 further seeds.
+  - **Reference walk.** `scripts/reference_walk.py` plans its footfalls and moves the trunk over them as a linear
+    inverted pendulum. It walks at 0.586 m/s in 0.24 m steps, and `brake()` brings it to a stand.
+  - **Skin.** The visible skin is the sculpted adult's, in `anatomical/assets/skins/`. It replaces the 25 skins embedded
+    in the MJCF.
 
 - **The hold reports and their keys are named for the hold (decision D-D82, PR R3 of four): schema ids, stage files
   and `[curriculum]` keys.**
@@ -8000,6 +8041,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   says.
 
 ### Removed
+- **The generators of the old T. rex skin**, `scripts/build_integument.py` and `scripts/hindlimb_surface.py`. The skin
+  now comes from Blender through `art/tools/export_training_skin.py`.
 - **Result-summary schema 2** (decision D-D63 (5)). The readers accept
   schema 5 alone: `result_schema.SUPPORTED_RESULT_SCHEMA_VERSIONS` is
   `{5}`, and the version must be an integer (a `5.0` no longer passes). A

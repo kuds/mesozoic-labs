@@ -77,6 +77,23 @@ def pre_landing_stance(configs: dict[Any, Any]) -> None:
     stance["curriculum_kwargs"]["collapse_peak_floor_reference"] = 3766.6
 
 
+def plant_sizes_before_r13(configs: dict[Any, Any]) -> None:
+    """Set the T. rex hold and locomote stages back to the lengths, heights and speeds sized on the larger plant that
+    physics r13 replaced (plant_versions note 30), in place. The archived r10 plant is scored with them, and the env's
+    constructor defaults that r13 re-measured are written out for the same reason."""
+    constructor = {"natural_pitch": 0.012, "healthy_z_range": (0.70, 1.55)}
+    configs[1]["env_kwargs"].update(
+        constructor,
+        speed_penalty_threshold=0.10,
+        stance_width_tolerance_m=0.05,
+        head_clearance_target=0.90,
+        head_clearance_tolerance=0.15,
+        nosedive_termination_threshold=0.508,
+        height_target_tolerance=0.06,
+    )
+    configs[2]["env_kwargs"].update(constructor, forward_vel_max=2.5)
+
+
 def digest(value: Any) -> str:
     import numpy as np
 
@@ -183,7 +200,10 @@ def use_archived_plant(work: Path, species: Any) -> None:
 
     class ArchivedTyrannosaurusRex(TyrannosaurusRexAnatomicalEnv):
         MODEL_PATH = model_path
-        # Measured r10 reward reference poses at 4c9d5e9b.
+        # Measured r10 reward references and height limits at 4c9d5e9b.
+        _SETTLED_PELVIS_HEIGHT_M = 0.9260
+        _MIN_HEAD_TIP_HEIGHT_M = 0.12
+        _MIN_SKULL_HEIGHT_M = 0.45
         _TAIL_SETTLED_QPOS = (0.00002, 0.0, 0.00006, 0.00018)
         _NECK_SETTLED_QPOS = (0.21401, 0.0, 0.22054)
         _LEG_SETTLED_QPOS = (
@@ -228,6 +248,7 @@ def run(tree: Path, work: Path, *, archived_r10: bool = False, explicit_off: boo
     configs = copy.deepcopy(committed)
     pre_landing_stance(configs)
     if archived_r10:
+        plant_sizes_before_r13(configs)
         configs[2]["curriculum_kwargs"]["collapse_peak_floor_reference"] = 1092.6
     for stage in (1, 2):
         if explicit_off:

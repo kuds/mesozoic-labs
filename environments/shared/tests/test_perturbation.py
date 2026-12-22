@@ -135,12 +135,14 @@ class TestDerivation:
         # through r11) and at 159.7 N on r12, whose skull lost the 0.2 kg bite
         # box: the home CoM sits 4.6 mm further back, so the home contact box's
         # nearest side margin shrinks 77.2 -> 74.6 mm (plant_versions note 24).
-        assert params["subtree_mass_kg"] == pytest.approx(85.52, abs=0.5)
-        assert params["com_height_m"] == pytest.approx(0.8815, abs=0.01)
-        assert params["support_radius_m"] == pytest.approx(0.0746, abs=0.001)
-        assert params["capture_velocity_mps"] == pytest.approx(0.2490, abs=0.01)
-        assert params["force_n"] == pytest.approx(159.7, abs=2.0)
-        assert params["impulse_ns"] == pytest.approx(31.9, abs=0.5)
+        # R13's lower body and shorter feet bring that margin to 53.9 mm and
+        # the push to 143.7 N (note 30).
+        assert params["subtree_mass_kg"] == pytest.approx(85.57, abs=0.05)
+        assert params["com_height_m"] == pytest.approx(0.5689, abs=0.005)
+        assert params["support_radius_m"] == pytest.approx(0.0539, abs=0.001)
+        assert params["capture_velocity_mps"] == pytest.approx(0.2239, abs=0.005)
+        assert params["force_n"] == pytest.approx(143.7, abs=2.0)
+        assert params["impulse_ns"] == pytest.approx(28.7, abs=0.5)
 
     def test_derivation_scales_linearly_with_the_multiple(self):
         mujoco = pytest.importorskip("mujoco")
@@ -236,7 +238,7 @@ class TestEnvIntegration:
         env = self._tyrannosaurus_rex(perturbation_capture_velocity_multiple=1.5)
         manifest = env.perturbation_manifest()
         assert manifest is not None
-        assert manifest["force_n"] == pytest.approx(159.7, abs=2.0)  # physics r12; 165.5 through r11
+        assert manifest["force_n"] == pytest.approx(143.7, abs=2.0)  # physics r13; 159.7 on r12
         assert manifest["direction"] == "uniform_horizontal"
 
     @pytest.mark.parametrize(

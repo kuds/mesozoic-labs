@@ -1,23 +1,20 @@
 """The T. rex locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
 At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
-``tracking_window_s`` (1.12 s), so the reference walk's within-stride sway, which is not a tracking error, cancels
-over a stride.  Measured on 2026-11-26 (physics r12) with ``roll_command_panel`` and
+``tracking_window_s`` (0.92 s), so the reference walk's within-stride sway, which is not a tracking error, cancels
+over a stride.  Measured on 2026-12-22 (physics r13) with ``roll_command_panel`` and
 ``evaluate_command_tracking_gate`` on the locomote panel (plan from 3042, 20 cruise and 5 stand episodes):
 
-- The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.633 m/s (heading offset 0):
-  tracking quality after 2 s 0.843 an episode (0.131 per step), in tolerance after the settle 0.888 to 0.953, mean
-  0.942 (per step 0.101 to 0.124), speed ratio 1.000 to 1.007, longest stop 0 s, 2.422 a cruise step (1.002 per
-  step).  It clears the tracking fraction and the speed ratio on 20/20 and fails ``heading_settle`` on 20/20, its
-  only failing bar.  On its scripted start a centred stride mean of its speed reaches the speed tolerance at about
-  1.95 s, so the gate's trailing window first reads in tolerance at 2.51-2.54 s (seeds 3042-3045), after the
-  2.12 s allowance (1 s + 0 + the 1.12 s window); the per-step speed first reads within tolerance at 1.54-1.62 s,
-  but sways.  With a quicker start (``settle`` 0.05 s, ``ramp_cycles`` 0.3; 10 cruise episodes) it settles on 10/10
-  and every episode passes (in tolerance after the settle 0.951 to 1.000 under v2).
-  Replaying the same ten starts with integrated yaw (v3) gives 0.9493 to 1.000 and ten passes.
-- The statue (the zero action) on the committed panel: 0.0021 tracking a step, 0.801 a cruise step, in tolerance
-  after the settle 0.000 and 0/20 cruise successes: it FAILS (heading_settle, the tracking fraction, the speed
-  ratio and the gait clause on every cruise episode); its stand episodes pass (5/5), exactly as per step.
+- The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.586 m/s (heading offset 0):
+  tracking quality after 2 s 0.880 an episode (0.307 per step), in tolerance after the settle 0.894 to 0.915, mean
+  0.910, speed ratio 0.965 to 0.976, longest stop 0 s, 2.514 a cruise step.  It clears the tracking fraction and
+  the speed ratio on 20/20 and fails ``heading_settle`` on 20/20, its only failing bar: it stands for 0.3 s, shifts
+  its weight for 0.78 s and builds its stride over the next steps, so the trailing window fills with walking after
+  the 1.92 s allowance (1 s + 0 + the 0.92 s window).  With a quicker start (``settle`` 0, ``start`` 0.35 s,
+  ``ramp_cycles`` 0.7; 10 cruise episodes) it settles on 10/10 and every episode passes.
+- The statue (the zero action) on the committed panel: 0.80 a cruise step, in tolerance after the settle 0.000: it
+  FAILS (heading_settle, the tracking fraction, the speed ratio and the gait clause on every cruise episode); its
+  stand episodes pass, exactly as per step.
 
 The tests below roll reduced panels of the same plan (its first cruise seeds and first stand seed).
 """
@@ -43,10 +40,10 @@ from environments.shared.model_id import ModelId
 from environments.tyrannosaurus_rex.scripts.reference_walk import ReferenceWalk
 
 TYRANNOSAURUS_REX = ModelId("tyrannosaurus_rex", "anatomical")
-#: The reference walk's measured speed along its heading (its nominal stride over period, 0.66 m / 1.04 s, is 0.635).
-REFERENCE_SPEED = 0.633
+#: The reference walk's speed along its heading: its stride over its period, 0.4805 m / 0.82 s.
+REFERENCE_SPEED = 0.586
 #: The gait module's leg length on this plant (the locomote TOML's flight-cap comment).
-LEG_LENGTH_M = 0.917
+LEG_LENGTH_M = 0.615
 
 
 def _walk():
@@ -54,7 +51,7 @@ def _walk():
 
 
 def _matched(stage):
-    """The stage with the command matched to the reference walk: speed_range (0.633, 0.633), heading offset 0."""
+    """The stage with the command matched to the reference walk: speed_range (0.586, 0.586), heading offset 0."""
     command = dataclasses.replace(
         stage["env_kwargs"]["command_config"],
         speed_range=(REFERENCE_SPEED, REFERENCE_SPEED),
@@ -146,43 +143,44 @@ def statue_panel():
 
 
 def test_the_walk_declares_the_stride_at_half_cruise_as_its_tracking_window():
-    """1.12 s, 112 control steps: the reference's 1.04 s stride at 0.633 m/s scaled to 0.5 x cruise (0.525 m/s) by
+    """0.92 s, 92 control steps: the reference's 0.82 s stride at 0.586 m/s scaled to 0.5 x cruise (0.445 m/s) by
     T ~ v^-0.4, within 1.5 x the reference stride (decision D-D64)."""
     stage = _walk()
     command = stage["env_kwargs"]["command_config"]
     dt = 0.01
-    assert command.tracking_window_s == 1.12
-    assert tracking_window_steps(command.tracking_window_s, dt) == 112
-    assert ReferenceWalk.period == 1.04
+    assert command.tracking_window_s == 0.92
+    assert tracking_window_steps(command.tracking_window_s, dt) == 92
+    assert ReferenceWalk.period == 0.82
     assert ReferenceWalk.stride / ReferenceWalk.period == pytest.approx(REFERENCE_SPEED, abs=0.002)
     slowest = 0.5 * command.cruise_speed
     assert command.speed_range[0] == pytest.approx(slowest)
     stride = ReferenceWalk.period * (slowest / REFERENCE_SPEED) ** -0.4
     assert round(stride / dt) * dt == pytest.approx(command.tracking_window_s)
     assert command.tracking_window_s <= 1.5 * ReferenceWalk.period
-    # The dimensionless stride the Compsognathus windows are scaled from: T sqrt(g / L) = 3.40 at Froude 0.0445.
-    assert ReferenceWalk.period * math.sqrt(9.81 / LEG_LENGTH_M) == pytest.approx(3.40, abs=0.005)
-    assert REFERENCE_SPEED**2 / (9.81 * LEG_LENGTH_M) == pytest.approx(0.0445, abs=0.0001)
+    # The dimensionless stride, T sqrt(g / L), and the Froude number.  The Compsognathus windows were scaled from the
+    # r12 walk's 3.40 at 0.0445; a stride shortens with speed, and this walk is the faster one for its legs.
+    assert ReferenceWalk.period * math.sqrt(9.81 / LEG_LENGTH_M) == pytest.approx(3.27, abs=0.01)
+    assert REFERENCE_SPEED**2 / (9.81 * LEG_LENGTH_M) == pytest.approx(0.0569, abs=0.0001)
 
 
 def test_the_reference_walk_clears_the_tracking_bars_and_fails_only_heading_settle(reference_panel):
-    """Seeds 3042-3044 under the matched command: in tolerance after the settle 0.93-0.95 (per step about 0.1),
-    quality 0.81-0.87 after 2 s (per step 0.12-0.14); the scripted start alone fails heading_settle."""
+    """Seeds 3042-3044 under the matched command: in tolerance after the settle 0.907-0.912, quality 0.88-0.89 after
+    2 s (per step 0.30-0.31); the scripted start alone fails heading_settle."""
     rollout, result, thresholds = reference_panel
     measurement = rollout.measurement.as_dict()
-    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 1.12
+    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 0.92
     command = _matched(_walk())["env_kwargs"]["command_config"]
     cruise = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "cruise"]
     assert [e.seed for _, e in cruise] == [3042, 3043, 3044]
     for index, episode in cruise:
         assert episode.full_horizon
         assert episode.tracking_fraction_after_settle >= 0.90 > thresholds.min_cruise_tracking_fraction
-        assert 0.99 <= episode.speed_ratio <= 1.02
+        assert 0.95 <= episode.speed_ratio <= 1.0
         assert episode.longest_stop_s == 0.0
         assert not episode.first_event_settled
         assert _reasons(result, index) == {"heading_settle"}
         windowed, per_step = _quality_after_2s(rollout.steps[index], command)
-        assert windowed >= 0.78 and per_step <= 0.16
+        assert windowed >= 0.80 and per_step <= 0.35
     stand = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "stand"]
     assert [e.seed for _, e in stand] == [3053]
     assert _reasons(result, stand[0][0]) == set() and stand[0][1].stand_hold_fraction == 1.0
@@ -190,18 +188,16 @@ def test_the_reference_walk_clears_the_tracking_bars_and_fails_only_heading_sett
 
 
 def test_a_quicker_start_settles_and_passes_every_episode(monkeypatch):
-    """settle 0.05 s and ramp_cycles 0.3 reach speed tolerance well inside the window-fill allowance: heading_settle is
+    """settle 0, start 0.35 s and ramp_cycles 0.7 reach speed tolerance well inside the window-fill allowance: heading_settle is
     attainable on this plant; the panel fails only for its size (survival_lcb at one episode)."""
-    monkeypatch.setattr(ReferenceWalk, "settle", 0.05)
-    monkeypatch.setattr(ReferenceWalk, "ramp_cycles", 0.3)
+    monkeypatch.setattr(ReferenceWalk, "settle", 0.0)
+    monkeypatch.setattr(ReferenceWalk, "start", 0.35)
+    monkeypatch.setattr(ReferenceWalk, "ramp_cycles", 0.7)
     rollout, result, thresholds = _roll(_matched(_walk()), cruise=1, stand=1, controller=_reference)
     cruise = rollout.episodes[0]
     assert cruise.family == "cruise" and cruise.seed == 3042
     assert cruise.first_event_settled
-    # Independently averaged the raw velocity and integrated yaw rate over 112 steps.
-    # Of steps 212 through 1000, 749 meet all four tolerances on this start.
-    assert cruise.tracking_fraction_after_settle == pytest.approx(749 / 789)
-    assert cruise.tracking_fraction_after_settle >= thresholds.min_cruise_tracking_fraction
+    assert cruise.tracking_fraction_after_settle == pytest.approx(1.0)
     assert result.episode_reasons == ((), ())
     assert all("lcb" in failure for failure in result.failures)
 

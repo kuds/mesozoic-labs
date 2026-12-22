@@ -390,7 +390,7 @@ class TestHeightTargetTracksStance:
         return float(env.data.xpos[env.pelvis_id, 2])
 
     def test_reward_is_saturated_at_the_settled_stance(self):
-        env = TyrannosaurusRexAnatomicalEnv(reset_noise_scale=0.0, height_weight=1.0, healthy_z_range=(0.75, 1.6))
+        env = TyrannosaurusRexAnatomicalEnv(reset_noise_scale=0.0, height_weight=1.0)
         try:
             settled = self._settled_height(env)
             reward = self._height_reward_at(env, settled)
@@ -406,10 +406,11 @@ class TestHeightTargetTracksStance:
 
     def test_reward_still_has_gradient_below_the_settled_stance(self):
         """The regression: a target below the stance flattens the whole band."""
-        env = TyrannosaurusRexAnatomicalEnv(reset_noise_scale=0.0, height_weight=1.0, healthy_z_range=(0.75, 1.6))
+        env = TyrannosaurusRexAnatomicalEnv(reset_noise_scale=0.0, height_weight=1.0)
         try:
             settled = self._settled_height(env)
             floor = env.healthy_z_range[0]
+            assert floor < settled - 0.1
             # Sample the healthy band between the fallen floor and the stance.
             sagged = [settled - f * (settled - floor) for f in (0.25, 0.5, 0.75)]
             rewards = [self._height_reward_at(env, z) for z in sagged]
@@ -434,7 +435,9 @@ class TestSettledPoseTargetsTrackTheStatue:
     note 20: the preloaded tail springs hold the tail at the keyframe zeros
     instead of drooping with tail_1 on its ventral stop, decision D-D44), and
     again on r12 (the 0.2 kg head_bite box removed from the snout with the
-    hunt, decision D-D59, which lets the neck and head settle higher).
+    hunt, decision D-D59, which lets the neck and head settle higher), and
+    on r13 (note 30: the neck and head springs are preloaded too, so the
+    statue holds the keyframe's neck).
     Nothing derives them from the plant at run time, so a gain, spring or mass
     edit that moves the neck or tail would silently re-centre the statue off
     its own targets; this re-measures them instead, as
@@ -470,6 +473,7 @@ class TestSettledPoseTargetsTrackTheStatue:
         # 0.05 is under 2e-4 rad.  On r10: 0.21401 / 0.0 / 0.22054 and
         # 0.00002 / 0.0 / 0.00006 / 0.00018, 40-seed sd under 3e-4 rad.  On
         # r12: 0.20784 / 0.0 / 0.21222 and 0.00015 / 0.0 / 0.00010 / 0.00018.
+        # On r13: 0.00016 / 0.0 / 0.00005 and 0.00038 / 0.0 / -0.00014 / -0.00027.
         np.testing.assert_allclose(neck, TyrannosaurusRexAnatomicalEnv._NECK_SETTLED_QPOS, atol=1e-4)
         np.testing.assert_allclose(tail, TyrannosaurusRexAnatomicalEnv._TAIL_SETTLED_QPOS, atol=5e-4)
 
@@ -606,12 +610,16 @@ class TestSubstepContactAggregation:
                 if terminated:
                     pytest.fail("statue fell during settle")
 
-            # Amplitude tuned empirically (mujoco 3.10, seed 0): 0.3 survives
-            # ~157 steps and yields 9 caught events; 0.9 dies at step 36 with
-            # a single-event margin that any solver drift could delete.
+            # Drive tuned empirically (mujoco 3.10, seed 0) on r13: the knees
+            # and ankles at 0.12 survive all 400 steps and yield 79 caught
+            # events (32 at 0.10, 65 at 0.15).  The r12 drive, every joint at
+            # 0.3, falls at step 32 with none.
+            drive = np.zeros(env.action_space.shape)
+            for name in ("r_knee_act", "r_ankle_act", "l_knee_act", "l_ankle_act"):
+                drive[env.model.actuator(name).id] = 0.12
             caught = 0
             for t in range(400):
-                action = np.full(env.action_space.shape, 0.3 * np.sin(2 * np.pi * t / 5.0), dtype=np.float32)
+                action = (drive * np.sin(2 * np.pi * t / 5.0)).astype(np.float32)
                 substep_forces.clear()
                 _, _, terminated, _, info = env.step(action)
 
@@ -632,10 +640,10 @@ class TestSubstepContactAggregation:
                     break
 
             # Structurally zero before the aggregation existed: info equalled
-            # the boundary sample, so no step could diverge.  Measured 9 at
-            # the tuned drive; >= 3 leaves solver-drift headroom while still
+            # the boundary sample, so no step could diverge.  Measured 79 at
+            # the tuned drive; >= 20 leaves solver-drift headroom while still
             # proving the mechanism fires repeatedly, not by fluke.
-            assert caught >= 3, (
+            assert caught >= 20, (
                 f"only {caught} control steps unloaded between boundary samples in "
                 "this rollout -- the aggregation regression has lost its witness; "
                 "retune the drive before trusting the duty metric"
@@ -746,10 +754,10 @@ class TestSubstepHeightTermination:
 
             boundary_head = float(env.data.site_xpos[env.head_tip_site_id, 2])
             boundary_skull = float(env.data.xpos[env.skull_body_id, 2])
-            assert boundary_head > 0.12 and boundary_skull > 0.45
+            assert boundary_head > 0.07 and boundary_skull > 0.26
 
             # Index 0 = head_tip site check.
-            env._substep_min_heights = np.array([0.11, boundary_skull])
+            env._substep_min_heights = np.array([0.06, boundary_skull])
             env._substep_contact_step = env._step_count
             terminated, info = env._is_terminated()
             assert terminated
@@ -757,7 +765,7 @@ class TestSubstepHeightTermination:
             assert info["head_tip_z"] == pytest.approx(boundary_head)
 
             # Index 1 = skull body check.
-            env._substep_min_heights = np.array([boundary_head, 0.44])
+            env._substep_min_heights = np.array([boundary_head, 0.25])
             env._substep_contact_step = env._step_count
             terminated, info = env._is_terminated()
             assert terminated
@@ -777,3 +785,19 @@ class TestSubstepHeightTermination:
             assert not terminated, f"stale height aggregate terminated a fresh episode: {info}"
         finally:
             env.close()
+
+
+@pytest.mark.parametrize("seed", [3111, 3121, 7068])
+def test_no_episode_starts_with_one_foot_inside_the_other(seed, monkeypatch):
+    """The adult's feet are close together: on these seeds the first draw of the joint noise pushes the inner toes
+    into each other, by up to 17 mm, so the reset draws it again."""
+    with build_env(ModelId("tyrannosaurus_rex", "anatomical"), "hold") as env:
+        env = env.unwrapped
+        env.reset(seed=seed)
+        assert not env._feet_touch()
+        start = env.data.qpos.copy()
+        env.reset(seed=seed)
+        np.testing.assert_array_equal(env.data.qpos, start)
+        monkeypatch.setattr(type(env), "_part_feet", lambda self: None)
+        env.reset(seed=seed)
+        assert env._feet_touch()

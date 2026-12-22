@@ -464,13 +464,16 @@ def _tyrannosaurus_rex_stage_config() -> dict[str, Any]:
 
 
 def _ramped(command: np.ndarray, *, steps: int, horizon: int, start: int = 0) -> Any:
-    """Ramp to *command* over *steps* control steps starting at *start* in each full-length episode."""
+    """Ramp to *command* (one for every episode, or a row per episode) over *steps* control steps starting at *start*
+    in each full-length episode."""
     calls = {"n": 0}
+    commands = np.atleast_2d(command)
 
     def predict(_obs: np.ndarray) -> np.ndarray:
-        step = calls["n"] % horizon
+        episode, step = divmod(calls["n"], horizon)
         calls["n"] += 1
-        return command * min(1.0, max(0.0, (step - start + 1) / steps))
+        row: np.ndarray = commands[episode % len(commands)]
+        return row * min(1.0, max(0.0, (step - start + 1) / steps))
 
     return predict
 
@@ -479,25 +482,20 @@ class TestThePadCentreOfPressure:
     def test_a_pad_pushed_onto_its_front_edge_fails_the_bar_alone_and_the_statue_reads_under_it(
         self, tmp_path, monkeypatch
     ):
-        """Real physics on the current plant (physics r12; the bar was calibrated on r8).
+        """Real physics on the current plant (physics r13; the bar was calibrated on r8).
 
-        The left ankle, ramped to -0.095 over the first 300 steps, leans the
-        animal onto its right pad's front edge: that pad pitches about a degree
-        toe-down, as the r8 seed-44 left foot does, and stays inside the
-        block's tilt, corner-lift and contact bars, so the centre-of-pressure
-        bar is the one that refuses it; without it every episode is clean.
-        The statue the same report rolls reads under the bar, whatever this
-        plant's own baseline is.  On r8 -0.075 sufficed (rows 0.864-0.929);
-        r9's elliptic cone left 1 of those 3 episodes clean, -0.0825 read
-        0.829-1.000 with the corner lift at most 3.8 mm, and -0.085 tripped
-        the 4 mm corner-lift bar too.  r10's level tail (D-D44) leaves 1 of
-        3 clean at -0.0825 (0.759) and -0.085, a row at 0.806 at -0.0875;
-        -0.09 reads 0.829-1.000 with the corner lift at most 3.7 mm, and
-        -0.095 trips the corner-lift bar.  r12, whose statue stands 4.6 mm
-        further back (the skull's 0.2 kg bite box gone, plant_versions note
-        24), leaves 1 of 3 clean at -0.09 (0.789) and a row at 0.812 at
-        -0.0925; -0.095 reads 0.836-1.000 with the corner lift at most
-        3.6 mm, and -0.0975 trips the corner-lift bar.
+        The ankles, ramped over the first 300 steps, lean the animal onto a
+        pad's front edge: that pad pitches about a degree toe-down, as the r8
+        seed-44 left foot does, and stays inside the block's tilt, corner-lift
+        and contact bars, so the centre-of-pressure bar is the one that refuses
+        it; without it every episode is clean.  The statue the same report
+        rolls reads under the bar, whatever this plant's own baseline is.
+        On r13's pad, 84 mm long to r12's 140, the corner-lift bar (2.9 mm)
+        leaves less room and no one command does it on all three starts: both
+        ankles at -0.05 read 0.873 and 0.924 on seeds 3042 and 3043 with the
+        corner lift at most 2.6 mm, but 0.728 on seed 3044, where the left
+        ankle alone at -0.065 reads 0.901 (2.0 mm).  Through r12 the left
+        ankle alone sufficed on all three (-0.075 on r8, -0.095 on r12).
         """
         config = _tyrannosaurus_rex_stage_config()
         curriculum = config["curriculum_kwargs"]
@@ -505,11 +503,13 @@ class TestThePadCentreOfPressure:
         _record_stage(tmp_path, config, model_id=TYRANNOSAURUS_REX)
         env = model_env_class(TYRANNOSAURUS_REX)(**config["env_kwargs"])
         try:
-            command = np.zeros(int(env.action_space.shape[0]))
-            command[env.model.actuator("l_ankle_act").id] = -0.095
+            left, right = (env.model.actuator(f"{side}_ankle_act").id for side in "lr")
+            commands = np.zeros((EPISODES, int(env.action_space.shape[0])))
         finally:
             env.close()
-        predict = _ramped(command, steps=300, horizon=TYRANNOSAURUS_REX_HORIZON)
+        commands[:2, [left, right]] = -0.05
+        commands[2, left] = -0.065
+        predict = _ramped(commands, steps=300, horizon=TYRANNOSAURUS_REX_HORIZON)
         report = _report(monkeypatch, tmp_path, predict, model_id=TYRANNOSAURUS_REX, stage_config=config)
         assert report["passed"] is False and report["result"]["n_clean"] == 0
         for row in report["episode_evidence"]:

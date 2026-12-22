@@ -945,10 +945,68 @@ observation_schema = "bipedal-heading-free/v1"
 #     An articulated render skin replaces the visible collision primitives.
 #     See docs/reviews/TREX_ANATOMICAL_REVIEW_2026_11.md for stance, physical
 #     walking trials and evaluation-only transfers of archived r10 policies.
+# 30. The T-Rex rebuilt to the proportions of an evidence-based adult
+#     (decision D-D85, December 2026).  Physics r12 stood on legs a third too
+#     long: its hips were 0.32 of its snout-to-tail length up, and those of an
+#     adult the size of FMNH PR 2081 (Sue) are at 0.25.  R13 is that adult at
+#     21% scale.  Every joint centre, mass, centre of mass and inertia comes
+#     from the finished animal of art/tyrannosaurus_rex, whose
+#     sculpt/adult.json gives the published source of each measurement:
+#     9240 kg x 0.21^3 = 85.57 kg (r12 85.52), hips 0.626 m up in the rig pose
+#     (0.877), hip to knee 0.236 m and knee to ankle 0.237 m (0.368 and 0.335).
+#     The home keyframe holds the hip -3.3 deg and the ankle +3.3 deg from that
+#     pose, which puts the soles under the centre of mass.  The feet stand
+#     12 mm further out each than in the adult's narrow walking track, because
+#     in that track the inner toes of the two feet touched on 38 of 280 noisy
+#     starts of the zero action after it had settled for 3 s, and here on none.
+#     A reset whose noise pushes one foot into the other draws the joints'
+#     noise again (base_env.py, _part_feet).
+#
+#     The joint tree, the actuator and sensor order, the 59 observations and
+#     the 15 actions are unchanged.  The springs of the neck and head are now
+#     preloaded like the tail's, and the stance midpoints of the hip, knee and
+#     ankle servos carry the settled gravity load, so the statue settles on the
+#     home pose (within 0.012 deg on every sagittal leg joint; r12 2.5 deg).
+#     Gains: hip pitch kp 1200 -> 700, hip roll 600 -> 400, knee 1500 -> 1800,
+#     ankle 900 -> 1000, neck 200 / 80 -> 140 / 55; leg damping 45 -> 30.
+#     Also: neck yaw kp 100 -> 70; damping of the neck pitch / neck yaw / head
+#     12 / 10 / 8 -> 9 / 7 / 4 and of the tail 30 -> 20; armature of the legs
+#     0.10 -> 0.05 and of the neck pitch / neck yaw / head 0.05 / 0.03 / 0.03 ->
+#     0.03 / 0.02 / 0.02; toe damping 15 -> 5.5, armature 0.10 -> 0.01, spring
+#     40 -> 44 and range about rest +/-37.5 -> -60/+40 deg; knee range about
+#     home +/-50 -> +/-45 deg.
+#     Hip roll keeps 2 x (kp + spring) = 880 N.m/rad at 1.84 times the settled
+#     m.g.h of 477 (r12 1.76).  The toes stay passive: 44 N.m/rad each, hinged
+#     where the adult's toes bend.
+#
+#     Re-measured with it: target_z 0.9260 -> 0.6246, natural_pitch 0.012 ->
+#     -0.001, nosedive_termination_threshold 0.508 -> 0.521 (the absolute cut
+#     stays -0.520), healthy_z_range (0.70, 1.55) -> (0.47, 1.05), the head
+#     floors 0.12 / 0.45 -> 0.07 / 0.26 m, the settled leg, neck and tail
+#     targets, and the foot's support span.  Lengths in the stage files scale
+#     by 0.7125, the ratio of the hip heights (0.6246 / 0.8766 m), and speeds
+#     by its square root, which keeps every Froude number: cruise 1.05 -> 0.89
+#     m/s.  The centre-of-pressure band keeps its width and moves forward with the
+#     statue's own pressure, [-0.6, +0.4] -> [-0.2, +0.8] half-lengths.  The
+#     reward weights and every angle, load and count bar carry.  The
+#     push that recover derives falls from 159.7 to 143.7 N.
+#
+#     The statue: clean on 40/40 of the certification seeds 3042-3081
+#     at each of the six headings and on 238/240 out of sample.
+#     Statue references: hold 4341.64 +/- 33.24, locomote 1253.99 +/- 1594.00 and recover's
+#     pushed statue 1833.6 ± 893.0.  scripts/reference_walk.py walks it at
+#     0.586 m/s, the 1.28 m/s estimated for a life-size adult (van Bijlert et
+#     al. 2021) at the same Froude number, in steps of 0.24 m.
+#
+#     The render skin is the adult's, bound to these bodies.  PHYSICS moves
+#     12 -> 13, VISUAL 6 -> 7, and the POLICY INTERFACE 18 -> 19 because the
+#     home controls and touch volumes changed.  Every T-Rex checkpoint of
+#     physics r12 or earlier is invalidated; no widen applies.  See
+#     docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md.
 [plants.tyrannosaurus_rex.anatomical]
-physics_revision = 12
-policy_interface_revision = 18
-visual_revision = 6
+physics_revision = 13
+policy_interface_revision = 19
+visual_revision = 7
 observation_schema = "bipedal-heading-free/v1"
 
 # 7. Brachiosaurus can stand: residual action mapping and load-bearing servos.

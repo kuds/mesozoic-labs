@@ -1,7 +1,7 @@
 """Tests for the floor-truth morphology: the explicit six-model registry, and the measurement manifest.
 
 The anchors are the current plants (``61a3424``, mujoco 3.10.0): body weights
-838.95 (the T-Rex since its physics r12) / 147.15 (the velociraptor since its physics r5) / 9.81 / 15.55 / 84.66 (the
+839.45 (the T-Rex since its physics r13) / 147.15 (the velociraptor since its physics r5) / 9.81 / 15.55 / 84.66 (the
 dibothrosuchus since its physics r4) / 1719.69 N, every sole frame normal
 ``-z`` and forward ``+x``, and the authored home soles lie flat.  The registry is explicit for all six models, and
 :data:`GENERIC_ONLY` / :data:`REGISTRY_ONLY` name every place it departs from
@@ -55,7 +55,7 @@ MODEL_IDS = (
 )
 BODY_WEIGHT_N = {
     ALLOSAURUS_FRAGILIS: 14540.38,
-    TYRANNOSAURUS_REX: 838.95,  # 85.52 kg since physics r12 (the 0.2 kg bite box left; r11 840.91 N)
+    TYRANNOSAURUS_REX: 839.45,  # 85.57 kg since physics r13 (r12 838.95 N, r11 840.91 N)
     VELOCIRAPTOR_MONGOLIENSIS: 147.15,  # 15.0 kg since physics r5 (r4 13.5 kg, 132.44 N)
     COMPSOGNATHUS_LONGIPES: 9.81,
     COMPSOGNATHUS_LONGIPES_ROBOT: 15.55,
@@ -132,11 +132,11 @@ SOLE = {
 
 
 #: The registry's ankle and declared support span (heel line, toe line; m ahead of the ankle axis along the
-#: sole's forward axis): only the T. rex declares them, its pad's own edges (pad centre 0.14 m ahead of the
-#: ankle, half-length 0.07), so its whole-foot centre of pressure reads in pad half-lengths.
+#: sole's forward axis): only the T. rex declares them, its pad's own edges (pad centre 0.047 m ahead of the
+#: ankle, half-length 0.042), so its whole-foot centre of pressure reads in pad half-lengths.
 SUPPORT_SPAN = {
     ALLOSAURUS_FRAGILIS: None,
-    TYRANNOSAURUS_REX: ("{s}_ankle", 0.070, 0.210),
+    TYRANNOSAURUS_REX: ("{s}_ankle", 0.005, 0.089),
     VELOCIRAPTOR_MONGOLIENSIS: None,
     COMPSOGNATHUS_LONGIPES: None,
     COMPSOGNATHUS_LONGIPES_ROBOT: None,
@@ -313,7 +313,7 @@ def test_the_declared_support_span_and_the_hinged_digits(stance_env, model_id):
             # without the registry fails here).
             half = float(model.geom_size[foot.sole_geom][foot.sole_forward_axis])
             centre_ahead = -foot.ankle_forward_m
-            assert centre_ahead == pytest.approx(0.14, abs=1e-12)
+            assert centre_ahead == pytest.approx(0.047, abs=1e-12)
             assert (centre_ahead - half, centre_ahead + half) == pytest.approx(declared[1:], abs=1e-12)
     expected = {
         _names([geom], foot.label).pop(): _names([joint], foot.label).pop()
@@ -524,14 +524,14 @@ def test_the_manifest_records_the_constants_the_registry_and_the_resolved_names(
         5,
         0.01,
     )
-    assert manifest["body_weight_n"] == pytest.approx(838.95, abs=0.01)  # 840.91 before physics r12
+    assert manifest["body_weight_n"] == pytest.approx(839.45, abs=0.01)  # 838.95 on physics r12
     assert manifest["registry"] == {
         "support": list(_TYRANNOSAURUS_REX_ENTRY.support),
         "sole": "{s}_plantar_geom",
         "foot_site": "{s}_foot",
         "ankle": "{s}_ankle",
-        "heel_line": 0.07,
-        "toe_line": 0.21,
+        "heel_line": 0.005,
+        "toe_line": 0.089,
     }
     right = manifest["feet"][0]
     assert right == {
@@ -544,7 +544,7 @@ def test_the_manifest_records_the_constants_the_registry_and_the_resolved_names(
         "sole_forward": "+x",
         "sole_lateral": "+y",
         "ankle_joint": "r_ankle",
-        "support_span_m": [0.07, 0.21],
+        "support_span_m": [0.005, 0.089],
         "mtp_joints": [None, "r_toe_d2_joint", "r_toe_d3_joint", "r_toe_d4_joint"],
     }
     generic = measurement_manifest(Morphology.from_env(env, TYRANNOSAURUS_REX, registry={}), env.model)

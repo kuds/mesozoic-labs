@@ -48,19 +48,21 @@ def test_live_stop_and_restart_distinguish_continuous_walking_and_zero_actions(c
         if control == "reference":
             assert stop["acquire_s"] is None and stop["displacement_m"] > 0.50 and stop["bilateral"] < 0.5
         else:
-            assert stop["acquire_s"] is not None and stop["displacement_m"] < 0.06 and stop["bilateral"] > 0.85
+            assert stop["acquire_s"] is not None and stop["displacement_m"] < 0.04 and stop["bilateral"] > 0.95
         if control == "brake":
             # Replay exactly these actions with the shared phase deadlines. An eventual dwell can still be late.
             shared = replay_deadlines(env, 91012, trace)
             assert shared["full_horizon"] and not shared["sequence_observed"]
-            assert all(segment["pelvis_tracking_status"] == "not_settled" for segment in shared["segments"])
+            # Only the stop meets its deadline. The start and the restart shift weight before the first step.
+            statuses = [segment["pelvis_tracking_status"] for segment in shared["segments"]]
+            assert statuses == ["not_settled", "settled", "not_settled"]
             shared_stop = shared["segments"][1]
             # The shared script timestamps the start of the first accepted step, the CSV its end.
             assert stop["acquire_s"] == pytest.approx(shared_stop["first_dwell_start_s"] + env.dt)
             settled = shared_stop["after_settle"]
             assert stop["displacement_m"] == pytest.approx(settled["displacement_m"])
             assert stop["bilateral"] == settled["all_limb_support_fraction"]
-            assert settled["touchdowns"] == {"r": 1, "l": 0}
+            assert settled["touchdowns"] == {"r": 0, "l": 0}
         if control == "zero":
             assert restart["acquire_s"] is None and restart["speed_ratio"] < 0.05
         else:
@@ -68,13 +70,13 @@ def test_live_stop_and_restart_distinguish_continuous_walking_and_zero_actions(c
 
 
 def test_short_stop_misses_dwell_even_with_small_residual_drift():
-    """At 6.40 s this noisy start has only 94 consecutive samples in tolerance, short of a full second."""
+    """At 5.45 s this noisy start has only 95 consecutive samples in tolerance, short of a full second."""
     with build_env(MODEL, "locomote") as env:
         trace, rows = roll(env, 91012, "brake", restart_s=RESTART_S)
         scores = score(env, env, trace, rows)
         stop = summarize(trace, scores, 0, start=BRAKE_S, end=RESTART_S)
         assert stop["acquire_s"] is None
-        assert stop["displacement_m"] < 0.06 and stop["bilateral"] > 0.85 and stop["in_tolerance"] > 0.8
+        assert stop["displacement_m"] < 0.04 and stop["bilateral"] > 0.95 and stop["in_tolerance"] > 0.8
 
 
 def test_predictor_receives_new_command_on_first_step_after_switch(monkeypatch):

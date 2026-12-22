@@ -128,12 +128,11 @@ def _update(model, callback, steps=64):
     callback.on_rollout_end()
 
 
-#: The bank rows the T. rex hold-stage env cannot hold to their kept step.  On physics r12 (plant_versions note 24: the
-#: skull's 0.2 kg bite box gone, the statue standing 4.6 mm further back) the +0.03 lean, a backward lean of the
-#: shank, falls at step 515 of seed 3043 (it held on r11); +0.025 holds on seeds 3042-3045.  Kept dropped by
-#: decision D-D63 (8): the bank's +0.03 lean stays the same on every model, so probe files stay comparable, and the
-#: T. rex keeps 9 of its 10 rows.
-TYRANNOSAURUS_REX_DROPPED_ROWS = {("ankle_plus_0.03", 3043)}
+#: The bank rows the T. rex hold-stage env cannot hold to their kept step: none on physics r13 (plant_versions note
+#: 30), which holds all 10.  R12 dropped one: its +0.03 lean, a backward lean of the shank, fell at step 515 of seed
+#: 3043.  By decision D-D63 (8) the bank's leans are the same on every model, so probe files stay comparable, and a
+#: row a plant cannot hold is dropped.
+TYRANNOSAURUS_REX_DROPPED_ROWS: set[tuple[str, int]] = set()
 
 
 class TestTheBank:
@@ -143,16 +142,16 @@ class TestTheBank:
         built, undrawn = bank
         assert undrawn, "building the bank moved a global generator"
         kept = [row for row in BANK_SPEC if (row[0], row[1]) not in TYRANNOSAURUS_REX_DROPPED_ROWS]
-        assert len(built.labels) == len(kept) == 9 and built.labels == tuple(label for label, *_rest in kept)
-        assert built.horizon == 601 and built.raw_obs.shape == (9, 59)
+        assert len(built.labels) == len(kept) == 10 and built.labels == tuple(label for label, *_rest in kept)
+        assert built.horizon == 601 and built.raw_obs.shape == (10, 59)
         assert (bank_horizon(240), bank_horizon(400), bank_horizon(1000)) == (601, 601, 1000)
-        assert built.steps.tolist() == [199, 599, 599, 599, 400, 199, 599, 599, 400]
+        assert built.steps.tolist() == [199, 599, 599, 599, 400] * 2
         assert built.ankle_actuators.shape == (1, 2) and built.ankle_signs.tolist() == [[1.0, 1.0]]
         assert np.isfinite(built.com_fore_aft_m).all()
         # A forward lean of the shank (negative ankle action on the T. rex) carries the CoM forward.
         com = dict(zip(zip(built.labels, built.seeds.tolist()), built.com_fore_aft_m))
-        assert com[("ankle_minus_0.03", 3042)] > com[("statue", 3042)] > com[("ankle_plus_0.03", 3042)]
-        assert com[("ankle_minus_0.03", 3043)] > com[("statue", 3043)]
+        for seed in (3042, 3043):
+            assert com[("ankle_minus_0.03", seed)] > com[("statue", seed)] > com[("ankle_plus_0.03", seed)]
 
     def test_an_env_class_bank_replaces_the_default_one(self, tmp_path, monkeypatch):
         """``build_policy_probe_callback`` takes an env class's ``POLICY_PROBE_BANK`` over :data:`BANK_SPEC`, for a
@@ -212,8 +211,8 @@ class TestTheBank:
             assert built.ankle_signs.tolist() == [[-1.0, -1.0]]
 
 
-#: Three rows on seed 3043, where the T. rex recover stage's pushes topple the statue at step 364 and the
-#: -0.05 lean at step 347: the settled statue (step 199) survives them, the other two do not.
+#: Three rows on seed 3043, where the T. rex recover stage's pushes topple the statue at step 478 and the
+#: -0.05 lean at step 397: the settled statue (step 199) survives them, the other two do not.
 _PUSHED_SPEC = (
     ("statue_settled", 3043, 0.0, 199),
     ("statue", 3043, 0.0, 599),
@@ -262,13 +261,12 @@ class TestAStageWithPushes:
                 _PUSHED_SPEC,
                 stage_horizon=horizon,
             )
-        # Which rows a push topples depends on the seeded schedule, which plant_versions note 24 moved (the reset
-        # draws fewer numbers before it): on seed 3043 the statue falls before step 599 and the -0.05 lean holds
-        # to its step 400 (before, both fell).
-        assert pushed.labels == ("statue_settled", "ankle_minus_0.05_at400")
+        # Which rows a push topples depends on the plant and the seeded schedule: on physics r13 both later rows of
+        # seed 3043 fall before their kept steps (on r12 the -0.05 lean held to its step 400).
+        assert pushed.labels == ("statue_settled",)
         dropped = [r.getMessage() for r in caplog.records if "bank rows dropped" in r.getMessage()]
-        assert len(dropped) == 1 and dropped[0].startswith("Policy probe: 1 of 3 bank rows dropped")
-        assert "'statue' (seed 3043" in dropped[0]
+        assert len(dropped) == 1 and dropped[0].startswith("Policy probe: 2 of 3 bank rows dropped")
+        assert "'statue' (seed 3043" in dropped[0] and "'ankle_minus_0.05_at400' (seed 3043" in dropped[0]
 
 
 class TestNeutrality:
@@ -289,7 +287,7 @@ class TestNeutrality:
         distribution = dict(vars(policy.action_dist))  # what get_distribution() would overwrite
         callback = _probe(model)
         callback.on_training_start({}, {})
-        assert callback.bank is not None and len(callback.bank.labels) == 9  # TYRANNOSAURUS_REX_DROPPED_ROWS
+        assert callback.bank is not None and len(callback.bank.labels) == 10  # TYRANNOSAURUS_REX_DROPPED_ROWS
         for _ in range(3):
             _update(model, callback)
         assert len(callback.rows) == 3
@@ -673,7 +671,7 @@ class TestTheFileAndTheResume:
         with np.load(tmp_path / "policy_probe.npz", allow_pickle=False) as data:
             assert data["update_timesteps"].tolist() == [3, 7, 11]
             assert data["bank_labels"].tolist() == list(bank[0].labels)
-            assert data["bank_action_now"].shape == (3, 9, 15) and data["bank_value_now"].dtype == np.float32
+            assert data["bank_action_now"].shape == (3, 10, 15) and data["bank_value_now"].dtype == np.float32
             assert int(data["bank_horizon"]) == 601
             # The rollout arrays beside them; these rows were taken with an empty buffer, so read none.
             assert data["rollout_rows"].tolist() == [0, 0, 0] and data["rollout_mu_mean"].shape == (3, 15)

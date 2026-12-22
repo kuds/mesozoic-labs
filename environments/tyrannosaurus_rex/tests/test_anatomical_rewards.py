@@ -372,7 +372,10 @@ class TestStageOneStanceRewardPrimitives:
         finally:
             env.close()
 
-    def test_settled_neck_reference_targets_the_statue_not_the_keyframe(self):
+    def test_settled_neck_reference_targets_the_statue_not_the_keyframe(self, monkeypatch):
+        # The r13 neck springs are preloaded, so its statue settles within 0.2 mrad of the keyframe: too close to
+        # tell the two targets apart.  Stand in the r12 statue's sagged neck.
+        monkeypatch.setattr(TyrannosaurusRexAnatomicalEnv, "_NECK_SETTLED_QPOS", (0.20784, 0.0, 0.21222))
         tolerance = 0.25
         env = TyrannosaurusRexAnatomicalEnv(
             neck_posture_weight=2.0,
@@ -384,13 +387,14 @@ class TestStageOneStanceRewardPrimitives:
             env.reset(seed=0)
             settled = np.asarray(TyrannosaurusRexAnatomicalEnv._NECK_SETTLED_QPOS)
             np.testing.assert_array_equal(env._neck_home_qpos, settled)
-            # The noise-free reset holds the keyframe's zeros, a full servo
-            # sag away from the settled target.
+            # The noise-free reset holds the keyframe's zeros, a full sag away
+            # from the stand-in target.
             keyframe_info = self._reward_info(env)
             assert keyframe_info["neck_posture_error"] == pytest.approx(np.sqrt(np.mean(settled**2)))
             assert keyframe_info["neck_posture_quality"] == pytest.approx(
                 np.mean(np.exp(-((settled / tolerance) ** 2)))
             )
+            assert keyframe_info["neck_posture_quality"] < 0.7
 
             env.data.qpos[env._neck_home_qpos_indices] = settled
             settled_info = self._reward_info(env)
@@ -443,7 +447,7 @@ class TestStageOneStanceRewardPrimitives:
         try:
             env.reset(seed=0)
             # Computed plant-side from the home keyframe's foot sites.
-            assert env._home_stance_width == pytest.approx(0.280, abs=1e-6)
+            assert env._home_stance_width == pytest.approx(0.1832, abs=1e-6)  # 0.280 on r12
             home_info = self._reward_info(env)
             assert home_info["stance_width"] == pytest.approx(env._home_stance_width)
             assert home_info["stance_width_error"] == pytest.approx(0.0, abs=1e-9)
@@ -622,7 +626,7 @@ class TestStageOneStanceRewardPrimitives:
 
     def test_target_centered_height_is_opt_in(self):
         tolerance = 0.10
-        target_z = 0.9260
+        target_z = 0.6246
         legacy = TyrannosaurusRexAnatomicalEnv(height_weight=2.0, reset_noise_scale=0.0)
         centered = TyrannosaurusRexAnatomicalEnv(
             height_weight=2.0,
@@ -797,9 +801,9 @@ class TestStanceFollowupTerms:
     def test_body_weight_is_the_whole_animal(self):
         env = TyrannosaurusRexAnatomicalEnv()
         try:
-            # 85.52 kg x 9.81 (85.72 kg until the 0.2 kg head_bite box left with the hunt, D-D59):
+            # 85.57 kg x 9.81, the adult's 9240 kg x 0.21^3 (85.52 kg on r12):
             # hold.toml's foot_load_balance_min_support_force is 5% of the same weight.
-            assert env._body_weight_n == pytest.approx(839.0, abs=0.1)
+            assert env._body_weight_n == pytest.approx(839.4, abs=0.1)
         finally:
             env.close()
 

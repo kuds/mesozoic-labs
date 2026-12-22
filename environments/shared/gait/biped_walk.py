@@ -36,6 +36,10 @@ class BipedReferenceWalk:
     angular_damping = 12.0
     lateral_stiffness = 25.0
     lateral_damping = 7.0
+    fore_stiffness = 10.0
+    fore_damping = 5.0
+    vertical_stiffness = 55.0
+    vertical_damping = 10.0
 
     def __init__(self, env: BaseDinoEnv):
         self.env = env
@@ -103,7 +107,13 @@ class BipedReferenceWalk:
         else:
             velocity = np.array([0.0, sway / self.start, 0.0])
         lateral_accel = -self.lateral_accel_gain * frequency**2 * sway if time >= self.start else 0.0
-        return feet, root, velocity, lateral_accel, (phase < self.stance_fraction) | (time < self.start)
+        return (
+            feet,
+            root,
+            velocity,
+            np.array([0.0, lateral_accel]),
+            (phase < self.stance_fraction) | (time < self.start),
+        )
 
     def _place_legs(self, data, feet, root, velocity):
         model, ref = self.model, self.reference
@@ -182,7 +192,7 @@ class BipedReferenceWalk:
         # the origin of the straight track, keeping the world +x direction.
         if self.origin is None:
             self.origin = data.qpos[:2].copy()
-        feet, root, velocity, lateral_accel, active = self._targets(time)
+        feet, root, velocity, accel, active = self._targets(time)
         root[:2] += self.origin
         feet[:, :2] += self.origin
         previous = self.reference.qpos[self.qpos].copy()
@@ -190,10 +200,10 @@ class BipedReferenceWalk:
         desired = self.reference.qpos[self.qpos]
         wrench = data.qfrc_bias[:6].copy()
         wrench[:3] += self.mass * (
-            np.array([10, self.lateral_stiffness, 55]) * (root - data.qpos[:3])
-            + np.array([5, self.lateral_damping, 10]) * (velocity - data.qvel[:3])
+            np.array([self.fore_stiffness, self.lateral_stiffness, self.vertical_stiffness]) * (root - data.qpos[:3])
+            + np.array([self.fore_damping, self.lateral_damping, self.vertical_damping]) * (velocity - data.qvel[:3])
         )
-        wrench[1] += self.mass * lateral_accel
+        wrench[:2] += self.mass * accel
         inertia = np.zeros((model.nv, model.nv))
         mujoco.mj_fullM(model, data, inertia)
         wrench[3:] += inertia[3:6, 3:6] @ (

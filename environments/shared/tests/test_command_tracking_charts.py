@@ -444,9 +444,9 @@ class TestTheCommandTrackingFigure:
         assert read_command_tracking_trace(path) == rows
         first = next(index for index, row in enumerate(rows) if row["desired_speed"] > 0)
         assert rows[first]["command_event_start_s"] == pytest.approx(17.7801, abs=0.0001)
-        assert rows[first]["desired_speed"] == pytest.approx(1.03323, abs=0.00001)
-        assert rows[first - 1]["tracking_window_s"] == 0 and rows[first]["tracking_window_s"] == 1.12
-        assert rows[first]["scored_desired_speed_mps"] == pytest.approx(rows[first]["desired_speed"] / 112)
+        assert rows[first]["desired_speed"] == pytest.approx(0.87579, abs=0.00001)
+        assert rows[first - 1]["tracking_window_s"] == 0 and rows[first]["tracking_window_s"] == 0.92
+        assert rows[first]["scored_desired_speed_mps"] == pytest.approx(rows[first]["desired_speed"] / 92)
         assert all(row["in_tolerance"] for row in rows if row["stand_hold_sample"])
         assert not any(row["stand_hold_sample"] for row in rows[first:])
         assert episode.stand_hold_fraction == 1.0 and episode.tracking_fraction == first / len(rows)
@@ -461,19 +461,21 @@ class TestTheCommandTrackingFigure:
         assert not any("settle" in line.get_label() for axis in (speed, heading) for line in axis.lines)
         assert np.isnan(heading.lines[0].get_ydata()[:first]).all()
         assert np.isfinite(heading.lines[0].get_ydata()[first:]).all()
-        assert any("scored over 1.12 s" in line.get_label() for line in speed.lines)
+        assert any("scored over 0.92 s" in line.get_label() for line in speed.lines)
         for axis, target, limit in (
             (speed, "scored_desired_speed_mps", "speed_tolerance_mps"),
             (yaw, "scored_command_yaw_rate_rad_s", "yaw_rate_tolerance_rad_s"),
         ):
             band = axis.collections[0].get_paths()[0]
             assert band.contains_point((0.005, 0.05))
-            for index in (first, first + 112):
+            for index in (first, first + 92):
                 row = rows[index]
                 x = row["time_s"] - dt / 2
                 assert band.contains_point((x, row[target] + row[limit] - 0.001))
                 assert not band.contains_point((x, row[target] + row[limit] + 0.001))
-        assert rows[first]["speed_tolerance_mps"] == 0.2 and rows[first - 1]["speed_tolerance_mps"] == 0.1
+        # The tolerances' defaults, 0.2 and 0.1 m/s at speed_scale 1.5, at the recipe's 1.27.
+        assert rows[first]["speed_tolerance_mps"] == pytest.approx(0.2 * 1.27 / 1.5, rel=1e-12)
+        assert rows[first - 1]["speed_tolerance_mps"] == pytest.approx(0.1 * 1.27 / 1.5, rel=1e-12)
         assert rows[-1]["scored_command_yaw_rate_rad_s"] == pytest.approx(0.3)
 
     def test_one_column_per_chart_episode_and_the_history_against_the_bar(self, tmp_path):

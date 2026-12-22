@@ -5,6 +5,15 @@ is available for all registered land models. The dated notes below record earlie
 plans and runs. The [catalog](SPECIES_CATALOG.md) lists current stages, gates and
 published results. The legacy terrain pilots still require a command-free parent.
 
+**December 22, 2026 update.** The T. rex has a new body, physics r13 (decision
+D-D85, `configs/plant_versions.toml` note 30): the evidence-based proportions of an
+adult, with shorter legs. Every T. rex checkpoint is retired, and nothing has
+trained on the new body. Its next session is a fresh Hold, seeds 44 and 43
+([section 3](#3-recommended-training-sessions), item 1). The
+[review](reviews/TREX_ADULT_PROPORTIONS_2026_12.md) has the evidence and the
+measurements. The dated notes below that name physics r12 or earlier describe
+the previous bodies.
+
 Read this first when starting a new session on the behavior-recipes program: what
 is certified on Drive, which training sessions to run next, what the consolidation
 has left, and which decisions bind. Drive facts date from the 2026-09-17 survey
@@ -579,6 +588,8 @@ published.* *2026-11-27: on T. rex physics r12 (note 24, #703) the count
 starts again from none. That r11 run, sealed or not, counts toward no r12
 stance, and sealed with the publish cell (D-D73) it would stay one run of
 two seeds, `provisional`: a record only (section 3's note of 2026-11-27).*
+*2026-12-22: on T. rex physics r13 (note 30, D-D85) the count starts again
+from none.*
 Nothing relies on a
 `mesozoic-labs/certified` library directory.
 
@@ -629,7 +640,9 @@ already on Drive, and read the model's index before its next session.*
 *2026-12-10 (decision D-D82): the steps below are all still to be carried
 out, so they use the new names (a fresh hold under the gate its `hold.toml`
 declares) and the digests of today; the note above keeps the names of its
-date (section 1's note of this date, and the note after D-D38's below).*
+date (section 1's note of this date, and the note after D-D38's below).
+2026-12-22: physics r13 replaced the T. rex task and gate, and the steps below
+use the current digests (item 1 says where to read them).*
 
 *2026-12-10 (decision D-D82's third change): `min_clean_stance_lcb` is
 `min_clean_hold_lcb`, its value unchanged, so the T. rex hold gate is
@@ -640,7 +653,9 @@ recipe `c64211e8` are unchanged.*
 covers nine 4M screens and three 11M continuations. They inform the choice
 of recipe. Certification needs two fresh runs. The six-heading gate still
 checks the first 200 steps for safe settling even though the reward no
-longer changes at that boundary.
+longer changes at that boundary. *2026-12-22: those runs all used the
+physics r12 body. The recipe carries to r13 unchanged and has not been tried
+there.*
 
 <details>
 <summary>Historical MST-1 screen settings and calibration before adoption</summary>
@@ -713,10 +728,13 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 
 </details>
 
-1. **T. rex** (physics r12, policy interface r18, `hold_quality_heading/v1`,
-   `certification_seeds = 2`).
+1. **T. rex** (physics r13, policy interface r19, `hold_quality_heading/v1`,
+   `certification_seeds = 2`). *2026-12-22 (decision D-D85): the two Hold runs
+   planned on physics r12, `trex_hold_r12_m_s44` and `trex_hold_r12_m_s43`,
+   are superseded by the two below. The recipe is the same. Any checkpoint of
+   theirs belongs to the retired body and is refused.*
    1. Train two fresh 11M-step Hold runs from the same full `REPO_REF`
-      on `main` containing Arm M. Start with the following Colab settings.
+      on `main` containing physics r13. Start with the following Colab settings.
 
       ```python
       MODE = "train"
@@ -726,7 +744,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       N_ENVS = 4
       BEHAVIOR = "hold"
       SEED = 44
-      RUN_ID = "trex_hold_r12_m_s44"
+      RUN_ID = "trex_hold_r13_m_s44"
       RUN_KIND = "certify"
       TRUNK_FROM = ""
       RETRAIN_FROM = ""
@@ -735,17 +753,20 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       TOTAL_TIMESTEPS = ""
       ```
 
-      Repeat with `SEED = 43` and `RUN_ID = "trex_hold_r12_m_s43"`.
+      Repeat with `SEED = 43` and `RUN_ID = "trex_hold_r13_m_s43"`.
       Keep the default 0.05 reset noise. Lean, stagger and foot pressure
       start at step one under their physical conditions. Width has zero
       reward weight and no target is captured during settling. The zero-action
-      baseline at 0° on seeds 3042–3081 is 4312.24 ± 39.04, with all 40
-      lasting 1,000 steps. The collapse reference is 4312.2.
+      baseline at 0° on seeds 3042–3081 is 4341.64 ± 33.24, with all 40
+      lasting 1,000 steps. The collapse reference is 4341.6.
 
       Check the saved configuration and fingerprints under
-      `stages/01_hold/config/` for task `b7d362f8`, gate `6ebb324c` and
-      PPO `054ab483`. The notebook skips the clock for this stage even when
-      enabled. Check for a stop in `training/hop_watch.json`. Review
+      `stages/01_hold/config/` against the T. rex hold lines of
+      `configs/digest_snapshot.generated.txt` at that revision
+      (`task_sha256`, `gate_sha256` and `hyperparameters_sha256.PPO`). The
+      task and the gate are new with r13. The PPO recipe is still `054ab483`.
+      The notebook skips the clock for this stage even when enabled. Check
+      for a stop in `training/hop_watch.json`. Review
       `checkpoints/handoff_choice.json` for the choice among robust-best,
       mean-best and final, and `evaluation/handoff_in_training.json` for
       its step. Read each six-heading verdict and verify that the published
@@ -759,7 +780,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
 
       ```bash
       M=/content/drive/MyDrive/mesozoic-labs/logs/tyrannosaurus_rex/anatomical
-      RUN_ID=trex_hold_r12_m_s44
+      RUN_ID=trex_hold_r13_m_s44
       PAIRS="$M/ppo/$RUN_ID/stages/01_hold/checkpoints"
       SELECTED=$(python -c 'import json, sys; print(json.load(open(sys.argv[1]))["selected"])' "$PAIRS/handoff_choice.json")
       python -m environments.shared.scripts.stance_gate_report \
@@ -796,7 +817,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       streams to the locomote stage's 1000-step episode; the tool's docstring gives its
       cost, about 26 minutes of one CPU where it was measured, and a Colab
       CPU's rate is not measured. Walking pilot 3's −2.0 was measured on a
-      command-free walk from an r10 parent and does not carry to r12. Whether
+      command-free walk from an r10 parent and does not carry to r13. Whether
       to declare `[curriculum] warm_start_log_std` from the scan is then the
       maintainer's; no locomote stage declares one.
    3. Run Recover and Locomote independently from a certified current Hold.
@@ -846,7 +867,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       that commit `"auto"` resolves to the T. rex's hunt) it refuses the run
       until the chain loop has trained the next node into it, on the r11
       plant. The sealed bundle is a record only: its checkpoint cannot be a
-      parent or a trunk on the current plants, no r12 seed counts it as a
+      parent or a trunk on the current plants, no later seed counts it as a
       replicate, and its stance stays `provisional`, one run of two seeds
       (D-B11). That session writes no run report (#705 is not in that
       commit); the Drive summary notebook's last cell on `main` builds it,
@@ -1908,9 +1929,10 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     until the T. rex physics-r11 and the Velociraptor physics-r5 holds
     certify, and note 24 retired both plants, so neither hold can certify
     on `main` now. Does promotion wait for the same two models' holds on
-    their current plants (T. rex physics r12, Velociraptor r6), for another
-    set, or for none? And does one seed, `provisional` under
-    `certification_seeds = 2`, meet "certify", or must two seeds?
+    their current plants (T. rex physics r12, and r13 since 2026-12-22;
+    Velociraptor r6), for another set, or for none? And does one seed,
+    `provisional` under `certification_seeds = 2`, meet "certify", or must
+    two seeds?
 14. **The locomote pilot (every model; #703's D-D62 and D-D64 to D-D66,
     outside the decisions above).** Five of #703's choices wait on "the
     pilot", a learned locomote policy that no record names: the walk profile's bars, provisional

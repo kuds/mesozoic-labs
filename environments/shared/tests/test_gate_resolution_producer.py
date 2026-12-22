@@ -159,7 +159,7 @@ class TestCalibratedSafeSetIsSingleSourced:
                     assert env._push_force_n == pytest.approx(offdist.MAGNITUDE_TARGETS_N[schedule], rel=1e-12)
                 else:
                     assert env.perturbation_capture_velocity_multiple == stage
-                    assert env._push_force_n == pytest.approx(159.7, abs=0.01)  # physics r12 at multiple 1.5
+                    assert env._push_force_n == pytest.approx(143.66, abs=0.01)  # physics r13 at multiple 1.5
             finally:
                 env.close()
 

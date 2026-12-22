@@ -387,7 +387,7 @@
     },
     "tyrannosaurus_rex": {
       "anatomical": {
-        "bundle_sha256": "sha256:60cff6abb619cd28b7bce9774f68bfbfd1645a4d9c0857f66fb85437d9a13d7d",
+        "bundle_sha256": "sha256:c8213b376921c7e5ca93fd2515a3092022e6e1390668a3b7d5883395dfdcf662",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.tyrannosaurus_rex.anatomical.env:TyrannosaurusRexAnatomicalEnv",
         "model_path": "environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml",
@@ -395,23 +395,53 @@
           "nq": 28,
           "nu": 15,
           "nv": 27,
-          "revision": 12,
+          "revision": 13,
           "schema": "mesozoic.mujoco-physics/v1",
-          "sha256": "sha256:fbb083ed88d2f4fedefc4a7f6b59f543c9aa6bd2fae3ac95fd6f20110ef57ca0"
+          "sha256": "sha256:e2938844b000a8ac2e8347dc810b7cc6c3604091dc672bb3840b32b2eabbfad7"
         },
         "policy_interface": {
           "action_dim": 15,
           "observation_dim": 59,
           "observation_schema": "bipedal-heading-free/v1",
-          "revision": 18,
+          "revision": 19,
           "schema": "mesozoic.policy-interface/v1",
-          "sha256": "sha256:2850a37ebb73280288109d73641317f55787b06a6595f566c33c8b171e01c0b7"
+          "sha256": "sha256:538b458bd9a29fc0410523c6a459d055ece59cae827a26ca24adfce18b36d100"
         },
         "source": {
-          "closure_sha256": "sha256:9ed596508f6a94b6008588692ad380aa226c2897e7db0f6c8349447af8a00394",
+          "closure_sha256": "sha256:32f4935a05049a6fbb47fb59d32a62aac38cd1a42f31678ad34478d60e8ba2d6",
           "dependencies": [
             {
-              "content_sha256": "sha256:ef01d114316dbaf39db5ffc34439ec6077722d465ae175bfee05cfe6ec8378e0",
+              "content_sha256": "sha256:bfef2412b7554bde72d3c3fb57df4a05d2df6dccba929618753c91e9def16d16",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/claws.png"
+            },
+            {
+              "content_sha256": "sha256:d057a051a096736f30d389eb4cb12a2f213bcc904a24d21ed18994a284363590",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/claws.skn"
+            },
+            {
+              "content_sha256": "sha256:daa6121d5e09dff3ff6a36aa02dc79bbba4e2f2c8baeaee13547c9f0db5f93d3",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/eyes.png"
+            },
+            {
+              "content_sha256": "sha256:fcffabf9280407664162fc85063dcd1383ee8a6feb23e53a1269a4f4269aad53",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/eyes.skn"
+            },
+            {
+              "content_sha256": "sha256:20c142107fb8890a43027f8cb9ba0d3b78ec572f916c5fd6a5c2f90d67c3607a",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/hide.png"
+            },
+            {
+              "content_sha256": "sha256:466775c6b3ac5611f834f2d73ea9b98d7a35726fe4c6150ad4ec1a9a8969ce25",
+              "kind": "asset",
+              "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/skins/hide.skn"
+            },
+            {
+              "content_sha256": "sha256:f0d85cc542b919881a668c9277154d449a21c5ac8ac1553d7a6bdd02a358a795",
               "kind": "mjcf",
               "logical_path": "environments/tyrannosaurus_rex/anatomical/assets/tyrannosaurus_rex_anatomical.xml"
             }
@@ -421,9 +451,9 @@
         },
         "species": "tyrannosaurus_rex",
         "visual": {
-          "revision": 6,
+          "revision": 7,
           "schema": "mesozoic.mujoco-visual/v1",
-          "sha256": "sha256:179cb733b0a86f32412656b399a544e56025db719c2f7d047ac93333f3fad134"
+          "sha256": "sha256:68da3ca7ebd02b06f2083b53f76a29fc05677165a1466e985a7f17b9028133d1"
         }
       }
     },

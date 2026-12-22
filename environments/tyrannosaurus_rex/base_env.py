@@ -64,6 +64,7 @@ Reward components:
 
 from __future__ import annotations
 
+import functools
 import math
 from pathlib import Path
 from typing import Any
@@ -160,15 +161,21 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # (interface_implementations.action_low_pass_filter).  See
     # docs/investigations/TREX_STAGE1_NARROW_TOLERANCE_RUN_2026_08.md.
     action_filter_cutoff_hz = 10.0
+    # The height term's target; see the provenance comment where it is read.
+    _SETTLED_PELVIS_HEIGHT_M = 0.6246
+    # Episodes end when the snout tip or the skull origin comes this close to
+    # the floor; see _is_terminated.
+    _MIN_HEAD_TIP_HEIGHT_M = 0.07
+    _MIN_SKULL_HEIGHT_M = 0.26
     # Settled tail pose for the tail_home_pose term, in tail_home_joint_names
     # order (tail_1_pitch, tail_1_yaw, tail_2_pitch, tail_3_pitch); see the
     # provenance comment in _cache_ids.
-    _TAIL_SETTLED_QPOS = (0.00015, 0.0, 0.00010, 0.00018)
+    _TAIL_SETTLED_QPOS = (0.00038, 0.0, -0.00014, -0.00027)
     # Settled neck pose for the neck_posture term under
     # neck_posture_reference = "settled", in neck_home_joint_names order
     # (neck_pitch, neck_yaw, head_pitch); see the provenance comment in
     # _cache_ids.
-    _NECK_SETTLED_QPOS = (0.20784, 0.0, 0.21222)
+    _NECK_SETTLED_QPOS = (0.00016, 0.0, 0.00005)
     _NECK_POSTURE_REFERENCES = ("keyframe", "settled")
     # Settled leg pose for the leg_home_pose term under leg_home_pose_reference
     # = "settled", in leg_home_joint_names order (r_hip_pitch, r_hip_roll,
@@ -197,17 +204,22 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
     # moves the ankle most, +2.1 mrad (r11: -0.0908428, -/+0.0068357,
     # -0.4372265, 1.3761900), so hip pitch -2.54, hip roll -/+0.39, knee -0.19
     # and ankle +2.07 degrees against the keyframe.
+    # Physics r13 rebuilds the animal to the evidence-based adult's proportions
+    # (plant_versions note 30, D-D85) and preloads the hip, knee and ankle
+    # servos, so the statue settles on the keyframe: the same panel (all ten
+    # full-horizon) reads every joint within 0.012 degrees of it except hip
+    # roll, -/+0.47 degrees.
     # Re-measure whenever leg masses, springs, gains or the feet change (any
     # plant revision; test_the_settled_leg_pose_is_the_statues checks it).
     _LEG_SETTLED_QPOS = (
-        -0.0897609168406912,
-        -0.00675024232111862,
-        -0.43618572135248146,
-        1.3783321722208626,
-        -0.0897609168406912,
-        0.00675024232111862,
-        -0.43618572135248146,
-        1.3783321722208626,
+        -0.05759835299301461,
+        -0.008144850776899519,
+        4.832410128461133e-05,
+        0.05780056280190067,
+        -0.05759835299301461,
+        0.008144850776899519,
+        4.832410128461133e-05,
+        0.05780056280190067,
     )
     _LEG_HOME_POSE_REFERENCES = ("keyframe", "settled")
     #: Opt-in task options carved out of the task fingerprint and of the
@@ -269,7 +281,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         tail_stability_weight: float = 0.05,
         posture_weight: float = 0.2,
         nosedive_weight: float = 0.0,
-        natural_pitch: float = 0.012,
+        natural_pitch: float = -0.001,
         height_weight: float = 0.0,
         height_target_tolerance: float = 0.0,
         gait_symmetry_weight: float = 0.0,
@@ -370,7 +382,14 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # 0.75 on the columnar one).  The root-height jitter is a 0.10 m
         # normal and dominates the joint noise on either stance, so the
         # translated floor keeps the same share of unrecoverable spawns.
-        healthy_z_range: tuple[float, float] = (0.70, 1.55),
+        # Physics r13 (plant_versions note 30, D-D85) shortens the legs to the
+        # adult's: the statue settles at 0.6246 m where r12 settled at 0.9261,
+        # so both bounds keep their fraction of that height (0.756 and 1.674).
+        # The floor still ends an episode before the body meets the ground: in
+        # a level squat the lowest part of the trunk, the belly, is 0.28 m below
+        # the pelvis.  Of the parts whose contact ends an episode, the torso is
+        # 0.18 m below it and the tail 0.06 m.
+        healthy_z_range: tuple[float, float] = (0.47, 1.05),
         reset_noise_scale: float = 0.01,
         perturbation_capture_velocity_multiple: float = 0.0,
         perturbation_interval: float = 2.0,
@@ -542,10 +561,10 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # whenever an env swaps its compiled model.
         self._leg_home_settled_qpos = np.array(self._LEG_SETTLED_QPOS)
 
-        # Natural forward pitch (~0.69°), measured: the pelvis frame at the home
-        # keyframe is level, and under the home controller the plant settles at
-        # forward_z ≈ -0.012.  The nosedive penalty and termination are measured
-        # relative to that neutral pose.  The former 0.17 rad (9.7°) described
+        # Natural forward pitch (-0.05°, a hair nose-up), measured: the pelvis
+        # frame at the home keyframe is level, and under the home controller the
+        # plant settles at forward_z ≈ 0.001.  The nosedive penalty and
+        # termination are measured relative to that neutral pose.  The former 0.17 rad (9.7°) described
         # the torso capsule's built-in slope, not the pelvis frame the reward
         # actually reads, so it granted ~7 deg of unpenalized nose-down pitch.
         # The theropod stance halved the residual: a flexed limb settles closer
@@ -559,7 +578,9 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # (r11 carried it: -0.01666).  Physics r12 removes the 0.2 kg head_bite
         # box from the snout with the hunt (decision D-D59), and the lighter
         # head lets the plant settle 0.69° nose-down: forward_z -0.01209 the
-        # same way, asin 0.01209 rad, so 0.012.
+        # same way, asin 0.01209 rad, so 0.012.  Physics r13 (note 30, D-D85)
+        # preloads the leg servos and the neck springs, and the plant settles
+        # level: forward_z +0.00079 the same way, so -0.001.
         # nosedive_termination_threshold in configs/tyrannosaurus_rex/anatomical/hold.toml is
         # calibrated against this number and moved with it.
         # Unlike the raptor, the T-Rex posture reward stays centred on world
@@ -716,8 +737,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # contacts on geoms of its site's own body, and the three digits are
         # child bodies on their own passive hinges.  Their own sensors are
         # appended after the tail block, so pad + digits is the force the foot
-        # actually transmits -- at the home keyframe 388.4 N + 112.0 N against
-        # a measured 500.4 N of floor contact.
+        # actually transmits -- in the settled statue 286 N + 134 N against a
+        # measured 420 N of floor contact.
         self._sensor_r_foot_digits = (24, 25, 26)
         self._sensor_l_foot_digits = (27, 28, 29)
         # Per-foot groups for the base class's substep MIN aggregation and the
@@ -754,12 +775,13 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         home_qpos = self.model.key_qpos[self.home_keyframe_id]
         self._leg_home_qpos = home_qpos[self._leg_home_qpos_indices].copy()
         # The neck target.  "keyframe" (the legacy default) prices the
-        # authored zeros, which the neck servos cannot hold: kp 200 against
-        # the 42.85 N.m gravity torque about neck_pitch, and kp 80 against
-        # 17.55 N.m about head_pitch, settle the statue 0.2143 / 0.2196 rad
-        # below them.  The statue then scores only 0.787 quality, and lifting
-        # the head back to the keyframe pays +45.6/episode (+41.9 neck, +5.8
-        # clearance, -2.1 energy) -- the raised head of every 2026-09 hold.
+        # authored zeros, which through physics r12 the neck servos could not
+        # hold: kp 200 against the 42.85 N.m gravity torque about neck_pitch,
+        # and kp 80 against 17.55 N.m about head_pitch, settled the statue
+        # 0.2143 / 0.2196 rad below them.  The statue then scored only 0.787
+        # quality, and lifting the head back to the keyframe paid
+        # +45.6/episode (+41.9 neck, +5.8 clearance, -2.1 energy) -- the raised
+        # head of every 2026-09 hold.
         # "settled" targets the statue's own pose instead (the precedent is
         # the settled tail below), so the same lift costs 36.4/episode.
         # Measured on the physics-r8 plant as the noise-free statue's mean
@@ -781,6 +803,9 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # 0.20784 / 0.0 / 0.21222 rad, the target since.  Its 40-seed window
         # means (the hold config, seeds 3042-3081, reset noise 0.05) are
         # 0.20791 / -0.00001 / 0.21233 (sd <= 0.00015).
+        # Physics r13 (plant_versions note 30, D-D85) preloads the neck and head
+        # springs, so the statue holds the keyframe's own pose: 0.00016 / 0.0 /
+        # 0.00005 rad the same way, the target since.
         # Re-measure whenever neck or head masses, springs, or gains change.
         if self.neck_posture_reference == "settled":
             self._neck_home_qpos = np.array(self._NECK_SETTLED_QPOS)
@@ -807,21 +832,23 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # 0.00024.  Re-measured the same way on physics r12 (the head_bite box
         # removed, decision D-D59): 0.00015 / 0.0 / 0.00010 / 0.00018 rad, the
         # target since; 40-seed window means 0.00033 / 0.00003 / 0.00021 /
-        # 0.00024 (sd <= 0.0003).  Re-measure whenever tail masses, springs,
-        # or gains change.
+        # 0.00024 (sd <= 0.0003).  Physics r13 (plant_versions note 30, D-D85)
+        # re-solves the preloads for the adult's tail: 0.00038 / 0.0 /
+        # -0.00014 / -0.00027 rad the same way, the target since.  Re-measure
+        # whenever tail masses, springs, or gains change.
         self._tail_home_qpos = np.array(self._TAIL_SETTLED_QPOS)
 
         # Sole flatness reads the plantar boxes' own frames: each box's local
-        # z is its pad normal.  The pads are level at the home keyframe
-        # (5.6e-5 deg) and tilt 0.10 deg, all of it pitch, under the
-        # noise-free statue, so level is the target without an offset.
+        # z is its pad normal.  The pads are level at the home keyframe and
+        # tilt 0.13 deg under the noise-free statue, so level is the target
+        # without an offset.
         self._plantar_geom_ids = np.asarray(
             [self._geom_id(name) for name in ("r_plantar_geom", "l_plantar_geom")],
             dtype=np.int64,
         )
         # The stance-width target is the authored home keyframe's horizontal
-        # foot-site distance (0.280 m; the noise-free statue settles at
-        # 0.27998), from the plant rather than a duplicated number: forward
+        # foot-site distance (0.183 m; the noise-free statue settles at
+        # 0.187), from the plant rather than a duplicated number: forward
         # kinematics on a scratch MjData, so self.data is untouched.
         home_data = mujoco.MjData(self.model)
         home_data.qpos[:] = home_qpos
@@ -836,10 +863,10 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         self._stance_width_target = self._home_stance_width
         # The animal's weight in N, for the floor-impact term: the pelvis
         # subtree is the whole animal (the scene's only other body is the
-        # world), so this is the 85.52 kg x 9.81 = 839.0 N the floor-truth
+        # world), so this is the 85.57 kg x 9.81 = 839.4 N the floor-truth
         # library divides by (85.72 kg and 840.9 N, which hold.toml's
         # foot-force thresholds were sized on, until the 0.2 kg head_bite box
-        # left the skull).
+        # left the skull; 85.52 kg and 839.0 N on r12).
         self._body_weight_n = float(self.model.body_subtreemass[self.pelvis_id] * abs(self.model.opt.gravity[2]))
 
     def _geom_id(self, geom_name: str) -> int:
@@ -1149,7 +1176,8 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # zero reset noise, 600 steps: 0.9260 m, sd 0.00001, on physics r8; 0.9262
         # on r9, which carries it: plant_versions note 16; 0.9261 on r10, which
         # carries it too: note 20; 0.9261 on r12, the head_bite box removed,
-        # which carries it as well).  This must track the
+        # which carries it as well; 0.6246 on r13, the adult's shorter legs:
+        # note 30).  This must track the
         # plant: the previous 0.90 was the root height of the PRE-repair plant,
         # and after the July home-equilibrium fix raised the stance to 0.9757 the
         # term saturated at 1.0 everywhere in the healthy band -- a flat constant
@@ -1157,7 +1185,7 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # ``TestHeightTargetTracksStance`` pins it to the measured stance, which
         # is how the 0.9757 -> 0.9260 move under the theropod stance correction
         # was caught rather than left to drift.
-        target_z = 0.9260
+        target_z = self._SETTLED_PELVIS_HEIGHT_M
         if self.height_target_tolerance > 0.0:
             reward_height, height_error, height_quality = _reward_target_centered_height_pure(
                 np.asarray(pelvis_height),
@@ -1283,12 +1311,15 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # statue then forfeits 1.7 per episode on average (0.3 median, 16.4 on
         # its most-leaning spawn) against 105-141 more on episodes that
         # stood on a rolled pad, and the window mean offset separates the two
-        # with AUC 0.99.  A bonus adds about 0.25 x 800 = 200 to every
-        # standing episode's return.  The committed hold pays it since
-        # the stance-landing decision of 2026-11-06 (the r10 LTSB recipe;
-        # hold.toml's collapse_peak_floor_reference re-measured with it), so
-        # reward_lateral_lean is in DiagnosticsCallback.REWARD_KEYS and
-        # visualization's reward-decomposition weight map.
+        # with AUC 0.99.  Physics r13's shorter legs take the tolerance to
+        # 0.011 m, where its statue forfeits 1.8 per episode after the settle
+        # (0.04 median, 34.1 on its most-leaning spawn).  A bonus adds about
+        # 0.25 x 800 = 200 to every standing episode's return, and 250 under
+        # stance_terms_gate = "state", which the committed hold uses.  The committed
+        # hold pays it since the stance-landing decision of 2026-11-06 (the r10
+        # LTSB recipe; hold.toml's collapse_peak_floor_reference re-measured
+        # with it), so reward_lateral_lean is in DiagnosticsCallback.REWARD_KEYS
+        # and visualization's reward-decomposition weight map.
         if self.lateral_lean_weight > 0.0:
             com_lateral_offset = self._com_lateral_offset()
             reward_lateral_lean, lateral_lean_quality = _reward_lateral_lean_pure(
@@ -1487,16 +1518,19 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
         # The check reads the substep MIN (indices match the
         # _substep_height_checks declaration) so a dip that recovers between
         # control-boundary samples still terminates; the info key keeps the
-        # boundary sample.
+        # boundary sample.  Physics r13 (plant_versions note 30) carries the
+        # head lower, so both head limits moved: this one to just above the
+        # snout's own radius (0.12 m before), and the skull's to 0.36 of its
+        # settled height (0.26 m of 0.71; 0.45 of 1.17 before, 0.39).
         head_tip_z = self._clearance(self.data.site_xpos[self.head_tip_site_id])
         info["head_tip_z"] = head_tip_z
-        if self._aggregated_min_height(0, head_tip_z) < 0.12:
+        if self._aggregated_min_height(0, head_tip_z) < self._MIN_HEAD_TIP_HEIGHT_M:
             info["termination_reason"] = "head_contact"
             return True, info
 
         # Body-height termination: skull origin must stay above threshold
         skull_z = self._clearance(self.data.xpos[self.skull_body_id])
-        if self._aggregated_min_height(1, skull_z) < 0.45:
+        if self._aggregated_min_height(1, skull_z) < self._MIN_SKULL_HEIGHT_M:
             info["termination_reason"] = "skull_low"
             return True, info
 
@@ -1516,12 +1550,42 @@ class TyrannosaurusRexEnv(BaseDinoEnv):
 
         return False, info
 
+    @functools.cached_property
+    def _foot_geoms(self) -> tuple[frozenset[int], ...]:
+        """The pad and toe geoms of the right and the left foot."""
+        parts = ("plantar", "toe_d2", "toe_d3", "toe_d4")
+        return tuple(frozenset(self.model.geom(f"{side}_{part}_geom").id for part in parts) for side in ("r", "l"))
+
+    def _feet_touch(self) -> bool:
+        """Whether a part of one foot meets a part of the other, once the positions are computed."""
+        right, left = self._foot_geoms
+        return any(
+            {first, second} & right and {first, second} & left for first, second in self.data.contact.geom.tolist()
+        )
+
+    def _part_feet(self) -> None:
+        """Draw the joints' reset noise again while it pushes one foot into the other.
+
+        The adult stands on a narrow track, so the inner toes start 35 mm apart
+        and noise of 0.05 rad can close more than that.  Two feet cannot share
+        a place, and the solver answered such a start with up to 3.7 body
+        weights.
+        """
+        mujoco.mj_fwdPosition(self.model, self.data)
+        while self._feet_touch():
+            home, scale = self.model.key_qpos[self.home_keyframe_id, 7:], self.reset_noise_scale
+            self.data.qpos[7:] = home + self.np_random.uniform(-scale, scale, size=home.shape)
+            mujoco.mj_fwdPosition(self.model, self.data)
+
     def _reset_episode_state(self) -> None:
         """Clear the per-episode state: action history, policy-action tag, width target, gait state.
 
         BaseDinoEnv.reset has already set the drift anchor and the reference
-        heading from the spawn; nothing here draws a random number.
+        heading from the spawn, and it seats the root after this.  A random
+        number is drawn only for a start whose feet touch.
         """
+        self._part_feet()
+
         # Reset delta-based tracking (first step will produce zero deltas)
         self._prev_action = None
         self._prev_prev_action = None

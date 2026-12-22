@@ -33,7 +33,8 @@ EXPECTED_MODELS = {
     # Physics r4 / r12 removed the dibothrosuchus's 0.02 kg snap box and the T-Rex's 0.2 kg bite box (r3 8.65 kg,
     # r11 85.72 kg).
     ModelId("dibothrosuchus_elaphros", "anatomical"): ModelExpectations(35, 34, 27, 8.63),
-    ModelId("tyrannosaurus_rex", "anatomical"): ModelExpectations(28, 27, 15, 85.52),
+    # Physics r13 rebuilt the T-Rex to the adult's proportions at the same weight (r12 85.52 kg).
+    ModelId("tyrannosaurus_rex", "anatomical"): ModelExpectations(28, 27, 15, 85.57068),
     # The life-size plant of physics r5 (IGM 100/986, 15 kg): 23 hinges, 17 servos (r4: 31, 30, 22, 13.5).
     ModelId("velociraptor_mongoliensis", "anatomical"): ModelExpectations(30, 29, 17, 15.0),
     ModelId("triceratops_horridus", "anatomical"): ModelExpectations(33, 32, 26, 5936.0),

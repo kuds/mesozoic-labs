@@ -338,7 +338,7 @@ as the box-soled models. They have no pad columns.
 
 A pad foot whose `FOOT_SUPPORT` entry declares its ankle and a support span
 (`ankle`, `heel_line`, `toe_line`; only the Tyrannosaurus rex, whose span is
-its pad's own heel and toe edges, 0.070 and 0.210 m ahead of the ankle) also
+its pad's own heel and toe edges, 0.005 and 0.089 m ahead of the ankle) also
 has the whole-foot columns, and every pad foot with digits has per-digit
 columns, named by the digit's geom less the foot label and `_geom`
 (`r_toe_d2_geom` is the digit `toe_d2`, with the columns
@@ -470,7 +470,7 @@ or certifies the policy.
 | `leg_dc_<left>_<right>_mean_<joint>_deg` | The same pair's mirror-even mean, `(left + right) / 2` of the two signed offsets, in degrees: a symmetric crouch or lean, which the left-minus-right key reads as 0 |
 | `<label>_sole_tilt_deg`, `<label>_sole_corner_lift_m` | Per box-soled foot: the evaluation's mean, over its full-horizon episodes, of the sole's post-settle mean tilt from level (degrees) and mean corner lift (the height of its highest bottom corner over its lowest, m). In each episode, the maximum over the feet of each is that episode's `max_sole_tilt_deg` and `max_sole_corner_lift_m`, the gate's two roll rails |
 | `max_sole_tilt_deg_mean`, `max_sole_corner_lift_m_mean` | A model with a box sole: the evaluation's mean, over its full-horizon episodes, of each episode's own `max_sole_tilt_deg` and `max_sole_corner_lift_m` |
-| `max_sole_tilt_deg_over_bar_fraction`, `max_sole_corner_lift_m_over_bar_fraction` | A model with a box sole, on a stage that declares the bar (the T. rex 2.0° and 0.004 m, the anatomical Compsognathus 2.0° and 0.003 m): the fraction of the full-horizon episodes whose value exceeds the bar |
+| `max_sole_tilt_deg_over_bar_fraction`, `max_sole_corner_lift_m_over_bar_fraction` | A model with a box sole, on a stage that declares the bar (the T. rex 2.0° and 0.0029 m, the anatomical Compsognathus 2.0° and 0.003 m): the fraction of the full-horizon episodes whose value exceeds the bar |
 | `termination_<cause>` | Per evaluation, the number of its episodes that ended by each cause: the env's `termination_reason` for an episode it terminated (`nosedive`, `head_contact`, `fallen`, ...; `terminated` when the env gave none) and `truncated` for one that reached its time limit. Every cause the file has seen is written on every evaluation, so the counts of one evaluation sum to its episodes |
 
 The pad and leg DC keys exist so that an asymmetric pad posture is visible
@@ -1371,16 +1371,14 @@ random generators around the build, which draws from none of them. The
 build costs about 5.6 s per session on the T. rex. SAC gets no bank and no
 rows.
 
-Since T. rex physics r12 (`configs/plant_versions.toml` note 24) the
-T. rex's bank holds nine of the ten states, on its hold and recover
-stages alike: the +0.03 lean, a backward lean of the shank, falls on seed
-3043 at step 515, before its kept step 599, so that row is dropped. It held
-on r11; the r12 statue, its skull's 0.2 kg bite box gone, stands 4.6 mm
-further back, and a +0.025 lean holds on seeds 3042 to 3045. The bank's
-specification stays as it is: a dropped row is what the probe is built to
-tolerate, and the T. rex's scalars that compare with the +0.03 lean average
-the seed-3042 row alone (measured 2026-11-23; both Compsognathus banks hold
-all ten).
+On T. rex physics r13 (`configs/plant_versions.toml` note 30) the T. rex's
+bank holds all ten states, on its hold and recover stages alike (measured
+2026-12-22), as both Compsognathus banks do. On physics r12 (note 24) it held
+nine: the +0.03 lean, a backward lean of the shank, fell on seed 3043 at step
+515, before its kept step 599, so that row was dropped and the scalars that
+compare with the +0.03 lean averaged the seed-3042 row alone (measured
+2026-11-23). The bank's specification did not change: a dropped row is what
+the probe is built to tolerate.
 
 On a stage with scheduled pushes (a recover stage's
 `perturbation_capture_velocity_multiple`), the bank env runs with the
@@ -1389,9 +1387,10 @@ the leans before their kept steps. With the pushes on, the T. rex recover
 stage kept 4 of the 10 states (no `statue` row) and the anatomical
 Compsognathus recover stage 6, measured on the T. rex's physics r11 and
 the push schedules of that date. Note 24 moved both schedules (the reset
-draws fewer numbers before them): on the current plants the same build
+draws fewer numbers before them): on the plants of that note the same build
 keeps 5 of the 10 on the T. rex (neither `statue` row), all 10 on the
-anatomical Compsognathus and 9 on the robot (measured 2026-11-23). With the
+anatomical Compsognathus and 9 on the robot (measured 2026-11-23). On T. rex
+physics r13 it keeps 4 (neither `statue` row, measured 2026-12-22). With the
 multiple at 0 the env's reset draws exactly what a push-free reset of the
 same seed draws, and the observation does not depend on it. On a stage
 that sets the opt-in observation noise's `observation_noise_eval`, the bank

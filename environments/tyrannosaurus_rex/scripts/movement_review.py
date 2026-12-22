@@ -46,40 +46,9 @@ from environments.tyrannosaurus_rex.scripts.reference_walk import ReferenceWalk
 MODEL = ModelId("tyrannosaurus_rex", "anatomical")
 SPEED = round(ReferenceWalk.stride / ReferenceWalk.period, 3)
 BRAKE_S = ReferenceWalk.settle + ReferenceWalk.start + 3 * ReferenceWalk.period
-RESTART_S = 6.40
-LATE_RESTART_S = 6.60
+RESTART_S = 5.45
+LATE_RESTART_S = 5.65
 PERTURB_S = 3.0
-
-
-class _Brake(ReferenceWalk):
-    """At the end of three strides, shorten the next steps and finish in double support."""
-
-    braking = False
-    duration = 0.85  # strides
-
-    def _speed(self, cycles):
-        if not self.braking:
-            return super()._speed(cycles)
-        return self.stride / self.period * np.clip(1 - (cycles - 3) / self.duration, 0, 1)
-
-    def _distance(self, cycles):
-        if not self.braking:
-            return super()._distance(cycles)
-        # Integrate the linear slowdown for root and landing targets. Leave previous landings alone.
-        elapsed = np.clip(cycles - 3, 0, self.duration)
-        new = super()._distance(3) + self.stride * elapsed * (1 - 0.5 * elapsed / self.duration)
-        return np.where(cycles < 3, super()._distance(cycles), new)
-
-    def _targets(self, time):
-        if not self.braking:
-            return super()._targets(time)
-        phase = (time - self.start) / self.period - 3
-        blend = np.clip((1.05 - phase) / 0.55, 0, 1)
-        self.lateral_sway = ReferenceWalk.lateral_sway * blend
-        self.rocker_radius = ReferenceWalk.rocker_radius * blend
-        targets = super()._targets(min(time, self.start + 4.075 * self.period))
-        self.sole_pitch *= blend
-        return targets
 
 
 class _Restart(ReferenceWalk):
@@ -88,27 +57,27 @@ class _Restart(ReferenceWalk):
     settle = 0.0
 
     def _targets(self, time):
-        feet, root, velocity, lateral, active = super()._targets(time)
+        feet, root, velocity, accel, active = super()._targets(time)
         root[2] = self.key.qpos[2] - self.walking_crouch
-        return feet, root, velocity, lateral, active
+        return feet, root, velocity, accel, active
 
 
 class _Reverse(ReferenceWalk):
-    stride = -0.30
+    stride = -0.21
 
     def _foot_pitch(self, phase, cycles):
         return np.zeros_like(phase)
 
 
 class _Slide(ReferenceWalk):
-    """Scrub the planted targets fore and aft by 7 cm at 5 Hz."""
+    """Scrub the planted targets fore and aft by 5 cm at 5 Hz."""
 
     def _targets(self, time):
-        feet, root, velocity, lateral, active = super()._targets(time)
+        feet, root, velocity, accel, active = super()._targets(time)
         elapsed = time + self.settle - PERTURB_S
         if elapsed >= 0:
-            feet[:, 0] += 0.07 * np.sin(2 * np.pi * 5 * elapsed)
-        return feet, root, velocity, lateral, active
+            feet[:, 0] += 0.05 * np.sin(2 * np.pi * 5 * elapsed)
+        return feet, root, velocity, accel, active
 
 
 def roll(env, seed, control, *, speed=SPEED, heading=0.0, restart_s=None, predict=None):
@@ -119,9 +88,10 @@ def roll(env, seed, control, *, speed=SPEED, heading=0.0, restart_s=None, predic
         raise ValueError("Only policy mode takes a predictor")
     env.reset(seed=seed)
     obs = env.set_direction(heading, speed)
-    walker = {"brake": _Brake, "slide": _Slide, "reverse": _Reverse}.get(control, ReferenceWalk)(env)
     if control == "scaled":
-        walker.stride = speed * walker.period
+        walker = type("_Scaled", (ReferenceWalk,), {"stride": speed * ReferenceWalk.period})(env)
+    else:
+        walker = {"slide": _Slide, "reverse": _Reverse}.get(control, ReferenceWalk)(env)
     knees = [env.model.actuator(f"{side}_knee_act").id for side in ("r", "l")]
     stop = round(BRAKE_S / env.dt)
     restart = round(restart_s / env.dt) if restart_s is not None else None
@@ -131,8 +101,8 @@ def roll(env, seed, control, *, speed=SPEED, heading=0.0, restart_s=None, predic
         for step in range(env.max_episode_steps):
             if restart is not None and step == stop:
                 obs = env.set_direction(heading, 0.0)
-                if isinstance(walker, _Brake):
-                    walker.braking = True
+                if control == "brake":
+                    walker.brake(3)
             if step == restart:
                 obs = env.set_direction(heading, speed)
                 if control in ("brake", "release"):
@@ -342,7 +312,7 @@ def main():
     parser.add_argument(
         "--deadlines",
         action="store_true",
-        help="Print JSON with the shared phase deadlines for the 6.60 s restart brake script.",
+        help="Print JSON with the shared phase deadlines for the 5.65 s restart brake script.",
     )
     args = parser.parse_args()
     if args.deadlines and args.checkpoint:

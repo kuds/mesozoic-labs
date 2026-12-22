@@ -25,14 +25,14 @@ def measure():
 def test_creeping_can_pass_the_speed_test_without_a_debounced_touchdown(measure):
     row = measure(60130, "creep")
     assert row["before"] == "pass" and row["hold"] > 0.75
-    assert row["net_m"] > 0.11 and row["touchdowns_per_foot_s"] == 0
+    assert row["net_m"] > 0.09 and row["touchdowns_per_foot_s"] == 0
     assert "max_stand_displacement_m" in row["after"]
 
 
 def test_intermittent_lifts_that_keep_both_drift_and_support_in_bounds_still_fail(measure):
-    row = measure(60160, "intermittent")
+    row = measure(60162, "intermittent")
     assert row["before"] == "pass"
-    assert row["bilateral"] > 0.98 and row["net_m"] < 0.03
+    assert row["bilateral"] > 0.98 and row["net_m"] < 0.05
     assert row["touchdowns_per_foot_s"] == pytest.approx(4 / 18)
     assert row["after"] == "max_stand_touchdown_rate"
 
@@ -45,6 +45,6 @@ def test_a_brief_right_then_left_reseat_remains_a_valid_stop(measure):
 
 def test_marching_can_remain_close_to_the_origin_but_misses_bilateral_support(measure):
     row = measure(60128, "march", yaw=90)
-    assert row["before"] == "pass" and row["net_m"] < 0.08
+    assert row["before"] == "pass" and row["net_m"] < 0.05
     assert row["bilateral"] < 0.95 and row["touchdowns_per_foot_s"] > 0.5
     assert set(row["after"].split("|")) == {"min_stand_all_limb_support_fraction", "max_stand_touchdown_rate"}

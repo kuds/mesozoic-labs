@@ -118,6 +118,10 @@ The 100 Hz anatomical Compsognathus supersedes both its earlier Hold and
 Recover captures, preserving the 50 Hz records in their original files::
 
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --compsognathus-longipes --write
+
+So does the T. rex built to an adult's proportions (physics r13, note 30)::
+
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --tyrannosaurus-rex --write
 """
 
 from __future__ import annotations
@@ -182,12 +186,6 @@ COMPONENTS: tuple[str, ...] = ("reward", "flags", "info", "observation", "reset"
 #: (weight 0.5 -> 1.0, tolerance 0.20 -> 0.05); the capture keeps the old
 #: term the same way.
 CAPTURE_OVERRIDES: dict[tuple[ModelId, str], dict[str, float | str | None]] = {
-    # The D-D61 T. rex Hold recording predates the Arm M reward.
-    (ModelId("tyrannosaurus_rex", "anatomical"), "hold"): {
-        "stance_terms_gate": "settle",
-        "stance_width_weight": 0.1,
-        "stance_width_reference": "settled",
-    },
     (ModelId("velociraptor_mongoliensis", "anatomical"), "hold"): {
         "floor_impact_settle_threshold_bw": None,
         "leg_home_pose_weight": 0.5,
@@ -228,9 +226,14 @@ COMPSOGNATHUS_LONGIPES_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_
 COMPSOGNATHUS_LONGIPES_SPECS = tuple(
     (ModelId("compsognathus_longipes", "anatomical"), stage) for stage in ("hold", "recover")
 )
-SUPERSEDED_CAPTURE_SPECS = (*ALLOSAURUS_CAPTURE_SPECS, *COMPSOGNATHUS_LONGIPES_SPECS)
+#: The T. rex hold and recover stages on its physics r13 plant (plant_versions note 30).
+TYRANNOSAURUS_REX_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_tyrannosaurus_rex_anatomical.json")
+TYRANNOSAURUS_REX_SPECS = tuple((ModelId("tyrannosaurus_rex", "anatomical"), stage) for stage in ("hold", "recover"))
+SUPERSEDED_CAPTURE_SPECS = (*ALLOSAURUS_CAPTURE_SPECS, *COMPSOGNATHUS_LONGIPES_SPECS, *TYRANNOSAURUS_REX_SPECS)
 REPLAYED_CAPTURE_SPECS = tuple(spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS)
-REPLAYED_DIAGNOSTICS_SPECS = tuple(spec for spec in DIAGNOSTICS_SPECS if spec not in COMPSOGNATHUS_LONGIPES_SPECS)
+REPLAYED_DIAGNOSTICS_SPECS = tuple(
+    spec for spec in DIAGNOSTICS_SPECS if spec not in (*COMPSOGNATHUS_LONGIPES_SPECS, *TYRANNOSAURUS_REX_SPECS)
+)
 RECOVER_SPECS = (
     (ModelId("allosaurus_fragilis", "anatomical"), "recover"),
     (ModelId("brachiosaurus_altithorax", "anatomical"), "recover"),
@@ -593,7 +596,7 @@ def build_fixture(
     excluded: Path | None = None,
 ) -> dict[str, Any]:
     """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
-    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS, COMPSOGNATHUS_LONGIPES_SPECS)
+    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS, COMPSOGNATHUS_LONGIPES_SPECS, TYRANNOSAURUS_REX_SPECS)
     captures: dict[str, Any] = {}
     for model_id, stage in specs:
         pair = capture(model_id, stage)
@@ -664,6 +667,7 @@ def main(argv: list[str] | None = None) -> int:
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument("--diagnostics", action="store_true", help="original stages with revision 2 step info")
     selection.add_argument("--compsognathus-longipes", action="store_true", help="100 Hz anatomical Hold and Recover")
+    selection.add_argument("--tyrannosaurus-rex", action="store_true", help="T. rex Hold and Recover on physics r13")
     selection.add_argument("--recover", action="store_true", help="Recover stages added after diagnostics revision 2")
     selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
     selection.add_argument(
@@ -680,6 +684,8 @@ def main(argv: list[str] | None = None) -> int:
         specs, default_path = DIAGNOSTICS_SPECS, DIAGNOSTICS_PATH
     elif args.compsognathus_longipes:
         specs, default_path = COMPSOGNATHUS_LONGIPES_SPECS, COMPSOGNATHUS_LONGIPES_PATH
+    elif args.tyrannosaurus_rex:
+        specs, default_path = TYRANNOSAURUS_REX_SPECS, TYRANNOSAURUS_REX_PATH
     elif args.recover:
         specs, default_path = RECOVER_SPECS, RECOVER_PATH
     elif args.added:

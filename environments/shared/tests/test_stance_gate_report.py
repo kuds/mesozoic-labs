@@ -2641,8 +2641,10 @@ class TestControlTargetsInDegrees:
         report["action"] = self._stats(np.zeros(len(mapping)), mapping, names=names)
         by_joint = {entry["joint"]: entry for entry in report["action"]["per_actuator"]}
         assert all(entry["zero_offset_deg"] == pytest.approx(0.0, abs=1e-9) for entry in by_joint.values())
-        assert by_joint["r_ankle"]["home_preload_deg"] == pytest.approx(5.5, abs=0.1)
-        assert by_joint["l_ankle"]["home_preload_deg"] == pytest.approx(5.5, abs=0.1)
+        # On physics r13 the hip pitch and ankle midpoints carry the settled gravity load (r12: the ankle alone, 5.5).
+        for side in ("r", "l"):
+            assert by_joint[f"{side}_ankle"]["home_preload_deg"] == pytest.approx(1.53, abs=0.03)
+            assert by_joint[f"{side}_hip_pitch"]["home_preload_deg"] == pytest.approx(2.45, abs=0.03)
         assert by_joint["r_ankle"]["action_zero_ctrl"] == pytest.approx(by_joint["r_ankle"]["home_ctrl"])
         assert by_joint["r_ankle"]["home_ctrl"] != pytest.approx(by_joint["r_ankle"]["home_qpos"])
         assert by_joint["neck_pitch"]["home_preload_deg"] == pytest.approx(0.0, abs=0.01)
@@ -2713,7 +2715,7 @@ class TestControlTargetsInDegrees:
         by_joint = {entry["joint"]: entry for entry in result["action"]["per_actuator"]}
         assert by_joint["neck_pitch"]["dc_deg"] == pytest.approx(0.0, abs=1e-12)
         assert by_joint["r_ankle"]["dc_deg"] == pytest.approx(0.0, abs=1e-12)
-        assert by_joint["r_ankle"]["home_preload_deg"] == pytest.approx(5.5, abs=0.1)
+        assert by_joint["r_ankle"]["home_preload_deg"] == pytest.approx(1.53, abs=0.03)
 
     def test_motor_controls_are_not_mislabeled_as_degrees(self):
         """A geared motor's ``ctrl = 1`` is a dimensionless command, not a one-radian target: no degree fields.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import runpy
+import shutil
 import struct
 import sys
 import zlib
@@ -146,7 +147,8 @@ def _edited_model(monkeypatch, tmp_path, edit):
     """Point the loader at an edited copy of the model."""
     xml = edit(mujoco.MjSpec.from_file(str(MODEL_ID.asset_path(ENVIRONMENTS_ROOT))))
     path = MODEL_ID.asset_path(tmp_path / "environments")
-    path.parent.mkdir(parents=True)
+    # The model reads its render skins and hide texture from here.
+    shutil.copytree(MODEL_ID.asset_path(ENVIRONMENTS_ROOT).parent / "skins", path.parent / "skins")
     path.write_text(xml, encoding="utf-8")
     monkeypatch.setattr(demo_skin, "ENVIRONMENTS_ROOT", tmp_path / "environments")
 

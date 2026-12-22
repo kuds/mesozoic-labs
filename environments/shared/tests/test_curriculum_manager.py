@@ -447,9 +447,9 @@ class TestThresholdsFromConfigs:
         # The six-heading certificate since D-D32, hold_quality/v2 from physics r8 (D-D24) and
         # hold_quality/v1 before it: a hold kind every time.
         assert curriculum["gate_kind"] == "hold_quality_heading/v1"
-        # The r12 zero-action policy reaches the full horizon on all 40 Arm M resets (3042–3081).
+        # The r13 zero-action policy reaches the full horizon on all 40 Arm M resets (3042–3081).
         # Its reward reference changes with the recipe, while the heading certificate keeps its rails.
-        assert curriculum["min_avg_reward"] < curriculum["collapse_peak_floor_reference"] == 4312.2, (
+        assert curriculum["min_avg_reward"] < curriculum["collapse_peak_floor_reference"] == 4341.6, (
             "reward must be a rail below the statue, not a gate"
         )
         assert "min_avg_episode_length" not in curriculum

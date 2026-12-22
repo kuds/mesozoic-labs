@@ -85,7 +85,8 @@ SCHEDULES: dict[str, dict[str, float]] = {
 #: capture-velocity multiple, whose push ``derive_push_parameters`` derives
 #: from the plant (linear in the multiple), so :func:`multiple_for_force`
 #: converts on the current plant: 120 N and 210 N on every physics revision.
-#: (Through 2026-11 the rows were fixed multiples, 1.5 x target / 165.501,
+#: (Physics r13 derives 143.7 N at the training multiple 1.5, between them.
+#: Through 2026-11 the rows were fixed multiples, 1.5 x target / 165.501,
 #: the r7 plant's push at 1.5; on physics r12, which derives 159.7 N there,
 #: they pushed about 115.8 N and 203.0 N.)
 MAGNITUDE_TARGETS_N = {"mag120": 120.0, "mag210": 210.0}

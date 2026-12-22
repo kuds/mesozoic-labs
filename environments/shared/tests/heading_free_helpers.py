@@ -143,9 +143,9 @@ def zero_policy(env: Any, observation_dim: int) -> Callable[[np.ndarray], np.nda
 #: 0.003 its seed-3042 / 3043 actions reach 0.177 / 0.175 and it nosedives at step 94 / 103 (0.002: 0.118 / 0.115,
 #: steps 115 / 124); at 0.001 they stay under 0.060 and seeds 3042-3043 stand all 1000 steps (r5, observation 71:
 #: 0.003 reached 0.20 and nosedived at step 132, 0.001 stayed under 0.073; r4: under 0.045).  The T-Rex's
-#: since physics r12 (observation 59, the bite box gone): at 0.003 its seed-3042 / 3043 actions reach 0.091 / 0.098
-#: and it nosedives at step 221 / 170, at 0.002 seed 3043 nosedives at step 245 (0.065); at 0.001 they stay under
-#: 0.032 and both seeds stand all 1000 steps (0.0015 stands them too, under 0.049).
+#: since physics r12 (observation 59): on r13 its seed-3042 / 3043 actions at 0.003 reach 0.095 / 0.103 and it falls
+#: at step 195 / 188; at 0.001 they stay under 0.034 and both seeds stand all 1000 steps (0.002 stands them too, under
+#: 0.068; on r12 it nosedived seed 3043).
 LINEAR_POLICY_GAINS: dict[type, float] = {
     VelociraptorMongoliensisAnatomicalEnv: 0.001,
     TyrannosaurusRexAnatomicalEnv: 0.001,

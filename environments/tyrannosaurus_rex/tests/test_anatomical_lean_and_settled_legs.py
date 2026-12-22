@@ -30,6 +30,8 @@ OPTION_KEYS = ("lateral_lean_weight", "lateral_lean_tolerance_m", "leg_home_pose
 LEAN_INFO_KEYS = {"com_lateral_offset_m", "lateral_lean_quality", "reward_lateral_lean"}
 #: The values the 2026-10 T. rex hold screen trained with (the mirror loss, the lean term and the settled leg target).
 SCREENED = {"lateral_lean_weight": 0.25, "lateral_lean_tolerance_m": 0.015, "leg_home_pose_reference": "settled"}
+#: The committed hold's: the screened values, with the tolerance scaled to physics r13's shorter legs (0.015 m on r12).
+COMMITTED = {**SCREENED, "lateral_lean_tolerance_m": 0.011}
 
 
 #: Remove Arm M's state gate along with the other opt-ins to exercise the constructor defaults.
@@ -74,18 +76,18 @@ def test_the_options_default_to_off():
         "lateral_lean_tolerance_m": 0.015,
         "leg_home_pose_reference": "keyframe",
     }
-    # The committed hold turns both on at the screened values (the r10 LTSB recipe, the stance-landing decision of
-    # 2026-11-06), and recover inherits them (recover.toml extends the hold's [env]).  The locomote stage (decision
-    # D-D62) runs them at a zero command: its [env] states the settled reference and its stand block pays the lean at
-    # the screened weight, at the default (screened) tolerance. Follow inherits both.
+    # The committed hold turns both on (the r10 LTSB recipe, the stance-landing decision of 2026-11-06), and recover
+    # inherits them (recover.toml extends the hold's [env]).  The locomote stage (decision D-D62) runs them at a zero
+    # command: its [env] takes the settled reference and the lean's tolerance from the hold, and its stand block pays the
+    # lean at the screened weight.  Follow inherits both.
     setting = {}
     for entry in load_stage_manifest(TYRANNOSAURUS_REX).stages:
         env_kwargs = load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"]
         present = {key: env_kwargs[key] for key in OPTION_KEYS if key in env_kwargs}
         if present:
             setting[entry.id] = present
-    moving = {"leg_home_pose_reference": "settled"}
-    assert setting == {"hold": SCREENED, "recover": SCREENED, "locomote": moving, "follow_direction": moving}
+    moving = {key: COMMITTED[key] for key in ("lateral_lean_tolerance_m", "leg_home_pose_reference")}
+    assert setting == {"hold": COMMITTED, "recover": COMMITTED, "locomote": moving, "follow_direction": moving}
     for stage in ("locomote", "follow_direction"):
         command = load_stage_config(TYRANNOSAURUS_REX, stage)["env_kwargs"]["command_config"]
         assert command.stand_weight_map()["lateral_lean_weight"] == SCREENED["lateral_lean_weight"]
@@ -113,9 +115,9 @@ def test_off_the_options_move_no_task_fingerprint_and_no_recorded_config(tmp_pat
             continue
         if set(OPTION_KEYS) & set(env_kwargs):
             # hold and recover set the options (the stance-landing decision of 2026-11-06): their fingerprint is the
-            # one the screened values give, written out on top of the stage's kwargs without them.
+            # one the committed values give, written out on top of the stage's kwargs without them.
             without = {key: value for key, value in env_kwargs.items() if key not in OPTION_KEYS}
-            written = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs={**without, **SCREENED})
+            written = stage_task_fingerprint(TYRANNOSAURUS_REX, entry.reference, env_kwargs={**without, **COMMITTED})
             assert written == committed and set(OPTION_KEYS) <= set(committed["env"]), entry.id
             continue
         explicit_off = {**load_stage_config(TYRANNOSAURUS_REX, entry.reference)["env_kwargs"], "lateral_lean_weight": 0}
@@ -277,8 +279,10 @@ def test_the_settled_leg_target_is_mirror_symmetric():
         np.testing.assert_array_equal(qpos_map.apply(q)[env._leg_home_qpos_indices], settled)
         keyframe = env.model.key_qpos[env.home_keyframe_id][env._leg_home_qpos_indices]
         np.testing.assert_array_equal(env._leg_home_qpos, keyframe)  # the keyframe target itself is untouched
-        # Hip pitch, the largest: 2.60 deg on r10 and r11, 2.54 on r12 (the head_bite box removed, D-D59).
-        assert np.degrees(np.max(np.abs(settled - keyframe))) == pytest.approx(2.54, abs=0.01)
+        # Hip roll, the largest on r13, whose stance servos carry the gravity load (hip pitch, 2.54 deg, on r12).
+        offset = np.degrees(np.abs(settled - keyframe))
+        np.testing.assert_allclose(offset[[1, 5]], 0.467, rtol=0, atol=0.01)
+        assert np.max(np.delete(offset, [1, 5])) < 0.02
     finally:
         env.close()
 

@@ -33,6 +33,7 @@ from environments.shared.direction_commands import tracking_window_steps
 from environments.shared.model_id import ModelId
 
 #: The T. rex reference walk's stride (1.04 s at 0.633 m/s) and leg length (0.917 m): T sqrt(g/L) = 3.40 at Fr 0.0445.
+#: The walk of its physics r12, which these windows were scaled from; r13 walks otherwise and they keep their values.
 TYRANNOSAURUS_REX_STRIDE_S, TYRANNOSAURUS_REX_SPEED, TYRANNOSAURUS_REX_LEG_M = 1.04, 0.633, 0.917
 GRAVITY = 9.81
 #: Per embodiment: the gait module's leg length (m), the window (s) and its control steps.

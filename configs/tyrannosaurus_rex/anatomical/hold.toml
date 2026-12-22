@@ -10,10 +10,10 @@ backward_vel_penalty_weight = 0.0              # Redundant with drift_penalty �
 drift_penalty_weight = 0.3                     # Penalize horizontal displacement from spawn; prevents hop-to-balance exploit
 spin_penalty_weight = 0.1                      # Penalize pelvis angular velocity to directly discourage spinning
 speed_penalty_weight = 0.3                     # Penalize absolute 2D speed above threshold — complements drift penalty with instantaneous signal
-speed_penalty_threshold = 0.10                 # m/s — any speed above this incurs penalty
+speed_penalty_threshold = 0.085                # m/s — any speed above this incurs penalty
 alive_bonus = 1.0                              # Half of this bonus is conditioned on bilateral support below
 bilateral_support_weight = 0.6                 # Reward the weaker-loaded foot, so both feet must carry weight
-foot_contact_saturation_force = 350.0          # N per foot; quiet home support (~421 N/foot) already earns full credit
+foot_contact_saturation_force = 350.0          # N per foot; quiet home support (~420 N/foot) already earns full credit
 foot_load_balance_weight = 0.3                 # Penalize normalized left/right load imbalance
 foot_load_balance_min_support_force = 42.0     # 5% of the animal's own weight (85.72 kg = 840.9 N when sized; 85.52 kg =
                                                # 839.0 N since the 0.2 kg head_bite box left, D-D59, still 5.0%), which
@@ -146,9 +146,10 @@ foot_flatness_tolerance_deg = 3.0              # deg; a pad at 2 deg keeps 0.64 
 # MST-1 Arm M. The judge still limits spacing change at step 200. The
 # training reward gives no incentive to re-seat the feet at the home width
 # or to capture a new width target during settling. Recover retains the
-# settled-width reward and uses the same 0.05 m tolerance (D-D27).
+# settled-width reward and uses the same tolerance (D-D27): 0.05 m through
+# physics r12, 0.03 since r13, in proportion to the stance width (0.18 m).
 stance_width_weight = 0.0
-stance_width_tolerance_m = 0.05
+stance_width_tolerance_m = 0.03
 stance_width_reference = "keyframe"
 stance_width_settle_steps = 200
 foot_terms_min_support_force = 168.0           # N, 0.20 body weight (840.9 N when sized; 0.200 of 839.0 N since the
@@ -252,9 +253,9 @@ action_saturation_weight = 0.5                 # Prices commands parked past |ac
                                                # costs 0.5/15 per step. The statue commands zero and pays nothing.
 action_saturation_threshold = 0.9              # Ramp start; below this saturation is free.
 head_clearance_weight = 0.35                   # Prevent the learned head-droop posture
-head_clearance_target = 0.90                   # m; settled home head tip is ~0.96 m (noise-free statue, steps 200-999:
-                                               # 0.958 on physics r10, 0.945 on r9)
-head_clearance_tolerance = 0.15                # Smooth transition from zero credit at 0.75 m
+head_clearance_target = 0.60                   # m; the settled home head tip is 0.640 m on physics r13 (noise-free
+                                               # statue, steps 200-999; 0.971 on r12). 0.90 through r12.
+head_clearance_tolerance = 0.11                # Smooth transition from zero credit at 0.49 m (0.15, from 0.75 m, on r12)
 neck_posture_weight = 0.20                     # Softly retain the statue's settled neck/head pose
 neck_posture_tolerance = 0.35                  # rad. Sized while the target was the XML keyframe, to absorb the
                                                # statue's 0.21 rad passive sag below it; kept at 0.35 when the target
@@ -265,10 +266,11 @@ neck_posture_tolerance = 0.35                  # rad. Sized while the target was
                                                # against the statue relative to the keyframe target. 0.20 would add
                                                # 38-51 to that at a 1.6 statue cost, but the swing at 0.35 already
                                                # prices every audited head lift at 1.9-3.7x its whole gain.
-neck_posture_reference = "settled"             # Centres the term on TyrannosaurusRexEnv._NECK_SETTLED_QPOS (0.21401, 0.0,
-                                               # 0.22054 rad: the r10 statue's post-settle neck; 0.21432 / 0.21963
-                                               # on r8, carried on r9) instead of the
-                                               # keyframe the kp 200 / kp 80 neck servos cannot hold against
+neck_posture_reference = "settled"             # Centres the term on TyrannosaurusRexEnv._NECK_SETTLED_QPOS. On physics
+                                               # r13 the neck springs carry the head and the statue holds the keyframe
+                                               # within 0.0002 rad, so the two references agree. Through r12 the
+                                               # statue sagged 0.21 rad below the
+                                               # keyframe the kp 200 / kp 80 neck servos could not hold against
                                                # gravity. On the keyframe target the statue scored 0.787 quality and
                                                # lifting the head back to the keyframe PAID +45.6 per episode (+41.9
                                                # neck, +5.8 clearance, -2.1 energy; 40 seeds, physics r8): the
@@ -285,7 +287,7 @@ nosedive_weight = 1.5                          # Complements posture_weight agai
                                                # (Provenance note 2026-08-15: the original "Increased from 3.0"
                                                # described a decrease; same unrecoverable pre-repo history as
                                                # posture_weight above.)
-nosedive_termination_threshold = 0.508         # Terminates at forward_z < -0.520 (~31.3° nose-down), unchanged from the
+nosedive_termination_threshold = 0.521         # Terminates at forward_z < -0.520 (~31.3° nose-down), unchanged from the
                                                # 0.35 that preceded the natural_pitch 0.17 -> 0.05 correction. natural_pitch
                                                # describes the measured neutral pose, so the threshold absorbs every shift in
                                                # it and the absolute termination envelope stays put. The theropod stance
@@ -301,7 +303,10 @@ nosedive_termination_threshold = 0.508         # Terminates at forward_z < -0.52
                                                # natural_pitch 0.017 -> 0.012 (the noise-free statue settles at forward_z
                                                # -0.01209, 0.69° nose-down), so it re-derives as
                                                #   0.508 = sin(0.05) + 0.47 - sin(0.012)
-                                               # and the absolute cut stays -0.520 (-0.519999).
+                                               # and the absolute cut stays -0.520 (-0.519999). Physics r13 (the adult's
+                                               # proportions, D-D85, plant_versions note 30) settles level (forward_z
+                                               # +0.00079, natural_pitch -0.001), so it re-derives as
+                                               #   0.521 = sin(0.05) + 0.47 - sin(-0.001)
 smoothness_weight = 2.0                        # Second escalation: 0.1 -> 0.7 -> 2.0. The lever works but was
                                                # under-dosed. 0.1 was a rounding error (-0.0259/step, 1.0% of
                                                # return) and left RMS action change per joint flat at 1.018 for a
@@ -342,7 +347,7 @@ heading_weight = 0.0                           # 0 since policy interface r17 (d
 gait_symmetry_weight = 0.0                     # Kept at 0.0: the alternation formula is fixed (base_env.py), but a
                                                # standing stage has no touchdowns to alternate, and it is unswept for the T-Rex
 height_weight = 0.6                            # Bounded target-centred height shaping; no reward for standing taller than home
-height_target_tolerance = 0.06                 # m Gaussian scale around the measured 0.926 m settled pelvis height
+height_target_tolerance = 0.043                # m Gaussian scale around the measured 0.6246 m settled pelvis height (r12: 0.06)
 fall_penalty = -100.0                          # Restored to -100: stronger penalty needed to discourage lying-flat exploit
 max_episode_steps = 1000                       # Match stage 2/3 for consistent episode horizon across curriculum
 reset_noise_scale = 0.05                       # Stage 1a operating point (PLANT_VALIDATION §7/§12): the noise sweep on
@@ -363,18 +368,27 @@ reset_noise_scale = 0.05                       # Stage 1a operating point (PLANT
 # The settled leg pose is a fixed target measured on the plant.
 stance_terms_gate = "state"
 lateral_lean_weight = 0.25
-lateral_lean_tolerance_m = 0.015
+# 0.015 m through physics r12. r13's shorter legs take 0.011; its statue then forfeits 8.7 an episode on
+# average (5.2 median, 56.8 at most) of the 250 the term can pay, 6.9 of it in the first 200 steps.
+lateral_lean_tolerance_m = 0.011
 leg_home_pose_reference = "settled"
 # The stance stagger penalty (base_env 8h; stance4's arm LTS, D-D39): -w (1 - exp(-(s/tol)^2)), s the right foot site's
 # lead over the left along the pelvis heading.
 stance_stagger_weight = 0.30
-stance_stagger_tolerance_m = 0.045
+# 0.045 m through physics r12 and three quarters of that since, near the 0.71 by which the hips came down (the foot
+# itself shortened to 0.61 of its length). The r13 statue pays 7.4 an episode on
+# average (5.8 median, 34.5 at most), its feet 2.8 mm apart fore and aft on average.
+stance_stagger_tolerance_m = 0.034
 # The per-foot centre-of-pressure band (base_env 8i; stance5's arm LTSB, D-D40 3a-3d): -w mean_feet
-# (1 - g exp(-(u/0.357)^2)), u each foot's excess of its whole-foot CoP outside [-0.6, +0.4] or of its pad CoP
+# (1 - g exp(-(u/0.357)^2)), u each foot's excess of its whole-foot CoP outside [lower, upper] or of its pad CoP
 # outside [-0.65, +0.65] (span half-lengths), g the load-share ramp (0 at a share <= 0.25, 1 at >= 0.35, linear between;
-# 0 for a foot unloaded or off its pad). Only
-# the weight is set here; the other seven band keys stay at their code defaults, as the screens trained them.
+# 0 for a foot unloaded or off its pad). The code default [-0.6, +0.4], which the screens trained, was laid around the
+# r12 statue, whose feet read -0.17 on average (seeds 3042-3081, after step 200). R13 carries its weight further
+# forward on a shorter pad and reads +0.27, so its band keeps the width of 1.0 and moves with it. The other five band
+# keys stay at their code defaults.
 stance_cop_band_weight = 0.30
+stance_cop_band_lower = -0.2
+stance_cop_band_upper = 0.8
 
 [ppo]                                   # recover.toml inherits this and [ppo.policy_kwargs] (`extends`), all but ent_coef_decay_timesteps: an edit here moves recover's hyperparameters too
 learning_rate = 3e-5                    # Setting 4 sweep: 3.23e-5 — 10x lower. All successful S1→S3 runs used this. Old 3e-4 caused instability.
@@ -669,6 +683,22 @@ timesteps = 11000000
 # and holds at least 2 pad contacts (median 2.80). The out-of-sample blocks
 # were not re-rolled on r12.
 #
+# Physics r13 (plant_versions note 30, D-D85: the evidence-based adult's
+# proportions, a pelvis 0.625 m up where r12's was 0.927) keeps every angle,
+# load, contact and count bar. The three bars that are lengths follow the
+# smaller animal: max_window_displacement_m 0.10 to 0.07 and
+# max_settle_stance_width_change_m 0.08 to 0.06 (1.5 times the statue's
+# largest), and max_sole_corner_lift_m 4.0 to 2.9 mm, which is the 2.0-degree
+# tilt bar across the smaller pad. The r13 statue is clean on 40/40 here
+# (bound 0.928), at every heading of the certificate, and on 238/240 of
+# the out-of-sample seeds of r9 and r10: on 3138 and 3192 a pad tilts 2.04 and
+# 2.16 degrees. Its extremes, on 3042-3081 and then on those 240 seeds: tilts a
+# pad 1.76 / 2.16 degrees, lifts a corner 2.7 / 3.3 mm, travels 0.010 / 0.009 m,
+# turns 11.8 / 11.1 degrees, peaks at 1.072 / 1.079 BW after the grace, changes
+# its width 0.040 / 0.036 m, loads its lighter foot 0.479 / 0.468 (windowed
+# 0.454 / 0.446), centres the pad pressure within 0.170 / 0.189, and holds at
+# least 2.02 / 2.00 pad contacts (median 4.0).
+#
 # The six-heading certificate (hold_quality_heading/v1, decision D-D32,
 # adopted 2026-10-11; docs/HEADING_INVARIANCE_DESIGN_2026_10.md). v2 judges
 # the training heading only, and the hold stage always spawns facing +x,
@@ -723,11 +753,11 @@ min_all_feet_support = 0.98              # Share of window steps with both legs 
 max_touchdown_rate = 0.25                # Debounced touchdowns per foot per second over the window. Statue 0;
                                          # 1001 at least 9.5 (fails 40/40), 0920 fails 5 and 0930 2 episodes
                                          # (catch-up hops); 0914's best is 0.
-max_window_displacement_m = 0.10         # Horizontal root travel over the window. Statue at most 0.023 m, out of
+max_window_displacement_m = 0.07         # Horizontal root travel over the window. Statue at most 0.023 m, out of
                                          # sample too (0.076, seed 5048, over the r9 figures' 240; r9 0.018 m, and
                                          # 0.020 out of sample; r10 0.019, and 0.057 out of sample, seed 9077);
                                          # hop drift reaches 0.49 m (0920, fails 5), 0.62 m
-                                         # (0930, fails 3) and 0.82 m (1001, fails 37).
+                                         # (0930, fails 3) and 0.82 m (1001, fails 37). 0.10 through r12.
 min_foot_load_share = 0.40               # The lighter foot's share of the window's floor load. Statue at least
                                          # 0.498 (out of sample 0.498; 0.500 is symmetric); no hack episode goes
                                          # below 0.436, so this guards against standing on one leg rather than
@@ -768,10 +798,11 @@ max_sole_tilt_deg = 2.0                  # The worse pad's window-mean tilt from
                                          # 1.60 here, and out of sample 2.087 on the same seed 3121 (the next
                                          # 1.88), 0.02 short of the nearest hack episode; kept at 2.0 (the
                                          # maintainer's decision of 2026-10-25).
-max_sole_corner_lift_m = 0.004           # The worse pad's window-mean highest-minus-lowest bottom corner. Statue at
+max_sole_corner_lift_m = 0.0029          # The worse pad's window-mean highest-minus-lowest bottom corner. Statue at
                                          # most 2.3 mm (2.8 out of sample; the r7 statue 5.5); hacks at least 5.1 mm
                                          # (0920), 6.6 (0930), 8.4 (0914) and 11.1 (1001): every episode fails. The
                                          # r9 statue at most 2.5 mm (3.3 out of sample); r10 2.6 mm (3.4).
+                                         # 0.004 through r12, on a pad 0.14 m long to this one's 0.084.
 min_sole_contacts = 1.5                  # The worse pad's window-mean loaded contact points (4 flat, 2 on an edge,
                                          # 1 on a corner). Statue at least 2.35, and exactly 2.0 on one out-of-sample
                                          # episode, which is why the bar is 1.5 rather than 2; the props stand on an
@@ -807,7 +838,7 @@ max_sole_cop_fore_aft = 0.80             # The worse pad's window mean of its pe
                                          # toe-down pitch loads three corners and reads about 0.76
                                          # (docs/KNOWN_ISSUES.md). The r9 statue at most 0.475 on 3042-3081 and 0.476
                                          # out of sample (seed 3187); r10 0.322 (seed 3080) and 0.404 (seed 9077).
-max_settle_stance_width_change_m = 0.08  # The largest change of the foot-pair distance from spawn to the end of the
+max_settle_stance_width_change_m = 0.06  # The largest change of the foot-pair distance from spawn to the end of the
                                          # settle (D-D27). Statue at most 0.0523 m (3042-3081), 0.0201 (7042-7081),
                                          # 0.0311 (3162-3201), 0.0508 / 0.0396 (5042-5081 / 9042-9081), and on r9
                                          # 0.0463 (3042-3081) and 0.0455 out of sample, and on r10 0.0543 and
@@ -816,7 +847,7 @@ max_settle_stance_width_change_m = 0.08  # The largest change of the foot-pair d
                                          # and 0.0938 (seed 42). 1.5x the statue's largest over 200
                                          # episodes: a guard against the re-seat stance_width_reference no longer
                                          # pays for, not a separator (3x the out-of-sample 0.0201 would leave a
-                                         # certification-seed statue episode 0.8 cm of margin).
+                                         # certification-seed statue episode 0.8 cm of margin). 0.08 through r12.
 max_settle_touchdowns = 2                # Debounced landings in steps 0-199, summed over the feet (D-D27). Statue 1 at
                                          # most on every episode of 3042-3081 and 7042-7081 (a foot that spawns in the
                                          # air lands once); seed 44 3-13 on 4/40 of each. 2 admits the statue's spawn
@@ -854,7 +885,7 @@ max_hop_or_fall_episodes = 1             # Panel rail (D-D27): episodes that end
                                          # (0.967 at r8's 2 in 280). Kept at 1: the difference is not
                                          # significant, and the rail exists for seed 44's hop mode. The r10
                                          # statue falls on 0 of 40 here and on 1 of 280 pooled (9047).
-min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VALIDATION §9/§12): no reward threshold
+min_avg_reward = 2600.0                 # Collapse RAIL, not the gate (PLANT_VALIDATION §9/§12): no reward threshold
                                         # can separate a competent policy from a statue, because the statue is at
                                         # or near the reward optimum (on r8 under the keyframe width target a
                                         # spawn-correcting policy could beat it by about 15 of 3766;
@@ -941,8 +972,8 @@ min_avg_reward = 2260.0                 # Collapse RAIL, not the gate (PLANT_VAL
                                         # LTSB statue. The ratio rail below re-derives itself: 0.60 x the statue panel
                                         # each report rolls, about 2682 under LTSB, binds before this one.
                                         #
-                                        # Arm M keeps the absolute rail at 2260. The 0.60 ratio rail
-                                        # binds first at about 2587 on the r12 zero-action panel.
+                                        # Arm M kept the absolute rail at 2260 on r12. Physics r13 re-derives it:
+                                        # 0.60 x its statue's 4341.6 (2605), to the nearest 10.
                                         #
                                         # Why 0.60 and not §12's 0.89: the measured collapse (run 20260731_132102,
                                         # full-horizon 93% -> 7%) bottomed at 888 = 0.27 x statue, so 0.60 clears
@@ -1059,11 +1090,12 @@ collapse_peak_warmup_timesteps = 1000000 # Evaluations before this step cannot S
                                          # candidacy; past it a statue-level peak arms the floor legitimately, and
                                          # collapse_patience consecutive evaluations under half of it are a collapse
                                          # at either start. Untested on a full run at -1.5.
-# Arm M on physics r12, zero_action_baseline.py --model-id tyrannosaurus_rex anatomical
-# --episodes 40 --seed 3042, noise 0.05. All 40 reached the horizon, 4312.24 +/- 39.04.
-# The 0.45 floor is 1940.5. The earlier r12 reward scored 4372.74 +/- 30.63.
-collapse_peak_floor_reference = 4312.2
-# Previous calibrations: R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06):
+# Arm M on physics r13, zero_action_baseline.py --model-id tyrannosaurus_rex anatomical
+# --episodes 40 --seed 3042, noise 0.05. All 40 reached the horizon, 4341.64 +/- 33.24.
+# The 0.45 floor is 1953.7.
+collapse_peak_floor_reference = 4341.6
+# Previous calibrations: Arm M on physics r12, the same command, 4312.24 +/- 39.04, and 4372.74 +/- 30.63
+# before Arm M. R11, seeds 3042-3081, 40 episodes: 4470.6. The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06):
                                          # the zero-action statue panel (zero_action_baseline.py, 40 episodes, seeds
                                          # 3042-3081, noise 0.05) on this config, physics r10: 4470.37 +/- 30.88,
                                          # 40/40 full horizon, +703.81 over the D-D27 task's 3766.56 (decomposed on
@@ -1094,7 +1126,7 @@ collapse_peak_floor_reference = 4312.2
                                          # carried (min_avg_reward above has the figures). Re-measured on physics
                                          # r10 (plant_versions note 20): 3766.56 +/- 16.21, 40/40, 3.8 standard
                                          # errors over 3756.8, so it moved to 3766.6 and the rail to 2260.
-statue_constants_physics_revision = 12  # Arm M baseline measured on physics r12.
+statue_constants_physics_revision = 13  # Arm M baseline measured on physics r13.
 hop_watch_max_unsupported_duty = 0.05    # Opt-in hop watch (curriculum/hop_watch.py, D-D27): from
                                          # hop_watch_after_timesteps on, an evaluation whose unsupported duty
                                          # (gate_progress.npz) is above this logs a warning, writes hop_watch.json
@@ -1205,7 +1237,7 @@ hold_probe_release_ablation = true     # Ablate the held pose one actuator group
                                          # current r7 plant (saturated, tail, head_neck, hip_rolls, knees_ankles,
                                          # left_leg, right_leg; toes skips empty). The most expensive of the four
                                          # probes, which is why it is per-stage opt-in rather than on by default.
-hold_probe_impulse_speeds = [0.5, 1.0, 2.0]  # Shove the animal mid-episode at each of these speeds (m/s of root
+hold_probe_impulse_speeds = [0.4, 0.85, 1.7]  # Shove the animal mid-episode at each of these speeds (m/s of root
                                          # velocity), in BOTH lateral directions, and write
                                          # hold_gate_probe_impulse.{txt,json}. Unset to skip.
                                          #

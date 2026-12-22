@@ -169,7 +169,7 @@ def bank_env_kwargs(env_kwargs: Mapping[str, Any], horizon: int) -> dict[str, An
     A recover stage pushes the animal on a schedule, and a push topples
     the statue and the leans before their kept steps: on the T. rex
     recover stage at physics r11, 6 of the 10 rows were lost, every statue
-    row among them (5 on r12).
+    row among them (5 on r12, 6 on r13).
     The bank is the unpushed statue and held leans on every stage.  With
     the multiple at 0 the env runs no push code and its reset draws exactly
     what a push-free reset of the same seed draws (``base_env``); the

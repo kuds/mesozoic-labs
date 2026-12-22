@@ -761,7 +761,7 @@ def test_a_real_tyrannosaurus_rex_stance_run_writes_its_progress(trained):
         ("max_sole_cop_fore_aft", 0.8),
         ("max_foot_cop_fore_aft", None),
         ("max_sole_tilt_deg", 2.0),
-        ("max_sole_corner_lift_m", 0.004),
+        ("max_sole_corner_lift_m", 0.0029),
     ):
         assert posture[rail]["bar"] == bar and set(posture[rail]["per_foot"]) == {"r", "l"}
         assert ("over_bar_fraction" in posture[rail]) == (bar is not None)

@@ -107,7 +107,7 @@ def measure(
             elif mode == "chatter":
                 action[head] = (-1.0) ** step
             elif 300 <= step < 302 and mode in ("stomp", "hop"):
-                action[knees] = 0.2 if mode == "stomp" else -0.5
+                action[knees] = 0.2 if mode == "stomp" else -0.3
             obs, reward, term, trunc, info = env.step(action)
             recorder.end_step(action, reward)
             filtered.append(env._action_filter_state.copy())

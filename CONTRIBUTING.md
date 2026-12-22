@@ -30,6 +30,7 @@ mesozoic-labs/
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
 ├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
+├── art/                  # Blender sources of the adult T. rex and the tools that export skins (see art/README.md)
 └── website/              # the documentation site (Docusaurus)
 ```
 
@@ -171,8 +172,9 @@ step.
    [shared water preset and trajectory sampler](examples/shared/README.md#add-another-fully-submerged-animal).
    Choose the animal's mass, buoyancy, fluid geoms and actuator layout. A seafloor crawler also needs
    terrain contact. For a dry mechanism, use gravity, joints and surface contacts appropriate to the bench.
-   For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical T. rex
-   and Velociraptor use the [skin builder](environments/shared/skin_builder.py) for this. Give collision,
+   For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical
+   Velociraptor uses the [skin builder](environments/shared/skin_builder.py) for this. The anatomical
+   T. rex wears a [sculpted skin exported from Blender](art/tools/export_training_skin.py). Give collision,
    mass and fluid response to the underlying physics geoms. Compare trajectories before and after a
    visual change, and inspect both the resting and fully actuated poses for gaps or detached detail.
 3. Publish a reproducible scripted trial. For swimming, measure forward and lateral travel, heading and

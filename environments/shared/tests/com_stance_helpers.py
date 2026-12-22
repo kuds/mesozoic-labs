@@ -770,7 +770,7 @@ TARGETS: dict[str, Target] = {
         "stays at or under 1 mm/s (the settle rule's speed and seconds, read from 3 s, so a longer horizon does "
         "not thin it out), and from 3 s the CoM rocks fore-aft under 1 mm about its trend (twice the resolution "
         "floor; one spread over the whole window from 3 s, so this half, unlike the speed's, is not read per "
-        "second); 3 s is 1.5 periods of the slowest sway mode measured (0.5 Hz, the T. rex)",
+        "second); 3 s is 1.5 periods of the slowest sway mode measured (0.5 Hz, the T. rex up to physics r12)",
     ),
     "settled_by_2s": Target(
         "settled_by_2s",

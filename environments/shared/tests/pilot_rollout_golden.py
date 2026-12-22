@@ -296,19 +296,6 @@ WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
         "leg_home_pose_tolerance",
         "floor_impact_settle_threshold_bw",
     ),
-    ("tyrannosaurus_rex", "anatomical"): (
-        "foot_contact_saturation_force",
-        "foot_load_balance_min_support_force",
-        "leg_home_pose_tolerance",
-        "leg_home_pose_broad_fraction",
-        "stance_width_reference",
-        "foot_terms_min_support_force",
-        "tail_home_pose_tolerance",
-        "head_clearance_target",
-        "head_clearance_tolerance",
-        "neck_posture_reference",
-        "leg_home_pose_reference",
-    ),
 }
 
 
@@ -375,8 +362,6 @@ _POLICY_AT_CAPTURE = {
     "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069",
     # triceratops_horridus/robot
     "sha256:e140fbe179d898ba98a550c326ce0892f35d1c88124e0c1f0e513d223d879ac9": "sha256:741698069f68086ecb5d65440bce0a646441df1dc40525d5159de08e232e1f8c",
-    # tyrannosaurus_rex/anatomical
-    "sha256:2850a37ebb73280288109d73641317f55787b06a6595f566c33c8b171e01c0b7": "sha256:74fd4d1843a1396de596fe0db615b4cd46dd53cbd865fd39380658cbec863de3",
     # velociraptor_mongoliensis/anatomical
     "sha256:b3c068d3e37a6a750f6ab7b86ae9b828a5ffe2b607d30aba30c8da36b056d5b9": "sha256:efa13e7f07202cc3dda48cebb124991531df345a35dc0ed6838fd4f95f14e196",
 }
@@ -417,10 +402,9 @@ def rollout_task_sha256(task: dict[str, Any], recorded_task: str | None) -> str:
     if recorded_task in _TOUCH_TASKS:
         assert payload["reward_implementation"] == "sole-floor-min/v1"
         del payload["reward_implementation"]
-    if task["species"] in {"tyrannosaurus_rex", "dibothrosuchus_elaphros"}:
-        # Only Dibothrosuchus Hold overrode the two MJX defaults at capture.
-        dibothrosuchus_elaphros_hold = task["species"] == "dibothrosuchus_elaphros" and task["stage"] == 1
-        gate, weight = (1.0, 0.8) if dibothrosuchus_elaphros_hold else (0.0, 0.0)
+    if task["species"] == "dibothrosuchus_elaphros":
+        # Only Hold overrode the two MJX defaults at capture.
+        gate, weight = (1.0, 0.8) if task["stage"] == 1 else (0.0, 0.0)
         mjx = {"foot_contact_gate": gate, "foot_contact_weight": weight}
         assert mjx.keys().isdisjoint(task["env"])
         payload["env"] = task["env"] | mjx

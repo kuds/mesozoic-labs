@@ -78,11 +78,13 @@ def test_adult_hindlimb_and_weight_bearing_digits(env, side, medial):
     data, model = env.data, env.model
     hip, knee, ankle, ball = [data.body(f"{side}_{name}").xpos for name in ("thigh", "tibia", "metatarsus", "toe_d3")]
     femur, tibia, metatarsus = np.linalg.norm(np.diff([hip, knee, ankle, ball], axis=0), axis=1)
-    assert 0.90 <= tibia / femur <= 0.92
-    assert 0.56 < metatarsus / femur < 0.60
+    # The adult's joint centres (test_adult_proportions.py) lie 1.122 m and 1.130 m apart.  Whole bones, which the
+    # r12 legs followed, give 0.90 to 0.92.  The last span runs to the bend of the toes, ahead of the first toe bones.
+    assert tibia / femur == pytest.approx(1.007, abs=0.01)
+    assert metatarsus / femur == pytest.approx(0.791, abs=0.02)
     knee_angle = np.rad2deg(np.arccos((hip - knee) @ (ankle - knee) / (femur * tibia)))
-    assert knee_angle == pytest.approx(135, abs=0.1)
-    assert ankle[2] > 0.22
+    assert knee_angle == pytest.approx(138.8, abs=0.1)
+    assert ankle[2] > 0.18
 
     angles = []
     lengths = []
@@ -93,16 +95,17 @@ def test_adult_hindlimb_and_weight_bearing_digits(env, side, medial):
             direction *= -1
         lengths.append(2 * geom.size[1])
         angles.append(np.rad2deg(np.arctan2(medial * direction[1], direction[0])))
-    assert lengths[1] > lengths[2] > lengths[0]
+    # Ahead of the bend digit II is longer than digit IV.  The bones of II and III lie 27 deg apart, III and IV 30.
+    assert lengths[1] > lengths[0] > lengths[2]
     assert 0.0 < angles[0] < -angles[2]
     assert angles[1] == pytest.approx(0, abs=0.01)
-    assert 24.0 < angles[0] - angles[2] < 27.0
+    assert 55.5 < angles[0] - angles[2] < 58.5
 
 
 class TestNeutralActionStability(NeutralActionStabilityBase):
     species_name = "T-Rex"
     root_body_id_attr = "pelvis_id"
-    max_height_drop = 0.15
+    max_height_drop = 0.11  # 0.15 on r12's longer legs
     max_tilt_increase = 0.27  # 15 degrees
 
     def test_neutral_controls_match_complete_home(self, env):
@@ -155,14 +158,16 @@ class TestLateralSwayStiffness:
     With both feet planted the two hip-roll servos and their joint springs
     resist lateral sway in parallel, so the stance is stable only while
     ``2 x (kp + k)`` exceeds ``m.g.h``: the animal's weight times its CoM
-    height, measured on the settled statue (729.1 N.m/rad on physics r10,
-    whose level tail raises the subtree CoM to 0.8670 m; 704.6 at 0.8379 m
-    on r9, and 704.4 at 0.8377 m on r8).  Physics r7 kept the raptor-era kp
+    height, measured on the settled statue (477.4 N.m/rad on physics r13,
+    whose shorter legs put the CoM at 0.5687 m; 729.1 at 0.8670 m on r10,
+    whose level tail raised it, 704.6 at 0.8379 m on r9, and 704.4 at
+    0.8377 m on r8).  Physics r7 kept the raptor-era kp
     150, which gave 380 (0.54x): the servos could not pull the reset's
     hip-roll noise back, and the statue stood rolled onto its pad edges with
     the outer digit lifted, like the trained stances' propped leg.  kp 600
-    gives 1280 (1.76x; 1.82x on r9).  The bar is 1.5x, so a later re-sizing
-    has to keep real margin rather than just clear the instability.
+    gave 1280 (1.76x on r10, 1.82x on r9), and r13's kp 400 gives 880
+    (1.84x).  The bar is 1.5x, so a later re-sizing has to keep real margin
+    rather than just clear the instability.
     """
 
     def test_hip_roll_servos_out_stiffen_the_lateral_gravity_moment(self, env):
@@ -173,7 +178,7 @@ class TestLateralSwayStiffness:
         mass = float(model.body_subtreemass[env.pelvis_id])
         com_height = env._clearance(env.data.subtree_com[env.pelvis_id])
         gravity_stiffness = mass * -float(model.opt.gravity[2]) * com_height
-        assert gravity_stiffness == pytest.approx(729.1, rel=0.01)
+        assert gravity_stiffness == pytest.approx(477.4, rel=0.01)
 
         servo_stiffness = []
         for side in ("r", "l"):
@@ -198,9 +203,15 @@ class TestJointLimitsAtHome(JointLimitsAtHomeBase):
     knee_names = ["r_knee", "l_knee"]
     knee_margin_deg = 20.0
 
-    def test_leg_springs_reference_home(self, env):
-        """Passive leg springs must not fight the intended stance."""
-        home_id = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_KEY, "home")
+    def test_leg_springs_do_not_fight_the_stance(self, env):
+        """Passive leg springs must not fight the intended stance.
+
+        Through physics r12 every leg spring rested at the home angle.  On r13 they rest at angle zero, the pose the
+        adult was measured in, and home turns the hips -3.3 deg and the ankles +3.3 deg from it.  Those four springs
+        pull with 40 x 0.0576 = 2.30 N.m at home, under a tenth of the load their servos carry there.
+        """
+        model = env.model
+        home_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_KEY, "home")
         joint_names = [
             f"{side}_{suffix}"
             for side in ("r", "l")
@@ -215,12 +226,18 @@ class TestJointLimitsAtHome(JointLimitsAtHomeBase):
             )
         ]
         for name in joint_names:
-            joint_id = mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_JOINT, name)
-            qpos_address = env.model.jnt_qposadr[joint_id]
-            assert env.model.qpos_spring[qpos_address] == pytest.approx(
-                env.model.key_qpos[home_id, qpos_address],
-                abs=1e-6,
-            )
+            joint_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, name)
+            qpos_address = model.jnt_qposadr[joint_id]
+            home = model.key_qpos[home_id, qpos_address]
+            stretch = abs(model.qpos_spring[qpos_address] - home)
+            if name.endswith(("hip_pitch", "ankle")):
+                torque = model.jnt_stiffness[joint_id] * stretch
+                actuator_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, f"{name}_act")
+                servo = model.actuator_gainprm[actuator_id, 0] * abs(model.key_ctrl[home_id, actuator_id] - home)
+                assert torque == pytest.approx(2.30, abs=0.01), name
+                assert torque < 0.1 * servo, name
+            else:
+                assert stretch == pytest.approx(0.0, abs=1e-6), name
 
 
 class TestMassDistribution(MassDistributionBase):

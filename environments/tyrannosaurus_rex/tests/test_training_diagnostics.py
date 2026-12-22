@@ -37,8 +37,9 @@ def measure(stage, directory):
     config = load_stage_config(MODEL, stage)
     plan = None
     if stage == "locomote":
+        # The reference walk's own speed.
         command = replace(
-            config["env_kwargs"]["command_config"], speed_range=(0.635, 0.635), initial_heading_offset_max=0
+            config["env_kwargs"]["command_config"], speed_range=(0.586, 0.586), initial_heading_offset_max=0
         )
         config["env_kwargs"]["command_config"] = command
         plan = command_evaluation_plan(command, SEED, 3)
@@ -81,7 +82,8 @@ def measure(stage, directory):
         if not episodes:
             action = np.zeros(env.action_space.shape, np.float32)
         elif len(episodes) == count - 1:
-            action = np.ones(env.action_space.shape, np.float32)
+            # On r13 full positive actions lunge ahead at the commanded speed for 10 of their 22 steps.
+            action = -np.ones(env.action_space.shape, np.float32)
         else:
             nonlocal walker
             if walker is None:

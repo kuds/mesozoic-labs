@@ -49,7 +49,7 @@ def test_bad_fraction_refused(fraction):
 
 def test_directional_signal_and_fixed_ceiling():
     with build_env(MODEL, "locomote", tracking_progress_fraction=0.25) as env:
-        for speed in (0.13125, 0.525, 0.635, 1.05):
+        for speed in (0.11125, 0.445, 0.586, 0.89):
 
             def score(x, y=0.0, yaw=0.0):
                 return tracking_reward(
@@ -65,9 +65,9 @@ def test_directional_signal_and_fixed_ceiling():
             assert score(1.5 * speed) == pytest.approx(score(speed / 2))
             assert score(2 * speed) == score(0)
             assert score(speed, yaw=0.3) < score(speed, yaw=0.15) < score(speed)
-            if speed == 1.05:
+            if speed == 0.89:
                 # Closing 10% of the top-speed error barely moves the Gaussian.
-                assert score(0.105) - score(0) == pytest.approx(0.0625, abs=2e-6)
+                assert score(0.089) - score(0) == pytest.approx(0.0625, abs=2e-6)
 
 
 def test_moving_stop_restart_changes_only_the_moving_tracking_component():
@@ -77,7 +77,7 @@ def test_moving_stop_restart_changes_only_the_moving_tracking_component():
         command_history = []
         # Include a stop shorter than the stride window. Restart must use the same
         # window as the residual, even when it still contains stop samples.
-        for speed, steps in [(1.05, 118), (0.0, 15), (0.635, 40)]:
+        for speed, steps in [(0.89, 98), (0.0, 15), (0.586, 40)]:
             for env in (stock, trial):
                 env.set_direction(0.15, speed)
             for _ in range(steps):
@@ -89,11 +89,13 @@ def test_moving_stop_restart_changes_only_the_moving_tracking_component():
                 command_history.append(info["command_v_x"])
                 x = info["tracking_error_v"]
                 yaw = info["tracking_error_yaw"]
-                assert info["reward_tracking"] == 2.5 * gaussian_tracking_reward(x, yaw)
+                assert info["reward_tracking"] == 2.5 * gaussian_tracking_reward(
+                    x, yaw, velocity_sigma=stock.tracking_velocity_sigma
+                )
                 if speed == 0:
                     assert info2 == info and reward2 == reward
                 else:
-                    mean_speed = np.mean(command_history[-112:])
+                    mean_speed = np.mean(command_history[-92:])
                     quality = progress_quality(x, yaw, mean_speed, trial.tracking_yaw_rate_sigma)
                     assert info2.keys() - info.keys() == {"tracking_progress_quality"}
                     assert info2["tracking_progress_quality"] == pytest.approx(quality, abs=1e-12)
