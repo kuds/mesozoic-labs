@@ -1,4 +1,4 @@
-"""The simulated Nanaimoteuthis haggarti keeps the proportions that living finned octopuses support.
+"""The simulated and the drawn Nanaimoteuthis haggarti keep the proportions that living finned octopuses support.
 
 Only lower jaws of this animal are fossil. Every body measure below comes from living finned octopuses and is
 enlarged to a total length of 8.0 m, so each one is an estimate with a range. The length is a choice, because the jaws
@@ -16,6 +16,10 @@ Sources:
 - No neck between mantle and head: Ziegler and Sagorny 2021, doi:10.1186/s12915-021-01000-9; Voss and Pearcy 1990.
 - Arm places: O'Shea 1999. A web sector lies on each midline, so no arm does.
 - Arms together with slightly flared tips in the glide: Roper and Brundage 1972, doi:10.5479/si.00810282.121; EX2104.
+- Spacing of the folds of the closed web: EX2104. How deep they are is a choice. Depth of the web: Guerra et al. 1998.
+- Suckers and cirri: Guerra et al. 1998; living Grimpoteuthis (NOAA Ocean Exploration, EX1703).
+- Eye and funnel: Ziegler and Sagorny 2023, doi:10.1007/s00227-023-04276-3; EX2104. Growth of the eye: Schmitz et al.
+  2013, doi:10.1186/1471-2148-13-45.
 
 The complete list of measurements belongs to the art repository mesozoic-labs/mesozoic-skins, in
 nanaimoteuthis_haggarti/sculpt/adult.json.
@@ -24,6 +28,9 @@ nanaimoteuthis_haggarti/sculpt/adult.json.
 import mujoco
 import numpy as np
 import pytest
+from scipy.signal import find_peaks
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from examples.nanaimoteuthis_haggarti.physics import load_swimmer
 
@@ -64,7 +71,7 @@ OUTLINE = np.array(
         (-0.24, 0.515, 0.448),
     ]
 )
-#: Two ellipsoids of the right volume cannot follow so blunt a body more closely.
+#: Two ellipsoids of the right volume cannot follow so blunt a body more closely. The arms keep to it as well.
 HULL_TOLERANCE_M = 0.125
 #: Centers of the left arm bases in the plane of the mouth.
 ARM_ROOT = {1: (0.136, 0.267), 2: (0.328, 0.110), 3: (0.328, -0.110), 4: (0.136, -0.267)}
@@ -74,6 +81,37 @@ ARM_SHARE = (0, 0.2, 0.4, 0.6, 0.8, 1)
 ARM_WIDTH = (0.290, 0.258, 0.222, 0.162, 0.122, 0.008)
 ARM_HEIGHT = (0.319, 0.310, 0.266, 0.194, 0.146, 0.010)
 ARM_FILL = 0.795
+
+#: Mantle, head, arms, fins and web together, in cubic meters. Suckers, cirri and funnel are not in this estimate.
+DRAWN_VOLUME = (4.1, 3.6, 4.6)
+#: The shut web is a tube of round ridges, the eight arms among them. The depth of the valleys between them is chosen.
+RIDGES, RIDGE_SPACING, VALLEY_DEPTH = (22, 20, 22), 0.14, (0.05, 0.08)
+#: Mouth to the edge of the web, by the angle of the sector's middle from the top, and the range as a share of the arm.
+WEB_DEPTH, WEB_SHARE = {0: 5.23, 45: 5.11, 90: 4.94, 135: 4.82, 180: 4.13}, (0.5, 0.92)
+#: One row of suckers on each arm, and pairs of cirri between them. Sizes in millimeters at shares of the arm.
+SUCKERS, CIRRUS_PAIRS = (73, 36, 99), 59
+SUCKER_SHARE = (0.02, 0.1, 0.2, 0.3, 0.4, 0.5, 0.58, 0.7, 0.8, 0.9, 0.98)
+SUCKER_DIAMETER = (51, 52, 54, 56, 54, 52, 70, 42, 31, 21, 10)
+CIRRUS_LENGTH = (0, 36, 150, 380, 600, 645, 615, 420, 200, 50, 0)
+#: Center of the left eye's opening, diameter of the ball, and of the dark disc that shows.
+EYE, EYE_BALL, EYE_DISC = (0.045, 0.525, 0.03), (0.24, 0.15, 0.29), (0.12, 0.08, 0.16)
+#: The funnel leaves the mantle through a slit on the lower midline. Width at the slit and at the tip.
+FUNNEL_SLIT_X, FUNNEL_LENGTH, FUNNEL_WIDTH = 0.24, (0.38, 0.3, 0.7), (0.14, 0.09)
+#: Distance from the root along the blade, width across it, and thickness.
+FIN_PROFILE = np.array(
+    [
+        (0.22, 0.67, 0.191),
+        (0.32, 0.71, 0.182),
+        (0.42, 0.72, 0.163),
+        (0.52, 0.72, 0.138),
+        (0.62, 0.70, 0.118),
+        (0.72, 0.68, 0.104),
+        (0.82, 0.64, 0.086),
+        (0.92, 0.58, 0.069),
+        (1.02, 0.47, 0.051),
+    ]
+)
+FIN_ROOT = (0.76, 0.51, 0.10)
 
 ARMS = [f"{side}_arm_{pair}" for side in ("left", "right") for pair in ARM_LENGTH]
 MIRROR = np.array([1, -1, 1])
@@ -253,3 +291,210 @@ def test_the_skins_are_bound_to_the_present_skeleton(model, rest):
         body = model.skin_bonebodyid[bone]
         np.testing.assert_allclose(model.skin_bonebindpos[bone], rest.xpos[body], atol=1e-6)
         np.testing.assert_allclose(model.skin_bonebindquat[bone], rest.xquat[body], atol=1e-6)
+
+
+BODY = "mantle_head_arms_and_web"
+CIRCLE = np.radians(np.arange(0, 360, 0.5))
+
+
+def drawn(model, name):
+    """Points and triangles of a skin in the pose in which it was drawn, the neutral one."""
+    skin = model.skin(name)
+    points = model.skin_vert[skin.vertadr[0] :][: skin.vertnum[0]].astype(float)
+    return points, model.skin_face[skin.faceadr[0] :][: skin.facenum[0]]
+
+
+def section(skin, normal, at):
+    """Both ends of every segment in which a plane cuts a skin."""
+    corners = skin[0][skin[1]]
+    height = corners @ np.asarray(normal, dtype=float) - at
+    cut = (height > 0).any(axis=1) & (height <= 0).any(axis=1)
+    corners, height, row = corners[cut], height[cut], np.arange(cut.sum())
+    above = height > 0
+    alone = np.where(above.sum(axis=1) == 1, above.argmax(axis=1), above.argmin(axis=1))
+    ends = []
+    for other in ((alone + 1) % 3, (alone + 2) % 3):
+        part = height[row, alone] / (height[row, alone] - height[row, other])
+        ends.append(corners[row, alone] + part[:, None] * (corners[row, other] - corners[row, alone]))
+    return np.stack(ends, axis=1)
+
+
+def rim(skin, x, angles=CIRCLE):
+    """Distance from the axis to the outer skin at angles from the top toward the left, -inf where there is none."""
+    first, last = np.moveaxis(section(skin, (1, 0, 0), x)[..., 1:], 1, 0)
+    rays = np.array([np.sin(angles), np.cos(angles)])
+    beside = np.array([rays[1], -rays[0]])
+    left, right = first @ beside, last @ beside
+    with np.errstate(divide="ignore", invalid="ignore"):
+        part = left / (left - right)
+        reach = (1 - part) * (first @ rays) + part * (last @ rays)
+    return np.where(((left > 0) != (right > 0)) & (reach > 0), reach, -np.inf).max(axis=0)
+
+
+def content(skin, axis=0, beyond=-9.0):
+    """Cubic meters inside a closed skin, or in the part of it beyond a plane across one axis."""
+    corners = skin[0][skin[1]]
+    areas = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]) / 2
+    return (np.maximum(corners[..., axis] - beyond, 0).mean(axis=1) * areas[:, axis]).sum()
+
+
+def pieces_by_arm(model, rest, name):
+    """The separate parts of a skin for each arm: distance from the mouth as a share of the arm, and points."""
+    points, triangles = drawn(model, name)
+    links = (triangles[:, :2].ravel(), triangles[:, 1:].ravel())
+    piece = connected_components(coo_matrix((np.ones(len(links[0])), links), shape=[len(points)] * 2))[1]
+    skin, parts = model.skin(name), {arm: [] for arm in ARMS}
+    for arm, found in parts.items():
+        joints = arm_joints(model, rest, arm)
+        along = np.r_[0, np.cumsum(lengths(joints))] / lengths(joints).sum()
+        own = set()
+        for bone in range(skin.boneadr[0], skin.boneadr[0] + skin.bonenum[0]):
+            if model.body(model.skin_bonebodyid[bone]).name.startswith(arm):
+                own.update(piece[model.skin_bonevertid[model.skin_bonevertadr[bone] :][: model.skin_bonevertnum[bone]]])
+        for part in (points[piece == number] for number in own):
+            found.append((np.interp(-part[0, 0], -joints[:, 0], along), part))
+        found.sort(key=lambda entry: entry[0])
+    return parts
+
+
+def test_the_drawn_mantle_and_head_have_no_neck(model):
+    body = drawn(model, BODY)
+    for x, half_width, half_height in OUTLINE[1:]:
+        ends = section(body, (1, 0, 0), x)
+        assert np.abs(ends[..., 1]).max() == pytest.approx(half_width, abs=0.01), x
+        # At the mouth the first grooves run along the back and the belly.
+        for side in (1, -1):
+            assert (side * ends[..., 2]).max() == pytest.approx(half_height, abs=0.01 if x > 0 else 0.025), x
+    # From the widest place to behind the mouth the body keeps its width.
+    sides = [np.abs(section(body, (1, 0, 0), x)[..., 1]).max() for x in np.linspace(0.77, -0.5, 30)]
+    assert min(sides) > 0.93 * max(sides)
+    assert content(body, beyond=1.95 - TIP_TO_MOUTH[0]) == pytest.approx(MANTLE_AND_HEAD_VOLUME, rel=0.01)
+
+
+def test_the_hulls_stay_close_to_the_drawn_skin(model, rest):
+    body = drawn(model, BODY)
+    hulls = [model.geom("mantle_hull"), model.geom("head_hull")]
+    for x in np.linspace(1.9, 1.95 - TIP_TO_MOUTH[0], 40):
+        shrink = [np.sqrt(max(1 - ((x - hull.pos[0]) / hull.size[0]) ** 2, 0)) for hull in hulls]
+        half_width, half_height = np.max([part * hull.size[1:] for part, hull in zip(shrink, hulls)], axis=0)
+        skin = rim(body, x, np.radians([90, 0, 180]))  # side, back and belly
+        hull = [half_width, half_height, half_height]
+        np.testing.assert_allclose(skin, hull, atol=HULL_TOLERANCE_M, err_msg=str(x))
+    for geom in (f"{arm}_hydro_{number}" for arm in ARMS for number in range(1, 5)):
+        x, y, z = rest.geom(geom).xpos
+        back = np.hypot(y, z) + model.geom(geom).size[1]
+        assert rim(body, x, [np.arctan2(y, z)]).item() == pytest.approx(back, abs=HULL_TOLERANCE_M), geom
+
+
+def test_the_shut_web_has_twenty_two_ridges_and_leaves_the_arm_tips_bare(model, rest):
+    body = drawn(model, BODY)
+    for x in np.linspace(-1.5, -4.3, 8):
+        skin = np.tile(rim(body, x), 3)
+        assert np.isfinite(skin).all()
+        middle = slice(len(CIRCLE), 2 * len(CIRCLE))
+        ridges, valleys = (find_peaks(sign * skin, prominence=0.01)[0] for sign in (1, -1))
+        found = ridges[(ridges >= middle.start) & (ridges < middle.stop)]
+        assert RIDGES[1] <= len(found) <= RIDGES[2], x
+        assert 2 * np.pi * skin[found].mean() / len(found) == pytest.approx(RIDGE_SPACING, abs=0.02)
+        depths = [
+            skin[ridges[np.searchsorted(ridges, valley) + np.array([-1, 0])]].mean() - skin[valley]
+            for valley in valleys[(valleys >= middle.start) & (valleys < middle.stop)]
+        ]
+        assert VALLEY_DEPTH[0] < np.median(depths) < VALLEY_DEPTH[1], x
+    angles = np.degrees(np.arctan2(np.abs(body[0][:, 1]), body[0][:, 2]))
+    for middle, depth in WEB_DEPTH.items():
+        edge = body[0][np.abs(angles - middle) < 2, 0].min()
+        # Along the arms on both sides of the sector.
+        beside = [
+            arm_joints(model, rest, f"left_arm_{pair}") for pair, at in ARM_ANGLE.items() if abs(at - middle) < 45
+        ]
+        measured = np.mean([np.interp(-edge, -arm[:, 0], np.r_[0, np.cumsum(lengths(arm))]) for arm in beside])
+        assert measured == pytest.approx(depth, abs=0.1), middle
+        assert WEB_SHARE[0] < measured / np.mean([lengths(arm).sum() for arm in beside]) < WEB_SHARE[1], middle
+    # Beyond the web each arm ends as a bare whip: eight separate pieces.
+    bare = np.isfinite(rim(body, -5.6))
+    assert np.sum(bare & ~np.roll(bare, 1)) == len(ARMS)
+
+
+def test_one_row_of_suckers_and_pairs_of_cirri_line_every_arm(model, rest):
+    suckers, cirri = (pieces_by_arm(model, rest, name) for name in ("sucker_cups", "paired_cirri"))
+    for arm in ARMS:
+        side, pair = arm.split("_arm_")
+        y, z = ARM_ROOT[int(pair)]
+        across = np.array([0, z, -y if side == "left" else y]) / np.hypot(y, z)
+        assert len(suckers[arm]) == SUCKERS[0]
+        for share, sucker in suckers[arm]:
+            listed = np.interp(share, SUCKER_SHARE, SUCKER_DIAMETER) / 1000
+            assert np.ptp(sucker @ across) == pytest.approx(listed, abs=0.004), (arm, share)
+        # They form a single even row. In a double row every second one would stand aside.
+        shares = [share for share, _ in suckers[arm]]
+        row = [np.ptp(sucker @ across) / 2 + (sucker @ across).min() for _, sucker in suckers[arm]]
+        assert np.abs(np.diff(row, 2)).max() < 0.01
+        beside = [cirrus[0] @ across - np.interp(share, shares, row) for share, cirrus in cirri[arm]]
+        assert np.sum(np.array(beside) > 0) == np.sum(np.array(beside) < 0) == CIRRUS_PAIRS
+        for share, cirrus in cirri[arm]:
+            # They bend, so they reach a little less far than they are long.
+            reach = np.linalg.norm(cirrus - cirrus[0], axis=1).max()
+            listed = np.interp(share, SUCKER_SHARE, CIRRUS_LENGTH) / 1000
+            assert 0.6 * listed < reach < 1.05 * listed, (arm, share)
+
+
+def test_the_eyes_lie_flush_in_the_head_and_the_funnel_below(model):
+    ball, body, funnel = (drawn(model, name)[0] for name in ("eyeballs", BODY, "funnel"))
+    left = ball[ball[:, 1] > 0]
+    center = (left.max(axis=0) + left.min(axis=0)) / 2
+    np.testing.assert_allclose(center[[0, 2]], np.array(EYE)[[0, 2]], atol=0.005)
+    assert EYE_BALL[1] <= np.ptp(left[:, 2]) <= EYE_BALL[2]
+    assert left[:, 1].max() == pytest.approx(EYE[1], abs=0.01)  # not bulging
+    # The innermost ring of the lid frames an upright oval.
+    beside = np.abs(body[:, 1] - EYE[1]) < 0.05
+    away = np.linalg.norm((body - EYE)[:, [0, 2]] / [0.0625, 0.0825], axis=1)
+    lid = body[beside & (away < away[beside].min() + 0.02)]
+    wide, high = np.ptp(lid[:, 0]), np.ptp(lid[:, 2])
+    assert within(wide, EYE_DISC, 0.02) and 1.2 < high / wide < 1.5
+    # The funnel lies on the lower midline and points to the arms.
+    tip = funnel[:, 0].min()
+    assert within(FUNNEL_SLIT_X - tip, FUNNEL_LENGTH, 0.02) and funnel[:, 2].max() < -0.25
+    for x, width in ((FUNNEL_SLIT_X, FUNNEL_WIDTH[0]), (tip + 0.02, FUNNEL_WIDTH[1])):
+        assert np.ptp(section(drawn(model, "funnel"), (1, 0, 0), x)[..., 1]) == pytest.approx(width, abs=0.01)
+
+
+def test_the_drawn_fins_are_thick_at_the_root_and_thin_at_the_tip(model):
+    fins = drawn(model, "paired_fins")
+    assert within(np.ptp(fins[0][:, 1]), FIN_SPAN, 0.05)
+    sweep = np.radians(FIN_SWEEP[0])
+    along, across = np.array([-np.sin(sweep), np.cos(sweep), 0]), np.array([np.cos(sweep), np.sin(sweep), 0])
+    left = fins[0], fins[1][fins[0][fins[1]][..., 1].min(axis=1) > 0]
+    for distance, width, thickness in FIN_PROFILE:
+        ends = section(left, along, along @ np.array(FIN_ROOT) + distance)
+        place, height = ends @ across, ends[..., 2]
+        assert np.ptp(place) == pytest.approx(width, abs=0.02), distance
+        thickest = 0
+        for line in np.linspace(place.min(), place.max(), 60)[1:-1]:
+            crossed = (place[:, 0] > line) != (place[:, 1] > line)
+            (start, end), (low, high) = place[crossed].T, height[crossed].T
+            thickest = max(thickest, np.ptp(low + (line - start) / (end - start) * (high - low)))
+        assert thickest == pytest.approx(thickness, abs=0.01), distance
+
+
+def test_the_drawn_skins_are_closed_and_mirrored(model):
+    for name in (model.skin(number).name for number in range(model.nskin)):
+        points, triangles = drawn(model, name)
+        assert set(map(tuple, points)) == set(map(tuple, points * MIRROR)), name
+        if name in ("sucker_cups", "paired_cirri"):  # Their roots stand open inside the arms.
+            continue
+        assert content((points, triangles)) > 0, name
+        # Every edge joins two triangles that run along it in opposite directions. Points may lie on each other where
+        # the texture has a seam.
+        place = np.unique(points, axis=0, return_inverse=True)[1].reshape(-1)[triangles]
+        edges = np.concatenate([place[:, [0, 1]], place[:, [1, 2]], place[:, [2, 0]]])
+        there, back = (set(map(tuple, side)) for side in (edges, edges[:, ::-1]))
+        assert there == back and len(there) == len(edges), name
+
+
+def test_the_drawn_body_holds_the_volume_of_the_estimate(model):
+    fins = drawn(model, "paired_fins")
+    # The roots of the fins lie inside the body and do not count twice.
+    blades = 2 * content(fins, axis=1, beyond=FIN_ROOT[1])
+    assert blades == pytest.approx(FINS_VOLUME, abs=0.02)
+    assert within(content(drawn(model, BODY)) + blades, DRAWN_VOLUME, 0.5)
