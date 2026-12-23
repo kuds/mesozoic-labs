@@ -150,10 +150,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and current skin for a Blender starter file and, with `--trace`, a recorded walk to play there. See the
   [T. rex guide](environments/tyrannosaurus_rex/README.md#demonstration-skins).
 
-- **The sources of the sculpted adult T. rex** are in `art/`: its measurements with the paper behind each one, the
-  scripts that build it in Blender, and `art/tools/export_training_skin.py`, which makes the training model's skin from
-  it. The Blender scene and the full-size skin are too large to commit. The [art guide](art/README.md) explains how to
-  rebuild them.
+- **The sources of the sculpted adult T. rex** are in a repository of their own,
+  [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins): its measurements with the paper behind each one, the
+  scripts that build it in Blender, the Blender scene, the full-size skin, and `tools/export_training_skin.py`, which
+  makes the training model's skin from it.
+
+- **The build of the 60 cm Triceratops** has a repository of its own,
+  [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot). Its MuJoCo model and training stay here.
 
 - Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
   and where pressure falls on loaded box pads. Quadrupeds also report front

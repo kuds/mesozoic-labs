@@ -16,6 +16,8 @@ async function visit(page, path) {
 
 async function audit(page) {
   await page.addScriptTag({path: axePath});
+  // While the dark colors still fade in, axe would compare the light theme's text with the dark background.
+  await page.waitForFunction(() => !document.getAnimations().some(animation => animation instanceof CSSTransition));
   const findings = await page.evaluate(async () => {
     const {violations} = await window.axe.run({
       runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']},
