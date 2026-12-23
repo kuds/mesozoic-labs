@@ -137,7 +137,8 @@ PADS = {
              (1690, 719), (1752, 690), (1815, 618), (1829, 530), (1831, 462), (1800, 412), (1743, 352), (1700, 324)],
 }  # fmt: skip
 # Largest tilt that a sole allows a standing foot in degrees: with its front, its rear, its outer and its inner side down.
-TILTS = {"hind": (4, 8, 7, 4), "fore": (6, 7, 10, 6)}
+# The feet need the last two in the walk across a slope of 5 degrees.
+TILTS = {"hind": (4, 8, 11, 6), "fore": (6, 8, 15, 12)}
 # Toes and fingers from the inside to the outside: tip x and y, heading in degrees (outward is positive), length of
 # the digit, width, length and height of its hoof. Fingers IV and V are knobs without a hoof.
 TOES = {
