@@ -64,7 +64,7 @@ Three things depart from the evidence on purpose:
 
 - **Feet.** The bases of the middle toes stand 120 mm apart. The evidence's walking pose has 80 mm, and trackways of close relatives are narrower still. The scripted walk fell with narrower feet ([below](#servo-gains-and-stance)).
 - **Hands.** Each arm is one welded piece, for standing and for walking. The fingertips are held 110 mm from the midline, 51 mm further out than in the evidence's standing pose, so that the hands clear the swinging legs.
-- **Center of mass.** It lies 0.100 m ahead of the hips. That is inside the estimated range, 21 mm behind the best estimate. The scripted walk fell when it lay further ahead.
+- **Center of mass.** It lies 0.100 m ahead of the hips. That is inside the estimated range, 21 mm behind the best estimate. At 0.105 m the scripted walk fell at the stop from all 8 starts. At 0.110 m it fell while walking from 15 of 16 ([below](#servo-gains-and-stance)).
 
 [`test_adult_proportions.py`](../../environments/velociraptor_mongoliensis/tests/test_adult_proportions.py) compares the model's joint centers, leg angles, masses, center of mass and visible outline with the evidence. A later change to them starts from new evidence.
 
@@ -109,7 +109,7 @@ These variants of the new body show what the stance rests on. Each was balanced 
 | As committed | 40 | 16 | 8 | 12 |
 | Middle toes 100 mm apart | 40 | 0 | | |
 | Middle toes 80 mm apart | 37 | 0 | | |
-| Center of mass 0.105 m ahead of the hips | | | 0 | 3 |
+| Center of mass 0.105 m ahead of the hips | 40 | 16 | 0 | 3 |
 | Center of mass 0.110 m ahead of the hips | 40 | 1 | 0 | 0 |
 | Gains, springs and damping times 0.805 | 40 | 16 | 8 | 6 |
 
