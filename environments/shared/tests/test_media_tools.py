@@ -13,6 +13,7 @@ import pytest
         ("tools.export_specimens", ()),
         ("environments.dibothrosuchus_elaphros.scripts.render_review", ("trace.npz",)),
         ("environments.tyrannosaurus_rex.scripts.render_review", ("film",)),
+        ("examples.nanaimoteuthis_haggarti.render_review", ("detail",)),
         ("examples.triceratops_horridus.render_review", ("trace.npz",)),
     ],
 )

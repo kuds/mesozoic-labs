@@ -22,11 +22,14 @@ WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
 # The sRGB light and dark specimen panels in the site stylesheet.
 LIGHT, DARK = (243, 243, 235), (34, 46, 39)
-# Elevated three-quarter views keep the fins and the fan of arms visible on small cards.
+# Elevated three-quarter views keep the fins and the arms visible on small cards.
 CEPHALOPOD_VIEWS = {
-    "nanaimoteuthis_haggarti-anatomical": (248, -29),
+    "nanaimoteuthis_haggarti-anatomical": (226, -24),
     "keuppia_levante-robot": (113, -32),
 }
+# The folds, suckers and arm tips of this animal are finer than a pixel. Each frame is rendered at twice its size
+# and averaged, so that they do not flicker as the animal turns.
+OVERSAMPLE = {"nanaimoteuthis_haggarti-anatomical": 2}
 
 
 def subjects(triceratops_xml):
@@ -109,7 +112,8 @@ def orbit_camera(model, data, scene, options, elevation, fit_full_orbit=False):
     return camera
 
 
-def render_orbit(model, data, options, destination, azimuth, elevation, fit_full_orbit):
+def render_orbit(model, data, options, destination, azimuth, elevation, fit_full_orbit, oversample=1):
+    """Encode one full turn and return its first frame as rendered, before the averaging."""
     ffmpeg = os.environ.get("FFMPEG", "ffmpeg")
     command = [
         ffmpeg,
@@ -154,7 +158,7 @@ def render_orbit(model, data, options, destination, azimuth, elevation, fit_full
         "+faststart+write_colr",
         str(destination),
     ]
-    with mujoco.Renderer(model, width=WIDTH, height=HEIGHT) as renderer:
+    with mujoco.Renderer(model, width=oversample * WIDTH, height=oversample * HEIGHT) as renderer:
         renderer.update_scene(data, scene_option=options)
         scene = renderer.scene
         for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
@@ -169,7 +173,7 @@ def render_orbit(model, data, options, destination, azimuth, elevation, fit_full
                     rgb = renderer.render()
                     if frame == 0:
                         first = rgb.copy()
-                    encoder.stdin.write(rgb.tobytes())
+                    encoder.stdin.write(Image.fromarray(rgb).reduce(oversample).tobytes())
             if encoder.wait():
                 raise RuntimeError(f"FFmpeg failed to encode {destination}")
 
@@ -278,15 +282,16 @@ def render(path, name, site):
     with TemporaryDirectory(dir=site) as temp:
         stage = Path(temp)
         view = CEPHALOPOD_VIEWS.get(name, (102, -11))
-        set_background(model, LIGHT)
-        light = render_orbit(model, data, options, stage / f"{name}.mp4", *view, name in CEPHALOPOD_VIEWS).astype(float)
-        set_background(model, DARK)
-        dark = render_orbit(model, data, options, stage / f"{name}-dark.mp4", *view, name in CEPHALOPOD_VIEWS).astype(
-            float
-        )
+        oversample = OVERSAMPLE.get(name, 1)
+        model.vis.global_.offwidth, model.vis.global_.offheight = oversample * WIDTH, oversample * HEIGHT
+        plates = []
+        for background, suffix in ((LIGHT, ""), (DARK, "-dark")):
+            set_background(model, background)
+            clip = stage / f"{name}{suffix}.mp4"
+            plates.append(render_orbit(model, data, options, clip, *view, name in CEPHALOPOD_VIEWS, oversample))
 
-        poster = transparent_plate(light, dark)
-        poster.save(stage / f"{name}.webp", quality=92, method=6)
+        poster = transparent_plate(*(plate.astype(float) for plate in plates))
+        poster.reduce(oversample).save(stage / f"{name}.webp", quality=92, method=6)
         card_dir = site / "static" / "img" / "animals"
         if name in CEPHALOPOD_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
             # Cards also need a static image. Fit the opening view to the card independently

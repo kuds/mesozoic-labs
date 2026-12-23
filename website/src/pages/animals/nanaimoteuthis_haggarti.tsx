@@ -17,10 +17,10 @@ const trials = [
   {label: 'Right', result: trial.metrics.right},
 ];
 
-function signed(value: number, digits: number) {
+function signed(value: number, digits: number, plus = '+') {
   const magnitude = Math.abs(value).toFixed(digits);
   if (Number(magnitude) === 0) return magnitude;
-  return (value < 0 ? '−' : '+') + magnitude;
+  return (value < 0 ? '−' : plus) + magnitude;
 }
 
 export default function NanaimoteuthisPage() {
@@ -36,9 +36,9 @@ export default function NanaimoteuthisPage() {
           collectionTo="/animals?habitat=marine"
           modelLabel="Anatomical reconstruction · Open-water simulation"
           title="Steering with two fins"
-          description="The paired fins flap and twist as eight arms trail behind the mantle. Fossil jaws give clues to the animal’s size. The 8 m length, fin shape and arm proportions are choices for this reconstruction."
+          description="The paired fins flap and twist as eight arms trail behind the head, wrapped in their web. Only lower jaws of this animal have been found, so the body follows living finned octopuses. The 8 m length is a choice within the published estimate."
           image={NANAIMOTEUTHIS.image}
-          alt="A long mantle with paired lateral fins ahead of eight trailing arms"
+          alt="A long, smooth body with a fin on each side, a dark eye and eight trailing arms joined by a folded web"
           caption="MuJoCo · Neutral swimming pose"
           source={study + 'model.xml'}
         />
@@ -62,7 +62,7 @@ export default function NanaimoteuthisPage() {
               {trials.map(({label, result}) => (
                 <tr key={label}>
                   <th scope="row">{label}</th>
-                  <td>{result.forward_m.toFixed(3)}</td>
+                  <td>{signed(result.forward_m, 3, '')}</td>
                   <td>{signed(result.lateral_m, 3)}</td>
                   <td>{signed(result.yaw_deg, 2)}</td>
                 </tr>
@@ -73,15 +73,21 @@ export default function NanaimoteuthisPage() {
             alt="Four synchronized swim trials and a map show straight progress, mirrored turns and a trial with the fins held still."
             caption="The cameras follow each animal. The fixed map shows its center of mass as a dot and its heading as a short line." />
           <p>The swimmer accelerates some of the surrounding water with each stroke. Buoyancy offsets
-            99.95% of its weight, so with still fins it sinks about 17 cm in 12 seconds.
-            The measured speeds describe the scripted fin strokes under those conditions.</p>
+            99.95% of its weight, so with still fins it sinks about 17 cm in 12 seconds. The web between the
+            arms is drawn without mass or drag. Each stroke takes two seconds, probably much less than a living
+            animal of this size would have needed. The measured speeds describe the scripted fin strokes under
+            those conditions.</p>
           <Link to="/docs/aquatic-models">Reproduce the trial and explore the marine models</Link>
         </section>
         <AnatomyDetail title="Inside the arm crown" image="/img/animals/nanaimoteuthis_haggarti-detail.webp"
-          alt="Arms frame the central mouth. A row of suckers runs along each arm, flanked by pairs of slender cirri.">
-          <p>The slender projections beside the suckers are called cirri. Their arrangement and the web between the
-            arms are reconstructed from living finned octopuses. Lower jaws are the fossil evidence for this species.
-            Comparing them with modern relatives gave researchers a total length estimate of 6.6–18.6 m for a large individual. <a href="https://doi.org/10.1126/science.aea6285">Fossil study</a></p>
+          alt="View from behind into the arm crown. The arms and the web between them close around a dark center. A row of small suckers runs along each arm, flanked by pairs of slender cirri.">
+          <p>The slender projections beside the suckers are called cirri. Each arm of the model has 73 suckers in one
+            row and 59 pairs of cirri. They follow <i>Cirrothauma magna</i>, a living finned octopus whose web reaches
+            almost to the arm tips. Lower jaws are the only fossils of this animal, and they leave room for a more
+            muscular build with a shorter web and larger suckers. Comparing the jaws with modern relatives gave
+            researchers a total length estimate of 6.6–18.6 m for a large individual.{' '}
+            <a href="https://doi.org/10.1126/science.aea6285">Fossil study</a> ·{' '}
+            <a href="https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md">Proportions review</a></p>
         </AnatomyDetail>
       </main>
     </Layout>
