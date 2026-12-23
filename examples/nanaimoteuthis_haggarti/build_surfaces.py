@@ -1,10 +1,11 @@
 """Draw the skins of the giant octopus round the neutral pose of its simulated skeleton.
 
 The mantle tip, the fin hinges and the center lines of the arms come from model.xml. The shape round them comes from
-the evidence table below, so the drawing and the physics stay together. Only lower jaws of this animal are fossil. The
-numbers belong to living finned octopuses of the Cirrothauma magna type, enlarged to 8.0 m, and are estimates. Those
-marked "chosen" have no measurement behind them. The complete list with all sources is that of the art repository
-mesozoic-labs/mesozoic-skins, nanaimoteuthis_haggarti/sculpt/adult.json.
+the tables of evidence below. test_nanaimoteuthis_proportions.py keeps the simulated mantle, head and arms within
+0.125 m of the drawn skin. Only lower jaws of this animal are fossil. The numbers belong to living finned octopuses of
+the Cirrothauma magna type, enlarged to 8.0 m, and are estimates. Those marked "chosen" have no measurement behind them.
+Neither have the small waves, bows and roundings inside the functions. The complete list with all sources will be kept
+with the sculpted animal in the repository mesozoic-labs/mesozoic-skins, as nanaimoteuthis_haggarti/sculpt/adult.json.
 
 Lengths are in meters, x points to the mantle tip, y to the animal's left and z up. The left half is built and then
 mirrored. Mantle, head, backs of the arms, web and mouth are one closed surface without a seam.
@@ -51,7 +52,7 @@ STATIONS = np.array(
 )
 #: Distance of the eyes behind the mantle tip, height above the axis, half axes of the upright oval opening.
 EYE_BACK, EYE_UP, EYE_OPENING = 1.905, 0.03, (0.0625, 0.0825)
-#: Radius of the eyeball and how far its front stands out of the skin.
+#: Radius of the eyeball, and how far its front stands out of the skin (chosen).
 EYEBALL, EYE_PROUD = 0.12, 0.005
 #: The funnel lies on the lower midline: distance behind the mantle tip, height (chosen), half width, half height.
 FUNNEL = np.array(
@@ -99,7 +100,8 @@ FIN_REAR = np.array(
         (0.544, 1.64),
     ]
 )
-#: Thickness at tenths of the free length, 1.14 m. The inner 0.55 is stiff, the rest a thin blade with a wavy edge.
+#: Thickness at tenths of the free length, 1.14 m. In living animals the inner 0.55 is stiff and the rest a thin blade
+#: that bends. The simulated fin is rigid, so here this share only shapes the paint.
 FIN_THICKNESS = (0.18, 0.20, 0.19, 0.18, 0.155, 0.125, 0.11, 0.09, 0.07, 0.05, 0.01)
 FIN_ROOT_Y, FIN_TIP_Y, FIN_STIFF = 0.50, 1.64, 0.55
 
@@ -147,7 +149,9 @@ SUCKERS = np.array(
 CYLINDER = ((0.30, -0.25, 0.02), (0.27, 0.22, 0.10), (0.46, 0.34, 0.25), (0.50, 0.62, 0.45), (0.33, 0.60, 0.72))
 DISH = ((0.16, -0.25, 0.02), (0.115, 0.50, 0.10), (0.36, 0.76, 0.25), (0.50, 0.97, 0.45), (0.36, 0.93, 0.72))
 BARREL = ((0.42, -0.25, 0.05), (0.50, 0.28, 0.15), (0.40, 0.62, 0.30), (0.36, 0.81, 0.45), (0.24, 0.76, 0.72))
-#: Cirri stand this many sucker diameters beside the row. They keep their thickness for two thirds of their length.
+#: Cirri stand this many sucker diameters beside the row, along the skin, where the inner face of the arm is wide
+#: enough. In the closed bundle it is not over the first 0.7 of the arm. There they stand at 0.6 to 1.4 diameters, half
+#: of them nearer than 0.9. They keep their thickness for two thirds of their length.
 CIRRUS_BESIDE = 1.45
 #: Center line and thickness of a cirrus as shares of its length and of its root, after one drawn by Guerra et al.
 CIRRUS = np.array(
@@ -167,6 +171,9 @@ WEB_OUTSIDE, WEB_BAND, WEB_INSIDE, WEB_INSIDE_END = (110, 62, 72), (150, 104, 11
 FIN_ABOVE, FIN_BELOW, FIN_EDGE = (112, 66, 78), (170, 120, 112), (70, 28, 36)
 PALE_PATCH, SUCKER_SKIN, LIPS = (206, 186, 196), (128, 72, 72), (150, 92, 92)
 EYE_RIM_DARK, EYE_RIM_PALE = (92, 48, 52), (196, 174, 176)
+#: One pale patch lies below the root of the fin and one behind the eye. Place of each from the hinge of the fin and
+#: from the center of the eyeball, radius, and share of the pale color (chosen).
+FIN_PATCH, EYE_PATCH = ((-0.16, 0.07, -0.19), 0.14, 0.42), ((-0.045, 0.10, -0.155), 0.11, 0.48)
 #: Colors along a sucker from the stalk over the rim to the dish and the pit, along a cirrus, and along the funnel.
 RAMPS = {
     "sucker": (
@@ -188,7 +195,7 @@ RAMPS = {
         (1, (30, 10, 12)),
     ),
 }
-#: Share of the light that is left deep in the closed tube, and distance from the opening over which it fades.
+#: Share of the light that is left deep in the closed tube, and distance from the opening over which it fades (chosen).
 DEEP_LIGHT, FADING = 0.24, 1.9
 
 # --- Skeleton and skins ---------------------------------------------------------------------------------------------
@@ -250,6 +257,21 @@ class Skin:
         real = (faces[:, 0] != faces[:, 1]) & (faces[:, 1] != faces[:, 2]) & (faces[:, 2] != faces[:, 0])
         self.faces.append(faces[real])
 
+    def lace(self, outer, inner, outer_turn, inner_turn):
+        """Join two closed rings with different numbers of points. Turns count from a first point at the same angle."""
+        outer_turn, inner_turn = (np.r_[turn, 2 * np.pi] for turn in (outer_turn, inner_turn))
+        faces, i, j = [], 0, 0
+        while i + j < len(outer) + len(inner):
+            corners = outer[i % len(outer)], inner[j % len(inner)]
+            # Go on along the ring whose next side lies nearer.
+            if j == len(inner) or (i < len(outer) and outer_turn[i : i + 2].sum() < inner_turn[j : j + 2].sum()):
+                i += 1
+                faces.append((corners[0], outer[i % len(outer)], corners[1]))
+            else:
+                j += 1
+                faces.append((corners[0], inner[j % len(inner)], corners[1]))
+        self.faces.append(np.array(faces))
+
     def arrays(self):
         """All points in use, without those that a hole has left over."""
         faces = np.concatenate(self.faces)
@@ -307,7 +329,8 @@ class Arm:
     def center(self, s):
         """Points of the center line at distances s from the mouth."""
         s = np.asarray(s, dtype=float)[..., None]
-        # A slight lateral bow of its own for each pair keeps the arms from looking like rods. It ends at the tip.
+        # Chosen: a slight lateral bow of its own for each pair keeps the arms from looking like rods. It ends at the
+        # tip. The bare tip hooks a little to one side.
         t = s / self.length
         bow = 0.022 * np.sin(np.pi * t) ** 2 * np.sin(2.2 * np.pi * t + 1.7 * self.pair) * smooth(s / 1.5)
         hook = 0.03 * np.sin(np.pi * np.clip((t - WEB_CORNER) / (1 - WEB_CORNER), 0, 1)) * (-1) ** self.pair
@@ -364,7 +387,7 @@ CELLS = [
     4,
     *"E" * (FOLDS["E"] // 2),
 ]
-#: Where the valleys begin on the head, as distances before the mouth. They leave the eye free.
+#: Where the valleys begin on the head, as distances before the mouth (chosen). They leave the eye free.
 VALLEY_START = (0.24, 0.30, 0.27, 0.24, 0.15, 0.115, 0.115, 0.15, 0.24, 0.26, 0.20, 0.16)
 #: The folded web fills the gaps between the arms up to the first distance from its edge and has become a single sheet
 #: at the second, as shares of the arm (chosen).
@@ -545,9 +568,10 @@ class Crown:
         share = self.share[:, None]
         sheet = PchipInterpolator((0, 0.5, 0.95, 1), (*WEB_THICKNESS, WEB_RIM))(np.clip(share / self.inner_edge, 0, 1))
         self.full = 1 - smooth((share - self.inner_edge + OPENING[0]) / (OPENING[0] - OPENING[1]))
-        # Sucker sides. The arm bases close over the mouth, a pit 60 mm wide.
+        # Sucker sides. The arm bases close over the mouth, a pit 60 mm wide, and leave room for the first suckers,
+        # 0.1 m from it.
         s = self.s[:, None]
-        closing = PchipInterpolator((0, 0.06, 0.15, 0.3, 0.6), (0.036, 0.062, 0.10, 0.128, 0.145))(np.clip(s, 0, 0.6))
+        closing = PchipInterpolator((0, 0.05, 0.10, 0.20, 0.6), (0.036, 0.080, 0.115, 0.130, 0.145))(np.clip(s, 0, 0.6))
         base = ring(self.centers[..., 0], polar(self.centers)[0], closing)
         free = self.centers - self.high[:, None, None] * self.outs
         self.faces = faces = mix(base, free, smooth((s - 0.2) / 0.4)[..., None])
@@ -652,6 +676,7 @@ class Body:
         self.crown = crown = Crown(arms)
         self.arms, self.skin = arms, Skin()
         self.tip, self.length = data.site("mantle_tip").xpos[0], STATIONS[-1, 0]
+        self.hinge = data.body("left_fin").xpos.copy()
         cell, place = crown.cell, crown.place
         self.v = across_texture(cell, place)
         self.inner_v = across_texture(crown.inner_cell, crown.inner_place)
@@ -721,12 +746,18 @@ class Body:
         self.eye = np.array([center[0], ball, center[1]])
         away = (points[:, [0, 2]] - center) / half
         reach = np.linalg.norm(away, axis=1)
-        away /= reach[:, None]
+        turn = np.unwrap(np.arctan2(away[:, 1], away[:, 0]))
+        # The points on the border of the patch stand unevenly. Those on the rings are even, so the opening is a clean
+        # oval.
+        spokes = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+        angle = turn[0] + np.sign(turn[-1] - turn[0]) * spokes
+        border = np.interp(angle, turn, reach, period=2 * np.pi)
+        course = np.column_stack([np.cos(angle), np.sin(angle)])
         order = np.argsort(points[:, 2])
-        rows = [frame]
+        rows = []
         for share in (0.80, 0.62, 0.46, 0.32, 0.21, 0.12, 0.05, 0, -1, -2):
-            distance = 1 + (reach - 1) * share if share >= 0 else np.full_like(reach, 1 + 0.045 * share)
-            x, z = (center + half * away * distance[:, None]).T
+            distance = 1 + (border - 1) * share if share >= 0 else np.full_like(border, 1 + 0.045 * share)
+            x, z = (center + half * course * distance[:, None]).T
             y = self.skin_y(x, z) + 0.006 * smooth(1 - share) ** 2
             if share < 0:  # The lid rolls inward until it rests on the eyeball.
                 y = mix(y, ball + np.sqrt(EYEBALL**2 - (x - center[0]) ** 2 - (z - center[1]) ** 2) - 0.004, -share / 2)
@@ -734,8 +765,8 @@ class Body:
             v = np.interp(z, points[order, 2], places[order, 1])
             rows.append(self.skin.add(np.column_stack([x, y, z]), np.column_stack([u, v]), rigid("mantle")))
         inside = self.skin.add(self.eye + [0, 0.05, 0], (np.interp(EYE_BACK, *ALONG_BODY), 0.5), rigid("mantle"))
-        rows.append(np.full_like(frame, inside))
-        self.skin.sew(rows, closed=True)
+        self.skin.lace(frame, rows[0], np.abs(turn - turn[0]), spokes)
+        self.skin.sew([*rows, np.full_like(rows[0], inside)], closed=True)
         return hole
 
     def _inside_and_edge(self, numbers):
@@ -875,7 +906,7 @@ class Fin:
     """The left fin: a paddle with a thick stiff core whose root widens into the skin of the mantle."""
 
     def __init__(self, data, body):
-        self.body, self.hinge = body, data.body("left_fin").xpos.copy()
+        self.body, self.hinge = body, body.hinge
         shift = self.hinge[:2] - FIN_HINGE
         self.front, self.rear = (self._edge(np.array(edge) + shift) for edge in (FIN_FRONT, FIN_REAR))
         # The seam of the texture lies in the flat middle of the lower face, where it cannot be seen.
@@ -885,7 +916,8 @@ class Fin:
         self.points, self.t = self._surface()
         self.u, self.v = self.turn / (2 * np.pi) + 0.25, mix(MARGIN, 1 - MARGIN, np.clip((self.t + 0.06) / 1.06, 0, 1))
         lift = self.points[..., 1] - body.skin_y(self.points[..., 0], self.points[..., 2])
-        # The muscular root twists evenly over 0.46 m. The rest is stiff and moves with the hinge.
+        # Each simulated fin is one rigid blade, so the drawing has to bend at the root, evenly over 0.46 m. In living
+        # finned octopuses the inner half is stiff and the outer half bends.
         moved = PchipInterpolator((0, 0.115, 0.345, 0.46), (0, 1 / 6, 5 / 6, 1))(np.clip(lift, 0, 0.46))[..., None]
         weights = mix(rigid("mantle", moved.shape[:2]), rigid("left_fin", moved.shape[:2]), moved)
         rows = self.skin.add(self.points, np.stack([np.broadcast_to(self.u, self.t.shape), self.v], axis=-1), weights)
@@ -912,10 +944,13 @@ class Fin:
         power = mix(0.5, 0.8, smooth(free / 0.35))
         crest = power / (power + 0.5)
         profile = np.clip(chord, 0, 1) ** power * np.clip(1 - chord, 0, 1) ** 0.5 / (crest**power * (1 - crest) ** 0.5)
-        bend = 0.022 * np.sin(np.pi * free) - 0.03 * free**3 - 0.012 * (chord - 0.5) * smooth(free / 0.4)
-        # Only the thin blade outside the stiff part is wavy.
-        thin = smooth((free - 0.3) / 0.5) * ((1 - chord) ** 3 + 0.35 * chord**6) + 0.5 * smooth((free - 0.8) / 0.2)
-        wave = 0.017 * thin * np.sin(2 * np.pi * (3.4 * free + 0.35 * chord) + 0.6)
+        # Chosen: a slight droop, and waves in the thin blade outside the stiff part. Front and rear edge bend
+        # differently. Over the last quarter both come to follow the distance from the body, so that they meet smoothly.
+        last = smooth((free - 0.75) / 0.25)
+        level, reach = mix(chord, 0.5, last), mix(free, length, last)
+        bend = 0.022 * np.sin(np.pi * reach) - 0.03 * reach**3 - 0.012 * (level - 0.5) * smooth(reach / 0.4)
+        thin = smooth((reach - 0.3) / 0.5) * ((1 - level) ** 3 + 0.35 * level**6) + 0.5 * smooth((reach - 0.8) / 0.2)
+        wave = 0.017 * thin * np.sin(2 * np.pi * (3.4 * reach + 0.35 * level) + 0.6)
         return np.stack(
             [x, y, self.hinge[2] + bend + wave + half * profile * np.sign(np.sin(turn)) * (chord < 1)], axis=-1
         )
@@ -991,6 +1026,8 @@ def cirri(body):
     """Soft fingers in pairs, one on each side of every gap between the suckers of the web."""
     skin, crown, rng = Skin(), body.crown, np.random.default_rng(18)
     form = PchipInterpolator(np.linspace(0, 1, len(CIRRUS)), CIRRUS)
+    # Steps along a cirrus, close together in its curled outer part. Those deep in the tube are hidden and need fewer.
+    many, few = np.r_[0, 0.3, 0.5, np.linspace(0.6, 1, 9)], np.array([0, 0.45, 0.62, 0.76, 0.88, 1])
     for number, arm in enumerate(body.arms):
         opening = opening_beside(arm.pair)
         first = np.flatnonzero(crown.inner_cell == CELLS.index(arm.pair))
@@ -1018,7 +1055,7 @@ def cirri(body):
                 # Each finger curls its own way where there is room. Those deep in the tube stay hidden and simple.
                 roll, more = free * rng.uniform(-1.0, 1.0), 1 + free * rng.uniform(-0.5, 0.7)
                 curl = np.cos(roll) * curl + np.sin(roll) * np.cross(course, curl)
-                t, bend, thick = form(np.linspace(0, 1, 8 if free > 0 else 4)).T
+                t, bend, thick = form(many if free > 0 else few).T
                 turn = np.linspace(0, 2 * np.pi, 4 if free > 0 else 3, endpoint=False)[:, None]
                 center = foot + length * (t[:, None] * course + more * bend[:, None] * curl) - 0.006 * course
                 first_side = np.cross(course, curl)
@@ -1079,8 +1116,8 @@ def hide(body, points):
     colors = over(colors, MANTLE_TIP, 1 - smooth((body.tip - x) / 0.6))
     colors = lighter(colors, 3.6 * clouds(points, 11, 0.25, 0.7) * beside_midline(points))
     ragged = np.clip(1 + 0.25 * clouds(points, 19, 0.08, 0.2), 0.7, 1.6)
-    for center, radius, amount in (((0.60, 0.50, -0.09), 0.14, 0.42), ((0.00, 0.51, -0.125), 0.11, 0.48)):
-        away = np.linalg.norm(points - center, axis=-1) / radius
+    for landmark, (place, radius, amount) in ((body.hinge, FIN_PATCH), (body.eye, EYE_PATCH)):
+        away = np.linalg.norm(points - landmark - place, axis=-1) / radius
         colors = over(colors, PALE_PATCH, amount * np.exp(-((away * ragged) ** 2)))
     return colors
 
