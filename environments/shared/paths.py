@@ -24,6 +24,7 @@ pins the result.  Standard library only, so any module may import it.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 #: ``environments/shared``, this module's directory.
@@ -36,7 +37,13 @@ REPOSITORY_ROOT = SHARED_ROOT.parents[1]
 
 
 def training_logs_root() -> Path:
-    """Keep logs in the checkout for source installs and in the invocation directory for wheels."""
+    """Keep logs in the checkout for source installs and in the invocation directory for wheels.
+
+    ``MESOZOIC_LOGS_ROOT`` gives a training process a tree of its own, so runs side by side on one
+    machine never see each other's unfinished files.
+    """
+    if override := os.environ.get("MESOZOIC_LOGS_ROOT"):
+        return Path(override).absolute()
     # The project file accompanies a checkout (including editable installs) and is absent from the wheel.
     # A wheel's package directory may be read-only, and the caller may change directories after import.
     root = REPOSITORY_ROOT if (REPOSITORY_ROOT / "pyproject.toml").is_file() else Path.cwd()

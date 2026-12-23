@@ -62,8 +62,18 @@ def test_the_root_is_the_repository_checkout():
 
 
 def test_training_logs_stay_in_the_checkout_when_invoked_elsewhere(monkeypatch, tmp_path):
+    monkeypatch.delenv("MESOZOIC_LOGS_ROOT", raising=False)
     monkeypatch.chdir(tmp_path)
     assert paths.training_logs_root() == REPO_ROOT / "logs"
+
+
+def test_a_training_process_can_have_its_own_logs_tree(monkeypatch, tmp_path):
+    from notebook_support.sb3.session import log_directory
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MESOZOIC_LOGS_ROOT", "seed-42")
+    assert paths.training_logs_root() == tmp_path / "seed-42"
+    assert log_directory(REPO_ROOT, in_colab=False, use_drive=False) == tmp_path / "seed-42"
 
 
 def test_a_patch_of_plant_contract_constants_reaches_its_consumers(monkeypatch, tmp_path):
