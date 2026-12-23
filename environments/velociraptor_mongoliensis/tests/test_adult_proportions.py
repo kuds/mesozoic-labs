@@ -1,0 +1,198 @@
+"""The anatomical Velociraptor keeps the evidence-based proportions of an adult the size of IGM 100/986, at life size.
+
+The numbers below are in meters, kilograms and degrees. They repeat those of the art sources
+(velociraptor_mongoliensis/sculpt/adult.json in mesozoic-labs/mesozoic-skins), so that the check runs without them.
+"Measured" means read from a source, "estimated" means scaled or computed from one, and "chosen" means that no source
+settles it.
+
+- Leg joints. Joint centers lie inside the bones, so the distance between two joints is shorter than the bone between
+  them. Hip to knee 0.168, knee to ankle 0.228 and ankle to the base of toe III 0.103 come from circles fitted to the
+  joint surfaces on the photographs of IGM 100/986 (Norell and Makovicky 1999, American Museum Novitates 3282, within
+  2 %). Its bones are measured: metatarsal III is 99.1 mm in the paper's tables. For the femur and the tibiotarsus the
+  tables print 238 and 255 mm and the photographs show 189 and 227.5 mm (each +/-4). The model follows the photographs
+  because everything else agrees with them: the widths of the same bones in the same table, the 190 mm femur and 230 mm
+  skull of the fighting specimen MPC-D 100/25 (Benson et al. 2014; Barsbold and Osmolska 1999), and the 163 mm from hip
+  to knee in the digitized mount of Allen et al. 2013 (data of Macaulay et al. 2023). Only a new measurement of the
+  bones can settle it.
+- Leg angles: chosen inside published ranges. Femur 45 to 60 degrees below horizontal, knee 105 to 130 and ankle 130 to
+  152 degrees on the inside (Bishop et al. 2018, PeerJ 6:e5777, for the close relative Troodon, and Macaulay et al.
+  2023). Rules from ground birds give these legs a hip height of 0.41 to 0.47 (Bishop et al. 2018, PLoS ONE
+  13:e0192172; Dececchi et al. 2020, PLoS ONE 15:e0223698).
+- Hips 0.058 apart (+/-0.003): estimated from the 57.9 mm of the digitized mount.
+- Toes: bones measured (Norell and Makovicky 1999, Table 3) except the third bone of toe III and the claws, which are
+  estimated. The second bone of the raised toe is folded back by 120 degrees, chosen between the 150 degrees of the
+  articulated foot of IGM 100/985 (Norell and Makovicky 1997, Fig. 6B) and the 102 degrees that Bishop 2019 allows for
+  Deinonychus. The 12 degrees between toes III and IV are chosen: that foot has 0 to 5, tracks have 5 to 27.
+- Trunk, neck, shoulder and arm: estimated from the bones of IGM 100/986 and 100/982 and of the close relatives
+  Linheraptor (Xu et al. 2010) and Shri devi (Turner et al. 2021). Neck 0.25 along its curve (0.21 to 0.29), shoulder
+  +/-0.015 forward, +/-0.010 up and +/-0.008 out. The arm is folded like a wing, chosen inside the ranges of Senter and
+  Robins 2015: elbow 43 to 90, wrist 77 to 108 degrees.
+- Skull: 230 mm long at most in MPC-D 100/25, measured, and carried 7 degrees nose-down (0 to 15, chosen).
+- Tail 0.766 long (0.68 to 0.84): vertebrae 1 to 25 measured (Norell and Makovicky 1999, Table 5), the rest estimated.
+- Mass 15 kg: estimated from a volume by Dececchi et al. 2020 (13.5 to 19.6) and by Turner et al. 2007. Macaulay et al.
+  2023 give 14.4, and the flesh outline of the art sources gives 13.9 (13.2 to 14.7) without feathers. The split over
+  the parts is that outline's.
+- Center of mass: 0.121 ahead of the hips and 0.015 below them in that outline, 0.105 ahead in Macaulay et al. 2023,
+  both estimated. This animal keeps it at 0.100, where its scripted walk is safest (the comment at the pelvis in the
+  MJCF).
+"""
+
+import mujoco
+import numpy as np
+import pytest
+
+from environments.velociraptor_mongoliensis.anatomical.env import VelociraptorMongoliensisAnatomicalEnv
+
+MASS_KG = 15.0
+#: Joint to joint along the leg, and each bone's angle from vertical in side view: knee ahead of the hip, ankle behind
+#: the knee, toes ahead of the ankle.
+LEG = ("l_thigh", "l_tibia", "l_metatarsus", "l_toe_d3")
+LEG_SPANS = (0.168, 0.228, 0.103)
+LEG_ANGLES = (43.0, -25.0, 19.0)
+#: How far left of the midline the hip, knee, ankle and base of toe III stand. A walking animal sets its feet almost on
+#: one line: the evidence's walking pose has 0.029, 0.055, 0.045 and 0.040, and trackways are narrower still. This model
+#: also has to stand without control. So the bases of its middle toes are 0.120 apart, where the evidence has 0.080, and
+#: its knees are turned out further. At 0.080 the zero action stood on 37 of 40 noisy starts and the scripted walk fell
+#: on all 16 of its seeds.
+LEG_OUT = (0.0290, 0.0634, 0.0606, 0.0600)
+#: The bases of toes II and IV from that of toe III: forward, outward, up.
+TOE_II, TOE_IV = (-0.0046, -0.0115, 0.0135), (-0.0024, 0.0170, 0.0071)
+#: The other joints: forward of the point midway between the hips, left of the midline, above the hips.
+JOINTS = {
+    "l_arm": (0.2900, 0.0560, -0.0400),
+    "l_forearm": (0.1713, 0.0980, -0.0567),
+    "l_hand": (0.2485, 0.0980, -0.1170),
+    "neck": (0.3030, 0.0, 0.0550),
+    "skull": (0.4695, 0.0, 0.2326),
+    "tail_1": (-0.0633, 0.0, 0.0200),
+    "tail_2": (-0.1684, 0.0, 0.0182),
+    "tail_3": (-0.2694, 0.0, 0.0153),
+    "tail_4": (-0.4813, 0.0, 0.0087),
+    "tail_5": (-0.7007, 0.0, 0.0018),
+}
+TIPS = {"head_tip": (0.6850, 0.0, 0.1961), "tail_tip": (-0.8287, 0.0, -0.0022)}
+#: The outline's 13.9 kg scaled to 15.0. The trunk is without the thighs, which lie three quarters inside it.
+PARTS_KG = {"trunk": 9.25, "neck": 0.86, "head": 0.61, "tail": 0.83, "leg": 1.59, "arm": 0.135}
+
+
+@pytest.fixture(scope="module")
+def model():
+    return mujoco.MjModel.from_xml_path(str(VelociraptorMongoliensisAnatomicalEnv.MODEL_PATH))
+
+
+@pytest.fixture(scope="module")
+def standing(model):
+    """The home pose: the skeleton is built in it."""
+    data = mujoco.MjData(model)
+    mujoco.mj_resetDataKeyframe(model, data, model.key("home").id)
+    mujoco.mj_forward(model, data)
+    return data
+
+
+def _leg():
+    """The left leg's joints from the lengths, the side-view angles and the sideways line."""
+    points = [np.array([0.0, LEG_OUT[0], 0.0])]
+    for span, angle, out in zip(LEG_SPANS, np.radians(LEG_ANGLES), LEG_OUT[1:], strict=True):
+        along = np.sqrt(span**2 - (out - points[-1][1]) ** 2)
+        points.append(np.array([points[-1][0] + along * np.sin(angle), out, points[-1][2] - along * np.cos(angle)]))
+    return points
+
+
+def _side_angle(vector):
+    """Degrees from straight down, positive when the lower end is ahead."""
+    return np.degrees(np.arctan2(vector[0], -vector[2]))
+
+
+def _tip(model, data, name):
+    """The end of a capsule that is farther from its body's joint."""
+    geom = data.geom(name)
+    radius, half = model.geom(geom.id).size[:2]
+    along = geom.xmat.reshape(3, 3)[:, 2] * (half + radius)
+    joint = data.xpos[model.geom(geom.id).bodyid[0]]
+    return max((geom.xpos + along, geom.xpos - along), key=lambda end: np.linalg.norm(end - joint))
+
+
+def test_every_joint_is_where_the_adults_is(standing):
+    hips = standing.body("pelvis").xpos
+    joints = dict(zip(LEG, _leg(), strict=True), **{name: np.array(xyz) for name, xyz in JOINTS.items()})
+    joints["l_toe_d2"], joints["l_toe_d4"] = joints["l_toe_d3"] + TOE_II, joints["l_toe_d3"] + TOE_IV
+    for name, expected in joints.items():
+        np.testing.assert_allclose(standing.body(name).xpos - hips, expected, atol=1e-4, err_msg=name)
+        if name.startswith("l_"):
+            mirrored = standing.body("r" + name[1:]).xpos - hips
+            np.testing.assert_allclose(mirrored, expected * [1, -1, 1], atol=1e-4, err_msg=name)
+    for name, expected in TIPS.items():
+        np.testing.assert_allclose(standing.site(name).xpos - hips, expected, atol=1e-4, err_msg=name)
+
+
+def test_the_legs_have_the_adults_length_for_the_body(standing):
+    """The hips stand at 0.29 of the snout-to-tail length. Through physics r6 they stood at 0.32."""
+    length = standing.site("head_tip").xpos[0] - standing.site("tail_tip").xpos[0]
+    hip = standing.body("l_thigh").xpos[2]
+    assert length == pytest.approx(1.514, abs=1e-3)
+    assert 0.41 < hip < 0.47
+    assert hip / length == pytest.approx(0.441 / 1.514, rel=5e-3)
+    joints = [standing.body(name).xpos for name in LEG]
+    spans = [np.linalg.norm(b - a) for a, b in zip(joints, joints[1:], strict=False)]
+    np.testing.assert_allclose(spans, LEG_SPANS, atol=1e-4)
+    assert 2 * joints[0][1] == pytest.approx(0.058, abs=1e-4)
+    assert 2 * joints[-1][1] == pytest.approx(0.120, abs=1e-4)
+
+
+def test_the_standing_leg_is_bent_inside_the_published_ranges(standing):
+    joints = [standing.body(name).xpos for name in LEG]
+    femur, shank, foot = (_side_angle(b - a) for a, b in zip(joints, joints[1:], strict=False))
+    np.testing.assert_allclose([femur, shank, foot], LEG_ANGLES, atol=0.05)
+    assert 45 < 90 - femur < 60
+    assert 105 < 180 - (femur - shank) < 130
+    assert 130 < 180 - (foot - shank) < 152
+
+
+@pytest.mark.parametrize("side", ("l", "r"))
+def test_the_toes_have_the_adults_length_and_spread(model, standing, side):
+    """Digits III and IV lie level. Their pads are 1.6 mm thicker than the evidence's, and the joints as much higher."""
+    assert standing.body(f"{side}_toe_d3").xpos[2] == pytest.approx(0.0159 + 0.0016, abs=1e-4)
+    outward = 1 if side == "l" else -1
+    for digit, length, angle in (("toe_d3", 0.1333, 0.0), ("toe_d4", 0.1236, 12.0)):
+        ahead, out, _ = _tip(model, standing, f"{side}_{digit}_ungual") - standing.body(f"{side}_{digit}").xpos
+        assert np.hypot(ahead, out) == pytest.approx(length, abs=2e-4)
+        assert np.degrees(np.arctan2(outward * out, ahead)) == pytest.approx(angle, abs=0.01)
+    # The second toe: bones of 27.2 and 26.5 mm, the second folded back at 120 degrees, the claw arching forward again.
+    base, last = standing.body(f"{side}_toe_d2").xpos, standing.body(f"{side}_toe_claw").xpos
+    middle = base + [0.0260, -outward * 0.0023, -0.0075]
+    np.testing.assert_allclose(last - middle, [-0.0132, outward * 0.0011, 0.0229], atol=1e-4)
+    claw = _tip(model, standing, f"{side}_toe_d2_ungual")
+    np.testing.assert_allclose(claw - last, [0.0641, -outward * 0.0056, -0.0090], atol=1e-4)
+
+
+def test_the_arm_is_folded_like_a_wing(model, standing):
+    """Welded in one pose for standing and walking, so the fingertips are held outside the swinging shanks: 0.110 from
+    the midline, where the evidence's standing pose has 0.059 and asks for 0.085 or more in a walk."""
+    points = [standing.body(name).xpos for name in ("l_arm", "l_forearm", "l_hand")]
+    points.append(_tip(model, standing, "l_hand_geom"))
+    assert points[-1][1] == pytest.approx(0.110, abs=1e-4)
+    upper_arm, forearm, hand = (_side_angle(b - a) for a, b in zip(points, points[1:], strict=False))
+    assert -90 - upper_arm == pytest.approx(-8, abs=0.1)  # back along the chest, 8 degrees below horizontal
+    assert 180 - (forearm - upper_arm) == pytest.approx(46, abs=0.1)
+    assert 180 - (forearm - hand) == pytest.approx(80, abs=0.1)
+
+
+def test_the_weight_and_balance_are_the_adults(model, standing):
+    def weight(name):
+        return model.body(name).subtreemass[0]
+
+    pelvis = model.body("pelvis").id
+    assert weight("pelvis") == pytest.approx(MASS_KG, rel=1e-9)
+    parts = {
+        "trunk": model.body("pelvis").mass[0],
+        "neck": model.body("neck").mass[0],
+        "head": weight("skull"),
+        "tail": weight("tail_1"),
+        "leg": weight("l_thigh"),
+        "arm": weight("l_arm"),
+    }
+    assert parts == pytest.approx(PARTS_KG, abs=1e-6)
+    assert [weight(name) for name in ("r_thigh", "r_arm")] == pytest.approx([parts["leg"], parts["arm"]])
+    ahead, _, up = standing.subtree_com[pelvis] - standing.body("pelvis").xpos
+    assert 0.10 - 1e-4 < ahead < 0.12
+    assert -0.03 < up < -0.01

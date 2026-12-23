@@ -35,9 +35,9 @@ if __name__ == "__main__":
             height_label="Pelvis height",
             animal_root="pelvis",
             initial_keyframe="home",
-            # The r4 plant's 2.0 m and 0.3 m, scaled with the life-size
-            # footprint (x 1.16) and hip height (x 1.09) of physics r5.
-            camera_distance=2.3,
-            camera_lookat_z=0.33,
+            # The r4 plant's 2.0 m and 0.3 m, scaled with the footprint
+            # (x 1.08) and hip height (x 0.87) of physics r7.
+            camera_distance=2.2,
+            camera_lookat_z=0.26,
         )
     )

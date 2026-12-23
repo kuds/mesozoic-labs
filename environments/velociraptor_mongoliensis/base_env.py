@@ -118,9 +118,9 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     supported_training_backends = ("stable-baselines3",)
     # 2.0 m on the r4 plant, scaled by the footprint radius (every animal
     # geom's horizontal reach from the root plus its bounding radius, at the
-    # home keyframe: 0.776 -> 0.901 m on the life-size plant of physics r5),
-    # rounded: the whole animal stays in frame.
-    _camera_distance = 2.3
+    # home keyframe: 0.776 m on r4, 0.901 on r5 and r6, 0.836 since physics
+    # r7), rounded: the whole animal stays in frame.
+    _camera_distance = 2.2
     _camera_azimuth = 135
     _camera_elevation = -20
     _camera_track_body = "pelvis"
@@ -149,29 +149,29 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: (the T-Rex's tail since its physics r10, D-D44), so the servos hold
     #: about 0 N.m at home and the statue settles on the keyframe zeros
     #: instead of drooping (r4: 4.5 deg down at tail_1, -0.07851 / 0.0 /
-    #: -0.04639 / -0.02307 rad).  Measured on r5 by the protocol above (env
-    #: defaults, reset noise 0, seed 0): every joint within 4.3e-7 rad of
-    #: zero, and the 5000-step roll's last 1000 steps within 6.9e-7; each
+    #: -0.04639 / -0.02307 rad).  Measured on physics r7 by the protocol above
+    #: (env defaults, reset noise 0, seed 0): every joint within 2.7e-9 rad of
+    #: zero, and the 5000-step roll's last 1000 steps within 7.4e-9; each
     #: joint 0.209 rad (tail_3: 0.175) clear of its stops.  On the hold
     #: [env] (reset noise 0.05) the 120 statue seeds of 3042-3081, 3082-3121
-    #: and 7042-7081 hold their window means (steps 200-999) within 2.9e-4 rad
-    #: of it (tail_1_yaw; 1.7e-5 on the pitch joints), pooled within 6e-6.
+    #: and 7042-7081 hold their window means (steps 200-999) within 6.2e-5 rad
+    #: of it (tail_1_yaw; 4.3e-6 on the pitch joints), pooled within 1.6e-6.
     _TAIL_HOME_JOINTS = ("tail_1_pitch", "tail_1_yaw", "tail_2_pitch", "tail_3_pitch")
     _TAIL_SETTLED_QPOS = (0.0, 0.0, 0.0, 0.0)
     #: The neck and head joints the neck_home_pose term prices (the T-Rex's
     #: neck_posture joints), and their target: the noise-free statue's
     #: post-settle carriage, measured the way _TAIL_SETTLED_QPOS is.  The neck
     #: and head servos carry a gravity preload in the home ctrl (ctrl - qpos =
-    #: tau_g / kp, -4.665 / -4.628 deg on neck_pitch / head_pitch), so the
-    #: statue holds the reconstructed carriage, where the T-Rex's unpreloaded
-    #: neck settles 12 deg low (its _NECK_SETTLED_QPOS): -2.78e-5 / 0.0 /
-    #: 1.69e-5 rad (steps 200-999; steps 4000-4999 of a 5000-step roll agree
-    #: to 7e-7), 0.35 rad or more clear of every stop.  On the hold [env]
-    #: the 120 statue seeds above hold their window means within 3.1e-4 rad
-    #: of it (neck_yaw; 2.8e-4 neck_pitch, 7e-5 head_pitch), pooled within
-    #: 4.3e-5 (neck_pitch).
+    #: tau_g / kp, -2.965 / -3.437 deg on neck_pitch / head_pitch), so the
+    #: statue holds the reconstructed carriage, the keyframe zeros: -3.2e-7 /
+    #: 0.0 / 3.2e-8 rad on physics r7 (steps 200-999; steps 4000-4999 of a
+    #: 5000-step roll agree to 5e-8), 0.35 rad or more clear of every stop
+    #: (r5 and r6: -0.00003 / 0.0 / 0.00002, from less closely solved
+    #: preloads).  On the hold [env] the 120 statue seeds above hold their
+    #: window means within 1.5e-4 rad of it (neck_pitch; 8.9e-5 neck_yaw,
+    #: 2.1e-5 head_pitch), pooled within 2.4e-5 (neck_pitch).
     _NECK_HOME_JOINTS = ("neck_pitch", "neck_yaw", "head_pitch")
-    _NECK_SETTLED_QPOS = (-0.00003, 0.0, 0.00002)
+    _NECK_SETTLED_QPOS = (0.0, 0.0, 0.0)
     #: The observation's per-site foot channels (BaseDinoEnv declares the
     #: attribute, None on every other species); set in _cache_ids.
     _foot_observation_groups: tuple[tuple[int, ...], ...]
@@ -239,10 +239,12 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         airborne_substep_weight: float = 0.0,
         # Environment settings
         # The pelvis-height fall / launch bounds: the r4 plant's (0.3, 1.0) m,
-        # 0.593 / 1.978 of its 0.5055 m statue, scaled with the life-size hip
-        # height (0.5488 m at the physics-r5 keyframe, x 1.0856) and rounded to
-        # the centimetre.
-        healthy_z_range: tuple[float, float] = (0.33, 1.09),
+        # 0.593 / 1.978 of its 0.5055 m statue, scaled with the hip height
+        # (0.4418 m at the keyframe since physics r7: 0.262 / 0.874; r5 and r6,
+        # at 0.5488 m, had 0.33 / 1.09) and rounded to the centimeter.  The
+        # lower one is rounded up, because at 0.26 a pose of the plant
+        # contract's digest harness lands within 1 mm of it.
+        healthy_z_range: tuple[float, float] = (0.27, 0.87),
         reset_noise_scale: float = 0.01,
         perturbation_capture_velocity_multiple: float = 0.0,
         perturbation_interval: float = 2.0,
@@ -336,19 +338,20 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # it holds.  Measured, not authored: the r2 plant settled at 24.0 deg
         # and its statue paid -95 per episode of nosedive charge for standing
         # still against the 0.35 rad of the time; the r3 / r4 statues leaned
-        # 20.10 / 20.02 deg (0.3508 / 0.3494 rad) and 0.35 was right.  The
-        # life-size plant of physics r5 authors the trunk level (sacrum
-        # horizontal, its home keyframe), and its statue settles 0.002 rad
-        # (0.115 deg) nose-down: 0.00202 rad over 40 seeds at reset noise
-        # 0.05 (the hold [env], seeds 3042-3081, each seed's mean over steps
-        # 200-999, as r4's 0.3494; per seed -0.0021 to 0.0064), 0.00152 over
-        # the 120 seeds of 3042-3081, 3082-3121 and 7042-7081, and 0.00234
-        # noise-free (TestNaturalPitchTracksStance's protocol: env defaults,
-        # reset noise 0, seed 0, 600 zero-action steps).
+        # 20.10 / 20.02 deg (0.3508 / 0.3494 rad) and 0.35 was right.  Since
+        # physics r5 the trunk is authored level (sacrum horizontal, the home
+        # keyframe), and the statue settles 0.002 rad nose-down.  On physics
+        # r7: 0.00205 rad (0.117 deg) over 40 seeds at reset noise 0.05 (the
+        # hold [env], seeds 3042-3081, each seed's mean over steps 200-999, as
+        # r4's 0.3494; per seed -0.0004 to 0.0044), 0.00174 over the 120 seeds
+        # of 3042-3081, 3082-3121 and 7042-7081, and 0.00228 noise-free
+        # (TestNaturalPitchTracksStance's protocol: env defaults, reset noise
+        # 0, seed 0, 600 zero-action steps); on r5 0.00202, 0.00152 and
+        # 0.00234 the same ways.
         # With it the 0.5 nosedive margin of _is_terminated ends an episode at
-        # forward_z < -0.502, 30.1 deg nose-down, where the T-Rex hold config's
-        # 0.503 ends at 31.3 deg.  TestNaturalPitchTracksStance pins the
-        # default to the settled stance.
+        # forward_z < -0.502, 30.1 deg nose-down, where the T-Rex's hold config
+        # ends one at 31.3 deg.  TestNaturalPitchTracksStance pins the default
+        # to the settled stance.
         self._natural_forward_z = -np.sin(natural_pitch)
 
         # Action history for the smoothness and jerk terms (cleared by
@@ -390,7 +393,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # Leg-pose target for the leg_home_pose term: the named home keyframe,
         # which is the standing equilibrium since physics revision 3 (springs
         # anchored there, servos preloaded against gravity) -- the noise-free
-        # physics-r5 statue settles within 0.003 deg of it.  The eight
+        # physics-r7 statue settles within 0.0005 deg of it.  The eight
         # servoed leg joints, hips to ankles, as on the T-Rex: since physics r5
         # digits II-IV are passive springs whose angle the ground sets (r4
         # priced its servoed digits III and IV here too), and the sickle claw
@@ -433,7 +436,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
             raise ValueError("floor_impact_settle_steps must extend past the 0.10 s reset grace")
         # The animal's weight in N, for the floor-impact term: the pelvis
         # subtree is the whole animal, so this is the 15.0 kg x 9.81 =
-        # 147.15 N (physics r5; r4 13.5 kg, 132.4 N) the floor-truth library
+        # 147.15 N (since physics r5; r4 13.5 kg, 132.4 N) the floor-truth library
         # and the hold gate's peak-force bars divide by.
         self._body_weight_n = float(self.model.body_subtreemass[self.pelvis_id] * abs(self.model.opt.gravity[2]))
 
@@ -653,7 +656,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         info["reward_tail"] = reward_tail
 
         # 7. Continuous posture reward centred on the natural pitch (the
-        # statue's settled pelvis pitch; 0.115 deg nose-down since physics r5).
+        # statue's settled pelvis pitch; 0.002 rad nose-down since physics r5).
         # The returned tilt remains absolute (relative to world-up) for
         # diagnostics and termination parity.
         pelvis_quat = self.data.sensordata[self._sensor_quat_start : self._sensor_quat_start + 4]
@@ -843,18 +846,19 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
         # substep MIN (indices match _substep_height_checks) so a dip that
         # recovers between control-boundary samples still terminates; the info
         # key keeps the boundary sample.  The thresholds are the T-Rex's 0.12 m
-        # and 0.45 m at the same fraction of the home height they guard
-        # (0.098 of its 1.227 m head tip, 0.367 of its 1.227 m skull origin):
-        # 0.098 x 0.724 m = 0.071 and 0.367 x 0.756 m = 0.278 on this plant,
-        # rounded.  At 0.07 m with the head level the snout sits 0.047 m and
-        # the visual mandible 0.032 m above the floor.
+        # and 0.45 m of the time at the same fraction of the home height they
+        # guard (0.098 of its 1.227 m head tip, 0.367 of its 1.227 m skull
+        # origin): 0.098 x 0.638 m = 0.063 and 0.367 x 0.674 m = 0.247 on this
+        # plant since physics r7, rounded (0.07 and 0.28 m on r5 and r6).  At
+        # 0.06 m with the head as at home the snout sits 0.047 m and the visual
+        # mandible 0.039 m above the floor.
         head_tip_z = self._clearance(self.data.site_xpos[self.head_tip_site_id])
         info["head_tip_z"] = head_tip_z
-        if self._aggregated_min_height(0, head_tip_z) < 0.07:
+        if self._aggregated_min_height(0, head_tip_z) < 0.06:
             info["termination_reason"] = "head_contact"
             return True, info
         skull_z = self._clearance(self.data.xpos[self.skull_body_id])
-        if self._aggregated_min_height(1, skull_z) < 0.28:
+        if self._aggregated_min_height(1, skull_z) < 0.25:
             info["termination_reason"] = "skull_low"
             return True, info
 
