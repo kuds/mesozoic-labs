@@ -1,7 +1,7 @@
 {
  "schema": "mesozoic.none-stage-rollout-golden/v2",
  "land_diagnostics_revision": 2,
- "source_commit": "7230c5e",
+ "source_commit": "48d9a38",
  "source_modified_files": [],
  "numerics_environment": {
   "python": "CPython 3.12",
