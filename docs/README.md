@@ -81,8 +81,8 @@ past a couple of files get their own subdirectory (`investigations/`,
 High-level notes on the robot versions of the simulated species, in
 [`hardware/`](hardware/): the parts and costs considered, the sizes tried and
 what was learned, with the current status in its [README](hardware/README.md).
-This repository holds simulation only; the hardware build itself will get its own
-repository. Nothing has been built or bought.
+This repository holds simulation only. The build of the 60 cm Triceratops is in
+[triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot). Nothing has been built or bought.
 
 As of 18 Nov 2026 the first planned build is a 60 cm Triceratops (a quadruped,
 about 12 kg, landed estimate $20.1k–$23.0k). The T. rex robot study is paused

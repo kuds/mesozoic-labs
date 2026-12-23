@@ -10,7 +10,8 @@ export function readSource(path) {
 /** Run a site module in an isolated context with only the imports supplied by the test. */
 export function load(path, modules = {}, context = vm.createContext({})) {
   const {outputText} = ts.transpileModule(readSource(path), {
-    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020},
+    fileName: path,
+    compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX},
   });
   const exports = {};
   const run = vm.runInContext(`(function (exports, require) {${outputText}\n})`, context, {filename: path});

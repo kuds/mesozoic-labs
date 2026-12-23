@@ -10,9 +10,9 @@ Run a [Gymnasium](https://gymnasium.farama.org) environment, train a policy with
 [Stable-Baselines3](https://stable-baselines3.readthedocs.io), or replay a scripted experiment.
 
 <p align="center">
-  <a href="https://mesozoiclabs.com/animals/velociraptor_mongoliensis"><img width="32%" src="website/static/img/animals/velociraptor_mongoliensis-anatomical.webp" alt="Explore the feathered Velociraptor model"></a>
-  <a href="https://mesozoiclabs.com/animals/triceratops_horridus"><img width="34%" src="website/static/img/animals/triceratops_horridus-robot.webp" alt="Compare the Triceratops robot with the adult model"></a>
-  <a href="https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti"><img width="29%" src="website/static/img/animals/nanaimoteuthis_haggarti-anatomical.webp" alt="Explore the fin swimmer Nanaimoteuthis"></a>
+  <a href="https://mesozoiclabs.com/animals/velociraptor_mongoliensis"><img width="32%" src="https://mesozoiclabs.com/img/animals/velociraptor_mongoliensis-anatomical.webp" alt="Explore the feathered Velociraptor model"></a>
+  <a href="https://mesozoiclabs.com/animals/triceratops_horridus"><img width="34%" src="https://mesozoiclabs.com/img/animals/triceratops_horridus-robot.webp" alt="Compare the Triceratops robot with the adult model"></a>
+  <a href="https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti"><img width="29%" src="https://mesozoiclabs.com/img/animals/nanaimoteuthis_haggarti-anatomical.webp" alt="Explore the fin swimmer Nanaimoteuthis"></a>
 </p>
 
 [Quick start](#getting-started) · [Train a policy](#train-a-policy) · [Land models](#species) ·
@@ -167,11 +167,15 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 | [`environments/`](environments) | Gymnasium models by species and [shared training and evaluation code](environments/shared) |
 | [`configs/`](configs) | [Species manifest](configs/species_manifest.toml), model versions and stage settings |
 | [`examples/`](examples) | Swimmer training and scripted experiments |
+| [`media/`](media) | Species catalog and training videos for the website |
+| [`tools/`](tools) | Scripts that draw the models for the website |
 | [`notebooks/`](notebooks) | Colab notebooks and setup helpers |
 | [`results/`](results) | Curated run artifacts and offline judgments |
 | [`docs/`](docs/README.md) | Model catalog, design decisions, investigations and reviews |
-| [`art/`](art/README.md) | Blender sources of the adult T. rex and the tools that export skins |
-| [`website/`](website) | Docusaurus source for [mesozoiclabs.com](https://mesozoiclabs.com) |
+| [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins) | A repository of its own: Blender sources of the adult T. rex, its full-size skin and the tools that export skins |
+| [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot) | A repository of its own: the physical build of the 60 cm Triceratops |
+
+The source of [mesozoiclabs.com](https://mesozoiclabs.com) is in [`website/`](website).
 
 ## Documentation
 

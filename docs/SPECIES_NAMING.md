@@ -30,15 +30,15 @@ Regenerate the public catalog with
 
 | Species ID | Embodiment | Display name | Gymnasium ID | Model page |
 |---|---|---|---|---|
-| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `MesozoicLabs/VelociraptorMongoliensis-Anatomical-v0` | [`/docs/models/velociraptor_mongoliensis/anatomical`](../website/docs/models/velociraptor_mongoliensis/anatomical.mdx) |
-| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `MesozoicLabs/TyrannosaurusRex-Anatomical-v0` | [`/docs/models/tyrannosaurus_rex/anatomical`](../website/docs/models/tyrannosaurus_rex/anatomical.mdx) |
-| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) | `MesozoicLabs/BrachiosaurusAltithorax-Anatomical-v0` | [`/docs/models/brachiosaurus_altithorax/anatomical`](../website/docs/models/brachiosaurus_altithorax/anatomical.mdx) |
-| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `MesozoicLabs/DibothrosuchusElaphros-Anatomical-v0` | [`/docs/models/dibothrosuchus_elaphros/anatomical`](../website/docs/models/dibothrosuchus_elaphros/anatomical.mdx) |
-| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `MesozoicLabs/CompsognathusLongipes-Anatomical-v0` | [`/docs/models/compsognathus_longipes/anatomical`](../website/docs/models/compsognathus_longipes/anatomical.mdx) |
-| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `MesozoicLabs/CompsognathusLongipes-Robot-v0` | [`/docs/models/compsognathus_longipes/robot`](../website/docs/models/compsognathus_longipes/robot.mdx) |
-| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` | [`/docs/models/allosaurus_fragilis/anatomical`](../website/docs/models/allosaurus_fragilis/anatomical.mdx) |
-| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | [`/docs/models/triceratops_horridus/anatomical`](../website/docs/models/triceratops_horridus/anatomical.mdx) |
-| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `MesozoicLabs/TriceratopsHorridus-Robot-v0` | [`/docs/models/triceratops_horridus/robot`](../website/docs/models/triceratops_horridus/robot.mdx) |
+| `velociraptor_mongoliensis` | `anatomical` | Velociraptor mongoliensis (Anatomical) | `MesozoicLabs/VelociraptorMongoliensis-Anatomical-v0` | [`/docs/models/velociraptor_mongoliensis/anatomical`](https://mesozoiclabs.com/docs/models/velociraptor_mongoliensis/anatomical) |
+| `tyrannosaurus_rex` | `anatomical` | Tyrannosaurus rex (Anatomical) | `MesozoicLabs/TyrannosaurusRex-Anatomical-v0` | [`/docs/models/tyrannosaurus_rex/anatomical`](https://mesozoiclabs.com/docs/models/tyrannosaurus_rex/anatomical) |
+| `brachiosaurus_altithorax` | `anatomical` | Brachiosaurus altithorax (Anatomical) | `MesozoicLabs/BrachiosaurusAltithorax-Anatomical-v0` | [`/docs/models/brachiosaurus_altithorax/anatomical`](https://mesozoiclabs.com/docs/models/brachiosaurus_altithorax/anatomical) |
+| `dibothrosuchus_elaphros` | `anatomical` | Dibothrosuchus elaphros (Anatomical) | `MesozoicLabs/DibothrosuchusElaphros-Anatomical-v0` | [`/docs/models/dibothrosuchus_elaphros/anatomical`](https://mesozoiclabs.com/docs/models/dibothrosuchus_elaphros/anatomical) |
+| `compsognathus_longipes` | `anatomical` | Compsognathus longipes (Anatomical) | `MesozoicLabs/CompsognathusLongipes-Anatomical-v0` | [`/docs/models/compsognathus_longipes/anatomical`](https://mesozoiclabs.com/docs/models/compsognathus_longipes/anatomical) |
+| `compsognathus_longipes` | `robot` | Compsognathus longipes (Robot) | `MesozoicLabs/CompsognathusLongipes-Robot-v0` | [`/docs/models/compsognathus_longipes/robot`](https://mesozoiclabs.com/docs/models/compsognathus_longipes/robot) |
+| `allosaurus_fragilis` | `anatomical` | Allosaurus fragilis (Anatomical) | `MesozoicLabs/AllosaurusFragilis-Anatomical-v0` | [`/docs/models/allosaurus_fragilis/anatomical`](https://mesozoiclabs.com/docs/models/allosaurus_fragilis/anatomical) |
+| `triceratops_horridus` | `anatomical` | Triceratops horridus (Anatomical) | `MesozoicLabs/TriceratopsHorridus-Anatomical-v0` | [`/docs/models/triceratops_horridus/anatomical`](https://mesozoiclabs.com/docs/models/triceratops_horridus/anatomical) |
+| `triceratops_horridus` | `robot` | Triceratops horridus (Robot) | `MesozoicLabs/TriceratopsHorridus-Robot-v0` | [`/docs/models/triceratops_horridus/robot`](https://mesozoiclabs.com/docs/models/triceratops_horridus/robot) |
 
 Each model has its own environment class, configs, plant revision counters,
 normalization statistics and checkpoint identity; the two Compsognathus models
@@ -76,7 +76,7 @@ Every machine identifier is built from the pair by one rule. `<Species>` and
 | New notebook stages | `<LOG_BASE>/<species>/<embodiment>/<algo>/<YYYYMMDD_HHMMSS>/stages/<NN>_<stage_id>/` for a certification run; a screen or pilot (`RUN_KIND = "screen"`) uses `<algo>_screen/` and a quick test `<algo>_quick_test/` | `<LOG_BASE>/tyrannosaurus_rex/anatomical/ppo/<YYYYMMDD_HHMMSS>/stages/01_hold/` | `<LOG_BASE>/compsognathus_longipes/robot/ppo/<YYYYMMDD_HHMMSS>/stages/01_hold/` |
 | Default provenance run ID | `<species>-<embodiment>-<backend>-<algo>-<hex>` | `tyrannosaurus_rex-anatomical-stable-baselines3-ppo-<hex>` | `compsognathus_longipes-robot-stable-baselines3-ppo-<hex>` |
 | Results | `results/<species>/<embodiment>/<algo>/summary.json` | `results/tyrannosaurus_rex/anatomical/ppo/summary.json` | `results/compsognathus_longipes/robot/ppo/summary.json` |
-| Model page | `website/docs/models/<species>/<embodiment>.mdx`, served at `/docs/models/<species>/<embodiment>` | `/docs/models/tyrannosaurus_rex/anatomical` | `/docs/models/compsognathus_longipes/robot` |
+| Model page | `docs/models/<species>/<embodiment>.mdx` of the website, served at `/docs/models/<species>/<embodiment>` | `/docs/models/tyrannosaurus_rex/anatomical` | `/docs/models/compsognathus_longipes/robot` |
 | Catalog anchor | `<species>-<embodiment>` | `tyrannosaurus_rex-anatomical` | `compsognathus_longipes-robot` |
 | Replay and stage videos | `<species>_<embodiment>_<algo>_stage<N>_<label>.mp4` | `tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4` | `compsognathus_longipes_robot_ppo_stage1_best.mp4` |
 | Recovery calibration ID | `<species>-<embodiment>-fixed-command-recovery-<date>-v<N>` | `tyrannosaurus_rex-anatomical-fixed-command-recovery-<date>-v<N>` | `compsognathus_longipes-robot-fixed-command-recovery-2026-09-v1` |

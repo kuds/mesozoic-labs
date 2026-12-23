@@ -14,7 +14,7 @@ The [November review](TREX_ANATOMICAL_REVIEW_2026_11.md) compared the leg segmen
 
 ## Evidence
 
-Every measurement, with its source, range and confidence, is in [`adult.json`](../../art/tyrannosaurus_rex/sculpt/adult.json). "Measured" means that the paper or its data was opened and gives the number. The confidence is the one recorded there.
+Every measurement, with its source, range and confidence, is in [`adult.json`](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/tyrannosaurus_rex/sculpt/adult.json). "Measured" means that the paper or its data was opened and gives the number. The confidence is the one recorded there.
 
 | Feature of the life-size adult | Value | Basis | Confidence |
 | --- | --- | --- | --- |
@@ -132,7 +132,7 @@ python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seco
 python -m environments.tyrannosaurus_rex.scripts.audit_motion --mode walk --seconds 30 --warmup 4 --noise 0 --seeds 0 --actuators
 ```
 
-The [art folder's guide](../../art/README.md) rebuilds the life-size adult, and [`export_training_skin.py`](../../art/tools/export_training_skin.py) makes the model's skin from it. `python -m environments.tyrannosaurus_rex.scripts.render_review` draws both figures. The gain search and the 280-start contact counts used scratch scripts that are not in the repository.
+The [guide of the skins repository](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/README.md) rebuilds the life-size adult, and [`export_training_skin.py`](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/tools/export_training_skin.py) makes the model's skin from it. `python -m environments.tyrannosaurus_rex.scripts.render_review` draws both figures. The gain search and the 280-start contact counts used scratch scripts that are not in the repository.
 
 ## Sources
 

@@ -15,12 +15,11 @@ from PIL import Image
 
 from environments.dibothrosuchus_elaphros.scripts.measure_anatomy import section
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.review_media import HEIGHT, WIDTH, plate, write_replay
+from environments.shared.review_media import HEIGHT, WIDTH, add_site_option, plate, site_checkout, write_replay
 
 SPECIES = Path(__file__).resolve().parents[1]
 MODEL = SPECIES / "anatomical/assets/dibothrosuchus_elaphros_anatomical.xml"
 BASE = "a9344c940562a17108bf7ddb4d0d84f2b7db32ea"
-VIDEOS = REPOSITORY_ROOT / "website/static/videos"
 STEM = "dibothrosuchus_elaphros_anatomical_reference_walk"
 VIEWS = {"Side": (90, 0, 1.94), "Front": (180, -2, 1.85), "Three-quarter": (125, -12, 2.0)}
 
@@ -191,17 +190,19 @@ def replay(trace, model, destination, poster):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path, help="Measured replay NPZ")
+    add_site_option(parser)
     args = parser.parse_args()
+    videos = site_checkout(args.site) / "static/videos"
     model = mujoco.MjModel.from_xml_path(str(MODEL))
     with np.load(args.trace) as archive:
         trace = dict(archive)
     skin_clearance(model, trace)
     review_plates(trace, model, SPECIES / "data")
-    with TemporaryDirectory(dir=VIDEOS) as tmp:
+    with TemporaryDirectory(dir=videos) as tmp:
         clip, poster = Path(tmp) / f"{STEM}.mp4", Path(tmp) / f"{STEM}.jpg"
         replay(trace, model, clip, poster)
-        clip.replace(VIDEOS / clip.name)
-        poster.replace(VIDEOS.parent / "img/posters" / poster.name)
+        clip.replace(videos / clip.name)
+        poster.replace(videos.parent / "img/posters" / poster.name)
 
 
 if __name__ == "__main__":

@@ -167,17 +167,11 @@ def test_the_role_table_follows_the_run_index() -> None:
     [
         "notebooks/sb3_training.ipynb",
         "notebooks/google_drive_summary.ipynb",
-        "website/docs/training/recipes.md",
     ],
 )
 def test_pages_rendered_outside_the_repository_link_the_page_on_github(relative) -> None:
-    """The notebooks (Colab) and the website link the page by its GitHub URL, which names a file that exists."""
-    source = REPOSITORY_ROOT / relative
-    if source.suffix == ".ipynb":
-        text = "\n".join(
-            cell_source(cell) for cell in load_notebook(source)["cells"] if cell["cell_type"] == "markdown"
-        )
-    else:
-        text = source.read_text(encoding="utf-8")
+    """The notebooks (Colab) link the page by its GitHub URL, which names a file that exists."""
+    cells = load_notebook(REPOSITORY_ROOT / relative)["cells"]
+    text = "\n".join(cell_source(cell) for cell in cells if cell["cell_type"] == "markdown")
     assert f"]({GITHUB_PAGE})" in text
     assert (REPOSITORY_ROOT / GITHUB_PAGE.split("/blob/main/", 1)[1]).is_file()

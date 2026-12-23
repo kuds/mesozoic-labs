@@ -638,7 +638,7 @@ a ROS 2 bridge, or published sim-to-real validation results.
 
 - **Where hardware goes** (2026-11-22): this repository holds the simulation, the
   anatomical and robot models. The physical build, with its design files, firmware
-  and bench data, will get its own repository. The high-level hardware notes (parts
+  and bench data, has [its own repository](https://github.com/mesozoic-labs/triceratops-robot). The high-level hardware notes (parts
   and costs, sizes tried, lessons learned and the current plan) are in
   [hardware/](hardware/README.md). The first planned build is a 60 cm Triceratops,
   chosen on 2026-11-18 and adopted for building on 2026-11-27 (the build's decision

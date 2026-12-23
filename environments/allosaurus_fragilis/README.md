@@ -65,7 +65,7 @@ its tables, and [`data/reference_validation.json`](data/reference_validation.jso
 on the torque plant of physics r2, as were the walk video and footfall figure (on r3 the reference walk reaches
 0.344 m/s and clears 0.049 m; `configs/plant_versions.toml` note 28).
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the stand and the walk, and the
-[walking replay](../../website/static/videos/allosaurus_fragilis_anatomical_reference_walk.mp4) shows the walk with
+[walking replay](https://mesozoiclabs.com/videos/allosaurus_fragilis_anatomical_reference_walk.mp4) shows the walk with
 its foot placement and measured foot loads.
 
 ## Run the model

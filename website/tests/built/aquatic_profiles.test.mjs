@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync} from 'node:fs';
 
 const build = new URL('../../build/', import.meta.url);
-const examples = new URL('../../../examples/', import.meta.url);
+const studies = new URL('../../src/data/studies/', import.meta.url);
 
 function page(path) {
   const html = readFileSync(new URL(path + '.html', build), 'utf8');
@@ -25,7 +25,7 @@ for (const [slug, recording, reportedDistance] of [
     assert.ok(guide.includes(`href="${route}#replay"`), `missing guide link for ${slug}`);
 
     const profile = page('animals/' + slug);
-    const result = JSON.parse(readFileSync(new URL(`${slug}/validation.json`, examples), 'utf8'));
+    const result = JSON.parse(readFileSync(new URL(`${slug}/validation.json`, studies), 'utf8'));
     const distance = reportedDistance(result);
     assert.ok(profile.includes(distance) && guide.includes(distance), `missing measured distance ${distance} for ${slug}`);
     const detail = `img/animals/${slug}-detail.webp`;
@@ -38,8 +38,8 @@ for (const [slug, recording, reportedDistance] of [
     const assets = [...new Set(media)];
     assert.equal(assets.length, 1, `expected one locally bundled GIF in ${slug}, found ${assets.join(', ')}`);
     const replay = readFileSync(new URL(assets[0].slice(1), build));
-    const original = readFileSync(new URL(`${slug}/${recording}`, examples));
-    assert.ok(replay.equals(original), `served replay differs from examples/${slug}/${recording}`);
+    const original = readFileSync(new URL(`${slug}/${recording}`, studies));
+    assert.ok(replay.equals(original), `served replay differs from src/data/studies/${slug}/${recording}`);
     const image = [...profile.matchAll(/<img\b[^>]*>/g)].map(match => match[0])
       .find(tag => tag.includes(`src="${assets[0]}"`));
     assert.ok(image, `no embedded replay image for ${slug}`);
