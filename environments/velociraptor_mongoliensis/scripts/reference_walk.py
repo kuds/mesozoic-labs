@@ -20,9 +20,9 @@ LATERAL_SWAY = 0.0225
 WALKING_CROUCH = 0.0097
 MEDIAL_STEP = 0.016
 # Not scaled, which would give 0.72 s. It sets the moment of the stride at which walk_stop_walk orders its stop. With
-# 0.80 s the animal walks, stops and walks again on all 8 seeds tried. With 0.72 s it stops on 6 of them and falls on
-# all 8 before the end. Over ten moments of the stride, two seeds each, it stays up through the stop in 12 of 20 trials,
-# with 0.72 s in 11: this setting picks a good moment for the stop and makes the walk itself no steadier.
+# 0.80 s the animal walks, stops and walks again on 47 of 48 seeds. With 0.72 s it falls on all 8 seeds tried, on 6 of
+# them after a complete stop. Over ten moments of the stride, two seeds each, it stays up through the stop in 12 of 20
+# trials, with 0.72 s in 11: this setting picks a good moment for the stop and makes the walk itself no steadier.
 START = 0.80
 SETTLE = 0.90
 
