@@ -29,7 +29,10 @@ def test_foot_geometry_and_limb_proportions():
     dimensions = measurements(MODEL_PATH)
     for axis in ("length", "width"):
         assert dimensions[f"Hind contact pad envelope, {axis}"] > dimensions[f"Fore contact pad envelope, {axis}"]
-    assert 0.65 < dimensions["Lower hindlimb (pivot span)"] / dimensions["Femur (pivot span)"] < 0.72
+    # Distances between the joint centers estimated on the skeleton of USNM 4842, 0.788 over 0.936 m. They are not bone
+    # lengths. Physics r1 had 0.712 over 1.045 m, close to the 0.69 of shin bone and thigh bone of RGM.1332500.
+    ratio = dimensions["Lower hindlimb (pivot span)"] / dimensions["Femur (pivot span)"]
+    assert ratio == pytest.approx(0.842, abs=0.02)
 
 
 def test_frill_breadth_relative_to_true_skull_span():

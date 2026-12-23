@@ -155,9 +155,11 @@ _POSE_REASONS = {
         "nonfinite_state",
     },
 }
-#: Both Triceratops models stand through 500 steps of action noise alone.
-#: With Recover's scheduled pushes both reach the tilt limit during the roll.
-_ROLL_STANDS = {ModelId("triceratops_horridus", "anatomical"), ModelId("triceratops_horridus", "robot")}
+#: The Triceratops robot stands through the whole roll, 300 steps of action noise and 200 of a kick that holds every
+#: motor near its limit. With Recover's scheduled pushes it reaches the tilt limit during the roll.
+#: The adult did the same until physics r2. Its head and tail now hang lower, the lower jaw 0.70 m above the ground
+#: instead of 1.70 m, and the kick ends the episode by pushing the jaw to the ground.
+_ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
 
 
 @pytest.mark.parametrize("name", ["_SUCCESS", "_POSE_REASONS"])

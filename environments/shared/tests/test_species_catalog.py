@@ -213,7 +213,7 @@ def test_catalog_publishes_layered_plant_contract() -> None:
         DIBOTHROSUCHUS_ELAPHROS: (12, 4, 4, quadruped),
         COMPSOGNATHUS_LONGIPES: (9, 4, 4, biped),
         COMPSOGNATHUS_LONGIPES_ROBOT: (5, 2, 2, biped),
-        TRICERATOPS_HORRIDUS: (2, 1, 1, quadruped),
+        TRICERATOPS_HORRIDUS: (3, 2, 2, quadruped),
         TRICERATOPS_HORRIDUS_ROBOT: (3, 2, 2, quadruped),
     }
     models = _models(catalog)
@@ -496,7 +496,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         TRICERATOPS_HORRIDUS: quadruped_heading
         | {
             "settle_steps": 75,
-            "max_settle_peak_floor_force_bw": 1.4,
+            "max_settle_peak_floor_force_bw": 1.54,
             "max_window_displacement_m": 0.025,
             "min_foot_load_share": 0.16,
             "min_support_geom_coverage": 0.40,

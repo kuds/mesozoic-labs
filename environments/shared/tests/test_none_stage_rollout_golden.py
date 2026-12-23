@@ -19,7 +19,9 @@ the tree of decision D-D61 (``fixtures/none_stage_rollout_golden.json``).
   coverage reading the union of all fixtures; it is captured on the tree of the
   change that last moved one of its stages on purpose (first the change that
   added the model, then revised its hold controller and hardware layout), so it names the parent commit and files the
-  change adds or modifies. The adult Triceratops has its own fixture from its committed training plant.
+  change adds or modifies. The adult Triceratops had its own fixture from its first training plant, which stays as
+  a record. Both of its stages are replayed from a fixture of the plant built to its checked proportions
+  (``fixtures/none_stage_rollout_golden_triceratops_horridus_anatomical.json``).
 * A stage of the first fixture whose plant later moved on purpose keeps its D-D61 capture there, as the record of
   that tree, and is replayed from a fixture of its own captured on the second fixture's rules: the Allosaurus hold
   stage on its physics r3 plant (``fixtures/none_stage_rollout_golden_allosaurus_anatomical.json``).
@@ -57,21 +59,23 @@ TYRANNOSAURUS_REX = golden.load_fixture(golden.TYRANNOSAURUS_REX_PATH)
 RECOVER = golden.load_fixture(golden.RECOVER_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
+#: The adult Triceratops hold stage on its first training plant. No test replays it since that plant was rebuilt.
 TRICERATOPS = golden.load_fixture(golden.TRICERATOPS_FIXTURE_PATH)
+TRICERATOPS_HORRIDUS = golden.load_fixture(golden.TRICERATOPS_HORRIDUS_PATH)
 #: The Allosaurus hold stage on its physics r3 plant, which supersedes its D-D61 capture.
 ALLOSAURUS = golden.load_fixture(golden.ALLOSAURUS_FIXTURE_PATH)
 #: Each replayed capture with the fixture that holds it.
 FIXTURE_OF = {
     **{spec: GOLDEN for spec in golden.REPLAYED_CAPTURE_SPECS},
     **{spec: ADDED for spec in golden.ADDED_CAPTURE_SPECS},
-    **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS},
     **{spec: ALLOSAURUS for spec in golden.ALLOSAURUS_CAPTURE_SPECS},
 }
 CURRENT_FIXTURE_OF = {
     **{spec: DIAGNOSTICS for spec in golden.REPLAYED_DIAGNOSTICS_SPECS},
     **{spec: COMPSOGNATHUS_LONGIPES for spec in golden.COMPSOGNATHUS_LONGIPES_SPECS},
     **{spec: TYRANNOSAURUS_REX for spec in golden.TYRANNOSAURUS_REX_SPECS},
-    **{spec: RECOVER for spec in golden.RECOVER_SPECS},
+    **{spec: RECOVER for spec in golden.REPLAYED_RECOVER_SPECS},
+    **{spec: TRICERATOPS_HORRIDUS for spec in golden.TRICERATOPS_HORRIDUS_SPECS},
 }
 REPLAYS = [
     pytest.param(spec, current, id=f"{label}-{golden.capture_id(*spec)}")
@@ -226,7 +230,8 @@ def test_the_golden_covers_every_command_free_stage():
             golden.REPLAYED_DIAGNOSTICS_SPECS,
             golden.COMPSOGNATHUS_LONGIPES_SPECS,
             golden.TYRANNOSAURUS_REX_SPECS,
-            golden.RECOVER_SPECS,
+            golden.REPLAYED_RECOVER_SPECS,
+            golden.TRICERATOPS_HORRIDUS_SPECS,
         )
     )
     for model_id, stage in CURRENT_FIXTURE_OF:
@@ -286,13 +291,31 @@ def test_the_tyrannosaurus_rex_golden_holds_the_plant_built_to_an_adults_proport
             assert record["episodes"] == [{"start_step": 0, "length": golden.STEPS, "ended_by": "running"}]
 
 
+def test_the_triceratops_horridus_golden_holds_the_plant_built_to_its_checked_proportions():
+    _assert_fixture_layout(TRICERATOPS_HORRIDUS, golden.TRICERATOPS_HORRIDUS_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert TRICERATOPS_HORRIDUS["source_modified_files"] == []
+    assert TRICERATOPS_HORRIDUS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
+    # Recover joined the manifest after diagnostics revision 2, so its earlier capture is in the other fixture.
+    earlier = {"hold": DIAGNOSTICS, "recover": RECOVER}
+    for model_id, stage in golden.TRICERATOPS_HORRIDUS_SPECS:
+        assert (model_id, stage) not in FIXTURE_OF
+        old = golden.stored_capture(earlier[stage], model_id, stage)
+        current = _stored(model_id, stage, current=True)
+        assert old is not None and current["task_sha256"] != old["task_sha256"]
+        # The statue stands through every zero-action rollout.
+        for record in current["rollouts"]["zero"].values():
+            assert record["episodes"] == [{"start_step": 0, "length": golden.STEPS, "ended_by": "running"}]
+
+
 def test_land_diagnostics_changed_only_step_info_on_the_same_inputs():
     _assert_fixture_layout(DIAGNOSTICS, golden.DIAGNOSTICS_SPECS, golden.DIAGNOSTICS_SCHEMA)
     assert DIAGNOSTICS["source_commit"] == "cb57125"
     assert DIAGNOSTICS["source_modified_files"] == []
     assert DIAGNOSTICS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION == 2
+    # Nothing replays the adult Triceratops's first fixture any more, but it was taken on the same inputs too.
+    earlier = {**FIXTURE_OF, **{spec: TRICERATOPS for spec in golden.TRICERATOPS_CAPTURE_SPECS}}
     for spec in golden.DIAGNOSTICS_SPECS:
-        old = golden.stored_capture(FIXTURE_OF.get(spec, GOLDEN), *spec)
+        old = golden.stored_capture(earlier.get(spec, GOLDEN), *spec)
         new = golden.stored_capture(DIAGNOSTICS, *spec)
         assert old is not None and new is not None
         for name in ("species", "embodiment", "stage", "command_mode", "task_sha256"):

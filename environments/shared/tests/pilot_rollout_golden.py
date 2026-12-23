@@ -358,8 +358,6 @@ _POLICY_AT_CAPTURE = {
     "sha256:97ce2da8ffdade14b3c4e91abbb3d1d4d6704cda7abfc5548c401575b95f9c6d": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
     # dibothrosuchus_elaphros/anatomical
     "sha256:7076925f6368fda2b289f1ed559bca77da6708aacced201e865d8d7165c7bfdd": "sha256:30bd1a94ccea9305430d75eae4a743de7d1f7151fb937c5e83731608898e90d4",
-    # triceratops_horridus/anatomical
-    "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069",
     # triceratops_horridus/robot
     "sha256:e140fbe179d898ba98a550c326ce0892f35d1c88124e0c1f0e513d223d879ac9": "sha256:741698069f68086ecb5d65440bce0a646441df1dc40525d5159de08e232e1f8c",
     # velociraptor_mongoliensis/anatomical

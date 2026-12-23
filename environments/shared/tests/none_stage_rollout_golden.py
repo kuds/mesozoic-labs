@@ -100,9 +100,13 @@ or modifies at capture (each new file at least intent-to-added, ``git add
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added
     PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --added --write
 
-The full-size Triceratops hold stage is captured separately on its committed training plant::
+The full-size Triceratops was first captured on its original training plant:
+Hold in ``fixtures/none_stage_rollout_golden_triceratops_anatomical.json`` and
+in the diagnostics fixture, Recover with the other Recover stages. Those
+captures stay as records of that plant. The plant built to the checked
+proportions (physics r2, note 32) replays both stages from a fixture of its own::
 
-    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --adult-triceratops --write
+    PYTHONPATH=. python environments/shared/tests/none_stage_rollout_golden.py --triceratops-horridus --write
 
 A stage of the first fixture whose plant later moved on purpose keeps its
 capture there, as the record of the D-D61 tree, and is replayed from a fixture
@@ -209,6 +213,7 @@ CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = (
 #: Every command-free stage of the models added after decision D-D62, captured into :data:`ADDED_FIXTURE_PATH`:
 #: the 60 cm Triceratops robot's hold stage (its design record, §8.9).
 ADDED_CAPTURE_SPECS: tuple[tuple[ModelId, str], ...] = ((ModelId("triceratops_horridus", "robot"), "hold"),)
+#: The full-size Triceratops hold stage on its first training plant (physics r1), a record that nothing replays now.
 TRICERATOPS_CAPTURE_SPECS = ((ModelId("triceratops_horridus", "anatomical"), "hold"),)
 #: The Allosaurus hold stage on its physics r3 plant (position servos, plant_versions note 28), captured into
 #: :data:`ALLOSAURUS_FIXTURE_PATH` on the tree of the change that moved it.
@@ -230,9 +235,16 @@ COMPSOGNATHUS_LONGIPES_SPECS = tuple(
 TYRANNOSAURUS_REX_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_tyrannosaurus_rex_anatomical.json")
 TYRANNOSAURUS_REX_SPECS = tuple((ModelId("tyrannosaurus_rex", "anatomical"), stage) for stage in ("hold", "recover"))
 SUPERSEDED_CAPTURE_SPECS = (*ALLOSAURUS_CAPTURE_SPECS, *COMPSOGNATHUS_LONGIPES_SPECS, *TYRANNOSAURUS_REX_SPECS)
+#: The full-size Triceratops hold and recover stages on its physics r2 plant (plant_versions note 32).
+TRICERATOPS_HORRIDUS_PATH = FIXTURE_PATH.with_name("none_stage_rollout_golden_triceratops_horridus_anatomical.json")
+TRICERATOPS_HORRIDUS_SPECS = tuple(
+    (ModelId("triceratops_horridus", "anatomical"), stage) for stage in ("hold", "recover")
+)
 REPLAYED_CAPTURE_SPECS = tuple(spec for spec in CAPTURE_SPECS if spec not in SUPERSEDED_CAPTURE_SPECS)
 REPLAYED_DIAGNOSTICS_SPECS = tuple(
-    spec for spec in DIAGNOSTICS_SPECS if spec not in (*COMPSOGNATHUS_LONGIPES_SPECS, *TYRANNOSAURUS_REX_SPECS)
+    spec
+    for spec in DIAGNOSTICS_SPECS
+    if spec not in (*COMPSOGNATHUS_LONGIPES_SPECS, *TYRANNOSAURUS_REX_SPECS, *TRICERATOPS_HORRIDUS_SPECS)
 )
 RECOVER_SPECS = (
     (ModelId("allosaurus_fragilis", "anatomical"), "recover"),
@@ -242,6 +254,7 @@ RECOVER_SPECS = (
     (ModelId("triceratops_horridus", "robot"), "recover"),
     (ModelId("velociraptor_mongoliensis", "anatomical"), "recover"),
 )
+REPLAYED_RECOVER_SPECS = tuple(spec for spec in RECOVER_SPECS if spec not in TRICERATOPS_HORRIDUS_SPECS)
 
 
 def capture_id(model_id: ModelId, stage: str) -> str:
@@ -596,7 +609,13 @@ def build_fixture(
     excluded: Path | None = None,
 ) -> dict[str, Any]:
     """The complete fixture document of *specs* (the first fixture's by default), to be written to *excluded*."""
-    current = specs in (DIAGNOSTICS_SPECS, RECOVER_SPECS, COMPSOGNATHUS_LONGIPES_SPECS, TYRANNOSAURUS_REX_SPECS)
+    current = specs in (
+        DIAGNOSTICS_SPECS,
+        RECOVER_SPECS,
+        COMPSOGNATHUS_LONGIPES_SPECS,
+        TYRANNOSAURUS_REX_SPECS,
+        TRICERATOPS_HORRIDUS_SPECS,
+    )
     captures: dict[str, Any] = {}
     for model_id, stage in specs:
         pair = capture(model_id, stage)
@@ -669,7 +688,9 @@ def main(argv: list[str] | None = None) -> int:
     selection.add_argument("--compsognathus-longipes", action="store_true", help="100 Hz anatomical Hold and Recover")
     selection.add_argument("--tyrannosaurus-rex", action="store_true", help="T. rex Hold and Recover on physics r13")
     selection.add_argument("--recover", action="store_true", help="Recover stages added after diagnostics revision 2")
-    selection.add_argument("--adult-triceratops", action="store_true", help="the full-size Triceratops hold fixture")
+    selection.add_argument(
+        "--triceratops-horridus", action="store_true", help="full-size Triceratops Hold and Recover on physics r2"
+    )
     selection.add_argument(
         "--allosaurus", action="store_true", help="the Allosaurus hold fixture, captured on its physics r3 plant"
     )
@@ -690,8 +711,8 @@ def main(argv: list[str] | None = None) -> int:
         specs, default_path = RECOVER_SPECS, RECOVER_PATH
     elif args.added:
         specs, default_path = ADDED_CAPTURE_SPECS, ADDED_FIXTURE_PATH
-    elif args.adult_triceratops:
-        specs, default_path = TRICERATOPS_CAPTURE_SPECS, TRICERATOPS_FIXTURE_PATH
+    elif args.triceratops_horridus:
+        specs, default_path = TRICERATOPS_HORRIDUS_SPECS, TRICERATOPS_HORRIDUS_PATH
     elif args.allosaurus:
         specs, default_path = ALLOSAURUS_CAPTURE_SPECS, ALLOSAURUS_FIXTURE_PATH
     out = args.out or default_path
@@ -707,6 +728,8 @@ def main(argv: list[str] | None = None) -> int:
         specs = REPLAYED_CAPTURE_SPECS
     elif specs is DIAGNOSTICS_SPECS:
         specs = REPLAYED_DIAGNOSTICS_SPECS
+    elif specs is RECOVER_SPECS:
+        specs = REPLAYED_RECOVER_SPECS
     differences = check(fixture, specs)
     for line in differences:
         print(line)
