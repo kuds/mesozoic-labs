@@ -1,7 +1,7 @@
 {
  "schema": "mesozoic.none-stage-rollout-golden/v2",
  "land_diagnostics_revision": 2,
- "source_commit": "757964a",
+ "source_commit": "9b9f82d",
  "source_modified_files": [],
  "numerics_environment": {
   "python": "CPython 3.12",
@@ -40,7 +40,7 @@
      "embodiment": "anatomical",
      "stage": "hold",
      "command_mode": "none",
-     "task_sha256": "sha256:0cd00a4640d15c88b71589b12445ce87e5361b8963f224d8c1d52b68cea5bb73",
+     "task_sha256": "sha256:fade5f63395dfe5617f387668783920fc75a1f2df8699942ec1598217e47face",
      "info_keys": ["reward_alive", "forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "tilt_angle", "reward_posture", "pelvis_height", "height_error", "reward_height", "root_gyro_z_rad_s", "root_abs_gyro_z_rad_s", "root_gyro_norm_rad_s", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "reward_energy", "action_delta", "reward_smoothness", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "reward_gait_symmetry", "reward_total", "torso_height", "step", "distance_traveled", "land_diagnostics_revision", "touch_min_window_s", "touch_min_substeps", "xy_displacement_m", "control_dt_s", "action_dim", "clipped_action_abs_mean", "filtered_action_abs_mean"],
      "rollouts": {
       "zero": {
@@ -204,7 +204,7 @@
      "embodiment": "anatomical",
      "stage": "recover",
      "command_mode": "none",
-     "task_sha256": "sha256:695919ae022540084ae1638ea03dc0497245f32ca2abc49bed2245954bb6e6fb",
+     "task_sha256": "sha256:c2bff1072796eb8b413d762d5ad644c024cfdf46a49a5bf197e79e9360723cec",
      "info_keys": ["reward_alive", "forward_vel", "reward_forward", "backward_vel", "reward_backward", "drift_distance", "reward_drift", "heading_alignment", "reward_heading", "lateral_vel", "reward_lateral", "tilt_angle", "reward_posture", "pelvis_height", "height_error", "reward_height", "root_gyro_z_rad_s", "root_abs_gyro_z_rad_s", "root_gyro_norm_rad_s", "pelvis_angular_vel", "pelvis_yaw_vel", "spin_instability", "reward_spin", "reward_energy", "action_delta", "reward_smoothness", "r_foot_contact", "l_foot_contact", "rr_foot_contact", "rl_foot_contact", "alternation_ratio", "reward_gait_symmetry", "reward_total", "torso_height", "step", "distance_traveled", "land_diagnostics_revision", "touch_min_window_s", "touch_min_substeps", "xy_displacement_m", "control_dt_s", "action_dim", "clipped_action_abs_mean", "filtered_action_abs_mean"],
      "rollouts": {
       "zero": {
