@@ -38,7 +38,7 @@ def test_force_intervals_reconcile_with_dry_dynamics_and_do_not_change_the_traje
     plain = MotionTrace(other, "hold", 0.1)
     assert trace.samples[0] == plain.samples[0]
     load = trace.report["forces"]
-    assert load["weight_N"] - load["buoyancy_N"] == pytest.approx(13.94063, abs=1e-5)
+    assert load["weight_N"] - load["buoyancy_N"] == pytest.approx(15.51058, abs=1e-5)
     assert "forces" not in plain.report
     for target in ([0.2, -0.14, 0.05, -0.1], [-0.15, 0.1, -0.2, 0.12]):
         data.ctrl[:] = other.ctrl[:] = target

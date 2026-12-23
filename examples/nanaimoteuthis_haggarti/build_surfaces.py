@@ -1,7 +1,7 @@
 """Generate the giant's visual skins on the neutral pose of its existing simulation skeleton.
 
-Coordinates are metres. The SKN bone bind poses come from MuJoCo after expanding
-the replicated arm bodies. Install the test and viz extras to regenerate the assets.
+Coordinates are in meters. The SKN bone bind poses come from MuJoCo.
+Install the test and viz extras to regenerate the assets.
 """
 
 import struct
@@ -19,6 +19,8 @@ from environments.shared.skin_builder import Surface
 HERE = Path(__file__).resolve().parent
 OUTPUT = HERE / "visual"
 TAU = 2 * np.pi
+# Counterclockwise from the animal's left, 45 degrees apart, the first one 22.5 degrees above the horizontal.
+ARMS = ("left_2", "left_1", "right_1", "right_2", "right_3", "right_4", "left_4", "left_3")
 
 
 def unit(vector):
@@ -248,7 +250,7 @@ def body(skins):
         last = row
 
 
-def fins(skins):
+def fins(skins, hinge):
     # Fan-shaped lobes with a cambered leading edge, a thin trailing edge and swept tips.
     # The skin blends onto the mantle at the insertion; hinge and water foil remain independent.
     profile = np.array(
@@ -273,10 +275,10 @@ def fins(skins):
             weights = {"mantle": 1 - bend, bone: bend}
             for a in circumference(28):
                 chord = (1 + np.cos(a)) / 2
-                x = 0.79 + rear + (front - rear) * chord
+                x = hinge[0] + rear + (front - rear) * chord
                 camber = 0.045 * np.sin(np.pi * d / 1.07) - 0.048 * chord * d * (front - rear)
-                z = 0.015 + camber + np.sin(a) * h * (0.54 + 0.8 * chord)
-                p = (x, side * (0.43 + d), z)
+                z = hinge[2] + camber + np.sin(a) * h * (0.54 + 0.8 * chord)
+                p = (x, side * (hinge[1] + d), z)
                 row.append(
                     skins["fin"].point(
                         p,
@@ -291,12 +293,11 @@ def fins(skins):
 
 class Arm:
     def __init__(self, data, number):
-        category = "long" if number % 2 == 0 else "curled"
-        self.bones = [f"{category}_arm_section_{i}_{number // 2}" for i in range(1, 5)]
+        side, pair = ARMS[number].split("_")
+        self.bones = [f"{side}_arm_{pair}_section_{i}" for i in range(1, 5)]
         centers = [data.body(x).xpos.copy() for x in self.bones]
-        tip_name = "arm_tip" if category == "long" else "arm_tip_curled"
-        centers.append(data.site(f"{tip_name}_{number // 2}").xpos.copy())
-        self.angle = number * TAU / 8
+        centers.append(data.site(f"arm_tip_{side}_{pair}").xpos.copy())
+        self.angle = (number + 0.5) * TAU / 8
         self.number = number
         self.radial = np.array([0, np.cos(self.angle), np.sin(self.angle)])
         self.side = np.array([0, -np.sin(self.angle), np.cos(self.angle)])
@@ -426,7 +427,7 @@ def generate():
     mujoco.mj_forward(model, data)
     surfaces = defaultdict(Skin)
     body(surfaces)
-    fins(surfaces)
+    fins(surfaces, data.body("left_fin").xpos)
     arms = [Arm(data, n) for n in range(8)]
     arms_and_suckers(surfaces, arms)
     web(surfaces["web"], arms)

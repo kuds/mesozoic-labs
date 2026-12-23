@@ -72,4 +72,4 @@ def test_force_plot_includes_short_last_stroke(tmp_path):
     with matplotlib.rc_context({"svg.fonttype": "none"}):
         plot_motion(traces, path)
     svg = path.read_text()
-    assert "excess weight 13.94 N" in svg and "Positive actuator power (W)" in svg
+    assert "excess weight 15.51 N" in svg and "Positive actuator power (W)" in svg

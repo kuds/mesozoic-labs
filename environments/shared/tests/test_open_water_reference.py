@@ -62,10 +62,10 @@ def test_open_water_propulsion_and_mirrored_turns(tmp_path):
     assert -0.18 < metrics["locked"]["vertical_m"] < -0.15
     assert metrics["neutral_locked"]["max_com_displacement_m"] < 1e-9
     assert metrics["fluid_off"]["max_com_displacement_m"] < 0.001
-    assert 2.10 < metrics["straight"]["forward_m"] < 2.13
+    assert 2.52 < metrics["straight"]["forward_m"] < 2.55
     left = result["metrics"]["left"]
     right = result["metrics"]["right"]
-    assert 9.7 < left["yaw_deg"] < 10.1
+    assert 10.8 < left["yaw_deg"] < 11.2
     np.testing.assert_allclose(left["yaw_deg"], -right["yaw_deg"], atol=1e-6)
     np.testing.assert_allclose(left["lateral_m"], -right["lateral_m"], atol=1e-6)
 
@@ -139,12 +139,13 @@ def test_native_fluid_forces_still_omit_the_added_mass_acceleration_term():
     # reaction that physics.AddedMass supplies for the swimmer.
     model = load_swimmer()
     blade = model.geom("left_blade").id
-    # Lamb's added mass for broadside motion of the 0.92 x 1.24 m fin is about five times its own mass.
+    # Lamb's added mass for broadside motion of the 0.73 x 1.33 m fin is almost four times its own mass.
     heave_added_mass = model.opt.density * model.geom_fluid[blade, 8]
-    assert 4.5 < heave_added_mass / model.body_mass[model.geom_bodyid[blade]] < 5.5
+    assert 3.5 < heave_added_mass / model.body_mass[model.geom_bodyid[blade]] < 4.2
+    size = " ".join(map(str, model.geom_size[blade]))
     lone = mujoco.MjModel.from_xml_string(
-        """<mujoco><option density="1025" viscosity="0.00105" gravity="0 0 0"/><worldbody><body>
-        <freejoint/><geom type="ellipsoid" size=".46 .62 .065" density="1025" fluidshape="ellipsoid"/>
+        f"""<mujoco><option density="1025" viscosity="0.00105" gravity="0 0 0"/><worldbody><body>
+        <freejoint/><geom type="ellipsoid" size="{size}" density="1025" fluidshape="ellipsoid"/>
         </body></worldbody></mujoco>"""
     )
     data = mujoco.MjData(lone)

@@ -7,8 +7,12 @@ import mujoco
 MODEL_PATH = Path(__file__).with_name("model.xml")
 NET_WEIGHT_FRACTION = 0.0005
 FIN_COEFFICIENTS = (0.5, 0.25, 0.5, 1.0, 0.0)
-# Scale the position servos by the increase in hinge inertia in water.
-GAINS = {"flap": (26800.0, 1133.0), "pitch": (5560.0, 262.0)}
+# Stiffness and damping of the fin servos. The rule: when the fins change, multiply them, and in model.xml the damping
+# and the force limit of each fin joint, by the new inertia about the hinge in water over the old one. The servos then
+# answer as before. The gains 26800/1133 for flap and 5560/262 for pitch, joint damping 22 and 12 and the limit of
+# 1800 N m belonged to the body of commit 5394b859, with 121.6 and 14.53 kg m2 about its hinges in water. The present
+# fins have 137.9 and 13.27, so the factors are 1.134 and 0.913. test_swimmer_hydrodynamics.py measures them again.
+GAINS = {"flap": (30400.0, 1285.0), "pitch": (5080.0, 239.0)}
 
 
 def load_swimmer() -> mujoco.MjModel:

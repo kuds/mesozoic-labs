@@ -147,12 +147,12 @@ def test_last_ulp_differences_do_not_change_the_digest():
     def roundoff(model):
         for array in (model.body_inertia, model.body_ipos, model.geom_fluid, model.actuator_gainprm):
             array[:] = np.nextafter(array, np.inf)
+        # Composing rotations can leave 6.9e-17 in a frame where another platform computes zero.
         for array in (model.body_pos, model.body_quat):
-            array[np.abs(array) < 1e-15] = 0.0
+            zeros = array == 0.0
+            assert zeros.any()
+            array[zeros] = 6.9e-17
 
-    # The fin swimmer's replicated arms leave residues such as 6.9e-17 in their frames.
-    residues = np.abs(SwimmingEnv(FIN, "hold").model.body_pos)
-    assert np.count_nonzero((residues > 0) & (residues < 1e-15))
     assert _change(FIN, roundoff) == []
     assert _change(SPECIES[1], roundoff) == []
 

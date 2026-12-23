@@ -18,36 +18,37 @@ from .strokes import STROKE_PERIOD, set_fin_controls
 class FinHeadingEnv(MarinePilotEnv):
     """Swim forward from a random bearing and hold a small target bearing in still water against an unseen push.
 
-    Both the start and target headings are drawn within ±4 degrees. The policy sees their difference.
+    Both the start and target headings are drawn within ±4.3 degrees. The policy sees their difference.
     In still water, a fixed sequence of commands makes the same turn from every start. With a tolerance
-    of 0.5 degrees such a sequence can cover at most one eighth of the range for a given target and push.
+    of 0.5 degrees such a sequence can cover less than one eighth of the range for a given target and push.
 
     A hidden yaw couple acts on the mantle for one second, starting between 4 and 8.5 s. Its peak
-    magnitude of 200 N m shifts the final-second mean heading of a straight stroke by about 1.2 degrees
+    magnitude of 250 N m shifts the final-second mean heading of a straight stroke by about 1.3 degrees
     at the latest onset. The evaluator pairs opposite pushes, so a controller must respond after onset
     to succeed on both. The push ends before scoring begins, so this tests a response to a disturbance
     without requiring continuous feedback.
 
     The action reduces the inside fin's pitch amplitude during a prescribed forward stroke. Zero
-    action swims straight. Full steering turns about 9.9 degrees in 12 s with added mass. The largest
-    turn, 8 degrees against a push, leaves little time to stop before scoring.
+    action swims straight. Full steering turns about 11 degrees in 12 s with added mass. The largest
+    turn, 8.6 degrees against a push, leaves little time to stop before scoring. With limits of 4.4 degrees
+    the scripted controller no longer stops it in time.
     """
 
     goal_key = "target_heading_deg"
-    goal_limit = 4.0
+    goal_limit = 4.3
     start_key = "start_heading_deg"
-    start_limit = 4.0
-    # Success: mean |error| and mean |yaw rate| over the final second, at least 1 m forward along the
+    start_limit = 4.3
+    # Success: mean |error| and mean |yaw rate| over the final second, at least 1.2 m forward along the
     # starting bearing and at most 0.4 m of depth change.
     hold_tolerance_deg = 0.5
     still_deg_s = 0.3
     depth_limit_m = 0.4
-    disturbance_options = (("yaw_torque_N_m", -200.0, 200.0), ("torque_onset_s", 4.0, 8.5))
+    disturbance_options = (("yaw_torque_N_m", -250.0, 250.0), ("torque_onset_s", 4.0, 8.5))
     torque_duration_s = 1.0
     # Both signs of the strongest couple at the latest onset, ending 1.5 s before the scored second.
     evaluation_disturbances = (
-        {"yaw_torque_N_m": 200.0, "torque_onset_s": 8.5},
-        {"yaw_torque_N_m": -200.0, "torque_onset_s": 8.5},
+        {"yaw_torque_N_m": 250.0, "torque_onset_s": 8.5},
+        {"yaw_torque_N_m": -250.0, "torque_onset_s": 8.5},
     )
 
     def __init__(
@@ -165,7 +166,7 @@ class FinHeadingEnv(MarinePilotEnv):
             [
                 error / self.goal_limit,
                 turn_rate / 3,
-                speed / 0.25,
+                speed / 0.3,
                 vertical / 0.25,
                 self.goal / self.goal_limit,
                 sin(phase),
@@ -196,7 +197,7 @@ class FinHeadingEnv(MarinePilotEnv):
         return (
             1
             - abs(info["error_deg"]) / self.goal_limit
-            + 0.15 * info["forward_speed_m_s"] / 0.25
+            + 0.15 * info["forward_speed_m_s"] / 0.3
             - 0.1 * abs(info["vertical_m"])
         )
 
@@ -204,7 +205,7 @@ class FinHeadingEnv(MarinePilotEnv):
         return {
             "heading_error": info["hold_error"] <= self.hold_tolerance_deg,
             "yaw_rate": info["hold_yaw_rate_deg_s"] <= self.still_deg_s,
-            "forward_travel": info["forward_m"] >= 1.0,
+            "forward_travel": info["forward_m"] >= 1.2,
             "depth": self.peak_vertical <= self.depth_limit_m,
         }
 

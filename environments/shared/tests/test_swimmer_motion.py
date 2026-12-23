@@ -25,13 +25,14 @@ def test_records_transient_limits_on_both_sides_between_decisions():
     assert trace.report["joints"] == ["left_flap", "left_pitch", "right_flap", "right_pitch"]
     for step in range(50):
         data.time += model.opt.timestep
-        data.actuator_force[:] = [1800 if step < 2 else 0, -1800 if step == 1 else 0, 42, -123]
+        # The flap and pitch servos have different limits, 2040 and 1640 N m.
+        data.actuator_force[:] = [2040 if step < 2 else 0, -1640 if step == 1 else 0, 42, -123]
         trace.after_step(data)
     first, second = trace.samples[1:]
     assert first["time_s"] == 0.1
     assert first["saturation_fraction"] == [2 / 25, 1 / 25, 0, 0]
     assert first["any_limit_fraction"] == 2 / 25
-    assert first["peak_abs_torque_Nm"] == [1800, 1800, 42, 123]
+    assert first["peak_abs_torque_Nm"] == [2040, 1640, 42, 123]
     assert first["torque_Nm"] == [0, 0, 42, -123]
     assert second["any_limit_fraction"] == 0
     assert second["peak_abs_torque_Nm"] == [0, 0, 42, 123]
@@ -137,7 +138,10 @@ def _check_controller_adapter(recheck, replay_targets):
             ("drift", "drift_m"),
         ]:
             np.testing.assert_allclose([s[metric] for s in recorded["samples"]], row["trace"][key_name], atol=1e-12)
-        assert np.mean([s["any_limit_fraction"] for s in recorded["samples"][1:]]) == pytest.approx(row["sat_share"])
+        samples = recorded["samples"][1:]
+        assert np.mean([s["any_limit_fraction"] for s in samples]) == pytest.approx(row["limit_share"])
+        peak = max(max(s["peak_abs_torque_Nm"]) for s in samples)
+        assert peak == pytest.approx(row["fmax_frac"] * recheck.harness.NSAT)
 
 
 def test_fixed_replay_stops_at_last_completed_interval_before_hold_fault(tmp_path):
