@@ -52,4 +52,4 @@ python -m environments.allosaurus_fragilis.scripts.audit_motion --mode walk --se
 python -m environments.allosaurus_fragilis.scripts.audit_motion --mode walk --seconds 90 --warmup 3
 ```
 
-[Full measurement data](../../environments/allosaurus_fragilis/data/reference_validation.json) · [Walking video with foot loads](../../website/static/videos/allosaurus_fragilis_anatomical_reference_walk.mp4) · [Model and training setup](../../environments/allosaurus_fragilis/README.md)
+[Full measurement data](../../environments/allosaurus_fragilis/data/reference_validation.json) · [Walking video with foot loads](https://mesozoiclabs.com/videos/allosaurus_fragilis_anatomical_reference_walk.mp4) · [Model and training setup](../../environments/allosaurus_fragilis/README.md)

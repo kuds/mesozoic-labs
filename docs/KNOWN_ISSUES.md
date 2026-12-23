@@ -40,7 +40,7 @@ until the last change of D-D82.
 | [reviews/REPO_REVIEW_2026_06.md](reviews/REPO_REVIEW_2026_06.md) | Full repo: SB3 + JAX RL correctness, sweeps, configs, docs | ~25 verified bugs fixed in PRs #423–#425 |
 | [reviews/REPO_REVIEW_2026_07_RL_GCP.md](reviews/REPO_REVIEW_2026_07_RL_GCP.md) | GCP/Vertex integration, SB3/JAX/sweep delta pass, notebooks | ~30 verified bugs fixed in PR #426 (incl. the JAX eval/CLI follow-up pass) |
 | [reviews/VELOCIRAPTOR_PLANT_REVIEW.md](reviews/VELOCIRAPTOR_PLANT_REVIEW.md) (2026-07-27) | Raptor plant: anatomy vs published *Velociraptor* material, and mechanics | 11 findings; finding 7 (MJX termination) retired with the JAX/MJX runtime (D-D17, cleanup PR-B); execution was deferred until the T-Rex clears stages 1–3, until the maintainer's D-D25 (2026-10-06): velociraptor physics r3 fixes findings 2, 3 and 5 and replaces finding 1's reward gate with `stance_quality/v2`, and 4, 6 and 8–11 stayed open until velociraptor physics r5 (the maintainer's decision of 2026-11-08, `configs/plant_versions.toml` note 22) closed them all (the review's dated status note); see below |
-| [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the three residues (SM7, DU4, CI8) are below (its appendix B, 2026-09-30) |
+| [reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md](reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md) (2026-08-28) | SB3 training core, notebooks, env/physics, evaluation, JAX/MJX, configs and sweeps, CI, scripts; cleanup opportunities | 120 ids: 78 fixed (#514–#517, #519, #530, #534, #535), 25 retired by D-D17 (16 of them after a fix), 3 fixed with a residue, 6 duplicates; the 8 open ones and the residue DU4 are below (its appendix B, 2026-09-30); of the other two residues, SM7 is fixed, and CI8 was about the site's deploy workflow, which left with [the website](https://github.com/mesozoic-labs/website) |
 | [reviews/SB3_NOTEBOOK_REVIEW_2026_11.md](reviews/SB3_NOTEBOOK_REVIEW_2026_11.md) (2026-11-22) | The SB3 training notebook, the pipeline behind it, every post-training artifact, the Drive summary, `results/` and the website, across all seven models | 141 verified findings in 30 themes, written before the hunt's removal (D-D59) and the command-driven walk (D-D62). Its status of 2026-11-25 (decision D-D63 (7)) finds 11 addressed, 20 moot and 110 open, each open one with what remains. Re-checked on 2026-11-26 (decision D-D65 (4)), no status changed, and the 110 open ones are folded in here as 52 new entries and 8 amendments to existing ones, each closing with "(2026-11 notebook review: ...)": by the entry that carries it, 1 is HIGH, 31 MEDIUM, 76 LOW and 2 unrated (the Post-training artifacts list has no severities), and 38 sit under Notebooks, 33 Infrastructure, 21 Training / RL, 15 Configs, docs & website, 2 Post-training artifacts and 1 Testing / CI. The review's addendum "Folded on 2026-11-26" records the counts, the amendments and what the re-check corrected, and a search of this file for an id finds the entry that carries it |
 | [reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md) (2026-12-05) | The 60 cm Triceratops build (hardware records at build commit `24e79822`) and its robot model on `main` at `15738acc`: standing, walking, actuation, mechanical design, simulation fidelity, the stance rounds, cost, schedule and safety. Simulation and desk work only | 91 first-pass findings (47 confirmed by a second reviewer, 32 confirmed with corrections, 2 not checkable, 10 not re-checked) and 34 added by the checkers; three whole-robot configurations then tested and attacked. Most findings concern the hardware build and stay in the review. The five that concern this repository's pipeline are below, four under Training / RL and one under MuJoCo models, each closing with "(2026-12 Triceratops build review: ...)" |
 | [reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) (2026-12-06) | Pull request #715's Gymnasium tasks and the physics of the two marine references (`examples/nanaimoteuthis_haggarti`, `examples/keuppia_levante`) on `main` at `9349cd5`: swimmer added mass, propulsion, hydrostatics and arms; arm contact numerics and tendon mechanics. Simulation only | Five experiments, each re-measured by a second reviewer (13 swimmer and 8 arm findings). The tasks were distilled with the arm's creep fixed in the task model and the docs corrected. The open reference-model changes are under MuJoCo models, each closing with "(2026-12 cephalopod physics review: ...)" |
@@ -2346,8 +2346,8 @@ robustness, **LOW** = cosmetic / QoL.
   review: SIM-3, SIM-13, TRAIN added 2)
 - **MEDIUM** — **the Triceratops robot's locomote stage trains a narrower task than the
   build needs, and two of its limits exclude gaits that walk (2026-12-05, updated
-  2026-12-22).** `configs/triceratops_horridus/robot/locomote.toml` draws one
-  command per episode from 0.125-0.25 m/s or zero, so a policy never sees a
+  2026-12-23).** `configs/triceratops_horridus/robot/locomote.toml` draws one
+  command per episode from 0.1375-0.275 m/s or zero, so a policy never sees a
   turn, a start or a stop inside an episode, nor the 0.05-0.10 m/s crawl speeds
   the review's reference controller covers. The roll action
   reaches +-0.150 rad, and standing with the soles 40 mm further out per
@@ -2406,15 +2406,15 @@ robustness, **LOW** = cosmetic / QoL.
   42% of 200,000 drawn schedules overlapped the latch. A step-free width (D-D83 (1)),
   such as the fixed keyframe width of the T. rex screen's arm M′, would remove it.
 - **LOW** — **the Triceratops robot's guided stride keeps hidden state in its action
-  mapping (2026-12-16, updated 2026-12-22).** `TriceratopsHorridusRobotEnv._step_body` advances a
+  mapping (2026-12-16, updated 2026-12-23).** `TriceratopsHorridusRobotEnv._step_body` advances a
   `Guide` when `reference_drive` is set: 0.50 on the locomote stage and on
   follow_direction, which inherits it through `extends`. The guide holds the stride's phase,
   its own speed and yaw rate, and how far a start or stop has got. The dynamics follow a state that
   the observation does not carry, and so does the reward: `reward_energy` and
   `reward_smoothness` price the guided, filtered target, so at a moving command they move
-  with the guide's 52-step period, by about 1e-3 a step, with no last step. A
+  with the guide's 45-step period, by about 1e-3 a step, with no last step. A
   `RewardStepGate` cannot express a gate with no last step, and the critic phase's
-  200-step ramp would not explain a 52-step period, so `reward_step_gates` declares nothing
+  200-step ramp would not explain a 45-step period, so `reward_step_gates` declares nothing
   for it. The step-gate guard holds the action the reward priced, so it does not move the
   guide's clock and does not see it.
 - **LOW** — **the drift terms measure from a hidden anchor (2026-12-16).** `_drift_anchor_2d`
@@ -2429,7 +2429,7 @@ robustness, **LOW** = cosmetic / QoL.
     reach the reward through the command. The policy sees a command once it switches, not
     when the switch is due.
   - The command-tracking window (D-D64): at a moving command `reward_tracking` averages the
-    samples since reset until the window fills, `min(k, N)` of them (`N` 52-240 steps by
+    samples since reset until the window fills, `min(k, N)` of them (`N` 45-240 steps by
     model). D-D65 (3) accepted that window fill.
   - First-step initialisation: the shared action filter seeds itself from the first action
     (`_step_count == 0`), so on the T. rex and the Triceratops robot the first reward prices
@@ -3414,6 +3414,9 @@ that day belong to the earlier body, that of commit `5394b859`.
 
 ## Configs, docs & website
 
+The website has [its own repository](https://github.com/mesozoic-labs/website). A path `website/...` in this file is a
+path in that repository.
+
 - Brachiosaurus stage-2 `natural_pitch = -0.15` while stages 1/3 use 0.0 —
   intentional? (June §4)
 - `docs/investigations/REWARD_SCALE_REDESIGN.md` uses `*_bonus_weight` key
@@ -4125,22 +4128,6 @@ that day belong to the earlier body, that of commit `5394b859`.
 
 - TOML→env round-trip test: construct each env with each stage's
   `env_kwargs`, assert no unknown/unused keys. (June §6.8)
-- **LOW** — **the site deploy waits on nothing but its own build (read from
-  the code 2026-09-30).** `.github/workflows/deploy.yml` runs on a push to
-  `main` that touches `website/**`, a `summary.json` or the workflow itself
-  (:3-15), and its `deploy` job needs only the `build` job (`npm ci`, `tsc`,
-  `npm test`, the site build) and the `main` ref (:76-82). A push with a hand-edited or
-  stale `website/src/data/species.generated.json` therefore deploys while
-  python-ci's `species_catalog --check` (`python-ci.yml:127-130`) fails on the
-  same commit, and `main` has no required checks
-  ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §4.8 item 2). The
-  workflow's comment (:7-11) leaves the wait to a required-checks setting, but
-  it can be built in the tree. Fix: a `species_catalog --check` step in the
-  build job, or a `workflow_run` trigger on python-ci that deploys only when
-  it succeeds, with python-ci's path filters widened to all of `website/`
-  (today a push that touches only the site config never runs python-ci); turning on required checks (the cleanup plan's decision 18 (a))
-  closes it for everyone who cannot bypass them. No cleanup PR owns it.
-  (2026-08 gap review CI8)
 - **LOW** — **the SB3 notebook's own training and report cells are tested on
   the Compsognathus pair only (read from the code 2026-11-26).**
   `test_actual_notebook_training_stance_and_recovery_reports`

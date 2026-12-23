@@ -30,9 +30,7 @@ from environments.shared.species_catalog import (
     DEFAULT_PLANT_MANIFEST_PATH,
     DEFAULT_README_PATH,
     DEFAULT_STAGE_THRESHOLD,
-    MEDIA_DIR,
     REPOSITORY_ROOT,
-    WEBSITE_COPY,
     CatalogError,
     _build_deliverable_metrics,
     _build_result,
@@ -2087,29 +2085,6 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
     # The section beside it is untouched by the new one (headed by the model display name, D-D33).
     assert rendered.startswith(baseline.rstrip("\n"))
     assert rendered.count("### Tyrannosaurus rex (Anatomical) (PPO") == 2
-
-
-#: The site's copies of files that also stand elsewhere in this repository, beside those of media/.
-WEBSITE_COPIES = {
-    "docs/models/allosaurus_fragilis/img/footfalls.png": "environments/allosaurus_fragilis/data/footfalls.png",
-    "docs/models/tyrannosaurus_rex/img/anatomy.png": "docs/reviews/tyrannosaurus_rex_2026_12/anatomy.png",
-    "docs/models/tyrannosaurus_rex/img/footfalls.png": "docs/reviews/tyrannosaurus_rex_2026_12/footfalls.png",
-    "src/data/studies/keuppia_levante/arm.gif": "examples/keuppia_levante/arm.gif",
-    "src/data/studies/keuppia_levante/validation.json": "examples/keuppia_levante/validation.json",
-    "src/data/studies/nanaimoteuthis_haggarti/swim.gif": "examples/nanaimoteuthis_haggarti/swim.gif",
-    "src/data/studies/nanaimoteuthis_haggarti/validation.json": "examples/nanaimoteuthis_haggarti/validation.json",
-}
-
-
-def test_website_copies_match_their_originals() -> None:
-    """While website/ is still in this repository, the site builds from its own copies of these files."""
-    website = REPOSITORY_ROOT / "website"
-    copies = {WEBSITE_COPY: DEFAULT_OUTPUT_PATH}
-    copies |= {website / copy: REPOSITORY_ROOT / source for copy, source in WEBSITE_COPIES.items()}
-    copies |= {website / "static/videos" / path.name: path for path in (MEDIA_DIR / "videos").iterdir()}
-    copies |= {website / "static/img/posters" / path.name: path for path in (MEDIA_DIR / "posters").iterdir()}
-    for copy, source in copies.items():
-        assert copy.is_file() and copy.read_bytes() == source.read_bytes(), f"copy {source} to {copy}"
 
 
 def test_result_rows_keep_the_keys_of_the_catalog_schema(tmp_path: Path, monkeypatch: Any) -> None:

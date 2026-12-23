@@ -32,11 +32,6 @@ on:
       # test_reporting_runs_summary.py validates the offline-judgement ledger,
       # so a records PR that only adds rows to it must run that check.
       - "results/offline_judgements.csv"
-      # test_species_catalog.py compares the site's copies with their originals.
-      - "website/docs/models/*/img/**"
-      - "website/src/data/**"
-      - "website/static/videos/**"
-      - "website/static/img/posters/**"
       - "pyproject.toml"
       # The versions every project install below and the Colab installer
       # share (test_ci_tool_pins.py checks them).
