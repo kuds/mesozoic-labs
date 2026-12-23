@@ -456,9 +456,19 @@ COMP_100_HZ = pilot_rollout_golden.load_fixture(
 ADULT_PROPORTIONS = pilot_rollout_golden.load_fixture(
     pilot_rollout_golden.INTEGRATED_YAW_PATH.with_name("phase_d_pilot_rollout_golden_tyrannosaurus_rex_r13.json")
 )
+# The three Velociraptor pilots on the plant built to an adult's proportions (physics r7), one file each.
+VELOCIRAPTOR_MONGOLIENSIS_R7 = {
+    f"velociraptor_mongoliensis/anatomical/{recipe}": pilot_rollout_golden.load_fixture(
+        pilot_rollout_golden.INTEGRATED_YAW_PATH.with_name(
+            f"phase_d_pilot_rollout_golden_velociraptor_mongoliensis_r7_{recipe}.json"
+        )
+    )
+    for recipe in ("follow_direction", "follow_direction_difficult_terrain", "follow_direction_speed")
+}
 RECAPTURED = {
     "compsognathus_longipes/anatomical/follow_direction": COMP_100_HZ,
     "tyrannosaurus_rex/anatomical/follow_direction": ADULT_PROPORTIONS,
+    **VELOCIRAPTOR_MONGOLIENSIS_R7,
 }
 
 
@@ -598,8 +608,9 @@ def test_the_replay_restores_only_inherited_pilot_settings(model_id):
     inherited = _inherited_stand_settings(model_id)
     model = (model_id.species, model_id.embodiment)
     restored = pilot_rollout_golden.WALK_STAND_SETTINGS_SINCE_CAPTURE.get(model, ())
-    # The two recaptured pilots already include the inherited support settings.
-    expected = set() if model_id in (COMPSOGNATHUS_LONGIPES, TYRANNOSAURUS_REX) else inherited
+    # The recaptured pilots of these three models already include the inherited support settings.
+    recaptured = (COMPSOGNATHUS_LONGIPES, TYRANNOSAURUS_REX, ModelId("velociraptor_mongoliensis", "anatomical"))
+    expected = set() if model_id in recaptured else inherited
     assert set(restored) == expected and len(restored) == len(expected)
     recipe = model_id.path(REPOSITORY_ROOT / "configs") / "behaviors" / "follow_direction.toml"
     parsed, _, _, env_kwargs = read_recipe(recipe, model_id)
