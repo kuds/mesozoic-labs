@@ -7,7 +7,7 @@
 import {CONSENT_STORAGE_KEY} from './consent';
 
 export const PRODUCTION_MEASUREMENT_ID = 'G-GGSQ47QSJN';
-export const UPSTREAM_REPOSITORY = 'kuds/mesozoic-labs';
+export const UPSTREAM_REPOSITORY = 'mesozoic-labs/mesozoic-labs';
 
 /**
  * GA_MEASUREMENT_ID when set (an empty value, which an unset Actions secret

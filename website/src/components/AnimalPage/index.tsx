@@ -12,7 +12,7 @@ import MovementStudy from './MovementStudy';
 import {INTERPRETATIONS, studyLabel} from './interpretation';
 import styles from './styles.module.css';
 
-const REPO = 'https://github.com/kuds/mesozoic-labs';
+const REPO = 'https://github.com/mesozoic-labs/mesozoic-labs';
 
 function MovementStudies({animal, model}: {animal: Animal; model: Species}) {
   const study = INTERPRETATIONS[animal.slug];

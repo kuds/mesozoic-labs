@@ -9,7 +9,7 @@ import {NANAIMOTEUTHIS} from '@site/src/data/animals';
 import trial from '../../../../examples/nanaimoteuthis_haggarti/validation.json';
 
 const replay = require('../../../../examples/nanaimoteuthis_haggarti/swim.gif').default;
-const study = 'https://github.com/kuds/mesozoic-labs/blob/main/examples/nanaimoteuthis_haggarti/';
+const study = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/main/examples/nanaimoteuthis_haggarti/';
 const trials = [
   {label: 'Fins held still', result: trial.metrics.locked},
   {label: 'Straight', result: trial.metrics.straight},

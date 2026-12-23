@@ -30,9 +30,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://mesozoiclabs.com"
-Repository = "https://github.com/kuds/mesozoic-labs"
+Repository = "https://github.com/mesozoic-labs/mesozoic-labs"
 Documentation = "https://mesozoiclabs.com"
-Issues = "https://github.com/kuds/mesozoic-labs/issues"
+Issues = "https://github.com/mesozoic-labs/mesozoic-labs/issues"
 
 [project.optional-dependencies]
 train = [

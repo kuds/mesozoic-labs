@@ -6,7 +6,7 @@ This free-standing, 5.79 m MuJoCo reconstruction represents a young adult at the
 
 ## Review of the starting point
 
-At revision `c096090`, the repository described Stegosaurus in its Phase 3 roadmap. Its species registry tests treated the name as unregistered. There was no existing Stegosaurus mesh, collision model, controller or recorded gait to measure. This example supplies a reference for anatomy and locomotion. The roadmap entry for the trainable environment remains open. [Original roadmap](https://github.com/kuds/mesozoic-labs/blob/c096090ebe51cf8529f62eb595a6b6659a696d65/docs/ROADMAP.md#L412)
+At revision `c096090`, the repository described Stegosaurus in its Phase 3 roadmap. Its species registry tests treated the name as unregistered. There was no existing Stegosaurus mesh, collision model, controller or recorded gait to measure. This example supplies a reference for anatomy and locomotion. The roadmap entry for the trainable environment remains open. [Original roadmap](https://github.com/mesozoic-labs/mesozoic-labs/blob/c096090ebe51cf8529f62eb595a6b6659a696d65/docs/ROADMAP.md#L412)
 
 The roadmap also attributed the main balance challenge to a high center of mass from the plates. A published volumetric reconstruction of Sophie assigns only 34 kg of its estimated 1,560 kg to dermal armour. A separate Stegosaurus reconstruction places roughly four-fifths of the standing load on the hindlimbs. The mass distribution here follows that posterior bias. Soft-tissue volumes and segment inertias are estimates. [Brassey et al., 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4387493/) · [Mallison, 2014](https://fr.copernicus.org/articles/17/33/2014/)
 

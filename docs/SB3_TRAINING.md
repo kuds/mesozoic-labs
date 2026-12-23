@@ -1,6 +1,6 @@
 # Train and inspect a behavior in Colab
 
-1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+1. Open the [SB3 training notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
    In section 2, **Configuration**, choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR`. Start with `hold`.
 2. Check `ALGORITHM`, `SEED` and `USE_GOOGLE_DRIVE`. Leave `MODE` on `train`.
    A full Hold run with `TOTAL_TIMESTEPS` blank requests **11,000,000 steps**

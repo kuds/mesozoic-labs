@@ -183,9 +183,9 @@ ramp); the choice of computer.
 - **Kept:** the 75 cm Hybrid body and its reference walks. [README.md](README.md) lists the branches and pull requests
   that hold the records.
 
-[bom]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
-[rsa]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
-[walk60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/walk60_2026-11-19/RESULTS.md
-[sweep60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/sweep_walk60/summary_walk60.md
-[pr635]: https://github.com/kuds/mesozoic-labs/pull/635
-[pr669]: https://github.com/kuds/mesozoic-labs/pull/669
+[bom]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
+[rsa]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
+[walk60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/walk60_2026-11-19/RESULTS.md
+[sweep60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/sweep_walk60/summary_walk60.md
+[pr635]: https://github.com/mesozoic-labs/mesozoic-labs/pull/635
+[pr669]: https://github.com/mesozoic-labs/mesozoic-labs/pull/669

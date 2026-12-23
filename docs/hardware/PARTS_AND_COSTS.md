@@ -241,11 +241,11 @@ A legs-only T. rex stage would then add the 12 leg drives ($3,546; structure not
 first Triceratops order (the 20 kg design's foreleg set and long-lead parts) for 8 Jan 2027, as a planning date; it was
 not adopted.
 
-[pr669]: https://github.com/kuds/mesozoic-labs/pull/669
-[pr635]: https://github.com/kuds/mesozoic-labs/pull/635
-[parts60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
-[round2]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
-[catalog]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/designlab/data/actuators.json
-[bom]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
-[rsa]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
-[chassis]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py
+[pr669]: https://github.com/mesozoic-labs/mesozoic-labs/pull/669
+[pr635]: https://github.com/mesozoic-labs/mesozoic-labs/pull/635
+[parts60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
+[round2]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
+[catalog]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/designlab/data/actuators.json
+[bom]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
+[rsa]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
+[chassis]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py

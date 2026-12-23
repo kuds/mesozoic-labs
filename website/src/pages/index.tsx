@@ -7,7 +7,7 @@ import SharePreview from '@site/src/components/SharePreview';
 import {capsuleRenderNotes, capsuleSideImage} from '@site/src/data/triceratops';
 import styles from './index.module.css';
 
-const study = 'https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build';
+const study = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build';
 const walkingReport = study + '/walk/results/walk60_2026-11-19/RESULTS.md';
 const rampResults = study + '/walk/results/sweep_walk60/summary_walk60.md';
 const plateSizes = '(max-width: 460px) calc(100vw - 2rem), (max-width: 80rem) calc(50vw - clamp(1rem, 3.2vw, 2.5rem)), 37.5rem';

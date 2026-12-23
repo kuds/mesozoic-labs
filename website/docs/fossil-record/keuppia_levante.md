@@ -9,7 +9,7 @@ Fine-grained limestone at Hâdjoula, Lebanon, preserved the soft body of a Late 
 
 Follow the straight arm in the tabletop model. It measures 31.6 cm from the back of the mantle to that arm’s tip. Other arms curl behind the mantle, giving the whole pose a larger span. The fossil supplies the mantle dimensions and the sucker pattern. The horizontal pupils draw on living octopuses, and the rust-colored skin and resting curls are reconstruction choices.
 
-Three artificial tendons bend the forward arm while the body stays fixed to the deck. The other seven arms flex passively. This setup lets the lab test how pulling a cable changes the arm’s curvature. [Tabletop model and measurements](https://github.com/kuds/mesozoic-labs/tree/main/examples/keuppia_levante)
+Three artificial tendons bend the forward arm while the body stays fixed to the deck. The other seven arms flex passively. This setup lets the lab test how pulling a cable changes the arm’s curvature. [Tabletop model and measurements](https://github.com/mesozoic-labs/mesozoic-labs/tree/main/examples/keuppia_levante)
 
 [Explore the Keuppia model](/animals/keuppia_levante)
 

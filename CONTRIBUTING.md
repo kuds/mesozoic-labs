@@ -42,7 +42,7 @@ registered model. Its identifiers follow the rule in
 ## Development Setup
 
 ```bash
-git clone https://github.com/kuds/mesozoic-labs.git
+git clone https://github.com/mesozoic-labs/mesozoic-labs.git
 cd mesozoic-labs
 
 python -m venv .venv

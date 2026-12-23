@@ -10,7 +10,7 @@ assignees: ''
 Scientific name (the binomial, e.g. "Deinonychus antirrhopus") and any common name.
 
 **Species ID and model**
-Names follow [docs/SPECIES_NAMING.md](https://github.com/kuds/mesozoic-labs/blob/main/docs/SPECIES_NAMING.md).
+Names follow [docs/SPECIES_NAMING.md](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/SPECIES_NAMING.md).
 - Species ID (the binomial in snake_case, e.g. `deinonychus_antirrhopus`):
 - Model (anatomical reconstruction or robot design):
 - Starting point (standalone scripted study or registered Gymnasium environment):

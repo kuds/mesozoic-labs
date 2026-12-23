@@ -83,4 +83,4 @@ python -m environments.compsognathus_longipes.scripts.static_balance --embodimen
 python -m environments.compsognathus_longipes.scripts.validate_models --output /tmp/compsognathus-standing.json
 ```
 
-The comparison baseline is `kuds/mesozoic-labs` commit `4b86f5c6fec8d1b427ba86c1c9a7cc11855ec875`, with anatomical MJCF SHA-256 `e588a651d9e16980d9b587b34ffae34555236f95b676451a63502a1c422595c1`. The JSON records the revised XML hash and analysis tolerances. The Rev B robot has its own hardware mass, feet and actuators. Its control case is included in the figure and JSON.
+The comparison baseline is `mesozoic-labs/mesozoic-labs` commit `4b86f5c6fec8d1b427ba86c1c9a7cc11855ec875`, with anatomical MJCF SHA-256 `e588a651d9e16980d9b587b34ffae34555236f95b676451a63502a1c422595c1`. The JSON records the revised XML hash and analysis tolerances. The Rev B robot has its own hardware mass, feet and actuators. Its control case is included in the figure and JSON.

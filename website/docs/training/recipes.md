@@ -431,7 +431,7 @@ these stages under the current gate.
 
 ## In the notebook
 
-In the [SB3 notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb),
+In the [SB3 notebook](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb),
 choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2 and select
 **Runtime → Run all**. The notebook trains the selected behavior and displays a report.
 Select `follow_direction` for changing planar commands on land or a fixed 3D velocity
@@ -454,7 +454,7 @@ repair and publication. Section 7 supports manual runs. Section 8 lets you
 revisit individual report cells. Section 9 handles automatic disconnection.
 
 The forms in section 2 expose the settings below. For example, `TRUNK_FROM`
-corresponds to `trunk_from`. The [SB3 training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
+corresponds to `trunk_from`. The [SB3 training guide](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
 also shows how to supply lowercase settings in `ADVANCED`.
 
 | Keyword | Default | Purpose |
@@ -524,7 +524,7 @@ certified nodes across runs.
 
 If the checkpoint's policy interface or physics no longer matches the
 model, start a fresh run with `"trunk_from": ""`. For historical studies,
-see the [plant contract](https://github.com/kuds/mesozoic-labs/blob/main/docs/PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump).
+see the [plant contract](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/PLANT_CONTRACT.md#widening-a-checkpoint-across-a-policy-interface-bump).
 The trainer still checks the original seed of an archived widened root
 and judges it before consulting any trunk.
 
@@ -598,7 +598,7 @@ bundle from its verdict, as the loop's reuse does (the locomote node's from its
 `command_tracking/v1` verdict), and a missing report-only file, such as a
 probe the cut-off skipped, does not block it.
 
-The [result bundle](https://github.com/kuds/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md#which-gate-judged-the-checkpoint)
+The [result bundle](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md#which-gate-judged-the-checkpoint)
 identifies both the gate used during training and the one recorded in the
 verdict. A later judgement may change the gate. Publication checks the
 evidence against the recorded judgement.
@@ -664,7 +664,7 @@ the keys, and a `run_label` other than the recorded label (an empty one keeps
 it). A node first trained at a commit from before 2026-11-24 resumes at
 `main` like any other: these checks compare it with its record, and the
 re-saved record keeps its first session. The trainer warns if the target
-or commit differs from the recorded one. The [resume guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#resume-an-interrupted-ppo-stage)
+or commit differs from the recorded one. The [resume guide](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#resume-an-interrupted-ppo-stage)
 shows how to restore `BEHAVIOR`, `RUN_ID`, `STAGE_OVERRIDE` and `TRUNK_FROM`
 before selecting **Run all**. The trainer judges a stage
 trained here before consulting the trunk.
@@ -681,7 +681,7 @@ D-D16).
 
 ### Run a notebook session locally
 
-The `run` command uses the [SB3 notebook's session](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
+The `run` command uses the [SB3 notebook's session](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/SB3_TRAINING.md#run-the-same-session-from-a-terminal)
 with local storage. Start with a preflight to check the environment and
 baseline. Change the mode to `train` when ready.
 
@@ -867,7 +867,7 @@ hold as reused (published by the trunk run), never as trained in this run.
 A run written before decision D-D59 may also hold the hunt's `04_behavior/`;
 like every run of that time, its checkpoints load on no current plant, and
 its run report marks it stranded.
-[docs/DRIVE_LAYOUT.md](https://github.com/kuds/mesozoic-labs/blob/main/docs/DRIVE_LAYOUT.md)
+[docs/DRIVE_LAYOUT.md](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/DRIVE_LAYOUT.md)
 maps the whole tree under `<LOG_BASE>`, from the model directory down to each
 stage directory's files, with what writes and what reads each one.
 
@@ -931,7 +931,7 @@ stage 3 they record) still reads:
   immutable. In the SB3 notebook, select `MODE = "publish"` in section 2
   for a `partial` run, including a chain stopped at a failed node
   ([In the notebook](#in-the-notebook)). For a `complete` run, see the
-  [bundle writer's replication rule](https://github.com/kuds/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md).
+  [bundle writer's replication rule](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/RESULT_BUNDLES.md).
 - `target_deliverable` names the node the run aimed at and
   `primary_deliverable` the published model — the target when certified,
   else the deepest certified deliverable; `selected_model_path` is the

@@ -27,8 +27,8 @@ The following items from the original plan have been implemented:
 - **1d. CTA Section** — "GET STARTED" and "VIEW ON GITHUB" buttons
 - **1e. Remove "COMING SOON" Badge** — Badge removed; public title and tagline now describe dinosaur-inspired simulation research
 - **2a. Fix CHANGELOG Version Status** — v0.2.0 dated 2026-02-09
-- **2b. Fix `editUrl`** — Both docs and blog editUrl point to `kuds/mesozoic-labs`
-- **2c. Fix GitHub Discussions Link** — Points to `kuds/mesozoic-labs/discussions`
+- **2b. Fix `editUrl`** — Both docs and blog editUrl point to `mesozoic-labs/mesozoic-labs`
+- **2c. Fix GitHub Discussions Link** — Points to `mesozoic-labs/mesozoic-labs/discussions`
 - **2d. Update Privacy Policy Date** — Updated to February 2026
 - **3a. Custom Models Page** — Fully developed with architecture overview, MuJoCo XML format, requirements, and examples
 - **3d. Hyperparameters Page** — Comprehensive per-stage parameters, PPO/SAC tables, curriculum thresholds, CLI overrides

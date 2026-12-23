@@ -95,7 +95,7 @@ const GA_COOKIES = [
 
 test('measurementIdFor: env var, else production only in upstream Actions, else none', () => {
   const {measurementIdFor, PRODUCTION_MEASUREMENT_ID} = buildTime;
-  const upstreamActions = {GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'kuds/mesozoic-labs'};
+  const upstreamActions = {GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'mesozoic-labs/mesozoic-labs'};
   assert.equal(measurementIdFor({GA_MEASUREMENT_ID: 'G-OTHER'}), 'G-OTHER');
   assert.equal(measurementIdFor({GA_MEASUREMENT_ID: 'G-OTHER', ...upstreamActions}), 'G-OTHER');
   assert.equal(measurementIdFor(upstreamActions), PRODUCTION_MEASUREMENT_ID);
@@ -103,8 +103,8 @@ test('measurementIdFor: env var, else production only in upstream Actions, else 
   assert.equal(measurementIdFor({GA_MEASUREMENT_ID: '', ...upstreamActions}), PRODUCTION_MEASUREMENT_ID);
   assert.equal(measurementIdFor({GA_MEASUREMENT_ID: ''}), null);
   // A codespace of the upstream repository sets GITHUB_REPOSITORY but not GITHUB_ACTIONS.
-  assert.equal(measurementIdFor({GITHUB_REPOSITORY: 'kuds/mesozoic-labs'}), null);
-  assert.equal(measurementIdFor({GITHUB_ACTIONS: 'false', GITHUB_REPOSITORY: 'kuds/mesozoic-labs'}), null);
+  assert.equal(measurementIdFor({GITHUB_REPOSITORY: 'mesozoic-labs/mesozoic-labs'}), null);
+  assert.equal(measurementIdFor({GITHUB_ACTIONS: 'false', GITHUB_REPOSITORY: 'mesozoic-labs/mesozoic-labs'}), null);
   assert.equal(measurementIdFor({GITHUB_ACTIONS: 'true', GITHUB_REPOSITORY: 'someone/mesozoic-labs'}), null);
   assert.equal(measurementIdFor({GITHUB_ACTIONS: 'true'}), null);
   assert.equal(measurementIdFor({}), null);

@@ -49,7 +49,7 @@ The published adult replay and measurements come from the [scripted reference co
 
 ## Robot derivation
 
-The 15.5 kg simulation uses the [repacked fore128 design](https://github.com/kuds/mesozoic-labs/pull/733).
+The 15.5 kg simulation uses the [repacked fore128 design](https://github.com/mesozoic-labs/mesozoic-labs/pull/733).
 Both battery packs sit 59 mm below the torso origin, under the computer. The IMU sits on the midline.
 The trunk includes 2.047 kg of estimated build mass, distributed over a box that cannot contact the floor.
 This allowance and the motor inertias still need measurements on the real assembly.

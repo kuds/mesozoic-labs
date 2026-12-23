@@ -4386,7 +4386,7 @@ class TestNotebookBehaviorSelection:
         exec(compile(ast.fix_missing_locations(ast.Module(body=body, type_ignores=[])), "setup", "exec"), namespace)
         assert commands == [
             ["git", "init", "-q"],
-            ["git", "remote", "add", "origin", "https://github.com/kuds/mesozoic-labs.git"],
+            ["git", "remote", "add", "origin", "https://github.com/mesozoic-labs/mesozoic-labs.git"],
             *_SPARSE_SETUP,
             ["git", "fetch", "--depth", "1", "--filter=blob:none", "origin", "main"],
             ["git", "checkout", "--detach", "abc123"],

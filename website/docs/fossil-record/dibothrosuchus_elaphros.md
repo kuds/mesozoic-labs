@@ -9,7 +9,7 @@ The skull of IVPP V7907 measures 164 mm from the snout to the occipital condyle 
 
 ## Reconstructing the model
 
-The model’s forelimb proportions follow IVPP V7907. The distance from shoulder to elbow is 112.5 mm, and from elbow to wrist it is 97.5 mm, matching the specimen’s humerus and radius. The missing parts leave more uncertainty in the hindfeet and tail. The model uses the better-known hindfoot of the related *Terrestrisuchus gracilis* to guide the toe arrangement. The fleshy foot pads and the sequence in which the four feet touch down are choices the lab can test in the walking simulation. [Anatomical measurements and reference walk](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md)
+The model’s forelimb proportions follow IVPP V7907. The distance from shoulder to elbow is 112.5 mm, and from elbow to wrist it is 97.5 mm, matching the specimen’s humerus and radius. The missing parts leave more uncertainty in the hindfeet and tail. The model uses the better-known hindfoot of the related *Terrestrisuchus gracilis* to guide the toe arrangement. The fleshy foot pads and the sequence in which the four feet touch down are choices the lab can test in the walking simulation. [Anatomical measurements and reference walk](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/reviews/DIBOTHROSUCHUS_ANATOMICAL_REFERENCE.md)
 
 [Explore the Dibothrosuchus model](/animals/dibothrosuchus_elaphros)
 

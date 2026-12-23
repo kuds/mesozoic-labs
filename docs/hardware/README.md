@@ -42,7 +42,7 @@ $20.8k–$23.6k, and the review's estimate is about $24k for the same scope and 
 passed every rule at 10 ms" describes a superseded model, not the adopted one.
 
 The [current training model](../../environments/triceratops_horridus/README.md#robot-derivation) uses
-the 15.5 kg simulation from [PR #733](https://github.com/kuds/mesozoic-labs/pull/733). It includes
+the 15.5 kg simulation from [PR #733](https://github.com/mesozoic-labs/mesozoic-labs/pull/733). It includes
 the repacked batteries and electronics, neutral facial masses and an estimated 2.047 kg trunk allowance.
 This revision still needs physical measurements, including continuous drive torque and rotor inertia.
 
@@ -104,21 +104,21 @@ other records stay in the git history. Pull-request states are as read on 23 Nov
 | Branches never merged | `claude/mesozoic-trex-stage2-refine-4jffre`: code, records, reports, decisions |
 | | `claude/mesozoic-trex-stage2-bundle-s2-b1`: 75 cm training inputs, never merged |
 | | `claude/mesozoic-trex-stage2-archive-a1`: reference walks kept for training, never merged |
-| Early T. rex concepts | [#635](https://github.com/kuds/mesozoic-labs/pull/635): mini, medium, 1 m concepts; closed |
-| | [#648](https://github.com/kuds/mesozoic-labs/pull/648): mini torso layouts and leg folds; closed |
-| | [#649](https://github.com/kuds/mesozoic-labs/pull/649): mini skeleton; closed |
-| | [#651](https://github.com/kuds/mesozoic-labs/pull/651): 60 cm skeleton; closed |
+| Early T. rex concepts | [#635](https://github.com/mesozoic-labs/mesozoic-labs/pull/635): mini, medium, 1 m concepts; closed |
+| | [#648](https://github.com/mesozoic-labs/mesozoic-labs/pull/648): mini torso layouts and leg folds; closed |
+| | [#649](https://github.com/mesozoic-labs/mesozoic-labs/pull/649): mini skeleton; closed |
+| | [#651](https://github.com/mesozoic-labs/mesozoic-labs/pull/651): 60 cm skeleton; closed |
 | 60 cm T. rex platform | PR #662: platform and chassis layouts; closed |
 | | PR #663: its findings (walking results not reproduced); closed |
 | 75 cm T. rex, Jetson | PR #668: results unverified; closed |
-| Triceratops design study | [#669](https://github.com/kuds/mesozoic-labs/pull/669): the 75 cm concept; open |
+| Triceratops design study | [#669](https://github.com/mesozoic-labs/mesozoic-labs/pull/669): the 75 cm concept; open |
 
-[bom]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
-[rsa]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
-[chassis]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py
-[r1]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND1_REVIEW.md
-[r2]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
-[defs]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/DEFINITIONS.md
-[parts60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
-[walk60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/walk60_2026-11-19/RESULTS.md
-[sweep60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/sweep_walk60/summary_walk60.md
+[bom]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
+[rsa]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
+[chassis]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py
+[r1]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND1_REVIEW.md
+[r2]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
+[defs]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/DEFINITIONS.md
+[parts60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
+[walk60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/walk60_2026-11-19/RESULTS.md
+[sweep60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results/sweep_walk60/summary_walk60.md

@@ -1,6 +1,6 @@
 import type {RobotVersionList} from '@site/src/components/RobotVersions';
 
-const repo = 'https://github.com/kuds/mesozoic-labs';
+const repo = 'https://github.com/mesozoic-labs/mesozoic-labs';
 const build = `${repo}/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build`;
 const concept = `${repo}/blob/84a13e1e7729ff4e92f1376db6464975836b3bcc/hardware/triceratops_design_study`;
 const capsuleBuild = `${repo}/blob/0a4ce5e9c60ccfabbd7f77110082a73e4744b01d/hardware/triceratops_build`;
