@@ -3,7 +3,9 @@
        The species README gives the comparative measurements, reconstruction assumptions and simulation checks.
        Skin, pads, segment masses, joint ranges and passive impedance are estimates. Motors apply net joint torque. -->
   <compiler angle="degree" autolimits="true" inertiafromgeom="true" />
-  <option timestep="0.002" cone="pyramidal" integrator="implicitfast" iterations="60" gravity="0 0 -9.81" />
+  <!-- ccd_tolerance applies to the pads on the mounds of the uneven course. At the default of 1e-6 the contact normal
+       was reversed about twenty times in a million contacts, and a loaded foot dropped for one step. -->
+  <option timestep="0.002" cone="pyramidal" integrator="implicitfast" iterations="60" ccd_tolerance="1e-8" gravity="0 0 -9.81" />
   <statistic center="-0.12 0 1.3" extent="4.6" />
   <visual>
     <global azimuth="120" elevation="-12" offwidth="1100" offheight="700" />
@@ -8091,11 +8093,11 @@
     <motor name="left_fore_shoulder_abduction_torque" joint="left_fore_shoulder_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_fore_shoulder_pitch_torque" joint="left_fore_shoulder_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_fore_elbow_torque" joint="left_fore_elbow" gear="32000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="left_fore_carpus_torque" joint="left_fore_carpus" gear="17000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="left_fore_carpus_torque" joint="left_fore_carpus" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="right_fore_shoulder_abduction_torque" joint="right_fore_shoulder_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="right_fore_shoulder_pitch_torque" joint="right_fore_shoulder_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="right_fore_elbow_torque" joint="right_fore_elbow" gear="32000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="right_fore_carpus_torque" joint="right_fore_carpus" gear="17000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="right_fore_carpus_torque" joint="right_fore_carpus" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_hip_abduction_torque" joint="left_hind_hip_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_hip_pitch_torque" joint="left_hind_hip_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_stifle_torque" joint="left_hind_stifle" gear="21000" ctrllimited="true" ctrlrange="-1 1" />

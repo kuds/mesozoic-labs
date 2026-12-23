@@ -7,12 +7,22 @@ from environments.triceratops_horridus.anatomical import MODEL_PATH as MODEL_PAT
 
 FEET = ("left_fore", "right_fore", "left_hind", "right_hind")
 # Touchdown phases: left hind, left fore, right hind, right fore.
-TOUCHDOWN = np.array([0.25, 0.75, 0.0, 0.50])
-PERIOD = 2.4  # seconds per complete stride
-DUTY = 0.76
-STRIDE = 0.65  # metres
+TOUCHDOWN = np.array([0.24, 0.74, 0.0, 0.50])
+PERIOD = 2.46  # seconds per complete stride
+DUTY = 0.79
+STRIDE = 0.63  # metres
 LIFT = 0.045
-SWAY = 0.145
+SWAY = 0.09
+# The trunk also moves this far forward and back, twice per stride. It is forward in the first part of each hind
+# foot's swing, which keeps some weight on the forefoot of the same side.
+SURGE = 0.035
+SURGE_PHASE = 0.33
+# Trackways are narrower than the stand. Each foot moves in by this much (fore, hind) with its first step,
+# and the hind feet also move back.
+NARROWER = np.array([0.045, 0.060])
+FURTHER_BACK = np.array([0.0, 0.035])
+# In the settled stand the weight acts about this far behind the center of each sole box.
+PRESSURE_BEHIND_SOLE = 0.1
 CONTROL_DT = 0.01
 
 
@@ -28,6 +38,7 @@ class ReferenceWalk:
         self.terrain = terrain
         self.path_xy = None
         self.applied_curvature = 0.0
+        self.shares = None
         self.last_time = None
         self.trunk = model.body("trunk").id
         self.sites = [model.site(foot + "_sole").id for foot in FEET]
@@ -37,10 +48,14 @@ class ReferenceWalk:
         self.joints = model.actuator_trnid[self.motors, 0]
         self.dofs = model.jnt_dofadr[self.joints]
         self.qpos = model.jnt_qposadr[self.joints]
+        self.ranges = model.jnt_range[self.joints]
         self.ik = mujoco.MjData(model)
         mujoco.mj_forward(model, self.ik)
-        self.home = self.ik.site_xpos[self.sites] - self.ik.xpos[self.trunk]
-        self.home[:, 2] += 0.005  # slight crouch leaves room to extend into contact
+        self.stand = self.ik.site_xpos[self.sites] - self.ik.xpos[self.trunk]
+        self.stand[:, 2] += 0.005  # slight crouch leaves room to extend into contact
+        inward = -np.sign(self.stand[:, 1]) * np.repeat(NARROWER, 2)
+        self.track = self.stand + np.column_stack((-np.repeat(FURTHER_BACK, 2), inward, np.zeros(4)))
+        self.home = self.stand.copy()
         self.jac_pos = np.empty((3, model.nv))
         self.jac_rot = np.empty_like(self.jac_pos)
         self.weight = -model.opt.gravity[2] * model.body_mass.sum()
@@ -78,6 +93,7 @@ class ReferenceWalk:
         if self.last_time is not None and data.time < self.last_time:
             self.path_xy = None
             self.applied_curvature = 0.0
+            self.shares = None
             self.last_time = None
             mujoco.mj_resetData(m, self.ik)
             mujoco.mj_forward(m, self.ik)
@@ -89,7 +105,8 @@ class ReferenceWalk:
         self.applied_curvature += min(elapsed / 0.35, 1.0) * (curvature - self.applied_curvature)
         t = max(0.0, data.time - self.start_time - 0.8)
         amplitude = min(t / 0.6, 1.0)
-        phase = (t / PERIOD - TOUCHDOWN) % 1.0
+        cycle = t / PERIOD - TOUCHDOWN
+        phase = cycle % 1.0
         swing = np.clip((phase - DUTY) / (1.0 - DUTY), 0.0, 1.0)
         # Quintic interpolation matches the stance velocity at both ends of swing.
         travel = swing**3 * (10 - 15 * swing + 6 * swing**2)
@@ -97,6 +114,9 @@ class ReferenceWalk:
         # Mild toe-up at placement and toe-down at release reduces ankle effort.
         sole_pitch = -0.024 * amplitude * fore_aft / (DUTY / 2)
         yaw = np.arctan2(data.xmat[self.trunk, 3], data.xmat[self.trunk, 0])
+        # Each foot leaves its place in the stand with its own first step, so no planted foot is dragged.
+        stepped = np.where(np.floor(cycle) > np.floor(-TOUCHDOWN), 1.0, travel)
+        self.home = self.stand + stepped[:, None] * (self.track - self.stand)
         targets = self.home.copy()
         if self.applied_curvature != 0.0 or self.path_xy is not None:
             targets[:, :2] += amplitude * self._turn_placements(data, self.applied_curvature, yaw, fore_aft)
@@ -104,10 +124,9 @@ class ReferenceWalk:
             steer = np.clip(0.7 * yaw + 0.2 * data.xpos[self.trunk, 1], -0.10, 0.10)
             strides = STRIDE + np.array([steer, -steer, steer, -steer])
             targets[:, 0] += amplitude * strides * fore_aft
-        # A modest additional lateral transfer on bends helps unload the inner foot cleanly.
-        sway = SWAY + min(0.075 * abs(self.applied_curvature), 0.025)
-        body_sway = amplitude * sway * np.cos(2 * np.pi * (t / PERIOD - 0.045))
+        body_sway = amplitude * SWAY * np.cos(2 * np.pi * t / PERIOD)
         targets[:, 1] += body_sway
+        targets[:, 0] -= amplitude * SURGE * np.cos(4 * np.pi * (t / PERIOD - SURGE_PHASE))
         targets[:, 2] += amplitude * LIFT * np.sin(np.pi * swing) ** 2
 
         if self.terrain is not None:
@@ -125,13 +144,15 @@ class ReferenceWalk:
                 delta = targets[i] - (ik.site_xpos[site] - ik.xpos[self.trunk])
                 pitch = np.arctan2(-ik.site_xmat[site, 6], ik.site_xmat[site, 8])
                 step = np.linalg.solve(jac, np.r_[delta, sole_pitch[i] - pitch])
-                ik.qpos[self.qpos[i]] += np.clip(step, -0.12, 0.12)
+                # Stay inside the joint ranges. The solution for a nearly straight leg could bend the knee backward.
+                angles = ik.qpos[self.qpos[i]] + np.clip(step, -0.12, 0.12)
+                ik.qpos[self.qpos[i]] = np.clip(angles, self.ranges[i, :, 0], self.ranges[i, :, 1])
 
         reference = ik.qpos[self.qpos]
         effort = (
             m.jnt_stiffness[self.joints] * reference
             + 100_000 * (reference - data.qpos[self.qpos])
-            - 1_000 * data.qvel[self.dofs]
+            - 2_000 * data.qvel[self.dofs]
         )
         # Quasistatic feedforward shares weight over the planned stance feet.
         # Walking contacts and the resulting ground reaction are solved by MuJoCo.
@@ -144,9 +165,13 @@ class ReferenceWalk:
         if self.terrain is not None:
             self.terrain.support_shares(shares, support)
         shares /= shares.sum()
+        # Shift the weight over 0.05 s. A sudden shift at a hind foot's planned touchdown
+        # would lift the light forefoot on the same side before the hind foot has landed.
+        self.shares = shares if self.shares is None else self.shares + (CONTROL_DT / 0.05) * (shares - self.shares)
+        pressure = data.site_xpos[self.sites] - PRESSURE_BEHIND_SOLE * data.xmat[self.trunk, ::3]
         for i, site in enumerate(self.sites):
-            mujoco.mj_jacSite(m, data, self.jac_pos, None, site)
-            effort[i] -= self.jac_pos[2, self.dofs[i]] * shares[i] * self.weight
+            mujoco.mj_jac(m, data, self.jac_pos, None, pressure[i], m.site_bodyid[site])
+            effort[i] -= self.jac_pos[2, self.dofs[i]] * self.shares[i] * self.weight
         limits = m.actuator_ctrlrange[self.motors]
         data.ctrl[self.motors] = np.clip(effort / m.actuator_gear[self.motors, 0], limits[:, :, 0], limits[:, :, 1])
 
