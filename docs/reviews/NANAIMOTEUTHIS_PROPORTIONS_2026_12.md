@@ -54,7 +54,7 @@ The arm lengths, the width and height of the mantle and the width of the fins we
 | Fins, sweep toward the arms | 12° | 5–20° | Estimated from living *C. muelleri* and a drawing of *Cirrothauma murrayi* (Aldred et al. 1983) |
 | Fin root | 1.18 m behind the tip, 0.10 m above the axis | 0.95–1.35 m, 0–0.25 m | Estimated from living *C. muelleri* and *C. magna* |
 | Eyeball | 0.24 m | 0.15–0.29 m | Estimated. 52 mm in a fresh *C. magna*, enlarged by the growth rule of squid eyes (Schmitz et al. 2013) |
-| Volume and weight | 4.1 m³, 4.2 t | 3.6–4.6 m³, 3.7–4.7 t | Estimated from this table at the density of seawater. The web is 1.0 m³ of it. No weight of this animal has been published. Seven weighed *Stauroteuthis gilchristi* would give 1.5 to 3.2 t at 8 m, but that species has a much smaller mantle (Collins and Henriques 2000) |
+| Volume and weight | 4.1 m³, 4.2 t | 3.6–4.6 m³, 3.7–4.7 t | Estimated from this table at the density of seawater. The web is 1.0 m³ of it. No weight of a large finned octopus has been published. Seven weighed *Stauroteuthis gilchristi*, 0.34 to 0.60 m long, would give 1.5 to 3.2 t at 8 m, but that species has a much smaller mantle (Collins and Henriques 2000) |
 | Period of a cruising fin stroke | 12 s | 7–25 s | Chosen. Small living animals take 3 to 9 s for a stroke when they cruise |
 
 Where sources disagree, living and fresh animals count for more than museum ones, because a soft mantle shrinks in a jar and then makes the fins look long. The painting by the paper's authors narrows behind the head. No living animal traced does, and the constrictions in the descriptions are weak, so the model has no waist. Not every source could be opened in full. The [list of sources](#sources) says which.
