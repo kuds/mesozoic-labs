@@ -51,28 +51,28 @@ AXIS = [
     (-2000, 940, 1260, 25, 48, 69, 84, 93, 92, 80, 64, 50, 35, 18),
     (-1750, 1030, 1458, 32, 63, 90, 110, 122, 120, 100, 78, 61, 44, 24),
     (-1500, 1147, 1700, 41, 80, 114, 139, 156, 152, 122, 93, 74, 55, 31),
-    (-1250, 1290, 1932, 53, 101, 147, 181, 202, 194, 154, 113, 87, 66, 38),
-    (-1100, 1312, 2060, 64, 121, 174, 216, 240, 234, 191, 141, 106, 77, 45),
-    (-1000, 1301, 2140, 72, 137, 197, 242, 270, 269, 230, 178, 134, 95, 53),
-    (-900, 1271, 2216, 83, 161, 230, 283, 316, 321, 293, 245, 193, 131, 66),
-    (-800, 1222, 2288, 94, 184, 265, 328, 371, 382, 366, 332, 278, 184, 84),
-    (-700, 1177, 2350, 104, 206, 299, 370, 419, 436, 432, 408, 348, 254, 116),
-    (-620, 1156, 2392, 111, 221, 324, 401, 454, 474, 474, 454, 394, 290, 128),
-    (-550, 1148, 2425, 118, 235, 345, 428, 484, 508, 510, 494, 435, 322, 139),
-    (-400, 1150, 2486, 135, 272, 402, 498, 560, 585, 588, 571, 506, 373, 153),
-    (-200, 1137, 2548, 145, 290, 425, 526, 590, 622, 634, 621, 550, 399, 160),
-    (0, 1080, 2594, 155, 310, 450, 548, 610, 640, 647, 624, 548, 399, 158),
-    (200, 990, 2620, 172, 344, 495, 592, 648, 666, 657, 619, 535, 392, 153),
-    (400, 895, 2622, 180, 358, 516, 622, 684, 694, 677, 624, 527, 384, 147),
-    (600, 828, 2602, 184, 362, 520, 632, 700, 707, 682, 613, 500, 360, 139),
-    (800, 798, 2562, 185, 360, 512, 622, 690, 692, 654, 578, 464, 296, 110),
-    (1000, 788, 2510, 178, 343, 485, 588, 651, 654, 610, 526, 410, 256, 100),
-    (1200, 802, 2448, 162, 314, 446, 542, 602, 608, 565, 484, 374, 230, 92),
-    (1400, 832, 2374, 145, 285, 406, 496, 554, 564, 528, 456, 354, 217, 87),
-    (1600, 862, 2284, 136, 268, 383, 471, 528, 540, 510, 445, 347, 211, 84),
-    (1800, 888, 2184, 132, 259, 370, 455, 511, 522, 493, 432, 336, 204, 81),
-    (2000, 920, 2094, 131, 254, 360, 438, 484, 486, 436, 352, 258, 158, 68),
-    (2200, 978, 2032, 124, 239, 337, 405, 441, 437, 388, 312, 230, 142, 64),
+    (-1250, 1290, 1932, 53, 101, 147, 181, 202, 194, 154, 124, 100, 66, 38),
+    (-1100, 1312, 2060, 64, 121, 174, 216, 240, 234, 196, 176, 150, 86, 45),
+    (-1000, 1301, 2140, 72, 137, 197, 242, 270, 269, 238, 233, 205, 110, 53),
+    (-900, 1271, 2216, 83, 161, 230, 283, 316, 321, 303, 317, 291, 154, 66),
+    (-800, 1222, 2288, 94, 184, 265, 328, 371, 382, 376, 404, 382, 213, 84),
+    (-700, 1177, 2350, 104, 206, 299, 370, 419, 436, 441, 472, 448, 286, 116),
+    (-620, 1156, 2392, 111, 221, 324, 401, 454, 474, 482, 511, 488, 324, 131),
+    (-550, 1148, 2425, 118, 235, 345, 428, 484, 508, 517, 546, 524, 356, 142),
+    (-400, 1150, 2486, 135, 272, 402, 498, 560, 585, 593, 609, 583, 407, 156),
+    (-200, 1137, 2548, 145, 290, 425, 526, 590, 622, 634, 641, 609, 425, 160),
+    (0, 1080, 2594, 155, 310, 450, 548, 610, 640, 647, 635, 592, 421, 158),
+    (200, 990, 2620, 172, 344, 495, 592, 648, 666, 657, 626, 572, 416, 156),
+    (400, 895, 2622, 180, 358, 516, 622, 684, 694, 677, 630, 575, 423, 152),
+    (600, 828, 2602, 184, 362, 520, 632, 700, 707, 682, 621, 567, 420, 146),
+    (800, 798, 2562, 185, 360, 512, 622, 690, 692, 654, 584, 514, 341, 115),
+    (1000, 788, 2510, 178, 343, 485, 588, 651, 654, 610, 530, 437, 278, 103),
+    (1200, 802, 2448, 162, 314, 446, 542, 602, 608, 565, 490, 410, 254, 92),
+    (1400, 832, 2374, 145, 285, 406, 496, 554, 564, 528, 469, 446, 276, 91),
+    (1600, 862, 2284, 136, 268, 383, 471, 528, 540, 510, 461, 478, 296, 89),
+    (1800, 888, 2184, 132, 259, 370, 455, 511, 522, 493, 442, 412, 253, 84),
+    (2000, 920, 2094, 160, 300, 398, 458, 490, 486, 436, 356, 282, 173, 68),
+    (2200, 978, 2032, 146, 276, 366, 418, 444, 437, 388, 312, 236, 145, 64),
     (2400, 1022, 1988, 113, 217, 303, 361, 391, 389, 350, 287, 217, 138, 64),
     (2600, 1035, 1938, 103, 197, 275, 329, 357, 356, 326, 274, 212, 138, 66),
     (2800, 1012, 1795, 96, 185, 260, 313, 341, 342, 316, 267, 204, 134, 66),
@@ -82,8 +82,7 @@ AXIS = [
 # Horizontal cuts through the left limbs: height, rear, front, inner and outer side, exponent of the rounded outline.
 LEGS = {
     "hind": [
-        (2380, -160, 90, 400, 530, 2.0),
-        (2250, -330, 215, 350, 638, 2.0),
+        (2250, -270, 170, 390, 618, 2.0),
         (2100, -455, 345, 320, 726, 2.1),
         (1930, -520, 455, 302, 754, 2.2),
         (1750, -530, 530, 292, 768, 2.3),
@@ -94,11 +93,12 @@ LEGS = {
         (900, -104, 292, 288, 716, 2.3),
         (750, -115, 225, 288, 680, 2.3),
         (600, -142, 158, 258, 646, 2.3),
-        (500, -168, 118, 220, 626, 2.3),
-        (410, -186, 94, 188, 616, 2.3),
+        (500, -168, 118, 216, 626, 2.8),
+        (410, -186, 94, 186, 616, 2.8),
         (330, -174, 106, 190, 614, 2.3),
         (250, -156, 140, 190, 624, 2.3),
-        (165, -134, 214, 188, 634, 2.3),
+        (165, -138, 220, 188, 634, 2.3),
+        (80, -132, 378, 176, 640, 2.4),
     ],
     "fore": [
         (1010, 1190, 1560, 440, 780, 2.0),
@@ -106,11 +106,12 @@ LEGS = {
         (800, 1130, 1578, 400, 758, 2.3),
         (700, 1172, 1572, 414, 716, 2.3),
         (600, 1242, 1598, 408, 682, 2.3),
-        (500, 1304, 1632, 380, 652, 2.3),
-        (400, 1346, 1664, 350, 634, 2.3),
+        (500, 1304, 1634, 374, 652, 2.8),
+        (400, 1346, 1668, 347, 634, 2.6),
         (320, 1372, 1698, 328, 640, 2.3),
         (240, 1404, 1746, 304, 668, 2.3),
-        (165, 1432, 1786, 296, 708, 2.3),
+        (165, 1418, 1786, 294, 712, 2.3),
+        (80, 1462, 1838, 300, 736, 2.4),
     ],
 }
 # Upper arm with its shoulder and triceps, cut across the line from shoulder to elbow: position on that line, reach
@@ -147,8 +148,8 @@ TOES = {
         (1737, 313, -29, 140, 86, 60, 58),
         (1917, 481, 11, 230, 100, 80, 66),
         (1911, 652, 27, 230, 94, 72, 64),
-        (1765, 737, 41, 170, 72, 0, 52),
-        (1558, 746, 70, 140, 68, 0, 56),
+        (1765, 737, 41, 170, 84, 0, 52),
+        (1558, 746, 70, 140, 80, 0, 56),
     ],
 }
 
@@ -157,14 +158,14 @@ HEAD = [
     (-160, -400, 235, 77, 138, 196, 246, 287, 313, 320, 301, 257, 173, 82),
     (-80, -410, 280, 120, 203, 265, 306, 335, 348, 348, 322, 264, 178, 87),
     (0, -385, 335, 159, 255, 312, 340, 354, 358, 353, 329, 276, 193, 97),
-    (100, -365, 386, 182, 286, 334, 347, 350, 353, 342, 303, 266, 220, 128),
-    (200, -366, 362, 154, 267, 331, 348, 349, 343, 315, 277, 254, 209, 114),
-    (300, -378, 306, 131, 214, 261, 286, 306, 317, 297, 255, 212, 161, 85),
-    (400, -383, 258, 101, 167, 204, 223, 241, 260, 261, 209, 161, 113, 60),
-    (500, -390, 223, 77, 124, 150, 160, 181, 210, 207, 166, 133, 99, 50),
-    (600, -393, 209, 59, 97, 118, 123, 145, 171, 157, 124, 109, 94, 57),
-    (700, -398, 203, 43, 79, 103, 106, 120, 139, 108, 90, 80, 68, 39),
-    (800, -404, 183, 30, 61, 95, 116, 115, 101, 77, 63, 56, 47, 28),
+    (100, -365, 386, 206, 304, 340, 347, 350, 353, 342, 303, 266, 220, 128),
+    (200, -366, 362, 200, 326, 352, 348, 349, 343, 315, 277, 254, 209, 114),
+    (300, -378, 306, 172, 244, 275, 286, 306, 317, 297, 255, 212, 161, 85),
+    (400, -383, 258, 142, 197, 214, 223, 241, 260, 261, 209, 161, 113, 60),
+    (500, -390, 223, 102, 142, 154, 160, 181, 210, 207, 166, 133, 99, 50),
+    (600, -393, 209, 82, 115, 122, 123, 145, 171, 157, 124, 109, 94, 57),
+    (700, -398, 203, 58, 93, 108, 106, 120, 139, 108, 90, 80, 68, 39),
+    (800, -404, 183, 36, 69, 101, 116, 115, 101, 77, 63, 56, 47, 28),
     (860, -394, 153, 22, 47, 80, 100, 103, 96, 66, 54, 47, 38, 21),
     (910, -366, 118, 15, 34, 63, 85, 92, 86, 58, 46, 41, 32, 17),
     (960, -318, 82, 13, 30, 54, 72, 82, 67, 50, 40, 33, 24, 12),
@@ -310,6 +311,8 @@ HOOF = [
 RAYS = np.linspace(-np.pi, np.pi, 145)
 HEIGHTS = np.linspace(0, np.pi, 13)
 SPOKES = 44
+# From this spoke up to the spine the points of a ring gather where its outline bends. The legs leave below it.
+BEND = 14
 # Rings of the hide from the tail to the neck: start, end and number. The legs leave the trunk between the rings at
 # -560 and 500 and at 1080 and 2170. NECK more rings lead to the head.
 RINGS = [(-3012, -2930, 3), (-2930, -1260, 16), (-1260, -560, 14), (-560, 500, 10), (500, 1080, 6), (1080, 2170, 10)]
@@ -452,7 +455,7 @@ class Body:
             turn = np.deg2rad([row[2] for row in rows])
             tips = np.array([row[:2] for row in rows]) + move
             self.toes[limb] = [
-                (p, (np.cos(a), np.sin(a)), toe_loft(row, limb, 4), 40 if row[5] else 75)
+                (p, (np.cos(a), np.sin(a)), toe_loft(row, limb, 4), 40 if row[5] else 90)
                 for p, a, row in zip(tips, turn, rows)
             ]
         self.loft_arm()
@@ -479,9 +482,9 @@ class Body:
         pad = np.array(PADS[limb], float) + foot[:2]
         middle = (pad.min(0) + pad.max(0)) / 2
         edge = polar(middle, pad)
-        levels = [*-(rows[:, 0] + move[:, 2]), -80, -40, 0]
-        radii = [*(rounded(*row[1:]) for row in rows), edge * 1.03, edge * 1.03, edge * 0.98]
-        return Loft(levels, np.vstack((centers, middle, middle, middle)), radii)
+        levels = [*-(rows[:, 0] + move[:, 2]), -40, 0]
+        radii = [*(rounded(*row[1:]) for row in rows), edge * 1.03, edge * 0.98]
+        return Loft(levels, np.vstack((centers, middle, middle)), radii)
 
     def loft_arm(self):
         shoulder, elbow = self.joints["fore_upper"], self.joints["fore_lower"]
@@ -531,8 +534,11 @@ class Head:
         self.position, self.axes = position, np.array([(c, 0, s), (0, 1, 0), (-s, 0, c)])
         rows = np.array(HEAD, float)
         self.loft = Loft(*sections(rows), step=5)
-        center, forward = np.array(BROW_HORN[0][:3], float), np.subtract(BROW_HORN[1][:3], BROW_HORN[0][:3])
-        self.horn = center, forward / np.linalg.norm(forward)
+        line = np.array(BROW_HORN, float)[:, :3]
+        forward = line[1] - line[0]
+        # The horn curves in one plane. Its section is an oval with the long axis in that plane.
+        side = np.linalg.svd(line - line.mean(0))[2][2]
+        self.horn = line[0], forward / np.linalg.norm(forward), side
 
     def inside(self, p):
         return (p - self.position) @ self.axes
@@ -544,11 +550,12 @@ class Head:
         x, y, z = q[:, 0], np.abs(q[:, 1]), q[:, 2]
         d = self.loft.distance(x, y, z)
         # The skin rises to the sheath of the brow horn and ends inside it.
-        base, axis = self.horn
+        base, axis, side = self.horn
         r = np.column_stack((x, y, z)) - base
-        up = r @ axis
-        stump = np.linalg.norm(r - up[:, None] * axis, axis=1) - np.interp(up, (-200, -60, 0, 24), (104, 108, 95, 80))
-        d = join(d, np.maximum(stump, np.maximum(up - 24, -160 - up)), 70)
+        up, oval = r @ axis, np.sqrt(1.18)
+        radius = np.hypot(r @ np.cross(axis, side) / oval, r @ side * oval)
+        stump = radius - np.interp(up, (-200, -60, -6, 12, 28), (104, 108, 102, 90, 78))
+        d = join(d, np.maximum(stump, np.maximum(up - 28, -160 - up)), 70)
         for *center, a, b, c, rise in RELIEF:
             u, v, w = (x - center[0]) / a, (y - center[1]) / b, (z - center[2]) / c
             d = d - rise * np.exp(-u * u - v * v - w * w)
@@ -612,15 +619,23 @@ class Hide:
         tilt = np.concatenate((0 * x, t, np.ones(4))) * np.arcsin(head.axes[0, 2])
         half = SPOKES // 2
         angle = np.linspace(-np.pi / 2, np.pi / 2, 241)
-        rings, self.lengths, self.angles = [], [], []
+        rings, self.lengths, self.places = [], [], []
         for center, turn in zip(centers, tilt):
             ray = np.column_stack((np.sin(angle) * np.sin(turn), np.cos(angle), np.sin(angle) * np.cos(turn)))
             p = leave(body.core, np.tile(center, (241, 1)), ray, 1100, 12)
             length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
-            left = np.column_stack([np.interp(np.linspace(0, length[-1], half + 1), length, q) for q in p.T])
+            at = np.linspace(0, length[-1], half + 1)
+            upper = length >= at[BEND]
+            step = np.gradient(p[upper], axis=0)
+            bend = np.unwrap(np.arctan2(step @ ray[-1], step[:, 1]))
+            bend = np.maximum.accumulate(gaussian_filter1d(bend, 4))
+            share = (length[upper] - at[BEND]) / (length[-1] - at[BEND]) + 0.8 * (bend - bend[0]) / (bend[-1] - bend[0])
+            at[BEND:] = np.interp(np.linspace(0, share[-1], half + 1 - BEND), share, length[upper])
+            left = np.column_stack([np.interp(at, length, q) for q in p.T])
             left[[0, -1], 1] = 0
             rings.append(np.concatenate((left, left[1:-1][::-1] * (1, -1, 1))))
             self.lengths.append(length)
+            self.places.append(at)
         self.centers, self.ring_angles = centers, angle
         n = len(rings)
         hidden = np.zeros((n, SPOKES), bool)
@@ -654,11 +669,11 @@ class Hide:
         turn = np.concatenate([(q - 0.5 + np.arange(m) / m) * np.pi / 2 for q, m in enumerate(sides)])
         if limb == "hind":
             z = np.array(
-                [950, 884, 818, 752, 686, 620, 554, 488, 422, 370, 322, 280, 240, 204, 170, 138, 108, 82, 58, 36, 18, 6]
+                [950, 872, 794, 718, 646, 580, 522, 472, 426, 380, 334, 290, 248, 209, 173, 140, 109, 82, 58, 36, 18, 6]
             )
             path_xyz, tilt, bridge = np.column_stack((body.legs[limb].center(-z), z)), 0 * z, 10
         else:
-            z = np.array([830, 765, 705, 642, 580, 517, 455, 392, 330, 290, 250, 212, 176, 144, 114, 87, 62, 39, 18, 6])
+            z = np.array([830, 775, 725, 675, 620, 560, 500, 440, 382, 330, 282, 237, 195, 157, 122, 91, 63, 39, 18, 6])
             level = np.array([0.72, 0.84]) * body.arm_length
             across, y = body.arm.center(level).T
             upper = body.joints["fore_upper"] + level[:, None] * body.arm_line + across[:, None] * body.arm_front
@@ -728,8 +743,8 @@ class Hide:
         trunk, *legs = self.body.parts(p)
         mirrored = np.column_stack((x, side, p[:, 2]))
         leg = {}
-        for limb, distance in zip(("fore", "hind"), legs):
-            share = step(trunk - distance, 260) * smooth(side / 150)
+        for limb, distance, other in zip(("fore", "hind"), legs, legs[::-1]):
+            share = step(np.minimum(trunk, other) - distance, 260) * smooth(side / 150)
             upper, lower, foot = (j[n] for n in JOINTS if n.startswith(limb))
             bend = (lower - upper) / np.linalg.norm(lower - upper) + (foot - lower) / np.linalg.norm(foot - lower)
             knee = step((mirrored - lower) @ (bend / np.linalg.norm(bend)), 150 if limb == "fore" else 175)
@@ -759,9 +774,8 @@ class Hide:
         )
         where = (at, (angle + np.pi / 2) / (self.ring_angles[1] - self.ring_angles[0]))
         up = map_coordinates(table, where, order=1, mode="nearest")
-        up[:trunk][neck] = (
-            np.abs((self.spoke_of[neck] + SPOKES // 2) % SPOKES - SPOKES // 2) / (SPOKES // 2) - 0.5
-        ) * half[self.ring_of[neck]]
+        ring, spoke = self.ring_of[neck], np.abs((self.spoke_of[neck] + SPOKES // 2) % SPOKES - SPOKES // 2)
+        up[:trunk][neck] = np.array(self.places)[ring, spoke] - half[ring] / 2
         along = np.interp(at, rings, ring_x)
         for (_, limb), rows in self.rows.items():
             fore = limb == "fore"
@@ -926,9 +940,9 @@ class Face:
             height = np.maximum.accumulate(p[:, 2])
             lip = np.interp(line, height, length)
             groove = 7 * smooth((x - 540) / 70)
-            horn = 14 * smooth((x - 748) / 14)
             s = np.r_[np.linspace(length[-1], lip, 2 * (half - CHEEK) + 1), lip - lap, lip - 1.6 * lap]
-            q, uv = skin(s, np.r_[0 * s[:-3], groove, groove + 1, 22])
+            under = groove + 11 * smooth((x - 748) / 20)
+            q, uv = skin(s, np.r_[0 * s[:-3], under, under + 1, 22])
             faces.append(np.vstack((q, (x, 0, line + 12))))
             face_uv.append(np.vstack((uv, uv[-1])))
             if x > 945:
@@ -941,6 +955,9 @@ class Face:
                 lip + lap,
                 np.interp((line + 0.5 * reach, line + reach), height, length),
             ]
+            # Under the horn of the beak the skin lies deeper.
+            z, border = np.interp(s, length, p[:, 2]), np.array(LOWER_BEAK[0][4:], float)
+            horn = 14 * smooth((x - np.interp(-z, -border[:, 1], border[:, 0]) - 2) / 14)
             q, uv = skin(s, np.r_[0 * s[:-4], groove, groove + 1, 14, 26] + horn)
             jaws.append(np.vstack((q, (x, 0, q[-1, 2]))))
             jaw_uv.append(np.vstack((uv, uv[-1])))
@@ -1019,7 +1036,14 @@ class Face:
         row(1, 0.12, 1)
         for r in (0.92, 0.68, 0.35, 0, -0.12):
             row(r, 0)
-        self.add("solid_frill", np.stack(rows, axis=1), uv=np.stack(coordinates, axis=1))
+        rings = np.stack(rows, axis=1)
+        # At the cheek the plate has a rounded corner and tapers to a straight edge, which closes without a fold.
+        for i, share, length in ((0, 0.9, 0.82), (1, 0.5, 0.92), (2, 0, 0.975)):
+            for ring in (rings[i], rings[-1 - i]):
+                start, line = ring[0].copy(), ring[11] - ring[0]
+                along = ((ring - start) @ line / (line @ line))[:, None] * line
+                ring += share * (start + along - ring) + (length - 1) * along
+        self.add("solid_frill", rings, uv=np.stack(coordinates, axis=1))
 
     def horns(self):
         turn = np.arange(20) * np.pi / 10
@@ -1029,15 +1053,15 @@ class Face:
         at = np.linspace(0, length[-1], 15)
         center = CubicSpline(length, axis, axis=0)
         width = PchipInterpolator(length, table[:, 3])(at) / 2
-        # The horn curves in one plane. Its section is an oval that turns into a circle at the tip.
-        side = np.linalg.svd(axis - axis.mean(0))[2][2]
+        # The oval section turns into a circle at the tip.
+        side = self.head.horn[2]
         forward = center(at, 1) / np.linalg.norm(center(at, 1), axis=1)[:, None]
         oval = np.sqrt(np.linspace(1.18, 1, len(at)))
         a, b = np.cross(forward, side) * (width * oval)[:, None], side * (width / oval)[:, None]
         rings = center(at)[:, None] + a[:, None] * np.cos(turn)[:, None] + b[:, None] * np.sin(turn)[:, None]
-        # Its lower edge lies on the skin, which ends inside the sheath.
-        rings = np.concatenate(((center(0) + 0.84 * (rings[:1] - center(0)) + 8 * forward[0]), rings))
-        ends = np.array((center(0) + 8 * forward[0], center(length[-1]) + 7 * forward[-1]))
+        # The skin ends inside the sheath, whose lower edge lies on it.
+        rings[0] = self.seat(rings[0], np.tile(forward[0], (20, 1)))
+        rings, ends = self.rim(rings, center(length[-1]) + 7 * forward[-1])
         z, front, rear, half = np.array(NOSE_HORN, float).T[..., None]
         nose = np.stack(
             np.broadcast_arrays((front + rear) / 2 + (front - rear) / 2 * np.cos(turn), half * np.sin(turn), z), axis=-1
