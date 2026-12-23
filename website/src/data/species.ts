@@ -195,9 +195,8 @@ export interface Species {
   featuredResult: PublishedResult | null;
 }
 
-// The Raw* types below declare the generated JSON's shape key for key; the
-// Python test test_website_adapter_declares_every_exported_key pins each of
-// them two-sided against the rows build_catalog() exports.
+// The Raw* types below declare the generated JSON's shape key for key;
+// tests/catalog_adapter.test.mjs compares each of them with the catalog's rows.
 
 interface RawStage {
   id: string;

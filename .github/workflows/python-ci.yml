@@ -32,10 +32,9 @@ on:
       # test_reporting_runs_summary.py validates the offline-judgement ledger,
       # so a records PR that only adds rows to it must run that check.
       - "results/offline_judgements.csv"
-      - "website/blog/**"
-      - "website/docs/**"
-      # test_species_catalog.py checks the adapter and TSX consumers on website-only changes.
-      - "website/src/**"
+      # test_species_catalog.py compares the site's copies with their originals.
+      - "website/docs/models/*/img/**"
+      - "website/src/data/**"
       - "website/static/videos/**"
       - "website/static/img/posters/**"
       - "pyproject.toml"

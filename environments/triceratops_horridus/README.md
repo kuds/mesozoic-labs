@@ -343,6 +343,7 @@ training (the trainer marks its environment).
 ## Further reading
 
 - The port's design record: [`docs/TRICERATOPS_ROBOT_PORT_2026_11.md`](../../docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
-- The build: `hardware/triceratops_build/` on the robot's build branch, cited by commit (2ef9868a for the model;
-  8198001c for its training environment, `rl/trike_env.py` and `rl/train.py`).
+- The build: [`hardware/triceratops_build/`](https://github.com/mesozoic-labs/triceratops-robot/tree/main/hardware/triceratops_build) in the robot's own
+  repository. The commits cited here (2ef9868a for the model; 8198001c for its training environment, `rl/trike_env.py`
+  and `rl/train.py`) are on the old build branch of this repository.
 - [`docs/hardware/README.md`](../../docs/hardware/README.md): the hardware designs and what adopting this one means.

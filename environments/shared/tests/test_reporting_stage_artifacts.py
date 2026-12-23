@@ -1310,7 +1310,7 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         offset = len(panels) - 1
         return (
             [1.23456 + offset] * n_episodes,
-            [11] + [10] * (n_episodes - 1),
+            [11 + offset] + [10] * (n_episodes - 1),
             [0.123456 + offset] * n_episodes,
             list(successes),
             [0.567891 + offset] * n_episodes,
@@ -1363,7 +1363,7 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
     assert panels == [stage_artifacts.EVALUATION_PANEL_EPISODES] * (2 if handoff else 1)
     assert results["mean_reward"] == pytest.approx(1.23456)
     assert results["best_model_reward"] == pytest.approx(1.23456 + int(handoff))
-    assert results["best_model_length"] == pytest.approx(10 + 1 / 30)
+    assert results["best_model_length"] == pytest.approx(10 + (1 + int(handoff)) / 30)
     assert results["best_model_fwd_vel"] == pytest.approx(0.123456 + int(handoff))
     assert results["best_model_distance"] == pytest.approx(0.567891 + int(handoff))
     # Rounding this panel to two decimals before judgement would reject it.
@@ -1371,6 +1371,8 @@ def test_evaluate_stage_checkpoints_records_a_success_rate_only_for_a_model_with
         "gate_kind": "reward_and_length/v1",
         "gate_schema_version": 1,
         "min_avg_reward": 1.233 + int(handoff),
+        "min_avg_episode_length": 10.03 + int(handoff) / 30,
+        "min_avg_forward_vel": 0.123 + int(handoff),
     }
     assert evaluate_stage_gate(curriculum_gate, results, stage=1) == (True, [])
     from environments.shared.task_fingerprint import stage_task_fingerprint
