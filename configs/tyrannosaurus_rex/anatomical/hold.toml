@@ -466,8 +466,8 @@ target_kl = 0.03                        # Cap destabilising late PPO updates (ea
 # The r10 LTSB hold recipe (the stance-landing decision of 2026-11-06): mirror-symmetric PPO
 # (environments/shared/mirror_kl_ppo.py) with the committed T. rex mirror map (mirror_map.json beside this file):
 # the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, as arm L ships them (#624); all
-# four keys written, as website/docs/training/mirror-symmetry.md asks. The schedules above are unchanged. The critic clock
-# defaults to off. Arm M has no timed rewards for the notebook switch to enable.
+# four keys written, as https://mesozoiclabs.com/docs/training/mirror-symmetry asks. The schedules above are
+# unchanged. The critic clock defaults to off. Arm M has no timed rewards for the notebook switch to enable.
 symmetry = "mirror_kl"
 symmetry_kappa = 0.3
 symmetry_sigma_floor = 0.01

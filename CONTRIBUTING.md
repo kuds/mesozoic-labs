@@ -157,7 +157,9 @@ python -m environments.shared.species_catalog --check
 The website copies the catalog, the videos and their posters from `media/`. So
 a change to a model page takes a second pull request: once your change here is
 merged, pull the new data in the website, as its README explains, and edit the
-page there.
+page there. The website also copies the two octopus trials from `examples/` and
+three figures. If you move one of those files, change its path in the website's
+`scripts/pull-labs-data.mjs` too.
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
 CI's `coverage` job requires all six matrix results and the individual SB3

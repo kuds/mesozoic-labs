@@ -4250,10 +4250,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
   `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
   (`render_review`) write into the website checkout that `--site` names.
-  - `website/` and its deploy workflow then moved to a repository of their own,
-    [mesozoic-labs/website](https://github.com/mesozoic-labs/website). It copies the catalog and the training videos
-    from `media/`, and the scripts above look for a checkout of it at `../website`. An older checkout keeps a `website/`
-    folder with installed packages and builds, which can be deleted.
+  - `website/` then moved to a repository of its own, [mesozoic-labs/website](https://github.com/mesozoic-labs/website).
+    Cloudflare publishes the site from there, so the workflow that published it on GitHub Pages is gone. The new
+    repository copies the catalog and the training videos from `media/`, and the scripts above look for a checkout of it
+    at `../website`. An older checkout keeps a `website/` folder with installed packages and builds, which can be
+    deleted.
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

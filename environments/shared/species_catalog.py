@@ -101,8 +101,8 @@ CATALOG_PAGE_BLOCKS = {
     "results": ("<!-- BEGIN GENERATED: RESULTS -->", "<!-- END GENERATED: RESULTS -->"),
 }
 
-#: A model's page on the documentation site; ``website/docs/models/<species>/<embodiment>.mdx``
-#: renders the same entry from the catalog JSON (``website/tests/catalog_pages.test.mjs``).
+#: A model's page on the documentation site. In the website repository, ``docs/models/<species>/<embodiment>.mdx``
+#: renders the same entry from the catalog JSON (``tests/catalog_pages.test.mjs``).
 SITE_MODEL_PAGE_URL = "https://mesozoiclabs.com/docs/models/{species}/{embodiment}"
 
 #: Version 6 publishes stage pass criteria and drops the retired velocity headline.
@@ -1393,8 +1393,8 @@ def _format_headline_metric(metric: dict[str, Any]) -> str:
 def _format_replication(deliverable: dict[str, Any]) -> str:
     """``2 runs of 2 seeds`` / ``1 run of 2 seeds; provisional`` (plan §4.5, D-B11: count and N always shown).
 
-    Mirrors ``formatReplication`` in ``website/src/components/SpeciesCatalog/index.tsx``;
-    ``website/tests/catalog_adapter.test.mjs`` pins the same phrases there.
+    Mirrors ``formatReplication`` in ``src/components/SpeciesCatalog/index.tsx`` of the website repository;
+    ``tests/catalog_adapter.test.mjs`` pins the same phrases there.
     """
     count = deliverable["replication_count"]
     seeds = deliverable["certification_seeds"]
