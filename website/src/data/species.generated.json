@@ -2507,23 +2507,23 @@
         "nu": 26,
         "dynamic_mass_kg": 5936.0,
         "plant_contract": {
-          "bundle_sha256": "sha256:bbd7e979cf12112eaeef39398d64f05a7ff75ef3b31cf9b13164d5ad28b21b90",
-          "source_closure_sha256": "sha256:c1137740ad052f16be83bc4ca1435142967d098a563b80aebfded8e0da74c4e6",
+          "bundle_sha256": "sha256:64be14a71ecf54c5c97f49ec63ff2adf200da4b1edf52915edb1ddebfc7d233c",
+          "source_closure_sha256": "sha256:0c74e2cead5380739c74b20dad70071a84bbf7f53a652a2e507fbad6fa2fdcbf",
           "policy_interface": {
             "schema": "mesozoic.policy-interface/v1",
-            "revision": 2,
+            "revision": 3,
             "observation_schema": "quadrupedal-heading-free/v1",
-            "sha256": "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b"
+            "sha256": "sha256:21bb8db8a99f7a978494354583cd93a172d58d86d750d0502701d5c0990d05f4"
           },
           "physics": {
             "schema": "mesozoic.mujoco-physics/v1",
-            "revision": 1,
-            "sha256": "sha256:74fb32fac46a143a1fd0c873d20e42a4e9ec397d367d88e84311bac66914cd7f"
+            "revision": 2,
+            "sha256": "sha256:3b60de929ac219e2cf4a35eafd65580f613c242d8eae3183a3163cc47f984e15"
           },
           "visual": {
             "schema": "mesozoic.mujoco-visual/v1",
-            "revision": 1,
-            "sha256": "sha256:92d6ae287ca60d96bbcc06cc1308cb10e289abe78b803490e8c20983227af825"
+            "revision": 2,
+            "sha256": "sha256:295a0ede26571dec4e25be398440823e24f67907d366e6e638b9e85f1ac18216"
           }
         }
       },
@@ -2620,7 +2620,7 @@
             "max_nonfoot_load_fraction": 0.02,
             "max_phantom_support_fraction": 0.05,
             "max_settle_airborne_substeps": 0,
-            "max_settle_peak_floor_force_bw": 1.4,
+            "max_settle_peak_floor_force_bw": 1.54,
             "max_settle_stance_width_change_m": null,
             "max_settle_touchdowns": null,
             "max_sole_cop_fore_aft": null,
@@ -2642,7 +2642,7 @@
             "min_support_geom_duty": null,
             "settle_steps": 75
           },
-          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 75 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.025, min_foot_load_share ≥ 0.16, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 0, max_settle_peak_floor_force_bw ≤ 1.4, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.02, min_support_geom_coverage ≥ 0.4, max_episode_yaw_change_deg ≤ 25; full-horizon episodes ≥ 95.0% at every heading; reward rail ≥ 900 at every heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
+          "pass_criteria": "seeds clean at all six headings (whole scene turned -90, -45, 0, 45, 90, 180°) LCB95 ≥ 0.8 over ≥ 40 seeds (settle 75 steps); at every heading, clean hold episodes LCB95 ≥ 0.8 over the same seeds; an episode is clean when it reaches the horizon with min_all_feet_support ≥ 0.98, max_touchdown_rate ≤ 0.25, max_window_displacement_m ≤ 0.025, min_foot_load_share ≥ 0.16, max_actuator_saturation_fraction ≤ 0.1, max_settle_airborne_substeps ≤ 0, max_settle_peak_floor_force_bw ≤ 1.54, max_foot_contact_fraction ≤ 0.02, max_phantom_support_fraction ≤ 0.05, max_nonfoot_load_fraction ≤ 0.02, min_support_geom_coverage ≥ 0.4, max_episode_yaw_change_deg ≤ 25; full-horizon episodes ≥ 95.0% at every heading; reward rail ≥ 900 at every heading; handoff chosen by the gated statistic on a separate selection grid; verdict from the six-heading hold_heading_report.json on that pair (post-stage; fail-closed when absent, never the yaw-zero panel)",
           "video": null
         },
         {

@@ -300,7 +300,7 @@
     },
     "triceratops_horridus": {
       "anatomical": {
-        "bundle_sha256": "sha256:bbd7e979cf12112eaeef39398d64f05a7ff75ef3b31cf9b13164d5ad28b21b90",
+        "bundle_sha256": "sha256:64be14a71ecf54c5c97f49ec63ff2adf200da4b1edf52915edb1ddebfc7d233c",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.triceratops_horridus.anatomical.env:TriceratopsHorridusAnatomicalEnv",
         "model_path": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml",
@@ -308,20 +308,20 @@
           "nq": 33,
           "nu": 26,
           "nv": 32,
-          "revision": 1,
+          "revision": 2,
           "schema": "mesozoic.mujoco-physics/v1",
-          "sha256": "sha256:74fb32fac46a143a1fd0c873d20e42a4e9ec397d367d88e84311bac66914cd7f"
+          "sha256": "sha256:3b60de929ac219e2cf4a35eafd65580f613c242d8eae3183a3163cc47f984e15"
         },
         "policy_interface": {
           "action_dim": 26,
           "observation_dim": 71,
           "observation_schema": "quadrupedal-heading-free/v1",
-          "revision": 2,
+          "revision": 3,
           "schema": "mesozoic.policy-interface/v1",
-          "sha256": "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b"
+          "sha256": "sha256:21bb8db8a99f7a978494354583cd93a172d58d86d750d0502701d5c0990d05f4"
         },
         "source": {
-          "closure_sha256": "sha256:c1137740ad052f16be83bc4ca1435142967d098a563b80aebfded8e0da74c4e6",
+          "closure_sha256": "sha256:0c74e2cead5380739c74b20dad70071a84bbf7f53a652a2e507fbad6fa2fdcbf",
           "dependencies": [
             {
               "content_sha256": "sha256:45bb8c53371093d96ae964b37f0f1444881680f9ba8c46ab59dd0da5564ac8c6",
@@ -329,7 +329,7 @@
               "logical_path": "environments/triceratops_horridus/anatomical/assets/adult_hide.png"
             },
             {
-              "content_sha256": "sha256:b4c2b53055775bc33bd9213690cc089f261bb6379236099f609c6e1aa5e4aac1",
+              "content_sha256": "sha256:23e10198b3451a6c6d653f57f117550d216b8263a709ffee0bf520595b25c471",
               "kind": "mjcf",
               "logical_path": "environments/triceratops_horridus/anatomical/assets/triceratops_horridus_anatomical.xml"
             }
@@ -339,9 +339,9 @@
         },
         "species": "triceratops_horridus",
         "visual": {
-          "revision": 1,
+          "revision": 2,
           "schema": "mesozoic.mujoco-visual/v1",
-          "sha256": "sha256:92d6ae287ca60d96bbcc06cc1308cb10e289abe78b803490e8c20983227af825"
+          "sha256": "sha256:295a0ede26571dec4e25be398440823e24f67907d366e6e638b9e85f1ac18216"
         }
       },
       "robot": {
