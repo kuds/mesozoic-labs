@@ -16,13 +16,20 @@ triceratops_horridus/sculpt/adult.json), repeated here so that the check runs wi
   10.0 t (Dempsey et al. 2025, doi 10.1111/brv.70026).
 - Ground outlines: estimated for the hind foot, chosen for the hand, both drawn around the scanned toes and fingers.
 - Joint ranges: chosen. The elbow and the upper arm follow Thompson and Holmes 2007.
+- Visible outline: estimated from the scanned bones and a layer of flesh over them; the width of the rib cage is
+  chosen. The range for the top of the frill covers head tilts of 10 to 45 degrees. The sizes of skull and frill are
+  those of the bones; the horn of the beak and the skin of the frill add a few centimetres.
+- Bony points under the skin: estimated from the scanned bones in the standing pose.
+- Horns of the brow: chosen. The thickness is that of the skull USNM 2100, the direction the middle of six skulls, and
+  the sheath is 1.3 times as long as its bony core. The nose horn is estimated, the cheek horns are chosen.
+- Hooves: the bones under them are measured, the horn around them is chosen.
 """
 
 import mujoco
 import numpy as np
 import pytest
 
-from environments.shared.surface_bounds import skin_bounds
+from environments.shared.surface_bounds import mesh_points, skin_bounds
 from environments.triceratops_horridus.anatomical import MODEL_PATH
 
 #: The trunk frame lies midway between the hip and shoulder joints, 0.92 m ahead of the hips.
@@ -69,6 +76,51 @@ SOLES = {
     "left_hind": ((-0.115, 0.433), (0.185, 0.673), 15.0),
     "left_fore": ((1.535, 1.919), (0.287, 0.749), 24.0),
 }
+#: Visible sizes in metres.
+SIZES = {
+    "beak to tail tip": 6.79,
+    "top of the back": 2.63,
+    "width of the rib cage": 1.43,
+    "beak to the side corner of the frill": 1.89,
+    "width of the frill": 1.36,
+    "top of the frill": 2.24,
+    "between the tips of the brow horns": 0.756,
+    "brow horns beyond the beak": 0.35,
+}
+#: The ranges that the sources can defend, where they give one.
+RANGES = {
+    "beak to tail tip": (6.6, 7.4),
+    "beak to the side corner of the frill": (1.65, 1.98),
+    "width of the frill": (1.31, 1.50),
+    "top of the frill": (2.12, 2.27),
+    "between the tips of the brow horns": (0.50, 0.85),
+}
+#: Where the horns of the head and the left hooves end. The height of a hoof's tip is left open.
+HORN_ENDS = {
+    "left_brow_horn": (4.125, 0.379, 1.820),
+    "left_cheek_horn": (2.913, 0.379, 1.115),
+    "nasal_horn": (3.792, 0.0, 1.350),
+    "left_hind_ungual_1": (0.230, 0.242),
+    "left_hind_ungual_2": (0.400, 0.313),
+    "left_hind_ungual_3": (0.432, 0.482),
+    "left_hind_ungual_4": (0.291, 0.648),
+    "left_fore_ungual_1": (1.736, 0.313),
+    "left_fore_ungual_2": (1.917, 0.481),
+    "left_fore_ungual_3": (1.911, 0.652),
+}
+
+#: Points of the left side where bone lies close under the skin.
+BONY_POINTS = {
+    "front end of the hip bone": (0.66, 0.46, 2.40),
+    "highest point of the hip bone": (0.29, 0.41, 2.46),
+    "widest point of the hip bone": (-0.22, 0.59, 2.33),
+    "rear end of the hip bone": (-0.87, 0.31, 2.02),
+    "top of the shoulder blade": (1.56, 0.40, 2.15),
+    "point of the elbow": (1.17, 0.60, 0.81),
+    "front of the knee": (0.31, 0.47, 1.18),
+    "outer knob of the knee": (0.19, 0.73, 1.12),
+    "crest of the shin": (0.25, 0.49, 0.95),
+}
 
 
 @pytest.fixture(scope="module")
@@ -84,6 +136,19 @@ def standing(model):
     mujoco.mj_forward(model, data)
     np.testing.assert_array_equal(data.qpos[7:], 0.0)
     return data
+
+
+@pytest.fixture(scope="module")
+def visible(model, standing):
+    """The points of every visible surface in the adult's own axes. An ellipsoid counts with the corners of its bounds."""
+    surfaces = {}
+    for i in range(model.nskin):
+        first, count = model.skin_vertadr[i], model.skin_vertnum[i]
+        surfaces[model.skin(i).name] = _adult(model.skin_vert[first : first + count])
+    for i in np.flatnonzero(model.geom_group == 2):
+        points = mesh_points if model.geom_type[i] == mujoco.mjtGeom.mjGEOM_MESH else skin_bounds
+        surfaces[model.geom(i).name] = _adult(points(model, standing, i))
+    return surfaces
 
 
 def _adult(point):
@@ -226,3 +291,71 @@ def test_the_joints_reach_every_angle_the_evidence_asks_for(model):
     assert neck[0] <= -10 and neck[1] >= 35
     assert 30 + head[0] <= -5 and 30 + head[1] >= 60  # tooth row, beak-down
     assert jaw[1] >= 20
+
+
+def test_the_visible_animal_has_the_adults_size(visible):
+    """In visual r1 the skull was 2.39 m long, the frill 1.56 m wide and its top 2.96 m above the ground."""
+    hide, frill, beak = (visible[name] for name in ("axial_hide", "parietosquamosal_frill", "rostral_beak"))
+    front = beak[:, 0].max()
+    tips = np.array([visible[name][visible[name][:, 0].argmax()] for name in ("left_brow_horn", "right_brow_horn")])
+    # The rib cage shows between the thighs and the upper arms, in the middle third between hips and shoulders.
+    third = JOINTS["left_fore_upper"][0] / 3
+    ribs = hide[(third <= hide[:, 0]) & (hide[:, 0] <= 2 * third)]
+    measured = {
+        "beak to tail tip": front - hide[:, 0].min(),
+        "top of the back": hide[:, 2].max(),
+        "width of the rib cage": np.ptp(ribs[:, 1]),
+        "beak to the side corner of the frill": np.linalg.norm(frill[:, None] - beak, axis=2).max(),
+        "width of the frill": np.ptp(frill[:, 1]),
+        "top of the frill": frill[:, 2].max(),
+        "between the tips of the brow horns": np.ptp(tips[:, 1]),
+        "brow horns beyond the beak": tips[0, 0] - front,
+    }
+    for part, size in SIZES.items():
+        assert measured[part] == pytest.approx(size, abs=0.06), part
+    for part, (low, high) in RANGES.items():
+        assert low <= measured[part] <= high, part
+
+
+@pytest.mark.parametrize("name", HORN_ENDS)
+def test_the_horns_and_the_hooves_end_where_the_adults_do(visible, name):
+    end = np.array(HORN_ENDS[name])
+    assert np.linalg.norm(visible[name][:, : len(end)] - end, axis=1).min() < 5e-3
+
+
+def test_the_hide_covers_the_bones_that_lie_close_to_it(model):
+    """A hide drawn from the outline alone left the hip bone and the shoulder blade 5 cm outside."""
+    corners = []
+    for i in range(model.nskin):
+        first, face, count = model.skin_vertadr[i], model.skin_faceadr[i], model.skin_facenum[i]
+        corners.append(_adult(model.skin_vert[first + model.skin_face[face : face + count]]))
+    for name, point in BONY_POINTS.items():
+        # The solid angles of all triangles add up to a full sphere around a point inside, and to nothing outside.
+        a, b, c = np.moveaxis(np.concatenate(corners) - point, 1, 0)
+        x, y, z = (np.linalg.norm(side, axis=1) for side in (a, b, c))
+        volume = np.sum(a * np.cross(b, c), axis=1)
+        solid = 2 * np.arctan2(volume, x * y * z + (a * b).sum(1) * z + (b * c).sum(1) * x + (c * a).sum(1) * y)
+        assert solid.sum() > 2 * np.pi, name
+
+
+def test_the_visible_feet_stand_on_the_ground(visible):
+    """The pads that carry the weight reach the floor. The hide and the hooves end a few millimetres above it."""
+    for foot in ("left_hind", "right_hind", "left_fore", "right_fore"):
+        lowest = min(points[:, 2].min() for name, points in visible.items() if name.startswith(foot))
+        assert 0 <= lowest <= 0.01, foot
+    assert min(points[:, 2].min() for points in visible.values()) >= 0
+
+
+def test_the_visible_animal_is_symmetric(visible):
+    for name, points in visible.items():
+        other = {"left": "right", "right": "left"}.get(name.split("_")[0])
+        twin = visible[other + name[name.index("_") :]] if other else points
+        np.testing.assert_allclose(np.sort(points * [1, -1, 1], axis=0), np.sort(twin, axis=0), atol=1e-6, err_msg=name)
+
+
+def test_the_skins_are_bound_to_the_skeleton_they_were_built_on(model, standing):
+    """Each skin is bound at the pose the skeleton is built in, so a changed skeleton needs a new skin."""
+    for bone in range(model.nskinbone):
+        body = model.skin_bonebodyid[bone]
+        np.testing.assert_allclose(model.skin_bonebindpos[bone], standing.xpos[body], atol=1e-6)
+        np.testing.assert_allclose(model.skin_bonebindquat[bone], standing.xquat[body], atol=1e-6)
