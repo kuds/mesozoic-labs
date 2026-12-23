@@ -64,6 +64,7 @@ from .gate_verdict import (
     GATE_VERDICT_SCHEMA,
     GateVerdictError,
     read_gate_verdict,
+    unmeasured_floor_reason,
     verdict_is_reusable,
     write_gate_verdict,
 )
@@ -140,6 +141,7 @@ __all__ = [
     "sha256_file",
     "trunk_from_value",
     "unjudged_stage_dir",
+    "unmeasured_floor_reason",
     "update_provenance",
     "validate_evaluation_evidence",
     "validate_result_bundle",

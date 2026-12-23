@@ -30,8 +30,8 @@ class VelociraptorMongoliensisAnatomicalEnv(VelociraptorMongoliensisEnv):
     #: short of the MTP joint and sits 11.6 mm clear of the floor at home, and
     #: stays clear at and near the stance (every live step at action noise 0.3
     #: on the hold config, 100 seeds); only in a collapse does it load the
-    #: floor (at action noise 1.0, 10 of 12155 live steps of 300 seeds, at most
-    #: 59 N), which this floor truth then leaves out and the pad's touch
+    #: floor (at action noise 1.0, 12 of 12528 live steps of 300 seeds, at most
+    #: 99 N), which this floor truth then leaves out and the pad's touch
     #: channel counts as far as the contact falls inside the pad's touch site.
     #: The statue stands on pad / d3 / d4 at 0.328 / 0.339 / 0.333 of each
     #: foot's load since physics r7 (40-episode means over steps 100-999, the

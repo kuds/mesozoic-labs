@@ -25,17 +25,17 @@ def test_first_dwell_requires_a_full_continuous_second():
         ("zero", 14044, [False, True, False]),
         ("nonstop", 14044, [True, False, True]),
         ("switch", 14044, [True, True, True]),
-        ("switch", 14042, [True, False, False]),  # Abruptly dropping the leg commands can topple the walker.
+        ("switch", 17077, [True, False, False]),  # Abruptly dropping the leg commands can topple the walker.
     ],
 )
 def test_scripted_controls(mode, seed, responses, capsys):
-    probe.main(["--mode", mode, "--speed", "0.2625", "--seeds", str(seed)])
+    probe.main(["--mode", mode, "--speed", "0.235", "--seeds", str(seed)])
     result = json.loads(capsys.readouterr().out)["runs"][0]
     walk, stop, restart = result["segments"]
     assert [s["phase"] for s in result["segments"]] == ["walk", "stop", "restart"]
     assert [s["response_observed"] for s in result["segments"]] == responses
     assert result["sequence_observed"] == all(responses)
-    if seed == 14042:
+    if seed == 17077:
         assert not result["full_horizon"]
         assert not stop["complete"]
         assert restart["pelvis_tracking_status"] == "not_observed"
@@ -71,7 +71,7 @@ def test_checkpoint_receives_updated_normalized_command_at_each_boundary(monkeyp
         return SimpleNamespace(predict=predict), stats, "model_vecnorm.pkl"
 
     monkeypatch.setattr(probe, "load_sb3_checkpoint", load)
-    probe.main(["--checkpoint", "model.zip", "--speed", "1.05"])
+    probe.main(["--checkpoint", "model.zip", "--speed", "0.94"])
     report = json.loads(capsys.readouterr().out)
     assert report["vecnormalize"] == "model_vecnorm.pkl"
     assert closed == [True]

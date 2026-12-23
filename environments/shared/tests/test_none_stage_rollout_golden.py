@@ -28,7 +28,8 @@ the tree of decision D-D61 (``fixtures/none_stage_rollout_golden.json``).
   complete current step info against a separate fixture. The two captures
   agree on every other component. Recover stages introduced after revision 2
   replay only their current measurements. The 100 Hz anatomical Compsognathus
-  likewise has a current capture separate from its two historical 50 Hz fixtures.
+  likewise has a current capture separate from its two historical 50 Hz fixtures,
+  and so do the T. rex and the Velociraptor on their plants built to an adult's proportions.
 * The digests name what moved and where: a one-ulp reward change and a
   changed info value type are each reported in their component and block.
 """
@@ -54,6 +55,7 @@ GOLDEN = golden.load_fixture()
 DIAGNOSTICS = golden.load_fixture(golden.DIAGNOSTICS_PATH)
 COMPSOGNATHUS_LONGIPES = golden.load_fixture(golden.COMPSOGNATHUS_LONGIPES_PATH)
 TYRANNOSAURUS_REX = golden.load_fixture(golden.TYRANNOSAURUS_REX_PATH)
+VELOCIRAPTOR_MONGOLIENSIS = golden.load_fixture(golden.VELOCIRAPTOR_MONGOLIENSIS_PATH)
 RECOVER = golden.load_fixture(golden.RECOVER_PATH)
 #: The second fixture, of the models added after decision D-D62.
 ADDED = golden.load_fixture(golden.ADDED_FIXTURE_PATH)
@@ -71,7 +73,8 @@ CURRENT_FIXTURE_OF = {
     **{spec: DIAGNOSTICS for spec in golden.REPLAYED_DIAGNOSTICS_SPECS},
     **{spec: COMPSOGNATHUS_LONGIPES for spec in golden.COMPSOGNATHUS_LONGIPES_SPECS},
     **{spec: TYRANNOSAURUS_REX for spec in golden.TYRANNOSAURUS_REX_SPECS},
-    **{spec: RECOVER for spec in golden.RECOVER_SPECS},
+    **{spec: VELOCIRAPTOR_MONGOLIENSIS for spec in golden.VELOCIRAPTOR_MONGOLIENSIS_SPECS},
+    **{spec: RECOVER for spec in golden.REPLAYED_RECOVER_SPECS},
 }
 REPLAYS = [
     pytest.param(spec, current, id=f"{label}-{golden.capture_id(*spec)}")
@@ -226,7 +229,8 @@ def test_the_golden_covers_every_command_free_stage():
             golden.REPLAYED_DIAGNOSTICS_SPECS,
             golden.COMPSOGNATHUS_LONGIPES_SPECS,
             golden.TYRANNOSAURUS_REX_SPECS,
-            golden.RECOVER_SPECS,
+            golden.VELOCIRAPTOR_MONGOLIENSIS_SPECS,
+            golden.REPLAYED_RECOVER_SPECS,
         )
     )
     for model_id, stage in CURRENT_FIXTURE_OF:
@@ -279,6 +283,22 @@ def test_the_tyrannosaurus_rex_golden_holds_the_plant_built_to_an_adults_proport
     for model_id, stage in golden.TYRANNOSAURUS_REX_SPECS:
         assert (model_id, stage) not in FIXTURE_OF
         old = golden.stored_capture(DIAGNOSTICS, model_id, stage)
+        current = _stored(model_id, stage, current=True)
+        assert old is not None and current["task_sha256"] != old["task_sha256"]
+        # The statue stands through every zero-action rollout.
+        for record in current["rollouts"]["zero"].values():
+            assert record["episodes"] == [{"start_step": 0, "length": golden.STEPS, "ended_by": "running"}]
+
+
+def test_the_velociraptor_mongoliensis_golden_holds_the_plant_built_to_an_adults_proportions():
+    _assert_fixture_layout(VELOCIRAPTOR_MONGOLIENSIS, golden.VELOCIRAPTOR_MONGOLIENSIS_SPECS, golden.DIAGNOSTICS_SCHEMA)
+    assert VELOCIRAPTOR_MONGOLIENSIS["source_modified_files"] == []
+    assert VELOCIRAPTOR_MONGOLIENSIS["land_diagnostics_revision"] == golden.LAND_DIAGNOSTICS_REVISION
+    # Recover joined the manifest after diagnostics revision 2, so its earlier capture is in the other fixture.
+    earlier = {"hold": DIAGNOSTICS, "recover": RECOVER}
+    for model_id, stage in golden.VELOCIRAPTOR_MONGOLIENSIS_SPECS:
+        assert (model_id, stage) not in FIXTURE_OF
+        old = golden.stored_capture(earlier[stage], model_id, stage)
         current = _stored(model_id, stage, current=True)
         assert old is not None and current["task_sha256"] != old["task_sha256"]
         # The statue stands through every zero-action rollout.

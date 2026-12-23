@@ -14,9 +14,13 @@ def test_skin_probe_measures_foot_without_changing_stance(tmp_path):
     probed = run(args, 0)
     skin = probed.pop("min_rendered_skin_floor_clearance_m")
     assert probed == unprobed
-    assert 0.01 < skin["ungual_II_horn"] < skin["hallux_claw_horn"]
-    assert skin["hallux_scale"] > 0.03
-    assert skin["digit_II_scale"] > 0
+    # The sickle claw is held up, 36.8 mm over the floor at its lowest. The small first toe hangs beside the end of the
+    # foot and points down and forward (Norell & Makovicky 1997, Fig. 6), so its claw ends 7.1 mm over the floor. In the
+    # skin of physics r6 that toe sat higher than the sickle claw's tip.
+    assert skin["ungual_II_horn"] > 0.03
+    assert 0.004 < skin["hallux_claw_horn"] < 0.01
+    assert skin["hallux_scale"] > 0.02
+    assert skin["digit_II_scale"] > 0.01
     for name in ("ball_scale", "digit_3_scale", "digit_4_scale", "ungual_3_horn", "ungual_4_horn"):
         assert abs(skin[name]) < 0.01
 

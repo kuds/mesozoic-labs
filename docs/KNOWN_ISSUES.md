@@ -2985,19 +2985,6 @@ Neutral-action stability and truly actuator-disabled passive behavior are now
 separate test contracts. Layered policy, physics, visual, and source identities
 are documented in [PLANT_CONTRACT.md](PLANT_CONTRACT.md).
 
-### An MJCF comment names the stages by their names before D-D82 — open (2026-12-10)
-
-- **LOW** — **a list of load-bearing constants still uses the old stage names.**
-  `velociraptor_mongoliensis_anatomical.xml:498` names "the
-  stance and locomotion gate rails", which are now the hold and locomote
-  stages' rails. The comment is a standing instruction (what to re-measure
-  after an edit), not a record. It was left unchanged because the plant
-  contract's source closure hashes the MJCF bytes
-  ([PLANT_CONTRACT.md](PLANT_CONTRACT.md)), and the D-D82 renames move no
-  plant digest. Update the comment at the next edit of its MJCF, which moves
-  that source closure anyway. (The T. rex's comment was updated with physics
-  r13.)
-
 ### Brachiosaurus mesh fingerprints on macOS ARM64
 
 The anatomical Brachiosaurus uses the Linux x86-64 reference for visual revision 3.
@@ -4021,8 +4008,9 @@ that day belong to the earlier body, that of commit `5394b859`.
   - the pivot (cell 14, its `s<N>_reward`, :1179) and the detailed table
     (:1267-1268) set the in-training best evaluation, `best_mean_reward`,
     beside `reward_threshold`, while the rail is judged on the selected
-    checkpoint's panel (`best_model_reward` first,
-    `environments/shared/reporting/gates.py:1720,1859`), the CSV's
+    checkpoint's panel (only `best_model_reward`, in `_reward_rail` and
+    `_reward_and_length_stage_gate` of
+    `environments/shared/reporting/gates.py`), the CSV's
     `selected_model_mean_reward` (`reporting/csv_output.py:304`);
   - a locomote stage is judged by `command_tracking/v1` on its own panels, and its
     family statistics reach the results CSV (the `command_*` columns,

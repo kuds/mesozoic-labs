@@ -208,14 +208,29 @@ class TestEvaluateStageGateRewardAndLength:
         passed, _ = evaluate_stage_gate(curriculum, {"best_model_reward": 150.0}, stage=3)
         assert passed is True
 
-    def test_falls_back_through_best_eval_to_the_live_mean(self):
-        """The trainers write "" for a metric they could not measure."""
-        passed, _ = evaluate_stage_gate(
-            {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 100.0},
-            {"best_model_reward": "", "best_eval_reward": "", "mean_reward": 150.0},
-            stage=2,
-        )
-        assert passed is True
+    @pytest.mark.parametrize("blank", ["", None, float("nan")], ids=["blank", "null", "nan"])
+    @pytest.mark.parametrize(
+        "elsewhere",
+        [
+            {"best_eval_reward": 2010.0, "best_eval_length": 1000.0},
+            {"mean_reward": 2010.0, "mean_episode_length": 1000.0, "mean_forward_vel": 2.5},
+        ],
+        ids=["in-training-peak", "final-checkpoint"],
+    )
+    def test_only_the_handed_on_checkpoints_panel_clears_a_floor(self, elsewhere, blank):
+        """The peak of many evaluations is biased upward, and either panel can describe another checkpoint."""
+        curriculum = {**self.CURRICULUM, "min_avg_reward": 2000.0}
+        unmeasured = dict.fromkeys(("best_model_reward", "best_model_length", "best_model_fwd_vel"), blank)
+        passed, failures = evaluate_stage_gate(curriculum, {**elsewhere, **unmeasured}, stage=2)
+        assert passed is False
+        assert [failure.split(" measurement", 1)[0] for failure in failures] == [
+            "no reward",
+            "no episode-length",
+            "no forward-velocity",
+        ]
+        assert all("the handed-on checkpoint was not evaluated" in failure for failure in failures)
+        measured = {"best_model_reward": 2010.0, "best_model_length": 800.0, "best_model_fwd_vel": 2.5}
+        assert evaluate_stage_gate(curriculum, measured, stage=2) == (True, [])
 
     def test_an_unmeasurable_criterion_fails_rather_than_passing(self):
         passed, failures = evaluate_stage_gate(
@@ -339,15 +354,6 @@ class TestEvaluateStageGateAdversarial:
         )
         assert passed is False
 
-    def test_a_nan_still_falls_through_to_a_finite_fallback(self):
-        """Rejecting NaN must not break the best_model -> best_eval -> mean chain."""
-        passed, _ = evaluate_stage_gate(
-            {"gate_kind": "reward_and_length/v1", "gate_schema_version": 1, "min_avg_reward": 100.0},
-            {"best_model_reward": float("nan"), "best_eval_reward": 150.0},
-            stage=2,
-        )
-        assert passed is True
-
     def test_a_declared_gate_with_no_threshold_checks_nothing_and_fails(self):
         """An empty conjunction is vacuously true, so it passed any policy."""
         passed, failures = evaluate_stage_gate(
@@ -413,9 +419,8 @@ class TestFiniteGateMetricCannotRaise:
 class TestUnmeasuredPanelMetricsFailByName:
     """Review ER4: an absent or null panel metric is unmeasured, never zero.
 
-    ``build_stage_results_from_eval_data`` now leaves the velocity/success
-    keys out when no post-training panel ran; the gate must name the missing
-    measurement rather than compare a fabricated 0.0 against the floor.
+    The gate must name the missing measurement rather than compare a
+    fabricated 0.0 against the floor.
     """
 
     CURRICULUM = {
@@ -428,17 +433,17 @@ class TestUnmeasuredPanelMetricsFailByName:
     @pytest.mark.parametrize(
         "results",
         [
-            {"mean_reward": 10.0},
-            {"mean_reward": 10.0, "mean_forward_vel": None},
+            {"best_model_reward": 10.0},
+            {"best_model_reward": 10.0, "best_model_fwd_vel": None},
         ],
         ids=["absent", "null"],
     )
     def test_names_each_unmeasured_criterion(self, results):
         passed, failures = evaluate_stage_gate(self.CURRICULUM, results, stage=2)
         assert passed is False
-        assert any("no forward-velocity measurement" in failure for failure in failures)
-        assert not any("0.00" in failure for failure in failures)
+        assert len(failures) == 1 and "no forward-velocity measurement" in failures[0]
+        assert "0.00" not in failures[0]
 
     def test_measured_metrics_still_judge_normally(self):
-        results = {"mean_reward": 10.0, "mean_forward_vel": 1.5}
+        results = {"best_model_reward": 10.0, "best_model_fwd_vel": 1.5}
         assert evaluate_stage_gate(self.CURRICULUM, results, stage=2) == (True, [])
