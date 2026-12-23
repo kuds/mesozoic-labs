@@ -34,8 +34,12 @@ The straight trial averaged 0.212 m/s including startup. Each turn continued thr
 half (another 5.52°). Repeating at 1 ms instead of 4 ms gave 2.538 m straight and ±11.05° of yaw.
 With the fins still, the animal sinks 0.166 m. Two extra trials cancel the net weight to check
 for spurious propulsion. With still fins it stays at rest. With straight strokes and fluid forces
-disabled the center of mass moves at most 0.62 mm (0.15 mm at 1 ms). All six trials had zero
-contacts. [Machine-readable checks and input hashes](validation.json)
+disabled the center of mass moves at most 0.62 mm (0.15 mm at 1 ms).
+[Machine-readable checks and input hashes](validation.json)
+
+Contacts are switched off for every part, so the zero contacts in the record prove nothing. The hulls
+of neighboring arms overlap at their bases by up to 0.12 m. With the fins working against each other
+for 40 s, the outer sections of neighboring arms run up to 0.07 m into each other.
 
 A straight stroke of the same amplitude, repeated for 40 s without feedback, tips the nose down and
 leaves ±0.5 m of depth after 25 s, because the fins sit 0.10 m above the axis of the body. A
@@ -65,14 +69,17 @@ arms and the 3,162 kg model mass are reconstruction parameters.
   first is fixed to the mantle, and springs at three two-axis bending joints hold the rest in the
   closed pose of a gliding animal. The XML defines the hinge limits and a neutrally buoyant
   reference. [physics.py](physics.py) sets the operating fin coefficients, servo gains and net weight.
+- Each fin is one rigid blade. In living finned octopuses the inner half is stiff and the outer half
+  bends.
 - The web between the arms is only drawn, like the suckers, cirri, eyes and funnel. It has no mass and
   feels no water. With its web the animal would weigh about 4.2 t instead of 3.2 t, and the drag and the
   inertia of the web are missing. Living animals also open the arms and the web into an umbrella. This
   model cannot.
 - The [water preset](../shared/still_seawater.xml) assumes uniform still seawater. The load is
   0.05% of weight in air (15.5 N downward), chosen from simulated lift capacity. Fossils do
-  not constrain this value. Buoyancy acts at each link's center of mass. With no passive
-  righting torque the animal must actively correct roll and pitch.
+  not constrain this value, and no density of a living finned octopus has been measured.
+  Buoyancy acts at each link's center of mass. With no passive righting torque the animal must
+  actively correct roll and pitch.
 - MuJoCo 3.10's [ellipsoid fluid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
   supplies drag, lift and the velocity terms of added mass. At each step the solver projects
   the acceleration reaction from each moving ellipsoid into the joints, including the bias
@@ -86,9 +93,10 @@ arms and the 3,162 kg model mass are reconstruction parameters.
   [hold and cruise recheck](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md).
 - The ordinary flapping gait is inspired by observations of living finned octopuses. These runs
   demonstrate motion in this simulator; the animal's actual stroke and speed are unknown.
-  The 2 s stroke is far too fast for this size. Small living finned octopuses take 3 to 9 s for a
-  stroke, and the estimate for an animal of 8 m is 12 s, within 7 to 25 s.
   [In situ observations of cirrates](https://doi.org/10.1007/s002270050152)
+- The 2 s stroke is probably far too fast for this size. Small living finned octopuses take 3 to 9 s
+  for a stroke when they cruise. The value chosen for an animal of 8 m is 12 s, and 7 to 25 s would be
+  defensible. [Films and publications](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#sources)
 
 ## Reproduce
 
@@ -97,9 +105,9 @@ arms and the 3,162 kg model mass are reconstruction parameters.
 The viewer loads the checked-in [surface definitions](surfaces.xml) with the model. The mantle,
 head, arms, web and mouth are one closed surface. The fins blend onto the mantle at their bases.
 The web follows both neighboring arms as they bend and lies in 22 folds around the closed arms. A
-view into the arm crown shows the closed mouth and, on each arm, a single row of 73 suckers flanked
-by 59 pairs of long, thread-like cirri. The depth of the web, the number of suckers and the outline
-of the fins are estimates from living finned octopuses. The colors are chosen. The
+view into the arm crown shows the mouth as a dark pit and, on each arm, a single row of 73 suckers
+flanked by 59 pairs of long, thread-like cirri. The depth of the web, the number of suckers and the
+outline of the fins are estimates from living finned octopuses. The colors are chosen. The
 [proportions review](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#evidence) gives the sources.
 
 As on the project's anatomical *T. rex* and *Velociraptor*, the visible skin has bone weights
@@ -107,7 +115,7 @@ across moving joints. A script in this repository makes the swimmer's skin. The 
 sculpted in Blender, from the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
 The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
 The [surface generator](build_surfaces.py) reads the arms, the fin hinges and the mantle tip from
-the model and the rest from one table of evidence, shapes the tissues in the neutral bind pose and
+the model and the rest from tables of evidence, shapes the tissues in the neutral bind pose and
 writes native MuJoCo skins and textures. To regenerate those assets, install the authoring
 dependencies and run the following commands from the repository root. The
 [validation record](validation.json) hashes the assets, so regenerate it afterwards.

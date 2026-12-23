@@ -5,7 +5,7 @@ added-mass term is put in? This folder keeps the code, controllers, raw results 
 investigation. It was run in a session scratch directory on 2026-12-07/08 and moved here on 2026-12-08;
 nothing in it is imported by the rest of the repository.
 
-*Note, 2026-12-23:* every number here belongs to the body of commit `5394b859`. The scripts load the current model, whose [proportions changed](../../reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md) that day, so check out that commit to repeat them. On the new body three of the five tests in `test_added_mass.py` fail, because they compare with values of the old one.
+*Note, 2026-12-23:* every number here belongs to the body of commit `5394b859`. The scripts load the current model, whose [proportions changed](../../reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md) that day, so check out that commit to repeat them. On the new body three of the five tests in `test_added_mass.py` fail. All three compare with values of the old body. In addition the lagged solver (`added_mass_lagged.py`) takes wrong axes for the water forces on the new fins. It gives 1,074 kg of added mass in surge where the exact solver gives 535 kg. Do not use it with the new body.
 
 **Short answer** (from [REPORT.md](REPORT.md), section 1): only barely. With complete added mass the swimmer
 holds up to a deficit of about δ = 0.1 % (28 N) with the free four-value action A4, loitering; nothing held

@@ -44,7 +44,7 @@ class Limits(NamedTuple):
 
 
 def limits(species: str) -> Limits:
-    # The fin swimmer's fastest command is 93% of its speed at full stroke, 0.344 m/s.
+    # The fin swimmer's fastest command is 93% of its speed at full stroke, 0.343 m/s.
     return Limits(DEPTH_M, DRIFT_M, 0.32) if species == FIN else Limits(0.05, 0.2, 0.04)
 
 
