@@ -118,14 +118,93 @@ episodes with the final checkpoints trained from 0.50:
 | Left-right alternation index | −0.07 / −0.06 | −0.00 / +0.00 |
 | Restart after a stop | +0.04 / +0.04 s | −0.01 / +0.00 s |
 
-These short runs now walk like the guide. They do not beat it. The number of passes did not change: 36 and 37 of 40 from
-either start, against 37 for the guide. The task is unchanged, so earlier checkpoints stay valid.
+On Follow these short runs now walk like the guide and do not beat it. The number of passes did not change: 36 and 37 of
+40 from either start, against 37 for the guide. On 40 fresh straight walks (Locomote, seeds from 81000) their final
+Locomote checkpoints were slightly better than the guide: about 0.001 m/s faster, with 8–9% less slip (1.9 against
+2.0 mm/s). All of them passed, against 38 and 39 of 40 from the 0.50 start. The task is unchanged, so earlier checkpoints
+stay valid.
+
+As a last check, seeds 50, 54 and 58 were trained from the new start with the full notebook recipe. All three passed the
+official gates: 20 of 20 walks, 5 of 5 stands and 20 of 20 Follow episodes. On 40 Follow episodes kept unused until then
+(seeds 82000–82039), the checkpoints the gate selected passed 39 each and the guide 38. They were 0.0005–0.0008 m/s
+faster than the guide and slipped 3–4% less, so in practice they walk the same.
+
+Training up to 400,000 Locomote steps did not help. With the speed ramp and the warm-up limits switched off, seed 58's final
+Locomote checkpoint passed 40 of 40 straight walks after 100,000 steps and 37 of 40 after 400,000. The longer run's steps
+were less even (left-right alternation index 0.92 against 1.00) and slipped more. Two more 400,000-step runs, trained
+with joint-zero errors (see below), passed 40 of 40 with an index of 0.96 and 0.99. The reward does not price evenness, so
+judge longer runs by the gate, not by their reward.
 
 The core robot lacks 15 of the 59 inputs. The selected policies from the 0.50 start were run on the same 40 episodes with
 the commanded speed standing in for the measured forward speed and constants for the other 14. They had no falls and
 passed about as many as with the real values. The same held after adding a 2° pitch tilt, a 1° roll tilt and a 0.02 rad/s
 bias to the IMU and one control step of sensor delay. These policies depend little on their inputs, so this says little
 about one trained for longer.
+
+### What the walk tolerates
+
+Measured on 23 December 2026, in simulation only. Unless noted, this is the fixed guide on Follow episodes. The guide
+ignores its sensors, so these results do not carry over to a policy that reacts to them. No episode in any of these tests
+ended in a fall.
+
+**Joint zeros matter most of the build errors tested.** Each leg joint's zero was set wrong by a random amount up to the
+limit shown, unseen by its encoder. Every row uses the same 24 episodes (seeds 80000–80023):
+
+| Zero error | Passed | Left-right alternation index |
+|---|---:|---:|
+| None | 21 | 0.96 |
+| Up to 0.25° in every joint | 21 | 0.94 |
+| Up to 0.5° in every joint | 17 | 0.89 |
+| Up to 1° in every joint | 14 | 0.82 |
+| Up to 1° in the four hip-pitch joints only | 21 | 0.94 |
+| Up to 1° in the four hip-roll joints only | 20 | 0.90 |
+| Up to 1° in the four knees only | 17 | 0.86 |
+
+Three episodes miss in every row, also without an error, because a turn settles too slowly. Every added miss is uneven
+left-right steps. The knees looked worst and the hip roll next, but 24 episodes do not separate those two. Hip pitch
+hardly mattered. Calibrate the joint zeros to about 0.25°, the knees and hip roll first.
+
+Training absorbs little of a zero error so far. Two policies trained for 400,000 Locomote steps with errors of up to 1°
+drawn afresh each episode passed 16 of these 24 each (seeds 50 and 58). That is not clearly different from the guide's 14.
+The two short runs passed 13 each, and one 400,000-step run without such errors passed 11.
+
+**Other conditions**, 12 episodes each (seeds 83000–83011). Normal here is a 10 ms servo delay, friction 0.6–1.0, servo
+stiffness 90–110% and a force limit of 85–100%:
+
+| Condition | Passed | Over the provisional continuous rating for 1 s |
+|---|---:|---:|
+| Normal | 12 | 1 |
+| Friction 0.25 / 0.4 / 1.2 | 12 / 12 / 11 | 1 / 0 / 0 |
+| Servo delay 30 / 50 ms in total | 11 / 11 | 1 / 1 |
+| Servo force limit at 70% | 12 | 1 |
+| Servo stiffness at 60% | 11 | 0 |
+| 2 kg payload | 11 | 8 |
+| 2.7 times the rotor inertia in all but the fore knees | 12 | 3 |
+| That inertia, zero errors up to 1° and friction 1.2 | 8 | 7 |
+| Pushes at 0.5 / 1.0 of the capture speed, every 5 s | 10 / 5 | 5 / 12 |
+
+**Uneven floors.** The guide walked straight ahead at 0.25 m/s for 12 s, 12 times on each floor (seeds 85000–85011). The
+first 0.8 m was flat. After that came smooth bumps up to 5, 10 or 20 mm high, or gently rolling ground whose steepest spots
+were 3° or 6°, typically about 1° and 2°. It covered 2.7–2.8 m on average and finished at most 7 cm to the side and 1.5°
+off its heading. On the 20 mm bumps the body rolled through 9.9° on average, against 4.2° on a flat floor. A steady ramp
+and obstacles with edges, such as cables and thresholds, were not tested.
+
+**Faster or livelier walks**, 24 fresh episodes each (seeds 84100–84123), with the guide alone. These are options, not the
+committed walk:
+
+| Walk | Passed | Mean speed | Slip | Body roll, standard deviation |
+|---|---:|---:|---:|---:|
+| Committed: 1.04 s stride, 0.25 m/s | 24 | 0.179 m/s | 2.7 mm/s | 0.64° |
+| 0.90 s stride, 0.275 m/s | 24 | 0.194 m/s | 2.5 mm/s | 0.69° |
+| 0.85 s stride, 0.30 m/s | 24 | 0.203 m/s | 3.5 mm/s | 0.98° |
+| 0.25 m/s with 1.4 times the sway and 3 times the heave | 24 | 0.177 m/s | 2.9 mm/s | 0.89° |
+| 0.275 m/s with the same extra body motion | 23 | 0.180 m/s | 4.7 mm/s | 1.33° |
+
+Mean speed includes slower commands, starts and stops. No policy has been trained on these options. The two short-run policies
+from the 0.70 start, trained on the committed walk, also passed all 24 episodes of each of the first three options. They
+slipped about 0.2 mm/s more than the guide at 0.275 m/s and 0.6 mm/s more at 0.30 m/s. A 0.80 s stride at 0.30 m/s passed 14 of 16 in a first look (seeds
+84000–84015) and slipped 5.9 mm/s, against 2.6 mm/s for the committed walk. Not tested: motor heating over minutes, gear
+backlash and cable drag.
 
 ## Revision 2 at 15.5 kg, earlier walk
 
