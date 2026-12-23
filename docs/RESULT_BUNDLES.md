@@ -209,7 +209,8 @@ was judged under —
 `gate_sha256`, its digest (decision D-A22) — which reuse rule 7 compares with
 the reusing run's gate; a verdict written before D-A22 lacks both and is not
 a trunk until re-backfilled with `--force` (`--gate current` after a threshold
-edit, for a `reward_and_length/v1` directory) — never, in a run whose bundle
+edit, for a `reward_and_length/v1` directory with `evaluation_selected.csv`)
+— never, in a run whose bundle
 is `complete`, whose verdicts stay as published (decision D-B8 as amended
 2026-11-24) — and a copied verdict whose
 `gate_sha256` is not the digest of its `gate` block fails the audit.
@@ -347,6 +348,19 @@ validator treats disagreements as conflicts.
 | `evaluation_final.csv` | `final_eval_reward` in JSON, `last_mean_reward` in CSV | Final checkpoint evaluated with its own normalization statistics |
 | `evaluation_selected.csv` | `selected_model_reward` in JSON, `selected_model_mean_reward` in CSV | Handoff checkpoint evaluated with the statistics selected alongside it |
 | Gate panel | Gate-specific counts, bounds and recorded verdict | Whether the evaluated policy met this stage's criteria |
+
+Reward, length and velocity floors read only the handoff checkpoint's panel
+(`best_model_*` in the judge's results). The in-training peak is the highest
+of many evaluations, so it is biased upward, and both it and the final panel
+can describe another checkpoint. A stage without the handoff panel fails as
+unmeasured. Earlier judges accepted the other two in its place. A recorded
+pass that shows this for its reward or length floor is not reused as an
+ancestor or counted as a replicate until it is re-judged with the results
+`evaluate_stage_checkpoints` returns.
+
+The command-line `curriculum` is the exception. It still judges a
+`reward_and_length/v1` stage on its in-training evaluations, and its verdict
+records no `stage_result` (KNOWN_ISSUES, cli-notebook-judging-parity).
 
 The CLI, notebook and evidence reader use `result_metrics.evaluation_panel`
 for episode statistics. Each episode gets equal weight. The spread is the

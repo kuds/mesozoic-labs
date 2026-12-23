@@ -6,9 +6,9 @@ import {AnatomyDetail} from '@site/src/components/AnimalPage/AnatomyDetail';
 import {ScriptedReplay} from '@site/src/components/AnimalPage/ScriptedReplay';
 import styles from '@site/src/components/AnimalPage/styles.module.css';
 import {KEUPPIA} from '@site/src/data/animals';
-import measurements from '../../../../examples/keuppia_levante/validation.json';
+import measurements from '@site/src/data/studies/keuppia_levante/validation.json';
 
-const replay = require('../../../../examples/keuppia_levante/arm.gif').default;
+const replay = require('@site/src/data/studies/keuppia_levante/arm.gif').default;
 const study = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/main/examples/keuppia_levante/';
 
 export default function KeuppiaPage() {

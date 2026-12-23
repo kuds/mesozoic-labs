@@ -22,6 +22,9 @@ mesozoic-labs/
 ├── configs/              # species_manifest.toml, the plant-contract, certification and digest
 │                         # files, and configs/<species>/<embodiment>/ per model with its
 │                         # stages.toml, stage TOMLs and behavior recipes
+├── media/                # what the website takes from here: the species catalog JSON and the training
+│                         # videos with their posters
+├── tools/                # scripts that draw the models for the website's turntables and 3D explorer
 ├── notebooks/            # Jupyter and Colab notebooks (.ipynb only)
 ├── notebook_support/     # Python helpers for notebooks run from a source checkout
 │   ├── colab/            # runtime setup and dependency installation
@@ -30,9 +33,10 @@ mesozoic-labs/
 ├── docs/                 # plans, records, living reference and the generated species catalog
 │                         # (map: docs/README.md)
 ├── examples/             # standalone MuJoCo experiments, with common scenes and measurements in shared/
-├── art/                  # Blender sources of the adult T. rex and the tools that export skins (see art/README.md)
-└── website/              # the documentation site (Docusaurus)
+└── deploy/               # training jobs on Google Batch
 ```
+
+The documentation site (Docusaurus) is in `website/`.
 
 For registered environments a model is the pair (species, embodiment). `environments/<species>/` holds
 species-level material and `environments/<species>/<embodiment>/` holds one
@@ -62,9 +66,9 @@ cells and leaves their JSON formatting to Jupyter. Both Ruff and mypy
 check the Python helpers in `notebook_support/`.
 
 ```bash
-ruff check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
-ruff format --check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
-mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+ruff check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+ruff format --check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 Use `ruff check --fix` or `ruff format` on the files you changed to apply fixes.
@@ -76,7 +80,7 @@ CPU build of PyTorch before the development dependencies.
 ```bash
 python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
 python -m pip install -c constraints.txt -e ".[all]"
-mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 ```
 
 The `dev` extra, pre-commit hooks and CI use the same Ruff and mypy versions.
@@ -133,7 +137,7 @@ their checkout-only fixtures out of the wheel. Training from a wheel writes to
 `logs/` under the current directory. Source installs keep the checkout's
 `logs/` default. Use `--output-dir` to choose a different location.
 
-Site PRs run [keyboard and accessibility checks](website/ACCESSIBILITY.md)
+Site PRs run keyboard and accessibility checks (`website/ACCESSIBILITY.md`)
 on desktop and narrow screens. The nightly site run also scans every built page.
 
 ### Generated data and coverage
@@ -141,12 +145,17 @@ on desktop and narrow screens. The nightly site run also scans every built page.
 After changing a model, a stage config, a manifest entry, a notebook path, a
 video or a result summary, regenerate the generated public data (the root
 README's species and notebook tables, `docs/SPECIES_CATALOG.md` and
-`website/src/data/species.generated.json`) and verify it, as CI does:
+`media/species.generated.json`) and verify it, as CI does:
 
 ```bash
 python -m environments.shared.species_catalog
 python -m environments.shared.species_catalog --check
 ```
+
+The website builds from its own copies. The first command also refreshes the
+site's JSON. After adding or replacing a stage video, copy it from
+`media/videos/` to `website/static/videos/` and its poster from
+`media/posters/` to `website/static/img/posters/`. A test compares the copies.
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
 CI's `coverage` job requires all six matrix results and the individual SB3
@@ -174,7 +183,7 @@ step.
    terrain contact. For a dry mechanism, use gravity, joints and surface contacts appropriate to the bench.
    For soft anatomy that crosses joints, MuJoCo skins can follow several bodies. The anatomical
    Velociraptor uses the [skin builder](environments/shared/skin_builder.py) for this. The anatomical
-   T. rex wears a [sculpted skin exported from Blender](art/tools/export_training_skin.py). Give collision,
+   T. rex wears a [sculpted skin exported from Blender](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/tools/export_training_skin.py). Give collision,
    mass and fluid response to the underlying physics geoms. Compare trajectories before and after a
    visual change, and inspect both the resting and fully actuated poses for gaps or detached detail.
 3. Publish a reproducible scripted trial. For swimming, measure forward and lateral travel, heading and
@@ -182,9 +191,9 @@ step.
    disabled. For an arm, report tendon tension, tip displacement and return error. Put the run commands,
    pass criteria, measured results and replay alongside the model.
 4. Add an animal profile under `website/src/pages/animals/` and a directory entry in
-   [animals.ts](website/src/data/animals.ts). Link the profile, experiment and replay from the
+   `website/src/data/animals.ts`. Link the profile, experiment and replay from the
    [marine examples](README.md#marine-animal-examples) and the
-   [aquatic modeling guide](website/docs/aquatic-models.md). Label the animal's habitat, the simulated
+   [aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models). Label the animal's habitat, the simulated
    medium and the controller on the profile.
 
 Scripted references run directly in MuJoCo. To make an animal selectable for policy training, also
@@ -324,10 +333,12 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
      raises when `training_backends` differs from the environment's
      `supported_training_backends` (step 4)
    - Declare success semantics for `stable-baselines3`
-   - Declare only existing, provenance-labelled result summaries or stage videos
+   - Declare only existing, provenance-labelled result summaries or stage videos.
+     A video goes into `media/videos/` and a still from it, with the same name,
+     into `media/posters/`
    - Run `python -m environments.shared.species_catalog` to regenerate the
      README blocks, `docs/SPECIES_CATALOG.md` and
-     `website/src/data/species.generated.json`
+     `media/species.generated.json`
    - Run `python -m environments.shared.species_catalog --check` to verify that
      generated data and declared artifacts are current
    - Once its stages and behavior recipes are in place, run
@@ -354,13 +365,13 @@ Use the binomial in snake_case for `<species>` and its PascalCase form for `<Spe
       autogenerated, so `website/sidebars.ts` needs no edit
     - Add the model to the model list in `website/docs/intro.md`, its row to
       the model table in `docs/SPECIES_NAMING.md` and its Gymnasium ID to the
-      list in `website/docs/api/overview.md` (contract tests compare the three
-      lists and the `_category_.json` with the manifest), and update the
+      list in `website/docs/api/overview.md` (tests compare the three lists and
+      the `_category_.json` with the manifest or the catalog), and update the
       counts those pages state, as step 6 of the next section lists them
     - Add the animal page's still image
       `website/static/img/animals/<species>-anatomical.webp` and its rotating
-      view (`python website/scripts/render_turntables.py <species>-anatomical`).
-      Run `python website/scripts/export_specimens.py <species>-anatomical` to
+      view (`python -m tools.render_turntables <species>-anatomical`).
+      Run `python -m tools.export_specimens <species>-anatomical` to
       export the 3D explorer's GLB and update its reference-pose dimensions.
     - Write `website/docs/fossil-record/<species>.md` for the species profile.
       Identify the fossil material, cite the published descriptions or studies,
@@ -417,8 +428,8 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    and assembled into the profile with
    `python -m environments.shared.scripts.assemble_recovery_profile`
    ([the Compsognathus calibration guide](environments/compsognathus_longipes/RECOVERY_CALIBRATION.md)).
-6. **The documentation** (contract tests compare the three model lists with
-   the manifest):
+6. **The documentation** (tests compare the three model lists with the
+   manifest or the catalog):
    - `website/docs/models/<species>/robot.mdx` and a robot column in the
      species README's Models table
    - a link to the model page in the model list of `website/docs/intro.md`
@@ -430,12 +441,12 @@ until one is adopted (the maintainer's decision of 2026-11-26):
    - the still image `website/static/img/animals/<species>-robot.webp` that
      `animalModelImage` (`website/src/data/animals.ts`) names for the model's
      animal page, with its source in `website/static/img/animals/SOURCES.md`,
-     and the rotating view: `python website/scripts/render_turntables.py <species>-robot`
+     and the rotating view: `python -m tools.render_turntables <species>-robot`
      renders it from the robot's MJCF into `website/static/videos/turntables/`
      (`website/tests/animal_images.test.mjs` fails for a catalog model
      without both)
    - the 3D model and dimensions for comparison with a person or a metre cube.
-     Run `python website/scripts/export_specimens.py <species>-robot` and commit
+     Run `python -m tools.export_specimens <species>-robot` and commit
      the GLB in `website/static/models/` and the updated
      `website/src/data/modelDimensions.generated.json`.
    - the robot page's text in

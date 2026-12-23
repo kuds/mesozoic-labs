@@ -51,8 +51,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 from ..curriculum.command_tracking_evidence import COMMAND_TRACKING_STAGE_RESULT_KEYS
+from ..curriculum.gate_schema import finite_gate_metric
 from ..curriculum.hold_panel import HOLD_STAGE_RESULT_KEYS
-from ..curriculum.recovery_gate import RECOVERY_SUMMARY_KEYS
+from ..curriculum.recovery_gate import RECOVERY_GATE_KIND, RECOVERY_SUMMARY_KEYS
 from ..file_io import atomic_write_text
 from ..model_id import ModelId
 from ..record_fields import is_sha256_digest
@@ -284,14 +285,50 @@ def read_gate_verdict(stage_dir: "str | Path") -> "dict[str, Any] | None":
     return verdict
 
 
+#: The floors ``reporting.gates`` reads from the handed-on checkpoint's panel, by gate kind.
+_HANDOFF_PANEL_FLOORS = {
+    "reward_and_length/v1": {"min_avg_reward": "best_model_reward", "min_avg_episode_length": "best_model_length"},
+    RECOVERY_GATE_KIND: {"min_avg_reward": "best_model_reward"},
+}
+
+
+def unmeasured_floor_reason(verdict: Mapping[str, Any]) -> str | None:
+    """Why a verdict's own record shows a floor judged without the handed-on checkpoint's panel, else None.
+
+    The judge used to read a missing reward or length from in-training and
+    final-checkpoint results. The gate digest did not change when that
+    stopped, so such a pass still matches its gate and has to be recognised
+    here. The velocity floor is left out: those older verdicts took it from a
+    panel on the handed-on checkpoint. A verdict with no ``stage_result``
+    (the CLI's in-training manager, decision D-A5) cannot show the fallback
+    and is left to the other rules.
+    """
+    gate = verdict.get("gate")
+    result = verdict.get("stage_result")
+    if not isinstance(gate, Mapping) or not isinstance(result, Mapping):
+        return None
+    thresholds = gate.get("thresholds")
+    if not isinstance(thresholds, Mapping):
+        return None
+    unmeasured = [
+        f"{floor} without {metric}"
+        for floor, metric in _HANDOFF_PANEL_FLOORS.get(str(gate.get("gate_kind")), {}).items()
+        if thresholds.get(floor) is not None and finite_gate_metric(result.get(metric)) is None
+    ]
+    if not unmeasured:
+        return None
+    return f"judged {' and '.join(unmeasured)}, so the handed-on checkpoint was never measured against its gate"
+
+
 def verdict_is_reusable(verdict: "Mapping[str, Any] | None") -> bool:
     """Whether a verdict certifies a handoff pair another run may reuse.
 
-    True only for a passed verdict that hashes BOTH handoff files; a
-    missing verdict (None), a failed one, or one without a hashed
-    checkpoint or normalization sidecar is not reusable.
+    True only for a passed verdict that hashes BOTH handoff files and judged
+    its floors on them; a missing verdict (None), a failed one, one without a
+    hashed checkpoint or normalization sidecar, or one with an
+    :func:`unmeasured_floor_reason` is not reusable.
     """
-    if verdict is None or verdict.get("passed") is not True:
+    if verdict is None or verdict.get("passed") is not True or unmeasured_floor_reason(verdict) is not None:
         return False
     return all(
         isinstance(verdict.get(key), str) and bool(verdict.get(key))

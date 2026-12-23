@@ -15,7 +15,10 @@ on:
       - "results/README.md"
       - "environments/**"
       - "examples/**"
+      - "tools/**"
       - "configs/**"
+      # The species catalog and the stage videos and posters its manifest names.
+      - "media/**"
       - "deploy/batch/**"
       # docs/** rather than docs/*.md: the investigations/reviews/hardware
       # subdirectories were silently outside CI (gap review CI7).
@@ -29,11 +32,9 @@ on:
       # test_reporting_runs_summary.py validates the offline-judgement ledger,
       # so a records PR that only adds rows to it must run that check.
       - "results/offline_judgements.csv"
-      - "website/blog/**"
-      - "website/docs/**"
-      # test_species_catalog.py checks the adapter and TSX consumers on website-only changes.
-      - "website/src/**"
-      - "website/scripts/**"
+      # test_species_catalog.py compares the site's copies with their originals.
+      - "website/docs/models/*/img/**"
+      - "website/src/data/**"
       - "website/static/videos/**"
       - "website/static/img/posters/**"
       - "pyproject.toml"
@@ -103,13 +104,13 @@ jobs:
         run: pip install "ruff==0.17.7" "mypy==2.4.1" gymnasium numpy packaging -c constraints.txt
 
       - name: Ruff lint
-        run: ruff check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+        run: ruff check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
 
       - name: Ruff format check
-        run: ruff format --check environments/ examples/ website/scripts/ notebook_support/ notebooks/ .github/scripts/ conftest.py
+        run: ruff format --check environments/ examples/ tools/ notebook_support/ notebooks/ .github/scripts/ conftest.py
 
       - name: mypy
-        run: mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+        run: mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 
       - name: Validate notebooks (parse every code cell)
         # notebooks/** triggers this workflow but nothing parsed them: a
@@ -414,7 +415,7 @@ jobs:
         if: matrix.suite == 'integration'
         run: |
           python -m pip install "mypy==2.4.1"
-          mypy environments/ examples/ website/scripts/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
+          mypy environments/ examples/ tools/ notebook_support/ .github/scripts/ conftest.py --ignore-missing-imports
 
       # Run all species and notebook parameters on the nightly schedule,
       # manual dispatch and full-ci label. Otherwise keep one representative

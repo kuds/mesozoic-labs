@@ -27,7 +27,7 @@ The posture limits from physics r7 are retired.
 
 - **Proportions.** Every joint center, mass, center of mass and inertia is that of a 9.2-tonne adult times the scale.
   The hips stand 0.625 m up, 0.25 of the snout-to-tail length, and the visible animal is 2.56 m long. The
-  [measurements and their sources](../../art/tyrannosaurus_rex/sculpt/adult.json) are kept with the art, and
+  [measurements and their sources](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/tyrannosaurus_rex/sculpt/adult.json) are kept with the art, and
   [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the joint centers, the total mass and the
   center of mass to them. One thing departs from the adult: each foot stands 12 mm further out than in its narrow
   walking track, which keeps the inner toes of the two feet apart once the animal has settled.
@@ -72,7 +72,7 @@ checkpoints on the physics r11 model ([`scripts/replay_walk.py`](scripts/replay_
 which runs in a checkout of `3368abe` or earlier: the current environment refuses the archived configs' bite and prey
 arguments and observes 59 values, not their 63). [`tests/test_reference_walk.py`](tests/test_reference_walk.py)
 checks the walk, [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and
-the [walking replay](../../website/static/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4) shows a noisy
+the [walking replay](https://mesozoiclabs.com/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4) shows a noisy
 walking trial with a close-up of the feet and their measured loads.
 
 ## Run the model
@@ -118,9 +118,9 @@ skeleton. `demo_skin rig` exports the skeleton and current skin that the Blender
 `--trace walk.npz` adds the recorded walk, so Blender can play and render it too.
 
 The model's own skin is a lighter copy of the adult sculpted in Blender.
-[`art/tools/export_training_skin.py`](../../art/tools/export_training_skin.py) makes it: it scales the sculpt, moves
-it onto this skeleton and thins it out. The Blender scene is too large for this repository, so the
-[art folder's guide](../../art/README.md) explains how to build it and export this skin. After any change to a leg,
+[`tools/export_training_skin.py`](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/tools/export_training_skin.py) makes it: it scales the sculpt, moves
+it onto this skeleton and thins it out. The Blender scene is in the skins repository, whose
+[guide](https://github.com/mesozoic-labs/mesozoic-skins/blob/main/README.md) explains how to change it and export this skin. After any change to a leg,
 trunk or tail measurement, export the skin again.
 
 ## Training

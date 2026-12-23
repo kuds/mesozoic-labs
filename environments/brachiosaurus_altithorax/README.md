@@ -75,7 +75,7 @@ feet loaded at once, airborne substeps, contact slip, and the torso's bob, pitch
 from a noise-free reset; `--seed` and `--reset-noise` start from a perturbed pose.
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the walk,
 [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and the
-[walking replay](../../website/static/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) shows the
+[walking replay](https://mesozoiclabs.com/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) shows the
 noise-free run with its measured contacts.
 
 ## Run the model

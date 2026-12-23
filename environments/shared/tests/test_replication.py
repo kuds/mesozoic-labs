@@ -26,7 +26,10 @@ from environments.shared.replication import REPLICATE_RUN_FIELDS, discover_repli
 from environments.shared.stage_manifest import load_stage_manifest
 
 from .ancestors_helpers import (
+    IN_TRAINING_RESULT,
+    MEASURED_RESULT,
     OTHER_TASK,
+    REWARD_CURRICULUM,
     STANCE_CURRICULUM,
     STANCE_TASK,
     build_trunk_run,
@@ -285,6 +288,26 @@ def test_discover_replicates_for_run_skips_a_failed_or_unjudged_node(log_base: P
 
     unjudged = _run(log_base, "20260903_120000", seed=44, verdict=False)
     assert discover_replicates_for_run(unjudged, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant()) == {}
+
+
+def test_a_pass_on_in_training_results_is_no_replicate_and_counts_none(log_base: Path, caplog: Any) -> None:
+    """Such a pass keeps its gate digest, so it is recognised by its own record, on either side of the count."""
+    measured = _run(log_base, "20260901_120000", seed=42, curriculum=REWARD_CURRICULUM, stage_result=MEASURED_RESULT)
+    unmeasured = _run(
+        log_base, "20260902_120000", seed=43, curriculum=REWARD_CURRICULUM, stage_result=IN_TRAINING_RESULT
+    )
+    _run(log_base, "20260903_120000", seed=44, curriculum=REWARD_CURRICULUM, stage_result=MEASURED_RESULT)
+
+    with caplog.at_level(logging.INFO, logger="environments.shared.replication"):
+        replicates = discover_replicates_for_run(measured, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant())
+    assert replicates == {"1": [{"run_id": "20260903_120000", "training_seed": 44}]}
+    skipped = [record.getMessage() for record in caplog.records if "skipping 20260902_120000" in record.getMessage()]
+    assert skipped and all(
+        "its verdict judged min_avg_reward without best_model_reward" in message
+        and "evaluate_stage_checkpoints" in message
+        for message in skipped
+    )
+    assert discover_replicates_for_run(unmeasured, model_id=TYRANNOSAURUS_REX, plant_identity=trunk_plant()) == {}
 
 
 def test_a_pre_d_a21_node_derives_its_own_recipe_digest(log_base: Path) -> None:

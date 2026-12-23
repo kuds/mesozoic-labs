@@ -23,13 +23,16 @@ from environments.shared.species_catalog import (
     _HEADLINE_BY_GATE_KIND,
     _STANCE_V2_EXPORTED_KEYS,
     CATALOG_PAGE_DIR,
+    CATALOG_SCHEMA_VERSION,
     DEFAULT_CATALOG_PAGE_PATH,
     DEFAULT_MANIFEST_PATH,
     DEFAULT_OUTPUT_PATH,
     DEFAULT_PLANT_MANIFEST_PATH,
     DEFAULT_README_PATH,
     DEFAULT_STAGE_THRESHOLD,
+    MEDIA_DIR,
     REPOSITORY_ROOT,
+    WEBSITE_COPY,
     CatalogError,
     _build_deliverable_metrics,
     _build_result,
@@ -857,9 +860,6 @@ def test_public_notebook_references_are_manifested_and_exist() -> None:
     public_documents = [
         REPOSITORY_ROOT / "README.md",
         *sorted((REPOSITORY_ROOT / "environments").glob("*/README.md")),
-        *sorted((REPOSITORY_ROOT / "website" / "blog").rglob("*.md")),
-        *sorted((REPOSITORY_ROOT / "website" / "docs").rglob("*.md")),
-        *sorted((REPOSITORY_ROOT / "website" / "docs").rglob("*.mdx")),
         *sorted((REPOSITORY_ROOT / "docs").glob("*.md")),
     ]
     notebook_pattern = re.compile(r"notebooks/[A-Za-z0-9_./-]+\.ipynb")
@@ -974,52 +974,6 @@ def test_sb3_notebook_routes_every_bundle_write_through_chain_results() -> None:
         'print("Training complete!")'
     )
     assert joined.count('print("Training complete!")') == 1
-
-
-@pytest.mark.parametrize("model_id", MODEL_IDS, ids=lambda m: f"{m.species}-{m.embodiment}")
-def test_public_model_pages_render_generated_catalog(model_id: ModelId) -> None:
-    page = (
-        REPOSITORY_ROOT / "website" / "docs" / "models" / model_id.species / f"{model_id.embodiment}.mdx"
-    ).read_text(encoding="utf-8")
-
-    assert "import SpeciesCatalog from '@site/src/components/SpeciesCatalog';" in page
-    assert f"requireModel('{model_id.species}', '{model_id.embodiment}')" in page
-    assert "<SpeciesCatalog species={" in page
-
-
-def test_every_species_model_page_is_tracked_by_git() -> None:
-    """A page present on disk but untracked builds locally and breaks CI.
-
-    ``.gitignore`` carried an unanchored ``models/`` rule for training
-    artifacts, which also matched ``website/docs/models/``.  Pages added before
-    that rule stayed tracked (git never ignores tracked files), so the
-    directory looked fine while every *new* page was silently dropped by
-    ``git add -A``.  The Docusaurus build then failed on a sidebar entry
-    pointing at a document that did not exist in the checkout.  Checking
-    presence on disk cannot catch this; only tracking can.
-    """
-    import subprocess
-
-    try:
-        tracked = subprocess.run(
-            ["git", "ls-files", "website/docs/models"],
-            cwd=REPOSITORY_ROOT,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-    except (OSError, subprocess.SubprocessError):  # pragma: no cover - git absent
-        pytest.skip("git is not available")
-    if tracked.returncode != 0:  # pragma: no cover - not a work tree
-        pytest.skip("not a git work tree")
-
-    tracked_pages = set(tracked.stdout.split())
-    for entry in build_catalog()["models"]:
-        page = f"website/docs/models/{entry['species']}/{entry['embodiment']}.mdx"
-        assert page in tracked_pages, (
-            f"{page} is not tracked by git. It may exist locally while being excluded by a "
-            f".gitignore rule, which builds fine here and fails the Docusaurus job in CI."
-        )
 
 
 def test_default_paths_are_inside_repository() -> None:
@@ -1814,7 +1768,7 @@ def test_species_manifest_schema_version_is_3(tmp_path: Path) -> None:
 def _video(stage: "int | str") -> dict[str, Any]:
     return {
         "stage": stage,
-        "path": "website/static/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
+        "path": "media/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
         "algorithm": "PPO",
         "backend": "stable-baselines3",
         "model_revision_status": "historical",
@@ -1985,9 +1939,8 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
     The anchor is the model's ``<species>-<embodiment>`` (decision D-D33; the
     retired IDs and aliases have none).  The catalog-entry link lands on that
     anchor in docs/SPECIES_CATALOG.md, and the README link on the species'
-    README.  The model-page link is built from the model, so
-    ``website/docs/models/<species>/<embodiment>.mdx`` exists, sets no
-    ``slug`` of its own and renders the entry (``SpeciesCatalog``).
+    README.  The model-page link is built from the model; the website's tests
+    check that its page exists at that address and renders the entry.
     """
     catalog = build_catalog()
     rendered = render_readme_species_summary(catalog)
@@ -2007,11 +1960,6 @@ def test_readme_species_summary_rows_keep_anchors_and_resolve() -> None:
         assert (REPOSITORY_ROOT / package_readme).is_file()
         assert f"](docs/SPECIES_CATALOG.md#{model_id.anchor})" in row
         assert f"](https://mesozoiclabs.com/docs/models/{model_id.species}/{model_id.embodiment})" in row
-        model_page = REPOSITORY_ROOT / "website" / "docs" / "models" / model_id.species / f"{model_id.embodiment}.mdx"
-        assert model_page.is_file()
-        model_source = model_page.read_text(encoding="utf-8")
-        assert "slug:" not in model_source.split("---", 2)[1]
-        assert "<SpeciesCatalog species={" in model_source
     committed = DEFAULT_README_PATH.read_text(encoding="utf-8")
     begin, end = "<!-- BEGIN GENERATED: SPECIES -->\n", "\n<!-- END GENERATED: SPECIES -->"
     assert committed.split(begin, 1)[1].split(end, 1)[0] == rendered
@@ -2141,133 +2089,79 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
     assert rendered.count("### Tyrannosaurus rex (Anatomical) (PPO") == 2
 
 
-# Check the adapter and TSX consumers even in Python-only CI.
-WEBSITE_SRC = REPOSITORY_ROOT / "website" / "src"
+#: The site's copies of files that also stand elsewhere in this repository, beside those of media/.
+WEBSITE_COPIES = {
+    "docs/models/allosaurus_fragilis/img/footfalls.png": "environments/allosaurus_fragilis/data/footfalls.png",
+    "docs/models/tyrannosaurus_rex/img/anatomy.png": "docs/reviews/tyrannosaurus_rex_2026_12/anatomy.png",
+    "docs/models/tyrannosaurus_rex/img/footfalls.png": "docs/reviews/tyrannosaurus_rex_2026_12/footfalls.png",
+    "src/data/studies/keuppia_levante/arm.gif": "examples/keuppia_levante/arm.gif",
+    "src/data/studies/keuppia_levante/validation.json": "examples/keuppia_levante/validation.json",
+    "src/data/studies/nanaimoteuthis_haggarti/swim.gif": "examples/nanaimoteuthis_haggarti/swim.gif",
+    "src/data/studies/nanaimoteuthis_haggarti/validation.json": "examples/nanaimoteuthis_haggarti/validation.json",
+}
 
 
-def _website_source(relative_path: str) -> str:
-    return (WEBSITE_SRC / relative_path).read_text(encoding="utf-8")
+def test_website_copies_match_their_originals() -> None:
+    """While website/ is still in this repository, the site builds from its own copies of these files."""
+    website = REPOSITORY_ROOT / "website"
+    copies = {WEBSITE_COPY: DEFAULT_OUTPUT_PATH}
+    copies |= {website / copy: REPOSITORY_ROOT / source for copy, source in WEBSITE_COPIES.items()}
+    copies |= {website / "static/videos" / path.name: path for path in (MEDIA_DIR / "videos").iterdir()}
+    copies |= {website / "static/img/posters" / path.name: path for path in (MEDIA_DIR / "posters").iterdir()}
+    for copy, source in copies.items():
+        assert copy.is_file() and copy.read_bytes() == source.read_bytes(), f"copy {source} to {copy}"
 
 
-def _python_function_code(source: str, name: str) -> str:
-    """The source of top-level function *name* with its docstring removed — the code the mirror pins read."""
-    module = ast.parse(source)
-    for node in module.body:
-        if isinstance(node, ast.FunctionDef) and node.name == name:
-            body = node.body[1:] if ast.get_docstring(node) is not None else node.body
-            return "\n".join(ast.get_source_segment(source, statement) or "" for statement in body)
-    raise AssertionError(f"no top-level function {name!r}")
+def test_result_rows_keep_the_keys_of_the_catalog_schema(tmp_path: Path, monkeypatch: Any) -> None:
+    """The website reads exactly these keys, and refuses a catalog of any schema version but the one it knows (D-A8).
 
-
-def _ts_block(source: str, header: str) -> str:
-    """The text between *header*'s opening brace and its matching close brace."""
-    start = source.index(header)
-    open_brace = source.index("{", start)
-    depth = 0
-    for index in range(open_brace, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[open_brace + 1 : index]
-    raise AssertionError(f"unterminated block after {header!r}")
-
-
-def _ts_declared_keys(block: str) -> set[str]:
-    """The property names declared at the top level of one TS object type."""
-    depth = 0
-    keys: set[str] = set()
-    for line in block.splitlines():
-        stripped = line.strip()
-        if depth == 0:
-            match = re.match(r"^([a-z][a-z0-9_]*)\??:", stripped)
-            if match:
-                keys.add(match.group(1))
-        depth += stripped.count("{") + stripped.count("<") - stripped.count("}") - stripped.count(">")
-    return keys
-
-
-def test_website_adapter_pins_the_catalog_schema_version() -> None:
-    """species.ts refuses any catalog schema but the one build_catalog emits (D-A8).
-
-    The guard is the site's only defence against a regenerated JSON whose
-    rows changed shape under an unchanged adapter, so its literal is pinned
-    to the Python constant rather than to a number typed twice.
+    The committed catalog holds no published result, so the website's own tests cannot see a changed result row.
+    When this fails, raise CATALOG_SCHEMA_VERSION, update these keys, and then the website's src/data/species.ts
+    and its result fixtures.
     """
-    source = _website_source("data/species.ts")
-    guards = re.findall(r"if \(catalog\.schema_version !== (\d+)\) throw", source)
-    assert guards == [str(build_catalog()["schema_version"])]
-
-
-def test_website_adapter_declares_every_exported_key(tmp_path: Path, monkeypatch: Any) -> None:
-    """Every key the catalog exports per row is declared by the matching Raw* TS type, and vice versa.
-
-    Use fixtures for complete and partial results while the catalog has no published summaries.
-    """
-    source = _website_source("data/species.ts")
-    catalog = build_catalog()
-    models = catalog["models"]
-    stage_rows = [stage for entry in models for stage in entry["stages"]]
     (tmp_path / "historical").mkdir()
-    results = [_build_result_from(tmp_path / "historical", monkeypatch, _tyrannosaurus_rex_historical_summary())]
-    v4_result = _build_result_from(
-        tmp_path,
-        monkeypatch,
-        _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial"),
-    )
-    videos = [stage["video"] for stage in stage_rows if stage["video"] is not None]
-    assert videos, "at least one published video is needed to pin the video row"
-
-    def exported(rows: list[dict[str, Any]]) -> set[str]:
-        keys: set[str] = set()
-        for row in rows:
-            keys |= set(row)
-        return keys
-
-    stage_block = _ts_block(source, "interface RawStage ")
-    result_block = _ts_block(source, "interface RawResult ")
-    species_block = _ts_block(source, "interface RawSpecies ")
-    expectations = {
-        "RawCatalog": (_ts_block(source, "interface RawCatalog "), exported([catalog])),
-        "RawSpecies": (species_block, exported(models)),
-        "RawStage": (stage_block, exported(stage_rows)),
-        "RawStage.video": (_ts_block(stage_block, "video:"), exported(videos)),
-        "RawResult": (result_block, exported([*results, v4_result])),
-        "RawResult.provenance": (
-            _ts_block(result_block, "provenance:"),
-            exported([result["provenance"] for result in [*results, v4_result]]),
+    results = [
+        _build_result_from(tmp_path / "historical", monkeypatch, _tyrannosaurus_rex_historical_summary()),
+        _build_result_from(
+            tmp_path,
+            monkeypatch,
+            _tyrannosaurus_rex_v5_summary({"1": True, "2": False}, target="2", primary="1", bundle_status="partial"),
         ),
-        "RawResultStage": (
-            _ts_block(source, "interface RawResultStage "),
-            exported([stage for result in results for stage in result["stages"]]),
-        ),
-        "RawResultDeliverable": (
-            _ts_block(source, "interface RawResultDeliverable "),
-            exported(v4_result["deliverables"]),
-        ),
-        "RawHeadlineMetric": (
-            _ts_block(source, "interface RawHeadlineMetric "),
-            exported([metric for row in v4_result["deliverables"] for metric in row["headline"]]),
-        ),
-        "RawSuccessMetric": (
-            _ts_block(source, "interface RawSuccessMetric "),
-            exported([metric for entry in models for metric in entry["success_metrics"]]),
-        ),
-        "RawDeliverableMetric": (
-            _ts_block(source, "interface RawDeliverableMetric "),
-            exported([metric for entry in models for metric in entry["deliverable_metrics"]]),
-        ),
+    ]
+    deliverables = [row for result in results for row in result["deliverables"]]
+    rows = {
+        "result": results,
+        "provenance": [result["provenance"] for result in results],
+        "stage": [stage for result in results for stage in result["stages"]],
+        "deliverable": deliverables,
+        "headline": [metric for row in deliverables for metric in row["headline"]],
     }
-    mismatches = {
-        name: (sorted(exported_keys - _ts_declared_keys(block)), sorted(_ts_declared_keys(block) - exported_keys))
-        for name, (block, exported_keys) in expectations.items()
-        if _ts_declared_keys(block) != exported_keys
+    assert CATALOG_SCHEMA_VERSION == 6
+    assert {name: " ".join(sorted(set().union(*entries))) for name, entries in rows.items()} == {
+        "result": (
+            "algorithm backend backend_version date deliverables final_avg_reward hardware parallel_envs "
+            "primary_deliverable provenance seed stages summary_path target_deliverable total_timesteps "
+            "total_training_time"
+        ),
+        "provenance": (
+            "config_hash evaluation_episodes model_hash model_revision_status repository_commit verification_status"
+        ),
+        "stage": (
+            "avg_episode_length avg_forward_vel best_eval_reward course_completions course_eligible_starts "
+            "current_gate_kind deliverable description final_eval_reward gate_kind gate_retired id label "
+            "mean_success_rate name number position recipe selected_model_reward stage_passed timesteps "
+            "training_time"
+        ),
+        "deliverable": (
+            "certification_eligible certification_seeds certification_status certified gate_kind headline id "
+            "label model_hash panel_passed pilot provisional recipe recorded_certified replicated "
+            "replication_count run_kind source stage_key"
+        ),
+        "headline": "key label unit value",
     }
-    assert mismatches == {}, f"(undeclared, stale) keys per Raw type: {mismatches}"
 
 
-def test_stage_pass_criteria_are_shared_by_markdown_and_the_website() -> None:
+def test_stage_pass_criteria_are_published_as_the_catalog_page_words_them() -> None:
     from environments.shared.species_catalog import _format_advancement_gate
 
     catalog = build_catalog()
@@ -2280,65 +2174,6 @@ def test_stage_pass_criteria_are_shared_by_markdown_and_the_website() -> None:
     assert "max_window_displacement_m ≤ 0.0008" in robot_hold["pass_criteria"]
     catalog["models"][0]["stages"][0]["pass_criteria"] = "Published gate description"
     assert "| Published gate description |" in render_readme_species(catalog)
-    assert "passCriteria: stage.pass_criteria" in _website_source("data/species.ts")
-    assert "{stage.passCriteria}" in _website_source("components/SpeciesCatalog/index.tsx")
-
-
-def test_website_replication_formatter_mirrors_python() -> None:
-    """Keep the replication counts and provisional flag consistent on both surfaces."""
-    python_source = (REPOSITORY_ROOT / "environments/shared/species_catalog.py").read_text(encoding="utf-8")
-    python_body = _python_function_code(python_source, "_format_replication")
-    tsx_source = _website_source("components/SpeciesCatalog/index.tsx")
-    tsx_body = "\n".join(
-        line
-        for line in _ts_block(tsx_source, "function formatReplication(").splitlines()
-        if not line.strip().startswith("//")
-    )
-    # The rendered fragments, read from the CODE of both renderers (the
-    # Python docstring and the TSX comments are stripped above, so a phrase
-    # only a comment still carries does not satisfy the pin).
-    phrases = [" run", " of ", " seed", "; provisional"]
-    missing = {
-        phrase: [side for side, body in (("python", python_body), ("tsx", tsx_body)) if phrase not in body]
-        for phrase in phrases
-    }
-    assert {phrase: sides for phrase, sides in missing.items() if sides} == {}
-    # The singular/plural pair is decided the same way on both sides, once
-    # for the runs and once for the seeds.
-    assert python_body.count("== 1 else 's'") == 2
-    assert tsx_body.count("=== 1 ? '' : 's'") == 2
-    assert '"; provisional"' in python_body and "'; provisional'" in tsx_body
-    assert "formatReplication(deliverable)" in tsx_source, "the Runs column renders the formatter"
-
-    adapter = _website_source("data/species.ts")
-    headline_body = adapter.split("export function headlineFor(", 1)[1].split("\nexport ", 1)[0]
-    assert "(provisional, ${primary.replicationCount} of ${primary.certificationSeeds} seeds)" in headline_body
-
-
-def test_animal_page_uses_catalog_stage_and_result_identity() -> None:
-    """Recover has a stage ID and display label, but no legacy stage number (D-A13).
-
-    The animal page lists studies for the selected model, including those without
-    a recording. Its player identifies the stage and reports the clip's provenance.
-    Result headlines come from the same schema-aware adapter as before.
-    """
-    page = _website_source("components/AnimalPage/index.tsx")
-    study = _website_source("components/AnimalPage/MovementStudy.tsx")
-    assert "stage.number" not in page
-    assert "key={stage.id}" in page
-    assert "label={stage.title}" in page
-    assert "stage ${stage.label}: ${stage.title}" in page
-    assert "video.modelRevisionStatus" in page and "video.verificationStatus" in page
-    assert "aria-label={recording.label}" in study and "{recording.caption}" in study
-
-    assert "model.featuredResult" in page
-    assert "headlineFor(result)" in page
-    assert "headline.value" in page and "headline.label" in page
-    assert "result.provenance.modelRevisionStatus" in page and "result.provenance.verificationStatus" in page
-
-    adapter = _website_source("data/species.ts")
-    assert "result.primaryDeliverable" in adapter
-    assert "maxAverageForwardVelocity" not in adapter
 
 
 def test_a_committed_result_of_a_run_that_never_counts_is_refused(tmp_path: Path, monkeypatch: Any) -> None:

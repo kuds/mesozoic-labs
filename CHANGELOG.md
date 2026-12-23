@@ -150,10 +150,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and current skin for a Blender starter file and, with `--trace`, a recorded walk to play there. See the
   [T. rex guide](environments/tyrannosaurus_rex/README.md#demonstration-skins).
 
-- **The sources of the sculpted adult T. rex** are in `art/`: its measurements with the paper behind each one, the
-  scripts that build it in Blender, and `art/tools/export_training_skin.py`, which makes the training model's skin from
-  it. The Blender scene and the full-size skin are too large to commit. The [art guide](art/README.md) explains how to
-  rebuild them.
+- **The sources of the sculpted adult T. rex** are in a repository of their own,
+  [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins): its measurements with the paper behind each one, the
+  scripts that build it in Blender, the Blender scene, the full-size skin, and `tools/export_training_skin.py`, which
+  makes the training model's skin from it.
+
+- **The build of the 60 cm Triceratops** has a repository of its own,
+  [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot). Its MuJoCo model and training stay here.
 
 - Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
   and where pressure falls on loaded box pads. Quadrupeds also report front
@@ -4242,6 +4245,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- **The website's data has its own folder.** The generated species catalog, the training videos and their posters
+  are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
+  `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
+  (`render_review`) write into the website checkout that `--site` names.
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).
@@ -8656,6 +8664,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- **Reward, length and velocity floors read only the handed-on checkpoint's
+  panel.** Without that panel, a `reward_and_length/v1` gate and a
+  `recover_quality/v1` reward rail fell back to the best in-training
+  evaluation, then to the final checkpoint's results. The best of many
+  evaluations is biased upward, and both can describe another checkpoint.
+  With evaluation means of 1500, 2010 and 1990 against a floor of 2000,
+  `generate_stage_artifacts` called without `stage_results` recorded a pass.
+  These stages now fail as unmeasured. The notebook always measures the
+  handoff, so its verdicts do not change. No committed config is affected:
+  the Hold gates judge their reward rail on their own panel, and no other
+  stage declares a floor.
+
+  Gate digests do not move, so an old pass of this kind would still match
+  its gate. Ancestor reuse and replicate counting now refuse a verdict whose
+  own record shows a reward or length floor judged without the panel
+  (`result_bundle.unmeasured_floor_reason`). To use it again, re-judge it with
+  the results `evaluate_stage_checkpoints` returns. The command-line
+  `curriculum` still judges `reward_and_length/v1` on in-training evaluations.
+  Its verdicts record no `stage_result` and are left to the existing rules
+  (KNOWN_ISSUES, cli-notebook-judging-parity).
 
 - Same-stage PPO training in a fresh run now preserves eligible mean-best
   and robust-best checkpoints with their matching VecNormalize files and

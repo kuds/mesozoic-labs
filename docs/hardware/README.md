@@ -1,9 +1,9 @@
 # Hardware
 
 High-level notes on the robot versions of the simulated species: the parts and costs considered, the sizes tried, what
-happened and what was learned. This repository holds simulation only; hardware implementation will get its own
-repository. Nothing has been built or bought: every result is from simulation or a desk estimate. The registered
-robot models are the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
+happened and what was learned. This repository holds simulation only. The 60 cm Triceratops is built in
+[triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot). Nothing has been built or bought: every
+result is from simulation or a desk estimate. The registered robot models are the Compsognathus revision B ([model](../../environments/compsognathus_longipes/README.md),
 [design record](../reviews/COMPSOGNATHUS_ROBOT_DESIGN.md)) and the 60 cm Triceratops, `triceratops_horridus/robot`
 ([model](../../environments/triceratops_horridus/README.md),
 [design record](../TRICERATOPS_ROBOT_PORT_2026_11.md)), adopted for building by the build's decision D41 and made that
@@ -97,7 +97,7 @@ other records stay in the git history. Pull-request states are as read on 23 Nov
 |---|---|
 | T. rex form study | [ROUND1_REVIEW.md][r1]: four heights; [ROUND2_REVIEW.md][r2]: the picks and the size study |
 | | [DEFINITIONS.md][defs]: size and mass terms |
-| 60 cm Triceratops build | never on `main`: [PARTS_60CM.md][parts60] (parts list) |
+| 60 cm Triceratops build | now in [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot), never on `main` here: [PARTS_60CM.md][parts60] (parts list) |
 | | the robot model [`triceratops_horridus/robot`](../../environments/triceratops_horridus/README.md), derived from the build's model at build commit f6deec9f |
 | | [RESULTS.md][walk60] (judged walk trials), [summary_walk60.md][sweep60] (delay sweep) |
 | Folded in here | [HARDWARE_BOM.md][bom], [RAPTOR_SCALING_AND_ALTERNATIVES.md][rsa], [hw_chassis_study.py][chassis] |
@@ -111,7 +111,7 @@ other records stay in the git history. Pull-request states are as read on 23 Nov
 | 60 cm T. rex platform | PR #662: platform and chassis layouts; closed |
 | | PR #663: its findings (walking results not reproduced); closed |
 | 75 cm T. rex, Jetson | PR #668: results unverified; closed |
-| Triceratops design study | [#669](https://github.com/mesozoic-labs/mesozoic-labs/pull/669): the 75 cm concept; open |
+| Triceratops design study | [#669](https://github.com/mesozoic-labs/mesozoic-labs/pull/669): the 75 cm concept, now in [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot/tree/main/hardware/triceratops_design_study) |
 
 [bom]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
 [rsa]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md

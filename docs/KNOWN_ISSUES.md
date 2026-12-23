@@ -3957,8 +3957,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   - the pivot (cell 14, its `s<N>_reward`, :1179) and the detailed table
     (:1267-1268) set the in-training best evaluation, `best_mean_reward`,
     beside `reward_threshold`, while the rail is judged on the selected
-    checkpoint's panel (`best_model_reward` first,
-    `environments/shared/reporting/gates.py:1720,1859`), the CSV's
+    checkpoint's panel (only `best_model_reward`, in `_reward_rail` and
+    `_reward_and_length_stage_gate` of
+    `environments/shared/reporting/gates.py`), the CSV's
     `selected_model_mean_reward` (`reporting/csv_output.py:304`);
   - a locomote stage is judged by `command_tracking/v1` on its own panels, and its
     family statistics reach the results CSV (the `command_*` columns,

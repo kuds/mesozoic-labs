@@ -1024,7 +1024,7 @@ observation_schema = "bipedal-heading-free/v1"
 #     long: its hips were 0.30 of its snout-to-tail length up, and those of an
 #     adult the size of FMNH PR 2081 (Sue) are at 0.25.  R13 is that adult at
 #     21% scale.  Every joint centre, mass, centre of mass and inertia comes
-#     from the finished animal of art/tyrannosaurus_rex, whose
+#     from the finished animal in mesozoic-skins/tyrannosaurus_rex, whose
 #     sculpt/adult.json gives the published source of each measurement:
 #     9240 kg x 0.21^3 = 85.57 kg (r12 85.52), hips 0.625 m up at home (0.877),
 #     hip to knee 0.236 m and knee to ankle 0.237 m (0.368 and 0.335).
