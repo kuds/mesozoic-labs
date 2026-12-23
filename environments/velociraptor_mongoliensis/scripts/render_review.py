@@ -29,7 +29,7 @@ MODEL = Path(VelociraptorMongoliensisAnatomicalEnv.MODEL_PATH)
 # The last revision of the model with physics r6, for the comparison plate.
 BASE = "5394b8596451a4cbdb9f52b3dd32b40708548e4f"
 REVISIONS = ("6", "7")
-FIGURES = REPOSITORY_ROOT / "docs/reviews/velociraptor_2026_12"
+FIGURES = REPOSITORY_ROOT / "docs/reviews/velociraptor_mongoliensis_2026_12"
 DATA = Path(__file__).resolve().parents[1] / "data"
 STEM = "velociraptor_mongoliensis_anatomical_reference_walk"
 PARTS = ("film", "anatomy", "details", "footfalls")
