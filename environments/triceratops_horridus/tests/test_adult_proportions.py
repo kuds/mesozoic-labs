@@ -192,6 +192,17 @@ def test_the_pads_fill_the_ground_outline_of_the_foot(model, standing, foot):
         assert (np.abs(local[:2]) + pad.size[:2] <= sole.size[:2]).all()
 
 
+def test_every_pad_touches_the_ground_in_the_home_pose(model, standing):
+    """The area under all four feet scales the pushes of the recover stage. The pads end exactly at the ground.
+
+    Without their small contact margin, rounding would decide which of them count.
+    """
+    touching = {model.geom(geom).name for pair in standing.contact.geom for geom in pair} - {"ground"}
+    assert touching == {
+        f"{side}_{limb}_pad_{i}" for side in ("left", "right") for limb in ("fore", "hind") for i in (1, 2, 3)
+    }
+
+
 def test_the_joints_reach_every_angle_the_evidence_asks_for(model):
     """Inner angles in space at both ends of each range, and the reach of the head from a level gaze to the ground."""
     data = mujoco.MjData(model)
