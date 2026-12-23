@@ -169,7 +169,7 @@ subprocess.run(
 
 Read `warm_start_noise_scan.txt` for falls under the parent's learned noise and the largest tested
 `log_std` at which every episode reached its horizon. The scan measures survival as the speed ramp starts.
-The JSON report records the four +0.50 pitch offsets in `warm_start_policy.initial_action_bias`.
+The JSON report records the four +0.70 pitch offsets in `warm_start_policy.initial_action_bias`.
 
 **3. Certify locomote.** In a fresh training runtime use the same commit and settings, changing
 `BEHAVIOR = "locomote"` and `TRUNK_FROM = "REPLACE_WITH_HOLD_RUN_ID"`. Leave `RUN_ID = ""` for a new run.
@@ -307,8 +307,9 @@ still in about a second. Stride timing wanders by about 4% so steps don't repeat
 On this stage the servo targets move in 1 ms increments between the 50 Hz updates, so the legs don't step from
 target to target. The robot model here has no head or tail servos, so the walk moves the legs only.
 
-PPO adds 0.50 to each pitch output bias once on entry to locomote. This starts the actor near full stride
-while preserving the hold's learned corrections. A resume keeps the saved bias. The combined targets pass
+PPO adds 0.70 to each pitch output bias once on entry to locomote. This starts the actor just above full stride
+while preserving the hold's learned corrections. Started at 0.50, training noise could only shorten the stride, and
+[policies learned to take short steps](ROBOT_PILOT.md#what-short-training-changes). A resume keeps the saved bias. The combined targets pass
 through the filter and servo delay. For replay, load the stage configuration and matched checkpoint pair.
 A bare `TriceratopsHorridusRobotEnv()` leaves both settings off.
 

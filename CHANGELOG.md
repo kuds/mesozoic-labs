@@ -37,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   walk they trained on. Start fresh Locomote and Follow runs to use the new
   one. Hold checkpoints are unchanged. See the
   [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#starting-and-turning-with-less-scrubbing).
+- New Locomote policies of the 60 cm Triceratops robot start just above a full
+  stride: PPO adds 0.70 to each pitch output bias, not 0.50. From 0.50,
+  training noise could only shorten the guided stride. Policies learned to take
+  short steps, and walked slightly slower and with more slip than the guide
+  alone. The task is unchanged and earlier checkpoints stay valid. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#what-short-training-changes).
 - Command-tracking gates count strides and lead swaps only while a walk is
   commanded (`locomotion-gait/v3`). A Follow drive told to stand for most of
   its 25 s was charged for strides it was never asked to take, so a clean

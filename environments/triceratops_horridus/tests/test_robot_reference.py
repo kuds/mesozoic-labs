@@ -227,7 +227,7 @@ def test_a_stop_eases_the_policy_trims_down_with_the_stride():
 def test_cruise_command_reaches_filter_and_resets_at_home():
     kwargs = settings("locomote")
     bias = Robot.initial_action_bias(kwargs)
-    np.testing.assert_array_equal(bias, PITCH * 0.5)
+    np.testing.assert_allclose(bias, PITCH * 0.7)
     with Robot(**kwargs) as env:
         env.reset(seed=3042)
         walk, filtered, targets = Walk(), None, []
@@ -250,6 +250,24 @@ def test_cruise_command_reaches_filter_and_resets_at_home():
         for _ in range(3):
             env.step(bias)
             np.testing.assert_array_equal(env.data.ctrl, ZERO)
+
+
+def test_a_new_policy_starts_where_training_noise_barely_shortens_the_stride():
+    """Started exactly at a full stride, noise could only shorten it: 8% on average, and training learned to."""
+    config = load_stage_config(MODEL, "locomote")
+    bias = Robot.initial_action_bias(config["env_kwargs"])
+    std = np.exp(config["ppo_kwargs"]["policy_kwargs"]["log_std_init"])
+    guide, rng, sizes = Guide(config["env_kwargs"]["reference_drive"]), np.random.default_rng(0), []
+    for _ in range(4000):
+        guide.step(bias + std * rng.normal(size=12), 0.25, 0, DT)
+        sizes.append(guide._size)
+    assert np.mean(sizes) > 0.995
+    # The margin adds no trim of its own: the start walks exactly like a full drive.
+    full, start = Guide(0.5), Guide(0.5)
+    for _ in range(100):
+        np.testing.assert_allclose(
+            start.step(bias, 0.25, 0.1, DT)[0], full.step(PITCH * 0.5, 0.25, 0.1, DT)[0], atol=1e-12
+        )
 
 
 def test_standing_bounds_and_direct_defaults_and_recipes():

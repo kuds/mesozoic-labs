@@ -65,6 +65,10 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
     REWARD_PROBE = (0.2,)
     #: Names the scripted walk in the task fingerprint of a guided stage. Bump it when the walk or its ramp changes.
     GUIDE_IMPLEMENTATION = "heavy-four-beat/v2+per-physics-step-target-ramp"
+    #: How far above ``reference_drive``, the mean pitch output of a full stride, a new guided policy starts. A larger
+    #: output adds nothing, so without this margin training noise can only shorten the stride, and policies learned to.
+    #: Two standard deviations of that mean under the recipe's initial noise (``log_std_init = -1.6``, four outputs).
+    DRIVE_MARGIN = 0.2
     #: This episode's guide, rebuilt at its first step, and this control step's target ramp, which starts from the
     #: last step's target.
     _guide: Guide
@@ -108,7 +112,7 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
 
     @staticmethod
     def initial_action_bias(env_kwargs: dict) -> np.ndarray | None:
-        """Initialize a new guided policy at one stride. Reuse the hold network and its differential corrections."""
+        """Start a new guided policy just above a full stride. Reuse the hold network and its differential corrections."""
         if drive := env_kwargs.get("reference_drive"):
-            return np.tile([0.0, drive, 0.0], 4)
+            return np.tile([0.0, drive + TriceratopsHorridusRobotEnv.DRIVE_MARGIN, 0.0], 4)
         return None

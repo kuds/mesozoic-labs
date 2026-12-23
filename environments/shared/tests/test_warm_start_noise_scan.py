@@ -861,7 +861,7 @@ def test_triceratops_scan_and_training_apply_the_same_pitch_bias_once(tmp_path):
     checkpoint_hash = _sha256(parent.model)
     context = scan.open_context(_spec(parent, robot, horizon=2))
     try:
-        offsets = np.tile([0.0, 0.5, 0.0], 4)
+        offsets = np.tile(np.float32([0.0, 0.7, 0.0]), 4)
         assert context.preparation["initial_action_bias"] == offsets.tolist()
         assert "PPO output bias" in scan.preparation_text(context.preparation)
         assert context.preparation["command_blind_probe"]["max_action_delta"] <= 1e-6
