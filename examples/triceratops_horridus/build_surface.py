@@ -10,6 +10,7 @@ Pose, contacts and inertias are authored independently in anatomical.xml.
 """
 
 import re
+import xml.etree.ElementTree as ET
 
 import numpy as np
 from PIL import Image
@@ -135,6 +136,8 @@ PADS = {
     "fore": [(1640, 316), (1585, 318), (1557, 340), (1545, 420), (1536, 520), (1548, 600), (1571, 674), (1600, 698),
              (1690, 719), (1752, 690), (1815, 618), (1829, 530), (1831, 462), (1800, 412), (1743, 352), (1700, 324)],
 }  # fmt: skip
+# Largest tilt that a sole allows a standing foot in degrees: with its front, its rear, its outer and its inner side down.
+TILTS = {"hind": (4, 8, 7, 4), "fore": (6, 7, 10, 6)}
 # Toes and fingers from the inside to the outside: tip x and y, heading in degrees (outward is positive), length of
 # the digit, width, length and height of its hoof. Fingers IV and V are knobs without a hoof.
 TOES = {
@@ -390,6 +393,37 @@ def onto(field, points, rounds, depth=0):
     return p
 
 
+def contact_pads(xml, bones):
+    """Centers of the contact pads of the left feet, their half axes and the turn of the foot about the vertical."""
+    pads, world = {}, ET.fromstring(xml)
+    for limb, foot in (("hind", "left_hind_pes"), ("fore", "left_fore_manus")):
+        frame = world.find(f".//body[@name='{foot}']/frame")
+        yaw = np.deg2rad(float(frame.attrib["euler"].split()[2]))
+        turn = np.array([(np.cos(yaw), np.sin(yaw), 0), (-np.sin(yaw), np.cos(yaw), 0), (0, 0, 1)])
+        rows = [(g.attrib["pos"], g.attrib["size"]) for g in frame.iter("geom") if "_pad_" in g.get("name", "")]
+        place, size = 1000 * np.array([[np.array(v.split(), float) for v in row] for row in rows]).swapaxes(0, 1)
+        pads[limb] = bones[foot] - bones["left_hind_upper"] * (1, 0, 0) + place @ turn, size, turn
+    return pads
+
+
+def clear(limb, p, pads):
+    """Raise the edge of a sole to where a foot that rolls over its contact pads does not press it into the ground."""
+    front, rear, outer, inner = np.deg2rad(TILTS[limb])
+    way = np.deg2rad(np.arange(0, 360, 10))
+    c, s = np.cos(way), np.sin(way)
+    limit = np.where(c > 0, front, rear) * c**2 + np.where(s > 0, outer, inner) * s**2
+    center, size, turn = pads[limb]
+    need = []
+    for tilt in np.outer((0.25, 0.5, 0.75, 1), limit):
+        # The direction to the ground below the tilted foot, seen from the foot.
+        down = np.column_stack((c * np.sin(tilt), s * np.sin(tilt), -np.cos(tilt)))
+        reach = (down @ center.T + np.linalg.norm((down @ turn.T)[:, None] * size, axis=2)).max(1)
+        need.append((p[:, :2] @ down[:, :2].T - reach) / np.cos(tilt))
+    # The sole lies 6 mm above the ground at rest and keeps 3 mm on the way, because the pads give way under load.
+    edge = 3 * np.logaddexp(6 / 3, (np.max(need, axis=(0, 2)) + 3) / 3)
+    return p + np.outer((edge - 6) * smooth((120 - p[:, 2]) / 114), (0, 0, 1))
+
+
 class Loft:
     """A closed body through outlines that are stacked along an axis.
 
@@ -576,8 +610,8 @@ def normals(points, faces):
 class Hide:
     """The skin of trunk, tail, neck and legs as one closed net. The legs grow out of openings in the trunk's sides."""
 
-    def __init__(self, body):
-        self.body = body
+    def __init__(self, body, pads):
+        self.body, self.pads = body, pads
         self.count, self.points = 0, []
         self.trunk_rings()
         self.rows, self.bridge, self.turn = {}, {}, {}
@@ -591,6 +625,9 @@ class Hide:
             left, right = self.rows["left", limb], self.rows["right", limb]
             self.twin[left], self.twin[right] = right, left
         self.settle()
+        for (side, limb), rows in self.rows.items():
+            low, sign = rows[self.bridge[limb] :].ravel(), (1, 1 if side == "left" else -1, 1)
+            self.points[low] = clear(limb, self.points[low] * sign, pads) * sign
         self.normals = self.even(normals(self.points, np.array(triangles(self.quads))))
 
     def add(self, points):
@@ -831,14 +868,19 @@ class Hide:
             for ring in ends:
                 ring = np.array([number[i] for i in ring])
                 if limb:
-                    # The sole has points of its own, with the hide seen from below.
-                    x, y = points[ring, :2].T
-                    points, coordinates = (
-                        np.vstack((points, points[ring])),
-                        np.vstack((coordinates, np.column_stack(texture(x, np.abs(y) - 700)))),
-                    )
-                    shares = {bone: np.append(share, share[ring]) for bone, share in shares.items()}
-                    ring = np.arange(len(points) - len(ring), len(points))
+                    # The sole has points of its own, with the hide seen from below: its edge and a ring inside it.
+                    edge, n = points[ring], len(ring)
+                    inner = edge.mean(0) + 0.75 * (edge - edge.mean(0))
+                    inner[:, 2] = clear(
+                        limb, np.column_stack((inner[:, 0], np.abs(inner[:, 1]), np.full(n, 6))), self.pads
+                    )[:, 2]
+                    points = np.vstack((points, edge, inner))
+                    x, y = points[-2 * n :, :2].T
+                    coordinates = np.vstack((coordinates, np.column_stack(texture(x, np.abs(y) - 700))))
+                    shares = {bone: np.concatenate((share, share[ring], share[ring])) for bone, share in shares.items()}
+                    ring = np.arange(len(points) - n, len(points))
+                    a, b = ring, np.roll(ring, -1)
+                    faces += [*zip(a, a - n, b - n), *zip(a, b - n, b)]
                 faces += [(len(points), a, b) for a, b in zip(ring, np.roll(ring, -1))]
                 points = np.vstack((points, points[ring].mean(0)))
                 coordinates = np.vstack((coordinates, coordinates[ring].mean(0)))
@@ -1174,7 +1216,7 @@ def rebuild(path=MODEL):
     bones = builder.bind_positions
     tilt = float(re.search(r'<body name="skull"[^>]* euler="0 (\S+) 0"', xml)[1])
     body = Body(builder, Head(bones["skull"] - bones["left_hind_upper"] * (1, 0, 0), tilt))
-    hide = Hide(body)
+    hide = Hide(body, contact_pads(xml, bones))
     hide.cut(builder)
     meshes = []
     for name, (points, faces, uv) in Face(body, hide).meshes.items():

@@ -19,6 +19,7 @@ triceratops_horridus/sculpt/adult.json), repeated here so that the check runs wi
 - Visible outline: estimated from the scanned bones and a layer of flesh over them; the width of the rib cage is
   chosen. The range for the top of the frill covers head tilts of 10 to 45 degrees. The sizes of skull and frill are
   those of the bones; the horn of the beak and the skin of the frill add a few centimetres.
+- Bony points under the skin: estimated from the scanned bones in the standing pose.
 - Horns of the brow: chosen. The thickness is that of the skull USNM 2100, the direction the middle of six skulls, and
   the sheath is 1.3 times as long as its bony core. The nose horn is estimated, the cheek horns are chosen.
 - Hooves: the bones under them are measured, the horn around them is chosen.
@@ -106,6 +107,19 @@ HORN_ENDS = {
     "left_fore_ungual_1": (1.736, 0.313),
     "left_fore_ungual_2": (1.917, 0.481),
     "left_fore_ungual_3": (1.911, 0.652),
+}
+
+#: Points of the left side where bone lies close under the skin.
+BONY_POINTS = {
+    "front end of the hip bone": (0.66, 0.46, 2.40),
+    "highest point of the hip bone": (0.29, 0.41, 2.46),
+    "widest point of the hip bone": (-0.22, 0.59, 2.33),
+    "rear end of the hip bone": (-0.87, 0.31, 2.02),
+    "top of the shoulder blade": (1.56, 0.40, 2.15),
+    "point of the elbow": (1.17, 0.60, 0.81),
+    "front of the knee": (0.31, 0.47, 1.18),
+    "outer knob of the knee": (0.19, 0.73, 1.12),
+    "crest of the shin": (0.25, 0.49, 0.95),
 }
 
 
@@ -296,6 +310,21 @@ def test_the_visible_animal_has_the_adults_size(visible):
 def test_the_horns_and_the_hooves_end_where_the_adults_do(visible, name):
     end = np.array(HORN_ENDS[name])
     assert np.linalg.norm(visible[name][:, : len(end)] - end, axis=1).min() < 5e-3
+
+
+def test_the_hide_covers_the_bones_that_lie_close_to_it(model):
+    """A hide drawn from the outline alone left the hip bone and the shoulder blade 5 cm outside."""
+    corners = []
+    for i in range(model.nskin):
+        first, face, count = model.skin_vertadr[i], model.skin_faceadr[i], model.skin_facenum[i]
+        corners.append(_adult(model.skin_vert[first + model.skin_face[face : face + count]]))
+    for name, point in BONY_POINTS.items():
+        # The solid angles of all triangles add up to a full sphere around a point inside, and to nothing outside.
+        a, b, c = np.moveaxis(np.concatenate(corners) - point, 1, 0)
+        x, y, z = (np.linalg.norm(side, axis=1) for side in (a, b, c))
+        volume = np.sum(a * np.cross(b, c), axis=1)
+        solid = 2 * np.arctan2(volume, x * y * z + (a * b).sum(1) * z + (b * c).sum(1) * x + (c * a).sum(1) * y)
+        assert solid.sum() > 2 * np.pi, name
 
 
 def test_the_visible_feet_stand_on_the_ground(visible):
