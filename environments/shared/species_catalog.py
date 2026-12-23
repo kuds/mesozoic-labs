@@ -79,7 +79,9 @@ from environments.shared.stage_manifest import stage_display_name
 DEFAULT_CONFIGS_DIR = REPOSITORY_ROOT / "configs"
 DEFAULT_MANIFEST_PATH = REPOSITORY_ROOT / "configs" / "species_manifest.toml"
 DEFAULT_PLANT_MANIFEST_PATH = GENERATED_MANIFEST_PATH
-DEFAULT_OUTPUT_PATH = REPOSITORY_ROOT / "website" / "src" / "data" / "species.generated.json"
+#: What the website takes from this repository: this catalog and the stage videos with their posters.
+MEDIA_DIR = REPOSITORY_ROOT / "media"
+DEFAULT_OUTPUT_PATH = MEDIA_DIR / "species.generated.json"
 DEFAULT_README_PATH = REPOSITORY_ROOT / "README.md"
 DEFAULT_CATALOG_PAGE_PATH = REPOSITORY_ROOT / "docs" / "SPECIES_CATALOG.md"
 
@@ -99,12 +101,12 @@ CATALOG_PAGE_BLOCKS = {
     "results": ("<!-- BEGIN GENERATED: RESULTS -->", "<!-- END GENERATED: RESULTS -->"),
 }
 
-#: A model's page on the documentation site; ``website/docs/models/<species>/<embodiment>.mdx``
-#: renders the same entry from the catalog JSON
-#: (test_readme_species_summary_rows_keep_anchors_and_resolve).
+#: A model's page on the documentation site. In the website repository, ``docs/models/<species>/<embodiment>.mdx``
+#: renders the same entry from the catalog JSON (``tests/catalog_pages.test.mjs``).
 SITE_MODEL_PAGE_URL = "https://mesozoiclabs.com/docs/models/{species}/{embodiment}"
 
 #: Version 6 publishes stage pass criteria and drops the retired velocity headline.
+#: The website refuses any other version, so raise it whenever a row's keys change.
 CATALOG_SCHEMA_VERSION = 6
 
 ALLOWED_CAPABILITY_STATUSES = {"implemented", "experimental", "in_progress", "planned", "not_started"}
@@ -570,9 +572,10 @@ def current_advancement_gates(model_id: ModelId, configs_dir: "Path | str | None
 
 
 def _public_video_path(relative_path: str) -> str:
-    prefix = "website/static"
-    if not relative_path.startswith(f"{prefix}/"):
-        raise CatalogError(f"stage video must be under {prefix}: {relative_path}")
+    """The video's address on the website, which serves ``media/videos/`` as ``/videos/``."""
+    prefix = "media"
+    if not relative_path.startswith(f"{prefix}/videos/"):
+        raise CatalogError(f"stage video must be under {prefix}/videos: {relative_path}")
     return relative_path[len(prefix) :]
 
 
@@ -601,7 +604,7 @@ def _build_stages(
             raise CatalogError(f"duplicate stage video for {model_id} stage {stage_number}")
         relative_path = str(raw_video["path"])
         video_path = _repo_path(relative_path, field=f"{model_id} stage {stage_number} video")
-        poster_path = REPOSITORY_ROOT / "website" / "static" / "img" / "posters" / f"{video_path.stem}.jpg"
+        poster_path = MEDIA_DIR / "posters" / f"{video_path.stem}.jpg"
         if not poster_path.exists():
             raise CatalogError(f"poster does not exist for {relative_path}: {poster_path.relative_to(REPOSITORY_ROOT)}")
         algorithm = _require_nonempty_string(
@@ -1390,8 +1393,8 @@ def _format_headline_metric(metric: dict[str, Any]) -> str:
 def _format_replication(deliverable: dict[str, Any]) -> str:
     """``2 runs of 2 seeds`` / ``1 run of 2 seeds; provisional`` (plan §4.5, D-B11: count and N always shown).
 
-    Mirrors ``formatReplication`` in ``website/src/components/SpeciesCatalog/index.tsx``;
-    test_website_replication_formatter_mirrors_python pins the phrases on both sides.
+    Mirrors ``formatReplication`` in ``src/components/SpeciesCatalog/index.tsx`` of the website repository;
+    ``tests/catalog_adapter.test.mjs`` pins the same phrases there.
     """
     count = deliverable["replication_count"]
     seeds = deliverable["certification_seeds"]

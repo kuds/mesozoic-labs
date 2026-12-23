@@ -125,7 +125,7 @@ definition = "Each episode must survive and recover from every scored push. The 
 
 [[species.velociraptor_mongoliensis.embodiments.anatomical.stage_videos]]
 stage = "hold"
-path = "website/static/videos/velociraptor_mongoliensis_anatomical_ppo_stage1_best.mp4"
+path = "media/videos/velociraptor_mongoliensis_anatomical_ppo_stage1_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -133,7 +133,7 @@ verification_status = "unverified"
 
 [[species.velociraptor_mongoliensis.embodiments.anatomical.stage_videos]]
 stage = "locomote"
-path = "website/static/videos/velociraptor_mongoliensis_anatomical_ppo_stage2_best.mp4"
+path = "media/videos/velociraptor_mongoliensis_anatomical_ppo_stage2_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -189,7 +189,7 @@ definition = "The follow profile tests 25-second episodes on flat ground. Every 
 
 [[species.tyrannosaurus_rex.embodiments.anatomical.stage_videos]]
 stage = "hold"
-path = "website/static/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4"
+path = "media/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -197,7 +197,7 @@ verification_status = "unverified"
 
 [[species.tyrannosaurus_rex.embodiments.anatomical.stage_videos]]
 stage = "locomote"
-path = "website/static/videos/tyrannosaurus_rex_anatomical_ppo_stage2_best.mp4"
+path = "media/videos/tyrannosaurus_rex_anatomical_ppo_stage2_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -253,7 +253,7 @@ definition = "Each episode must survive and recover from every scored push. The 
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.stage_videos]]
 stage = "hold"
-path = "website/static/videos/brachiosaurus_altithorax_anatomical_ppo_stage1_best.mp4"
+path = "media/videos/brachiosaurus_altithorax_anatomical_ppo_stage1_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -262,7 +262,7 @@ repository_commit = "e179198baddbaa1b3003031b7e97472594946b34"
 
 [[species.brachiosaurus_altithorax.embodiments.anatomical.stage_videos]]
 stage = "locomote"
-path = "website/static/videos/brachiosaurus_altithorax_anatomical_ppo_stage2_best.mp4"
+path = "media/videos/brachiosaurus_altithorax_anatomical_ppo_stage2_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"

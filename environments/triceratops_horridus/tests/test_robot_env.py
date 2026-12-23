@@ -32,6 +32,7 @@ from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.train_behaviors import read_recipe
 from environments.triceratops_horridus.base_env import FEET
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
+from environments.triceratops_horridus.robot.reference import PERIOD, SPEED_LIMIT
 from environments.triceratops_horridus.scripts import derive_robot_model as derive
 
 MODEL = ModelId("triceratops_horridus", "robot")
@@ -348,7 +349,7 @@ def test_every_stage_and_recipe_runs_at_1_ms_and_50_hz():
         assert (commands.speed_scale, commands.lateral_speed_scale) == (0.375, 0.375)
         # The flat follow recipes ask for the walk's full speed. The terrain is laid out for 0.15 m/s.
         flat = path.stem in ("follow_direction", "follow_direction_speed")
-        assert commands.cruise_speed == (0.25 if flat else 0.15), path.name
+        assert commands.cruise_speed == (0.275 if flat else 0.15), path.name
         tracking = (
             commands.tracking_velocity_sigma,
             commands.tracking_velocity_tolerance,
@@ -361,12 +362,15 @@ def test_the_walks_command_scaling_window_and_stand_block():
     config = load_stage_config(MODEL, "locomote")
     command = config["env_kwargs"]["command_config"]
     assert config["env_kwargs"]["command_mode"] == "heading_and_speed"
-    assert (command.cruise_speed, command.speed_scale, command.lateral_speed_scale) == (0.25, 0.375, 0.375)
-    assert command.speed_range == (0.125, 0.25) and command.stop_probability == 0.15
-    assert command.tracking_window_s == 1.04
+    assert (command.cruise_speed, command.speed_scale, command.lateral_speed_scale) == (0.275, 0.375, 0.375)
+    assert command.speed_range == (0.1375, 0.275) and command.stop_probability == 0.15
+    assert command.tracking_window_s == 0.90
+    # The window spans one stride of the guide, and nothing asks for more speed than the guide walks.
+    assert command.tracking_window_s == PERIOD
+    assert command.speed_range[1] == command.cruise_speed == SPEED_LIMIT
     env = _stage("locomote")
     try:
-        assert env._tracking_window is not None and env._tracking_window.size == 52
+        assert env._tracking_window is not None and env._tracking_window.size == 45
         # The hold's position hold, and since the second hold round (the build's D67) its smoothness and spin
         # weights, which the locomote stage's cruise steps keep at 0.02 (D-D62: a zero command pays the hold's
         # weights).

@@ -1,13 +1,33 @@
-"""Matched reconstruction plates and synchronized quadruped contact overlays."""
+"""Matched reconstruction plates, synchronized quadruped contact overlays and the website option of the media tools."""
 
+import argparse
 import subprocess
+from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
+from environments.shared.paths import REPOSITORY_ROOT
+
+#: The website checkout that the media tools write into, unless --site names another.
+DEFAULT_SITE = REPOSITORY_ROOT.parent / "website"
+
 WIDTH, HEIGHT, FPS = 800, 400, 25
 FOOT_ROWS = ("Left hind", "Left fore", "Right hind", "Right fore")
 PAPER, INK, ACCENT = "#f6f6f0", "#26332f", "#267460"
+
+
+def add_site_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--site", type=Path, default=DEFAULT_SITE, help="website checkout to write into (default: %(default)s)"
+    )
+
+
+def site_checkout(site: Path) -> Path:
+    """Stop before any rendering when *site* is not a checkout of the website."""
+    if not (site / "docusaurus.config.ts").is_file():
+        raise SystemExit(f"No website checkout at {site}. Clone the website there, or name its folder with --site.")
+    return site.resolve()
 
 
 def font(size):

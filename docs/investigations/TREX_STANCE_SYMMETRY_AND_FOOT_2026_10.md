@@ -216,7 +216,7 @@ statuses above are unchanged.*
 It continues [STANCE_REWARD_PILOT_FINDINGS_2026_10.md](STANCE_REWARD_PILOT_FINDINGS_2026_10.md)
 (2026-10-10), [STANCE_HACK_AUDIT_2026_10.md](STANCE_HACK_AUDIT_2026_10.md)
 §12 (the physics-r9 statue) and the blog post
-[Teaching dinosaurs to stand](../../website/blog/2026-10-11-teaching-dinosaurs-to-stand/index.md).
+[Teaching dinosaurs to stand](https://mesozoiclabs.com/blog/teaching-dinosaurs-to-stand).
 
 ## Short answer
 
@@ -678,7 +678,7 @@ Per seed, clean / 40 (CoP > 0.8 episodes, all 40 counted), from
 #624 adds `MirrorKLPPO` (`[ppo] symmetry = "mirror_kl"`), the T. rex
 `lateral_lean_weight` / `lateral_lean_tolerance_m` and
 `leg_home_pose_reference = "settled"`, all off by default; no stage config
-enables them ([mirror-symmetry.md](../../website/docs/training/mirror-symmetry.md)).
+enables them ([mirror-symmetry.md](https://mesozoiclabs.com/docs/training/mirror-symmetry)).
 The screen above ran the scratch equivalents of these switches; the r10
 screen (§6) ran #624's.
 

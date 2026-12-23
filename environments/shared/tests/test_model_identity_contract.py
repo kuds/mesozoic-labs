@@ -27,14 +27,13 @@ naming what is missing:
 * every model trains on Stable-Baselines3 alone, and the manifest reader
   refuses ``jax-mjx``, removed with the frozen MJX interface core (review L5;
   ``configs/plant_versions.toml`` note 23);
-* the website's species folders and the intro's model list follow the
-  manifest (review L9), and so do the hand-written model lists of
-  ``docs/SPECIES_NAMING.md`` and the website's API overview.
+* the hand-written model list of ``docs/SPECIES_NAMING.md`` follows the
+  manifest (review L9); the website's own tests compare its lists with the
+  catalog.
 """
 
 from __future__ import annotations
 
-import json
 import re
 import tomllib
 from pathlib import Path
@@ -51,7 +50,6 @@ from environments.shared.species_names import (
     model_display_name,
     model_entry,
     model_ids,
-    species_display_name,
     species_ids,
 )
 from environments.shared.species_registry import env_class
@@ -60,7 +58,6 @@ from environments.shared.stage_manifest import load_stage_manifest
 REPOSITORY_ROOT = Path(__file__).resolve().parents[3]
 CONFIGS = REPOSITORY_ROOT / "configs"
 ENVIRONMENTS = REPOSITORY_ROOT / "environments"
-WEBSITE_DOCS = REPOSITORY_ROOT / "website" / "docs"
 
 MODEL_IDS = model_ids()
 
@@ -82,11 +79,6 @@ def _directories(path: Path) -> set[str]:
 def _pairs(paths: Any) -> set[tuple[str, str]]:
     """The (species, embodiment) of each ``configs/<species>/<embodiment>/<name>``."""
     return {(path.parent.parent.name, path.parent.name) for path in paths}
-
-
-def _manifest() -> dict[str, Any]:
-    with (CONFIGS / "species_manifest.toml").open("rb") as handle:
-        return tomllib.load(handle)
 
 
 def test_the_manifest_lists_models() -> None:
@@ -222,25 +214,7 @@ def test_the_manifest_reader_refuses_a_jax_mjx_declaration(tmp_path: Path) -> No
         _read_manifest(manifest)
 
 
-# ── the website follows the manifest (review L9) ──────────────────────────
-
-
-@pytest.mark.parametrize("species", species_ids())
-def test_each_species_website_category_follows_the_manifest(species: str) -> None:
-    category = WEBSITE_DOCS / "models" / species / "_category_.json"
-    assert category.is_file(), f"website/docs/models/{species}/_category_.json is missing"
-    recorded = json.loads(category.read_text(encoding="utf-8"))
-    table = _manifest()["species"][species]
-    assert recorded["label"] == species_display_name(species) == table["display_name"]
-    assert recorded["position"] == table["display_order"]
-    pages = {path.stem for path in (WEBSITE_DOCS / "models" / species).glob("*.mdx")}
-    assert pages == set(embodiments_of(species)), f"website/docs/models/{species}/"
-
-
-def test_the_intro_links_exactly_the_model_pages() -> None:
-    intro = (WEBSITE_DOCS / "intro.md").read_text(encoding="utf-8")
-    linked = set(re.findall(r"\(/docs/models/([a-z_]+/[a-z_]+)\)", intro))
-    assert linked == {f"{model_id.species}/{model_id.embodiment}" for model_id in MODEL_IDS}
+# ── the naming guide follows the manifest (review L9) ─────────────────────
 
 
 def test_the_naming_guide_tables_exactly_the_models() -> None:
@@ -250,9 +224,3 @@ def test_the_naming_guide_tables_exactly_the_models() -> None:
     assert rows == [
         (model_id.species, model_id.embodiment, model_display_name(model_id), model_id.gym_id) for model_id in MODEL_IDS
     ]
-
-
-def test_the_api_overview_lists_exactly_the_gymnasium_ids() -> None:
-    overview = (WEBSITE_DOCS / "api" / "overview.md").read_text(encoding="utf-8")
-    listed = re.findall(r"^- `(MesozoicLabs/[^`]+)` - ", overview, flags=re.MULTILINE)
-    assert listed == [model_id.gym_id for model_id in MODEL_IDS]

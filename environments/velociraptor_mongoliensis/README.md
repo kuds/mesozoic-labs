@@ -61,7 +61,7 @@ center of mass lies inside the loaded contacts. `--seeds` and `--noise` repeat a
 tables, and [`data/reference_validation.json`](data/reference_validation.json) holds its measured data.
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the walk,
 [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and the
-[walking replay](../../website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4) shows the walk
+[walking replay](https://mesozoiclabs.com/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4) shows the walk
 with its measured foot contacts.
 
 ## Run the model

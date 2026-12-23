@@ -169,7 +169,7 @@ subprocess.run(
 
 Read `warm_start_noise_scan.txt` for falls under the parent's learned noise and the largest tested
 `log_std` at which every episode reached its horizon. The scan measures survival as the speed ramp starts.
-The JSON report records the four +0.50 pitch offsets in `warm_start_policy.initial_action_bias`.
+The JSON report records the four +0.70 pitch offsets in `warm_start_policy.initial_action_bias`.
 
 **3. Certify locomote.** In a fresh training runtime use the same commit and settings, changing
 `BEHAVIOR = "locomote"` and `TRUNK_FROM = "REPLACE_WITH_HOLD_RUN_ID"`. Leave `RUN_ID = ""` for a new run.
@@ -190,7 +190,7 @@ In section 2, set `TOTAL_TIMESTEPS` to `8192` for hold and `16384` for locomote.
 These budgets give two and four PPO rollouts respectively. Both finish before the first periodic backup
 at the default interval. Use `CHECKPOINT_EVERY` to request more frequent backups.
 Locomote stays in the 100,000-step warm-up and reaches only 25.375% of the final commanded speeds. Selection and
-certification still test the full 0.125–0.25 m/s cruise range. The pilot scripts score final checkpoints.
+certification still test the full 0.1375–0.275 m/s cruise range. The pilot scripts score final checkpoints.
 The notebook can select another checkpoint in `models/handoff_choice.json`, so results can differ.
 Use the short hold's exact run ID as `TRUNK_FROM` only if it passes. A passing short run enters the
 certification tree. Keep its label visible and use an explicit full-length parent for full-length runs.
@@ -270,12 +270,12 @@ The CLI uses the same [stage definitions](../../configs/triceratops_horridus/rob
 ## Task and rewards
 
 The hold stage holds the home pose for 20 s. **The locomote stage follows a live command** (decision D-D62): each
-episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.125-0.25 m/s along a
+episode draws one request at reset and holds it for the whole 20 s episode, a forward cruise at 0.1375-0.275 m/s along a
 heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command,
-which asks the robot to stand still. 0.25 m/s is the fastest walk. It replaces the 0.15 m/s cap of D51, which was set
+which asks the robot to stand still. 0.275 m/s is the fastest walk. It replaces the 0.15 m/s cap of D51, which was set
 for heat: the earlier build's policies ran their worst drive at 0.83-0.95 of its rating at 0.25 m/s. With the
-present guide alone, the hottest drive averages 0.63 of a provisional rating in simulation. Main's reward still has no heat cost. A Gaussian term
-pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 1.04 s at a moving
+present guide alone, the hottest drive averages 0.70 of a provisional rating over a cruise in simulation, and 0.81 in the worst of 31. Main's reward still has no heat cost. A Gaussian term
+pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 0.90 s at a moving
 command (one full stride of the guided gait); it subsumes the forward, heading,
 sideways and drift terms, which the locomote stage sets to 0. On a zero command a stand block pays the hold stage's
 position hold (drift 0.5) and, since the second hold round (D67), its smoothness and spin weights (1.0 and 0.2,
@@ -300,15 +300,16 @@ the commanded speed and yaw rate. The remaining pitch differences and the roll a
 flexion outputs trim the targets by up to ±0.020 rad for pitch and flexion and ±0.008 rad for roll.
 Standing limits the trims to ±0.002 rad.
 
-The scripted walk is a slow, heavy four-beat gait tuned for 0.25 m/s: hind left, fore left, hind right, fore right, 1.04 s a
+The scripted walk is a heavy four-beat gait for up to 0.275 m/s: hind left, fore left, hind right, fore right, 0.90 s a
 stride. It accelerates from rest at 0.30 m/s². A foot on the ground stays where it landed while the walk changes speed or
 turn, so the feet scrub less against each other. On a stop command it brakes, squares its feet under the hips and is
 still in about a second. Stride timing wanders by about 4% so steps don't repeat exactly, with the same sequence every episode.
 On this stage the servo targets move in 1 ms increments between the 50 Hz updates, so the legs don't step from
 target to target. The robot model here has no head or tail servos, so the walk moves the legs only.
 
-PPO adds 0.50 to each pitch output bias once on entry to locomote. This starts the actor near full stride
-while preserving the hold's learned corrections. A resume keeps the saved bias. The combined targets pass
+PPO adds 0.70 to each pitch output bias once on entry to locomote. This starts the actor just above full stride
+while preserving the hold's learned corrections. Started at 0.50, training noise could only shorten the stride, and
+[policies learned to take short steps](ROBOT_PILOT.md#what-short-training-changes). A resume keeps the saved bias. The combined targets pass
 through the filter and servo delay. For replay, load the stage configuration and matched checkpoint pair.
 A bare `TriceratopsHorridusRobotEnv()` leaves both settings off.
 
@@ -322,7 +323,7 @@ in [`base_env.py`](base_env.py), overridden by each stage TOML's `[env]`.
 
 The model ships all 11 behaviour recipes of every model (D42), each one of main's own command tasks, ported as
 decision D53 words it, at the locomote stage's command scaling and with terrain scaled to the robot. The two flat follow recipes cruise at
-0.25 m/s and the nine terrain recipes at 0.15 m/s. They are inert:
+0.275 m/s and the nine terrain recipes at 0.15 m/s. They are inert:
 they run only when someone starts them, and no committed locomote stage can parent them, since every locomote stage
 now follows a command (D-D62 (17)). Behaviour training would draw the delay and the whole-robot factors like a stage's
 training (the trainer marks its environment).
@@ -342,6 +343,7 @@ training (the trainer marks its environment).
 ## Further reading
 
 - The port's design record: [`docs/TRICERATOPS_ROBOT_PORT_2026_11.md`](../../docs/TRICERATOPS_ROBOT_PORT_2026_11.md).
-- The build: `hardware/triceratops_build/` on the robot's build branch, cited by commit (2ef9868a for the model;
-  8198001c for its training environment, `rl/trike_env.py` and `rl/train.py`).
+- The build: [`hardware/triceratops_build/`](https://github.com/mesozoic-labs/triceratops-robot/tree/main/hardware/triceratops_build) in the robot's own
+  repository. The commits cited here (2ef9868a for the model; 8198001c for its training environment, `rl/trike_env.py`
+  and `rl/train.py`) are on the old build branch of this repository.
 - [`docs/hardware/README.md`](../../docs/hardware/README.md): the hardware designs and what adopting this one means.

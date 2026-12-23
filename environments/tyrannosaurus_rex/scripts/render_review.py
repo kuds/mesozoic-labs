@@ -3,7 +3,8 @@
 Run python -m environments.tyrannosaurus_rex.scripts.render_review from the repository root,
 with matplotlib, Pillow and an FFmpeg build with libx264. It repeats the audited walk (reset
 seed 0, 0.05 noise, 16 s), then draws every film frame and footfall from that one trial.
-Name the parts to draw only some of them: film, anatomy, footfalls.
+Name the parts to draw only some of them: film, anatomy, footfalls. The figures go into
+docs/reviews and the film into the website checkout named by --site.
 """
 
 import argparse
@@ -18,6 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 from environments.shared.gait import events
 from environments.shared.gait.constants import CONTACT_THRESHOLD_N, DEBOUNCE_S
 from environments.shared.paths import REPOSITORY_ROOT
+from environments.shared.review_media import add_site_option, site_checkout
 from environments.tyrannosaurus_rex.anatomical.env import TyrannosaurusRexAnatomicalEnv
 from environments.tyrannosaurus_rex.scripts.audit_motion import run
 
@@ -26,7 +28,6 @@ MODEL = Path(TyrannosaurusRexAnatomicalEnv.MODEL_PATH)
 BASE = "63103872d3bb025af54be59ad063c5d1e22d69f4"
 REVISIONS = ("12", "13")
 FIGURES = REPOSITORY_ROOT / "docs/reviews/tyrannosaurus_rex_2026_12"
-STATIC = REPOSITORY_ROOT / "website/static"
 STEM = "tyrannosaurus_rex_anatomical_reference_walk"
 SEED, NOISE, SECONDS, WARMUP = 0, 0.05, 16.0, 4.0
 FPS = 25
@@ -351,13 +352,15 @@ def footfalls(trace, measured, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("parts", nargs="*", help="film, anatomy or footfalls; all three when omitted")
+    add_site_option(parser)
     args = parser.parse_args()
     parts = set(args.parts) or {"film", "anatomy", "footfalls"}
     if unknown := parts - {"film", "anatomy", "footfalls"}:
         parser.error(f"unknown part(s): {', '.join(sorted(unknown))}")
+    static = site_checkout(args.site) / "static" if "film" in parts else None
     FIGURES.mkdir(parents=True, exist_ok=True)
     # Stage beside the published files, so an interrupted run leaves them whole.
-    with TemporaryDirectory(dir=REPOSITORY_ROOT / "website") as stage:
+    with TemporaryDirectory(dir=FIGURES) as stage:
         temp = Path(stage)
         if "anatomy" in parts:
             anatomy(temp / "anatomy.png")
@@ -367,10 +370,12 @@ def main():
         if "footfalls" in parts:
             footfalls(trace, measured, temp / "footfalls.png")
             (temp / "footfalls.png").replace(FIGURES / "footfalls.png")
-        if "film" in parts:
-            film(trace, temp / f"{STEM}.mp4", temp / f"{STEM}.jpg")
-            (temp / f"{STEM}.mp4").replace(STATIC / "videos" / f"{STEM}.mp4")
-            (temp / f"{STEM}.jpg").replace(STATIC / "img/posters" / f"{STEM}.jpg")
+        if static:
+            with TemporaryDirectory(dir=static.parent) as film_stage:
+                clip, poster = Path(film_stage) / f"{STEM}.mp4", Path(film_stage) / f"{STEM}.jpg"
+                film(trace, clip, poster)
+                clip.replace(static / "videos" / clip.name)
+                poster.replace(static / "img/posters" / poster.name)
 
 
 if __name__ == "__main__":

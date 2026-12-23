@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
   down from 0.525–1.05 m/s. See the [review](docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
-- The 60 cm Triceratops robot has a new guided walk, a slow four-beat gait
-  tuned for 0.25 m/s. It eases into motion and squares its feet up on a stop.
-  Locomote and Follow now command 0.125–0.25 m/s with a 0.375 m/s speed
-  scale and a 1.04 s tracking window. Start fresh Locomote and Follow runs.
+- The 60 cm Triceratops robot has a new guided walk, a heavy four-beat gait
+  first tuned for 0.25 m/s and since raised to 0.275 m/s (below). It eases into
+  motion and squares its feet up on a stop. Locomote and Follow use a 0.375 m/s
+  speed scale and a tracking window of one stride. Start fresh Locomote and Follow runs.
   Hold and Recover tasks are unchanged, so an existing Hold checkpoint can parent
   the new Locomote run, which then parents Follow. To continue an earlier
   walking run, use its original checkout. Loading an earlier Locomote checkpoint
@@ -32,11 +32,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the walk speeds up at 0.30 m/s² instead of 0.18. In 100 simulated Follow
   episodes of the walk alone, restarts that settled in time rose from 20 to 27
   of 34, and episodes with a drive over its provisional continuous rating for a
-  second fell from 27 to 6. The task fingerprint records the new walk as
+  second fell from 27 to 6. The task fingerprint recorded this walk as
   `heavy-four-beat/v2`. Earlier Locomote and Follow results stay valid for the
   walk they trained on. Start fresh Locomote and Follow runs to use the new
   one. Hold checkpoints are unchanged. See the
   [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#starting-and-turning-with-less-scrubbing).
+- The 60 cm Triceratops robot walks a little faster, at up to 0.275 m/s with a
+  0.90 s stride instead of 0.25 m/s and 1.04 s. Locomote and Follow command
+  0.1375–0.275 m/s and average their tracking over the new stride. The 0.375 m/s
+  speed scale stays, so the tracking tolerances and every gate threshold are
+  unchanged. The gate allows one averaging window of extra settling time on an
+  episode's first request, so that request now has 0.14 s less. A
+  restart after a stop counts as settled about 0.08 s sooner. In 80
+  matched simulated Follow episodes of the walk alone, 77 passed instead of 76
+  and the mean speed rose from 0.177 to 0.192 m/s. The hottest drive, a hind
+  knee, averaged 0.68 of its provisional rating instead of 0.62. The task
+  fingerprint records the walk as `heavy-four-beat/v3`. Start fresh Locomote and
+  Follow runs. Hold checkpoints are unchanged. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#the-0275-ms-walk).
+- New Locomote policies of the 60 cm Triceratops robot start just above a full
+  stride: PPO adds 0.70 to each pitch output bias, not 0.50. From 0.50,
+  training noise could only shorten the guided stride. Policies learned to take
+  short steps, and walked slightly slower and with more slip than the guide
+  alone. The task is unchanged and earlier checkpoints stay valid. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#what-short-training-changes).
 - Command-tracking gates count strides and lead swaps only while a walk is
   commanded (`locomotion-gait/v3`). A Follow drive told to stand for most of
   its 25 s was charged for strides it was never asked to take, so a clean
@@ -150,10 +169,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and current skin for a Blender starter file and, with `--trace`, a recorded walk to play there. See the
   [T. rex guide](environments/tyrannosaurus_rex/README.md#demonstration-skins).
 
-- **The sources of the sculpted adult T. rex** are in `art/`: its measurements with the paper behind each one, the
-  scripts that build it in Blender, and `art/tools/export_training_skin.py`, which makes the training model's skin from
-  it. The Blender scene and the full-size skin are too large to commit. The [art guide](art/README.md) explains how to
-  rebuild them.
+- **The sources of the sculpted adult T. rex** are in a repository of their own,
+  [mesozoic-skins](https://github.com/mesozoic-labs/mesozoic-skins): its measurements with the paper behind each one, the
+  scripts that build it in Blender, the Blender scene, the full-size skin, and `tools/export_training_skin.py`, which
+  makes the training model's skin from it.
+
+- **The build of the 60 cm Triceratops** has a repository of its own,
+  [triceratops-robot](https://github.com/mesozoic-labs/triceratops-robot). Its MuJoCo model and training stay here.
 
 - Biped and quadruped Hold reports now show [one-second weight shifts](docs/TRAINING_ARTIFACT_PRESENTATION.md#hold-over-one-second)
   and where pressure falls on loaded box pads. Quadrupeds also report front
@@ -4242,6 +4264,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- **The website's data has its own folder.** The generated species catalog, the training videos and their posters
+  are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
+  `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
+  (`render_review`) write into the website checkout that `--site` names.
+  - `website/` then moved to a repository of its own, [mesozoic-labs/website](https://github.com/mesozoic-labs/website).
+    Cloudflare publishes the site from there, so the workflow that published it on GitHub Pages is gone. The new
+    repository copies the catalog and the training videos from `media/`, and the scripts above look for a checkout of it
+    at `../website`. An older checkout keeps a `website/` folder with installed packages and builds, which can be
+    deleted.
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).
@@ -8656,6 +8688,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `require_backend_parity`.
 
 ### Fixed
+
+- **Reward, length and velocity floors read only the handed-on checkpoint's
+  panel.** Without that panel, a `reward_and_length/v1` gate and a
+  `recover_quality/v1` reward rail fell back to the best in-training
+  evaluation, then to the final checkpoint's results. The best of many
+  evaluations is biased upward, and both can describe another checkpoint.
+  With evaluation means of 1500, 2010 and 1990 against a floor of 2000,
+  `generate_stage_artifacts` called without `stage_results` recorded a pass.
+  These stages now fail as unmeasured. The notebook always measures the
+  handoff, so its verdicts do not change. No committed config is affected:
+  the Hold gates judge their reward rail on their own panel, and no other
+  stage declares a floor.
+
+  Gate digests do not move, so an old pass of this kind would still match
+  its gate. Ancestor reuse and replicate counting now refuse a verdict whose
+  own record shows a reward or length floor judged without the panel
+  (`result_bundle.unmeasured_floor_reason`). To use it again, re-judge it with
+  the results `evaluate_stage_checkpoints` returns. The command-line
+  `curriculum` still judges `reward_and_length/v1` on in-training evaluations.
+  Its verdicts record no `stage_result` and are left to the existing rules
+  (KNOWN_ISSUES, cli-notebook-judging-parity).
 
 - Same-stage PPO training in a fresh run now preserves eligible mean-best
   and robust-best checkpoints with their matching VecNormalize files and
