@@ -32,6 +32,7 @@ from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.train_behaviors import read_recipe
 from environments.triceratops_horridus.base_env import FEET
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv
+from environments.triceratops_horridus.robot.reference import PERIOD, SPEED_LIMIT
 from environments.triceratops_horridus.scripts import derive_robot_model as derive
 
 MODEL = ModelId("triceratops_horridus", "robot")
@@ -364,6 +365,9 @@ def test_the_walks_command_scaling_window_and_stand_block():
     assert (command.cruise_speed, command.speed_scale, command.lateral_speed_scale) == (0.275, 0.375, 0.375)
     assert command.speed_range == (0.1375, 0.275) and command.stop_probability == 0.15
     assert command.tracking_window_s == 0.90
+    # The window spans one stride of the guide, and nothing asks for more speed than the guide walks.
+    assert command.tracking_window_s == PERIOD
+    assert command.speed_range[1] == command.cruise_speed == SPEED_LIMIT
     env = _stage("locomote")
     try:
         assert env._tracking_window is not None and env._tracking_window.size == 45

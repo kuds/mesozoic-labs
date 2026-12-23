@@ -190,8 +190,9 @@ def test_start_stop_resume_and_turn_match_the_tuned_walk(monkeypatch, period, sp
     # Stop at step 150, walk again on a turn at 170 before the stop is over, stop for good at 260. One weighted sum a
     # step stands for all 12 targets. They cover the start, the braking, squaring up, the resumed walk, the turn's
     # easing and the stride variation. A change here is a new walk: bump GUIDE_IMPLEMENTATION in robot/env.py with it.
-    monkeypatch.setattr(reference, "PERIOD", period)
-    monkeypatch.setattr(reference, "SQUARE_TIME", 0.5 * period)
+    if period != PERIOD:  # Today's row runs the module's own constants, so it notices a change to any of them.
+        monkeypatch.setattr(reference, "PERIOD", period)
+        monkeypatch.setattr(reference, "SQUARE_TIME", 0.5 * period)
     walk, seen = Walk(), []
     for i in range(310):
         turning = 170 <= i < 260

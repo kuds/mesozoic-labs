@@ -30,7 +30,8 @@ expressive cues and following a sequence of directions are outside this experime
 Since 23 December 2026 the walk goes up to 0.275 m/s with a 0.90 s stride. The step pattern, body motion, starts and
 stops follow the same rules as before. The 0.375 m/s speed scale and every gate threshold stay. The tracking average
 still covers one stride. The gate adds that time to the settling allowance of an episode's first request, which
-therefore gets 0.14 s less than before. All results here are simulation of the fixed guide.
+therefore gets 0.14 s less than before. The shorter average also clears sooner after a stop, so a restart counts as
+settled about 0.08 s earlier with the same allowance. All results here are simulation of the fixed guide.
 
 It passed the official Follow panel (reset seeds 3042–3061) on 20 of 20 episodes. On Locomote episodes from seeds
 3042–3075 it passed 31 of 31 cruises and 3 of 3 stands. Nothing fell.
@@ -224,7 +225,7 @@ and obstacles with edges, such as cables and thresholds, were not tested.
 | 0.25 m/s with 1.4 times the sway and 3 times the heave | 24 | 0.177 m/s | 2.9 mm/s | 0.89° |
 | 0.275 m/s with the same extra body motion | 23 | 0.180 m/s | 4.7 mm/s | 1.33° |
 
-Mean speed includes slower commands, starts and stops. No policy has been trained on these options. The two short-run policies
+Mean speed includes slower commands, starts and stops. No policy had been trained on these options when this was measured. The two short-run policies
 from the 0.70 start, trained on the 0.25 m/s walk, also passed all 24 episodes of each of the first three options. They
 slipped about 0.2 mm/s more than the guide at 0.275 m/s and 0.6 mm/s more at 0.30 m/s. A 0.80 s stride at 0.30 m/s passed 14 of 16 in a first look (seeds
 84000–84015) and slipped 5.9 mm/s, against 2.6 mm/s for the 0.25 m/s walk. Not tested: motor heating over minutes, gear
