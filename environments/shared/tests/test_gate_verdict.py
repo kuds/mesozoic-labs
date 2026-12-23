@@ -23,6 +23,7 @@ from environments.shared.result_bundle import (
     ResultBundleError,
     read_gate_verdict,
     sha256_file,
+    unmeasured_floor_reason,
     verdict_is_reusable,
     write_gate_verdict,
 )
@@ -446,3 +447,56 @@ class TestRead:
         assert read_gate_verdict(stage_dir)["gate_sha256"] is None
         path.write_text(json.dumps({**phase_a, "gate_sha256": "sha256:" + "0" * 64}))
         assert read_gate_verdict(stage_dir)["gate_sha256"] == "sha256:" + "0" * 64
+
+
+class TestUnmeasuredFloors:
+    """A pass judged on in-training results keeps its gate digest, so its own record has to give it away."""
+
+    IN_TRAINING = {"best_eval_reward": 2010.0, "best_eval_length": 1000.0, "mean_reward": 1990.0}
+    MEASURED = {**IN_TRAINING, "best_model_reward": 2010.0, "best_model_length": 900.0}
+
+    @staticmethod
+    def _verdict(tmp_path, kind, thresholds, stage_result):
+        gate = gate_config_view({"gate_kind": kind, "gate_schema_version": 1, **thresholds})
+        stage_dir = _stage_dir(tmp_path)
+        _write(stage_dir, gate_kind=kind, gate_config=gate, stage_result=stage_result)
+        return read_gate_verdict(stage_dir)
+
+    @pytest.mark.parametrize(
+        ("kind", "stage_result", "named"),
+        [
+            ("reward_and_length/v1", IN_TRAINING, ["best_model_reward", "best_model_length"]),
+            ("reward_and_length/v1", {**MEASURED, "best_model_reward": ""}, ["best_model_reward"]),
+            ("reward_and_length/v1", {**MEASURED, "best_model_length": None}, ["best_model_length"]),
+            ("recover_quality/v1", IN_TRAINING, ["best_model_reward"]),
+        ],
+    )
+    def test_a_floor_judged_without_the_handed_on_checkpoint_is_not_reusable(self, tmp_path, kind, stage_result, named):
+        thresholds = {"min_avg_reward": 2000.0}
+        if kind == "reward_and_length/v1":
+            thresholds["min_avg_episode_length"] = 500.0
+        verdict = self._verdict(tmp_path, kind, thresholds, stage_result)
+        assert verdict["passed"] is True
+        reason = unmeasured_floor_reason(verdict)
+        assert reason is not None
+        assert [name for name in ("best_model_reward", "best_model_length") if name in reason] == named
+        assert not verdict_is_reusable(verdict)
+
+    @pytest.mark.parametrize(
+        ("kind", "thresholds", "stage_result"),
+        [
+            ("reward_and_length/v1", {"min_avg_reward": 2000.0, "min_avg_episode_length": 500.0}, MEASURED),
+            # Only a declared floor needs a measurement.
+            ("reward_and_length/v1", {"min_avg_reward": 2000.0}, {"best_model_reward": 2010.0}),
+            ("recover_quality/v1", {}, IN_TRAINING),
+            # The hold kinds judge this rail on their own report's panel.
+            ("hold_quality_heading/v1", {"min_avg_reward": 2000.0}, IN_TRAINING),
+            # The CLI's in-training manager records no results (decision D-A5).
+            ("reward_and_length/v1", {"min_avg_reward": 2000.0}, None),
+        ],
+        ids=["measured", "undeclared-length", "no-rail", "hold", "in-training-manager"],
+    )
+    def test_other_passes_stay_reusable(self, tmp_path, kind, thresholds, stage_result):
+        verdict = self._verdict(tmp_path, kind, thresholds, stage_result)
+        assert unmeasured_floor_reason(verdict) is None
+        assert verdict_is_reusable(verdict)

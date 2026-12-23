@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..config import STAGE_CONFIG_FILENAME
-from ..curriculum.gate_schema import positive_gate_count
+from ..curriculum.gate_schema import finite_gate_metric, positive_gate_count
 from ..curriculum.hold_panel import HOLD_COUNTS, hold_panel_counts, hold_stage_result
 from ..file_io import read_json_object
 from ..run_layout import StageLayout, stage_file
@@ -25,15 +25,13 @@ if TYPE_CHECKING:
     from ..curriculum.stance_heading_gate import StanceHeadingResult
 
 
-def _gate_metric(stage_results: Mapping[str, Any], *keys: str) -> float | None:
-    """Return the first finite measurement. Empty and non-finite readings cannot clear a threshold."""
-    from environments.shared.curriculum.gate_schema import finite_gate_metric
-
-    for key in keys:
-        number = finite_gate_metric(stage_results.get(key))
-        if number is not None:
-            return number
-    return None
+#: Reward, length and velocity floors read only the ``best_model_*`` panel, rolled on the handed-on checkpoint
+#: after training. ``best_eval_*`` is the highest of many in-training evaluations, so it is biased upward and can
+#: describe another checkpoint. ``mean_*`` describes the final checkpoint. Neither may stand in for the panel.
+HANDOFF_PANEL_MISSING = (
+    "the handed-on checkpoint was not evaluated. In-training and final-checkpoint results cannot stand in for it, "
+    "so judge the results evaluate_stage_checkpoints returns"
+)
 
 
 def _renamed_scored_kind(scored: object, declared: str) -> "str | None":
@@ -1530,6 +1528,7 @@ def _reward_rail(
     is the half-enforced gate this module exists to prevent, so it is
     checked here as an additional *conjunct*: it can only refuse, never
     advance anything the kind's own verdict did not already pass.
+    It reads only the handed-on checkpoint's panel (:data:`HANDOFF_PANEL_MISSING`).
     *kind_label* names the rail in the failure text (``recovery rail``).
     """
     target = curriculum.get("min_avg_reward")
@@ -1538,11 +1537,11 @@ def _reward_rail(
     target_val = float(target)
     if isinstance(target, bool) or not math.isfinite(target_val):
         return [f"stage {stage} declares non-finite or boolean min_avg_reward {target!r} as a {kind_label} rail"]
-    reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
+    reward = finite_gate_metric(stage_results.get("best_model_reward"))
     if reward is None:
         return [
             f"stage {stage} declares min_avg_reward {target_val:.2f} as a {kind_label} rail, "
-            "but no reward measurement is available to check it"
+            f"but no reward measurement is available to check it: {HANDOFF_PANEL_MISSING}"
         ]
     if reward < target_val:
         return [f"stage {stage} best model reward {reward:.2f} < {kind_label} rail {target_val:.2f}"]
@@ -1702,8 +1701,11 @@ def _reward_and_length_stage_gate(
 
     Thresholds are applied only when the stage declares them, and the velocity
     floor only when positive — the same semantics the notebook applied
-    inline, preserved exactly so no existing stage changes verdict.  The
-    success-rate floor ``min_success_rate`` is retired (decision D-D59), and
+    inline.  Every floor reads the handed-on checkpoint's own panel, and a
+    stage without one fails as unmeasured (:data:`HANDOFF_PANEL_MISSING`).
+    The floors used to fall back to in-training and final-checkpoint results,
+    which passed checkpoints nobody had measured.  The success-rate floor
+    ``min_success_rate`` is retired (decision D-D59), and
     :func:`evaluate_stage_gate` refuses a block that still sets it before
     this conjunction is reached.
 
@@ -1723,9 +1725,12 @@ def _reward_and_length_stage_gate(
         if isinstance(target_reward, bool) or not math.isfinite(target_reward_val):
             failures.append(f"non-finite or boolean min_avg_reward threshold {target_reward!r}")
         else:
-            reward = _gate_metric(stage_results, "best_model_reward", "best_eval_reward", "mean_reward")
+            reward = finite_gate_metric(stage_results.get("best_model_reward"))
             if reward is None:
-                failures.append(f"no reward measurement available to check min_avg_reward {target_reward_val:.2f}")
+                failures.append(
+                    f"no reward measurement available to check min_avg_reward {target_reward_val:.2f}: "
+                    f"{HANDOFF_PANEL_MISSING}"
+                )
             elif reward < target_reward_val:
                 failures.append(f"best model reward {reward:.2f} < {target_reward_val:.2f}")
 
@@ -1736,10 +1741,11 @@ def _reward_and_length_stage_gate(
         if isinstance(target_length, bool) or not math.isfinite(target_length_val):
             failures.append(f"non-finite or boolean min_avg_episode_length threshold {target_length!r}")
         else:
-            length = _gate_metric(stage_results, "best_model_length", "best_eval_length", "mean_episode_length")
+            length = finite_gate_metric(stage_results.get("best_model_length"))
             if length is None:
                 failures.append(
-                    f"no episode-length measurement available to check min_avg_episode_length {target_length_val:.1f}"
+                    f"no episode-length measurement available to check min_avg_episode_length {target_length_val:.1f}: "
+                    f"{HANDOFF_PANEL_MISSING}"
                 )
             elif length < target_length_val:
                 failures.append(f"best model episode length {length:.1f} < {target_length_val:.1f}")
@@ -1752,10 +1758,11 @@ def _reward_and_length_stage_gate(
             failures.append(f"non-finite or boolean min_avg_forward_vel threshold {raw_fwd_vel!r}")
         elif target_fwd_vel > 0.0:
             checked += 1
-            fwd_vel = _gate_metric(stage_results, "best_model_fwd_vel", "mean_forward_vel")
+            fwd_vel = finite_gate_metric(stage_results.get("best_model_fwd_vel"))
             if fwd_vel is None:
                 failures.append(
-                    f"no forward-velocity measurement available to check min_avg_forward_vel {target_fwd_vel:.2f}"
+                    f"no forward-velocity measurement available to check min_avg_forward_vel {target_fwd_vel:.2f}: "
+                    f"{HANDOFF_PANEL_MISSING}"
                 )
             elif fwd_vel < target_fwd_vel:
                 failures.append(f"best model forward vel {fwd_vel:.2f} m/s < {target_fwd_vel:.2f} m/s")
@@ -1784,6 +1791,8 @@ def evaluate_stage_gate(
 
     Supply the Hold or command report, or the recovery panel's per-seed
     successes, with the directory containing the evidence they must match.
+    Reward, length and velocity floors read ``stage_results``' ``best_model_*``
+    panel on the handed-on checkpoint and nothing else.
     When requested, replace ``measurements`` with the admitted panel's
     re-derived numbers. A measured failure has numbers. A refusal has none.
     """

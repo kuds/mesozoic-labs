@@ -143,6 +143,7 @@ def discover_replicates(
         ResultBundleError,
         _normalize_plant_identity,
         read_gate_verdict,
+        unmeasured_floor_reason,
         verdict_is_reusable,
     )
     from .run_exclusions import excluded_run_reason
@@ -206,6 +207,14 @@ def discover_replicates(
             continue
         if verdict.get("passed") is not True:
             _skip(sibling, "its gate verdict is FAILED")
+            continue
+        unmeasured = unmeasured_floor_reason(verdict)
+        if unmeasured is not None:
+            _skip(
+                sibling,
+                f"its verdict {unmeasured}; re-judge it with the stage_results evaluate_stage_checkpoints returns "
+                "before it can count as a replicate",
+            )
             continue
         if not verdict_is_reusable(verdict):
             _skip(sibling, "its verdict hashes no complete handoff pair")

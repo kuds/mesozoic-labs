@@ -60,6 +60,19 @@ LOCOMOTION_CURRICULUM: "dict[str, Any]" = {
 }
 
 
+#: A gate whose floors are judged on the handed-on checkpoint's panel, and what two passes under it can record:
+#: that panel, or only the in-training results the judge used to accept in its place.
+REWARD_CURRICULUM: "dict[str, Any]" = {
+    "gate_kind": "reward_and_length/v1",
+    "gate_schema_version": 1,
+    "min_avg_reward": 2000.0,
+    "min_avg_episode_length": 500.0,
+    "required_consecutive": 3,
+}
+MEASURED_RESULT = {"best_model_reward": 2010.0, "best_model_length": 900.0, "best_eval_reward": 2200.0}
+IN_TRAINING_RESULT = {"best_eval_reward": 2010.0, "best_eval_length": 1000.0}
+
+
 def _sb3_style_zip(path: Path, data: dict[str, Any]) -> Path:
     """An SB3 checkpoint archive's shape: a JSON ``data`` member beside the weights."""
     with zipfile.ZipFile(path, "w") as archive:
@@ -97,6 +110,7 @@ def build_trunk_run(
     algorithm: "str | None" = None,
     hyperparameters: "dict[str, Any] | None" = None,
     record_recipe_digest: bool = False,
+    stage_result: "dict[str, Any] | None" = None,
 ) -> Path:
     """A stage directory shaped like a judged run's: handoff pair, sidecars, verdict.
 
@@ -115,7 +129,8 @@ def build_trunk_run(
     blocks ``save_stage_config`` writes (absent by default, as before), and
     *record_recipe_digest* adds the D-A21 ``hyperparameters_sha256`` to the
     run block — the shapes replicate discovery (test_replication.py) tells
-    apart.
+    apart.  *stage_result* is the results dict the verdict records (none by
+    default, like the in-training manager's verdicts).
     """
     plant = plant or trunk_plant()
     stage_dir = run_dir / stage_dirname
@@ -174,6 +189,7 @@ def build_trunk_run(
             checkpoint=zip_path,
             normalization=vecnorm,
             gate_config=gate_config_view(judged_under if judged_under is not None else curriculum),
+            stage_result=stage_result,
         )
     return stage_dir
 
