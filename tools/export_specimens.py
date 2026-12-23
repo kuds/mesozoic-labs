@@ -1,7 +1,9 @@
 """Export the catalog's MuJoCo reference poses to metre-scale, Y-up GLBs.
 
-Requires the turntable script's Python dependencies, trimesh==4.10.0 and
-gltfpack 1.3 on PATH. Run from a checkout with the two archived design commits.
+Run python -m tools.export_specimens from the root of a checkout with the two archived
+design commits. It needs the turntable script's Python dependencies, trimesh==4.10.0 and
+gltfpack 1.3 on PATH. The models and their dimensions go into the website checkout named
+by --site.
 """
 
 import argparse
@@ -16,13 +18,10 @@ import numpy as np
 import trimesh
 from PIL import Image
 
-if __package__:
-    from .render_turntables import ROOT, studio, subjects
-else:
-    from render_turntables import ROOT, studio, subjects
+from environments.shared.paths import REPOSITORY_ROOT as ROOT
+from environments.shared.review_media import add_site_option, site_checkout
+from tools.render_turntables import studio, subjects
 
-OUTPUT = ROOT / "website/static/models"
-DIMENSIONS = ROOT / "website/src/data/modelDimensions.generated.json"
 ARCHIVED = {
     "triceratops-concept": "84a13e1e7729ff4e92f1376db6464975836b3bcc:hardware/triceratops_design_study/models/robot.xml",
     "triceratops-60cm-capsule": (
@@ -195,15 +194,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("names", nargs="*", help="export only these plate basenames")
     parser.add_argument("--gltfpack", default="gltfpack", help="path to the gltfpack executable")
+    add_site_option(parser)
     args = parser.parse_args()
+    site = site_checkout(args.site)
+    output = site / "static/models"
+    dimensions_path = site / "src/data/modelDimensions.generated.json"
     models = dict(subjects(None))
     names = list(dict.fromkeys(args.names)) or sorted(models.keys() | ARCHIVED.keys())
     if unknown := set(names) - models.keys() - ARCHIVED.keys():
         parser.error(f"Unknown specimen(s): {', '.join(sorted(unknown))}")
-    OUTPUT.mkdir(exist_ok=True)
+    output.mkdir(exist_ok=True)
     # Stage outside the static tree so a failed export or concurrent site build
     # cannot expose intermediate meshes.
-    with TemporaryDirectory(dir=ROOT / "website") as stage:
+    with TemporaryDirectory(dir=site) as stage:
         temp = Path(stage)
         updated = {}
         for name in names:
@@ -214,14 +217,14 @@ def main():
                 path = models[name]
             updated[name] = export(name, path, temp, args.gltfpack)
             print(name, updated[name], flush=True)
-        dimensions = json.loads(DIMENSIONS.read_text()) if args.names and DIMENSIONS.exists() else {}
+        dimensions = json.loads(dimensions_path.read_text()) if args.names and dimensions_path.exists() else {}
         dimensions.update(updated)
-        manifest = temp / DIMENSIONS.name
+        manifest = temp / dimensions_path.name
         manifest.write_text(json.dumps(dimensions, indent=2, sort_keys=True) + "\n")
         for name in names:
             packed = temp / f"{name}.glb"
-            packed.replace(OUTPUT / packed.name)
-        manifest.replace(DIMENSIONS)
+            packed.replace(output / packed.name)
+        manifest.replace(dimensions_path)
 
 
 if __name__ == "__main__":

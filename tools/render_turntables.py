@@ -1,7 +1,8 @@
 """Render the rotating specimen plates used on the Animals pages.
 
-Run with the repository's MuJoCo dependencies and FFmpeg with libx264. The adult
-Triceratops retains its original public media name.
+Run python -m tools.render_turntables from the repository root, with the repository's
+MuJoCo dependencies and FFmpeg with libx264. The images and videos go into the website
+checkout named by --site. The adult Triceratops retains its original public media name.
 """
 
 import argparse
@@ -14,8 +15,9 @@ import mujoco
 import numpy as np
 from PIL import Image
 
-ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = ROOT / "website" / "static" / "videos" / "turntables"
+from environments.shared.paths import REPOSITORY_ROOT as ROOT
+from environments.shared.review_media import add_site_option, site_checkout
+
 WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
 # The sRGB light and dark specimen panels in the site stylesheet.
@@ -244,7 +246,7 @@ def render_adult_profile(model, data, options, destination):
         )
 
 
-def render(path, name):
+def render(path, name, site):
     if name == "keuppia_levante-robot":
         # The tabletop experiment has no skybox. Add one to the studio scene so
         # the light/dark plates and their transparent poster share the site palette.
@@ -273,7 +275,7 @@ def render(path, name):
         np.maximum(model.geom_rgba[:, :3], 0.17, out=model.geom_rgba[:, :3])
     # Stage outside the static tree so an interrupted render or concurrent site build
     # preserves published assets and cannot expose intermediate files.
-    with TemporaryDirectory(dir=ROOT / "website") as temp:
+    with TemporaryDirectory(dir=site) as temp:
         stage = Path(temp)
         view = CEPHALOPOD_VIEWS.get(name, (102, -11))
         set_background(model, LIGHT)
@@ -285,7 +287,7 @@ def render(path, name):
 
         poster = transparent_plate(light, dark)
         poster.save(stage / f"{name}.webp", quality=92, method=6)
-        card_dir = ROOT / "website" / "static" / "img" / "animals"
+        card_dir = site / "static" / "img" / "animals"
         if name in CEPHALOPOD_VIEWS or name in {"dibothrosuchus_elaphros-anatomical", "triceratops-anatomical"}:
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
@@ -295,21 +297,23 @@ def render(path, name):
         if name == "triceratops-anatomical":
             render_adult_profile(model, data, options, card_dir)
         for asset in stage.iterdir():
-            asset.replace(OUTPUT / asset.name)
+            asset.replace(site / "static" / "videos" / "turntables" / asset.name)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--triceratops-xml", type=Path, help="override the checked-in adult reference XML")
     parser.add_argument("names", nargs="*", help="render only the named specimen plates")
+    add_site_option(parser)
     args = parser.parse_args()
+    site = site_checkout(args.site)
     models = dict(subjects(args.triceratops_xml))
     if unknown := set(args.names) - models.keys():
         parser.error(f"missing source for: {', '.join(sorted(unknown))}")
-    OUTPUT.mkdir(parents=True, exist_ok=True)
+    (site / "static" / "videos" / "turntables").mkdir(parents=True, exist_ok=True)
     for name in args.names or models:
         print(f"Rendering {name}", flush=True)
-        render(models[name], name)
+        render(models[name], name, site)
 
 
 if __name__ == "__main__":

@@ -276,7 +276,7 @@ its definition rather than claim certified hold quality.
 ```toml
 [[species.custom_dino.embodiments.anatomical.stage_videos]]
 stage = "locomote"                   # the stage id; a legacy integer (2) is an accepted alias
-path = "website/static/videos/<species>_<embodiment>_ppo_stage2_best.mp4"
+path = "media/videos/<species>_<embodiment>_ppo_stage2_best.mp4"
 algorithm = "PPO"
 backend = "stable-baselines3"
 model_revision_status = "historical"
@@ -292,9 +292,9 @@ Do not copy observation, action, or compiled-model dimensions into the
 manifest. The generator derives those values from the environment and MJCF,
 and reads stages and gates from the model's TOML files.
 
-From the repository root, regenerate the checked-in public data (the site's
-JSON, the root README's blocks and `docs/SPECIES_CATALOG.md`), then verify
-that nothing is stale:
+From the repository root, regenerate the checked-in public data
+(`media/species.generated.json`, the root README's blocks and
+`docs/SPECIES_CATALOG.md`), then verify that nothing is stale:
 
 ```bash
 python -m environments.shared.species_catalog
@@ -308,6 +308,6 @@ valid.
 The model's animal page also needs a still image and a rotating view, which
 the generator does not make: the still is
 `website/static/img/animals/<species>-<embodiment>.webp`, and
-`python website/scripts/render_turntables.py <species>-<embodiment>` renders
+`python -m tools.render_turntables <species>-<embodiment>` renders
 the view from the model's MJCF into `website/static/videos/turntables/`.
 `npm test` in `website/` fails for a catalog model without them.

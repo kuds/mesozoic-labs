@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from environments.shared.paths import REPOSITORY_ROOT
-from environments.shared.review_media import HEIGHT, WIDTH, plate, write_replay
+from environments.shared.review_media import HEIGHT, WIDTH, add_site_option, plate, site_checkout, write_replay
 from environments.shared.surface_bounds import mesh_points, transverse_section
 
 from .measure_proportions import deformed_skins
@@ -22,7 +22,7 @@ from .reference_walk import MODEL_PATH, PERIOD
 
 BASE = "d847cc7db17234e500332bc185d0a16b8f9de603"
 FIGURES = Path(__file__).parent / "data"
-VIDEO = REPOSITORY_ROOT / "website/static/videos/triceratops_horridus_anatomical_reference_walk.mp4"
+VIDEO = "triceratops_horridus_anatomical_reference_walk.mp4"
 VIEWS = {"Side": (90, 0, 10.95), "Front": (180, -2, 11.9), "Three-quarter": (122, -11, 11.7)}
 
 
@@ -209,16 +209,18 @@ def replay(trace, model, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("trace", type=Path)
+    add_site_option(parser)
     args = parser.parse_args()
+    videos = site_checkout(args.site) / "static/videos"
     model = mujoco.MjModel.from_xml_path(str(MODEL_PATH))
     with np.load(args.trace) as archive:
         trace = dict(archive)
     skin_clearance(model, trace)
     matched_plates(trace, model, FIGURES)
-    with TemporaryDirectory(dir=VIDEO.parent) as temp:
-        clip = Path(temp) / VIDEO.name
+    with TemporaryDirectory(dir=videos) as temp:
+        clip = Path(temp) / VIDEO
         replay(trace, model, clip)
-        clip.replace(VIDEO)
+        clip.replace(videos / VIDEO)
 
 
 if __name__ == "__main__":

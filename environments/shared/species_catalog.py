@@ -16,6 +16,7 @@ import importlib
 import json
 import math
 import posixpath
+import shutil
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -79,7 +80,12 @@ from environments.shared.stage_manifest import stage_display_name
 DEFAULT_CONFIGS_DIR = REPOSITORY_ROOT / "configs"
 DEFAULT_MANIFEST_PATH = REPOSITORY_ROOT / "configs" / "species_manifest.toml"
 DEFAULT_PLANT_MANIFEST_PATH = GENERATED_MANIFEST_PATH
-DEFAULT_OUTPUT_PATH = REPOSITORY_ROOT / "website" / "src" / "data" / "species.generated.json"
+#: What the website takes from this repository: this catalog and the stage videos with their posters.
+MEDIA_DIR = REPOSITORY_ROOT / "media"
+DEFAULT_OUTPUT_PATH = MEDIA_DIR / "species.generated.json"
+#: The copy the site builds from, refreshed with the catalog while ``website/`` is still in this repository
+#: (test_website_copies_match_their_originals).
+WEBSITE_COPY = REPOSITORY_ROOT / "website" / "src" / "data" / "species.generated.json"
 DEFAULT_README_PATH = REPOSITORY_ROOT / "README.md"
 DEFAULT_CATALOG_PAGE_PATH = REPOSITORY_ROOT / "docs" / "SPECIES_CATALOG.md"
 
@@ -570,9 +576,10 @@ def current_advancement_gates(model_id: ModelId, configs_dir: "Path | str | None
 
 
 def _public_video_path(relative_path: str) -> str:
-    prefix = "website/static"
-    if not relative_path.startswith(f"{prefix}/"):
-        raise CatalogError(f"stage video must be under {prefix}: {relative_path}")
+    """The video's address on the website, which serves ``media/videos/`` as ``/videos/``."""
+    prefix = "media"
+    if not relative_path.startswith(f"{prefix}/videos/"):
+        raise CatalogError(f"stage video must be under {prefix}/videos: {relative_path}")
     return relative_path[len(prefix) :]
 
 
@@ -601,7 +608,7 @@ def _build_stages(
             raise CatalogError(f"duplicate stage video for {model_id} stage {stage_number}")
         relative_path = str(raw_video["path"])
         video_path = _repo_path(relative_path, field=f"{model_id} stage {stage_number} video")
-        poster_path = REPOSITORY_ROOT / "website" / "static" / "img" / "posters" / f"{video_path.stem}.jpg"
+        poster_path = MEDIA_DIR / "posters" / f"{video_path.stem}.jpg"
         if not poster_path.exists():
             raise CatalogError(f"poster does not exist for {relative_path}: {poster_path.relative_to(REPOSITORY_ROOT)}")
         algorithm = _require_nonempty_string(
@@ -1921,6 +1928,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Species catalog is current: {args.output}, {args.readme} and {args.catalog_page}")
         else:
             write_catalog(args.output, args.manifest, args.readme, args.plant_manifest, args.catalog_page)
+            if args.output == DEFAULT_OUTPUT_PATH:
+                shutil.copyfile(args.output, WEBSITE_COPY)
             print(f"Wrote species catalog: {args.output}, {args.readme} and {args.catalog_page}")
     except CatalogError as exc:
         parser.error(str(exc))
