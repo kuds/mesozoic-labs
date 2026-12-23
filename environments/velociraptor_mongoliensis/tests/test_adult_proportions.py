@@ -35,6 +35,12 @@ settles it.
 - Center of mass: 0.121 ahead of the hips and 0.015 below them in that outline, 0.105 ahead in Macaulay et al. 2023,
   both estimated. This animal keeps it at 0.100, where its scripted walk is safest (the comment at the pelvis in the
   MJCF).
+- Skin: no close relative preserves the outline of its flesh. That of the trunk, tail and neck is estimated from the
+  bones with muscle and skin on them, and the front of the chest is chosen. That of the head is estimated from the skull
+  of MPC-D 100/25 (Turner et al. 2012, Bulletin of the American Museum of Natural History 371, Fig. 28) with 1.5 to 4 mm
+  of skin. The wing quills are estimated from Zhenyuanlong (Lu and Brusatte 2015, Scientific Reports 5:11775) and
+  Microraptor (Grosmougin et al. 2025, doi:10.1186/s12862-025-02397-5), and the 25 pairs of tail feathers from
+  Kiat and O'Connor 2024 (PNAS 121:e2306639121). No tail feathers of a large close relative are known.
 """
 
 import mujoco
@@ -73,6 +79,22 @@ JOINTS = {
 TIPS = {"head_tip": (0.6850, 0.0, 0.1961), "tail_tip": (-0.8287, 0.0, -0.0022)}
 #: The outline's 13.9 kg scaled to 15.0. The trunk is without the thighs, which lie three quarters inside it.
 PARTS_KG = {"trunk": 9.25, "neck": 0.86, "head": 0.61, "tail": 0.83, "leg": 1.59, "arm": 0.135}
+#: The outline of the bare body: forward of the hips, its lower and upper edge above them, and half its width. The
+#: thighs and the arms are wider than the trunk between them, so only its height is compared there.
+OUTLINE = (
+    (-0.6000, -0.0076, 0.0174, 0.0105),
+    (-0.4000, -0.0085, 0.0305, 0.0188),
+    (-0.2500, -0.0155, 0.0430, 0.0338),
+    (-0.1500, -0.1240, 0.0500, 0.0400),
+    (0.0000, -0.1310, 0.0585, None),
+    (0.1000, -0.1325, 0.0705, None),
+    (0.2000, -0.1195, 0.0855, None),
+    (0.3250, -0.0690, 0.1260, 0.0640),
+    (0.4095, 0.1160, 0.2400, 0.0313),
+    (0.5000, 0.1867, 0.2802, 0.0408),
+    (0.6150, 0.1729, 0.2386, 0.0142),
+    (0.6500, 0.1749, 0.2281, 0.0114),
+)
 
 
 @pytest.fixture(scope="module")
@@ -196,3 +218,55 @@ def test_the_weight_and_balance_are_the_adults(model, standing):
     ahead, _, up = standing.subtree_com[pelvis] - standing.body("pelvis").xpos
     assert 0.10 - 1e-4 < ahead < 0.12
     assert -0.03 < up < -0.01
+
+
+def _surface(model, name):
+    """The corners of a skin's triangles in the pose that it is bound in."""
+    skin = model.skin(name).id
+    first, count = model.skin_vertadr[skin], model.skin_vertnum[skin]
+    vertices = model.skin_vert[first : first + count]
+    first, count = model.skin_faceadr[skin], model.skin_facenum[skin]
+    return vertices[model.skin_face[first : first + count]]
+
+
+def _slice(triangles, ahead):
+    """The points where the edges of the triangles cross an upright slice."""
+    start, end = triangles.reshape(-1, 3), np.roll(triangles, -1, axis=1).reshape(-1, 3)
+    crossed = (start[:, 0] < ahead) != (end[:, 0] < ahead)
+    start, end = start[crossed], end[crossed]
+    share = (ahead - start[:, 0]) / (end[:, 0] - start[:, 0])
+    return start + share[:, None] * (end - start)
+
+
+def test_the_skin_is_the_adults_size_and_follows_the_skeleton(model, standing):
+    """Each skin is bound in the home pose, so a changed skeleton needs a new skin. Through physics r6 the visible
+    animal was 1.793 long, 0.265 wide and 0.793 high."""
+    length, width, height = np.ptp(model.skin_vert, axis=0)
+    assert length == pytest.approx(1.696, abs=0.005)  # from the snout to the last tail feathers
+    assert width == pytest.approx(0.239, abs=0.005)  # across the folded wings
+    assert height == pytest.approx(0.723, abs=0.005)  # the crown over the soles
+    assert model.skin_vert[:, 2].min() == pytest.approx(0.0, abs=0.002)
+    bare = np.ptp(_surface(model, "hide_mantle")[..., 0])
+    assert bare == pytest.approx(1.514, abs=0.005)  # from the snout to the end of the tail, as in the evidence
+    np.testing.assert_allclose(model.skin_bonebindpos, standing.xpos[model.skin_bonebodyid], atol=1e-6)
+    np.testing.assert_allclose(model.skin_bonebindquat, standing.xquat[model.skin_bonebodyid], atol=1e-6)
+
+
+def test_the_visible_body_has_the_adults_outline(model, standing):
+    """Compared without the feathers, which add up to 6 mm on the back."""
+    hide = _surface(model, "hide_mantle") - standing.body("pelvis").xpos
+    for ahead, low, high, half in OUTLINE:
+        points = _slice(hide, ahead)
+        middle = points[np.abs(points[:, 1]) < 0.007, 2]
+        message = f"{ahead} ahead of the hips"
+        np.testing.assert_allclose([middle.min(), middle.max()], [low, high], atol=0.002, err_msg=message)
+        if half is not None:
+            np.testing.assert_allclose(np.abs(points[:, 1]).max(), half, atol=0.002, err_msg=message)
+
+
+def test_the_folded_wings_clear_the_ground_and_the_legs(model):
+    """The lowest quill ends 0.133 above the ground, as in the evidence. The wings lie outside the feathered legs."""
+    quills = np.concatenate([_surface(model, name).reshape(-1, 3) for name in ("primaries_vane", "secondaries_vane")])
+    legs = _surface(model, "leg_feathers_plume").reshape(-1, 3)
+    assert quills[:, 2].min() == pytest.approx(0.133, abs=0.002)
+    assert np.abs(quills[:, 1]).min() > np.abs(legs[:, 1]).max()

@@ -1,7 +1,9 @@
 """Author the anatomical specimen's articulated render surface in its unrotated bind pose.
 
-Dimensions below are millimetres relative to the named bones. The physics model is
-self-contained. Run this file to rebuild only the delimited visual asset block.
+All coordinates are millimeters from the point midway between the hips: x forward, y to the left, z up. The tables
+repeat the evidence for an adult the size of IGM 100/986 that the MJCF names in its header, with heights counted from
+the hips. Joints, hip height and floor follow from the model. Run this file to rebuild only the delimited visual asset
+block.
 """
 
 import sys
@@ -17,680 +19,1202 @@ if __package__ in (None, ""):
         sys.path.insert(0, _repo_root)
 
 from environments.shared.skin_builder import SkinBuilder
+from environments.velociraptor_mongoliensis.scripts.hide_surface import (
+    Loft,
+    Samples,
+    bridge,
+    ease,
+    join,
+    mesh_normals,
+    rims,
+    section,
+    settle,
+    slope,
+    strand,
+    surface_net,
+    unit,
+)
 
 MODEL = Path(__file__).resolve().parents[1] / "anatomical/assets/velociraptor_mongoliensis_anatomical.xml"
 BEGIN = "    <!-- BEGIN generated integument; edit scripts/build_integument.py -->"
 END = "    <!-- END generated integument -->"
 
-
 PALETTE = {
-    "mantle": ((0.19, 0.145, 0.11), (0.70, 0.59, 0.43)),
-    "face": ((0.23, 0.185, 0.145), (0.67, 0.55, 0.39)),
-    "hindlimb": ((0.22, 0.16, 0.115), (0.57, 0.45, 0.30)),
-    "scale": ((0.27, 0.235, 0.19), (0.62, 0.52, 0.37)),
-    "horn": ((0.12, 0.113, 0.105), (0.41, 0.36, 0.28)),
-    "vane": ((0.135, 0.125, 0.115), (0.53, 0.455, 0.33)),
-    "covert": ((0.205, 0.17, 0.125), (0.60, 0.50, 0.35)),
-    "mask": ((0.16, 0.14, 0.13), (0.41, 0.335, 0.25)),
-    "mouth": ((0.10, 0.086, 0.076), (0.23, 0.19, 0.16)),
-    "eye": ((0.072, 0.064, 0.045), (0.13, 0.11, 0.08)),
-    "iris": ((0.34, 0.24, 0.13), (0.60, 0.44, 0.23)),
+    "mantle": ((0.17, 0.09, 0.045), (0.90, 0.79, 0.64)),
+    "scale": ((0.24, 0.19, 0.145), (0.74, 0.63, 0.50)),
+    "horn": ((0.10, 0.085, 0.075), (0.42, 0.35, 0.28)),
+    "vane": ((0.13, 0.09, 0.065), (0.87, 0.73, 0.56)),
+    "covert": ((0.17, 0.10, 0.06), (0.86, 0.71, 0.53)),
+    "plume": ((0.23, 0.125, 0.065), (0.90, 0.79, 0.64)),
+    "mouth": ((0.10, 0.075, 0.065), (0.30, 0.22, 0.18)),
+    "eye": ((0.02, 0.018, 0.016), (0.95, 0.93, 0.88)),
+    "iris": ((0.42, 0.22, 0.06), (0.86, 0.56, 0.18)),
 }
 
-# A graded bind across each caudal joint and the cervicodorsal joint yields one continuous profile.
-BOUNDARIES = [
-    (-703, "tail_5", "tail_4", 23),
-    (-483, "tail_4", "tail_3", 29),
-    (-274, "tail_3", "tail_2", 28),
-    (-173, "tail_2", "tail_1", 31),
-    (-68, "tail_1", "pelvis", 46),
-    (370, "pelvis", "neck", 40),
+# The texture of a tone runs from the dark color in its middle to the light one at its rim. These are the shares of the
+# light color along that way, read from the compiled texture.
+LIGHTNESS = (0.09, 0.13, 0.23, 0.37, 0.54, 0.70, 0.84, 0.94, 1.0)
+RAMP = tuple(np.linspace(0.5, 1.0, 9))
+
+# Trunk and tail without the thighs, upright slices: x, half-width, bottom, top. The last rows, from 354.5 on, are the
+# outline of the neck and head and check it.
+BODY = [
+    (-828.7, 3, -5.2, 0.8), (-800, 5.5, -7.3, 4.7), (-750, 7, -7.8, 8.2), (-700, 8.5, -7.7, 11.3),
+    (-650, 9.5, -7.6, 14.4), (-600, 10.5, -7.6, 17.4), (-550, 11.5, -8, 21), (-500, 13.5, -8.2, 24.5),
+    (-450, 15.5, -8.2, 27.7), (-400, 18.8, -8.5, 30.5), (-350, 23.2, -9.7, 34.2), (-300, 28.3, -12, 38.3),
+    (-250, 33.8, -15.5, 43), (-210, 37, -28.5, 45.5), (-190, 38, -54, 47), (-170, 39, -108, 48.5),
+    (-150, 40, -124, 50), (-100, 46, -125.5, 53), (-50, 56, -128.5, 55.5), (0, 67, -131, 58.5),
+    (50, 76.5, -132.5, 63.5), (100, 83.5, -132.5, 70.5), (150, 87.5, -129, 77.5), (200, 88, -119.5, 85.5),
+    (250, 85, -105, 92), (280, 81, -95, 94.5), (300, 76, -87, 104), (325, 64, -69, 126),
+    (345, 50, -45.5, 155.5), (354.5, 43.5, 1.5, 171.5), (379.5, 34.5, 45.5, 208), (409.5, 31.3, 116, 240),
+    (439.5, 31.2, 171, 261.5), (469.5, 36.2, 190.9, 268.5),
+]  # fmt: skip
+# Slices that turn from upright in the chest to square across the neck: x of the upper and of the lower point, both on
+# the outline above, half-width, exponent.
+NECK = [
+    (257, 281, 83.5, 2.2), (264, 310, 80, 2.2), (271, 334, 74, 2.15), (280, 350, 66, 2.1), (294, 361, 56, 2.05),
+    (310, 380, 47, 2), (323.5, 391.5, 41, 2), (337, 402, 36, 2), (351, 413, 33, 2), (368.5, 426, 31.5, 2),
+    (391, 440, 31, 2), (418, 455, 31.2, 2), (446, 468, 33.5, 2.1), (470, 479, 37.5, 2.2),
+]  # fmt: skip
+# The head in its own frame: u forward from the jaw joint, v up, w out, turned 7 degrees nose-down.
+JAW_JOINT, NOD = (474.0, 211.9), np.radians(7)
+HEAD = [
+    (16.4, 41.7, -17.8, 70.8), (31.4, 37.9, -21.6, 71.4), (46.4, 34.1, -23.9, 69.8), (61.4, 31.3, -24.7, 67.1),
+    (76.4, 25.1, -24.4, 62.9), (91.4, 22.8, -23.7, 57.4), (106.4, 16.8, -20.7, 52), (121.4, 15.2, -21.7, 47.4),
+    (136.4, 14.2, -22, 42.5), (151.4, 13.7, -20.9, 38.8), (161.4, 11.7, -18.8, 37.1), (171.4, 11.5, -15.8, 37.1),
+    (181.4, 10.8, -15, 36), (191.4, 10.4, -13.2, 33.3), (196.4, 9.9, -11.9, 31.3), (201.4, 9.2, -9, 30.1),
+    (205.4, 8, -5, 27.5), (208.4, 5.8, -3, 22.5), (210.4, 4.1, 0, 17.5),
+]  # fmt: skip
+LIPS = [
+    (68, 0.5), (78, -1.1), (90, -1.2), (104, -3), (120, -4.2), (136, -4.7), (152, -5.1), (168, -3.4), (184, 0),
+    (196, -0.6), (205, -2.1), (209, -4.9),
+]  # fmt: skip
+# Limb slices: share of the bone, depth, width, forward and outward of the line between the joints. The rows above the
+# hip only close the thigh inside the trunk.
+THIGH = [
+    (-0.33, 24, 20, -14, 20), (-0.31, 46, 40, -14, 20), (-0.26, 72, 58, -12, 21), (-0.16, 104, 70, -7, 22),
+    (0, 134, 78, 0, 22), (0.2, 126, 84, 0, 17.5), (0.4, 115, 80, 0, 12.5), (0.6, 99, 70, 0, 8), (0.8, 81, 59, 0, 3),
+]  # fmt: skip
+SHANK = [
+    (0.12, 70, 51, -11, 0), (0.2, 69, 51, -12, 0), (0.3, 62, 47, -10, 0), (0.4, 52, 41, -7, 0), (0.5, 42, 35, -4, 0),
+    (0.6, 33, 31, -2, 0), (0.7, 27, 30, 0, 0), (0.8, 24, 30, 0, 0), (0.9, 25, 35, 0, 0), (0.98, 29, 40, 0, 0),
+]  # fmt: skip
+METATARSUS = [
+    (0.1, 29, 38, -2, 0), (0.3, 25, 32, -2, 0), (0.5, 23, 30, -2, 0), (0.7, 22, 32, -2, 0), (0.9, 24, 38, -2, 0),
+    (1.0, 26, 42, -2, 0),
+]  # fmt: skip
+UPPER_ARM = [
+    (-0.2, 14, 8, 0, 0), (-0.17, 30, 20, 0, 0), (-0.1, 46, 30, 0, 0), (0, 52, 34, 0, 0), (0.25, 46, 32, 0, 0),
+    (0.5, 38, 28, 0, 0), (0.75, 31, 25, 0, 0), (1, 29, 24, 0, 0), (1.08, 22, 18, 0, 0), (1.12, 10, 8, 0, 0),
+]  # fmt: skip
+FOREARM = [
+    (-0.12, 14, 12, 0, 0), (0, 32, 24, 0, 0), (0.25, 33, 24, 0, 0), (0.5, 28, 21, 0, 0), (0.75, 25, 18, 0, 0),
+    (1, 24, 18, 0, 0), (1.08, 19, 14, 0, 0), (1.12, 9, 7, 0, 0),
+]  # fmt: skip
+# Details of the head: height over the plain slices, radius, line in u, v, w.
+RELIEF = [
+    (3.5, 7, [(100, 48, 17), (82, 57, 24), (64, 62, 27), (46, 64, 28), (30, 62, 30)]),
+    (1.5, 6, [(86, 57, 24), (80, 58, 26)]),
+    (-1.8, 12, [(112, 25, 15), (92, 28, 20)]),
+    (-1.0, 8, [(190, 25, 11), (172, 25, 12)]),
+    (1.5, 15, [(10, 10, 40), (24, 20, 39)]),
+    (-1.0, 8, [(30, 50, 35), (20, 54, 36)]),
 ]
-
-# (station along x, lateral half-width, ventral z, dorsal z), including the curved neck.
-AXIAL_PROFILE = [
-    (-894, 1.2, 29, 32),
-    (-863, 6.5, 23, 37),
-    (-774, 12, 17, 43),
-    (-703, 15, 13, 47),
-    (-600, 19, 10, 51),
-    (-483, 23, 4, 58),
-    (-380, 28, -3, 65),
-    (-274, 35, -12, 72),
-    (-173, 43, -23, 81),
-    (-109, 51, -39, 91),
-    (-68, 60, -59, 97),
-    (-15, 69, -85, 97),
-    (56, 71, -105, 94),
-    (130, 76, -117, 90),
-    (211, 78, -116, 89),
-    (270, 74, -104, 92),
-    (314, 66, -84, 94),
-    (344, 59, -62, 93),
-    (370, 50, -37, 98),
-    (394, 41, -12, 109),
-    (416, 35, 24, 127),
-    (443, 32, 78, 148),
-    (469, 29, 115, 165),
-    (507, 25, 139, 184),
-    (546, 23, 157, 198),
-    (583, 23, 172, 214),
-    (604, 24.5, 175, 220),
-    (621, 23, 171, 226),
-    (636, 17, 180, 226),
-    (649, 5, 198, 216),
-]
-
-# Narrow nasal bridge and shallow dentary. The lip seam follows the maxillary margin.
-SKULL_PROFILE = [
-    (-35, 4, -2, 11),
-    (-25, 13, -12, 17),
-    (-15, 22, -20, 21),
-    (-1, 29, -27, 28),
-    (15, 34, -30, 33),
-    (30, 37, -33, 36),
-    (46, 38, -35, 36),
-    (60, 37, -35, 35),
-    (78, 31, -35, 28),
-    (93, 23, -35, 17),
-    (113, 17, -37, 6),
-    (140, 12.0, -42, -4),
-    (163, 11.5, -43, -12),
-    (188, 11, -42, -13),
-    (207, 10, -40, -11),
-    (221, 8, -40, -12),
-    (229, 3, -35, -21),
-    (230, 0.7, -31, -28),
-]
-
-
-def axial_weights(p):
-    x = p[0]
-    for b, a, c, half in BOUNDARIES:
-        if x < b - half:
-            return {a: 1}
-        if x <= b + half:
-            t = (x - b + half) / (2 * half)
-            t = t * t * (3 - 2 * t)
-            return {a: 1 - t, c: t}
-    return {"neck": 1}
-
-
-def mantle_color(p, t):
-    x = p[0]
-    up = np.sin(t)
-    flank = abs(np.cos(t))
-    bars = (0.5 + 0.5 * np.cos(x / 13.5 + 2.5 * up)) ** 3
-    return 0.64 - 0.32 * up - 0.24 * bars * max(0.0, up + 0.15) * flank + 0.04 * np.cos(x / 9 + 3.5 * up) * flank
-
-
-def axial_stations(profile):
-    return [(x, 0, (upper + lower) / 2, w, (upper - lower) / 2) for x, w, lower, upper in profile]
+# Standing toes: distance from the first joint, lower and upper height over the floor, half-width. The pads under the
+# joints lie on the floor, the creases between them 2 to 3 mm above it.
+TOE_III = [
+    (0, 0, 28.9, 10.5), (12, 0.6, 26.5, 10.2), (24, 2.6, 23, 9.2), (36, 0.4, 20.8, 9.6), (44.6, 0, 19.7, 9.5),
+    (52, 0.4, 18.6, 9.1), (58.5, 2.4, 17.6, 8.2), (65, 0.3, 17.6, 8.9), (71.2, 0, 17.5, 9), (77, 0.4, 16.6, 8.5),
+    (83, 2.2, 15, 7.2), (90, 0.3, 15, 6.9), (96.4, 0, 14.8, 6.5), (102, 0.6, 13.5, 5.6), (107, 3, 11.5, 3.6),
+]  # fmt: skip
+TOE_IV = [
+    (0, 0, 34.5, 9.5), (10, 0.4, 29, 9), (16, 2.4, 25, 8.2), (23, 0.4, 21.5, 8.1), (29.3, 0, 20, 8),
+    (36, 0.5, 18.8, 7.7), (41, 2.3, 17.9, 7.1), (46.5, 0.4, 17.4, 7.4), (51.9, 0, 17, 7.5), (57, 0.5, 16.4, 7.2),
+    (61, 2.2, 15.9, 6.6), (65, 0.4, 15.8, 6.9), (69, 0, 15.8, 7), (74, 0.5, 15.2, 6.6), (79, 2.1, 14.5, 5.9),
+    (83.5, 0.3, 14.3, 6), (87.4, 0, 14.2, 6), (92, 0.5, 13, 5.2), (97, 2.8, 11, 3.4),
+]  # fmt: skip
+# The pad under the bases of toes III and IV, by its distance ahead of the hips.
+BALL_PAD = [
+    (33, 7, 15, 7), (35.5, 3, 20, 12), (39, 0.6, 25, 15.4), (44, 0, 28, 17), (51, 0, 29, 17), (57, 0.5, 27, 15.5),
+    (62, 3, 22, 12), (65, 7, 16, 7),
+]  # fmt: skip
+# Wing quills: length, width, ratio of the rear to the front vane, base and tip of the folded wing (x, z). P1 and S1
+# stand at the wrist.
+PRIMARIES = [
+    (232, 28, 1.2, 240, -124.7, 10.2, -157), (248, 28, 1.2, 230.6, -133.1, -13.6, -176.2),
+    (262, 28, 1.3, 221.3, -141.5, -35, -196), (273, 27, 1.4, 211.9, -149.9, -53, -216),
+    (282, 27, 1.5, 202.6, -158.3, -68.4, -236), (285, 26, 1.6, 193.3, -166.7, -77.8, -254.8),
+    (283, 25, 1.7, 184, -175.1, -81.9, -271.9), (276, 23, 1.8, 174.6, -183.5, -81.3, -286.9),
+    (263, 21, 1.9, 165.3, -191.9, -74.9, -298.8), (245, 18, 2, 156, -200.3, -64.2, -307.7),
+]  # fmt: skip
+SECONDARIES = [
+    (230, 27, 1.2, 243.8, -113.3, 17.3, -153.3), (229, 26, 1.2, 240.5, -110.8, 14.4, -146.6),
+    (228, 25, 1.2, 237.3, -108.3, 11.5, -140), (227, 24, 1.2, 234.1, -105.7, 8.8, -133.4),
+    (226, 24, 1.2, 230.8, -103.2, 6.5, -130.8), (225, 24, 1.2, 227.6, -100.7, 3.8, -124.2),
+    (224, 24, 1.2, 224.4, -98.1, 1.2, -117.7), (224, 24, 1.2, 221.1, -95.6, -2.3, -111.3),
+    (222, 24, 1.2, 217.9, -93.1, -3.8, -104.7), (220, 24, 1.2, 214.7, -90.6, -5.2, -98.3),
+    (218, 23, 1.1, 211.4, -88, -6.4, -95.7), (216, 23, 1.1, 208.2, -85.5, -7.8, -89.3),
+    (213, 23, 1.1, 204.9, -83, -8.1, -83), (208, 22, 1.1, 201.7, -80.5, -6.3, -76.9),
+    (201, 22, 1.1, 198.5, -77.9, -2.4, -70.9), (194, 21, 1.1, 195.2, -75.4, 1.5, -65.3),
+    (185, 20, 1.1, 192, -72.9, 7.3, -63.2), (174, 19, 1.1, 188.8, -70.3, 15.2, -58.2),
+    (160, 18, 1.1, 185.5, -67.8, 26.1, -53.9), (143, 17, 1.1, 182.3, -65.3, 40.1, -50.4),
+]  # fmt: skip
+# Bars of the feathers: share of the length and tone.
+PRIMARY_BANDS = (
+    [0, 0.535, 0.55, 0.595, 0.61, 0.685, 0.70, 0.745, 0.76, 0.855, 0.87, 1],
+    [0.6, 0.62, 0.12, 0.12, 0.6, 0.6, 0.1, 0.1, 0.62, 0.62, 0.05, 0.0],
+)
+SECONDARY_BANDS = ([0, 0.68, 0.695, 0.745, 0.76, 0.87, 0.885, 1], [0.6, 0.62, 0.12, 0.12, 0.62, 0.62, 0.06, 0.02])
+TAIL_BANDS = ([0, 0.42, 0.70, 0.725, 0.80, 0.825, 0.85, 1], [0.55, 0.6, 0.6, 0.14, 0.14, 0.55, 0.12, 0.04])
+COVERT_BANDS = ([0, 0.5, 0.80, 0.84, 1], [0.42, 0.52, 0.60, 0.16, 0.10])
+# Body feathers from the forehead to the root of the tail: x, distance between rows, width, height of the tip over the
+# hide, strength of the dark streak, lowest place on the side (-1 belly, 1 back), and how many degrees they point down
+# on the flank. A feather is 1.75 rows long, because only that much of the real one shows or lifts the next.
+PLUMAGE = [
+    (575, 8, 8, 0.9, 0.06, 0.93, 0), (540, 9, 9, 1.2, 0.09, 0.90, 0), (500, 10, 10, 1.6, 0.12, 0.78, 5),
+    (470, 13, 12, 4.0, 0.13, 0.35, 10), (440, 17, 14, 4.0, 0.14, 0.1, 15), (400, 19, 15, 3.0, 0.14, -0.15, 15),
+    (340, 20, 16, 3.0, 0.15, -0.3, 15), (300, 22, 18, 2.6, 0.16, -0.35, 20), (250, 24, 20, 2.6, 0.17, -0.2, 30),
+    (150, 28, 23, 2.8, 0.17, -0.1, 35), (60, 30, 25, 3.0, 0.17, -0.3, 35), (10, 30, 25, 3.0, 0.17, -0.85, 45),
+    (-60, 30, 25, 3.0, 0.16, -0.9, 45), (-110, 27, 22, 2.8, 0.16, -0.95, 25), (-160, 22, 18, 2.6, 0.15, -0.8, 5),
+    (-210, 19, 16, 2.2, 0.14, -0.1, 0), (-260, 17, 14, 1.6, 0.12, 0.2, 0), (-420, 16, 12, 1.4, 0.10, 0.2, 0),
+    (-620, 15, 10, 1.1, 0.08, 0.1, 0), (-790, 14, 8, 0.8, 0.06, 0, 0),
+]  # fmt: skip
+# Tail feathers, 25 on each side: place of the base, length, width, angle to the tail.
+TAIL_QUILLS = [
+    (-109.3, 84, 22, 40), (-139.3, 88, 21.7, 34), (-169.3, 92, 19.4, 30), (-199.3, 96, 17.6, 27),
+    (-229.3, 100, 16.8, 25), (-259.3, 104, 15.2, 23), (-289.3, 108, 14.5, 22), (-319.3, 113, 14.3, 21),
+    (-349.3, 117, 15.1, 20), (-379.3, 121, 15.1, 20), (-409.3, 124, 15.1, 20), (-439.3, 129, 15.1, 20),
+    (-469.3, 133, 15.1, 19), (-499.3, 137, 16, 19), (-529.3, 141, 16, 19), (-559.3, 146, 16, 19),
+    (-589.3, 150, 16, 19), (-619.3, 155, 16.8, 19), (-649.3, 159, 16.8, 19), (-679.3, 163, 16.8, 19),
+    (-709.3, 167, 16.8, 16), (-739.3, 171, 16.8, 13), (-769.3, 176, 17.6, 10), (-799.3, 181, 17.6, 7),
+    (-829.3, 185, 17.6, 4),
+]  # fmt: skip
+# Dark bars across the tail, 14 mm wide.
+TAIL_BARS = -285 - 85.0 * np.arange(7)
+# Radius of the eyeball.
+BALL = 16.5
+HEAD_COLUMNS = 40
+MIRROR = np.array([1, -1, 1])
+BOTH = (1, -1)
 
 
-def segments(bone_vector, stations):
-    """Place cross sections at fractions of the proximal-to-distal bone vector."""
-    return [(*np.array(bone_vector) * t, width, depth) for t, width, depth in stations]
+def head_frame(u, v, w=0.0):
+    """Points of the head's own frame in the frame of the hips."""
+    u, v, w = np.broadcast_arrays(np.asarray(u, float), v, w)
+    x = JAW_JOINT[0] + u * np.cos(NOD) + v * np.sin(NOD)
+    return np.stack([x, w, JAW_JOINT[1] - u * np.sin(NOD) + v * np.cos(NOD)], axis=-1)
 
 
-def leg_color(p, t):
-    return 0.43 + 0.17 * np.sin(t) + 0.06 * np.cos(p[2] / 12 + 1.2 * np.sin(t))
+def limb(start, end, table):
+    """Cross sections of a limb from the lines of its table, square to the bone in side view."""
+    bone = end - start
+    front = unit([-bone[2], 0, bone[0]])
+    front = front * (np.sign(front[0]) if abs(bone[2]) > abs(bone[0]) else np.sign(front[2]))
+    return [
+        np.r_[start + share * bone + forward * front + (0, outward, 0), front * depth / 2, 0, width / 2, 0, 2]
+        for share, depth, width, forward, outward in table
+    ]
 
 
-def blend_at(z, joint_z, radius, upper_bone, lower_bone):
-    t = float(np.clip((joint_z + radius - z) / (2 * radius), 0, 1))
-    t = t * t * (3 - 2 * t)
-    return {upper_bone: 1 - t, lower_bone: t}
+def spine_rows():
+    x, _, bottom, top = np.array(BODY).T
+    low, high = PchipInterpolator(x, bottom), PchipInterpolator(x, top)
+    rows = [section((x, a), (x, b), w, 2.2) for x, w, a, b in BODY if x <= 250]
+    rows += [section((q, low(q)), (p, high(p)), w, n) for p, q, w, n in NECK]
+    rows += [section(head_frame(u, a)[[0, 2]], head_frame(u, b)[[0, 2]], w, 2.4) for u, w, a, b in HEAD]
+    return rows
+
+
+def lattice(rows, columns, closed):
+    """Faces of a grid of points that runs along rows of columns, round its columns if closed."""
+    faces = []
+    for j in range(rows - 1):
+        for k in range(columns if closed else columns - 1):
+            a, b = j * columns + k, j * columns + (k + 1) % columns
+            faces += [(a, b, b + columns), (a, b + columns, a + columns)]
+    return np.array(faces)
 
 
 class Integument(SkinBuilder):
-    # One feather is a tapered, cambered vane with a narrower inner web. Shafts and
-    # alternate near-tip bars are pigment variations across the same smooth surface.
-    def feather(self, region, mat, body, start, end, edge, outward, width, tone, barring=True):
-        p = np.array(start, float)
-        delta = np.array(end, float) - p
-        length = np.linalg.norm(delta)
-        forward = delta / length
-        edge = np.array(edge, float)
-        edge -= forward * np.dot(edge, forward)
-        edge /= np.linalg.norm(edge)
-        normal = np.cross(forward, edge)
-        if np.dot(normal, outward) < 0:
-            edge = -edge
-            normal = -normal
-        s = self.surface(region, mat)
-        first = len(s.vertices)
-        for t in (0, 0.13, 0.29, 0.47, 0.62, 0.73, 0.84, 0.93, 1):
-            w = width * np.interp(t, [0, 0.15, 0.4, 0.7, 1], [0.14, 0.71, 1, 0.86, 0.025])
-            centre = (
-                self.bind_positions[body]
-                + p
-                + delta * t
-                + normal * 3.0 * np.sin(np.pi * t)
-                + edge * (0.07 * length * t * t)
-            )
-            for u in (-1, -0.42, 0, 0.13, 0.48, 1):
-                physical = (0.76 if u < 0 else 1.10) * w * u
-                xyz = centre + physical * edge + normal * (1 - abs(u)) * 0.18 * w
-                band = 0.16 if barring and 0.69 <= t <= 0.77 else 0
-                shade = tone + 0.08 * (1 - t) + 0.13 * (abs(u) > 0.9) + 0.14 * (u == 0) - band - 0.09 * (t >= 0.92)
-                self.add_point(s, xyz, {body: 1}, shade)
-        for i in range(8):
-            for j in range(5):
-                k = first + i * 6 + j
-                s.faces.extend(((k, k + 6, k + 7), (k, k + 7, k + 1)))
-
-    # Individual contour feather tips follow the underlying breast, nape and mantle;
-    # their tips project caudally and lie flatter than the exposed remiges.
-    def contour_tract(self, region, mat, bone, sections, tracts, weight=None):
-        prof = PchipInterpolator([r[0] for r in sections], np.array(sections)[:, 1:], axis=0)
-        for row, (start, stop, spacing, theta, angular_span, length) in enumerate(tracts):
-            for idx, x in enumerate(np.arange(start, stop, spacing)):
-                theta0 = theta + 0.075 * np.sin(4.1 * idx + 0.72 * row)
-                for side in (-1, 1):
-                    surface = self.surface(region, mat)
-                    first = len(surface.vertices)
-                    for u in (0, 0.24, 0.54, 0.78, 0.93, 1):
-                        broad = np.interp(u, [0, 0.24, 0.54, 0.78, 0.93, 1], [0.30, 0.82, 1, 0.69, 0.3, 0.02])
-                        for v in (-1, -0.5, 0, 0.5, 1):
-                            xp = x - length * u + 2.1 * v * u
-                            angle = theta0 + 0.22 * u + angular_span * broad * v
-                            ry, lo, hi = prof(xp)
-                            mid = (lo + hi) * 0.5
-                            rz = (hi - lo) * 0.5
-                            lift = (0.3 + 0.85 * u) * (1 - 0.25 * abs(v))
-                            pos = np.array([xp, side * (ry + lift) * np.cos(angle), mid + (rz + lift) * np.sin(angle)])
-                            # A fine dark margin and brighter shaft, barred only on some feather tips.
-                            ground = mantle_color(pos, angle) if bone == "pelvis" else 0.48 - 0.18 * np.sin(angle)
-                            tone = (
-                                ground
-                                + 0.045 * np.sin(2.7 * idx + row)
-                                - 0.045 * abs(v)
-                                + 0.038 * (v == 0)
-                                - 0.05 * (u >= 0.78)
-                            )
-                            self.add_point(
-                                surface, pos + self.bind_positions[bone], weight(pos) if weight else {bone: 1}, tone
-                            )
-                    for a in range(5):
-                        for b in range(4):
-                            k = first + a * 5 + b
-                            for tri in ((k, k + 5, k + 6), (k, k + 6, k + 1)):
-                                surface.faces.append(tri if side > 0 else tri[::-1])
-
-    def add_axial_surface(self):
-        self.tube(
-            "axial",
-            "mantle",
-            axial_stations(AXIAL_PROFILE),
-            "pelvis",
-            axial=True,
-            weights=axial_weights,
-            color=mantle_color,
-            spokes=24,
-            subdivisions=3,
-        )
-
-    def add_head(self):
-        self.tube(
-            "head",
-            "face",
-            axial_stations(SKULL_PROFILE),
-            "skull",
-            axial=True,
-            exponent=0.85,
-            spokes=24,
-            color=lambda p, t: 0.48 - 0.18 * np.sin(t) - 0.15 * np.exp(-(((p[0] - 77) / 40) ** 2)) * abs(np.cos(t)),
-        )
-        jaw = [
-            (-32, 3, -12, -6),
-            (-22, 10, -24, -12),
-            (-12, 18, -33, -17),
-            (2, 25, -39, -20),
-            (24, 32, -46, -21),
-            (43, 32, -49, -24),
-            (65, 28, -50, -25),
-            (89, 21.5, -48, -28),
-            (112, 16, -49, -30),
-            (144, 12, -52, -35),
-            (173, 10, -52, -37),
-            (196, 8.5, -49, -36),
-            (213, 7, -46, -32),
-            (225, 3, -40, -31),
-            (228, 0.7, -36, -32),
+    def __init__(self, xml):
+        super().__init__(xml)
+        self.hips = (self.bind_positions["l_thigh"] + self.bind_positions["r_thigh"]) / 2
+        self.joint = {bone: position - self.hips for bone, position in self.bind_positions.items()}
+        self.spine = Loft(spine_rows())
+        hip, knee, ankle = (self.joint[f"l_{bone}"] for bone in ("thigh", "tibia", "metatarsus"))
+        toes = self.joint["l_toe_d3"]
+        thigh, shank, foot = limb(hip, knee, THIGH), limb(knee, ankle, SHANK), limb(ankle, toes, METATARSUS)
+        # One slice through the bent knee, from the kneecap to the fold behind it.
+        fold = (thigh[-1][:3] - thigh[-1][3:6] + shank[0][:3] - shank[0][3:6]) / 2
+        cap = knee + (35, 0, -3)
+        self.leg = Loft([*thigh, np.r_[(cap + fold) / 2, (cap - fold) / 2, 0, 25.5, 0, 2], *shank, *foot])
+        shoulder, elbow, wrist = (self.joint[f"l_{bone}"] for bone in ("arm", "forearm", "hand"))
+        self.arm = Loft(limb(shoulder, elbow, UPPER_ARM))
+        self.forearm = Loft(limb(elbow, wrist, FOREARM))
+        # Where feathers of the flank lie on the upper edge of the folded wing.
+        edge = [
+            (276, 88, -58),
+            (264, 93, -60),
+            (240, 98, -63),
+            (200, 101, -64),
+            (160, 100, -65),
+            (130, 97, -67),
+            (112, 91, -70),
         ]
-        self.tube(
-            "jaw",
-            "face",
-            axial_stations(jaw),
-            "skull",
-            axial=True,
-            exponent=0.85,
-            color=lambda p, t: 0.69 - 0.19 * np.sin(t),
+        self.shelf = Loft(strand(edge, [5, 11, 16, 16, 15, 11, 4], [10, 20, 26, 27, 26, 19, 8], exponent=2.4))
+        shaft, shin, sole = unit(knee - hip), unit(ankle - knee), unit(toes - ankle)
+        # The eye looks 65 degrees off straight ahead and 5 degrees up, its front corner turned down by 8.
+        self.eye = head_frame(52.7, 36.7, 16.5)
+        aside, lift, roll = np.radians([65, 5, -8])
+        ahead = np.array([np.cos(aside) * np.cos(lift), np.sin(aside) * np.cos(lift), np.sin(lift)])
+        front = unit(np.array([1, 0, 0]) - ahead[0] * ahead)
+        up = np.cross(front, ahead) * np.sign(np.cross(front, ahead)[2])
+        self.gaze = (ahead, np.cos(roll) * front + np.sin(roll) * up, np.cos(roll) * up - np.sin(roll) * front)
+        self.bends = ((knee, unit(shaft + shin), 28), (ankle, unit(shin + sole), 15))
+
+    def add_point(self, surface, position, weights, shade=0.5):
+        """A shade of 0 is the dark color of the material and 1 the light one."""
+        super().add_point(surface, position, weights, np.interp(shade, LIGHTNESS, RAMP))
+        surface.texcoords[-1] = (0.5, surface.texcoords[-1][1])
+
+    def mesh(self, region, material, points, faces, weights, tones, sides=(1,)):
+        """Add triangles bound to bones, for a pair of parts the left one and its mirror image."""
+        weights = weights(points) if callable(weights) else weights
+        weights = {weights: np.ones(len(points))} if isinstance(weights, str) else weights
+        tones = np.broadcast_to(tones(points) if callable(tones) else tones, len(points))
+        surface = self.surface(region, material)
+        for side in sides:
+            first = len(surface.vertices)
+            names = {
+                bone: bone if side > 0 else {"l_": "r_", "r_": "l_"}.get(bone[:2], bone[:2]) + bone[2:]
+                for bone in weights
+            }
+            for i, point in enumerate(points * (1, side, 1)):
+                self.add_point(surface, point + self.hips, {names[b]: w[i] for b, w in weights.items()}, tones[i])
+            surface.faces.extend(tuple(f) for f in (np.asarray(faces)[:, ::side] + first).tolist())
+
+    def shell(self, region, material, loft, stations, weights, tones, spokes=16, caps=(True, True), sides=(1,)):
+        """A plain tube along a loft, closed at the ends that no other surface covers."""
+        ring = loft.points(stations, np.arange(spokes) * 2 * np.pi / spokes)
+        points, faces = ring.reshape(-1, 3), lattice(len(stations), spokes, True)
+        for end, capped in zip((0, -1), caps, strict=True):
+            if capped:
+                start = 0 if end == 0 else (len(stations) - 1) * spokes
+                around = np.arange(spokes)
+                fan = np.stack([start + around, np.full(spokes, len(points)), start + (around + 1) % spokes], axis=1)
+                faces = np.concatenate([faces, fan if end == 0 else fan[:, ::-1]])
+                points = np.vstack([points, ring[end].mean(axis=0)])
+        self.mesh(region, material, points, faces, weights, tones, sides)
+
+    # --- binding -------------------------------------------------------------------------------------------------
+
+    def spine_weights(self, points):
+        """Grade the skin across each joint from the tail to the head."""
+        ahead = [np.ones(len(points))]
+        bones = ["tail_5", "tail_4", "tail_3", "tail_2", "tail_1", "pelvis", "neck", "skull"]
+        # Each joint, the rise of the axis there in degrees, and half the length of the graded zone.
+        for joint, tilt, half in (
+            ("tail_5", 0, 23),
+            ("tail_4", 0, 29),
+            ("tail_3", 0, 28),
+            ("tail_2", 0, 31),
+            ("tail_1", 0, 46),
+            ("neck", 45, 42),
+            ("skull", 5, 18),
+        ):
+            line = np.array([np.cos(np.radians(tilt)), 0, np.sin(np.radians(tilt))])
+            ahead.append(np.minimum(ahead[-1], ease((points - self.joint[joint]) @ line / (2 * half) + 0.5)))
+        ahead.append(np.zeros(len(points)))
+        return {bone: a - b for bone, a, b in zip(bones, ahead[:-1], ahead[1:], strict=True)}
+
+    def leg_weights(self, points):
+        below = [ease((points - joint) @ line / (2 * half) + 0.5) for joint, line, half in self.bends]
+        return {"l_thigh": 1 - below[0], "l_tibia": below[0] * (1 - below[1]), "l_metatarsus": below[0] * below[1]}
+
+    def leg_share(self, points):
+        """How far a point of the hide follows the leg rather than the trunk."""
+        return ease((self.spine.distance(points) - self.leg.distance(points)) / 96 + 0.5)
+
+    def hide_weights(self, points):
+        left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
+        share = self.leg_share(left)
+        weights = {bone: value * (1 - share) for bone, value in self.spine_weights(points).items()}
+        for bone, value in self.leg_weights(left).items():
+            weights[bone] = value * share * (points[:, 1] >= 0)
+            weights["r" + bone[1:]] = value * share * (points[:, 1] < 0)
+        return weights
+
+    # --- hide ----------------------------------------------------------------------------------------------------
+
+    def hide(self, points):
+        """Distance from the skin of trunk, neck, thighs, knees and shoulders in one."""
+        left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
+        arm = join(self.arm.distance(left), self.forearm.distance(left), 14)
+        return join(join(self.face(points), self.leg.distance(left), 40), arm, 24)
+
+    def height(self, points):
+        """Place between the lower (-1) and the upper (1) outline of trunk, neck and head."""
+        rows = self.spine.row_at(self.spine.station(points))
+        return np.sum((points - rows[:, :3]) * rows[:, 3:6], axis=1) / np.sum(rows[:, 3:6] ** 2, axis=1)
+
+    def coat(self, points):
+        """Tone of the plumage: dark on the back, pale on the belly and inside the legs, in between on the arms."""
+        body = np.interp(self.height(points), [-1, -0.45, 0.05, 0.6, 1], [0.97, 0.90, 0.60, 0.42, 0.34])
+        left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
+        rows = self.leg.row_at(self.leg.station(left))
+        outside = np.sum((left - rows[:, :3]) * rows[:, 6:9], axis=1) / np.sum(rows[:, 6:9] ** 2, axis=1)
+        share = self.leg_share(left) * ease((-45 - points[:, 2]) / 60)
+        body = body * (1 - share) + np.interp(outside, [-1, -0.3, 0.5, 1], [0.93, 0.85, 0.66, 0.60]) * share
+        near = np.minimum(self.arm.distance(left), self.forearm.distance(left)) - self.spine.distance(points)
+        body += (0.52 - body) * ease(-near / 10) * ease((left[:, 1] - 72) / 16)
+        body += (0.50 - body) * ease(0.8 - self.shelf.distance(left) / 12)
+        x = points[:, 0]
+        bar = 1 - ease((np.min(np.abs(x[:, None] - TAIL_BARS), axis=1) - 4) / 6)
+        body *= 1 - 0.6 * bar * ease((self.height(points) + 0.7) / 0.7)
+        head = ease((x - 450) / 45)
+        return body * (1 - head) + self.head_tone(points) * head
+
+    def add_hide(self):
+        step = 10.0
+        low, high = np.array([-220.0, -13.5 * step, -200.0]), np.array([470.0, 13.5 * step, 290.0])
+        points, faces, holes = surface_net(self.hide, low, high, step)
+        spokes = np.arange(18) * 2 * np.pi / 18
+        tail = np.r_[-236, -254, (TAIL_BARS[:, None] + (10, 5, -5, -10, -42)).ravel(), -828.7]
+        tail = self.spine.points(self.spine.station_at(0, tail), spokes[:16] * 18 / 16)
+        shank = self.leg.points(self.leg.station_at(2, -np.r_[np.arange(216, 316, 9.0), 322, 332]), spokes)
+        # The plumage ends below the ankle, a little wider than the scales under it.
+        middle = shank.mean(axis=1, keepdims=True)
+        arm = shank - middle
+        reach = np.linalg.norm(arm, axis=2, keepdims=True)
+        shank = middle + arm * (1 + np.interp(np.arange(-len(shank), 0), [-5, -1], [0, 1.0])[:, None, None] / reach)
+        head, head_faces, head_tones = self.head_mesh()
+        start = len(points)
+        tone = np.r_[self.coat(points), head_tones]
+        points = np.vstack([points, head])
+        ring = np.arange(start, start + HEAD_COLUMNS)
+        faces = np.concatenate(
+            [faces, bridge(points, self.rim_near(points, holes, ring), ring, (1, 0, 0)), head_faces + start]
         )
-        for side in (-1, 1):
-            # Lateral eye sits in the rear half of the orbit, caudal to the low snout.
-            for material, y, rx, ry, rz, c in [
-                ("face", 34.3, 16, 2.6, 12.4, 0.33),
-                ("eye", 35.6, 10.0, 3.5, 8.1, 0.22),
-                ("iris", 37.3, 7.8, 2.2, 6.8, 0.76),
-                ("eye", 38.8, 4.05, 1.25, 4.75, 0.12),
-            ]:
-                self.ellipsoid("orbit", material, "skull", (58, y * side, 9), (rx, ry, rz), c)
-            lid = [
-                (44, 33.5, 8, 1.3, 1.2),
-                (47, 35.3, 13, 2, 1.8),
-                (54, 36.8, 17.1, 2.3, 2.2),
-                (60, 36.5, 17.5, 2.1, 1.7),
-                (66, 35.5, 15.1, 1.9, 1.5),
-                (71, 33.7, 11.3, 0.45, 0.58),
-            ]
-            self.tube(
-                "lid",
-                "face",
-                [(x, y * side, z, w, h) for x, y, z, w, h in lid],
-                "skull",
-                spokes=10,
-                color=lambda p, t: 0.36,
-            )
-            self.ellipsoid("narial_opening", "mouth", "skull", (203, 9.2 * side, -19.5), (5.1, 1.3, 2.2), 0.38)
-            # Preserve a thin, continuous closed gape; centre it on the outer mesh edges.
-            points = [
-                (33, 34, -28),
-                (53, 34.3, -26),
-                (72, 31.7, -26),
-                (91, 22.2, -28),
-                (111, 17.1, -32),
-                (141, 12.0, -36),
-                (166, 11.3, -39),
-                (188, 10.3, -39),
-                (209, 9, -37),
-                (222, 6, -34),
-            ]
-            self.tube(
-                "lip", "mouth", [(x, side * y, z, 0.75, 0.85) for x, y, z in points], "skull", spokes=8, subdivisions=2
-            )
+        for tube, axis, way in ((tail, (1, 0, 0), -1), (shank, (0, 0, 1), 1), (shank * MIRROR, (0, 0, 1), -1)):
+            start, (count, columns) = len(points), tube.shape[:2]
+            tube = tube.reshape(-1, 3)
+            points, tone = np.vstack([points, tube]), np.r_[tone, self.coat(tube)]
+            ring = np.arange(start, start + columns)
+            grid = lattice(count, columns, True)[:, ::way] + start
+            faces = np.concatenate([faces, bridge(points, self.rim_near(points, holes, ring), ring, axis), grid])
+            if axis[0]:
+                last = start + (count - 1) * columns + np.arange(columns)
+                faces = np.concatenate(
+                    [faces, np.stack([np.roll(last, -1), last, np.full(columns, len(points))], axis=1)]
+                )
+                points, tone = (
+                    np.vstack([points, points[last].mean(axis=0) - (3.5, 0, 0)]),
+                    np.r_[tone, tone[last].mean()],
+                )
+        self.mesh("hide", "mantle", points, faces, self.hide_weights, tone)
+        self.finished = Samples(points, mesh_normals(points, faces))
 
-    def add_forelimb(self, side, label):
-        """Folded manus and remiges. Quill knobs on the ulna support the long secondaries."""
-        arm = f"{label}_arm"
-        fore = f"{label}_forearm"
-        hand = f"{label}_hand"
-        upper = np.array([-134.187, side * 12, -87.142])
-        ulna = np.array([116.924, -side * 5, -26.994])
+    @staticmethod
+    def rim_near(points, holes, ring):
+        return min(holes, key=lambda rim: np.linalg.norm(points[rim].mean(axis=0) - points[ring].mean(axis=0)))
 
-        shoulder_sections = segments(
-            upper,
-            [
-                (-0.18, 4, 5),
-                (-0.07, 13, 17),
-                (0.03, 23, 26),
-                (0.36, 24, 33),
-                (0.7, 20, 25),
-                (0.96, 18, 18),
-                (1.07, 12, 14),
-            ],
-        )
-        shoulder_sections = [(x, y - side * max(0, 21 + x * 0.28), z, w, h) for x, y, z, w, h in shoulder_sections]
-        self.tube("upper_arm", "mantle", shoulder_sections, arm, color=lambda p, t: 0.49 - 0.19 * np.sin(t))
-        for j, t in enumerate(np.linspace(0.04, 0.91, 9)):
-            p = upper * t + np.array([0, side * (13 + 7 * t), 2])
-            end = p + [-68 - 17 * t, side * (9 + 7 * t), -21 - 13 * t]
-            self.feather(
-                "humeral_coverts",
-                "covert",
-                arm,
-                p,
-                end,
-                [0, 0, 1],
-                [0, side, 0],
-                13.5,
-                0.48 + 0.08 * np.cos(j * 2.1),
-                False,
-            )
-        self.tube(
-            "forearm",
-            "covert",
-            segments(ulna, [(-0.09, 12, 14), (0.1, 16, 20), (0.44, 16, 19), (0.8, 13, 16), (1, 12, 13), (1.07, 8, 9)]),
-            fore,
-        )
-        # Distinct manual rays fold back alongside the body in the parasagittal plane.
-        self.tube(
-            "hand",
-            "scale",
-            [
-                (0, 0, 6, 10, 12),
-                (1, side * 1, -8, 11, 13),
-                (5, side * 2, -30, 9, 12),
-                (5, side * 2, -53, 7, 11),
-                (4, side * 3, -65, 5, 7),
-            ],
-            hand,
-        )
-        for ordinal, length, xb, yb in [(1, 75, 12, -1), (2, 113, 1, 2), (3, 94, -9, 4)]:
-            points = [
-                (xb, side * yb, -49, 4.8, 5),
-                (xb + 2, side * (yb + 1), -58 - length * 0.18, 4.2, 4.5),
-                (xb + (6 if ordinal == 1 else 1), side * yb, -55 - length * 0.48, 3.6, 4.1),
-                (xb - 2, side * (yb - 1), -54 - length * 0.76, 2.9, 3.1),
-            ]
-            self.tube("fingers", "scale", points, hand, spokes=10)
-            x, y, z, *_ = points[-1]
-            self.tube(
-                "manual_claws",
-                "horn",
-                [
-                    (x, y, z + 2, 2.8, 3),
-                    (x - 1, y, z - 4, 2.7, 3.9),
-                    (x - 5, y, z - 11, 2, 3),
-                    (x - 12, y, z - 16, 1.3, 1.5),
-                    (x - 17, y, z - 17, 0.25, 0.36),
-                ],
-                hand,
-                spokes=10,
-            )
-        for j, t in enumerate(np.linspace(0.04, 0.96, 12)):
-            p = ulna * t + np.array([0, side * (10 + 4 * t), 3])
-            end = p + [-114 - 40 * t, side * (24 + 3 * t), -64 + 7 * t + 9 * np.sin(t * np.pi)]
-            self.feather(
-                "secondaries", "vane", fore, p, end, [0, 0, 1], [0, side, 0], 16.5, 0.42 + 0.06 * np.cos(2.5 * j)
-            )
-        for j, t in enumerate(np.linspace(0.08, 0.95, 8)):
-            p = np.array([4, side * (6 + 4 * t), -7 - 85 * t])
-            end = p + [-132 - 85 * t, side * (22 + 7 * t), -41 + 59 * t]
-            self.feather(
-                "primaries",
-                "vane",
-                hand,
-                p,
-                end,
-                [0, 0, 1],
-                [0, side, 0],
-                16.7 - 1.6 * t,
-                0.34 + 0.04 * np.cos(2.1 * j),
-            )
-        for j, t in enumerate(np.linspace(0.03, 1, 12)):
-            p = ulna * t + [2, side * 15, 6]
-            end = p + [-72 - 15 * t, side * 21, -34 + 7 * t]
-            self.feather(
-                "coverts", "covert", fore, p, end, [0, 0, 1], [0, side, 0], 15, 0.60 + 0.08 * np.cos(j * 2.6), False
-            )
-        # Short, more rounded upper coverts fill the fold between wrist and elbow.
-        for j, t in enumerate(np.linspace(0.07, 0.93, 8)):
-            p = np.array([4, side * 15, -7 - 84 * t])
-            end = p + [-80 - 48 * t, side * (21 + 3 * t), -32 + 38 * t]
-            self.feather(
-                "hand_coverts",
-                "covert",
-                hand,
-                p,
-                end,
-                [0, 0, 1],
-                [0, side, 0],
-                16.4,
-                0.55 + 0.07 * np.cos(2.4 * j),
-                False,
-            )
+    # --- head ----------------------------------------------------------------------------------------------------
 
-    def add_tail_fringe(self, side):
-        # Taper the exposed end of the tail with a modest paired fringe. Feather
-        # layout is inferred from relatives; no species-specific fan plan is known.
-        for j, t in enumerate(np.linspace(0.08, 0.96, 9)):
-            p = np.array([-180 * t, side * (7 - 3 * t), -2])
-            end = p + [-47 - 20 * t, side * (22 * (1 - t) + 5), 1]
-            self.feather(
-                "tail_fringe", "vane", "tail_5", p, end, [0, side, 0], [0, 0, 1], 9 - 3 * t, 0.43 + 0.03 * (j % 2)
-            )
+    def relief(self, points):
+        """Height of the head's details over its plain cross sections."""
+        flat = np.abs(points - (JAW_JOINT[0], 0, JAW_JOINT[1]))[:, 1]
+        x, z = points[:, 0] - JAW_JOINT[0], points[:, 2] - JAW_JOINT[1]
+        place = np.stack([x * np.cos(NOD) - z * np.sin(NOD), x * np.sin(NOD) + z * np.cos(NOD), flat], axis=1)
+        height = np.zeros(len(points))
+        for amount, radius, line in RELIEF:
+            line = np.array(line, float)
+            gap = np.full(len(points), np.inf)
+            for a, b in zip(line[:-1], line[1:], strict=True):
+                share = np.clip((place - a) @ (b - a) / ((b - a) @ (b - a)), 0, 1)[:, None]
+                gap = np.minimum(gap, np.linalg.norm(place - a - share * (b - a), axis=1))
+            height += amount * np.exp(-((gap / radius) ** 2))
+        return height
 
-    def add_hindlimb(self, side, label):
-        """Reconstruct one digitigrade leg around the measured hip, knee, hock and MTP positions."""
-        fem = np.array([136.511, side * 13.600, -194.483])
-        tib = np.array([-87.215, side * 16.715, -239.038])
-        leg = f"{label}_thigh"
-        shin = f"{label}_tibia"
-        mt = f"{label}_metatarsus"
+    def face(self, points):
+        """Distance from the skin of the head."""
+        return self.spine.distance(points) - self.relief(points)
 
-        # Shared surface through the knee and hock, with bind weights distributed
-        # across the soft tissue on both sides of each joint centre.
-        thigh = [
-            (-0.26, 5, 8),
-            (-0.16, 26, 40),
-            (0.02, 35, 52),
-            (0.21, 44, 67),
-            (0.43, 39, 56),
-            (0.66, 31, 39),
-            (0.84, 24, 30),
-            (0.97, 19, 22),
+    def onto(self, points, direction, distance):
+        """Slide points along a direction until they lie on a surface."""
+        points = np.array(points, float)
+        for _ in range(6):
+            points -= (distance(points) / np.maximum(slope(distance, points) @ direction, 0.2))[:, None] * direction
+        return points
+
+    def head_tone(self, points):
+        x, z = points[:, 0] - JAW_JOINT[0], points[:, 2] - JAW_JOINT[1]
+        u, v = x * np.cos(NOD) - z * np.sin(NOD), x * np.sin(NOD) + z * np.cos(NOD)
+        up = self.height(points)
+        tone = np.interp(up, [-1, -0.5, -0.1, 0.35, 0.75, 1], [0.95, 0.93, 0.82, 0.42, 0.26, 0.22])
+        snout = np.interp(up, [-1, -0.6, -0.2, 0.4, 0.8, 1], [0.66, 0.58, 0.48, 0.36, 0.22, 0.18])
+        bare = ease((u - 86) / 40)
+        tone = tone * (1 - bare) + snout * bare
+        # The band through the eye runs from behind the nostril to 40 mm behind the eye.
+        middle = np.interp(u, [10, 52, 90, 170], [31, 37, 31, 23])
+        width = np.interp(u, [-5, 14, 45, 70, 110, 150, 182], [2, 6, 9, 9, 6, 4, 2])
+        strength = ease((u + 4) / 30) * ease((186 - u) / 50)
+        band = strength * np.exp(-(np.abs((v - middle) / width) ** 2.2)) * ease((np.abs(points[:, 1]) - 2) / 5)
+        return tone * (1 - band)
+
+    def head_mesh(self):
+        """The head from the neck to the tip of the snout, its lids round two holes for the eyes, and its tones."""
+        u = np.r_[
+            9,
+            16,
+            22,
+            28,
+            33.5,
+            39,
+            44,
+            49,
+            54,
+            59,
+            64,
+            69,
+            74,
+            79,
+            84.5,
+            91,
+            98,
+            106,
+            114,
+            122,
+            130,
+            139,
+            148,
+            157,
+            165,
+            172,
+            178,
+            184,
+            190,
+            195,
+            199,
+            202.5,
+            205.5,
+            208,
+            210.4,
         ]
-        calf = [
-            (0.02, 18, 22),
-            (0.12, 21, 26),
-            (0.27, 23, 32),
-            (0.44, 21, 28),
-            (0.61, 16, 20),
-            (0.72, 13, 16),
-            (0.79, 10, 12),
-            (0.84, 7, 10),
-        ]
-        upper = segments(fem, thigh) + [(*(fem + t * tib), w, h) for t, w, h in calf]
-        self.tube(
-            "thigh",
-            "hindlimb",
-            upper,
-            leg,
-            subdivisions=3,
-            weights=lambda p: blend_at(p[2], fem[2], 25, leg, shin),
-            color=leg_color,
+        stations = np.interp(u, [0.0, *(row[0] for row in HEAD)], self.spine.stations[-len(HEAD) - 1 :])
+        rows = self.spine.row_at(stations)
+        # Twenty-one points on each side from the chin to the crown. The seventh lies in the line of the closed lips.
+        middle = rows[:, 2] - JAW_JOINT[1]
+        along = rows[:, 0] - JAW_JOINT[0]
+        at_u, at_v = along * np.cos(NOD) - middle * np.sin(NOD), along * np.sin(NOD) + middle * np.cos(NOD)
+        half = np.linalg.norm(rows[:, 3:6], axis=1)
+        lips = np.interp(at_u, *np.array(LIPS).T, left=0.5)
+        turns = []
+        for shift in (-2.4, 0, 2.4):
+            share = np.clip((lips + shift - at_v) / half, -0.95 + 0.01 * shift, 0.95)
+            turns.append(np.arcsin(np.sign(share) * np.abs(share) ** (rows[:, 9] / 2)))
+        quarter = np.full(len(rows), np.pi / 2)
+        rise = np.hstack(
+            [np.linspace(-quarter, turns[0], 6).T, turns[1][:, None], np.linspace(turns[2], quarter, 14).T]
         )
-        met = np.array([14.648, side * 6.837, -97.773])
-        hock = segments(tib, [(0.70, 9, 11), (0.77, 12, 14), (0.88, 10, 13), (0.97, 11, 14), (1, 12, 14)])
-        hock.extend(
+        angles = np.hstack([rise, np.pi - rise[:, -2:0:-1]])
+        columns = angles.shape[1]
+        points = settle(self.face, self.spine.points(stations, angles).reshape(-1, 3), 3)
+        normal = unit(slope(self.face, points))
+        column = np.tile(np.arange(columns), len(stations))
+        length = np.repeat(at_u, columns)
+        tones = self.coat(points)
+        # The lips meet in a groove from the corner of the mouth to the front of the snout.
+        groove = ease((length - 62) / 12) * ease((206 - length) / 5)
+        points -= normal * (1.7 * groove * np.isin(column, (6, columns - 6)))[:, None]
+        points += normal * (0.35 * groove * np.isin(column, (5, 7, columns - 7, columns - 5)))[:, None]
+        tones -= 0.3 * groove * np.isin(column, (6, columns - 6))
+        tip = (len(stations) - 1) * columns + np.arange(columns)
+        faces = np.concatenate(
             [
-                (*(tib + t * met), w, h)
-                for t, w, h in [
-                    (0.055, 11.3, 12.5),
-                    (0.22, 9, 10),
-                    (0.53, 8, 9),
-                    (0.80, 10, 10),
-                    (0.96, 14, 12),
-                    (1.05, 14, 9),
-                ]
+                lattice(len(stations), columns, True),
+                np.stack([tip, np.roll(tip, -1), np.full(columns, len(points))], axis=1),
             ]
         )
-        self.tube(
-            "metatarsal",
-            "scale",
-            hock,
-            shin,
-            subdivisions=3,
-            weights=lambda p: blend_at(p[2], tib[2], 13, shin, mt),
-            color=lambda p, t: 0.51 + 0.1 * np.cos(p[2] / 3),
-        )
-        # The MTP pad shares the original collision bottom at 15 mm below its centre.
-        self.ellipsoid("ball", "scale", mt, (5, side * 12, -100.7), (15, 19.5, 15), 0.46)
-        self.tube(
-            "hallux",
-            "scale",
-            [
-                (2, side * -6, -43, 3.7, 4),
-                (6, side * -10, -51, 3.8, 4.1),
-                (13, side * -15, -57, 3, 3.4),
-                (19, side * -17, -58, 2.2, 2.5),
-            ],
-            mt,
-            spokes=10,
-        )
-        self.tube(
-            "hallux_claw",
-            "horn",
-            [
-                (18, side * -17, -57, 2.2, 2.7),
-                (23, side * -18, -58, 2.0, 2.5),
-                (27, side * -18, -61, 1.2, 1.8),
-                (29, side * -18, -65, 0.2, 0.3),
-            ],
-            mt,
-            spokes=10,
-        )
-        digit = f"{label}_toe_d2"
-        self.tube(
+        points = np.vstack([points, points[tip].mean(axis=0) + (1.2, 0, 0)])
+        tones = np.r_[tones, tones[tip].mean()]
+        for side in BOTH:
+            points, faces, tones = self.lids(points, faces, tones, side)
+        return points, faces, np.clip(tones, 0, 1)
+
+    def lids(self, points, faces, tones, side):
+        """Cut a hole for an eye and lead the skin from its edge over the rounded lids onto the eyeball."""
+        mirror = np.array([1, side, 1])
+        ahead, front, up = (axis * mirror for axis in self.gaze)
+        eye = self.eye * mirror
+        offset = points - eye
+        level = np.stack([offset @ front / 17.8, offset @ up / 15.4], axis=1)
+        reach = np.where(offset @ ahead > 0, np.hypot(*level.T), np.inf)
+        faces = faces[~(reach < 1)[faces].any(axis=1)]
+        hole = min(rims(faces), key=lambda rim: np.linalg.norm(points[rim].mean(axis=0) - eye - 14 * ahead))
+        # Its edge becomes an even oval, and the net around it follows.
+        turn = np.unwrap(np.arctan2(level[hole, 1], level[hole, 0]))
+        even = np.linspace(turn[0], turn[0] + np.sign(turn[-1] - turn[0]) * 2 * np.pi, len(hole), endpoint=False)
+        turn = 0.25 * turn + 0.75 * (even + np.mean(turn - even))
+        oval = 17.8 * np.cos(turn)[:, None] * front + 15.4 * np.sin(turn)[:, None] * up
+        points[hole] = self.onto(eye + oval + 14 * ahead, ahead, self.face)
+        loose = np.setdiff1d(np.flatnonzero((reach > 1) & (reach < 1.8)), hole)
+        pairs = np.concatenate([faces[:, [k, (k + 1) % 3]] for k in range(3)])
+        pairs = np.unique(np.concatenate([pairs, pairs[:, ::-1]]), axis=0)
+        pairs = pairs[np.isin(pairs[:, 0], loose)]
+        for _ in range(6):
+            middle = np.zeros_like(points)
+            np.add.at(middle, pairs[:, 0], points[pairs[:, 1]])
+            ties = np.bincount(pairs[:, 0], minlength=len(points))
+            points[loose] = settle(self.face, middle[loose] / ties[loose][:, None], 1)
+        tones[loose] = self.coat(points[loose])
+        tones[hole] = 0.6 * self.coat(points[hole])
+        turns = np.arange(24) * 2 * np.pi / 24
+        circle = np.cos(turns)[:, None] * front + np.sin(turns)[:, None] * up
+        half = np.hypot(12.5 * np.cos(turns), np.where(np.sin(turns) > 0, 9.0, 10.3) * np.sin(turns))
+        rows = []
+        for out, height, blend in ((3.4, 0.7, 0.85), (1.7, 1.5, 0.5), (0.3, 1.3, 0.0), (-0.6, -0.5, 0.0)):
+            reach = np.minimum(half + out, BALL - 0.5)
+            flat = eye + (half + out)[:, None] * circle
+            on_ball = flat + np.sqrt(BALL**2 - reach**2)[:, None] * ahead
+            on_face = self.onto(flat + 14 * ahead, ahead, self.face)
+            rows.append(on_ball * (1 - blend) + on_face * blend + height * ahead)
+        first = len(points)
+        points = np.vstack([points, *rows])
+        ring = lattice(4, 24, True)[:, ::-side] + first
+        faces = np.concatenate([faces, bridge(points, hole, np.arange(first, first + 24), ahead), ring])
+        tones = np.r_[tones, np.repeat([0.10, 0.03, 0.0, 0.0], 24)]
+        kept = np.unique(faces)
+        number = np.zeros(len(points), int)
+        number[kept] = np.arange(len(kept))
+        return points[kept], number[faces], tones[kept]
+
+    def add_eye(self):
+        ahead, front, up = self.gaze
+        turns = np.arange(24) * 2 * np.pi / 24
+        circle = np.cos(turns)[:, None] * front + np.sin(turns)[:, None] * up
+        for material, rows in (
+            ("eye", [(0, 0.0), (15.8, 0.0)]),
+            ("iris", [(15.8, 0.75), (23, 0.95), (38, 0.7), (52, 0.12)]),
+            ("eye", [(52, 0.0), (66, 0.02)]),
+        ):
+            polar = np.radians([row[0] for row in rows])[:, None, None]
+            points = self.eye + BALL * (np.cos(polar) * ahead + np.sin(polar) * circle)
+            shades = np.repeat([row[1] for row in rows], 24)
+            self.mesh("eyeball", material, points.reshape(-1, 3), lattice(len(rows), 24, True), "skull", shades, BOTH)
+        # A small reflection keeps the eye bright from every side.
+        spot = unit(ahead + 0.30 * front + 0.42 * up)
+        aside = unit(np.cross(spot, up))
+        ring = np.cos(turns[::3])[:, None] * aside + np.sin(turns[::3])[:, None] * np.cross(aside, spot)
+        points = np.vstack([self.eye + (BALL + 0.35) * spot, self.eye + (BALL + 0.15) * spot + 1.5 * ring])
+        fan = np.stack([np.zeros(8, int), 1 + (np.arange(8) + 1) % 8, 1 + np.arange(8)], axis=1)
+        self.mesh("glint", "eye", points, fan, "skull", 1.0, BOTH)
+
+    def add_nostril(self):
+        turns = np.arange(12) * 2 * np.pi / 12
+        rows = []
+        for size, lift in ((0.0, 0.2), (0.8, 0.35), (1.05, 1.0), (1.5, 0.55), (2.1, -0.4)):
+            flat = head_frame(
+                188.4 + size * 4.5 * np.cos(turns), 25.0 + size * 2.4 * np.sin(turns) - 0.8 * np.cos(turns) * size, 10.0
+            )
+            place = self.onto(flat, np.array([0.0, 1.0, 0.0]), self.face)
+            rows.append(place + lift * unit(slope(self.face, place)))
+        grid = lattice(3, 12, True)
+        self.mesh("nostril", "mouth", np.vstack(rows[:3]), grid, "skull", np.repeat([0.0, 0.05, 0.5], 12), BOTH)
+        self.mesh("nostril", "mantle", np.vstack(rows[2:]), grid, "skull", np.repeat([0.12, 0.2, 0.26], 12), BOTH)
+
+    # --- limbs ---------------------------------------------------------------------------------------------------
+
+    def claw(self, region, root, chord, bulge, curve, arc, height, width, bone, rim, sides=BOTH):
+        """Horn along an arc: from the upper edge of its root toward ``chord``, bulging toward ``bulge``.
+
+        ``rim`` names the skin that closes round the root.
+        """
+        chord = unit(chord)
+        bulge = unit(np.array(bulge, float) - np.dot(bulge, chord) * chord)
+        half = np.radians(arc) / 2
+        radius = curve / (2 * half)
+
+        def slices(share, spare=0.0):
+            turn = (2 * share - 1) * half
+            crest = radius * (
+                (np.sin(turn) + np.sin(half))[:, None] * chord + (np.cos(turn) - np.cos(half))[:, None] * bulge
+            )
+            inward = -(np.sin(turn)[:, None] * chord + np.cos(turn)[:, None] * bulge)
+            deep = np.maximum(height * (1 - np.clip(share, 0, 1) ** 1.25) ** 0.9, 1.2)
+            wide = np.maximum(width * (1 - np.clip(share, 0, 1) ** 1.6) ** 0.9, 1.1)
+            path = np.array(root) + crest + inward * deep[:, None] / 2
+            return Loft(strand(path, wide / 2 + spare, deep / 2 + spare, side=np.cross(chord, bulge)))
+
+        horn = slices(np.array([0, 0.1, 0.24, 0.4, 0.56, 0.72, 0.86, 0.95, 1]))
+        span = 2 * radius * np.sin(half)
+
+        def tone(points):
+            return np.interp((points - root) @ chord / span, [-0.1, 0.05, 0.35, 1], [0.8, 0.75, 0.35, 0.12])
+
+        self.shell(region, "horn", horn, horn.stations, bone, tone, spokes=10, caps=(False, True), sides=sides)
+        skin = slices(np.array([-0.07, -0.03, 0.04, 0.10, 0.13]), np.array([-0.32 * width, 0.9, 1.5, 1.1, 0.0]))
+        self.shell(rim, "scale", skin, skin.stations, bone, 0.34, spokes=10, caps=(True, False), sides=sides)
+
+    def toe(self, region, bone, joint, heading, table):
+        """A toe on the ground. It comes down out of the foot and turns forward at its first joint.
+
+        Rows of the table: distance from the first joint, lower and upper height over the floor, half-width.
+        """
+        along, low, high, half = np.array(table, float).T
+        floor = -self.hips[2]
+        ahead = np.array([np.cos(heading), np.sin(heading), 0])
+        path = joint * (1, 1, 0) + along[:, None] * ahead + (0, 0, floor) + ((low + high) / 2)[:, None] * (0, 0, 1)
+        foot, middle = self.joint["l_metatarsus"], self.joint["l_toe_d3"]
+        rise = np.array([[0.34], [0.24], [0.12]])
+        roots = middle + rise * (foot - middle) + (1 - 2.4 * rise) * (joint - middle) * (0, 1, 0)
+        path = np.vstack([roots, joint * (1, 1, 0) + 1.5 * ahead + (0, 0, floor + 17), path[1:]])
+        half, deep = np.r_[0.5 * half[0], 0.8 * half[0], half[0], half], np.r_[4.5, 7.5, 10, 13, (high - low)[1:] / 2]
+        loft = Loft(strand(path, half, deep, exponent=2.4))
+        joints = np.array([row[0] for row in table if row[1] == 0])
+
+        def tone(points):
+            place = (points - joint) @ ahead
+            up = (points[:, 2] - floor) / np.interp(place, along, high)
+            crease = np.exp(-((np.min(np.abs(place[:, None] - joints), axis=1) / 3.5) ** 2))
+            return np.clip(0.30 + 0.34 * np.minimum(up, 1) - 0.20 * crease * (up > 0.5), 0.05, 1)
+
+        self.shell(region, "scale", loft, loft.stations, bone, tone, spokes=12, sides=BOTH)
+
+    def add_feet(self):
+        floor = -self.hips[2]
+        ground = np.array([0, 0, floor])
+        ankle = self.joint["l_metatarsus"]
+        two, three, four, sickle = (self.joint[f"l_toe_{name}"] for name in ("d2", "d3", "d4", "claw"))
+        loft = self.leg
+        start = loft.station_at(2, ankle[2] + 9)
+        stations = np.r_[np.linspace(start, loft.stations[-6], 4)[:-1], np.linspace(loft.stations[-6], loft.length, 9)]
+
+        def shin(points):
+            front = np.sum((points - loft.row_at(loft.station(points))[:, :3]) * (0.95, 0, 0.3), axis=1) / 13
+            return np.clip(0.40 + 0.16 * front, 0, 1)
+
+        self.shell("metatarsal", "scale", loft, stations, self.leg_weights, shin, spokes=16, sides=BOTH)
+        # The pad under the bases of toes III and IV.
+        x, low, high, half = np.array(BALL_PAD, float).T
+        path = np.stack([x, np.full(len(x), 66.0), floor + (low + high) / 2], axis=1)
+        pad = Loft(strand(path, half, (high - low) / 2, exponent=2.5))
+        self.shell("ball", "scale", pad, pad.stations, "l_metatarsus", self.footing, spokes=12, sides=BOTH)
+        spread = np.radians(12)
+        for region, joint, heading, reach, top, table in (
+            ("3", three, 0.0, 97.5, 13.2, TOE_III),
+            ("4", four, spread, 88.5, 12.8, TOE_IV),
+        ):
+            self.toe(f"digit_{region}", f"l_toe_d{region}", joint, heading, table)
+            ahead = np.array([np.cos(heading), np.sin(heading), 0])
+            root = joint * (1, 1, 0) + reach * ahead + ground + (0, 0, top)
+            self.claw(
+                f"ungual_{region}",
+                root,
+                ahead - (0, 0, 0.30),
+                (0, 0, 1),
+                50,
+                121,
+                13,
+                7.8,
+                f"l_toe_d{region}",
+                f"digit_{region}",
+            )
+        # Toe II: its first bone runs level to a fold, its second stands up behind it and carries the sickle claw.
+        fold = two + (26.2, -2.5, -7.4)
+        path = [
+            two + (-9, 1, 25),
+            two + (-5, 0.5, 13),
+            two + (2, 0, 1),
+            two + (14, -1.3, -4),
+            fold,
+            fold + (7, -0.6, -1),
+        ]
+        first = Loft(strand(path, [5, 7.5, 8.8, 8, 8, 5], [5, 8, 9.5, 8.4, 8.6, 5], exponent=2.2))
+        self.shell(
             "digit_II",
             "scale",
-            [
-                (-3, 0, 2, 5.4, 6.4),
-                (1, 0, -2, 6.8, 7.6),
-                (13, 0, -14, 5.2, 5.7),
-                (19, -side * 1, -19, 7, 7),
-                (25, -side * 2, -14, 5.8, 6.7),
-                (34, -side * 3, -8, 5.5, 6.2),
-                (43, -side * 4, -5, 6, 7),
-            ],
-            digit,
+            first,
+            np.linspace(0, first.length, 12),
+            "l_toe_d2",
+            self.footing,
             spokes=12,
+            sides=BOTH,
         )
-        # A recurved blade with a 55 mm end-to-end chord. Tip follows the end of the
-        # claw's mass capsule ({label}_toe_d2_ungual) exactly, which runs along that chord.
-        blade = [
-            (-1, 0, -2, 4.7, 7),
-            (0, 0, 2, 5.5, 9),
-            (4, -side * 1, 14, 4.8, 9.7),
-            (8, -side * 2, 27, 4.0, 7.2),
-            (15, -side * 3.3, 39.5, 3.3, 5.0),
-            (23, -side * 4.6, 45.2, 2.1, 3),
-            (29.5, -side * 5.7, 45.3, 1.3, 1.7),
-            (34.483, -side * 6.601, 42.336, 0.15, 0.22),
-        ]
-        self.tube(
-            "ungual_II", "horn", blade, f"{label}_toe_claw", color=lambda p, t: 0.38 + 0.21 * np.sin(t), spokes=14
+        upward = sickle - fold
+        path = [fold - 0.25 * upward, fold, fold + 0.35 * upward, fold + 0.7 * upward, sickle, sickle + 0.32 * upward]
+        second = Loft(strand(path, [5, 7.6, 7.2, 6.9, 7.3, 5], [5, 8, 8, 8.4, 9.6, 6], exponent=2.2))
+
+        def bend(points):
+            share = ease((points - sickle) @ unit(upward) / 14 + 0.5)
+            return {"l_toe_d2": 1 - share, "l_toe_claw": share}
+
+        self.shell(
+            "digit_II", "scale", second, np.linspace(0, second.length, 9), bend, self.footing, spokes=12, sides=BOTH
         )
-        for dig, yaw, basez, length, pads in [
-            (3, -4, -9.5, 115, (35, 62, 85, 104)),
-            (4, 20, -16.9, 105, (12, 31, 54, 75, 94)),
-        ]:
-            body = f"{label}_toe_d{dig}"
-            phi = np.deg2rad(yaw)
-            dx = np.cos(phi)
-            dy = side * np.sin(phi)
-            curve = [(-2, 1, 5.2, 5.2), (2, -0.9, 7, 6.4)]
-            for k, a in enumerate(pads):
-                # Match the bottom of the loaded pads and leave small flexion creases
-                # above it, with the raised section of III-1 clear of the surface.
-                rw = (8.3 if dig == 3 else 7.7) - 0.72 * k
-                curve.extend(
-                    [
-                        (a, basez + 0.3, rw, 8.55),
-                        (a + 3.4, basez + 0.55, rw, 8.8),
-                        (a + 8.2, basez - 0.55, rw * 0.77, 7.85),
-                    ]
-                )
-            curve.extend([(length - 0.7, basez + 0.3, 4.6, 6.9), (length + 2, basez + 0.4, 3.1, 4.1)])
-            self.tube(
-                f"digit_{dig}",
-                "scale",
-                [(a * dx, a * dy, z, w, h) for a, z, w, h in curve],
-                body,
-                color=lambda p, t: 0.55 - 0.12 * max(0, np.sin(t)) + 0.15 * np.cos(p[0] / 2.5 + 0.7 * np.sin(t)),
-                spokes=12,
+        self.claw(
+            "ungual_II",
+            sickle + (-5.5, 0.4, 11.5),
+            (0.955, -0.08, -0.27),
+            (0, 0, 1),
+            98,
+            137,
+            21.5,
+            9.9,
+            "l_toe_claw",
+            "digit_II",
+        )
+        # Toe I is short and hangs on the inner side of the foot.
+        path = (
+            np.array(
+                [(33, 51, 62), (35.5, 42.5, 55), (37.6, 38.6, 48), (40.3, 37.4, 40), (43.2, 36.6, 31.5), (45, 36.2, 26)]
             )
-            tip = 129 if dig == 3 else 125
-            claw = [
-                (length - 5, basez + 0.4, 4.8, 4.8),
-                (length, basez + 1.4, 4.2, 4.1),
-                ((length + tip) / 2, basez + 0.8, 2.9, 3),
-                (tip - 2, basez - 0.7, 1.5, 1.7),
-                (tip, basez - 1.5, 0.2, 0.3),
-            ]
-            self.tube(f"ungual_{dig}", "horn", [(a * dx, a * dy, z, w, h) for a, z, w, h in claw], body, spokes=12)
+            + ground
+        )
+        hallux = Loft(strand(path, [3, 5.2, 5.2, 4.8, 4.8, 3.2], [3, 5.6, 5.8, 5.2, 5.4, 3.6]))
+        self.shell(
+            "hallux",
+            "scale",
+            hallux,
+            np.linspace(0, hallux.length, 9),
+            "l_metatarsus",
+            self.footing,
+            spokes=10,
+            sides=BOTH,
+        )
+        root = np.array([48.0, 36.6, 33.5]) + ground
+        self.claw("hallux_claw", root, (0.17, -0.17, -0.97), (1, -0.2, 0.2), 33, 121, 9.2, 5, "l_metatarsus", "hallux")
 
-    def add_contour_plumage(self):
-        self.contour_tract(
-            "scapulars",
-            "mantle",
-            "pelvis",
-            AXIAL_PROFILE,
+    def footing(self, points):
+        """Tone of pad and raised toes: darker below."""
+        return np.interp(points[:, 2] + self.hips[2], [4, 24, 60], [0.28, 0.50, 0.50])
+
+    def add_hands(self):
+        """Fingers II and III share one skin up to their last joints. Finger I is free."""
+        wrist = self.joint["l_hand"]
+        path = wrist + np.array(
             [
-                (-75, 375, 26, 0.79, 0.19, 51),
-                (-56, 365, 25, 0.49, 0.20, 53),
-                (-72, 354, 25, 0.18, 0.21, 54),
-                (-32, 337, 26, -0.11, 0.20, 45),
-                (48, 308, 24, -0.39, 0.16, 38),
-            ],
-            axial_weights,
+                (9, 0, 7),
+                (1, 0, 1),
+                (-9, 0.8, -8.5),
+                (-24, 2.2, -21.5),
+                (-42, 3.6, -36.5),
+                (-62, 5, -53),
+                (-80, 6, -69),
+                (-97, 6.4, -86),
+                (-107, 6.2, -96),
+            ]
         )
-        self.contour_tract(
-            "neck_feathers",
-            "mantle",
-            "pelvis",
-            AXIAL_PROFILE,
-            [(398, 616, 21, 0.94, 0.25, 32), (408, 612, 21, 0.55, 0.25, 33), (417, 611, 23, 0.13, 0.22, 31)],
-            axial_weights,
-        )
-        self.contour_tract(
-            "tail_coverts",
-            "covert",
-            "pelvis",
-            AXIAL_PROFILE,
-            [(-730, -80, 31, 0.77, 0.31, 48), (-720, -84, 36, 0.22, 0.26, 44)],
-            axial_weights,
-        )
-        self.contour_tract(
-            "cheek_feathers",
-            "face",
-            "skull",
-            SKULL_PROFILE,
-            [(0, 59, 12, 0.69, 0.14, 15), (7, 53, 13, 0.29, 0.12, 15), (-3, 46, 13, 0.02, 0.15, 13)],
+        loft = self.hand = Loft(
+            strand(path, [5, 7.6, 8, 7.8, 7.4, 7, 6.8, 6.4, 5], [7, 13, 14.6, 14.4, 13.6, 12, 10.4, 9, 7])
         )
 
-    def add_temporal_streak(self):
-        # A soft dark orbital streak follows the outer temporal profile and fades at
-        # the lacrimal. The fundus, lid and shallow nare remain separate elevations.
-        cranial_profile = PchipInterpolator([r[0] for r in SKULL_PROFILE], np.array(SKULL_PROFILE)[:, 1:], axis=0)
-        for side in (-1, 1):
-            mesh = self.surface("temporal_streak", "mask")
-            first = len(mesh.vertices)
-            for x, theta, span in [
-                (-13, 0.43, 0.01),
-                (-3, 0.32, 0.12),
-                (10, 0.29, 0.17),
-                (26, 0.26, 0.18),
-                (43, 0.23, 0.2),
-                (55, 0.29, 0.22),
-                (70, 0.34, 0.25),
-                (84, 0.38, 0.16),
-                (103, 0.47, 0.09),
-                (119, 0.52, 0.01),
-            ]:
-                ry, lo, hi = cranial_profile(x)
-                zmid = (lo + hi) * 0.5
-                for v in [-1, -0.55, 0, 0.55, 1]:
-                    a = theta + span * v
-                    # Use the same superellipse as the skull surface.
-                    cp, sp = np.cos(a), np.sin(a)
-                    pos = [
-                        x,
-                        side * (ry + 0.72) * np.sign(cp) * abs(cp) ** 0.85,
-                        zmid + (hi - zmid + 0.72) * np.sign(sp) * abs(sp) ** 0.85,
-                    ]
-                    self.add_point(
-                        mesh, np.array(pos) + self.bind_positions["skull"], {"skull": 1}, 0.53 + 0.24 * abs(v)
-                    )
-            for row in range(9):
-                for col in range(4):
-                    k = first + 5 * row + col
-                    for tri in ((k, k + 1, k + 6), (k, k + 6, k + 5)):
-                        mesh.faces.append(tri if side > 0 else tri[::-1])
+        def back(points):
+            return np.clip(0.42 + 0.012 * (points - wrist - (-50, 4, -44)) @ (0.62, 0.3, -0.72), 0.2, 0.7)
+
+        self.shell("hand", "scale", loft, np.linspace(0, loft.length, 13), "l_hand", back, spokes=12, sides=BOTH)
+        thumb = wrist + np.array(
+            [(-10, 0.5, -2), (-5, 0.8, -10), (-5, 1.2, -21), (-14, 2.2, -42), (-24, 3, -61), (-28, 3, -70)]
+        )
+        loft = Loft(strand(thumb, [4, 6, 6, 5.4, 5.8, 4.6], [5, 7.5, 7.6, 6.4, 7.6, 6]))
+        self.shell("fingers", "scale", loft, np.linspace(0, loft.length, 11), "l_hand", back, spokes=10, sides=BOTH)
+        dorsal = np.array([0.45, 0.8, -0.5])
+        for joint, chord, curve, height, width in (
+            ((-26.5, 3.0, -65), (-0.42, -0.36, -0.83), 57, 15, 7.5),
+            ((-105, 6.0, -94), (-0.62, -0.34, -0.55), 66, 16, 8),
+            ((-87, 3.0, -68), (-0.62, -0.42, -0.50), 46, 13, 6),
+        ):
+            root = wrist + joint + unit(dorsal) * height * 0.42
+            self.claw("manual_claws", root, chord, dorsal, curve, 150, height, width, "l_hand", "fingers")
+
+    # --- feathers ------------------------------------------------------------------------------------------------
+
+    def plumes(
+        self, region, material, seeds, ways, lengths, widths, rises, streaks, tones=None, sides=BOTH, sheet=None
+    ):
+        """Rounded body feathers that follow the hide. Their tips lie over the roots of the next row.
+
+        ``ways`` point from root to tip, ``rises`` is the height of the tip over the hide, and ``streaks`` how much
+        darker the shaft and lighter the rim are than the rest. ``tones`` replaces the tone of the hide at the root, and
+        ``sheet`` the hide as the surface to lie on.
+        """
+        sheet = sheet or self.finished.distance
+        along = np.array([0, 0, 0, 0.42, 0.45, 0.42, 0.74, 0.82, 0.74, 1])
+        across = np.array([-0.5, 0, 0.5, -1, 0, 1, -0.86, 0, 0.86, 0]) / 2
+        height = np.array([0.1, 0.2, 0.1, 0.35, 0.6, 0.35, 0.6, 0.9, 0.6, 1.0])
+        tint = np.array([-0.2, -0.6, -0.2, 0.15, -1, 0.15, 0.45, -0.9, 0.45, 0.5])
+        faces = [
+            (0, 4, 1),
+            (0, 3, 4),
+            (1, 5, 2),
+            (1, 4, 5),
+            (3, 7, 4),
+            (3, 6, 7),
+            (4, 8, 5),
+            (4, 7, 8),
+            (6, 9, 7),
+            (7, 9, 8),
+        ]
+        seeds = settle(sheet, seeds, 2)
+        normal = unit(slope(sheet, seeds))
+        ways = unit(ways - np.sum(ways * normal, axis=1, keepdims=True) * normal)
+        beside = np.cross(normal, ways)
+        lengths, widths, rises, streaks = (
+            np.broadcast_to(a, len(seeds))[:, None] for a in (lengths, widths, rises, streaks)
+        )
+        flat = (
+            seeds[:, None]
+            + (along * lengths)[..., None] * ways[:, None]
+            + (across * widths)[..., None] * beside[:, None]
+        )
+        points = settle(sheet, flat.reshape(-1, 3), 2)
+        tones = (self.coat(seeds) if tones is None else np.broadcast_to(tones, len(seeds)))[:, None] + tint * streaks
+        facing = unit(slope(sheet, points))
+        # A feather that a fold of the hide would bend, stretch or crush is left out.
+        shape, facing = points.reshape(-1, 10, 3), facing.reshape(-1, 10, 3)
+        ends = np.array([(1, 4), (4, 7), (7, 9), (0, 2), (3, 5), (6, 8)]).T
+        spans = [np.linalg.norm(form[:, ends[0]] - form[:, ends[1]], axis=2) for form in (shape, flat)]
+        kept = np.all((spans[0] > 0.6 * spans[1]) & (spans[0] < 1.4 * spans[1]), axis=1)
+        kept &= np.min(np.sum(facing * facing[:, 4:5], axis=2), axis=1) > 0.35
+        points = (shape + (height * rises)[..., None] * facing)[kept].reshape(-1, 3)
+        tones = tones[kept].ravel()
+        grid = (np.array(faces) + 10 * np.arange(kept.sum())[:, None, None]).reshape(-1, 3)
+        self.mesh(region, material, points, grid, self.plume_weights, np.clip(tones, 0, 1), sides)
+
+    def plume_weights(self, points):
+        """A feather follows the hide under it. Where it lies on the folded wing it stays with the trunk."""
+        off = ease(self.finished.distance(points) / 12 - 0.3)
+        weights = {bone: value * (1 - off) for bone, value in self.hide_weights(points).items()}
+        weights["pelvis"] = weights["pelvis"] + off
+        return weights
+
+    def add_plumage(self):
+        """Rows of feathers from the forehead to the root of the tail, and down the outside of the legs."""
+        chance = np.random.default_rng(986)
+        x, *sizes = np.array(PLUMAGE, float).T
+        stations = self.spine.station_at(0, x[::-1])
+        place = stations[-1]
+        turns = np.linspace(np.pi / 2, -np.pi / 2, 90)
+        seeds, ways, rows = [], [], []
+        odd = 0
+        while place > stations[0]:
+            shows, width, rise, streak, lowest, droop = (np.interp(place, stations, size[::-1]) for size in sizes)
+            ring = settle(
+                self.finished.distance, self.spine.points([place, place - 4], turns).reshape(-1, 3), 3
+            ).reshape(2, -1, 3)
+            arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ring[0], axis=0), axis=1))]
+            across = (np.arange(0, 40) + 0.5 * odd) * 0.8 * width
+            across = across[across < arc[-1]]
+            here, behind, below = (
+                np.stack([np.interp(across + shift, arc, r[:, k]) for k in range(3)], axis=1)
+                for r, shift in ((ring[0], 0), (ring[1], 0), (ring[0], 3))
+            )
+            level = self.height(here)
+            kept = level + chance.normal(0, 0.03, len(level)) > lowest
+            drop = np.radians(droop) * np.clip(1 - level, 0, 1)
+            way = unit(behind - here) * np.cos(drop)[:, None] + unit(below - here) * np.sin(drop)[:, None]
+            fade = np.clip((level - lowest) / 0.5, 0.12, 1)
+            fade[self.shelf.distance(here + 1.75 * shows * way) < 5] = 1
+            seeds.append(here[kept])
+            ways.append(way[kept])
+            rows.append(
+                np.stack(
+                    [np.full(len(here), shows * 1.75), np.full(len(here), width), rise * fade, streak * fade], axis=1
+                )[kept]
+            )
+            place -= shows
+            odd = 1 - odd
+        self.scatter(
+            "contour_feathers",
+            chance,
+            seeds,
+            ways,
+            rows,
+            lambda p: join(self.finished.distance(p), self.shelf.distance(p), 18),
+        )
+        # The leg: outside, front and back of the thigh below the flank and of the shank down to the ankle.
+        seeds, ways, rows = [], [], []
+        stations = self.leg.station_at(2, np.arange(-20.0, -331.0, -1.0))
+        k = 0
+        while k < len(stations):
+            down = k / len(stations)
+            shows, width = (
+                np.interp(down, [0, 0.4, 0.7, 1], [24, 19, 14, 9]),
+                np.interp(down, [0, 0.4, 0.7, 1], [20, 16, 12, 9]),
+            )
+            girth = np.sum(
+                np.linalg.norm(
+                    np.diff(self.leg.points(stations[k : k + 1], np.linspace(0, 2 * np.pi, 60))[0], axis=0), axis=1
+                )
+            )
+            count = int(round(girth / (0.85 * width)))
+            around = (np.arange(count) + 0.5 * odd) * 2 * np.pi / count
+            here, next_ = self.leg.points([stations[k], stations[min(k + 5, len(stations) - 1)] + 0.5], around)
+            outside = np.cos(around)
+            kept = (self.spine.distance(here) > 1) & (outside > (-0.45 if down < 0.88 else -2))
+            way = unit(next_ - here) + np.array([-0.35, 0, 0]) * np.clip(1 - down / 0.5, 0, 1)
+            seeds.append(here[kept])
+            ways.append(way[kept])
+            rows.append(
+                np.stack(
+                    [
+                        np.full(count, shows * 1.7),
+                        np.full(count, width),
+                        np.full(count, 2.0),
+                        0.10 * ease(outside + 0.6),
+                    ],
+                    axis=1,
+                )[kept]
+            )
+            k += int(round(shows))
+            odd = 1 - odd
+        self.scatter("leg_feathers", chance, seeds, ways, rows)
+        # The upper arm: rows from the shoulder back to the elbow, between the flank and the coverts of the wing.
+        shoulder, elbow = self.joint["l_arm"], self.joint["l_forearm"]
+        seeds, ways, rows = [], [], []
+        for row, down in enumerate((-15, -3, 9, 20)):
+            back = np.arange(0.06 + 0.07 * (row % 2), 0.86, 0.14)[:, None]
+            seeds.append(shoulder + back * (elbow - shoulder) + (0, 45, -down))
+            ways.append(np.tile(unit(elbow - shoulder), (len(back), 1)))
+            rows.append(np.hstack([np.tile([28.0, 18.0], (len(back), 1)), np.clip(back / 0.35, 0.2, 1) * (2.2, 0.13)]))
+        self.scatter("contour_feathers", chance, seeds, ways, rows)
+
+    def scatter(self, region, chance, seeds, ways, rows, sheet=None):
+        """Lay feathers with small differences between them. One on the midline has no mirror image."""
+        seeds, ways, rows = (np.concatenate(a) for a in (seeds, ways, rows))
+        ways = unit(ways) + chance.normal(0, 0.05, ways.shape)
+        rows = rows * chance.normal(1, (0.05, 0.05, 0.10, 0.20), rows.shape)
+        middle = np.abs(seeds[:, 1]) < 0.5
+        for chosen, sides in ((middle, (1,)), (~middle, BOTH)):
+            if chosen.any():
+                way = ways[chosen] * (1, 0, 1) if sides == (1,) else ways[chosen]
+                tones = self.coat(seeds[chosen] + 0.6 * rows[chosen][:, :1] * way) + chance.normal(
+                    0, 0.025, chosen.sum()
+                )
+                self.plumes(region, "plume", seeds[chosen], way, *rows[chosen].T, tones, sides, sheet)
+
+    def vanes(
+        self,
+        region,
+        material,
+        bases,
+        tips,
+        edges,
+        outward,
+        widths,
+        ratios,
+        tilt,
+        bow,
+        bands,
+        weights,
+        below=(),
+        sides=BOTH,
+    ):
+        """Flat quills and coverts with a rounded tip. ``edges`` points to the narrow front vane, which lies on top."""
+        shares = np.array(sorted({0, *bands[0], *((0.94, 0.98, 1) if below else (0.94, 1))}))
+        across = np.array([-1, 0, 1.0])
+        outline = np.interp(shares, [0, 0.1, 0.3, 0.75, 0.87, 0.94, 0.98, 1], [0.6, 0.85, 1, 1, 0.97, 0.82, 0.55, 0.2])
+        for base, tip, edge, width, ratio, grade in zip(bases, tips, edges, widths, ratios, weights, strict=True):
+            shaft = tip - base
+            forward = unit(shaft)
+            edge = unit(edge - np.dot(edge, forward) * forward)
+            normal = np.cross(forward, edge)
+            normal *= np.sign(np.dot(normal, outward))
+            edge, normal = edge * np.cos(tilt) + normal * np.sin(tilt), normal * np.cos(tilt) - edge * np.sin(tilt)
+            middle = base + shares[:, None] * shaft + (bow * 4 * shares * (1 - shares))[:, None] * edge
+            reach = np.where(across > 0, width / (1 + ratio), width * ratio / (1 + ratio)) * across
+            hollow = -0.05 * width * across**2
+            points = (
+                middle[:, None]
+                + (outline[:, None] * reach)[..., None] * edge
+                + (outline[:, None] * hollow)[..., None] * normal
+            )
+            tone = np.interp(shares, *bands)[:, None] + np.array([0.05, -0.10, 0.06])
+            faces = lattice(len(shares), len(across), False)
+            flip = np.dot(np.cross(points[1, 1] - points[1, 0], points[2, 0] - points[1, 0]), normal) < 0
+            self.mesh(
+                region,
+                material,
+                points.reshape(-1, 3),
+                faces[:, :: -1 if flip else 1],
+                grade,
+                np.clip(tone, 0, 1).ravel(),
+                sides,
+            )
+            if below:
+                # Only the front of a face is drawn, so the quills get a plain back.
+                few = np.searchsorted(shares, below)
+                back = (points[few] - 0.3 * normal).reshape(-1, 3)
+                pale = np.clip(tone[few] + 0.08, 0, 1).ravel()
+                self.mesh(
+                    region,
+                    material,
+                    back,
+                    lattice(len(few), len(across), False)[:, :: 1 if flip else -1],
+                    grade,
+                    pale,
+                    sides,
+                )
+
+    def add_wings(self):
+        quills = np.array(SECONDARIES[::-1] + PRIMARIES, float)
+        order = np.arange(len(quills))
+        plane = (
+            np.interp(order, [0, 19, 29], [107.5, 107.5, 109.5]),
+            np.interp(order, [0, 19, 29], [106.5, 107.5, 111.5]),
+        )
+        bases = np.stack([quills[:, 3], plane[0], quills[:, 4]], axis=1)
+        tips = np.stack([quills[:, 5], plane[1], quills[:, 6]], axis=1)
+        # The front edge of forearm and hand: up and forward along the forearm, down and forward along the hand.
+        lead = np.stack(
+            [
+                np.interp(order, [0, 17, 22, 29], a)
+                for a in ([0.62, 0.70, 0.95, 0.67], [0, 0, 0, 0], [0.78, 0.71, -0.3, -0.74])
+            ],
+            axis=1,
+        )
+        lead = unit(lead)
+        down = np.array([0, 0, -1.0])
+        outward = np.array([0, 1.0, 0])
+
+        def layer(region, material, at, shift, rise, lengths, widths, bands, ratios, tilt=9.0, below=()):
+            base, tip, front = (
+                np.stack([np.interp(at, order, line[:, k]) for k in range(3)], axis=1) for line in (bases, tips, lead)
+            )
+            root = base + shift * front + rise[0] * outward
+            along = unit(tip - base)
+            count = len(at)
+            self.vanes(
+                region,
+                material,
+                root,
+                root + along * np.broadcast_to(lengths, count)[:, None] + (rise[1] - rise[0]) * outward,
+                np.tile(down, (count, 1)),
+                outward,
+                np.broadcast_to(widths, count),
+                np.broadcast_to(ratios, count),
+                np.radians(tilt),
+                0.022 * np.mean(lengths),
+                bands,
+                ["l_forearm" if place < 19.5 else "l_hand" for place in at],
+                below,
+            )
+
+        ulna, manus = order[:20], order[20:]
+        layer(
+            "secondaries",
+            "vane",
+            ulna,
+            0,
+            (0, 0),
+            quills[ulna, 0],
+            quills[ulna, 1],
+            SECONDARY_BANDS,
+            quills[ulna, 2],
+            below=(0, 0.68, 0.87, 0.885, 1),
+        )
+        layer(
+            "primaries",
+            "vane",
+            manus,
+            0,
+            (0, 0),
+            quills[manus, 0],
+            quills[manus, 1],
+            PRIMARY_BANDS,
+            quills[manus, 2],
+            below=(0, 0.535, 0.855, 0.87, 1),
+        )
+        # Rows of coverts: count, shift toward the front edge, height of roots and tips over the quills, length, width,
+        # tilt.
+        layer("coverts", "covert", ulna, 1, (2.6, 2.6), 0.7 * quills[ulna, 0], 21, COVERT_BANDS, 1.2)
+        layer("hand_coverts", "covert", manus, 1, (2.6, 2.6), 0.47 * quills[manus, 0], 20, COVERT_BANDS, 1.2)
+        for count, shift, rise, length, width, tilt in (
+            (17, 6, (4.0, 4.6), 92, 20, 9),
+            (15, 13, (0.0, 6.0), 55, 17, 11),
+        ):
+            layer(
+                "coverts", "covert", np.linspace(-0.5, 19.4, count), shift, rise, length, width, COVERT_BANDS, 1.2, tilt
+            )
+        for count, shift, rise, length, width, tilt in (
+            (11, 6, (4.0, 4.6), 78, 19, 9),
+            (10, 13, (0.0, 6.0), 52, 16, 11),
+        ):
+            layer(
+                "hand_coverts",
+                "covert",
+                np.linspace(20, 28.5, count),
+                shift,
+                rise,
+                length,
+                width,
+                COVERT_BANDS,
+                1.2,
+                tilt,
+            )
+        # The smallest coverts wrap round the front edge of the arm.
+        for region, loft, sheet, shares, first in (
+            ("coverts", self.forearm, self.finished.distance, np.linspace(0.08, 0.92, 9), 0),
+            ("hand_coverts", self.hand, self.hand.distance, np.linspace(0.1, 0.72, 8), 20),
+        ):
+            at = np.linspace(first, first + 9 if first else 19, len(shares))
+            way = unit(np.stack([np.interp(at, order, (tips - bases)[:, k]) for k in range(3)], axis=1))
+            for turn, length, step, count in ((0.5, 26, -0.5, 4), (1.15, 27, 0, 9), (1.95, 24, 0.5, 9)):
+                place = (shares[:count] + step * (shares[1] - shares[0])) * loft.length
+                seeds = np.concatenate([loft.points([q], [turn])[0] for q in place])
+                self.plumes(region, "covert", seeds, way[:count], length, 15, 5.5, 0.14, 0.42, sheet=sheet)
+
+    def add_tail_feathers(self):
+        """One row of quills on each side of the tail, flat like a palm leaf, and two rows of coverts on their roots."""
+        upward = np.array([0, 0, 1.0])
+        for x, length, width, angle in TAIL_QUILLS:
+            for region, material, back, over, size, wide, bands in (
+                ("tail_fringe", "vane", 0, 0.0, length, width, TAIL_BANDS),
+                ("tail_coverts", "covert", 3, 2.2, 50, 17, COVERT_BANDS),
+                ("tail_coverts", "covert", -9, 3.6, 38, 15, COVERT_BANDS),
+            ):
+                at = max(x + back, -826)
+                # The row follows the middle of the slim tail, also where the body behind the hips is deep.
+                level = (
+                    np.interp(at, [-250, -100], [self.tail_level(-250), self.tail_level(-250) + 3])
+                    if at > -250
+                    else self.tail_level(at)
+                )
+                side = self.onto(np.array([[at, 60.0, level + over]]), np.array([0, 1.0, 0]), self.finished.distance)[0]
+                slant = np.radians(angle)
+                base = side * (1, 0.78 if material == "vane" else 0.90, 1) - (0, np.interp(x, [-829, -760], [5, 0]), 0)
+                tip = base + size * np.array([-np.cos(slant), np.sin(slant), -0.03])
+                edge = np.array([np.sin(slant), np.cos(slant), 0])
+                self.vanes(
+                    region,
+                    material,
+                    [base],
+                    [tip],
+                    [edge],
+                    upward,
+                    [wide],
+                    [2.0],
+                    -np.radians(7),
+                    0.02 * size,
+                    bands,
+                    [self.spine_weights],
+                    (0, 0.70, 0.825, 0.85, 1) if material == "vane" else (),
+                )
+
+    def tail_level(self, x):
+        row = self.spine.row_at(self.spine.station_at(0, x))
+        return row[2] + 0.1 * row[5]
 
 
 def build_integument(xml: str) -> str:
     skin = Integument(xml)
-    skin.add_axial_surface()
-    skin.add_head()
-    for side, label in ((-1, "r"), (1, "l")):
-        skin.add_forelimb(side, label)
-        skin.add_tail_fringe(side)
-        skin.add_hindlimb(side, label)
-    skin.add_contour_plumage()
-    skin.add_temporal_streak()
+    skin.add_hide()
+    skin.add_eye()
+    skin.add_nostril()
+    skin.add_feet()
+    skin.add_hands()
+    skin.add_plumage()
+    skin.add_wings()
+    skin.add_tail_feathers()
     return skin.xml(PALETTE, "Articulated visual surfaces. UV shade varies with plumage tract and contour.")
 
 
