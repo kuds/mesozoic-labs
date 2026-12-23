@@ -14,10 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
   down from 0.525–1.05 m/s. See the [review](docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
-- The 60 cm Triceratops robot has a new guided walk, a slow four-beat gait
-  tuned for 0.25 m/s. It eases into motion and squares its feet up on a stop.
-  Locomote and Follow now command 0.125–0.25 m/s with a 0.375 m/s speed
-  scale and a 1.04 s tracking window. Start fresh Locomote and Follow runs.
+- The 60 cm Triceratops robot has a new guided walk, a heavy four-beat gait
+  first tuned for 0.25 m/s and since raised to 0.275 m/s (below). It eases into
+  motion and squares its feet up on a stop. Locomote and Follow use a 0.375 m/s
+  speed scale and a tracking window of one stride. Start fresh Locomote and Follow runs.
   Hold and Recover tasks are unchanged, so an existing Hold checkpoint can parent
   the new Locomote run, which then parents Follow. To continue an earlier
   walking run, use its original checkout. Loading an earlier Locomote checkpoint
@@ -32,11 +32,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the walk speeds up at 0.30 m/s² instead of 0.18. In 100 simulated Follow
   episodes of the walk alone, restarts that settled in time rose from 20 to 27
   of 34, and episodes with a drive over its provisional continuous rating for a
-  second fell from 27 to 6. The task fingerprint records the new walk as
+  second fell from 27 to 6. The task fingerprint recorded this walk as
   `heavy-four-beat/v2`. Earlier Locomote and Follow results stay valid for the
   walk they trained on. Start fresh Locomote and Follow runs to use the new
   one. Hold checkpoints are unchanged. See the
   [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#starting-and-turning-with-less-scrubbing).
+- The 60 cm Triceratops robot walks a little faster, at up to 0.275 m/s with a
+  0.90 s stride instead of 0.25 m/s and 1.04 s. Locomote and Follow command
+  0.1375–0.275 m/s and average their tracking over the new stride. The 0.375 m/s
+  speed scale stays, so the tracking tolerances and every gate threshold are
+  unchanged. The gate allows one averaging window of extra settling time on an
+  episode's first request, so that request now has 0.14 s less. A
+  restart after a stop counts as settled about 0.08 s sooner. In 80
+  matched simulated Follow episodes of the walk alone, 77 passed instead of 76
+  and the mean speed rose from 0.177 to 0.192 m/s. The hottest drive, a hind
+  knee, averaged 0.68 of its provisional rating instead of 0.62. The task
+  fingerprint records the walk as `heavy-four-beat/v3`. Start fresh Locomote and
+  Follow runs. Hold checkpoints are unchanged. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#the-0275-ms-walk).
+- New Locomote policies of the 60 cm Triceratops robot start just above a full
+  stride: PPO adds 0.70 to each pitch output bias, not 0.50. From 0.50,
+  training noise could only shorten the guided stride. Policies learned to take
+  short steps, and walked slightly slower and with more slip than the guide
+  alone. The task is unchanged and earlier checkpoints stay valid. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#what-short-training-changes).
 - Command-tracking gates count strides and lead swaps only while a walk is
   commanded (`locomotion-gait/v3`). A Follow drive told to stand for most of
   its 25 s was charged for strides it was never asked to take, so a clean

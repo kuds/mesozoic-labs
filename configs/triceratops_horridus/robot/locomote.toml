@@ -1,5 +1,5 @@
 # The 60 cm Triceratops robot's locomote stage (decisions D32, D52, D53): follow a whole-episode speed-and-heading
-# command at up to 0.25 m/s, or stand still on a zero command.  Written whole: train_behaviors.read_recipe copies this
+# command at up to 0.275 m/s, or stand still on a zero command.  Written whole: train_behaviors.read_recipe copies this
 # [env] raw under every behaviour recipe and does not resolve `extends` (D-D62 (13)).
 [stage]
 name = "locomote"
@@ -13,7 +13,8 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 
 [env]
 # The mean pitch channel controls stride amplitude. At the stage boundary
-# initialize the PPO pitch-head bias to the unit-stride setting.
+# initialize the PPO pitch-head bias 0.20 above this unit-stride setting,
+# so that training noise barely shortens the stride (DRIVE_MARGIN in robot/env.py).
 reference_drive = 0.50
 # Kept terms: alive, posture, height, energy, smoothness and spin (alive 1.0, posture 1.0, height 0.5 and energy 0.01
 # are the constructor defaults); gait symmetry 0, as in the hold.  Smoothness and spin keep the first hold round's
@@ -53,12 +54,13 @@ observation_noise_std = { joint_position = 0.005, joint_velocity = 0.05, torso_p
 mode = "heading_and_speed"
 # Command scaling: the follow_direction pilot recipe's (behaviors/follow_direction.toml), so the locomote stage and the
 # follow nodes that widen it share one scaling (D-D62 (9)).
-cruise_speed = 0.25                    # m/s, the owner's walking speed (22 Dec 2026); it replaces D51's 0.15 m/s
-speed_scale = 0.375                    # The recipe's, 1.5 x cruise: the command's v_x is normalised by it.  It caps
-lateral_speed_scale = 0.375            # every request, and the guide itself walks no faster than 0.25 m/s
+cruise_speed = 0.275                   # m/s, the owner's choice (23 Dec 2026); it was 0.25, and D51's 0.15 before that
+speed_scale = 0.375                    # Kept from the 0.25 m/s walk (1.5 x its cruise), so the tolerances below are
+lateral_speed_scale = 0.375            # unchanged.  It normalises the command's v_x and caps every request; the guide
+                                       # itself walks no faster than 0.275 m/s
 yaw_rate_scale = 0.6
 # The locomote stage's distribution: one command event per episode, drawn at reset from the controller's own stream.
-speed_range = [0.125, 0.25]            # [0.5, 1] x cruise_speed, mean 0.1875 m/s
+speed_range = [0.1375, 0.275]          # [0.5, 1] x cruise_speed, mean 0.20625 m/s
 stop_probability = 0.15                # Whole-episode stands: no switch comes within the horizon to draw another
 initial_heading_offset_max = 0.26      # rad: the requested heading is the spawn's turned by U(-0.26, 0.26) (15 deg)
 turn_increment_max = 0.0               # No turns
@@ -71,10 +73,10 @@ yaw_rate_max = 0.3
 # heading tolerance pi/12).  2.5, the pilot recipes' weight, on every model.
 tracking_weight = 2.5
 # The tracking window (D-D64): at a moving command the term, the metrics and the gate read the trailing mean of the
-# last 1.04 s (52 steps of 0.02 s), so a gait's within-stride sway cancels over a stride; a stop is scored per step.
-# The guided walk takes 1.04 s per stride at all speeds, give or take its small natural variation.
+# last 0.90 s (45 steps of 0.02 s), so a gait's within-stride sway cancels over a stride; a stop is scored per step.
+# The guided walk takes 0.90 s per stride at all speeds, give or take its small natural variation.
 # L = 0.2935 m (the gait module's leg length, mean of seeds 3042-3044 on physics r2).
-tracking_window_s = 1.04
+tracking_window_s = 0.90
 # The cruise ramp (D-D62 (5)): training commands start at 0.25 x these speeds and reach them at 2M steps; the
 # evaluation env and the gate panels run the end state.  2M of the 10M budget (20%).
 cruise_ramp_start_fraction = 0.25
@@ -144,8 +146,8 @@ max_stand_falls = 0                     # The locomote design (D-D61): a stand e
 # PROVISIONAL (D40, D52), main's shared constants.
 gait_limbs = 4
 max_flight_fraction = 0.05              # A quadruped's flight cap is one of its required floors whatever its Froude
-                                        # number: 0.25^2 / (9.81 x 0.2935) = 0.0217 at the cruise (0.0054 at the
-                                        # range's 0.125 m/s floor), with L = 0.2935 m the gait module's leg length.
+                                        # number: 0.275^2 / (9.81 x 0.2935) = 0.0263 at the cruise (0.0066 at the
+                                        # range's 0.1375 m/s floor), with L = 0.2935 m the gait module's leg length.
 min_limb_duty = 0.20
 min_pair_alternation_index = 0.75
 min_lead_swaps_per_stride = 1.0         # Optional on a quadruped (D-D61), declared on every quadruped locomote stage

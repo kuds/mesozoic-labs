@@ -130,7 +130,7 @@ def test_comparisons_change_one_parameter_at_a_time(tmp_path, monkeypatch):
     hardware = robot_hardware.resolve_hardware(TRIKE, 2)
     assert hardware and report["hardware_digest"] == hardware.digest
     assert report["rating_profile"]["physics_revision"] == report["source_plant"]["physics_revision"]
-    assert report["fixed_action"] == [0, 0.5, 0] * 4
+    assert report["fixed_action"] == [0, 0.7, 0] * 4
     trials = report["trials"]
     for trial in trials:
         assert trial["power"]["power_status"] == "unavailable" and trial["power"]["power_reason"]
