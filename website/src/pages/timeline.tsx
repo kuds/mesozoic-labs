@@ -5,10 +5,10 @@ import Layout from '@theme/Layout';
 import SharePreview from '@site/src/components/SharePreview';
 import styles from './timeline.module.css';
 
-const repository = 'https://github.com/kuds/mesozoic-labs/blob/';
+const repository = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/';
 const hardwareNotes = repository + 'main/docs/hardware/';
 // The judged flat-floor trials and the ramp and delay sweep, side by side.
-const walkingResults = 'https://github.com/kuds/mesozoic-labs/tree/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results';
+const walkingResults = 'https://github.com/mesozoic-labs/mesozoic-labs/tree/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/walk/results';
 
 interface Milestone {
   id: string;

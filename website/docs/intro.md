@@ -56,7 +56,7 @@ each model page lists the provenance available for its run.
 - [Animals](/animals) - Explore anatomical models, robot designs and movement studies
 - [Behavior Recipes](/docs/training/recipes) - Train hold, recover and locomote on one certified trunk
 - [Training](/docs/training/ppo) - Learn how to train your own dinosaur
-- [GitHub](https://github.com/kuds/mesozoic-labs) - View the source code
+- [GitHub](https://github.com/mesozoic-labs/mesozoic-labs) - View the source code
 
 ## Project Status
 

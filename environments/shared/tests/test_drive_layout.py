@@ -39,7 +39,7 @@ SEARCH_ROOTS = (
     SHARED / "harnesses",
 )
 #: The GitHub link the notebooks and the website use, which renders outside the repository.
-GITHUB_PAGE = "https://github.com/kuds/mesozoic-labs/blob/main/docs/DRIVE_LAYOUT.md"
+GITHUB_PAGE = "https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/DRIVE_LAYOUT.md"
 
 
 def _text() -> str:

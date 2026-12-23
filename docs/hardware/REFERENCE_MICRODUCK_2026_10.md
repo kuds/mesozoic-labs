@@ -16,7 +16,7 @@ the facts about Microduck below come from reading its training repository and it
 ([record](../investigations/TREX_TAIL_SATURATION_HABIT_2026_10.md), §9) points at a training-setup cause rather than
 a physical one. The critic cannot see time, yet four stance reward terms switch on only after step 200 of each episode
 on the r10 run branch. (On `main` only `stance_width` does;
-[#655](https://github.com/kuds/mesozoic-labs/pull/655) §6.2.) The critic then uses the slowly creeping tail angle as a
+[#655](https://github.com/mesozoic-labs/mesozoic-labs/pull/655) §6.2.) The critic then uses the slowly creeping tail angle as a
 clock. Microduck's stack avoids that class of problem by
 design, and it already uses the remedy being tested next.
 

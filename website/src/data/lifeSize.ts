@@ -12,7 +12,7 @@ export const LIFE_SIZE: Readonly<Record<string, {length: number; source: string;
   },
   'tyrannosaurus_rex-anatomical': {
     length: 12.17,
-    source: 'https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md',
+    source: 'https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md',
     label: 'Mesozoic Labs reconstruction of an adult the size of FMNH PR 2081 (Sue), straight from snout to tail tip',
   },
 };

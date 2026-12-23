@@ -1,7 +1,7 @@
 # Plant Validation and the Stage 1 Objective
 
 > **Date:** 2026-07-31
-> **Status:** Design — Part I/II landed in [PR #479](https://github.com/kuds/mesozoic-labs/pull/479); Parts IV–V open
+> **Status:** Design — Part I/II landed in [PR #479](https://github.com/mesozoic-labs/mesozoic-labs/pull/479); Parts IV–V open
 > **Baseline commit:** `ca56f6c` (measurements), `0384fca` (the run analysed)
 > **Related:** [STAGE1_SPLIT_PLAN.md](STAGE1_SPLIT_PLAN.md) §2.3.1 (operating point),
 > [investigations/TREX_REVIEW_2026_07.md](investigations/TREX_REVIEW_2026_07.md) §NS-1,

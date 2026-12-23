@@ -10,7 +10,7 @@ A CUDA GPU can speed up training and rendering.
 ## Local Install
 
 ```bash
-git clone https://github.com/kuds/mesozoic-labs.git
+git clone https://github.com/mesozoic-labs/mesozoic-labs.git
 cd mesozoic-labs
 python -m venv .venv
 source .venv/bin/activate
@@ -48,7 +48,7 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ## Google Colab
 
-The [SB3 training notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs its own dependencies. Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**. The same steps apply to registered models and [free swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
+The [SB3 training notebook](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb) installs its own dependencies. Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2, then select **Runtime → Run all**. The same steps apply to registered models and [free swimmers](/docs/aquatic-models#train-the-preliminary-control-tasks).
 
 The setup cell checks out `REPO_REF` (a branch, tag or commit) into
 `/content/mesozoic-labs`. It fetches the root files and the `environments`,
@@ -61,18 +61,18 @@ If EGL fails, setup tries OSMesa. Check the result before training if you
 need video. Rendering failures can leave replays missing even when training,
 evaluation and figures succeed. Select `MODE = "repair"` to retry
 missing replays while the result bundle is still open. Passing the target
-stage seals the bundle. See the [training guide](https://github.com/kuds/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
+stage seals the bundle. See the [training guide](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/SB3_TRAINING.md)
 for repair and how to reopen a saved report with `MODE = "view"`.
 
-The [Drive summary notebook](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/google_drive_summary.ipynb)
+The [Drive summary notebook](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/google_drive_summary.ipynb)
 compares audited training bundles and includes offline judgements from the repository ledger.
 Runs without a verified bundle appear in the audit only.
 
 ## Dependencies
 
 The base install includes MuJoCo, Gymnasium and NumPy.
-[`pyproject.toml`](https://github.com/kuds/mesozoic-labs/blob/main/pyproject.toml)
+[`pyproject.toml`](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/pyproject.toml)
 lists the supported versions and optional dependencies.
-[`constraints.txt`](https://github.com/kuds/mesozoic-labs/blob/main/constraints.txt)
+[`constraints.txt`](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/constraints.txt)
 pins MuJoCo, Gymnasium and Stable-Baselines3 to the releases used in CI and Colab.
 It leaves NumPy and PyTorch unpinned so Colab can use its preinstalled CUDA build.

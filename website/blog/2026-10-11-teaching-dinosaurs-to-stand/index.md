@@ -57,7 +57,7 @@ Two terms recur. The **plant** is the simulated body as a control engineer sees 
 
 ## The do-nothing baseline already stands
 
-Because zero action holds the home pose, the statue already stands. In July, on the T. rex stage-1 reward, it collected **97.0% of the theoretical maximum return** (3,250.27 of 3,350) at zero energy and smoothness cost; in the [plant-validation note](https://github.com/kuds/mesozoic-labs/blob/main/docs/PLANT_VALIDATION_AND_STAGE1_OBJECTIVE.md)'s words, "doing nothing is the *global optimum*". Every species' stage-1 gate was cleared by its own statue.
+Because zero action holds the home pose, the statue already stands. In July, on the T. rex stage-1 reward, it collected **97.0% of the theoretical maximum return** (3,250.27 of 3,350) at zero energy and smoothness cost; in the [plant-validation note](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/PLANT_VALIDATION_AND_STAGE1_OBJECTIVE.md)'s words, "doing nothing is the *global optimum*". Every species' stage-1 gate was cleared by its own statue.
 
 So a stance policy is worth having only if it stands at least as well as the statue, and a gate (the automated check that certifies a stage) only if the statue passes and the shortcuts fail. Anything the reward and gate do not measure is free for the optimiser to exploit.
 
@@ -65,7 +65,7 @@ So a stance policy is worth having only if it stands at least as well as the sta
 
 In late July, reviews of the plants found failures we had blamed on training:
 
-- **Foot sensors that could not see the toes.** A MuJoCo touch sensor sums only contacts on its own body, so the T. rex's metatarsus sensors read 388.4 N of the 500.4 N each foot carried. A [sensor audit](https://github.com/kuds/mesozoic-labs/blob/main/docs/investigations/FOOT_SENSOR_VERIFICATION.md) found the Velociraptor reading 0.553 of its floor force and the Brachiosaurus 0.0 N under 1,699.2 N; its standing statue scored as 88.5% airborne.
+- **Foot sensors that could not see the toes.** A MuJoCo touch sensor sums only contacts on its own body, so the T. rex's metatarsus sensors read 388.4 N of the 500.4 N each foot carried. A [sensor audit](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/investigations/FOOT_SENSOR_VERIFICATION.md) found the Velociraptor reading 0.553 of its floor force and the Brachiosaurus 0.0 N under 1,699.2 N; its standing statue scored as 88.5% airborne.
 - **Resets inside the floor.** Resets started anywhere from 0.198 m inside the floor to 0.18 m above it, and the T. rex met a median 16,990 N (11.5× body weight, up to 19×) at t = 0. Seventy gain settings for a simple feedback (PD) controller and 75 fixed postures all failed to beat zero action: "the signature of a failure occurring where control does not exist". An earlier fix had bounded only root height, and *"a bound expressed in the same variable as a termination rule validates the termination rule, not the physics."* Spawning at the clearance authored in the model's home pose (its keyframe) cut the force to 190 N.
 - **Self-collisions on every step**: the T. rex tail against both thighs at 16.3 kN (11× body weight), the Brachiosaurus torso against its tail at 25.9 kN.
 - **A Brachiosaurus that could not hold still.** Its "zero" action sat mid-range, dragging the knees up to 0.349 rad off the stance, and its servos sagged 71.6 mm. The statue fell 40 of 40 times; after the fixes it stood 40 of 40.
@@ -74,7 +74,7 @@ All but the Velociraptor sensor were fixed by 2026-07-31. Yet a sound body is ne
 
 ## Every certified stance was a loophole
 
-By late September, stances for five species had passed their gates. On 2026-10-05/06 a [stance-hack audit](https://github.com/kuds/mesozoic-labs/blob/main/docs/investigations/STANCE_HACK_AUDIT_2026_10.md) replayed twelve checkpoints beside their statues: **"No stance node stands as its statue does."**
+By late September, stances for five species had passed their gates. On 2026-10-05/06 a [stance-hack audit](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/investigations/STANCE_HACK_AUDIT_2026_10.md) replayed twelve checkpoints beside their statues: **"No stance node stands as its statue does."**
 
 On the T. rex (physics r7), all three passing stances pushed off at reset at 2.0–2.4 body weights and replanted their feet 5–7 cm wider, inside a 200-step settle window the v1 gate never scored. Then each stood with one leg splayed as a prop, its pad rolled 3–4.4°.
 
@@ -108,14 +108,14 @@ The v1 gate read touch sensors, took the minimum over physics substeps, averaged
 
 ## Measure at the floor
 
-The answer, `stance_quality/v2` (adopted on 2026-10-06 as decision D-D23 of our [behaviour-recipes plan](https://github.com/kuds/mesozoic-labs/blob/main/docs/BEHAVIOR_RECIPES_PLAN.md)), judges every episode on floor truth:
+The answer, `stance_quality/v2` (adopted on 2026-10-06 as decision D-D23 of our [behaviour-recipes plan](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/BEHAVIOR_RECIPES_PLAN.md)), judges every episode on floor truth:
 
 - A leg is **down** when the floor's normal force on it exceeds 0.1 N on at least half of a control step's physics substeps.
 - The **settle window is scored**, including peak force and airborne substeps.
 - Each of 40 episodes (reset seeds 3042–3081, the certification panel) is **clean** or not, against bars set on the statue: support, touchdown rate, drift, load share, saturation and, for box soles, tilt and corner lift.
 - The panel **passes** when the one-sided 95% Clopper–Pearson lower bound on the clean fraction is at least 0.80, which takes 37 of 40 (bound 0.817).
 
-Every statue was clean on 40 of 40, and every audited hack failed. Floor truth then exposed plant flaws, each fixed as a physics revision ([plant notes 13–15](https://github.com/kuds/mesozoic-labs/blob/main/configs/plant_versions.toml)):
+Every statue was clean on 40 of 40, and every audited hack failed. Floor truth then exposed plant flaws, each fixed as a physics revision ([plant notes 13–15](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/configs/plant_versions.toml)):
 
 - **T. rex r8.** With both feet planted, the two hip-roll joints resist sideways sway with a stiffness of 2 × (kp + 40) N·m/rad, where kp is the servo stiffness and 40 the passive joint spring. That is stable only while it exceeds gravity's toppling term, m·g·h (mass × gravity × height) = 704.4 N·m/rad. At kp 150 the hips gave 380, so reset noise alone left the statue on a rolled pad in 4 of 40 episodes: "the propped-foot signature… on the statue itself." At kp 600 (1,280) the worst roll fell from 3.42° to 1.15°.
 - **Velociraptor r3.** Leg springs pulled toward joint zero, and the keyframe put digit III 44.6 mm inside the floor, so resets popped at 2.08 body weights (now 1.34).
@@ -143,7 +143,7 @@ Worse, the base reward pays the pad-edge policy and the passing one the same (3,
 
 *Reward against worst-pad CoP (T. rex r8). Even a constant pose with no feedback out-earns the statue. Points not in the pilot findings are 2026-10-10 review measurements.*
 
-The [reward pilots](https://github.com/kuds/mesozoic-labs/blob/main/docs/investigations/STANCE_REWARD_PILOT_FINDINGS_2026_10.md) tried a CoP-margin term. It raised clean T. rex episodes from 55/120 to 96/120, improving every seed, but with three pairs the gain is directional (one-sided paired t p = 0.099), and "none of the 15 pilots passes".
+The [reward pilots](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/investigations/STANCE_REWARD_PILOT_FINDINGS_2026_10.md) tried a CoP-margin term. It raised clean T. rex episodes from 55/120 to 96/120, improving every seed, but with three pairs the gain is directional (one-sided paired t p = 0.099), and "none of the 15 pilots passes".
 
 [![Grouped bar chart of clean episodes out of 40 per training seed. Control vs CoP margin: seed 42, 30 vs 31; seed 48, 5 vs 31; seed 50, 20 vs 34. A dashed pass line sits at 37.](./trex-cop-margin-pilot.png)](./trex-cop-margin-pilot.png)
 
@@ -193,7 +193,7 @@ T. rex and Compsognathus policies observe a world-frame orientation, velocity an
 
 *Heading probe on T. rex policy interface r13 (the current observation and action definition), 8 episodes per bar. A bar counts episodes that stand all 1,000 steps, not v2-clean episodes. The 0° bars for seeds 42 and 48 come from their gate panels.*
 
-In training, the orientation's yaw component varied by only about ±5°, so a 45° turn sits roughly 9 standard deviations out. The [heading design](https://github.com/kuds/mesozoic-labs/blob/main/docs/HEADING_INVARIANCE_DESIGN_2026_10.md) gives the policy projected gravity, velocity in a gravity-aligned heading frame and the target in the body frame: signals a robot can estimate onboard, whichever way it faces. On rotated test states, the largest observation change fell from about 2.0 to 1.19 × 10⁻⁷.
+In training, the orientation's yaw component varied by only about ±5°, so a 45° turn sits roughly 9 standard deviations out. The [heading design](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/HEADING_INVARIANCE_DESIGN_2026_10.md) gives the policy projected gravity, velocity in a gravity-aligned heading frame and the target in the body frame: signals a robot can estimate onboard, whichever way it faces. On rotated test states, the largest observation change fell from about 2.0 to 1.19 × 10⁻⁷.
 
 The planned `stance_quality_heading/v1` certificate runs 40 seeds at six headings and needs 37 seeds clean at *every* heading. Pooling would mislead: one different failing seed per heading looks like 234/240 (bound 0.9513), but only 34 of 40 seeds pass everywhere (0.7253). On 2026-10-11 we decided that, until the heading-free interface and this certificate exist, any T. rex or Compsognathus stance pass is provisional, and that seed 52 is research-only.
 
@@ -215,7 +215,7 @@ T. rex moved to the elliptic cone as physics r9, and Velociraptor, Brachiosaurus
 
 ## Asking why a stance falls
 
-In August the T. rex taught us how to ask *why* a stance fails ([bounce investigation](https://github.com/kuds/mesozoic-labs/blob/main/docs/investigations/TREX_STAGE1_BOUNCE_2026_08.md)). Three seed-42 runs ended as two bounces and one quiet stance, and the 20 Hz bounce scored 450 below the quiet stance under the same reward: "an optimisation failure, not a reward-shaping one."
+In August the T. rex taught us how to ask *why* a stance fails ([bounce investigation](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/investigations/TREX_STAGE1_BOUNCE_2026_08.md)). Three seed-42 runs ended as two bounces and one quiet stance, and the 20 Hz bounce scored 450 below the quiet stance under the same reward: "an optimisation failure, not a reward-shaping one."
 
 **Filters belong in training.** A low-pass added after training broke the passing policy at every cutoff, from 351 steps at 35 Hz to 96 at 5 Hz: *"An action low-pass or rate limit cannot be retrofitted. If one is wanted for sim-to-real it must be present during training."*
 
@@ -248,12 +248,12 @@ None of this has touched hardware, but most of it should carry over:
 
 ## What's next
 
-As of 2026-10-11 no species has a stance we can build on. The only `stance_quality/v2` pass, T. rex seed 52, is provisional and research-only. The robot's and Dibothrosuchus's older certificates (under v1 and a reward rail) still stand on their unchanged plants, but they are stances the audit flagged. Each species stays open until its stance certifies under v2 ([known issues](https://github.com/kuds/mesozoic-labs/blob/main/docs/KNOWN_ISSUES.md), [next steps](https://github.com/kuds/mesozoic-labs/blob/main/docs/NEXT_STEPS.md)).
+As of 2026-10-11 no species has a stance we can build on. The only `stance_quality/v2` pass, T. rex seed 52, is provisional and research-only. The robot's and Dibothrosuchus's older certificates (under v1 and a reward rail) still stand on their unchanged plants, but they are stances the audit flagged. Each species stays open until its stance certifies under v2 ([known issues](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/KNOWN_ISSUES.md), [next steps](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/NEXT_STEPS.md)).
 
 **Landed** as this post went up: a warn-only handoff warning when a whole-scene heading-probe row stands below 0.95, with the probe enabled for Velociraptor, Compsognathus and the robot; Fisher exact tests in the release ablation; and the elliptic friction cone on every species (T. rex physics r9, Velociraptor r4, Brachiosaurus r5, Dibothrosuchus r2), which retires every earlier checkpoint of those four species.
 
 **Planned:** heading-free observations for T. rex and Compsognathus with fresh training and the six-heading certificate; a recovery comparison between a certified stance and a statue-equivalent start; a foot-anatomy review of every species; and the pilots' follow-ups, including a full-budget CoP-margin trial and a Velociraptor exploration-noise sweep.
 
-The numbers here come from the repository's [investigations](https://github.com/kuds/mesozoic-labs/tree/main/docs/investigations), plant notes and [changelog](https://github.com/kuds/mesozoic-labs/blob/main/CHANGELOG.md), apart from the 2026-10-10 review measurements and 2026-10-11 scoping runs labelled as such, and the foot-load measurements made for this post. If you have met these failure modes on your own legged systems, tell us in a [GitHub issue](https://github.com/kuds/mesozoic-labs/issues).
+The numbers here come from the repository's [investigations](https://github.com/mesozoic-labs/mesozoic-labs/tree/main/docs/investigations), plant notes and [changelog](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/CHANGELOG.md), apart from the 2026-10-10 review measurements and 2026-10-11 scoping runs labelled as such, and the foot-load measurements made for this post. If you have met these failure modes on your own legged systems, tell us in a [GitHub issue](https://github.com/mesozoic-labs/mesozoic-labs/issues).
 
 *The Mesozoic Labs Team*

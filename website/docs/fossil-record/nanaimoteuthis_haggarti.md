@@ -7,7 +7,7 @@ A fossil lower jaw from the Haslam Formation near Courtenay on Vancouver Island,
 
 ## Reconstructing the model
 
-The model spans 8 m from mantle tip to the tip of a trailing arm. That length is a choice within the published estimate. The fins, webbed arms and rows of suckers flanked by slender projections called cirri draw on living finned octopuses. In the swimming experiment, four actuators drive a pair of fins while the arms trail passively. The experiment measures how this chosen shape and stroke move through simulated water. [Swimming model, anatomy and trials](https://github.com/kuds/mesozoic-labs/tree/main/examples/nanaimoteuthis_haggarti)
+The model spans 8 m from mantle tip to the tip of a trailing arm. That length is a choice within the published estimate. The fins, webbed arms and rows of suckers flanked by slender projections called cirri draw on living finned octopuses. In the swimming experiment, four actuators drive a pair of fins while the arms trail passively. The experiment measures how this chosen shape and stroke move through simulated water. [Swimming model, anatomy and trials](https://github.com/mesozoic-labs/mesozoic-labs/tree/main/examples/nanaimoteuthis_haggarti)
 
 [Explore the Nanaimoteuthis model](/animals/nanaimoteuthis_haggarti)
 

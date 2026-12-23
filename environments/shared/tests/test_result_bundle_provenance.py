@@ -608,10 +608,10 @@ def test_fresh_process_reexport_of_a_complete_bundle_records_no_session(
     ("remote", "expected"),
     [
         (
-            "https://user:secret-token@github.com/kuds/mesozoic-labs.git?token=also-secret",
-            "https://github.com/kuds/mesozoic-labs.git",
+            "https://user:secret-token@github.com/mesozoic-labs/mesozoic-labs.git?token=also-secret",
+            "https://github.com/mesozoic-labs/mesozoic-labs.git",
         ),
-        ("git@github.com:kuds/mesozoic-labs.git", "github.com:kuds/mesozoic-labs.git"),
+        ("git@github.com:mesozoic-labs/mesozoic-labs.git", "github.com:mesozoic-labs/mesozoic-labs.git"),
         ("/content/mesozoic-labs", None),
         ("file:///content/mesozoic-labs", None),
     ],
@@ -723,7 +723,7 @@ def test_initializer_defaults_to_the_repository_root(tmp_path: Path, monkeypatch
     def spy(root: Path) -> dict[str, Any]:
         seen.append(root)
         return {
-            "repository_url": "https://github.com/kuds/mesozoic-labs.git",
+            "repository_url": "https://github.com/mesozoic-labs/mesozoic-labs.git",
             "repository_commit": _COMMIT,
             "repository_dirty": False,
             "repository_patch_sha256": None,

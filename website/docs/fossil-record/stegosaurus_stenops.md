@@ -7,7 +7,7 @@ sidebar_label: Stegosaurus stenops
 
 ## Reconstructing the model
 
-Look along the back from above to see the model’s 19 staggered plates. The bones constrain their sizes, while their exact spacing and assignment to the left or right side involve reconstruction. Sophie’s limb measurements also give the 5.79 m model its short forelimbs and taller hips. The simulation uses a published body mass estimate of 1,560 kg. Its four-beat walk and the load carried by each foot depend on that mass distribution and the programmed steps. [Model dimensions and walking measurements](https://github.com/kuds/mesozoic-labs/blob/main/examples/stegosaurus_stenops/README.md)
+Look along the back from above to see the model’s 19 staggered plates. The bones constrain their sizes, while their exact spacing and assignment to the left or right side involve reconstruction. Sophie’s limb measurements also give the 5.79 m model its short forelimbs and taller hips. The simulation uses a published body mass estimate of 1,560 kg. Its four-beat walk and the load carried by each foot depend on that mass distribution and the programmed steps. [Model dimensions and walking measurements](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/examples/stegosaurus_stenops/README.md)
 
 [Explore the Stegosaurus model](/animals/stegosaurus)
 

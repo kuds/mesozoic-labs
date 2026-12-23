@@ -1,6 +1,6 @@
 # Mesozoic Labs
 
-[![Python CI](https://github.com/kuds/mesozoic-labs/actions/workflows/python-ci.yml/badge.svg)](https://github.com/kuds/mesozoic-labs/actions/workflows/python-ci.yml)
+[![Python CI](https://github.com/mesozoic-labs/mesozoic-labs/actions/workflows/python-ci.yml/badge.svg)](https://github.com/mesozoic-labs/mesozoic-labs/actions/workflows/python-ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
 [![Docs](https://img.shields.io/badge/docs-mesozoiclabs.com-blue.svg)](https://mesozoiclabs.com)
@@ -24,7 +24,7 @@ Use **Python 3.11 or newer**. The base install includes MuJoCo, Gymnasium and Nu
 In Windows PowerShell, replace the `source` line with `.\.venv\Scripts\Activate.ps1`.
 
 ```bash
-git clone https://github.com/kuds/mesozoic-labs.git
+git clone https://github.com/mesozoic-labs/mesozoic-labs.git
 cd mesozoic-labs
 python -m venv .venv
 source .venv/bin/activate
@@ -53,7 +53,7 @@ python -m environments.velociraptor_mongoliensis.scripts.view_model --embodiment
 
 ## Train a policy
 
-[Open the SB3 training notebook in Colab](https://colab.research.google.com/github/kuds/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
+[Open the SB3 training notebook in Colab](https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/main/notebooks/sb3_training.ipynb).
 Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in section 2. With `TOTAL_TIMESTEPS`
 blank, a full Hold run requests **11,000,000 steps** for every species and
 embodiment. This can take hours. For a short first run, use one of these settings.
@@ -188,7 +188,7 @@ If you use Mesozoic Labs in your research, please cite this software.
   title     = {Mesozoic Labs: Dinosaur Locomotion via Reinforcement Learning},
   author    = {Michael Kudlaty},
   year      = {2025},
-  url       = {https://github.com/kuds/mesozoic-labs},
+  url       = {https://github.com/mesozoic-labs/mesozoic-labs},
   license   = {MIT}
 }
 ```

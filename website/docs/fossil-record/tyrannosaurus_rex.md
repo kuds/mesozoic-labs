@@ -7,7 +7,7 @@ In the adult skeleton CM 9380, the femur measures about 1.27 m and the tibia abo
 
 ## Reconstructing the model
 
-The lab’s model is an adult the size of Sue at 21% scale. It is 2.556 m long from snout to tail tip and stands 0.625 m high at the hip. Its body and tail lengths follow measurements of Sue, and its leg joints follow a laser scan of another adult, “Stan” (BHI 3033). At life size it would be 12.17 m long and weigh 9,240 kg. The colors of the skin, thickness of the foot pads and timing of each step are reconstruction choices. The [proportions review](https://github.com/kuds/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) lists the source of each measurement.
+The lab’s model is an adult the size of Sue at 21% scale. It is 2.556 m long from snout to tail tip and stands 0.625 m high at the hip. Its body and tail lengths follow measurements of Sue, and its leg joints follow a laser scan of another adult, “Stan” (BHI 3033). At life size it would be 12.17 m long and weigh 9,240 kg. The colors of the skin, thickness of the foot pads and timing of each step are reconstruction choices. The [proportions review](https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/reviews/TREX_ADULT_PROPORTIONS_2026_12.md) lists the source of each measurement.
 
 [Explore the Tyrannosaurus model](/animals/tyrannosaurus_rex)
 

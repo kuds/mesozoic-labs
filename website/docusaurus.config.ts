@@ -29,7 +29,7 @@ const config: Config = {
   baseUrl: '/',
 
   // GitHub Pages config
-  organizationName: 'kuds',
+  organizationName: 'mesozoic-labs',
   projectName: 'mesozoic-labs',
   deploymentBranch: 'gh-pages',
   trailingSlash: false,
@@ -72,7 +72,7 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
-          editUrl: 'https://github.com/kuds/mesozoic-labs/tree/main/website/',
+          editUrl: 'https://github.com/mesozoic-labs/mesozoic-labs/tree/main/website/',
         },
         blog: {
           showReadingTime: true,
@@ -80,7 +80,7 @@ const config: Config = {
             type: ['rss', 'atom'],
             xslt: true,
           },
-          editUrl: 'https://github.com/kuds/mesozoic-labs/tree/main/website/',
+          editUrl: 'https://github.com/mesozoic-labs/mesozoic-labs/tree/main/website/',
         },
         theme: {
           customCss: './src/css/custom.css',
@@ -131,7 +131,7 @@ const config: Config = {
             {label: 'Collaborate with the lab', to: '/collaborate'},
             {
               label: 'GitHub Discussions',
-              href: 'https://github.com/kuds/mesozoic-labs/discussions',
+              href: 'https://github.com/mesozoic-labs/mesozoic-labs/discussions',
             },
           ],
         },
@@ -145,7 +145,7 @@ const config: Config = {
             },
             {
               label: 'GitHub',
-              href: 'https://github.com/kuds/mesozoic-labs',
+              href: 'https://github.com/mesozoic-labs/mesozoic-labs',
             },
             {
               label: 'Finding Theta',

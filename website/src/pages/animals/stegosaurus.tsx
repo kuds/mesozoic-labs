@@ -6,7 +6,7 @@ import {STEGOSAURUS} from '@site/src/data/animals';
 import {posterFor} from '@site/src/data/species';
 import pageStyles from './stegosaurus.module.css';
 
-const repository = 'https://github.com/kuds/mesozoic-labs/blob/main';
+const repository = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/main';
 const study = repository + '/examples/stegosaurus_stenops/README.md';
 const walk = '/videos/stegosaurus_stenops_anatomical_reference_walk.mp4';
 

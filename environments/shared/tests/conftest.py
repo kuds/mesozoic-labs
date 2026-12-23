@@ -28,7 +28,7 @@ def stable_provenance(monkeypatch: pytest.MonkeyPatch) -> None:
         result_bundle_provenance,
         "_repository_state",
         lambda _root: {
-            "repository_url": "https://github.com/kuds/mesozoic-labs.git",
+            "repository_url": "https://github.com/mesozoic-labs/mesozoic-labs.git",
             "repository_commit": _COMMIT,
             "repository_dirty": False,
             "repository_patch_sha256": None,

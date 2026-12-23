@@ -19,7 +19,7 @@ Follows from [investigations/TREX_REVIEW_2026_07.md](investigations/TREX_REVIEW_
 `main` in `3774301`; that PR is closed and its measurements now live in `TREX_REVIEW_2026_07`.
 
 Revision 3 incorporated two rounds of review feedback on
-[PR #474](https://github.com/kuds/mesozoic-labs/pull/474), including its empirical addendum.
+[PR #474](https://github.com/mesozoic-labs/mesozoic-labs/pull/474), including its empirical addendum.
 **Revision 4 rebases the document onto `34a7002`**, where every blocking prerequisite it
 identified has been fixed. §11 records what changed and why. Every claim below carries a label
 from the ledger in §11.
@@ -41,7 +41,7 @@ from the ledger in §11.
 
 Revision 3 opened by saying these defects "must be fixed before any gate in this document can
 mean anything," and §10 called them "not optional preliminaries — they are the work." They
-landed in [PR #478](https://github.com/kuds/mesozoic-labs/pull/478):
+landed in [PR #478](https://github.com/mesozoic-labs/mesozoic-labs/pull/478):
 
 | § | defect | status on `34a7002` |
 |---|---|---|

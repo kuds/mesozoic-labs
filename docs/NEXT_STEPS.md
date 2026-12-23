@@ -851,7 +851,7 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       others. In a fresh runtime open the notebook as it is at `2c1039f4c`
       (a notebook's cells must match the library its setup cell installs),
       not the README's link to `main`'s copy:
-      `https://colab.research.google.com/github/kuds/mesozoic-labs/blob/2c1039f4ca6aafa6d4616b964e22a064322cf6c3/notebooks/sb3_training.ipynb`.
+      `https://colab.research.google.com/github/mesozoic-labs/mesozoic-labs/blob/2c1039f4ca6aafa6d4616b964e22a064322cf6c3/notebooks/sb3_training.ipynb`.
       Set `REPO_REF` to that full SHA, `RUN_ID = "20261121_175147"`,
       `SPECIES = "tyrannosaurus_rex"`, `EMBODIMENT = "anatomical"`,
       `PUBLISH_RUN = True`, `BEHAVIOR = "stance"` (that commit's label, from

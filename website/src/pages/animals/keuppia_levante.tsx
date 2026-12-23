@@ -9,7 +9,7 @@ import {KEUPPIA} from '@site/src/data/animals';
 import measurements from '../../../../examples/keuppia_levante/validation.json';
 
 const replay = require('../../../../examples/keuppia_levante/arm.gif').default;
-const study = 'https://github.com/kuds/mesozoic-labs/blob/main/examples/keuppia_levante/';
+const study = 'https://github.com/mesozoic-labs/mesozoic-labs/blob/main/examples/keuppia_levante/';
 
 export default function KeuppiaPage() {
   return (

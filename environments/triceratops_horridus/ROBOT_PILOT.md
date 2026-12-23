@@ -1,7 +1,7 @@
 # Triceratops robot · hold and locomote pilots
 
 Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train the 15.5 kg revision 2
-robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
+robot. This port of [the hardware study](https://github.com/mesozoic-labs/mesozoic-labs/pull/733) keeps the 59-input,
 12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
 > **The guided walk changed on 22 December 2026.** [Its first results](#the-025-ms-walk) come first. The revision 2
@@ -97,7 +97,7 @@ successful cruises. The data cannot establish causation, continuous thermal capa
 
 ## Earlier 12.75 kg robot (revision 1)
 
-The results below came from [#734](https://github.com/kuds/mesozoic-labs/pull/734).
+The results below came from [#734](https://github.com/mesozoic-labs/mesozoic-labs/pull/734).
 Use commit `64e46dac` to reproduce these runs.
 
 [Measurements and checkpoint hashes](data/robot_ppo_pilot.json)

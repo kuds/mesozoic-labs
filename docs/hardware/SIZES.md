@@ -20,8 +20,8 @@ size. Going below 60 cm saved little; going past 75 cm cost far more than it gav
 
 **Concepts before the study (24–28 Oct 2026).** Unmerged pull requests sketched a mini, a medium named "50 cm", a 60 cm
 skeleton with twelve leg motors and a one-metre concept, as packaging and simulation studies with unweighed masses
-([#635](https://github.com/kuds/mesozoic-labs/pull/635), [#648](https://github.com/kuds/mesozoic-labs/pull/648),
-[#649](https://github.com/kuds/mesozoic-labs/pull/649), [#651](https://github.com/kuds/mesozoic-labs/pull/651)).
+([#635](https://github.com/mesozoic-labs/mesozoic-labs/pull/635), [#648](https://github.com/mesozoic-labs/mesozoic-labs/pull/648),
+[#649](https://github.com/mesozoic-labs/mesozoic-labs/pull/649), [#651](https://github.com/mesozoic-labs/mesozoic-labs/pull/651)).
 Findings on the same stack (PR #663) scaled a 60 cm platform to 75 and
 90 cm, estimated to run 13.8 and 9.8 min against 18.6 min; only the 60 cm one finished the first walking screen on both
 floors. These are the PR's own summaries; the study could not reproduce its walking results and did not build on this
@@ -89,7 +89,7 @@ The planned build is 60 cm tall at the frill, 1.2 m long and about 12 kg, chosen
 design. The larger robot's estimate was well above the project's target of about $20k landed (parts at list price plus
 freight, import duty on the drives, sales tax and contingency), and 60 cm uses the 75 cm T. rex's drive set.
 
-The 75 cm concept ([#669](https://github.com/kuds/mesozoic-labs/pull/669), 17 Nov 2026) was 0.43 m wide and 15.0 kg with
+The 75 cm concept ([#669](https://github.com/mesozoic-labs/mesozoic-labs/pull/669), 17 Nov 2026) was 0.43 m wide and 15.0 kg with
 a 1.84 kg reserve. The kickoff parts list (18 Nov, sized by calculation) compared 15 and 20 kg builds: the 20 kg one
 covered a 0.30 m/s walk and a 0.60 m/s trot, while the 15 kg one's sideways drives would overheat in a sustained trot
 (101 % of their limit). The kickoff recommended 20 kg; it was not adopted. The other options were scaled roughly from
@@ -150,10 +150,10 @@ the narrowest that passed a reference sideways shove. Detail: [scaling and alter
 - Re-size the parts with the body: the larger versions in #663 appear to have kept the 60 cm drives and battery, so
   their short runtimes say little, and blanket headroom snowballed where targeted drive changes worked.
 
-[defs]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/DEFINITIONS.md
-[r1]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND1_REVIEW.md
-[r2]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
-[rsa]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
-[bom]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
-[chassis]: https://github.com/kuds/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py
-[parts60]: https://github.com/kuds/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
+[defs]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/DEFINITIONS.md
+[r1]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND1_REVIEW.md
+[r2]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/hardware/trex_form_study/ROUND2_REVIEW.md
+[rsa]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/RAPTOR_SCALING_AND_ALTERNATIVES.md
+[bom]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/docs/hardware/HARDWARE_BOM.md
+[chassis]: https://github.com/mesozoic-labs/mesozoic-labs/blob/87bafc864fefb16b040bd7a997fea8273bfc6649/environments/shared/scripts/hw_chassis_study.py
+[parts60]: https://github.com/mesozoic-labs/mesozoic-labs/blob/7bfeef5334d0d7484e5428f1b77d2d1847d35c8c/hardware/triceratops_build/design/PARTS_60CM.md
