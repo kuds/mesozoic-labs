@@ -21,8 +21,8 @@ Sources:
 - Eye and funnel: Ziegler and Sagorny 2023, doi:10.1007/s00227-023-04276-3; EX2104. Growth of the eye: Schmitz et al.
   2013, doi:10.1186/1471-2148-13-45.
 
-The complete list of measurements belongs to the art repository mesozoic-labs/mesozoic-skins, in
-nanaimoteuthis_haggarti/sculpt/adult.json.
+The complete list of measurements will be kept with the sculpted animal in the repository mesozoic-labs/mesozoic-skins,
+as nanaimoteuthis_haggarti/sculpt/adult.json.
 """
 
 import mujoco
@@ -437,6 +437,17 @@ def test_one_row_of_suckers_and_pairs_of_cirri_line_every_arm(model, rest):
             reach = np.linalg.norm(cirrus - cirrus[0], axis=1).max()
             listed = np.interp(share, SUCKER_SHARE, CIRRUS_LENGTH) / 1000
             assert 0.6 * listed < reach < 1.05 * listed, (arm, share)
+            # They curl without a kink. Each is a row of rings of three or four points, and the first ring tells which.
+            around = (np.linalg.norm(cirrus[:n] - cirrus[:n].mean(axis=0), axis=1) for n in (3, 4))
+            ring = next(len(radii) for radii in around if np.ptp(radii) < 1e-4)
+            middle = cirrus[:-1].reshape(-1, ring, 3).mean(axis=1)
+            course = np.diff(middle, axis=0) / lengths(middle)[:, None]
+            bends = np.degrees(np.arccos(np.clip((course[1:] * course[:-1]).sum(axis=1), -1, 1)))
+            assert bends.max() < 40, (arm, share)
+    # Round the mouth the first suckers of neighboring arms stand side by side without cutting into each other.
+    circle = [f"left_arm_{pair}" for pair in ARM_LENGTH] + [f"right_arm_{pair}" for pair in reversed(ARM_LENGTH)]
+    first = np.array([suckers[arm][0][1].mean(axis=0) for arm in circle])
+    assert lengths(np.vstack([first, first[:1]])).min() > SUCKER_DIAMETER[0] / 1000
 
 
 def test_the_eyes_lie_flush_in_the_head_and_the_funnel_below(model):
@@ -452,6 +463,9 @@ def test_the_eyes_lie_flush_in_the_head_and_the_funnel_below(model):
     lid = body[beside & (away < away[beside].min() + 0.02)]
     wide, high = np.ptp(lid[:, 0]), np.ptp(lid[:, 2])
     assert within(wide, EYE_DISC, 0.02) and 1.2 < high / wide < 1.5
+    # Its points stand close together all the way round, so the oval has no corners.
+    turn = np.sort(np.degrees(np.arctan2(*((lid - EYE)[:, [2, 0]] / [0.0825, 0.0625]).T)))
+    assert np.diff(turn, append=turn[0] + 360).max() < 12
     # The funnel lies on the lower midline and points to the arms.
     tip = funnel[:, 0].min()
     assert within(FUNNEL_SLIT_X - tip, FUNNEL_LENGTH, 0.02) and funnel[:, 2].max() < -0.25
@@ -475,6 +489,12 @@ def test_the_drawn_fins_are_thick_at_the_root_and_thin_at_the_tip(model):
             (start, end), (low, high) = place[crossed].T, height[crossed].T
             thickest = max(thickest, np.ptp(low + (line - start) / (end - start) * (high - low)))
         assert thickest == pytest.approx(thickness, abs=0.01), distance
+    # Both edges wave. Near the tip they lie at one height, that of the tip, so it is neither split nor hooked.
+    for y in (1.60, 1.62):
+        ends = section(left, (0, 1, 0), y).reshape(-1, 3)
+        front, rear = ends[ends[:, 0].argmax()], ends[ends[:, 0].argmin()]
+        assert front[2] == pytest.approx(rear[2], abs=0.015), y
+    assert front[2] == pytest.approx(fins[0][fins[0][:, 1].argmax(), 2], abs=0.015)
 
 
 def test_the_drawn_skins_are_closed_and_mirrored(model):

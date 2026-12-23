@@ -16,9 +16,8 @@ GAINS = {"flap": (30400.0, 1285.0), "pitch": (5080.0, 239.0)}
 
 
 def load_swimmer() -> mujoco.MjModel:
-    """Apply the operating parameters to the neutral reference used by the archived experiments."""
-    # Add the single home pose after XML expansion. A key in the source XML
-    # is duplicated by MuJoCo's <replicate> for the arm crown.
+    """Apply the operating parameters to the neutral model."""
+    # Add the single home pose here, so that model.xml holds only the body.
     spec = mujoco.MjSpec.from_file(str(MODEL_PATH))
     spec.add_key(name="home")
     model = spec.compile()

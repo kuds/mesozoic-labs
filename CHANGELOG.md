@@ -4269,18 +4269,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Body.** The waist is gone, and the mouth lies 2.19 m behind the mantle tip (was 2.62). Eight arms trail in four
     mirrored pairs, none of them on a midline, where long and curled arms used to stand open in a crown 2.8 m across. The
     simulated volume moved from the mantle to the arms, and the mass is 3,162 kg (was 2,842).
-    `test_nanaimoteuthis_proportions.py` holds body and drawing to the published ranges.
+    `test_nanaimoteuthis_proportions.py` holds body and drawing to the estimated ranges.
   - **Servos and springs.** The fin gains follow the inertia of the new fins in water, 30,400/1,285 for flap (was
     26,800/1,133) and 5,080/239 for pitch (was 5,560/262), with force limits of 2,040 and 1,640 N·m (was 1,800). The arm
     springs are 1.8 to 1.9 times as stiff. The net weight stays 0.05%, now 15.5 N (was 13.9).
   - **Swimming.** The straight trial covers 2.54 m in 12 s (was 2.12) and a turn 11.0° (was 9.9). The accepted windows moved
     with them. Scripted steering still holds all 60 goals. Without feedback the animal noses down and leaves its depth
     band sooner.
-  - **Drawing.** `build_surfaces.py` takes the skeleton from the model and everything else from one table of evidence. The
-    web closes around the arms almost to their tips, each arm has 73 suckers and 59 pairs of cirri, and mantle, head,
-    arms and web are one closed surface.
-  - **Limits.** The web has no mass and feels no water, and the 2 s stroke is far too fast for an animal of this size. Both
-    are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
+  - **Drawing.** `build_surfaces.py` takes the mantle tip, the fin hinges and the lines of the arms from the model and
+    everything else from tables of evidence. The web closes around the arms almost to their tips, each arm has 73 suckers
+    and 59 pairs of cirri, and mantle, head, arms and web are one closed surface.
+  - **Limits.** The web has no mass and feels no water. The 2 s stroke is probably far too fast for an animal of this size.
+    The arms pass through each other, and the fins do not bend. All four are open in
+    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

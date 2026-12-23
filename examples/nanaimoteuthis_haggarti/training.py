@@ -30,8 +30,9 @@ class FinHeadingEnv(MarinePilotEnv):
 
     The action reduces the inside fin's pitch amplitude during a prescribed forward stroke. Zero
     action swims straight. Full steering turns about 11 degrees in 12 s with added mass. The largest
-    turn, 8.6 degrees against a push, leaves little time to stop before scoring. With limits of 4.4 degrees
-    the scripted controller no longer stops it in time.
+    turn, 8.6 degrees against a push, leaves little time to stop before scoring. Of limits in steps of
+    0.1 degree, 4.3 is the largest at which the scripted controller ends every such turn below 0.25 deg/s,
+    the margin its test asks for. At 4.4 it still succeeds, but at up to 0.299 of the 0.3 deg/s allowed.
     """
 
     goal_key = "target_heading_deg"

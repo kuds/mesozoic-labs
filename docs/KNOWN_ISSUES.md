@@ -3349,11 +3349,23 @@ that day belong to the earlier body, that of commit `5394b859`.
   its inertia and the water it carries along are missing, so the animal probably speeds up and turns
   too easily. A fix needs a model of a soft, folded web that can be tested. None was tried.
   ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
-- **MEDIUM** — **the swimmer's fin stroke is far too fast for its size (2026-12-23).** It takes 2 s.
-  Small living finned octopuses take 3 to 9 s when they cruise. The estimate for an animal of 8 m is
-  12 s, within 7 to 25 s. The speeds of the model therefore say nothing about the speed of the
-  animal. A slower stroke changes the lift, the servo loads and the command range, so it needs new
-  controllers and new training settings. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **MEDIUM** — **the swimmer's fin stroke is probably far too fast for its size (2026-12-23).** It takes
+  2 s. Small living finned octopuses take 3 to 9 s when they cruise. The value chosen for an animal of
+  8 m is 12 s, and 7 to 25 s would be defensible. The speeds of the model therefore say nothing about
+  the speed of the animal. A slower stroke changes the lift, the servo loads and the command range, so
+  it needs new controllers and new training settings.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **LOW** — **the swimmer's arms pass through each other (2026-12-23).** Contacts are switched off for
+  every part of the model, so the zero contacts in `validation.json` prove nothing. The hulls of
+  neighboring arms overlap at their bases by up to 0.12 m. With the fins working against each other for
+  40 s, the outer sections of neighboring arms run up to 0.07 m into each other. The arms of the
+  earlier body stayed apart (item S13 of the 2026-12 cephalopod physics review). Contacts between the
+  arms would need hulls that do not overlap at rest.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **LOW** — **the swimmer's fins do not bend (2026-12-23).** Each is one rigid blade on a hinge at the
+  body. In living finned octopuses the inner half is stiff and the outer half bends. A second joint at
+  about half the length changes the forces of every stroke, so it needs new servo gains and new
+  controllers. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
 - **MEDIUM** — **the swimmer noses down when nothing corrects its pitch (2026-12-23).** The fins of the
   new body sit 0.10 m above its axis. In 40 s of the full stroke without feedback it tilts by up to
   11.6° and leaves the ±0.5 m depth band after 20.6 s. The earlier body tilted 5.1° and left it after
@@ -3362,10 +3374,10 @@ that day belong to the earlier body, that of commit `5394b859`.
   look here first. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#swimming-results))
 - **MEDIUM** — **nobody has shown that the swimmer can hold its cruise command (2026-12-23).** The
   command range follows the faster body and is 0.16–0.32 m/s. The study's cruise controller, tuned
-  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s. With its eight constant terms
-  tuned again it passes 5 of 14 at 4 ms and 2 of 14 at 1 ms. No policy has trained on the new body
-  for any behavior. Tune all 70 terms again or train a policy. If neither holds 0.32 m/s, lower the
-  command.
+  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s with 4 ms steps and 1 with
+  1 ms steps. With its eight constant terms tuned again it passes 5 of 14 at 4 ms and 2 of 14 at
+  1 ms. No policy has trained on the new body for any behavior. Tune all 70 terms again or train a
+  policy. If neither holds 0.32 m/s, lower the command.
   ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#hold-and-cruise-panels))
 - **LOW** — **the swimmer's size and build are choices (2026-12-23).** Only lower jaws of
   *Nanaimoteuthis* are fossil. The published total length is 6.6–18.6 m, and the model is 8 m long. It

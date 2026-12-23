@@ -81,11 +81,12 @@ export default function NanaimoteuthisPage() {
         </section>
         <AnatomyDetail title="Inside the arm crown" image="/img/animals/nanaimoteuthis_haggarti-detail.webp"
           alt="View from behind into the arm crown. The arms and the web between them close around a dark center. A row of small suckers runs along each arm, flanked by pairs of slender cirri.">
-          <p>The slender projections beside the suckers are called cirri. Each arm of the model has 73 suckers in one
-            row and 59 pairs of cirri. They follow <i>Cirrothauma magna</i>, a living finned octopus whose web reaches
-            almost to the arm tips. Lower jaws are the only fossils of this animal, and they leave room for a more
-            muscular build with a shorter web and larger suckers. Comparing the jaws with modern relatives gave
-            researchers a total length estimate of 6.6–18.6 m for a large individual.{' '}
+          <p>The camera stands between the arm tips, so the closed crown looks open. The slender projections beside
+            the suckers are called cirri. Each arm of the model has 73 suckers in one row and 59 pairs of cirri. They
+            follow <i>Cirrothauma magna</i>, a living finned octopus whose web reaches almost to the arm tips. Lower
+            jaws are the only fossils of this animal, and they leave room for a more muscular build with a shorter
+            web and larger suckers. Comparing the jaws with modern relatives gave researchers a total length estimate
+            of 6.6–18.6 m for a large individual.{' '}
             <a href="https://doi.org/10.1126/science.aea6285">Fossil study</a> ·{' '}
             <a href="https://github.com/mesozoic-labs/mesozoic-labs/blob/main/docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md">Proportions review</a></p>
         </AnatomyDetail>
