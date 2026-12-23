@@ -33,12 +33,13 @@ def test_foot_geometry_and_limb_proportions():
 
 
 def test_frill_breadth_relative_to_true_skull_span():
-    # The adopted adult reconstruction measures 0.660. YPM 1823 gives
-    # 0.673 (Hatcher et al. 1907, p. 126), with uncertain distortion.
+    # The adult measures 0.714. The scanned skull that it follows, USNM PAL 500000
+    # divided by 1.15, gives 1.36 m / 1.89 m = 0.72. YPM 1823 gives 0.673
+    # (Hatcher et al. 1907, p. 126), with uncertain distortion.
     # This tolerance guards the adopted model against its old 0.577
     # proportion; it is not an estimate of fossil population variation.
     dims = measurements(MODEL_PATH)
-    assert dims["Frill width / beak to frill chord (ratio)"] == pytest.approx(0.660, abs=0.045)
+    assert dims["Frill width / beak to frill chord (ratio)"] == pytest.approx(0.714, abs=0.045)
 
 
 def test_adult_stands_and_repeats_the_reference_walk():
