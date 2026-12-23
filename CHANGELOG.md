@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The *Nanaimoteuthis* swimmer has a new body (decision D-D88). Only lower jaws of the animal are known, so its body now
+  follows living finned octopuses. It weighs 3,162 kg, up from 2,842 kg, and swims about a fifth faster. Every checkpoint
+  of the earlier body is refused, so start fresh runs. Locomote and Follow command 0.16–0.32 m/s, up from
+  0.135–0.27 m/s. The heading pilot uses goals up to ±4.3° and pushes up to ±250 N·m, up from ±4° and ±200 N·m. No policy
+  has trained on this body yet. See the [review](docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
@@ -3507,6 +3512,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- The plant fingerprint of the *Nanaimoteuthis* swimmer changed (decision D-D88). Continue a run from before 2026-12-23
+  only from its original checkout. Do not force an old checkpoint with `--allow-plant-change`. The arms stand in other
+  places and in another order, so 96 of its 124 inputs would describe other joints.
+  - Code that names an arm needs the new names: bodies `left_arm_1_section_1` to `right_arm_4_section_4`, with pair 1 on
+    top, joints such as `left_arm_1_bend_1_lateral`, and sites `arm_tip_left_1` to `arm_tip_right_4`. They replace the
+    `long_arm_…` and `curled_arm_…` names. The mantle, fins, actuators and sensors keep theirs.
+  - The skins are `mantle_head_arms_and_web`, `funnel`, `eyeballs`, `eye_highlights`, `paired_fins`, `sucker_cups` and
+    `paired_cirri`.
 - The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
   T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
   earlier run only from its original checkout.
@@ -4250,6 +4263,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
   `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
   (`render_review`) write into the website checkout that `--site` names.
+
+- **The *Nanaimoteuthis* swimmer is rebuilt to the proportions of living finned octopuses** (decision D-D88). Its size and
+  its build, that of *Cirrothauma magna*, are choices that the fossil jaws do not settle.
+  - **Body.** The waist is gone, and the mouth lies 2.19 m behind the mantle tip (was 2.62). Eight arms trail in four
+    mirrored pairs, none of them on a midline, where long and curled arms used to stand open in a crown 2.8 m across. The
+    simulated volume moved from the mantle to the arms, and the mass is 3,162 kg (was 2,842).
+    `test_nanaimoteuthis_proportions.py` holds body and drawing to the published ranges.
+  - **Servos and springs.** The fin gains follow the inertia of the new fins in water, 30,400/1,285 for flap (was
+    26,800/1,133) and 5,080/239 for pitch (was 5,560/262), with force limits of 2,040 and 1,640 N·m (was 1,800). The arm
+    springs are 1.8 to 1.9 times as stiff. The net weight stays 0.05%, now 15.5 N (was 13.9).
+  - **Swimming.** The straight trial covers 2.54 m in 12 s (was 2.12) and a turn 11.0° (was 9.9). The accepted windows moved
+    with them. Scripted steering still holds all 60 goals. Without feedback the animal noses down and leaves its depth
+    band sooner.
+  - **Drawing.** `build_surfaces.py` takes the skeleton from the model and everything else from one table of evidence. The
+    web closes around the arms almost to their tips, each arm has 73 suckers and 59 pairs of cirri, and mantle, head,
+    arms and web are one closed surface.
+  - **Limits.** The web has no mass and feels no water, and the 2 s stroke is far too fast for an animal of this size. Both
+    are open in [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

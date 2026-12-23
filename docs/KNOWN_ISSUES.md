@@ -3309,6 +3309,10 @@ changes. The native-force regression test guards against double counting on an e
 The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
 (2026-12 cephalopod physics review S1–S5 and S7)
 
+*Note 2026-12-23 (decision D-D88):* *Nanaimoteuthis* has a new body with the proportions of living
+finned octopuses ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)). Measurements dated before
+that day belong to the earlier body, that of commit `5394b859`.
+
 - **HIGH** — **closed-loop Hold results are sensitive to roundoff as well as to the timestep.**
   Scaling the solver's added inertia by 1 ± 1e-15 to 1e-14, a few units in the last place and
   about the size of a BLAS or platform difference, flips the study's four-amplitude hold
@@ -3327,12 +3331,47 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   attributed the 9004 result to the timestep. The
   [recheck's dated text](investigations/swimmer_hydrodynamics_2026_12/README.md#feedback-across-the-same-14-starts)
   of 2026-12-12 presented it as a timestep comparison without naming a cause.
+  *Update (2026-12-23):* on the new body seeds 9004 and 8006 pass at both timesteps. The one miss
+  of the 28 runs is seed 8002, which tilts by 21.9° at 4 ms and passes at 1 ms. That is roundoff
+  too: all five perturbed 4 ms runs of it passed, with at most 10.6° of tilt.
 - **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
   coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
   original drag coefficients. Its projected area, wake interactions and the animal's density
-  are uncertain. The 0.05% deficit (13.9 N) is half the 0.1% deficit held by a specially tuned
+  are uncertain. The 0.05% deficit (15.5 N) is half the 0.1% deficit held by a specially tuned
   full-state controller. That factor of two describes lift capacity, without guaranteeing any
   particular controller will hold. (2026-12 cephalopod physics review S6, S7 and S10)
+  *Update (2026-12-23):* the same controller held 0.1% on 14 of 14 starts at both timesteps with the
+  earlier body. On the new one it holds 14 of 14 at 4 ms and 12 of 14 at 1 ms. The largest deficit
+  that the new body can hold was not searched for.
+- **MEDIUM** — **the swimmer's web has no mass and no water force (2026-12-23).** The web between the
+  arms of *Nanaimoteuthis* reaches almost to the arm tips now, and it is only drawn. It would hold
+  about 1.0 m³. With it the animal would weigh about 4.2 t instead of the simulated 3.2 t. Its drag,
+  its inertia and the water it carries along are missing, so the animal probably speeds up and turns
+  too easily. A fix needs a model of a soft, folded web that can be tested. None was tried.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **MEDIUM** — **the swimmer's fin stroke is far too fast for its size (2026-12-23).** It takes 2 s.
+  Small living finned octopuses take 3 to 9 s when they cruise. The estimate for an animal of 8 m is
+  12 s, within 7 to 25 s. The speeds of the model therefore say nothing about the speed of the
+  animal. A slower stroke changes the lift, the servo loads and the command range, so it needs new
+  controllers and new training settings. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **MEDIUM** — **the swimmer noses down when nothing corrects its pitch (2026-12-23).** The fins of the
+  new body sit 0.10 m above its axis. In 40 s of the full stroke without feedback it tilts by up to
+  11.6° and leaves the ±0.5 m depth band after 20.6 s. The earlier body tilted 5.1° and left it after
+  34.6 s. With the hinges on the axis the new body stays inside. The height is an estimate with a
+  range of 0 to 0.25 m. A policy has to learn the correction. If training fails on depth or tilt,
+  look here first. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#swimming-results))
+- **MEDIUM** — **nobody has shown that the swimmer can hold its cruise command (2026-12-23).** The
+  command range follows the faster body and is 0.16–0.32 m/s. The study's cruise controller, tuned
+  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s. With its eight constant terms
+  tuned again it passes 5 of 14 at 4 ms and 2 of 14 at 1 ms. No policy has trained on the new body
+  for any behavior. Tune all 70 terms again or train a policy. If neither holds 0.32 m/s, lower the
+  command.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#hold-and-cruise-panels))
+- **LOW** — **the swimmer's size and build are choices (2026-12-23).** Only lower jaws of
+  *Nanaimoteuthis* are fossil. The published total length is 6.6–18.6 m, and the model is 8 m long. It
+  follows *Cirrothauma magna*. The shorter-webbed, more muscular *Cirroctopus* would fit the jaws as
+  well. Revisit both when more of the animal is described.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#what-is-known-and-what-is-not))
 - **MEDIUM** — **the swimmer has no passive righting moment.** The available buoyancy offset
   for a chambered *Nautilus* does not transfer to a gelatinous finned octopus. Buoyancy
   acts at each link's center of mass until there is evidence for a different lever arm.
@@ -3364,7 +3403,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move. (2026-12 cephalopod
   physics review: K5)
 - **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
-  couple of up to ±200 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
+  couple of up to ±250 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
   the change and then follow a precomputed sequence. The
   [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) measured this effect with
   the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
