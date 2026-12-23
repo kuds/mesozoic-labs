@@ -14,7 +14,7 @@ robot. This port of [the hardware study](https://github.com/mesozoic-labs/mesozo
 The twelve leg servos still receive position targets through the same action filter and delay.
 The hold policy can correct the powered home pose by 2 mrad per axis. During locomote its four
 pitch outputs jointly control stride amplitude. The remaining differences trim individual legs.
-On transfer the actor starts with an added 0.50 pitch bias for each leg. This puts the nominal gait
+On transfer the actor starts with an added 0.70 pitch bias for each leg. This puts the nominal gait
 within reach of the inherited policy immediately. A zero action produces no steps. A stationary
 request keeps a standing robot still and brings a walking one to a stop, even with a positive drive. The [controller](robot/reference.py)
 calculates nominal leg trajectories for a 1.04 s stride. PPO does not have to discover footfall order.
@@ -89,26 +89,27 @@ takes to fill. A restart after a stop has the same average to fill and gets no e
 
 Measured on 23 December 2026, in simulation only. Seeds 50 and 58 were trained for 100,000 Locomote and 100,000 Follow
 steps from the seed 58 Hold. Both passed the official gates: 20 of 20 walks, 5 of 5 stands and 20 of 20 Follow episodes.
-On 80 fresh Follow episodes (seeds 80000–80079), paired with the fixed guide, both were still slightly worse than the
-guide alone:
+The Follow checkpoints that the gate selected, after 32,768 of those steps, were then run on 80 fresh Follow episodes
+(seeds 80000–80079), paired with the fixed guide. Both were still slightly worse than the guide alone:
 
 | 80 fresh follow episodes | Fixed guide | Seed 58 | Seed 50 |
 |---|---:|---:|---:|
 | Passed the follow gate | 76 | 74 | 75 |
 | Mean speed | 0.177 m/s | 0.170 m/s | 0.171 m/s |
-| Slip | 2.5 mm/s | 3.4 mm/s | 3.4 mm/s |
+| Slip | 2.5 mm/s | 3.4 mm/s | 3.3 mm/s |
 | Left-right alternation index | 0.963 | 0.902 | 0.909 |
 
 Speed was lower and slip higher in all 80 episodes, for both seeds. Nothing fell.
 
 The cause was the stride size. The guide divides the mean pitch output by `reference_drive` and clamps it at a full
 stride. A new policy started exactly there, so training noise could only shorten the stride, by 8% on average, and
-training learned to shorten it: the final policies walked at 0.98 of a full stride. Holding those same policies at a full
-stride brought them back to the guide on speed, slip, alternation and restart time. Zeroing their trims instead did not.
+training learned to shorten it: the selected and the final policies walked at about 0.98 of a full stride. On the first 40
+of those episodes, holding the selected policies at a full stride brought them back to the guide on speed, slip,
+alternation and restart time. Zeroing their trims instead did not.
 
 A new policy now starts at a mean pitch output of 0.70 instead of 0.50, where the same noise shortens the stride by 0.2%.
-Two runs trained with that start, final checkpoints on the first 40 fresh episodes, compared with final checkpoints
-trained from 0.50:
+Two runs trained with that start. Their final checkpoints, after all 100,000 Follow steps, are compared here on the same 40
+episodes with the final checkpoints trained from 0.50:
 
 | Difference from the fixed guide | Start 0.50, seeds 58 / 50 | Start 0.70, seeds 58 / 50 |
 |---|---:|---:|
@@ -117,12 +118,14 @@ trained from 0.50:
 | Left-right alternation index | −0.07 / −0.06 | −0.00 / +0.00 |
 | Restart after a stop | +0.04 / +0.04 s | −0.01 / +0.00 s |
 
-These short runs now match the guide. They do not beat it. The task is unchanged, so earlier checkpoints stay valid.
+These short runs now walk like the guide. They do not beat it. The number of passes did not change: 36 and 37 of 40 from
+either start, against 37 for the guide. The task is unchanged, so earlier checkpoints stay valid.
 
-The core robot lacks 15 of the 59 inputs. With fixed stand-ins for them, the seed 58 and seed 50 policies had no falls on
-40 of the fresh episodes and passed about as many as with the real values. The same held after adding a 2° tilt and a
-0.02 rad/s bias to the IMU and one control step of sensor delay. These policies depend little on their inputs, so this
-says little about one trained for longer.
+The core robot lacks 15 of the 59 inputs. The selected policies from the 0.50 start were run on the same 40 episodes with
+the commanded speed standing in for the measured forward speed and constants for the other 14. They had no falls and
+passed about as many as with the real values. The same held after adding a 2° pitch tilt, a 1° roll tilt and a 0.02 rad/s
+bias to the IMU and one control step of sensor delay. These policies depend little on their inputs, so this says little
+about one trained for longer.
 
 ## Revision 2 at 15.5 kg, earlier walk
 

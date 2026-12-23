@@ -13,7 +13,8 @@ description = "Locomote: follow a forward command, keeping its heading, and stan
 
 [env]
 # The mean pitch channel controls stride amplitude. At the stage boundary
-# initialize the PPO pitch-head bias to the unit-stride setting.
+# initialize the PPO pitch-head bias 0.20 above this unit-stride setting,
+# so that training noise barely shortens the stride (DRIVE_MARGIN in robot/env.py).
 reference_drive = 0.50
 # Kept terms: alive, posture, height, energy, smoothness and spin (alive 1.0, posture 1.0, height 0.5 and energy 0.01
 # are the constructor defaults); gait symmetry 0, as in the hold.  Smoothness and spin keep the first hold round's
