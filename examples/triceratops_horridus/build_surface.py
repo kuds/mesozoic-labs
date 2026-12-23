@@ -111,8 +111,8 @@ LEGS = {
         (400, 1346, 1668, 347, 634, 2.6),
         (320, 1372, 1698, 328, 640, 2.3),
         (240, 1404, 1746, 304, 668, 2.3),
-        (165, 1418, 1786, 294, 712, 2.3),
-        (80, 1462, 1838, 300, 736, 2.4),
+        (165, 1418, 1786, 294, 700, 2.3),
+        (80, 1462, 1838, 300, 704, 2.4),
     ],
 }
 # Upper arm with its shoulder and triceps, cut across the line from shoulder to elbow: position on that line, reach
@@ -133,8 +133,8 @@ ARM = [
 PADS = {
     "hind": [(122, 185), (10, 187), (-78, 245), (-103, 300), (-114, 380), (-112, 470), (-79, 564), (-20, 610),
              (60, 631), (150, 631), (260, 606), (335, 552), (372, 500), (381, 400), (362, 345), (320, 280), (238, 225)],
-    "fore": [(1640, 316), (1585, 318), (1557, 340), (1545, 420), (1536, 520), (1548, 600), (1571, 674), (1600, 698),
-             (1690, 719), (1752, 690), (1815, 618), (1829, 530), (1831, 462), (1800, 412), (1743, 352), (1700, 324)],
+    "fore": [(1640, 316), (1585, 318), (1557, 340), (1545, 420), (1536, 520), (1548, 600), (1571, 664), (1600, 684),
+             (1690, 700), (1752, 684), (1815, 618), (1829, 530), (1831, 462), (1800, 412), (1743, 352), (1700, 324)],
 }  # fmt: skip
 # Largest tilt that a sole allows a standing foot in degrees: with its front, its rear, its outer and its inner side down.
 # The feet need the last two in the walk across a slope of 5 degrees.
@@ -152,8 +152,8 @@ TOES = {
         (1737, 313, -29, 140, 86, 60, 58),
         (1917, 481, 11, 230, 100, 80, 66),
         (1911, 652, 27, 230, 94, 72, 64),
-        (1765, 737, 41, 170, 84, 0, 52),
-        (1558, 746, 70, 140, 80, 0, 56),
+        (1774, 750, 41, 170, 118, 0, 62),
+        (1556, 764, 70, 150, 122, 0, 84),
     ],
 }
 
@@ -186,7 +186,8 @@ RELIEF = [
     (400, 230, -110, 90, 90, 45, -13),  # below the cheekbone
     (710, 100, 55, 110, 60, 60, -13),  # large bony nostril, closed by skin
     (920, 52, -60, 50, 40, 36, 7),  # rim of the fleshy nostril
-    (195, 340, -190, 84, 90, 76, 14),  # around the cheek horn
+    (200, 340, -125, 84, 90, 40, 9),  # fold above the cheek horn
+    (185, 340, -280, 76, 90, 44, -12),  # below the cheek horn
     (770, 40, 190, 110, 70, 45, 10),  # around the nose horn
     (0, 370, 0, 70, 200, 95, 20),  # root of the frill
 ]
@@ -275,8 +276,8 @@ NOSE_HORN = [
 # Cheek horn on the left: a cone over its footprint on the skin. Middle of the footprint, reach along X and Z, tip, then
 # its width at shares of the way to the tip.
 CHEEK_HORN = (
-    (198, -168),
-    (59, 62),
+    (198, -160),
+    (59, 52),
     (183, 381, -262),
     [(0, 1), (0.16, 0.88), (0.36, 0.68), (0.58, 0.45), (0.79, 0.24), (0.94, 0.09)],
 )
@@ -421,8 +422,7 @@ def clear(limb, p, pads):
         reach = (down @ center.T + np.linalg.norm((down @ turn.T)[:, None] * size, axis=2)).max(1)
         need.append((p[:, :2] @ down[:, :2].T - reach) / np.cos(tilt))
     # The sole lies 6 mm above the ground at rest and keeps 3 mm on the way, because the pads give way under load.
-    edge = 3 * np.logaddexp(6 / 3, (np.max(need, axis=(0, 2)) + 3) / 3)
-    return p + np.outer((edge - 6) * smooth((120 - p[:, 2]) / 114), (0, 0, 1))
+    return np.column_stack((p[:, :2], 3 * np.logaddexp(p[:, 2] / 3, (np.max(need, axis=(0, 2)) + 3) / 3)))
 
 
 class Loft:
@@ -463,9 +463,9 @@ def toe_loft(row, limb, spare=0):
         low = np.array([24, 14, 6, 6, 8, 14.0])
     else:
         level = -np.array([1, 0.62, 0.32, 0.14, 0.04, 0]) * length
-        half = np.array([0.46, 0.5, 0.5, 0.43, 0.27, 0.08]) * width
-        top = np.array([root - 10, 0.55 * root + 0.55 * height, height + 40, height + 24, height + 6, height - 14])
-        low = np.minimum(np.array([50, 34, 22, 18, 22, 34.0]) + (28 if heading > 60 else 0), top - 20)
+        half = np.array([0.46, 0.5, 0.5, 0.45, 0.31, 0.1]) * width
+        top = np.array([root - 10, 0.55 * root + 0.55 * height, height + 44, height + 36, height + 20, height - 2])
+        low = np.array([50, 34, 22, 16, 20, 32.0]) + (40 if heading > 60 else 0)
     middle = (top + low) / 2
     radii = [rounded(-w, w, -h, h, 2.5) for w, h in zip(half - spare, (top - low) / 2 - spare)]
     return Loft(level, np.column_stack((0 * middle, middle)), radii, 4)
@@ -490,7 +490,7 @@ class Body:
             turn = np.deg2rad([row[2] for row in rows])
             tips = np.array([row[:2] for row in rows]) + move
             self.toes[limb] = [
-                (p, (np.cos(a), np.sin(a)), toe_loft(row, limb, 4), 40 if row[5] else 90)
+                (p, (np.cos(a), np.sin(a)), toe_loft(row, limb, 4), 40 if row[5] else 60)
                 for p, a, row in zip(tips, turn, rows)
             ]
         self.loft_arm()
@@ -711,7 +711,9 @@ class Hide:
             )
             path_xyz, tilt, bridge = np.column_stack((body.legs[limb].center(-z), z)), 0 * z, 10
         else:
-            z = np.array([830, 775, 725, 675, 620, 560, 500, 440, 382, 330, 282, 237, 195, 157, 122, 91, 63, 39, 18, 6])
+            z = np.array(
+                [830, 775, 725, 675, 620, 560, 500, 440, 384, 332, 284, 240, 202, 168, 138, 112, 89, 67, 45, 23, 6]
+            )
             level = np.array([0.72, 0.84]) * body.arm_length
             across, y = body.arm.center(level).T
             upper = body.joints["fore_upper"] + level[:, None] * body.arm_line + across[:, None] * body.arm_front
@@ -720,10 +722,17 @@ class Hide:
             path_xyz = np.vstack((upper, (upper[-1] + lower[0]) / 2, lower))
             slope = np.arctan2(-body.arm_front[2], body.arm_front[0])
             tilt, bridge = np.concatenate((slope * np.array([1, 0.85, 0.58, 0.3, 0.1]), np.zeros(len(z) - 2))), 7
+        # Toward the foot more of the points gather at its front, where the toes are, and at the two outer fingers.
+        way = np.linspace(0, np.pi, 181)
+        crowd = np.cumsum(1 + 1.1 * np.exp(-(((way - 1.95) / 0.42) ** 2)) + 0.5 * np.exp(-(((way - 1.1) / 0.3) ** 2)))
+        crowd = np.pi * (crowd - crowd[0]) / (crowd[-1] - crowd[0])
         rows = []
         for center, slope in zip(path_xyz, tilt):
-            # Toward the foot more of the points gather at its front, where the toes are.
-            around = turn - 0.45 * smooth((650 - center[2]) / 450) * np.sin(turn)
+            low = smooth((650 - center[2]) / 450)
+            around = turn - 0.45 * low * np.sin(turn)
+            if limb == "fore":
+                outer = (around > 0) & (around < np.pi)
+                around[outer] += low * (np.interp(around[outer], crowd, way) - around[outer])
             ray = np.outer(np.cos(around), (np.cos(slope), 0, -np.sin(slope))) + np.outer(np.sin(around), (0, 1, 0))
             rows.append(leave(lambda q: body.leg(limb, q), np.tile(center, (len(turn), 1)), ray, 700, 8))
         start = self.points[0][[self.index[i, k] for i, k in path]]
