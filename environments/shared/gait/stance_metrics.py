@@ -98,7 +98,7 @@ class StanceEpisodeMetrics:
     #: Horizontal root travel from the last settle step to the last step (m).
     window_displacement_m: float
     #: |unwrapped yaw change| over the window, and over the episode from spawn: report-only (the trex
-    #: statue turns up to 12.6 degrees, the velociraptor one 15.7).
+    #: statue turns up to 12.6 degrees, the velociraptor one 14.4 on physics r7).
     window_yaw_change_deg: float
     episode_yaw_change_deg: float
     #: Max over feet of the horizontal reference-site travel across the window (m).

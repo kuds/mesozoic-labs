@@ -110,7 +110,7 @@ recipes use 1,250 control steps; the other models use 2,500, giving the same
 
 | Species ID | Embodiment | Cruise speed (m/s) | Bump height / depression depth (mm) | Feature radius (m) | Flat spawn radius (m) | Map width (m) |
 |---|---|---:|---:|---|---:|---:|
-| `velociraptor_mongoliensis` | `anatomical` | 2.00 | 10 | 0.45–0.70 | 1.50 | 110 |
+| `velociraptor_mongoliensis` | `anatomical` | 1.88 | 8 | 0.38–0.56 | 1.50 | 100 |
 | `tyrannosaurus_rex` | `anatomical` | 0.89 | 13.5 | 0.52–0.86 | 3.00 | 60 |
 | `brachiosaurus_altithorax` | `anatomical` | 0.75 | 25 | 0.90–1.50 | 3.50 | 50 |
 | `dibothrosuchus_elaphros` | `anatomical` | 0.90 | 6 | 0.32–0.50 | 1.25 | 60 |

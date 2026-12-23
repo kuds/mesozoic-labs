@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The anatomical Velociraptor has a new body, the evidence-based proportions of the adult specimen IGM 100/986 at life
+  size (decision D-D86). It still weighs 15 kg and stands 0.44 m high at the hips, down from 0.55 m. Every Velociraptor
+  checkpoint is refused, the certified Hold of run `20261215_160857` among them. Start a fresh Hold run, then train
+  Recover and Locomote from it. Locomote and Follow command 0.94–1.88 m/s, down from 1.05–2.1 m/s. See the
+  [review](docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) and the
+  [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
@@ -3507,6 +3513,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- The Velociraptor is on physics r7 and policy interface r17 (`configs/plant_versions.toml` note 31, decision D-D86).
+  Every Velociraptor checkpoint and VecNormalize file from physics r6 or earlier is refused, and none can be widened.
+  Continue an earlier run only from its original checkout.
+  - Train two fresh Hold runs with `CRITIC_PHASE = False`
+    ([settings](docs/NEXT_STEPS.md#3-recommended-training-sessions)). The count of two certification seeds starts again,
+    so run `20261215_160857` no longer counts. The PPO recipe is unchanged (`hyperparameters_sha256`
+    `sha256:18fa72a2…`). The task fingerprint of every Velociraptor stage and behavior recipe moved, and so did the Hold
+    and Locomote gates'.
+
 - The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
   T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
   earlier run only from its original checkout.
@@ -4245,6 +4260,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   verdicts with the gate they were earned under.
 
 ### Changed
+
+- **The anatomical Velociraptor is rebuilt to the evidence-based proportions of an adult** (physics r6 → r7, policy
+  interface r16 → r17, visual r7 → r8; `configs/plant_versions.toml` note 31, decision D-D86).
+  - **Body.** The old legs followed a printed table that the photographs in the same paper contradict, and they used
+    whole bones as distances between joints. The joint centers and the masses of the parts now follow a reconstruction
+    of IGM 100/986 at life size: hips 0.442 m up (was 0.549), hip to knee 0.168 m (0.238), knee to ankle 0.228 m (0.255)
+    and snout to tail tip 1.514 m (1.737). The mass stays 15.0 kg. The 67 observations and 17 actions are the same in
+    order and meaning. `test_adult_proportions.py` holds the joint centers, the leg angles, the masses, the center of
+    mass and the visible outline to the evidence. The feet stand 0.120 m apart, wider than in the evidence's walking
+    pose, and the center of mass lies 0.100 m ahead of the hips, 21 mm behind the best estimate, because the scripted
+    walk falls otherwise.
+  - **Servos.** Gains, springs, damping and force limits are unchanged. The new `scripts/solve_preloads.py` computes the
+    set points and spring preloads that hold the home pose.
+  - **Settings.** Lengths scale by 0.805 and speeds by its square root. Cruise goes from 2.1 to 1.88 m/s and the tracking
+    window from 0.70 to 0.63 s. The height range is 0.27–0.87 m (0.33–1.09). The statue-derived references are
+    re-measured: hold 3732.82 ± 9.50 and locomote 928.32 ± 1504.51. The recover push is 22.5 N (23.1). Reward weights and
+    the bars on angles, loads and counts are unchanged.
+  - **Statue.** Clean on 40 of 40 certification seeds at all six headings, and upright to the end on 240 of 240 further
+    seeds. A slow push from the side tips it at 7.1% of the body weight (7.9%), and its tail reaches the floor at a
+    smaller backward lean. It stays up through the pushes of the Recover stage from 40 of 40 starts (20), so check their
+    strength before that stage trains ([known issues](docs/KNOWN_ISSUES.md)).
+  - **Reference walk.** `scripts/reference_walk.py` walks it at 0.23 m/s in strides of 0.15 m. It now walks on after a
+    stop of 3 s from 47 of 48 starts (14 before).
+  - **Skin.** `scripts/build_integument.py` builds the visible skin on the new joints from the evidence's outline:
+    27 skins with a coat of feathers, folded wings and a slimmer tail.
+  - **Pictures.** The new `scripts/render_review.py` draws the review's figures and the film of the walk.
+    `tools/render_turntables.py` renders this model at twice the size and averages it, and it now writes the model's
+    still card too. Both draw the narrow color ramps of the feathers at full resolution (`keep_ramps` in
+    `environments/shared/review_media.py`).
 
 - **The website's data has its own folder.** The generated species catalog, the training videos and their posters
   are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with

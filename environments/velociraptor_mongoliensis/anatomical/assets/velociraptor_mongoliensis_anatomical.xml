@@ -133,13 +133,13 @@
          tip 0.196 m above hip height.
 
          MASS 15 kg (body_subtreemass of pelvis, = mj_getTotalmass: nothing else in the scene has mass): the volume
-         estimate of Dececchi et al. 2020 for this animal (13.5-19.6).  Macaulay et al. 2023 give 14.4, and the
-         evidence's flesh outline 13.9 (13.2-14.7) without feathers.  The split over the parts is that outline's,
-         scaled to 15 kg: trunk 9.25, neck 0.86, head 0.61, tail 0.83, each leg 1.59, each arm 0.135.  The trunk is
-         three capsules within 8 mm of the outline's depth from 0.10 m behind the hips to 0.20 m ahead of them, and
-         136 mm wide where the outline has up to 176 (its flanks are left to the skin): the dorsal torso (column,
-         lungs, air sacs; 2.88 kg, 881 kg/m3), the belly (gut, backward-pointing pubis; 4.96 kg, 960 kg/m3) and the
-         ribcage (1.41 kg, 835 kg/m3).
+         estimate that Dececchi et al. 2020 list for this animal (13.5-19.6 from the girth of femora).  Macaulay et
+         al. 2023 give 14.4, and the evidence's flesh outline 13.9 (13.2-14.7) without feathers.  The split over
+         the parts is that outline's, scaled to 15 kg: trunk 9.25, neck 0.86, head 0.61, tail 0.83, each leg 1.59,
+         each arm 0.135.  The trunk is three capsules within 8 mm of the outline's depth from 0.10 m behind the hips
+         to 0.20 m ahead of them, and 136 mm wide where the outline has up to 176 (its flanks are left to the skin):
+         the dorsal torso (column, lungs, air sacs; 2.88 kg, 881 kg/m3), the belly (gut, backward-pointing pubis;
+         4.96 kg, 960 kg/m3) and the ribcage (1.41 kg, 835 kg/m3).
 
          CENTER OF MASS 0.100 m ahead of the hips and 0.026 m below them.  The evidence's outline, at one density, has
          it 0.121 m ahead and 0.015 m below; Macaulay et al. 2023 have it 0.105 m ahead for a digitized mount of 14.4
@@ -226,9 +226,11 @@
         </body>
       </body>
       <!-- ==================== RIGHT LEG ====================
-             LENGTHS.  Joint centers lie inside the bones, so the distance between two joints is shorter than the bone
-             between them.  Hip to knee 0.168 m, knee to ankle 0.228, ankle to MTP III 0.103, from circles fitted to
-             the joint surfaces on the photographs of IGM 100/986 (N&M 1999; within 2 %).  Table 2 of that paper
+             LENGTHS.  Joint centers lie inside the bones, so the distance between two joints is not the length of the
+             bone between them.  Hip to knee 0.168 m, knee to ankle 0.228, ankle to MTP III 0.103, from circles fitted
+             to the joint surfaces on the photographs of IGM 100/986 (N&M 1999; within 2 %).  The thigh is shorter than
+             its femur.  The knee and the ankle each turn inside the lower end of the bone above them, so the shank is
+             as long as its tibiotarsus and the metatarsus 4 mm longer than metatarsal III.  Table 2 of that paper
              prints 238 mm for the femur and 255 for the tibiotarsus, and r5 and r6 used both as joint distances.  Its
              photographs, four of each bone with a scale bar, show 189 and 227.5 mm (each +-4).  This model follows
              the photographs because everything else agrees with them: the widths of the same bones in the same table,
@@ -237,10 +239,10 @@
              STANCE.  Femur 43 deg from vertical, shank 25, metatarsus 19: knee 112, ankle 136 deg interior.  All
              [chosen] inside the published ranges (femur 30-45 deg from vertical, knee 105-130, ankle 130-152: Bishop
              et al. 2018 for the close relative Troodon; Macaulay et al. 2023).  The hips then stand 0.442 m up;
-             ground-bird rules give 0.41-0.47 for these legs (Bishop et al. 2018; Dececchi et al. 2020).  MTP III lies
+             ground-bird rules give 0.41-0.44 for these legs (Bishop et al. 2018; Dececchi et al. 2020).  MTP III lies
              0.049 m ahead of the hips, under a CoM 0.100 m ahead.  Leg-length authority at the knee 0.109 m/rad (r5:
              0.114).
-             WIDTH.  Hip joint centers 58 mm apart (+-3; 57.9 in the digitized mount, Macaulay et al. 2023).  The
+             WIDTH.  Hip joint centers 58 mm apart (52-70; 57.9 in the digitized mount, Macaulay et al. 2023).  The
              bases of the middle toes stand 120 mm apart, the ankles 121 and the knees 127, beside the belly: 4.2 deg
              outward from hip to toes.  This is [chosen] for standing without control.  The evidence's walking pose
              has 80 mm, and the trackways of close relatives are narrower still, with the feet almost on one line.  At
@@ -275,9 +277,9 @@
             <site name="r_foot" type="box" pos="0.032633 -0.0049 -0.111387" size="0.03 0.03 0.016" group="4"/>
             <!-- Digit II held raised: II-1 slopes 16 deg down, II-2 is folded back up at 120 deg and the claw arches
                            forward.  In the articulated foot of IGM 100/985 II-1 lies at 3 deg, II-2 at 150 and the
-                           claw's chord at 4.5 (Norell & Makovicky 1997 Fig. 6B); 120 is [chosen] between that and the
-                           102 deg that Bishop 2019 allows Deinonychus.  II-1 27.2, II-2 26.5 mm between joints (N&M
-                           1999 Table 3).
+                           claw's chord at 4.5 (Norell & Makovicky 1997 Fig. 6B).  The fold between the two bones,
+                           136 deg here, is [chosen] between that foot's and the 102 deg that Bishop 2019 allows
+                           Deinonychus.  II-1 27.2, II-2 26.5 mm between joints (N&M 1999 Table 3).
                            The phalanges are visual (contype 0) so digit II never loads the floor or the reset settle;
                            the MTP-II hinge is passive and sprung (d2_joint class).  Range -60 to -50.9 deg: -60 is
                            Bishop 2019's limit of raising, and the flexion stop [chosen] keeps the claw at least 8.1

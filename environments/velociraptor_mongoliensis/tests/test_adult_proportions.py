@@ -5,10 +5,12 @@ The numbers below are in meters, kilograms and degrees. They repeat those of the
 "Measured" means read from a source, "estimated" means scaled or computed from one, and "chosen" means that no source
 settles it.
 
-- Leg joints. Joint centers lie inside the bones, so the distance between two joints is shorter than the bone between
-  them. Hip to knee 0.168, knee to ankle 0.228 and ankle to the base of toe III 0.103 come from circles fitted to the
-  joint surfaces on the photographs of IGM 100/986 (Norell and Makovicky 1999, American Museum Novitates 3282, within
-  2 %). Its bones are measured: metatarsal III is 99.1 mm in the paper's tables. For the femur and the tibiotarsus the
+- Leg joints. Joint centers lie inside the bones, so the distance between two joints is not the length of the bone
+  between them. Hip to knee 0.168, knee to ankle 0.228 and ankle to the base of toe III 0.103 come from circles fitted
+  to the joint surfaces on the photographs of IGM 100/986 (Norell and Makovicky 1999, American Museum Novitates 3282,
+  within 2 %). The thigh is shorter than its femur. The knee and the ankle each turn inside the lower end of the bone
+  above them, so the shank is as long as its tibiotarsus and the metatarsus 4 mm longer than metatarsal III. The bones
+  are measured: metatarsal III is 99.1 mm in the paper's tables. For the femur and the tibiotarsus the
   tables print 238 and 255 mm and the photographs show 189 and 227.5 mm (each +/-4). The model follows the photographs
   because everything else agrees with them: the widths of the same bones in the same table, the 190 mm femur and 230 mm
   skull of the fighting specimen MPC-D 100/25 (Benson et al. 2014; Barsbold and Osmolska 1999), and the 163 mm from hip
@@ -16,22 +18,23 @@ settles it.
   bones can settle it.
 - Leg angles: chosen inside published ranges. Femur 45 to 60 degrees below horizontal, knee 105 to 130 and ankle 130 to
   152 degrees on the inside (Bishop et al. 2018, PeerJ 6:e5777, for the close relative Troodon, and Macaulay et al.
-  2023). Rules from ground birds give these legs a hip height of 0.41 to 0.47 (Bishop et al. 2018, PLoS ONE
-  13:e0192172; Dececchi et al. 2020, PLoS ONE 15:e0223698).
-- Hips 0.058 apart (+/-0.003): estimated from the 57.9 mm of the digitized mount.
+  2023). They put the hips 0.441 up (0.41 to 0.47). Rules from ground birds give these legs 0.41 to 0.44 (Bishop et al.
+  2018, PLoS ONE 13:e0192172; Dececchi et al. 2020, PLoS ONE 15:e0223698).
+- Hips 0.058 apart (0.052 to 0.070): estimated from the 57.9 mm of the digitized mount.
 - Toes: bones measured (Norell and Makovicky 1999, Table 3) except the third bone of toe III and the claws, which are
-  estimated. The second bone of the raised toe is folded back by 120 degrees, chosen between the 150 degrees of the
-  articulated foot of IGM 100/985 (Norell and Makovicky 1997, Fig. 6B) and the 102 degrees that Bishop 2019 allows for
-  Deinonychus. The 12 degrees between toes III and IV are chosen: that foot has 0 to 5, tracks have 5 to 27.
+  estimated. The second bone of the raised toe is folded back over the first by 136 degrees, chosen between the 150
+  degrees of the articulated foot of IGM 100/985 (Norell and Makovicky 1997, Fig. 6B) and the 102 degrees that Bishop
+  2019 allows for Deinonychus. The 12 degrees between toes III and IV are chosen: that foot has 0 to 5, tracks have 5
+  to 27.
 - Trunk, neck, shoulder and arm: estimated from the bones of IGM 100/986 and 100/982 and of the close relatives
   Linheraptor (Xu et al. 2010) and Shri devi (Turner et al. 2021). Neck 0.25 along its curve (0.21 to 0.29), shoulder
   +/-0.015 forward, +/-0.010 up and +/-0.008 out. The arm is folded like a wing, chosen inside the ranges of Senter and
   Robins 2015: elbow 43 to 90, wrist 77 to 108 degrees.
 - Skull: 230 mm long at most in MPC-D 100/25, measured, and carried 7 degrees nose-down (0 to 15, chosen).
 - Tail 0.766 long (0.68 to 0.84): vertebrae 1 to 25 measured (Norell and Makovicky 1999, Table 5), the rest estimated.
-- Mass 15 kg: estimated from a volume by Dececchi et al. 2020 (13.5 to 19.6) and by Turner et al. 2007. Macaulay et al.
-  2023 give 14.4, and the flesh outline of the art sources gives 13.9 (13.2 to 14.7) without feathers. The split over
-  the parts is that outline's.
+- Mass 15 kg: the volume estimate that Dececchi et al. 2020 list (13.5 to 19.6 from the girth of femora) and the
+  estimate of Turner et al. 2007 for the animal with the quill knobs. Macaulay et al. 2023 give 14.4, and the flesh
+  outline of the art sources gives 13.9 (13.2 to 14.7) without feathers. The split over the parts is that outline's.
 - Center of mass: 0.121 ahead of the hips and 0.015 below them in that outline, 0.105 ahead in Macaulay et al. 2023,
   both estimated. This animal keeps it at 0.100, where its scripted walk is safest (the comment at the pelvis in the
   MJCF).

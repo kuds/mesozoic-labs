@@ -45,6 +45,25 @@ Open items are mirrored into [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) per the
 > in [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) ("Velociraptor plant"). The review below is unchanged and describes the plant
 > as reviewed.
 
+> **Status note (2026-12-23).** Physics r7 (decision D-D86, `configs/plant_versions.toml` note 31) rebuilds the body to
+> the evidence-based proportions of an adult. Every finding stays closed. The [review of the new
+> body](VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) has the evidence. Measured on r7 at the home pose, r5 in brackets:
+>
+> - **Finding 4 (R8):** the 0.416 for MT III / femur, here and in the note above, rests on the printed femur of 238 mm.
+>   The photographs in the same paper show 189 mm, which gives 0.52 for MT III / femur and 1.20 for tibiotarsus / femur.
+>   The joint centers are 168, 228 and 103 mm apart [238.0, 255.0, 99.1]. The metatarsus shaft is 11.6 mm clear of the
+>   floor [14.4], and the pad and digits III and IV carry 0.331 / 0.345 / 0.324 of each foot's load
+>   [0.299 / 0.365 / 0.336].
+> - **Finding 6 (R5):** each claw's servo is still bounded at ±4 N·m, 62 N at the farthest point of its longer claw [65].
+> - **Findings 8 and 9:** hip pitch, knee and ankle still rest in the middle of their ranges. The knee is at 112° and the
+>   ankle at 136° interior [125.0, 151.5], and the femur is 43° from vertical [35.1].
+> - **Finding 10:** neck and head keep their joints and servos on a shorter, steeper neck.
+> - **Finding 11:** the arms are still welded and do not collide: upper arm 127, forearm 98 and hand 177 mm to the
+>   fingertips, 0.135 kg each [160, 120 and 175 mm, 0.30 kg].
+> - **§6's tail question:** the tail is 0.83 of 15.0 kg, 5.5% [13.7%]. The reconstructed outline is slim there.
+>
+> Every Velociraptor checkpoint from physics r6 or earlier is refused.
+
 Every claim below is either a number measured on the committed plant or a
 published figure with a citation. Where a recommendation rests on a judgement
 call rather than a measurement, it says so.

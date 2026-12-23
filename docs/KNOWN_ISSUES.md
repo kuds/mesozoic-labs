@@ -87,7 +87,9 @@ robustness, **LOW** = cosmetic / QoL.
       3042-3045), after a 1.92 s allowance.
     - On the velociraptor one episode, seed 3045, falls at step 373, and its
       truncated trace also fails the lead-swap bar; the other 19 pass every
-      bar.
+      bar. *Update (2026-12-23):* the velociraptor walk rewritten for physics
+      r7 passes every bar on all 20 under its matched 0.230 m/s, and the
+      gate passes.
     - At the dibothrosuchus' and the velociraptor's matched commands, which
       lie inside their velocity tolerances, even the statue reads in
       tolerance; there the speed ratio and the gait clause are what the
@@ -195,6 +197,14 @@ robustness, **LOW** = cosmetic / QoL.
   seeds while the impact term prices only from 3.0 body weights, stays at
   2.0 by the maintainer's decision of 2026-11-09, as a settle-window chatter
   screen (it admits σ 0.02–0.03; `hold.toml`).
+  *Update (2026-12-23):* one seed certified on physics r6, which moves like
+  r5 (run `20261215_160857`), with its left MTP pad loaded on every window
+  step. Physics r7 (D-D86, `configs/plant_versions.toml` note 31) refuses that
+  checkpoint and nothing has trained on r7, so this entry stays open. The r7
+  statue stands on pad / digit III / digit IV at 0.331 / 0.345 / 0.324 of each
+  foot's load. It reaches the horizon on 40/40 to σ 0.10, 38/40 at 0.11, 17/40
+  at 0.135 and 0/40 from 0.20. Under N(0, 0.05) command noise it breaks the
+  settle-peak bar of 2.0 on 36 of 40 seeds.
 
 <!-- The two items below come from the 2026-08-05 stage-1 bounce
      investigation and its addenda; full evidence in
@@ -1175,6 +1185,10 @@ robustness, **LOW** = cosmetic / QoL.
   half the peak now stop a run with up to ten stand commands out of 30 for
   Brachiosaurus and up to nine for Dibothrosuchus. The default evaluation
   seed gives four stands for each, so both would stop in that case.
+  **2026-12-23 update (decision D-D86).** On velociraptor physics r7 the
+  stance floor is 0.45 x 3732.8 = 1679.8 and the walk's 2.4 x 928.3 = 2227.9.
+  From the matched reference walker's level a return to standing stops the
+  run at 6 or fewer stands of 30 again, on 84.7% of evaluation seeds.
 - **LOW** — **an early stop by the collapse backstop is invisible in the run
   records (verified 2026-09-23).** Run `20260923_020654` stopped both nodes
   at 1,450,000 steps; `stage_config.json` keeps the budget in `run.timesteps`
@@ -1277,7 +1291,8 @@ robustness, **LOW** = cosmetic / QoL.
   T. rex's neck is; the head-tip and skull height terminations (0.07 m and
   0.28 m, every physics substep) end a head dip on the flat floor before any
   head geom touches it. The T. rex's probe pattern is now the template for
-  terrain.
+  terrain. *Update (2026-12-23):* on physics r7 (D-D86) the two limits follow
+  the smaller body, 0.06 m and 0.25 m.
 
 - **MEDIUM** — **the policy saturates its action bound, and the
   `diagnostics/action_*` family mixes pre-clip and post-clip quantities.**
@@ -1536,7 +1551,9 @@ robustness, **LOW** = cosmetic / QoL.
   walker no longer loads since T-Rex physics r8 (D-D24, 2026-10-06), nor the
   velociraptor walker since velociraptor physics r3 (D-D25, the same day),
   whose keyframe puts the toes at −0.5 mm of contact instead of −44.6 mm; the
-  finding stands for the walkers that replace them.
+  finding stands for the walkers that replace them. *Update (2026-12-23):* on
+  velociraptor physics r7 (D-D86) the terrain recipes cruise at 1.88 m/s on
+  100 m maps with 125 mm cells. No walker has been trained for this body.
 
 <!-- The items below come from the 2026-09-28 gait audit: CPU replays of
      the certified nodes and zero-action rollouts of every stage gate, with
@@ -1809,14 +1826,16 @@ robustness, **LOW** = cosmetic / QoL.
 - **MEDIUM** — **hold exploration noise is set against the statue's noise
   cliff on two plants only (read from the configs 2026-11-26).** The
   velociraptor (std 0.10, `log_std_init = -2.30`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:259`) and the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:279`) and the
   anatomical Compsognathus (0.135, `-2.0`,
   `configs/compsognathus_longipes/anatomical/hold.toml:207`) start at a σ
   their statue was measured to survive (the entry "σ 0.20 of exploration noise
   topples the anatomical compsognathus statue" has its numbers), and only they
   have a noise-tolerance test (`test_anatomical_noise_tolerance.py` in
   `environments/velociraptor_mongoliensis/tests/` and
-  `environments/compsognathus_longipes/tests/`). The T. rex's 0.22 (`-1.5`,
+  `environments/compsognathus_longipes/tests/`). *2026-12-23:* on
+  velociraptor physics r7 the statue stands on 40/40 at its 0.10 and on 38/40
+  at 0.11. The T. rex's 0.22 (`-1.5`,
   `configs/tyrannosaurus_rex/anatomical/hold.toml:518`) was set from reward
   cost and short PPO runs and sits above its statue's cliff by decision
   (D-D27). The rest have no measurement:
@@ -1907,6 +1926,27 @@ robustness, **LOW** = cosmetic / QoL.
   when the current certified pair is available. The existing recovery
   qualification targets remain unchanged.
 
+- **MEDIUM** — **the velociraptor's recover pushes are too weak to judge a
+  policy on physics r7 under most posture limits (measured 2026-12-23,
+  decision D-D86).** The stage pushes with 1.2 times the capture velocity
+  (`configs/velociraptor_mongoliensis/anatomical/recover.toml`), 22.5 N for
+  0.2 s. The zero action stays up through these pushes on 40 of the 40 panel
+  seeds 3042–3081 (20 of 40 on r6). The gate asks a policy to recover more
+  often than the zero action, by `min_paired_success_delta_lcb` 0.10. On 40
+  episodes even a policy that never fails reaches that only if the zero action
+  fails on 14 or more. The posture limits that decide what counts as recovered
+  are 1.5 times the 99.9th percentiles of the certified hold's quiet stand,
+  and no hold is certified on r7. With the limits of both Compsognathus
+  profiles (5 mm, 0.08 rad, 0.08 m/s) the zero action recovers on 40 of 40 (9
+  of 40 on r6). With limits of 2 mm, 0.02 rad and 0.03 m/s or wider it
+  recovers on 27 or more, so the gate is out of reach. With the limits of its
+  own quiet stand (1.4 mm, 0.0125 rad, 0.018 m/s) it recovers on 1. At 1.5
+  times the capture velocity (28.1 N) it stays up on 15 and recovers on 6
+  under the Compsognathus limits. Open: after the first certified r7 hold,
+  freeze the two null panels before the recover stage trains, and raise the
+  multiple if the zero action recovers too often. That moves the recover task
+  digest.
+
 - **LOW** — **a Compsognathus hold is checked against its recovery judge
   only when the recover node starts (read from the code 2026-11-26).** The
   95% quiet safe-set occupancy a hold checkpoint must reach before its
@@ -1952,6 +1992,9 @@ robustness, **LOW** = cosmetic / QoL.
   non-terminating geom is the metatarsus shaft, 14.4 mm clear (then the claw
   19.5 mm and the shank 109 mm), and the height floor of 0.33 m allows a
   root drop of 0.219 m.
+  *Update (2026-12-23):* on velociraptor physics r7 (D-D86) the shaft is
+  11.5 mm clear (then the claw 31.6 mm and the shank 135 mm), and the height
+  floor of 0.27 m allows a root drop of 0.172 m.
 
 <!-- The items below come from the 2026-08-28 RL pipeline gap review
      (reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md, whose appendix B records
@@ -2023,7 +2066,7 @@ robustness, **LOW** = cosmetic / QoL.
   stays manual ([NEXT_STEPS.md](NEXT_STEPS.md) asks for a re-judgement on
   7042–7081 before a T-Rex stance is handed on), and of the other stances only
   the velociraptor's declares the rail (2026-11-06,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:539`; the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:597`; the
   anatomical Compsognathus is the next entry).
 
 - **MEDIUM** — **the anatomical Compsognathus hold certifies on the
@@ -2034,10 +2077,10 @@ robustness, **LOW** = cosmetic / QoL.
   (`configs/compsognathus_longipes/anatomical/hold.toml:199-201`). Only the
   T. rex and the velociraptor declare `certification_seeds = 2`
   (`configs/tyrannosaurus_rex/anatomical/hold.toml:1030`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:665`), the
-  500,000-step checkpoint archive (:1049 and :657), the hop watch that stops a
-  seed still hopping when the entropy bonus runs out (:1152-1167 and :676-689)
-  and the `max_hop_or_fall_episodes = 1` rail (:887 and :539). The
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:730`), the
+  500,000-step checkpoint archive (:1049 and :722), the hop watch that stops a
+  seed still hopping when the entropy bonus runs out (:1152-1167 and :741-755)
+  and the `max_hop_or_fall_episodes = 1` rail (:887 and :597). The
   Compsognathus hold declares none of them and gives a reason for the rail
   alone ("adding one is a separate threshold decision", :354-355). So its
   default of one seed (`gate_schema.py:594-601`) publishes a single certified
@@ -2460,6 +2503,9 @@ robustness, **LOW** = cosmetic / QoL.
   the phase-on screens and the T. rex show it, and whether it matters for locomote or a
   build. The run's `gate_progress.npz` (`action_ac_rms_per_actuator`,
   `action_freq_hz`) shows it.
+  *Update (2026-12-23):* that policy belongs to physics r6, and physics r7
+  (D-D86) refuses its checkpoint. Whether a hold trained on r7 chatters in the
+  same way is not known.
 
 ## Infrastructure
 
@@ -2894,7 +2940,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
   needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`
-  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`,
+  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:730`,
   `configs/tyrannosaurus_rex/anatomical/hold.toml:1030`): the deliverable
   stays provisional until two distinct-seed runs of one recipe certify it.
   `replication.discover_replicates` (`environments/shared/replication.py:100`)
@@ -3054,6 +3100,20 @@ its other findings are closed by velociraptor physics r5, the life-size
 plant (the maintainer's decision of 2026-11-08; note 22 and the review's
 dated status note), as each item below says. Measured on the r5 MJCF by the
 review's protocol (home keyframe, `key_ctrl` held, 3000 MuJoCo steps).
+
+*Update (2026-12-23):* physics r7 (D-D86, `configs/plant_versions.toml` note 31) rebuilds the body to the
+evidence-based proportions of an adult ([review](reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md)). The items
+below stay closed and keep the values of their dates. The femur of 238.0 mm behind the 0.416 in the first one comes
+from a printed table that the photographs in the same paper contradict: they show 189 mm for the femur and 227.5 mm
+for the tibiotarsus, so MT III / femur is 0.52 and tibiotarsus / femur 1.20. On r7 the joint centers are 168, 228 and
+103 mm apart, the metatarsus shaft sits 11.6 mm clear of the floor, and the pad and digits III and IV carry
+0.331 / 0.345 / 0.324 of each foot's load. Each claw's ±4 N·m is 62 N at its farthest point, 0.42 body weights. The
+knee is at 112° and the ankle at 136° interior, the femur 43° from vertical, and hip pitch, knee and ankle still rest
+at 50% of their ranges. Upper arm, forearm and hand are 127, 98 and 177 mm long, 81% of the three leg distances
+together, and each arm weighs 0.135 kg. Of the residuals, the center of mass in Macaulay et al.'s neutral posture sits
+0.046 m below the hip, further from their 0.065–0.078 m than r5's, the digit III and IV capsules are 779 and
+676 kg/m³, and a straightened shank now meets the upper arm, once the hip flexes 30° past the stance. It reaches the
+hand and the forearm nowhere in the hip's range.
 
 - ~~**HIGH (fidelity) — the metatarsus is 78% too long**~~ **FIXED** (physics
   r5): femur 238.0, tibia 255.0 and MT III 99.1 mm joint to joint, IGM
@@ -3417,8 +3477,8 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     random steps.
   - *The ratio.* SB3 counts `train_freq` in vector-env steps, each `n_envs`
     transitions. `train_freq = 16` with `gradient_steps = 8`, commented "2:1
-    data-to-update ratio" (the velociraptor's `hold.toml:295-296` and
-    `locomote.toml:137-138`, the T. rex's `hold.toml:575-576` and
+    data-to-update ratio" (the velociraptor's `hold.toml:321-322` and
+    `locomote.toml:125-126`, the T. rex's `hold.toml:575-576` and
     `locomote.toml:168-169`, the dibothrosuchus' `hold.toml:75-76`), is 8
     transitions per update on the notebook's 4 envs and 16 on the CLI's 8; the
     brachiosaurus' 4 and 4, "Match train_freq to maintain update-to-data
@@ -3430,11 +3490,11 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     derives it.
   - *"Match PPO".* `learning_rate = 3e-4` is commented "Match PPO starting LR"
     on the velociraptor, brachiosaurus and dibothrosuchus hold stages
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:288`,
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:314`,
     `configs/brachiosaurus_altithorax/anatomical/hold.toml:50`,
     `configs/dibothrosuchus_elaphros/anatomical/hold.toml:68`) and `gamma =
-    0.99` "Match PPO" on the first two (:290, :53), beside `[ppo]` tables at
-    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:289)
+    0.99` "Match PPO" on the first two (:316, :53), beside `[ppo]` tables at
+    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:315)
     and the brachiosaurus' is "Larger than PPO's 64" (:51), where both `[ppo]`
     tables say 128. The T. rex's `train_freq` and `gradient_steps` cite the
     "proven raptor SAC config" (`hold.toml:575-576`,
@@ -3708,7 +3768,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     tolerance in the locomote env (:152-159). The default chain does neither
     and warm-starts the locomote stage from one seed's hold: `certification_seeds = 2`
     is a publication bar, not a gate threshold
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`);
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:730`);
   - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
     on near-default tables, three `[ppo]` keys and two `[sac]` keys
     (`configs/allosaurus_fragilis/anatomical/hold.toml:11-18`, copied into
@@ -3776,7 +3836,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
     cell refuses it under SAC since decision D-D79, 2026-11-28);
   - the T. rex and velociraptor holds' mirror-symmetric PPO (`[ppo] symmetry
     = "mirror_kl"`, `configs/tyrannosaurus_rex/anatomical/hold.toml:511` and
-    `configs/velociraptor_mongoliensis/anatomical/hold.toml:252`) is dropped
+    `configs/velociraptor_mongoliensis/anatomical/hold.toml:272`) is dropped
     with no log: `pop_symmetry_config` runs only
     when `algorithm == "ppo"` (`train_base.py:2106`);
   - the T. rex recover stage, whose TOML says "this stage is PPO-only" and extends

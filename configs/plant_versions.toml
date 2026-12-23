@@ -653,9 +653,9 @@ canonical_mujoco_version = "3.10.0"
 #     (decision D-D86, December 2026).  Physics r5 and r6 set the leg joints a
 #     whole bone's length apart, and took the lengths of the femur and the
 #     tibiotarsus, 238 and 255 mm, from Table 2 of Norell and Makovicky (1999).
-#     A joint turns inside the bones, so two joints lie closer together than
-#     the ends of the bone between them.  And the photographs of IGM 100/986 in
-#     the same paper, four of each bone with a scale bar, show 189 and 227.5
+#     Joints turn inside the bones, so the distance between two of them is not
+#     the length of the bone between them.  And the photographs of IGM 100/986
+#     in the same paper, four of each bone with a scale bar, show 189 and 227.5
 #     mm.  The other bones of that animal and of other adults fit the
 #     photographs.  No published correction of the table was found, and only a
 #     new measurement of the bones can settle it.  The hips of r6 stood at 0.32

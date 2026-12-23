@@ -1195,10 +1195,10 @@ def _mirror_env_attributes(src: Any, em: EnvMirror) -> dict[str, Any]:
     source's and the alternation ratios differ.  This holds from any state, an empty history at reset included
     (measured with ``gait_symmetry_weight`` 1.0 and small smooth actions mirrored from a seeded reset: on the
     dibothrosuchus locomote stage, seed 3044, the histories ``[A]`` and ``[B]`` both gain ``A, B`` at step 5 and the
-    rewards differ by 0.5; the velociraptor locomote stage, seed 3042, diverges the same way from step 13), while
-    the observations stay mirror images.  So an env whose ``gait_symmetry_weight`` is positive and that keeps a
-    touchdown history is refused; with the weight 0 (every biped stage, both quadruped hold stages) the gait reward is 0
-    and the relabel is a correct state map for the reward, the observation and the termination.  The
+    rewards differ by 0.5; the velociraptor locomote stage on physics r6, seed 3042, diverges the same way from step
+    13), while the observations stay mirror images.  So an env whose ``gait_symmetry_weight`` is positive and that keeps
+    a touchdown history is refused; with the weight 0 (every biped stage, both quadruped hold stages) the gait reward is
+    0 and the relabel is a correct state map for the reward, the observation and the termination.  The
     ``alternation_ratio`` diagnostic reads the history at any weight and stays order-dependent.
     """
     have = vars(src)
