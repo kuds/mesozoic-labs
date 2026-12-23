@@ -459,7 +459,7 @@
     },
     "velociraptor_mongoliensis": {
       "anatomical": {
-        "bundle_sha256": "sha256:8671a39927ba6b8fb80b97abc49c06215397fc2e8429a6c3f8e4ca3e28caa424",
+        "bundle_sha256": "sha256:4b4bd0625a565553f882e8a764ca7dcdf580f48af76f6ea70c431652035df019",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.velociraptor_mongoliensis.anatomical.env:VelociraptorMongoliensisAnatomicalEnv",
         "model_path": "environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml",
@@ -467,23 +467,23 @@
           "nq": 30,
           "nu": 17,
           "nv": 29,
-          "revision": 6,
+          "revision": 7,
           "schema": "mesozoic.mujoco-physics/v1",
-          "sha256": "sha256:be9a358f359e04a45ca323b902c1ca0cbf1761fc659dfccb7bb48381af354e09"
+          "sha256": "sha256:026bd964ed7e84e1b9a4a2d204955cfccbfb99ac8743cbe4b0afdb538731d6a5"
         },
         "policy_interface": {
           "action_dim": 17,
           "observation_dim": 67,
           "observation_schema": "bipedal-heading-free/v1",
-          "revision": 16,
+          "revision": 17,
           "schema": "mesozoic.policy-interface/v1",
-          "sha256": "sha256:b3c068d3e37a6a750f6ab7b86ae9b828a5ffe2b607d30aba30c8da36b056d5b9"
+          "sha256": "sha256:07611297e244ba172843bed1f40f5f6d76a0786e6c34be1f7d94b87e2700c823"
         },
         "source": {
-          "closure_sha256": "sha256:6a771e1b5b1051cf3ce6a84dcb20c1956af9af613ae76b07d7080d64208d3a25",
+          "closure_sha256": "sha256:cf0583bd551fcf492f6b004f8148c21522884cdcc8e4ae16cb74e1178b9c63d5",
           "dependencies": [
             {
-              "content_sha256": "sha256:c74bebb79ee481656497c5f9df618f1e990bae6993031f36f0a38d9a456a1f8e",
+              "content_sha256": "sha256:f046d9c24f52ec5fe464ac1b0d1cd5e2439c7921303a4c3cfa09fa0f6e122eca",
               "kind": "mjcf",
               "logical_path": "environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml"
             }
@@ -493,9 +493,9 @@
         },
         "species": "velociraptor_mongoliensis",
         "visual": {
-          "revision": 7,
+          "revision": 8,
           "schema": "mesozoic.mujoco-visual/v1",
-          "sha256": "sha256:e2fa36aee647634cc23c6939f99afd66410e5194e95535628075f7a9263ba45a"
+          "sha256": "sha256:4203ee44c108022e43e60505abb62876cd97491372a0af698f981a5ef528421f"
         }
       }
     }

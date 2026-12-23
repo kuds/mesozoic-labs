@@ -649,10 +649,84 @@ canonical_mujoco_version = "3.10.0"
 #     2.0 -> 2.1 m/s).
 # Visual r6 adds the articulated feathered body surface, differentiated digits
 # and recurved unguals over the specimen-scale r5 mechanical model.
+# 31. The Velociraptor rebuilt to the proportions of an evidence-based adult
+#     (decision D-D86, December 2026).  Physics r5 and r6 set the leg joints a
+#     whole bone's length apart, and took the lengths of the femur and the
+#     tibiotarsus, 238 and 255 mm, from Table 2 of Norell and Makovicky (1999).
+#     A joint turns inside the bones, so two joints lie closer together than
+#     the ends of the bone between them.  And the photographs of IGM 100/986 in
+#     the same paper, four of each bone with a scale bar, show 189 and 227.5
+#     mm.  The other bones of that animal and of other adults fit the
+#     photographs.  No published correction of the table was found, and only a
+#     new measurement of the bones can settle it.  The hips of r6 stood at 0.32
+#     of the animal's length, those of the evidence at 0.29.
+#
+#     R7 takes the joint centres from circles fitted to the joint surfaces on
+#     the photographs, and the rest of the skeleton from the evidence file
+#     named in the MJCF: hip to knee 0.168 m (r6 0.238), knee to ankle 0.228
+#     (0.255), ankle to the middle toe's base 0.103 (0.099), neck 0.243
+#     (0.307), skull 0.219 (0.230), tail 0.766 (0.820), snout to tail tip 1.514
+#     (1.737).  In side view the femur stands 43 deg, the shank 25 and the
+#     metatarsus 19 from vertical (35, 20 and 8.5), which puts the hips 0.442 m
+#     up at home (0.549).  The mass stays 15.0 kg.  The evidence's outline
+#     shares it out: trunk 9.25 kg (7.1), neck 0.86 (0.90), head 0.61 (0.75),
+#     tail 0.83 (2.05), each leg 1.59 (1.80) and each arm 0.135 (0.30).  The
+#     centre of mass lies 0.100 m ahead of the hips and 0.026 m below them
+#     (0.113 and 0.032).
+#     The bases of the middle toes stand 0.120 m apart (0.159), wider than the
+#     0.080 m of the evidence's walking pose, so that the animal stands without
+#     control: at 0.080 m the zero action stood on 37 of 40 noisy starts, and
+#     the scripted walk fell on every seed at 0.080 and at 0.100 m.
+#
+#     The joint tree, the actuator and sensor order, the 67 observations and
+#     the 17 actions are unchanged, and so is every gain, spring, damping and
+#     force limit of r5.  Each foot still stands on a pad and digits III and IV
+#     (pad radius 15 -> 12.5 mm).  The same gains hold the lower body more
+#     stiffly: hip roll keeps 2 x (kp + spring) = 288 N.m/rad, 4.70 times the
+#     settled m.g.h of 61.2 N.m (r6 3.79 times 76.1).  The joint ranges keep
+#     their widths and move with the stance: hip pitch -108 to 22 deg (-100 to
+#     30), knee 18 to 118 (5 to 105), ankle -94 to 6 (-78.5 to 21.5) and claw 70
+#     to 148 (-38 to 40).  Only the passive digit II gets a narrower one, -60 to
+#     -50.9 (-50 to -31).  scripts/solve_preloads.py, new, solves the home
+#     controls and the spring preloads, and the statue settles within 0.0005 deg
+#     of the home pose (0.0026).
+#
+#     Re-measured with it: healthy_z_range (0.33, 1.09) -> (0.27, 0.87) m, the
+#     head_contact / skull_low limits 0.07 / 0.28 -> 0.06 / 0.25 m and the
+#     reward probe amplitude 0.13 -> 0.11.  natural_pitch stays 0.002 rad.
+#     Lengths in the stage files scale by 0.805, the ratio of the settled hip
+#     heights (0.4419 / 0.5489 m), and speeds and times by its square root,
+#     0.897, which keeps every Froude number: cruise 2.1 -> 1.88 m/s, tracking
+#     window 0.70 -> 0.63 s (the reference walk's stride on each body).  The
+#     reward weights, the exploration noise at the start and every angle, load
+#     and count bar carry.  The push that recover derives falls from 23.1 to
+#     22.5 N.
+#
+#     The statue: clean on 40/40 of the certification seeds 3042-3081 at each
+#     of the six headings, and on 480/480 episodes out of sample.
+#     With action noise of 0.10 on every command, where the Hold recipe starts,
+#     it stands on 40 of 40 seeds (r6 38), at 0.12 on 31 (33) and at 0.15 on 7
+#     (7).
+#     Statue references: hold 3732.82 +/- 9.50 (r6 3728.36 +/- 14.29) and
+#     locomote 928.32 +/- 1504.51 (927.24 +/- 1501.33).
+#     scripts/reference_walk.py walks it at 0.230 m/s in strides of 0.145 m
+#     (0.257 and 0.18) and reaches 20 s on 16 of 16 noisy starts (15 of 16).
+#     Two measurements got worse.  A backward lean of 31.6 deg brings the
+#     tail to the floor (39.1), and a slow push of 7.1 % of the body weight
+#     from the side tips the statue (7.9; forward and backward it holds more).
+#     Under action noise it now falls to the side, where r6 fell forward.
+#
+#     PHYSICS moves 6 -> 7, VISUAL 7 -> 8, and the POLICY INTERFACE 16 -> 17
+#     because the home controls, the control ranges and the touch volumes
+#     changed.  Every Velociraptor checkpoint of physics r6 or earlier is
+#     refused, the certified Hold of run 20261215_160857 among them; no widen
+#     applies.  No policy has been trained on this body, and nobody has shown
+#     that one can be.  See
+#     docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md.
 [plants.velociraptor_mongoliensis.anatomical]
-physics_revision = 6
-policy_interface_revision = 16
-visual_revision = 7
+physics_revision = 7
+policy_interface_revision = 17
+visual_revision = 8
 observation_schema = "bipedal-heading-free/v1"
 
 # 4. The T-Rex theropod stance correction.  The home keyframe stood the animal

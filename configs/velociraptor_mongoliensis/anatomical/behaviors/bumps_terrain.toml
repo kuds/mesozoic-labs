@@ -9,9 +9,9 @@ parent = "locomote"
 timesteps = 2000000
 
 [commands]
-cruise_speed = 2.1 # m/s, the locomote gate: r4's 2.0 Froude-matched to the r5 hip height (x 1.042)
-speed_scale = 2.6 # The locomote stage's forward_vel_max, r4's 2.5 x 1.042
-lateral_speed_scale = 2.6
+cruise_speed = 1.88 # m/s, the locomote gate: r6's 2.1 Froude-matched to the r7 hip height (x 0.897)
+speed_scale = 2.33 # The locomote stage's forward_vel_max, r6's 2.6 x 0.897
+lateral_speed_scale = 2.33
 yaw_rate_scale = 0.6
 turn_increment_max = 0.0
 yaw_rate_max = 0.3
@@ -21,21 +21,21 @@ switch_interval_s = 6.0
 enabled = true
 mode = "gentle"
 template = "bumps"
-extent = 55.0 # Half-extent; fits a 25-second cruise plus the full animal
+extent = 50.0 # Half-extent; fits a 25-second cruise plus the full animal
 nrow = 801
 ncol = 801
 apron_radius = 1.5 # Flat spawn disk contains the model, including its tail
 blend_width = 0.8
 max_height = 4.4
 max_slope_degrees = 3.0
-roughness_amplitude = 0.0075
-wavelength_min = 0.8
-wavelength_max = 2.0
+roughness_amplitude = 0.006
+wavelength_min = 0.64
+wavelength_max = 1.6
 episode_variation = 0.15
-feature_height = 0.01 # Metres; final physical heights also obey the grade cap
-feature_radius_min = 0.45
-feature_radius_max = 0.7
-feature_density = 0.6 # Planned centers per square metre
+feature_height = 0.008 # Metres; final physical heights also obey the grade cap
+feature_radius_min = 0.38
+feature_radius_max = 0.56
+feature_density = 0.93 # Planned centers per square metre
 
 # Each shuffled block of four episodes: one on the original plane, three on this terrain.
 [terrain_sampler]
@@ -48,7 +48,7 @@ terrain_contact = 0
 
 [env]
 max_episode_steps = 2500 # 25 seconds at this species control timestep
-course_distance = 10.0 # Radial progress diagnostic, not a success gate
+course_distance = 9.0 # Radial progress diagnostic, not a success gate
 
 [ppo]
 learning_rate = 0.00005

@@ -2,7 +2,7 @@
 
 Run from the repository root with
 `python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode switch --speed 0.235`
-or supply `--checkpoint path/to/locomote.zip --speed 1.05` with its VecNormalize sidecar beside it.
+or supply `--checkpoint path/to/locomote.zip --speed 0.94` with its VecNormalize sidecar beside it.
 
 All three requests share a single episode, spawn heading and tracking history. The
 scripted walk has a fixed slow gait irrespective of the request. "switch" commands
@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
         argv,
         model_id=MODEL,
         description=__doc__,
-        default_speed=1.05,
+        default_speed=0.94,
         default_seed=16042,
         probe=run,
         load_sb3_checkpoint=load_sb3_checkpoint,
