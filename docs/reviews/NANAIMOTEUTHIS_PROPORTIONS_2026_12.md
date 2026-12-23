@@ -13,7 +13,7 @@ The 8 m swimmer has a new body. Only lower jaws of this animal have been found, 
 Three things are choices.
 
 - **Size.** The model is 8.0 m long from the mantle tip to the longest arm tip, as before. The paper gives 6.6 to 18.6 m. Its authors read one jaw against 12 living species, and each species gives a different length.
-- **Build.** The paper places the animal in a long-bodied group of finned octopuses that holds two different builds. The model follows *Cirrothauma magna*, called build A here: a web almost to the arm tips, long thread-like cirri and small suckers. Build B is the muscular *Cirroctopus*, with a web about half as deep, short cirri and larger suckers. The fossils do not decide between them. Build A needs less enlargement. The largest measured *C. magna* was 1.70 m long, so 8 m is 4.7 times its length. The largest measured *Cirroctopus* was 0.49 m long, which makes it 16 times. The worn jaws show that the animal often crushed hard shells and bones. In our view that suits the muscular build better, so build B is as defensible.
+- **Build.** The paper places the animal in the long-bodied group of finned octopuses. Four living families belong to this group, and they differ in build. Two of these builds were compared for the model. It follows *Cirrothauma magna*, called build A here: a web almost to the arm tips, long thread-like cirri and small suckers. Build B is the muscular *Cirroctopus*, with a web about half as deep, short cirri and larger suckers. The fossils do not decide between them. Build A needs less enlargement. The largest measured *C. magna* was 1.70 m long, so 8 m is 4.7 times its length. The largest measured *Cirroctopus* was 0.49 m long, which makes it 16 times. The authors of the paper conclude from the heavy wear of the jaws that the animal often crushed hard shells and bones. In our view that suits the muscular build better, so build B is as defensible.
 - **Pose.** Living animals glide with the arms together and the web shut around them. They also open the crown into an umbrella. The model keeps the closed pose and cannot open.
 
 ## What was wrong
@@ -79,7 +79,7 @@ Where sources disagree, living and fresh animals count for more than museum ones
 | Simulated volume of mantle and head / arms / fins | 1.62 / 0.99 / 0.16 m³ | 1.28 / 1.65 / 0.15 m³ |
 | Center of mass behind the mantle tip | 2.21 m | 2.73 m |
 
-With its arms laid straight the animal is 8.00 m long. The slight flare of the arm tips costs 18 mm in the resting pose.
+With its arms laid straight the animal is 8.00 m long. The slight flare of the arm tips costs 18 mm in the resting pose. The arm bases are spaced evenly around an oval that is wider than it is high, as the evidence gives them. Seen from the axis of the body, they therefore stand 4.0 to 4.5° nearer to the sides than the 22.5, 67.5, 112.5 and 157.5° of the evidence table. That is inside its range of ±5°.
 
 The mantle, the two fins, their four servos, the sensors and the four fin amplitudes that a policy sets keep their names, number and order. The arms have new names, `left_arm_1` to `right_arm_4` with pair 1 on top, because "long" and "curled" no longer describe them. Each arm still has four sections and three bends with two axes each. The simulated body is still made of 36 ellipsoids. Two of them stand for the mantle and head. They hold the estimated 1.28 m³ and stay within 0.125 m of the drawn skin. The swimmer has no plant revision. Its record is [`validation.json`](../../examples/nanaimoteuthis_haggarti/validation.json), measured again for this body.
 
@@ -170,7 +170,7 @@ The [December study](../investigations/swimmer_hydrodynamics_2026_12/README.md) 
 - **The web has no mass and no water force.** With its web the animal would weigh about 4.2 t instead of the simulated 3.2 t. The drag and the inertia of 1.0 m³ of web are missing, and so is the water it would enclose and carry along. We expect that with them the animal would start and turn more slowly. No web model was invented to fill the gap.
 - **The stroke is far too fast for this size.** It takes 2 s, as before. The small finned octopuses filmed so far take 3 to 9 s when they cruise and reach 2 s only in short bursts. For an animal of 8 m the estimate above is 12 s, within 7 to 25 s. The speeds in this review belong to the simulated stroke. They do not estimate how fast the animal swam. A slower stroke needs new controllers and is left open.
 - **The build and the size are choices.** A jaw alone cannot settle them.
-- **The fins are poor wings.** The [December physics review](CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) found this for the water model on the earlier body (item S6). It was not measured again.
+- **The fins are poor wings.** In MuJoCo's water model a fin gives at best about as much lift as drag. The [December physics review](CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) measured a ratio of 0.99 on the earlier body (item S6). It was not measured again.
 - **Nothing rights the body.** Buoyancy acts at the center of mass of each part, as before, because no living finned octopus gives a value for a righting moment.
 
 ## What this breaks
