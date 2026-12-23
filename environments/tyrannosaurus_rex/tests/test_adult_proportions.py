@@ -1,8 +1,7 @@
 """The anatomical T. rex keeps the evidence-based proportions of an adult the size of "Sue" (FMNH PR 2081).
 
-The life-size numbers below, in metres and kilograms, are those of the art sources
-(art/tyrannosaurus_rex/sculpt/adult.json), repeated here so that the check still runs if the art moves to
-its own repository. Their sources:
+The life-size numbers below, in metres and kilograms, are those of tyrannosaurus_rex/sculpt/adult.json in the
+mesozoic-skins repository, repeated here so that the check runs without it. Their sources:
 
 - Leg, foot and arm segments: joint centres of the laser-scanned "Stan" (BHI 3033) from Sellers et al. 2017
   (PMC5518979), scaled by thigh-bone length to Sue. Joint centres are closer together than whole bones are long.
