@@ -641,3 +641,53 @@ def test_the_training_history_follows_the_verdict_and_precedes_the_replays_and_p
     helper = inspect.getsource(stage_artifacts._write_training_history)
     # The library API, not the script: the script refuses an --out inside a run.
     assert "write_report(" in helper and "plot_training_history" not in helper.split('"""')[-1]
+
+
+def test_in_training_evaluations_alone_never_pass_a_reward_floor(tmp_path):
+    """Evaluation means of 1500, 2010 and 1990 do not show that the handed-on checkpoint clears 2000."""
+    import json
+    from types import SimpleNamespace
+
+    import numpy as np
+
+    from environments.shared.reporting import generate_stage_artifacts
+    from environments.shared.result_bundle import read_gate_verdict
+
+    models = tmp_path / "models"
+    models.mkdir()
+    for name in ("best_model.zip", "best_model_vecnorm.pkl"):
+        (models / name).write_bytes(b"fake")
+    np.savez(
+        tmp_path / "evaluations.npz",
+        results=np.repeat([[1500.0], [2010.0], [1990.0]], 4, axis=1),
+        ep_lengths=np.full((3, 4), 1000),
+        timesteps=np.array([100, 200, 300]),
+    )
+    curriculum = {
+        "gate_kind": "reward_and_length/v1",
+        "gate_schema_version": 1,
+        "min_avg_reward": 2000.0,
+        "min_avg_episode_length": 500.0,
+    }
+    (tmp_path / "stage_config.json").write_text(json.dumps({"curriculum": curriculum}))
+    env = MagicMock(dt=0.01)
+    results = generate_stage_artifacts(
+        species_cfg=SimpleNamespace(
+            model_id=ModelId("dibothrosuchus_elaphros", "anatomical"), env_class=lambda **_: env, success_keys=[]
+        ),
+        stage_config={"name": "Hold", "description": "Stand", "env_kwargs": {}, "curriculum_kwargs": curriculum},
+        stage=1,
+        algorithm="ppo",
+        stage_dir=tmp_path,
+        seed=42,
+        record_videos=False,
+        generate_graphs=False,
+    )
+    # Still reported, never judged.
+    assert (results["best_eval_reward"], results["best_eval_length"]) == (2010.0, 1000.0)
+    verdict = read_gate_verdict(tmp_path)
+    assert results["publication_gate_passed"] is verdict["passed"] is False
+    assert [failure.split(" available", 1)[0] for failure in verdict["failures"]] == [
+        "no reward measurement",
+        "no episode-length measurement",
+    ]

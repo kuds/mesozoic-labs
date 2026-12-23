@@ -48,7 +48,9 @@ between 5 and 6, and rule 9 by the maintainer's stance-landing decision of
    rule 1 resolves the stage directory, so a followed record re-applies it
    at the source;
 2. that directory carries a ``gate_verdict.json`` that PASSED, hashes both
-   files of its handoff pair, and judged this node's id;
+   files of its handoff pair, and judged this node's id.  Its own record must
+   not show a reward or length floor judged without a measurement of the
+   handed-on checkpoint (``result_bundle.unmeasured_floor_reason``);
 3. the verdict's ``task_sha256`` equals the fingerprint derived from the
    CURRENT stage config and the stage directory's own recorded task — exact
    equality, the same check ``resume_same_stage`` applies;
@@ -496,7 +498,8 @@ def _rejudgment_guidance(current_gate_config: Mapping[str, Any] | None) -> str:
             "VecNormalize statistics. Preserve the original verdict and any completed bundle."
         )
     return (
-        "Re-judge with generate_stage_artifacts or, only with admissible recorded evidence, "
+        "Re-judge with generate_stage_artifacts, passing it the stage_results evaluate_stage_checkpoints returns, "
+        "or, only with admissible recorded evidence (evaluation_selected.csv for a reward_and_length/v1 gate), "
         "environments/shared/scripts/backfill_gate_verdict.py --force [--gate current]. "
         "A complete run stays as published."
     )
@@ -532,6 +535,7 @@ def _find_certified_ancestor(
         GateVerdictError,
         read_gate_verdict,
         sha256_file,
+        unmeasured_floor_reason,
         verdict_is_reusable,
     )
     from .run_exclusions import excluded_run_reason
@@ -596,6 +600,11 @@ def _find_certified_ancestor(
         raise AncestorReuseError(
             f"{stage_dir}/gate_verdict.json records a FAILED gate"
             + (f": {'; '.join(str(failure) for failure in failures)}" if failures else "")
+        )
+    unmeasured = unmeasured_floor_reason(verdict)
+    if unmeasured is not None:
+        raise AncestorReuseError(
+            f"{stage_dir}/gate_verdict.json {unmeasured}. {_rejudgment_guidance(current_gate_config)}"
         )
     if not verdict_is_reusable(verdict):
         raise AncestorReuseError(

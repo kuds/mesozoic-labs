@@ -692,6 +692,20 @@ class TestReportingPathJudgesThroughTheFrozenResolution:
         )
         assert (passed, failures) == (True, [])
 
+    @pytest.mark.parametrize("elsewhere", ["best_eval_reward", "mean_reward"])
+    def test_a_rail_reads_only_the_handed_on_checkpoints_reward(self, tmp_path, elsewhere):
+        """The in-training peak and the final checkpoint's reward do not measure the pair the panel rolled."""
+        curriculum = dict(RECOVERY_CURRICULUM, min_avg_reward=1000.0)
+        passed, failures = _judge(
+            _stage_dir(tmp_path, choice_curriculum=curriculum),
+            _successes_by_seed(),
+            curriculum=curriculum,
+            stage_results={elsewhere: 2900.0},
+        )
+        assert passed is False
+        assert len(failures) == 1 and "no reward measurement is available" in failures[0]
+        assert "the handed-on checkpoint was not evaluated" in failures[0]
+
     def test_a_rail_cannot_rescue_a_failing_recovery_verdict(self, tmp_path):
         """The rail only ever refuses; it never advances anything."""
         curriculum = dict(RECOVERY_CURRICULUM, min_avg_reward=1000.0)

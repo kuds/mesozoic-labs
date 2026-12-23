@@ -49,10 +49,13 @@ from environments.shared.stage_manifest import load_stage_manifest
 from environments.shared.task_fingerprint import MODEL_TASK_ATTRIBUTE
 
 from .ancestors_helpers import (
+    IN_TRAINING_RESULT,
     JUDGED_BY,
     LOCOMOTION_CURRICULUM,
     LOCOMOTION_TASK,
+    MEASURED_RESULT,
     OTHER_TASK,
+    REWARD_CURRICULUM,
     STANCE_CURRICULUM,
     STANCE_TASK,
     _sb3_style_zip,
@@ -1545,3 +1548,15 @@ class TestRule8HeadingCertificate:
         other = tmp_path / "v1"
         build_trunk_run(other)
         assert _find(other).stage_id == "hold"
+
+
+def test_a_pass_on_in_training_results_is_not_reused(tmp_path):
+    """Rule 2: its gate digest matches, but its record holds no measurement of the handed-on checkpoint."""
+    for name, stage_result in (("in-training", IN_TRAINING_RESULT), ("measured", MEASURED_RESULT)):
+        (tmp_path / name).mkdir()
+        build_trunk_run(tmp_path / name, curriculum=REWARD_CURRICULUM, stage_result=stage_result)
+    with pytest.raises(AncestorReuseError, match="min_avg_reward without best_model_reward") as refusal:
+        _find(tmp_path / "in-training", current_gate_config=REWARD_CURRICULUM)
+    # Judging the directory without that measurement would only fail it, so the refusal names the step that takes it.
+    assert "passing it the stage_results evaluate_stage_checkpoints returns" in str(refusal.value)
+    assert _find(tmp_path / "measured", current_gate_config=REWARD_CURRICULUM).stage_id == "hold"

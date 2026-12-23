@@ -8665,6 +8665,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Reward, length and velocity floors read only the handed-on checkpoint's
+  panel.** Without that panel, a `reward_and_length/v1` gate and a
+  `recover_quality/v1` reward rail fell back to the best in-training
+  evaluation, then to the final checkpoint's results. The best of many
+  evaluations is biased upward, and both can describe another checkpoint.
+  With evaluation means of 1500, 2010 and 1990 against a floor of 2000,
+  `generate_stage_artifacts` called without `stage_results` recorded a pass.
+  These stages now fail as unmeasured. The notebook always measures the
+  handoff, so its verdicts do not change. No committed config is affected:
+  the Hold gates judge their reward rail on their own panel, and no other
+  stage declares a floor.
+
+  Gate digests do not move, so an old pass of this kind would still match
+  its gate. Ancestor reuse and replicate counting now refuse a verdict whose
+  own record shows a reward or length floor judged without the panel
+  (`result_bundle.unmeasured_floor_reason`). To use it again, re-judge it with
+  the results `evaluate_stage_checkpoints` returns. The command-line
+  `curriculum` still judges `reward_and_length/v1` on in-training evaluations.
+  Its verdicts record no `stage_result` and are left to the existing rules
+  (KNOWN_ISSUES, cli-notebook-judging-parity).
+
 - Same-stage PPO training in a fresh run now preserves eligible mean-best
   and robust-best checkpoints with their matching VecNormalize files and
   scores. A weaker continuation can still hand off a previous winner.

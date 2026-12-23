@@ -2121,7 +2121,9 @@ def generate_stage_artifacts(
     When *stage_results* is ``None``, a results dict is built from on-disk
     eval data via :func:`build_stage_results_from_eval_data`.  Callers
     that already have richer metrics (e.g. the notebook, which runs a
-    full 30-episode eval) should pass their own *stage_results*.
+    full 30-episode eval) should pass their own *stage_results*.  The dict
+    built from disk holds no ``best_model_*`` panel, so a declared reward,
+    length or velocity floor fails on it as unmeasured.
 
     When *generate_graphs* is ``True`` (the default), training curves and
     diagnostic graphs are saved to the stage directory.  Requires
