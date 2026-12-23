@@ -301,8 +301,9 @@ flexion outputs trim the targets by up to ±0.020 rad for pitch and flexion and 
 Standing limits the trims to ±0.002 rad.
 
 The scripted walk is a slow, heavy four-beat gait tuned for 0.25 m/s: hind left, fore left, hind right, fore right, 1.04 s a
-stride. It accelerates from rest at 0.18 m/s². On a stop command it brakes, squares its feet under the hips and is still
-in about a second. Stride timing wanders by about 4% so steps don't repeat exactly, with the same sequence every episode.
+stride. It accelerates from rest at 0.30 m/s². A foot on the ground stays where it landed while the walk changes speed or
+turn, so the feet scrub less against each other. On a stop command it brakes, squares its feet under the hips and is
+still in about a second. Stride timing wanders by about 4% so steps don't repeat exactly, with the same sequence every episode.
 On this stage the servo targets move in 1 ms increments between the 50 Hz updates, so the legs don't step from
 target to target. The robot model here has no head or tail servos, so the walk moves the legs only.
 
