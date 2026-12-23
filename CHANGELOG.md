@@ -47,9 +47,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   matched simulated Follow episodes of the walk alone, 77 passed instead of 76
   and the mean speed rose from 0.177 to 0.192 m/s. The hottest drive, a hind
   knee, averaged 0.68 of its provisional rating instead of 0.62. The task
-  fingerprint records the walk as `heavy-four-beat/v3`. Start fresh Locomote and
+  fingerprint recorded this walk as `heavy-four-beat/v3`. Start fresh Locomote and
   Follow runs. Hold checkpoints are unchanged. See the
   [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#the-0275-ms-walk).
+- The 60 cm Triceratops robot's guided walk no longer hesitates when it sets
+  off. It used to stand on two feet before it was moving, so it tipped back and
+  then lurched. It now speeds up at 0.45 m/s² instead of 0.30, and a hind foot
+  that is still carrying weight stays down until its next swing. It also eases
+  into turns more slowly and leads with the fore foot on the inside of a turn. A stop within 0.9 s of
+  setting off brakes more gently, and a new request waits for a stop's last
+  step to finish. The steady walk is unchanged. In 120 matched simulated Follow
+  episodes of the walk alone, all passed instead of 114, and 43 of 45 restarts
+  settled in time instead of 34. The task fingerprint records the walk as
+  `heavy-four-beat/v4`. Start fresh Locomote and Follow runs. Hold checkpoints
+  are unchanged. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#setting-off-with-every-foot-down).
 - New Locomote policies of the 60 cm Triceratops robot start just above a full
   stride: PPO adds 0.70 to each pitch output bias, not 0.50. From 0.50,
   training noise could only shorten the guided stride. Policies learned to take

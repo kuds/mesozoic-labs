@@ -5,7 +5,8 @@ robot. This port of [the hardware study](https://github.com/mesozoic-labs/mesozo
 12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
 > **The guided walk changed on 22 and 23 December 2026.** [Today's walk](#the-0275-ms-walk) comes first: up to 0.275 m/s
-> with a 0.90 s stride. [The walk before it](#the-025-ms-walk) went up to 0.25 m/s with a 1.04 s stride, and
+> with a 0.90 s stride. [Its start changed](#setting-off-with-every-foot-down) later on 23 December. Use commit `329b6bbd`
+> to reproduce the earlier start. [The walk before it](#the-025-ms-walk) went up to 0.25 m/s with a 1.04 s stride, and
 > [its starts and turns were revised](#starting-and-turning-with-less-scrubbing) on 23 December. Use commit `5a1151f4`
 > to reproduce the revised one and `5c510ca8` for its first results. The revision 2 and revision 1 results after them
 > used the earlier 1.10 s guide at 0.075–0.15 m/s. Use commit `36f0ffb8` to reproduce those for revision 2.
@@ -27,8 +28,9 @@ expressive cues and following a sequence of directions are outside this experime
 
 ## The 0.275 m/s walk
 
-Since 23 December 2026 the walk goes up to 0.275 m/s with a 0.90 s stride. The step pattern, body motion, starts and
-stops follow the same rules as before. The 0.375 m/s speed scale and every gate threshold stay. The tracking average
+Since 23 December 2026 the walk goes up to 0.275 m/s with a 0.90 s stride. The step pattern and body motion follow the
+same rules as before. So did the starts and stops behind the first results here.
+[The part below](#setting-off-with-every-foot-down) describes the start it has now. The 0.375 m/s speed scale and every gate threshold stay. The tracking average
 still covers one stride. The gate adds that time to the settling allowance of an episode's first request, which
 therefore gets 0.14 s less than before. The shorter average also clears sooner after a stop, so a restart counts as
 settled about 0.08 s earlier with the same allowance. All results here are simulation of the fixed guide.
@@ -46,7 +48,7 @@ It passed the official Follow panel (reset seeds 3042–3061) on 20 of 20 episod
 | Episodes with a drive over its continuous rating for 1 s | 6 | 1 |
 | Mean load of the hottest drive over the episode | 0.62 | 0.68 |
 
-The three misses are turns that settle too slowly. Loads are RMS torque against the provisional continuous rating. **The
+The three misses are restarts after a stop that settle too slowly. Loads are RMS torque against the provisional continuous rating. **The
 quicker walk costs motor heat.** The hottest drive, a hind knee, averaged 0.78 in the worst episode. Resistive heating
 grows with the square of the load, so it is about 19% higher. Heating over minutes is still untested.
 
@@ -68,6 +70,68 @@ It also repeated the uneven-floor walks below at 0.275 m/s (seeds 85000–85011,
 up to 20 mm or on rolling ground with spots as steep as 6°. It covered 7–9% more ground than the earlier walk on every
 floor. On the 20 mm bumps the body rolled through 10.6° on average, against 9.9° before, and it finished at most 3.3° off
 its heading, against 1.2°.
+
+### Setting off with every foot down
+
+The walk used to start part-way through a stride, with the hind right foot in mid-swing. The robot was still standing on
+that foot, and it sped up slowly, so it balanced on two feet for about a third of a second before it was moving, tipped
+back, and lurched when the other two landed. Most straight restarts were late. Keeping that foot down is not enough on
+its own: the quicker speed-up below is needed too.
+
+Since later on 23 December 2026 a foot that the start finds in mid-swing stays down until its next swing. The walk also:
+
+* speeds up at 0.45 m/s² instead of 0.30, and eases its legs in over 0.12 s instead of 0.25 s
+* fades the square stance into the walking one in 0.45 s instead of 0.90 s
+* eases into a turn at 0.40 rad/s² instead of 0.60, which also applies while it walks
+* leads with the fore foot on the inside of a turn, so a left start mirrors a right one
+* brakes at 0.40 m/s² instead of 0.60 when it is told to stop within 0.9 s of setting off
+* finishes the last step of a stop, in up to 0.3 s, before it sets off again
+
+The steady walk and a straight stop from it are unchanged. A stop out of a turn turns about 1° further. These are paired
+simulations of the fixed guide:
+
+| | Earlier start | Every foot down |
+|---|---:|---:|
+| Passed the follow gate, seeds 80000–80079 | 77/80 | 80/80 |
+| Passed the follow gate, seeds 86000–86039 | 37/40 | 40/40 |
+| Restarts that settled in time in those 120 episodes | 34/45 | 43/45 |
+| Those episodes with a drive over its continuous rating for 1 s | 3 | 0 |
+
+The next table covers 30 restarts after a stop, which were also used to choose between the last seven versions: seeds
+98100–98109, each straight ahead and with a 14–28° turn to the left and to the right, at 0.16–0.27 m/s.
+
+| Mean of 30 restarts | Earlier start | Every foot down |
+|---|---:|---:|
+| Settled in time | 19 | 25 |
+| Time to 80% of the requested speed | 0.76 s | 0.50 s |
+| Speed lost on the way there | 29 mm/s | 2 mm/s |
+| Roll range in the first 1.5 s | 4.2° | 2.3° |
+| Pitch range in the first 1.5 s | 2.5° | 1.3° |
+| Slide of the loaded feet, all four added | 29 mm | 18 mm |
+| Highest load on one foot (10 ms mean) | 1.14 body weights | 0.85 body weights |
+| Highest 1 s load of a drive | 0.85 | 0.79 |
+| Highest sideways speed of the body in the first 0.3 s | 55 mm/s | 149 mm/s |
+
+The official panels still pass in full: 20 of 20 Follow episodes, 31 of 31 cruises and 3 of 3 stands. The Follow
+policies of seeds 50, 54 and 58 that were trained on the 0.275 m/s walk with its earlier start were also run with this
+one, on 24 episodes each (seeds 80000–80023). Each passed 24, against 22 before. The guide alone passed 21 of those 24
+episodes with an error of up to 1° in every joint zero, against 19. Under light pushes it passed 42 of 48 either way
+(seeds 83100–83147). Nothing fell in any of these runs.
+
+Some limits remain:
+
+* **Sideways shift:** the body moves over its standing feet much faster than before, and a little faster than in the
+  steady walk, which reaches about 140 mm/s. Easing that shift in over 0.15–0.30 s made the robot tip more and land
+  harder.
+* **Fast straight restarts:** 5 of the 10 straight ones above settled in time. None did before. The gate gives them 1 s.
+* **Interrupted starts:** in 32 runs of two starts and two stops, each cut off after 0.1–1.2 s, the sharpest
+  acceleration was about the same as before (1.39 against 1.31 m/s²) and the body rocked less. The robot travels about
+  25 mm further after an early stop (64 against 39 mm in 16 stops), because it is already moving faster and brakes more
+  gently.
+* **Reach:** on a straight start above about 0.22 m/s the pitch target of the waiting hind foot passes the servo range,
+  by up to 16%, for up to 0.1 s around liftoff. The guide clips it there.
+* **Not repeated yet:** the uneven floors and the ten other conditions above were run with the earlier start.
+* **Hardware:** none of this has been tried on a robot.
 
 ## The 0.25 m/s walk
 
@@ -97,8 +161,8 @@ No run fell. The X4's rotor inertia and its continuous rating on the real mount 
 
 Each time the walk changed speed or turn, it recalculated where every foot should be, including feet already on the
 ground. While it sped up, planted feet ahead of their mid-stance point were pushed forward and those behind it back. The
-feet scrubbed against each other through the floor. Since 23 December 2026 a planted foot stays where it landed, and the
-walk speeds up at 0.30 m/s² instead of 0.18.
+feet scrubbed against each other through the floor. Since 23 December 2026 a planted foot stays where it landed. This version
+of the walk sped up at 0.30 m/s² instead of 0.18.
 
 | 100 follow episodes, fixed guide | 22 December walk | Revised 23 December |
 |---|---:|---:|
@@ -206,7 +270,7 @@ limit shown, unseen by its encoder. Every row uses the same 24 episodes (seeds 8
 | Up to 1° in the four hip-roll joints only | 20 | 0.90 |
 | Up to 1° in the four knees only | 17 | 0.86 |
 
-Three episodes miss in every row, also without an error, because a turn settles too slowly. Every added miss is uneven
+Three episodes miss in every row, also without an error, because a restart after a stop settles too slowly. Every added miss is uneven
 left-right steps. The knees looked worst and the hip roll next, but 24 episodes do not separate those two. Hip pitch
 hardly mattered. Calibrate the joint zeros to about 0.25°, the knees and hip roll first.
 

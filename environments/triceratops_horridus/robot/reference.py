@@ -1,15 +1,16 @@
 """Task-level leg guide for the 128 mm foreleg robot. SI units throughout.
 
-The guide is a heavy four-beat walk for up to 0.275 m/s. It eases into motion
-from a standstill. On a stop it brakes, squares its feet under the hips
-and lets the step die away in about a second. A foot on the ground stays where
-it landed while the walk changes speed or turn, so the feet scrub less. The
-policy supplies a bounded correction. The guide reads only the same command the
-policy receives, plus its own progress through the stride. It never writes
-positions, velocities, gains, external forces or contacts to MuJoCo.
+The guide is a heavy four-beat walk for up to 0.275 m/s. It sets off from a
+standstill with every foot down, and lifts each one only when its own swing
+begins. On a stop it brakes, squares its feet under the hips and lets the step
+die away in about a second. A foot on the ground stays where it landed while
+the walk changes speed or turn, so the feet scrub less. The policy supplies a
+bounded correction. The guide reads only the same command the policy receives,
+plus its own progress through the stride. It never writes positions,
+velocities, gains, external forces or contacts to MuJoCo.
 """
 
-from math import acos, atan2, cos, hypot, pi, sin, sqrt
+from math import acos, atan2, cos, hypot, inf, pi, sin, sqrt
 
 import numpy as np
 
@@ -42,9 +43,16 @@ SURGE, SURGE_PHASE = 0.0004, 0.0728
 SQUARE_TRACK, SQUARE_DROP, SQUARE_LIFT = 0.14, (0.240, 0.280), 0.65
 
 # Starting and stopping.
-START_PHASE = 0.6
-START_TIME = 0.25
-ACCELERATION, BRAKING, YAW_ACCELERATION = 0.30, 0.60, 0.60
+#: Where in the stride a walk starts. A left turn starts half a stride later, so the fore foot on the inside of the turn
+#: steps first. One hind foot is then due in mid-swing, but it is carrying weight, so it stays down until its next swing.
+#: Just past 0.65 a fore foot would have to wait as well, which takes it far past its servo range.
+START_PHASE = 0.53
+START_TIME = 0.12
+ACCELERATION, BRAKING, YAW_ACCELERATION = 0.45, 0.60, 0.40
+#: Braking (m/s2) of a stop within about a PERIOD of setting off. The feet are not yet far enough ahead to catch a
+#: harder one, so the body would tip on over them.
+EARLY_BRAKING = 0.40
+#: Seconds to blend from the square stance into the walking one after a start, and back on a stop.
 SQUARE_TIME = 0.5 * PERIOD
 SETTLE_TIME = 0.30
 #: On a stop, planted feet ease back under the hips with this time constant in seconds.
@@ -79,16 +87,19 @@ def _leg(fore: bool, x: float, outward: float, drop: float) -> tuple[float, floa
     return roll, pitch, flex
 
 
-def _swing(leg: int, phase: float) -> tuple[float, float]:
-    """The part of a stride since foot *leg* lifted off, and how far it is through its swing: 1 on the ground."""
+def _swing(leg: int, phase: float, start: float = -inf) -> tuple[float, float]:
+    """The part of a stride since foot *leg* lifted off, and how far it is through its swing: 1 on the ground.
+
+    A foot stays on the ground through a swing that began before the *start* phase, because a walk starts from a stand.
+    """
     u = (phase - MIDSWING[leg] + (1 - DUTY) / 2) % 1
-    return u, min(1.0, u / (1 - DUTY))
+    return u, 1.0 if phase - u < start else min(1.0, u / (1 - DUTY))
 
 
-def _placement(leg: int, phase: float, speed: float, yaw_rate: float, square: float) -> np.ndarray:
+def _placement(leg: int, phase: float, speed: float, yaw_rate: float, square: float, start: float = -inf) -> np.ndarray:
     """Where the walk puts foot *leg* (m, forward and left of the body) at a steady *speed* and *yaw_rate*."""
     end, side = leg // 2, 1 if leg % 2 == 0 else -1
-    u, swing = _swing(leg, phase)
+    u, swing = _swing(leg, phase, start)
     s = PERIOD * (_smooth(swing) - DUTY / 2 - u)
     x, y = HIP_X[end] + SHIFT[end] * (1 - square), side * (TRACK + (SQUARE_TRACK - TRACK) * square)
     # Follow a small arc about the commanded instantaneous turn centre.
@@ -101,12 +112,18 @@ def _placement(leg: int, phase: float, speed: float, yaw_rate: float, square: fl
 
 
 def stride(
-    phase: float, speed: float, yaw_rate: float, square: float = 0.0, offsets: np.ndarray | None = None
+    phase: float,
+    speed: float,
+    yaw_rate: float,
+    square: float = 0.0,
+    offsets: np.ndarray | None = None,
+    start: float = -inf,
 ) -> np.ndarray:
     """Joint targets (rad) at a point in the stride, for a body moving at *speed* and *yaw_rate*.
 
     *phase* counts strides. *square* blends the walking stance (0) into the square one (1). The feet swing
     hind left, fore left, hind right, fore right. *offsets* moves each foot (m, forward and left).
+    *start* is the phase the walk set off at.
     """
     sway = SWAY * cos(2 * pi * (phase - SWAY_PHASE))
     heave = HEAVE * cos(4 * pi * (phase - HEAVE_PHASE))
@@ -114,8 +131,8 @@ def stride(
     out: list[float] = []
     for leg in range(4):
         end, side = leg // 2, 1 if leg % 2 == 0 else -1
-        _, swing = _swing(leg, phase)
-        x, y = _placement(leg, phase, speed, yaw_rate, square) + (0.0 if offsets is None else offsets[leg])
+        _, swing = _swing(leg, phase, start)
+        x, y = _placement(leg, phase, speed, yaw_rate, square, start) + (0.0 if offsets is None else offsets[leg])
         lift = LIFT[end] * (1 - (1 - SQUARE_LIFT) * square) * sin(pi * swing ** (1 - LIFT_SKEW)) ** 2
         drop = DROP[end] + (SQUARE_DROP[end] - DROP[end]) * square
         out.extend(_leg(end == 0, x - HIP_X[end] + surge, side * (y + sway) - 0.076, drop + heave - lift))
@@ -126,11 +143,14 @@ class Walk:
     """One episode of the scripted walk: follows a speed and yaw rate request from a standstill, and stops again."""
 
     def __init__(self) -> None:
-        self.phase = START_PHASE
+        self.phase = self._start = START_PHASE
         self.speed = self.yaw_rate = 0.0
         self._stepping = False
         self._square = 1.0
         self._engaged = 0.0
+        # Whether the last step was asked to walk. *_early* falls from 1 to 0 over the first PERIOD of a walk and comes
+        # back while a stop squares the feet. It sets how hard a stop brakes.
+        self._going, self._early, self._braking = False, 1.0, BRAKING
         # The speed, turn and stance the feet were last placed for. The offset from there that keeps each planted
         # foot where it landed, and the one each foot last left the ground with.
         self._placed = (0.0, 0.0, 1.0)
@@ -141,18 +161,26 @@ class Walk:
 
     def step(self, forward: float, yaw_rate: float, dt: float) -> tuple[np.ndarray, float]:
         """Advance one control step. Return the joint targets (rad) and how far the walk is engaged, 0 to 1."""
+        if self._stepping and self._square >= 1.0 and self.speed < 0.01:
+            # The last step of a stop is dying away. Let it finish, so the next walk sets off with every foot down.
+            forward = 0.0
         go = forward > 0
         if go and not self._stepping:
-            self._stepping, self.phase, self._square = True, START_PHASE, 1.0
+            self._stepping, self._square = True, 1.0
+            self.phase = self._start = START_PHASE + (0.5 if yaw_rate > 0 else 0.0)
             self._placed = (0.0, 0.0, 1.0)
             self._offsets[:] = self._lifted[:] = 0.0
+        if self._going and not go:
+            self._braking = EARLY_BRAKING if self._early > 0 else BRAKING
+        self._going = go
+        self._early = max(0.0, self._early - dt / PERIOD) if go else min(1.0, self._early + dt / SQUARE_TIME)
         forward = max(0.0, min(SPEED_LIMIT, forward))
         yaw_rate = max(-YAW_RATE_LIMIT, min(YAW_RATE_LIMIT, yaw_rate))
-        self.speed = _toward(self.speed, forward, BRAKING * dt, ACCELERATION * dt)
+        self.speed = _toward(self.speed, forward, (BRAKING if go else self._braking) * dt, ACCELERATION * dt)
         self.yaw_rate = _toward(self.yaw_rate, yaw_rate, YAW_ACCELERATION * dt, YAW_ACCELERATION * dt)
         if go:
             self._engaged = min(1.0, self._engaged + dt / START_TIME)
-            self._square = max(0.0, self._square - dt / PERIOD)
+            self._square = max(0.0, self._square - dt / SQUARE_TIME)
         elif self._stepping:
             # Square the feet up while still stepping, then let the step die away.
             self._square = min(1.0, self._square + dt / SQUARE_TIME)
@@ -165,7 +193,7 @@ class Walk:
         self._keep_planted((self.speed * SPEED_GAIN, self.yaw_rate, _smooth(self._square)))
         if not go:
             self._offsets *= 1.0 - dt / SQUARE_EASE
-        target = engaged * stride(self.phase, *self._placed, self._offsets)
+        target = engaged * stride(self.phase, *self._placed, self._offsets, self._start)
         kick = VARIATION * sqrt(2 * dt / VARIATION_TIME) * self._rng.normal()
         self._drift += kick - self._drift * dt / VARIATION_TIME
         self.phase += dt / PERIOD * (1 + max(-VARIATION_LIMIT, min(VARIATION_LIMIT, self._drift)))
@@ -174,12 +202,13 @@ class Walk:
     def _keep_planted(self, request: tuple[float, float, float]) -> None:
         """Place the feet for a new speed, turn and stance without moving the ones on the ground."""
         for leg in range(4):
-            _, swing = _swing(leg, self.phase)
+            _, swing = _swing(leg, self.phase, self._start)
             if swing < 1.0:
                 # In the air a foot eases back to the walk's own placement, so a steady walk has no offsets.
                 self._offsets[leg] = self._lifted[leg] * (1.0 - _smooth(swing))
             else:
-                self._offsets[leg] -= _placement(leg, self.phase, *request) - _placement(leg, self.phase, *self._placed)
+                now = _placement(leg, self.phase, *self._placed, self._start)
+                self._offsets[leg] -= _placement(leg, self.phase, *request, self._start) - now
                 self._lifted[leg] = self._offsets[leg]
         self._placed = request
 

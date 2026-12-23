@@ -274,7 +274,7 @@ episode draws one request at reset and holds it for the whole 20 s episode, a fo
 heading up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes, an exactly zero command,
 which asks the robot to stand still. 0.275 m/s is the fastest walk. It replaces the 0.15 m/s cap of D51, which was set
 for heat: the earlier build's policies ran their worst drive at 0.83-0.95 of its rating at 0.25 m/s. With the
-present guide alone, the hottest drive averages 0.70 of a provisional rating over a cruise in simulation, and 0.81 in the worst of 31. Main's reward still has no heat cost. A Gaussian term
+present guide alone, the hottest drive averages 0.69 of a provisional rating over a cruise in simulation, and 0.80 in the worst of 31. Main's reward still has no heat cost. A Gaussian term
 pays tracking the commanded velocity and yaw rate (weight 2.5) on the trailing mean of the last 0.90 s at a moving
 command (one full stride of the guided gait); it subsumes the forward, heading,
 sideways and drift terms, which the locomote stage sets to 0. On a zero command a stand block pays the hold stage's
@@ -301,8 +301,8 @@ flexion outputs trim the targets by up to ±0.020 rad for pitch and flexion and 
 Standing limits the trims to ±0.002 rad.
 
 The scripted walk is a heavy four-beat gait for up to 0.275 m/s: hind left, fore left, hind right, fore right, 0.90 s a
-stride. It accelerates from rest at 0.30 m/s². A foot on the ground stays where it landed while the walk changes speed or
-turn, so the feet scrub less against each other. On a stop command it brakes, squares its feet under the hips and is
+stride. It sets off with every foot down and speeds up at 0.45 m/s². A foot on the ground stays where it landed while the
+walk changes speed or turn, so the feet scrub less against each other. On a stop command it brakes, squares its feet under the hips and is
 still in about a second. Stride timing wanders by about 4% so steps don't repeat exactly, with the same sequence every episode.
 On this stage the servo targets move in 1 ms increments between the 50 Hz updates, so the legs don't step from
 target to target. The robot model here has no head or tail servos, so the walk moves the legs only.

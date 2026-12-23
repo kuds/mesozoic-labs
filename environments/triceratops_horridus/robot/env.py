@@ -64,7 +64,7 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
     #: species declares no SUCCESS_KEYS (decision D50).
     REWARD_PROBE = (0.2,)
     #: Names the scripted walk in the task fingerprint of a guided stage. Bump it when the walk or its ramp changes.
-    GUIDE_IMPLEMENTATION = "heavy-four-beat/v3+per-physics-step-target-ramp"
+    GUIDE_IMPLEMENTATION = "heavy-four-beat/v4+per-physics-step-target-ramp"
     #: How far above ``reference_drive``, the mean pitch output of a full stride, a new guided policy starts. A larger
     #: output adds nothing, so without this margin training noise can only shorten the stride, and policies learned to.
     #: Two standard deviations of that mean under the recipe's initial noise (``log_std_init = -1.6``, four outputs).

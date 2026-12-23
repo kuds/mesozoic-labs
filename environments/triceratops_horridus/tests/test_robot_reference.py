@@ -168,38 +168,76 @@ def test_a_new_cruise_during_a_stop_keeps_the_feet_moving():
     assert 0 < guide.walk.phase - phase < 0.03
 
 
-@pytest.mark.parametrize(
-    "period,speed,expected",
-    [
-        # From the separate script the start was tuned with, at the earlier 1.04 s stride and 0.25 m/s (23 Dec 2026).
-        (
-            1.04,
-            0.25,
-            [2.441152544, 1.861916321, 3.471213285, 2.827690882, -0.056355839, 4.131006871, 1.200243695, 0.823377048],
-        ),
-        # Recorded from this code. They hold today's walk still.
-        (
-            PERIOD,
-            SPEED_LIMIT,
-            [2.815142439, 2.405795331, 2.881744043, 2.642395685, 0.228019135, 0.671792999, 2.303863608, 0.140530921],
-        ),
-    ],
-    ids=["as-tuned", "today"],
-)
-def test_start_stop_resume_and_turn_match_the_tuned_walk(monkeypatch, period, speed, expected):
+def test_start_stop_resume_and_turn_match_the_tuned_walk():
     # Stop at step 150, walk again on a turn at 170 before the stop is over, stop for good at 260. One weighted sum a
     # step stands for all 12 targets. They cover the start, the braking, squaring up, the resumed walk, the turn's
     # easing and the stride variation. A change here is a new walk: bump GUIDE_IMPLEMENTATION in robot/env.py with it.
-    if period != PERIOD:  # Today's row runs the module's own constants, so it notices a change to any of them.
-        monkeypatch.setattr(reference, "PERIOD", period)
-        monkeypatch.setattr(reference, "SQUARE_TIME", 0.5 * period)
     walk, seen = Walk(), []
     for i in range(310):
         turning = 170 <= i < 260
-        seen.append(walk.step(speed if i < 150 or turning else 0.0, -0.3 if turning else 0.0, DT)[0])
+        seen.append(walk.step(SPEED_LIMIT if i < 150 or turning else 0.0, -0.3 if turning else 0.0, DT)[0])
     got = np.array(seen)[[8, 60, 169, 171, 180, 272, 285, 292]] @ np.arange(1, 13)
+    # From the separate script this start was tuned with (23 Dec 2026).
+    expected = [2.285251696, 4.751358333, 2.795974842, 3.087873415, -0.050045442, 0.607561299, 3.207336114, 0.191554882]
     np.testing.assert_allclose(got, expected, atol=1e-8)
     np.testing.assert_array_equal(seen[301], ZERO)
+
+
+@pytest.mark.parametrize("yaw_rate,order", [(-0.3, [1, 2, 0, 3]), (0.0, [1, 2, 0, 3]), (0.3, [0, 3, 1, 2])])
+def test_a_start_swings_no_foot_that_still_carries_weight(yaw_rate, order):
+    # The fore foot on the inside of a turn leads. The hind foot the start finds in mid-swing waits, so it goes last.
+    walk, lifted = Walk(), {}
+    for step in range(60):
+        phase = walk.phase + (0.5 if step == 0 and yaw_rate > 0 else 0.0)
+        walk.step(SPEED_LIMIT, yaw_rate, DT)
+        for leg in range(4):
+            swing = _swing(leg, phase, walk._start)[1]
+            if swing < 1.0 and leg not in lifted:
+                assert swing < 0.1  # A first swing starts at its beginning, never part-way through.
+                lifted[leg] = step * DT
+    assert list(lifted) == order
+    assert 0.1 < lifted[order[0]] < 0.15 and 0.6 < lifted[order[3]] < 0.8
+
+
+def test_a_left_start_mirrors_a_right_one():
+    left, right = Walk(), Walk()
+    for _ in range(150):
+        a, b = (
+            walk.step(SPEED_LIMIT, yaw_rate, DT)[0].reshape(4, 3) for walk, yaw_rate in ((left, 0.3), (right, -0.3))
+        )
+        np.testing.assert_allclose(a, b[[1, 0, 3, 2]], atol=1e-12)
+
+
+def test_going_again_while_the_last_step_dies_away_starts_from_a_stand():
+    # Taking that step up again could start with two feet in the air.
+    walk = Walk()
+    for _ in range(150):
+        walk.step(SPEED_LIMIT, 0, DT)
+    while walk.step(0, 0, DT)[1] == 1:
+        pass
+    sizes = [walk.step(SPEED_LIMIT, 0, DT)[1] for _ in range(30)]
+    stood = sizes.index(0)
+    assert 0 < stood * DT <= 0.3 and np.all(np.diff(sizes[: stood + 1]) < 0) and np.all(np.diff(sizes[stood:]) >= 0)
+    assert walk._start == START_PHASE and walk.phase - walk._start == pytest.approx((29 - stood) * DT / PERIOD, rel=0.1)
+
+
+def test_a_stop_soon_after_setting_off_brakes_more_gently():
+    # Steps of walking, stopping and walking again before the stop that is measured.
+    for spans, braking in (
+        ([35], 0.40),
+        ([44], 0.40),
+        ([46], 0.60),
+        ([150], 0.60),
+        ([150, 10, 15], 0.40),
+        ([150, 10, 25], 0.60),
+    ):
+        walk = Walk()
+        for i, steps in enumerate(spans):
+            for _ in range(steps):
+                walk.step(0 if i % 2 else SPEED_LIMIT, 0, DT)
+        speed = walk.speed
+        walk.step(0, 0, DT)
+        assert speed - walk.speed == pytest.approx(braking * DT)
 
 
 def test_planted_feet_do_not_scrub_while_the_speed_and_turn_change(monkeypatch):
@@ -207,10 +245,10 @@ def test_planted_feet_do_not_scrub_while_the_speed_and_turn_change(monkeypatch):
     # request would push against the others through the floor, at up to 0.2 m/s here.
     placed = []
 
-    def record(phase, speed, yaw_rate, square, offsets):
-        feet = [_placement(leg, phase, speed, yaw_rate, square) + offsets[leg] for leg in range(4)]
-        placed.append((phase, speed, yaw_rate, np.array(feet), [_swing(leg, phase)[1] for leg in range(4)]))
-        return stride(phase, speed, yaw_rate, square, offsets)
+    def record(phase, speed, yaw_rate, square, offsets, start):
+        feet = [_placement(leg, phase, speed, yaw_rate, square, start) + offsets[leg] for leg in range(4)]
+        placed.append((phase, speed, yaw_rate, np.array(feet), [_swing(leg, phase, start)[1] for leg in range(4)]))
+        return stride(phase, speed, yaw_rate, square, offsets, start)
 
     monkeypatch.setattr(reference, "stride", record)
     walk = Walk()
