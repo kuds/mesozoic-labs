@@ -4,9 +4,10 @@ Run python -m examples.triceratops_horridus.build_surface with the test extras.
 
 The tables hold the outline of the standing adult in millimetres: x ahead of the hip joints, y left of the midline,
 z above the ground. The head, the frill and the horns use the axes of the head: origin at the joint between skull and
-neck, X along the upper tooth row, Y left, Z up. The outlines follow the reconstruction named in anatomical.xml. The
-flesh around the bones is an estimate. The hide moves along if a joint of the model lies elsewhere than in JOINTS.
-Pose, contacts and inertias are authored independently in anatomical.xml.
+neck, X along the upper tooth row, Y left, Z up. The outlines are estimates of the flesh, skin and horn over the
+scanned bones named in anatomical.xml. Their sources are in tests/test_adult_proportions.py. The hide moves along if a
+joint of the model lies elsewhere than in JOINTS. Pose, contacts and inertias are authored independently in
+anatomical.xml.
 """
 
 import re
@@ -217,31 +218,9 @@ MOUTH = [
     (900, -216),
     (1000, -222),
 ]
-FACE_RINGS = [
-    35,
-    70,
-    103,
-    135,
-    165,
-    195,
-    225,
-    255,
-    285,
-    315,
-    347,
-    382,
-    420,
-    460,
-    500,
-    540,
-    580,
-    620,
-    660,
-    700,
-    738,
-    774,
-]
-FACE_RINGS += [808, 838, 866, 892, 916, 940, 966, 992]
+# Rings of the face and of the lower jaw ahead of the joint between skull and neck.
+FACE_RINGS = [35, 70, 103, 135, 165, 195, 225, 255, 285, 315, 347, 382, 420, 460, 500, 540, 580, 620, 660, 700, 738,
+              774, 808, 838, 866, 892, 916, 940, 966, 992]  # fmt: skip
 # Horn of the beak: its border on the side of the head and its keel, as points X and Z from one end to the other.
 UPPER_BEAK = (
     [(878, 146), (900, 95), (925, 50), (946, 5), (958, -45), (957, -90), (940, -132), (902, -170), (850, -192), (798, -204)]
@@ -250,19 +229,10 @@ UPPER_BEAK = (
     + [(1084, -200), (1070, -245), (1048, -268)],
 )  # fmt: skip
 LOWER_BEAK = (
-    [
-        (1008, -206),
-        (960, -196),
-        (900, -192),
-        (830, -191),
-        (778, -195),
-        (752, -226),
-        (750, -290),
-        (766, -345),
-        (800, -409),
-    ],
+    [(1008, -206), (960, -196), (900, -192), (830, -191), (778, -195), (752, -226), (750, -290), (766, -345),
+     (800, -409)],
     [(1008, -206), (994, -246), (974, -290), (946, -335), (906, -372), (856, -396), (800, -409)],
-)
+)  # fmt: skip
 # Cuts through the nose horn from its seat on the skin to its tip: height Z, front, rear, half-width.
 NOSE_HORN = [
     (205, 856, 686, 68),
@@ -324,7 +294,6 @@ RINGS = [(-3012, -2930, 3), (-2930, -1260, 16), (-1260, -560, 14), (-560, 500, 1
 NECK = 10
 # The face starts at this spoke of the hide, counted from the throat.
 CHEEK = 5
-JAW_STEPS = 10
 
 # Distance on either side of a joint of the trunk over which the skin follows both bones.
 AXIAL_JOINTS = {"caudals_3": 185, "caudals_2": 210, "caudals_1": 500, "cervicals": 270}
@@ -421,7 +390,7 @@ def clear(limb, p, pads):
         down = np.column_stack((c * np.sin(tilt), s * np.sin(tilt), -np.cos(tilt)))
         reach = (down @ center.T + np.linalg.norm((down @ turn.T)[:, None] * size, axis=2)).max(1)
         need.append((p[:, :2] @ down[:, :2].T - reach) / np.cos(tilt))
-    # The sole lies 6 mm above the ground at rest and keeps 3 mm on the way, because the pads give way under load.
+    # At rest the sole lies 7 mm above the ground. A tilted foot keeps 3 mm, because the pads give way under load.
     return np.column_stack((p[:, :2], 3 * np.logaddexp(p[:, 2] / 3, (np.max(need, axis=(0, 2)) + 3) / 3)))
 
 
@@ -1002,7 +971,7 @@ class Face:
             # Behind the corner of the mouth the skin of the jaw reaches far enough up to close the opened cheek.
             reach = 60 + 0.38 * np.clip(x - 127, 0, 473) * (1 - smooth((x - 560) / 80))
             s = np.r_[
-                np.linspace(0, lip - lap, JAW_STEPS),
+                np.linspace(0, lip - lap, 2 * CHEEK),
                 lip,
                 lip + lap,
                 np.interp((line + 0.5 * reach, line + reach), height, length),
