@@ -2346,8 +2346,8 @@ robustness, **LOW** = cosmetic / QoL.
   review: SIM-3, SIM-13, TRAIN added 2)
 - **MEDIUM** — **the Triceratops robot's locomote stage trains a narrower task than the
   build needs, and two of its limits exclude gaits that walk (2026-12-05, updated
-  2026-12-22).** `configs/triceratops_horridus/robot/locomote.toml` draws one
-  command per episode from 0.125-0.25 m/s or zero, so a policy never sees a
+  2026-12-23).** `configs/triceratops_horridus/robot/locomote.toml` draws one
+  command per episode from 0.1375-0.275 m/s or zero, so a policy never sees a
   turn, a start or a stop inside an episode, nor the 0.05-0.10 m/s crawl speeds
   the review's reference controller covers. The roll action
   reaches +-0.150 rad, and standing with the soles 40 mm further out per
@@ -2406,15 +2406,15 @@ robustness, **LOW** = cosmetic / QoL.
   42% of 200,000 drawn schedules overlapped the latch. A step-free width (D-D83 (1)),
   such as the fixed keyframe width of the T. rex screen's arm M′, would remove it.
 - **LOW** — **the Triceratops robot's guided stride keeps hidden state in its action
-  mapping (2026-12-16, updated 2026-12-22).** `TriceratopsHorridusRobotEnv._step_body` advances a
+  mapping (2026-12-16, updated 2026-12-23).** `TriceratopsHorridusRobotEnv._step_body` advances a
   `Guide` when `reference_drive` is set: 0.50 on the locomote stage and on
   follow_direction, which inherits it through `extends`. The guide holds the stride's phase,
   its own speed and yaw rate, and how far a start or stop has got. The dynamics follow a state that
   the observation does not carry, and so does the reward: `reward_energy` and
   `reward_smoothness` price the guided, filtered target, so at a moving command they move
-  with the guide's 52-step period, by about 1e-3 a step, with no last step. A
+  with the guide's 45-step period, by about 1e-3 a step, with no last step. A
   `RewardStepGate` cannot express a gate with no last step, and the critic phase's
-  200-step ramp would not explain a 52-step period, so `reward_step_gates` declares nothing
+  200-step ramp would not explain a 45-step period, so `reward_step_gates` declares nothing
   for it. The step-gate guard holds the action the reward priced, so it does not move the
   guide's clock and does not see it.
 - **LOW** — **the drift terms measure from a hidden anchor (2026-12-16).** `_drift_anchor_2d`
@@ -2429,7 +2429,7 @@ robustness, **LOW** = cosmetic / QoL.
     reach the reward through the command. The policy sees a command once it switches, not
     when the switch is due.
   - The command-tracking window (D-D64): at a moving command `reward_tracking` averages the
-    samples since reset until the window fills, `min(k, N)` of them (`N` 52-240 steps by
+    samples since reset until the window fills, `min(k, N)` of them (`N` 45-240 steps by
     model). D-D65 (3) accepted that window fill.
   - First-step initialisation: the shared action filter seeds itself from the first action
     (`_step_count == 0`), so on the T. rex and the Triceratops robot the first reward prices

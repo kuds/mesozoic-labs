@@ -1,7 +1,7 @@
 """Task-level leg guide for the 128 mm foreleg robot. SI units throughout.
 
-The guide is a slow, heavy four-beat walk tuned for 0.25 m/s. It eases into
-motion from a standstill. On a stop it brakes, squares its feet under the hips
+The guide is a heavy four-beat walk for up to 0.275 m/s. It eases into motion
+from a standstill. On a stop it brakes, squares its feet under the hips
 and lets the step die away in about a second. A foot on the ground stays where
 it landed while the walk changes speed or turn, so the feet scrub less. The
 policy supplies a bounded correction. The guide reads only the same command the
@@ -21,12 +21,12 @@ STAND_KP, WALK_KP = 150.0, 235.0
 
 # The stride. Each foot is down for DUTY of a PERIOD. MIDSWING is where in the stride each foot is halfway
 # through its swing, in the action's leg order: fore left, fore right, hind left, hind right.
-PERIOD, DUTY = 1.04, 0.6214
+PERIOD, DUTY = 0.90, 0.6214
 MIDSWING = (0.3446, 0.8446, 0.0, 0.5)
 #: The body speed the feet are driven at, per unit of commanded speed.
 SPEED_GAIN = 0.9739
-#: The fastest speed and turn the walk was tuned and tested at. Larger requests get these.
-SPEED_LIMIT, YAW_RATE_LIMIT = 0.25, 0.35
+#: The fastest speed and turn the walk was tested at. Larger requests get these.
+SPEED_LIMIT, YAW_RATE_LIMIT = 0.275, 0.35
 
 # Foot placement and body motion. Pairs are (fore, hind).
 HIP_X = (0.26, -0.26)
