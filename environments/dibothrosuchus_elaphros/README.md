@@ -69,7 +69,7 @@ slip, and the motion of the trunk, snout and tail tip. `--strides` sets the tota
 
 [`tests/test_reference_walk.py`](tests/test_reference_walk.py) checks the walk,
 [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and the
-[walking replay](../../website/static/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) shows the transition from a sustained hold to walking in one continuous episode, with foot contacts measured from floor forces.
+[walking replay](https://mesozoiclabs.com/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) shows the transition from a sustained hold to walking in one continuous episode, with foot contacts measured from floor forces.
 
 ## Run the model
 

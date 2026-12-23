@@ -72,7 +72,7 @@ checkpoints on the physics r11 model ([`scripts/replay_walk.py`](scripts/replay_
 which runs in a checkout of `3368abe` or earlier: the current environment refuses the archived configs' bite and prey
 arguments and observes 59 values, not their 63). [`tests/test_reference_walk.py`](tests/test_reference_walk.py)
 checks the walk, [`tests/test_com_stance_quality.py`](tests/test_com_stance_quality.py) checks standing balance, and
-the [walking replay](../../website/static/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4) shows a noisy
+the [walking replay](https://mesozoiclabs.com/videos/tyrannosaurus_rex_anatomical_reference_walk.mp4) shows a noisy
 walking trial with a close-up of the feet and their measured loads.
 
 ## Run the model

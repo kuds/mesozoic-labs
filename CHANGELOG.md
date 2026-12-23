@@ -4233,6 +4233,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The website's data has its own folder.** The generated species catalog, the training videos and their posters
+  are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
+  `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
+  (`render_review`) write into the website checkout that `--site` names.
+
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).
   - **Body.** The old legs were about a third too long for the body. Every joint center, mass, center of mass and

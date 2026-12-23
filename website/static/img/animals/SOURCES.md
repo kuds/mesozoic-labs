@@ -35,7 +35,7 @@ The Animals collection and specimen pages use 30-second camera orbits rendered f
 To regenerate all rotating views, install the repository’s rendering dependencies and an FFmpeg build with libx264, then run this command from the repository root.
 
 ```sh
-python website/scripts/render_turntables.py
+python -m tools.render_turntables
 ```
 
 ## Triceratops scale comparison
@@ -44,4 +44,4 @@ The two transparent profiles show neutral standing poses in a level, orthographi
 
 ## Homepage Triceratops images
 
-The current robot is shown standing on the capsule soles selected on 22 November 2026. The full-size JPEG is the [original simulation still](https://github.com/mesozoic-labs/mesozoic-labs/blob/0a4ce5e9c60ccfabbd7f77110082a73e4744b01d/hardware/triceratops_build/renders/stills_60cm_capsule_2026-11-22/robot_side.jpg). The [render notes](https://github.com/mesozoic-labs/mesozoic-labs/blob/0a4ce5e9c60ccfabbd7f77110082a73e4744b01d/hardware/triceratops_build/renders/README.md) describe the pose and model. The homepage’s `-800` images are half-width versions of that JPEG and the adult profile above. Run `python website/scripts/render_turntables.py triceratops-anatomical` to regenerate the adult turntables, card and both sizes of its orthographic profile.
+The current robot is shown standing on the capsule soles selected on 22 November 2026. The full-size JPEG is the [original simulation still](https://github.com/mesozoic-labs/mesozoic-labs/blob/0a4ce5e9c60ccfabbd7f77110082a73e4744b01d/hardware/triceratops_build/renders/stills_60cm_capsule_2026-11-22/robot_side.jpg). The [render notes](https://github.com/mesozoic-labs/mesozoic-labs/blob/0a4ce5e9c60ccfabbd7f77110082a73e4744b01d/hardware/triceratops_build/renders/README.md) describe the pose and model. The homepage’s `-800` images are half-width versions of that JPEG and the adult profile above. Run `python -m tools.render_turntables triceratops-anatomical` to regenerate the adult turntables, card and both sizes of its orthographic profile.

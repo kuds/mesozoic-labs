@@ -29,7 +29,9 @@ from environments.shared.species_catalog import (
     DEFAULT_PLANT_MANIFEST_PATH,
     DEFAULT_README_PATH,
     DEFAULT_STAGE_THRESHOLD,
+    MEDIA_DIR,
     REPOSITORY_ROOT,
+    WEBSITE_COPY,
     CatalogError,
     _build_deliverable_metrics,
     _build_result,
@@ -1812,7 +1814,7 @@ def test_species_manifest_schema_version_is_3(tmp_path: Path) -> None:
 def _video(stage: "int | str") -> dict[str, Any]:
     return {
         "stage": stage,
-        "path": "website/static/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
+        "path": "media/videos/tyrannosaurus_rex_anatomical_ppo_stage1_best.mp4",
         "algorithm": "PPO",
         "backend": "stable-baselines3",
         "model_revision_status": "historical",
@@ -2137,6 +2139,17 @@ def test_readme_results_render_deliverables_for_v4_summary(tmp_path: Path, monke
     # The section beside it is untouched by the new one (headed by the model display name, D-D33).
     assert rendered.startswith(baseline.rstrip("\n"))
     assert rendered.count("### Tyrannosaurus rex (Anatomical) (PPO") == 2
+
+
+def test_website_copies_match_their_originals() -> None:
+    """While website/ is still in this repository, the site builds from its own copies of these files."""
+    website = REPOSITORY_ROOT / "website"
+    copies = {DEFAULT_OUTPUT_PATH: WEBSITE_COPY}
+    copies |= {path: website / "static/videos" / path.name for path in (MEDIA_DIR / "videos").iterdir()}
+    copies |= {path: website / "static/img/posters" / path.name for path in (MEDIA_DIR / "posters").iterdir()}
+    assert len(copies) > 1
+    for source, copy in copies.items():
+        assert copy.is_file() and copy.read_bytes() == source.read_bytes(), f"copy {source} to {copy}"
 
 
 # Check the adapter and TSX consumers even in Python-only CI.
