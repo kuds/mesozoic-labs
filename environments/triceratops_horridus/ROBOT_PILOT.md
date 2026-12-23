@@ -64,6 +64,11 @@ pass of the earlier walk each time, and no falls. They were friction 0.25 and 1.
 stiffness, both push strengths, the 2 kg payload, the raised rotor inertia and the combined bad build. The payload took
 the hottest drive's mean load to 0.79.
 
+It also repeated the uneven-floor walks below at 0.275 m/s (seeds 85000–85011, 12 on each floor). Nothing fell, on bumps
+up to 20 mm or on rolling ground with spots as steep as 6°. It covered 7–9% more ground than the earlier walk on every
+floor. On the 20 mm bumps the body rolled through 10.6° on average, against 9.9° before, and it finished at most 3.3° off
+its heading, against 1.2°.
+
 ## The 0.25 m/s walk
 
 These checks ran on 22 December 2026 with the same panels as the pilots below, 20 cruises and five stands from reset
