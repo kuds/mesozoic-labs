@@ -1,4 +1,4 @@
-"""The statue survives PPO's initial exploration noise: the hold recipe sits at the noise cliff (2026-11-06; r5 2026-11-09).
+"""The statue survives PPO's initial exploration noise: the hold recipe sits at the noise cliff (2026-11-06; r7 2026-12-23).
 
 Every velociraptor hold policy trained at SB3's default action std 1.0, where the
 stochastic policy's flight is the exploration noise: on the physics r4 statue,
@@ -8,24 +8,23 @@ D-D27 ``log_std_init``) at this plant's own value, set by the rule the
 anatomical Compsognathus's -2.0 follows (D-D26): start at the measured cliff's
 edge.  On the hold task, seeds 3042+i with noise stream
 default_rng(123456 + 17 i) (the Compsognathus test's protocol), the
-zero-action statue of the life-size plant (physics r5, the maintainer's
-decision of 2026-11-08) with that noise on its command reaches the horizon on
-40/40 episodes at every sigma from 0.05 to 0.09, on 38/40 at 0.10 (seeds 3043
-and 3078 nosedive at steps 637 and 410), 37/40 at 0.11, 33/40 at 0.12, 19/40
-at 0.135, 8/40 at 0.15, 1/40 at 0.17 and 0/40 at 0.20; at 0.10, 37/40 on
-seeds 3082-3121 with the same stream and 40/40 on 7042-7081 with an
-independent one (default_rng(700001 + 31 i)): 115/120 pooled (r4's 0.07:
-114/120).  Every fall from 0.10 to 0.12 is a nosedive (20 of the 21 at 0.135;
-r4's fell on the tail); the recipe moved from exp(-2.66) = 0.070 to
-exp(-2.30) = 0.100.
+zero-action statue of the plant with an adult's proportions (physics r7,
+plant_versions note 31) with that noise on its command reaches the horizon on
+40/40 episodes at every sigma from 0.05 to 0.10, on 38/40 at 0.11, 31/40 at
+0.12, 17/40 at 0.135, 7/40 at 0.15, 3/40 at 0.17 and 0/40 at 0.20; at 0.10,
+40/40 on seeds 3082-3121 with the same stream and 40/40 on 7042-7081 with an
+independent one (default_rng(700001 + 31 i)): 120/120 pooled (r5 115/120;
+r4's 0.07: 114/120).  r5 and r6 had the same cliff: 38/40 at 0.10, 37/40 at
+0.11, 33/40 at 0.12, 19/40 at 0.135.  At 0.12 r7 falls to the side on 8 of 9
+(r6 forward on 7 of 7, r4 on the tail).  The recipe moved from
+exp(-2.66) = 0.070 to exp(-2.30) = 0.100 on r5 and stays there.
 
 This pins the cliff on both sides of the recipe's sigma cheaply: sigma 0.07
 (r4's start) must reach the horizon on the first 5 episodes, the recipe's own
-sigma on at least 10 of the first 12 (it keeps 11; at the pooled rate a
-12-episode block keeps 10 or more with probability 0.99), sigma 0.15 on at
-most 5 of the first 12 (it keeps 1, seed 3045; at its 8/40 rate a 12-episode
-block keeps 6 or more with probability 0.02) and sigma 0.20 on none of the
-first 5.  A plant change that moves the cliff down past 0.10, or up far
+sigma on at least 10 of the first 12 (it keeps all 12), sigma 0.15 on at
+most 5 of the first 12 (it keeps 2, seeds 3049 and 3050; at its 7/40 rate a
+12-episode block keeps 6 or more with probability 0.01) and sigma 0.20 on
+none of the first 5.  A plant change that moves the cliff down past 0.10, or up far
 enough that half the statue's episodes survive 0.15, fails here and moves
 ``log_std_init`` with it.  The reward terms read no action noise into the
 trajectory, so the hold [env] as committed is rolled.

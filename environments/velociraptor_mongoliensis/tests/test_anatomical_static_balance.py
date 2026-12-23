@@ -9,6 +9,8 @@ Since physics r5 (the life-size plant of IGM 100/986, the maintainer's decision
 of 2026-11-08) the home keyframe stands the trunk level, the sacrum horizontal,
 and the statue settles 0.002 rad nose-down from it (natural_pitch); the r3 / r4
 plant leaned 20 deg nose-down.  The tilt tests measure from the settled pose.
+Physics r7 (plant_versions note 31) gave that plant an adult's proportions, and
+the measured numbers below are its own unless they name another revision.
 
 ``TestHomeKeyframeStance`` pins the stance the r3 plant introduced (plant_versions
 note 14) on the r5 foot (note 22): the MTP pad and the passive digits III and IV
@@ -84,9 +86,10 @@ class TestLateralSwayStiffness:
 
     With both feet planted the two hip-roll servos and their joint springs resist lateral
     sway in parallel, so the stance is stable only while ``2 x (kp + k)`` exceeds ``m.g.h``,
-    the animal's weight times its CoM height, measured on the settled statue: 76.07 N.m/rad
-    on physics r5 (15.0 kg, subtree CoM 0.5169 m above the floor after 600 noise-free steps).
-    kp 120 and k 24 give 2 x 144 = 288 (3.79x).  The T-Rex's r7 kept kp 150 against its 704
+    the animal's weight times its CoM height, measured on the settled statue: 61.23 N.m/rad
+    on physics r7 (15.0 kg, subtree CoM 0.4161 m above the floor after 600 noise-free steps;
+    76.07 on r5, whose CoM stood at 0.5169 m).
+    kp 120 and k 24 give 2 x 144 = 288 (4.70x).  The T-Rex's r7 kept kp 150 against its 704
     and stood rolled onto its pad edges (0.54x); its bar, 1.5x, keeps a later re-sizing to real
     margin rather than just clear of the instability.
     """
@@ -99,7 +102,7 @@ class TestLateralSwayStiffness:
         mass = float(model.body_subtreemass[env.pelvis_id])
         com_height = env._clearance(env.data.subtree_com[env.pelvis_id])
         gravity_stiffness = mass * -float(model.opt.gravity[2]) * com_height
-        assert gravity_stiffness == pytest.approx(76.07, rel=0.01)
+        assert gravity_stiffness == pytest.approx(61.23, rel=0.01)
 
         servo_stiffness = []
         for side in ("r", "l"):
@@ -219,13 +222,12 @@ class TestHomeKeyframeStance:
 
         ``k (springref - key)`` against the joint-space static load at the settled noise-free
         statue (``qfrc_bias - qfrc_constraint - qfrc_actuator``: gravity and contact on the
-        joint's subtree, 600 steps).  Measured on physics r5: the tail pitch joints 4.743 /
-        2.984 / 1.875 N.m to 1e-6 (springref 45.3 / 28.5 / 17.9 deg above a level tail; the
-        tail servos then hold about 0 N.m), digits III and IV 2.271 / 1.763 N.m against
-        2.266 / 1.765 (0.23 % / 0.11 %; a 1.08 / 0.84 deg preload pressing each digit onto the
-        floor with the share of the load the statue gives it) and digit II -0.0081 N.m to
-        0.06 % (its own weight).  The preload, not a penetration or the servos, carries the load,
-        so the statue settles on the keyframe.
+        joint's subtree, 600 steps).  Measured on physics r7: the tail pitch joints 1.955 /
+        1.182 / 0.662 N.m to 1e-6 (springref 18.7 / 11.3 / 6.3 deg above a level tail; the
+        tail servos then hold about 0 N.m), digits III and IV 2.183 / 1.700 N.m to 0.004 % (a
+        1.04 / 0.81 deg preload pressing each digit onto the floor with the share of the load
+        the statue gives it) and digit II -0.0062 N.m to 0.002 % (its own weight).  The preload,
+        not a penetration or the servos, carries the load, so the statue settles on the keyframe.
         """
         home = env.model.key_qpos[env.home_keyframe_id]
         _settle(env, 600)
@@ -248,10 +250,10 @@ class TestHomeKeyframeStance:
         """Every support geom touches at 0.5 mm, the digits level; nothing else reaches the floor.
 
         The r2 keyframe tipped the toes 20 deg toe-down, 44.6 mm into the floor, and every
-        reset settles to the keyframe's own clearance.  Measured at the r5 home: the pads and
-        digits III / IV at -0.500 mm, the digits' axes level to 2e-5 deg, the metatarsus shaft
-        14.4 mm clear (it ends 8 mm short of the MTP condyle), digit II's phalanges 5.9 mm
-        and its sickle claw 19.6 mm.
+        reset settles to the keyframe's own clearance.  Measured at the r7 home: the pads and
+        digits III / IV at -0.500 mm, the digits' axes level to 4e-5 deg, the metatarsus shaft
+        11.6 mm clear (it ends 8 mm short of the MTP condyle), digit II's phalanges 15.5 mm
+        and its sickle claw 31.8 mm.
         """
         assert env.home_ground_clearance() == pytest.approx(-0.0005, abs=1e-5)
         self._at_home(env)
@@ -269,10 +271,10 @@ class TestHomeKeyframeStance:
         assert set(_floor_force_by_geom(env.model, env.data)) == set(FOOT_GEOM_NAMES)
 
     def test_com_sits_well_inside_the_support_at_home(self, env):
-        """The CoM projects 5.9 cm inside the floor-contact hull (12 contact points, measured on r5).
+        """The CoM projects 5.2 cm inside the floor-contact hull (12 contact points, measured on r7; 5.9 cm on r5).
 
         The r3 / r4 keyframe kept it about 5 cm inside by holding the hip over the flattened
-        foot; the life-size foot keeps it there with the level trunk (the CoM 0.113 m ahead of
+        foot; the life-size foot keeps it there with the level trunk (the CoM 0.100 m ahead of
         the hip, over the MTP pads and the digits).  The loose HomePoseCOMBase bounds cannot
         see a foot that slides out from under the CoM; this 4 cm bar can.
         """
@@ -298,10 +300,10 @@ class TestHomeKeyframeStance:
         """Zero action holds the keyframe on the servos alone.
 
         The home ctrl sits past the pose by tau_g / kp, so each servo's steady-state error is
-        the gravity torque and the joints settle on the keyframe (measured on r5 after 600
-        noise-free steps: every joint within 0.0026 deg of it).  The hold costs at most 3.4 %
-        of a leg forcerange (hip roll; r4 5.8 % on its servoed toe d3) and 10.2 % of the neck
-        and head servos' (neck pitch 10.17 %, head pitch 10.10 %: they hold the head's weight
+        the gravity torque and the joints settle on the keyframe (measured on r7 after 600
+        noise-free steps: every joint within 0.0003 deg of it).  The hold costs at most 3.4 %
+        of a leg forcerange (ankle; r4 5.8 % on its servoed toe d3) and 7.5 % of the neck
+        and head servos' (neck pitch 6.47 %, head pitch 7.50 %: they hold the head's weight
         out ahead of the trunk), where the r2 ankle spent 23 % of its range on cancelling a
         spring anchored at qpos 0.
         """
@@ -321,8 +323,8 @@ class TestHomeKeyframeStance:
         """The servoed joints' springs are a declared compliance, not the support.
 
         With the hip, knee and ankle springs deleted the servos still hold the full horizon
-        (noise-free here; 40/40 seeds 3042-3081 at the hold stage's reset noise, stage 1 of the
-        life-size port); on the r2 plant the same edit fell onto its tail at step 111.  The
+        (noise-free here; 40/40 seeds 3042-3081 at the hold stage's reset noise, on physics r5
+        and again on r7); on the r2 plant the same edit fell onto its tail at step 111.  The
         passive digits keep theirs: a passive toe's spring is its only support, as on the
         T-Rex (r4 deleted its servoed toes' springs too).
         """
@@ -338,10 +340,10 @@ class TestHomeKeyframeStance:
     def test_settled_stance_loads_every_support_geom_without_a_reset_pop(self, env):
         """The MTP pad, digit III and digit IV all bear load, gently, and nothing else touches the floor.
 
-        The noise-free reset lands the 0.5 mm contact at about one body weight (1.003 BW
-        measured on r5), where the r2 plant's 44.6 mm spawn depth popped 2.26 BW on every
-        reset.  At step 100 each foot's 73.6 N sits 0.300 / 0.365 / 0.336 on the pad, digit III
-        and digit IV (22.1 / 26.8 / 24.7 N; r4 stood on d3 / d4 / metatarsus at 0.540 / 0.176
+        The noise-free reset lands the 0.5 mm contact at about one body weight (1.004 BW
+        measured on r7), where the r2 plant's 44.6 mm spawn depth popped 2.26 BW on every
+        reset.  At step 100 each foot's 73.6 N sits 0.333 / 0.344 / 0.324 on the pad, digit III
+        and digit IV (24.5 / 25.3 / 23.8 N; r4 stood on d3 / d4 / metatarsus at 0.540 / 0.176
         / 0.284); every substep of the settle loads the six support geoms alone.
         """
         weight = float(env.model.body_subtreemass[env.pelvis_id]) * abs(float(env.model.opt.gravity[2]))
@@ -380,9 +382,9 @@ class TestSickleClawClearsTheFloor:
     and the shared reset's ground settle (``_root_subtree_geoms``, the colliding geoms) never
     reads it.  Its geometry still has to clear the floor, or the rendered claw would sink into it:
     digit II hinges passively on its spring and the claw is a bounded 4 N.m servo, so their whole
-    joint ranges are swept here (measured: the claw 3.30 mm clear at worst), and the hold stage's noisy
-    reset (0.05, uniform on every non-root joint, the passive digits included) keeps it 16.9 mm
-    clear on seeds 3042-3241.
+    joint ranges are swept here (measured on r7: the claw 8.11 mm clear at worst), and the hold
+    stage's noisy reset (0.05, uniform on every non-root joint, the passive digits included) keeps
+    it 25.1 mm clear on seeds 3042-3241.
     """
 
     def test_the_claw_clears_the_floor_over_the_whole_digit_ii_and_claw_range(self, env):
@@ -457,17 +459,18 @@ class TestMassDistribution(MassDistributionBase):
     ]
 
     def test_the_life_size_mass_budget(self, env):
-        """15.0 kg (Dececchi et al. 2020, IGM 100/986): trunk 7.1, tail 2.05, neck and head 1.65, legs 1.8 and arms
-        0.3 kg each (the XML's budget; the tail's gravity carried by its springref preloads)."""
+        """15.0 kg (Dececchi et al. 2020, IGM 100/986): trunk 9.25, tail 0.83, neck and head 1.47, legs 1.59 and arms
+        0.135 kg each (the XML's budget, shared out by the evidence's outline since physics r7; the tail's gravity
+        carried by its springref preloads)."""
         model = env.model
 
         def subtree(name):
             return float(model.body_subtreemass[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, name)])
 
         assert subtree("pelvis") == pytest.approx(15.0, abs=1e-9)
-        assert subtree("tail_1") == pytest.approx(2.05, abs=1e-9)
-        assert subtree("neck") == pytest.approx(1.65, abs=1e-9)
-        assert subtree("r_thigh") == subtree("l_thigh") == pytest.approx(1.8, abs=1e-9)
-        assert subtree("r_arm") == subtree("l_arm") == pytest.approx(0.3, abs=1e-9)
+        assert subtree("tail_1") == pytest.approx(0.83, abs=1e-9)
+        assert subtree("neck") == pytest.approx(1.47, abs=1e-9)
+        assert subtree("r_thigh") == subtree("l_thigh") == pytest.approx(1.59, abs=1e-9)
+        assert subtree("r_arm") == subtree("l_arm") == pytest.approx(0.135, abs=1e-9)
         trunk = subtree("pelvis") - subtree("tail_1") - subtree("neck") - 2 * subtree("r_thigh") - 2 * subtree("r_arm")
-        assert trunk == pytest.approx(7.1, abs=1e-9)
+        assert trunk == pytest.approx(9.25, abs=1e-9)

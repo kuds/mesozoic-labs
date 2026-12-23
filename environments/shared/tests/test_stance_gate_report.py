@@ -2743,8 +2743,8 @@ class TestControlTargetsInDegrees:
         ]
 
     def test_the_velociraptor_mongoliensis_claw_servos_report_in_degrees(self):
-        """The physics-r5 claws (actions 7 and 12 of 17) are position servos: a saturated strike command reads
-        61.0 deg past the home ctrl over a 78.0 deg range (measured)."""
+        """The claws (actions 7 and 12 of 17) are position servos since physics r5: a saturated strike command reads
+        20.0 deg past the home ctrl of physics r7 (61.0 on r5 and r6) over a 78.0 deg range (measured)."""
         from environments.shared.reporting.stance_report import run_panel
 
         action = np.zeros(17, dtype=np.float32)
@@ -2765,7 +2765,7 @@ class TestControlTargetsInDegrees:
             assert entry["dc"] == pytest.approx(1.0)
             assert entry["ctrl_ac_rms"] == pytest.approx(0.0)
             assert entry["angular_position_ctrl"]
-            assert entry["dc_deg"] == pytest.approx(61.02, abs=0.01)
+            assert entry["dc_deg"] == pytest.approx(20.04, abs=0.01)
             assert entry["range_deg"] == pytest.approx(78.0, abs=0.01)
 
         assert by_joint["r_hip_pitch"]["angular_position_ctrl"]

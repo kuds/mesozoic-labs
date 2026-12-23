@@ -1,20 +1,18 @@
 """The velociraptor locomote stage's stride-averaged tracking (decision D-D64) on the real plant, through its gate.
 
 At a moving command the tracking term, the metrics and the gate read the trailing mean of the locomote stage's
-``tracking_window_s`` (0.70 s, the reference walk's own stride), so its within-stride sway cancels over a stride.
-Measured on 2026-11-26 (physics r6) with ``roll_command_panel`` and ``evaluate_command_tracking_gate`` on the
+``tracking_window_s`` (0.63 s, the reference walk's own stride), so its within-stride sway cancels over a stride.
+Measured on 2026-12-23 (physics r7) with ``roll_command_panel`` and ``evaluate_command_tracking_gate`` on the
 locomote panel (plan from 3042, 20 cruise and 5 stand episodes):
 
-- The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.257 m/s (heading offset 0):
-  tracking quality after 2 s 0.955 an episode (0.785 per step), in tolerance after the settle 0.873 to 1.000, mean
-  0.994 (per step 0.661 to 0.996, mean 0.972), ``heading_settle`` 20/20 (18/20 per step), speed ratio 1.019 to
-  1.218, longest stop 0 s, 2.708 a cruise step (2.397 per step).  It clears every tracking bar (at this command,
-  inside the 0.347 m/s velocity tolerance, even the statue reads in tolerance); one episode, seed 3045, falls at
-  step 373, and its truncated trace also fails the lead-swap bar, while the other 19 pass every bar, so the gate
-  FAILS on survival alone (survival_lcb 0.784 < 0.80).
+- The reference walk (``scripts/reference_walk.py``) under a command matched to its 0.230 m/s (heading offset 0):
+  tracking quality after 2 s 0.979 an episode (0.760 per step), in tolerance after the settle 0.842 to 1.000, mean
+  0.992 (per step 0.852 to 0.997, mean 0.982), ``heading_settle`` 20/20 (17/20 per step), speed ratio 1.010 to
+  1.016, longest stop 0 s, 2.754 a cruise step (2.321 per step).  All 20 episodes reach the horizon and clear every
+  bar, so the gate PASSES (at this command, inside the 0.311 m/s velocity tolerance, even the statue reads in
+  tolerance).  On physics r6 it failed on survival alone: one episode, seed 3045, fell at step 373.
 - The statue (the zero action) on the committed panel: 0.0004 tracking a step, 0.500 a cruise step (the alive
-  bonus), in tolerance after the settle 0.000 and 0/20 cruise successes: it FAILS; its stand episodes pass (5/5),
-  exactly as per step.
+  bonus), in tolerance after the settle 0.000 and 0/20 cruise successes: it FAILS; its stand episodes pass (5/5).
 
 The tests below roll reduced panels of the same plan (its first cruise seeds and first stand seed).
 """
@@ -40,8 +38,8 @@ from environments.shared.model_id import ModelId
 from environments.velociraptor_mongoliensis.scripts.reference_walk import ReferenceWalk
 
 VELOCIRAPTOR_MONGOLIENSIS = ModelId("velociraptor_mongoliensis", "anatomical")
-#: The reference walk's speed: its stride over its period (0.18 m / 0.70 s).
-REFERENCE_SPEED = 0.257
+#: The reference walk's speed: its stride over its period (0.145 m / 0.63 s).
+REFERENCE_SPEED = 0.230
 
 
 def _walk():
@@ -49,7 +47,7 @@ def _walk():
 
 
 def _matched(stage):
-    """The stage with the command matched to the reference walk: speed_range (0.257, 0.257), heading offset 0."""
+    """The stage with the command matched to the reference walk: speed_range (0.230, 0.230), heading offset 0."""
     command = dataclasses.replace(
         stage["env_kwargs"]["command_config"],
         speed_range=(REFERENCE_SPEED, REFERENCE_SPEED),
@@ -136,11 +134,11 @@ def _quality_after_2s(rows, command):
 
 
 def test_the_walk_declares_the_reference_stride_as_its_tracking_window():
-    """0.70 s, 70 control steps: the reference walk's own stride at 0.257 m/s, an upper bound on the stride at
-    0.5 x cruise (1.05 m/s), since strides shorten with speed (decision D-D64)."""
+    """0.63 s, 63 control steps: the reference walk's own stride at 0.230 m/s, an upper bound on the stride at
+    0.5 x cruise (0.94 m/s), since strides shorten with speed (decision D-D64)."""
     command = _walk()["env_kwargs"]["command_config"]
-    assert command.tracking_window_s == 0.70 == ReferenceWalk.period
-    assert tracking_window_steps(command.tracking_window_s, 0.01) == 70
+    assert command.tracking_window_s == 0.63 == ReferenceWalk.period
+    assert tracking_window_steps(command.tracking_window_s, 0.01) == 63
     assert ReferenceWalk.stride / ReferenceWalk.period == pytest.approx(REFERENCE_SPEED, abs=5e-4)
     assert REFERENCE_SPEED < 0.5 * command.cruise_speed == command.speed_range[0]
 
@@ -151,7 +149,7 @@ def test_the_reference_walk_clears_every_bar_on_its_first_cruise_seeds():
     for its size (the families' lower confidence bounds at three episodes)."""
     rollout, result, thresholds = _roll(_matched(_walk()), cruise=3, stand=1, controller=_reference)
     measurement = rollout.measurement.as_dict()
-    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 0.70
+    assert measurement["protocol"] == "command_panel/v3" and measurement["tracking_window_s"] == 0.63
     command = _matched(_walk())["env_kwargs"]["command_config"]
     cruise = [(i, e) for i, e in enumerate(rollout.episodes) if e.family == "cruise"]
     assert [e.seed for _, e in cruise] == [3042, 3043, 3044]
@@ -186,7 +184,7 @@ def test_the_statue_fails_the_walk_gate():
             assert episode.seed == 3052 and _reasons(result, index) == set()
 
 
-@pytest.mark.parametrize("stride", [0.060, 0.0], ids=["slow_walk", "march_in_place"])
+@pytest.mark.parametrize("stride", [0.048, 0.0], ids=["slow_walk", "march_in_place"])
 def test_stepping_within_the_stop_tolerances_fails_the_stand_limits(stride):
     """Pelvis speed alone would permit the slow walk and the march in place."""
 

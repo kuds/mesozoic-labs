@@ -129,15 +129,16 @@ _POSE_REASONS = {
         "head_contact",
     },
     # Since the life-size plant of physics r5 (level trunk, separate skull, non-colliding neck) the forward probe
-    # reaches nosedive and the neck probe head_contact (the head-tip height), and no probe reaches the trunk's
-    # body_contact (measured on the stage-2 scratch snapshot of the port).
+    # reaches nosedive, and no probe reaches the trunk's body_contact (measured on the stage-2 scratch snapshot of the
+    # port).  On r5 and r6 the neck probe also reached head_contact.  With the shorter neck of physics r7 it stops with
+    # the head tip 0.074 m up, 14 mm above that limit; the model's own tests pose the head lower
+    # (test_anatomical_env.py, TestHeadFloorTermination).
     ModelId("velociraptor_mongoliensis", "anatomical"): {
         "fallen",
         "too_high",
         "excessive_tilt",
         "nosedive",
         "tail_contact",
-        "head_contact",
     },
     ModelId("triceratops_horridus", "anatomical"): {
         "fallen",
