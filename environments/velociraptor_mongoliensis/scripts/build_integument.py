@@ -45,7 +45,7 @@ PALETTE = {
     "horn": ((0.10, 0.085, 0.075), (0.42, 0.35, 0.28)),
     "vane": ((0.13, 0.09, 0.065), (0.87, 0.73, 0.56)),
     "covert": ((0.17, 0.10, 0.06), (0.86, 0.71, 0.53)),
-    "plume": ((0.23, 0.125, 0.065), (0.90, 0.775, 0.615)),
+    "plume": ((0.23, 0.125, 0.065), (0.90, 0.79, 0.64)),
     "mouth": ((0.10, 0.075, 0.065), (0.30, 0.22, 0.18)),
     "eye": ((0.02, 0.018, 0.016), (0.95, 0.93, 0.88)),
     "iris": ((0.42, 0.22, 0.06), (0.86, 0.56, 0.18)),
@@ -358,7 +358,7 @@ class Integument(SkinBuilder):
         return np.sum((points - rows[:, :3]) * rows[:, 3:6], axis=1) / np.sum(rows[:, 3:6] ** 2, axis=1)
 
     def coat(self, points):
-        """Tone of the plumage: dark on the back, pale on the belly and on the inside of the legs."""
+        """Tone of the plumage: dark on the back, pale on the belly and inside the legs, in between on the arms."""
         body = np.interp(self.height(points), [-1, -0.45, 0.05, 0.6, 1], [0.97, 0.90, 0.60, 0.42, 0.34])
         left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
         rows = self.leg.row_at(self.leg.station(left))
@@ -366,7 +366,8 @@ class Integument(SkinBuilder):
         share = self.leg_share(left) * ease((-45 - points[:, 2]) / 60)
         body = body * (1 - share) + np.interp(outside, [-1, -0.3, 0.5, 1], [0.93, 0.85, 0.66, 0.60]) * share
         near = np.minimum(self.arm.distance(left), self.forearm.distance(left)) - self.spine.distance(points)
-        body += (0.52 - body) * ease(-near / 10) * ease((left[:, 1] - 88) / 14)
+        body += (0.52 - body) * ease(-near / 10) * ease((left[:, 1] - 72) / 16)
+        body += (0.50 - body) * ease(0.8 - self.shelf.distance(left) / 12)
         x = points[:, 0]
         bar = 1 - ease((np.min(np.abs(x[:, None] - TAIL_BARS), axis=1) - 4) / 6)
         body *= 1 - 0.6 * bar * ease((self.height(points) + 0.7) / 0.7)
@@ -912,6 +913,7 @@ class Integument(SkinBuilder):
             drop = np.radians(droop) * np.clip(1 - level, 0, 1)
             way = unit(behind - here) * np.cos(drop)[:, None] + unit(below - here) * np.sin(drop)[:, None]
             fade = np.clip((level - lowest) / 0.5, 0.12, 1)
+            fade[self.shelf.distance(here + 1.75 * shows * way) < 5] = 1
             seeds.append(here[kept])
             ways.append(way[kept])
             rows.append(
@@ -966,6 +968,15 @@ class Integument(SkinBuilder):
             k += int(round(shows))
             odd = 1 - odd
         self.scatter("leg_feathers", chance, seeds, ways, rows)
+        # The upper arm: rows from the shoulder back to the elbow, between the flank and the coverts of the wing.
+        shoulder, elbow = self.joint["l_arm"], self.joint["l_forearm"]
+        seeds, ways, rows = [], [], []
+        for row, down in enumerate((-15, -3, 9, 20)):
+            back = np.arange(0.06 + 0.07 * (row % 2), 0.86, 0.14)[:, None]
+            seeds.append(shoulder + back * (elbow - shoulder) + (0, 45, -down))
+            ways.append(np.tile(unit(elbow - shoulder), (len(back), 1)))
+            rows.append(np.hstack([np.tile([28.0, 18.0], (len(back), 1)), np.clip(back / 0.35, 0.2, 1) * (2.2, 0.13)]))
+        self.scatter("contour_feathers", chance, seeds, ways, rows)
 
     def scatter(self, region, chance, seeds, ways, rows, sheet=None):
         """Lay feathers with small differences between them. One on the midline has no mirror image."""
@@ -1049,7 +1060,7 @@ class Integument(SkinBuilder):
         order = np.arange(len(quills))
         plane = (
             np.interp(order, [0, 19, 29], [107.5, 107.5, 109.5]),
-            np.interp(order, [0, 19, 29], [106.5, 106.0, 105.5]),
+            np.interp(order, [0, 19, 29], [106.5, 107.5, 111.5]),
         )
         bases = np.stack([quills[:, 3], plane[0], quills[:, 4]], axis=1)
         tips = np.stack([quills[:, 5], plane[1], quills[:, 6]], axis=1)
