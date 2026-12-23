@@ -10,6 +10,7 @@ from environments.shared.model_id import ModelId
 from environments.shared.paths import REPOSITORY_ROOT
 from environments.shared.task_fingerprint import compute_task_fingerprint, stage_command_manifest
 from environments.shared.train_behaviors import read_recipe
+from environments.triceratops_horridus.robot import reference
 from environments.triceratops_horridus.robot.env import TriceratopsHorridusRobotEnv as Robot
 from environments.triceratops_horridus.robot.reference import (
     PERIOD,
@@ -19,6 +20,8 @@ from environments.triceratops_horridus.robot.reference import (
     YAW_RATE_LIMIT,
     Guide,
     Walk,
+    _placement,
+    _swing,
     stride,
 )
 
@@ -151,7 +154,8 @@ def test_a_stop_squares_up_and_ends_at_home_from_any_point_in_the_stride(cruise_
     assert 0.5 < first_still * DT <= 1.0
     np.testing.assert_array_equal(target, ZERO)
     # Walking again starts from the square stance, as at the start of the episode.
-    guide.step(0.5 * PITCH, 0.25, 0, DT)
+    first, _ = Walk().step(0.25, 0, DT)
+    np.testing.assert_allclose(guide.step(0.5 * PITCH, 0.25, 0, DT)[0] * REACH, first, atol=1e-12)
     assert guide.walk.phase == pytest.approx(START_PHASE + DT / PERIOD, abs=0.1 * DT / PERIOD + 1e-12)
 
 
@@ -165,18 +169,46 @@ def test_a_new_cruise_during_a_stop_keeps_the_feet_moving():
 
 
 def test_start_stop_resume_and_turn_match_the_tuned_walk():
-    # Values from the separate script the gait was tuned with. Stop at step 150, walk again on a turn at 170 before the
-    # stop is over, stop for good at 260. One weighted sum a step stands for all 12 targets. They cover the start, the
-    # braking, squaring up, the resumed walk, the turn's easing and the stride variation.
+    # Values from the separate script the start was tuned with (23 Dec 2026). Stop at step 150, walk again on a turn at
+    # 170 before the stop is over, stop for good at 260. One weighted sum a step stands for all 12 targets. They cover
+    # the start, the braking, squaring up, the resumed walk, the turn's easing and the stride variation.
     # A change here is a new walk: bump GUIDE_IMPLEMENTATION in robot/env.py with it.
     walk, seen = Walk(), []
     for i in range(310):
         turning = 170 <= i < 260
         seen.append(walk.step(0.25 if i < 150 or turning else 0.0, -0.3 if turning else 0.0, DT)[0])
     got = np.array(seen)[[8, 60, 169, 171, 180, 272, 285, 292]] @ np.arange(1, 13)
-    expected = [2.431129958, 2.196968284, 3.304337931, 2.688872781, 0.556629635, 4.234539853, 1.19864368, 0.829310419]
+    expected = [2.441152544, 1.861916321, 3.471213285, 2.827690882, -0.056355839, 4.131006871, 1.200243695, 0.823377048]
     np.testing.assert_allclose(got, expected, atol=1e-8)
     np.testing.assert_array_equal(seen[301], ZERO)
+
+
+def test_planted_feet_do_not_scrub_while_the_speed_and_turn_change(monkeypatch):
+    # The body moves over a foot on the ground at the walk's own speed and turn. A foot that also moved for the new
+    # request would push against the others through the floor, at up to 0.2 m/s here.
+    placed = []
+
+    def record(phase, speed, yaw_rate, square, offsets):
+        feet = [_placement(leg, phase, speed, yaw_rate, square) + offsets[leg] for leg in range(4)]
+        placed.append((phase, speed, yaw_rate, np.array(feet), [_swing(leg, phase)[1] for leg in range(4)]))
+        return stride(phase, speed, yaw_rate, square, offsets)
+
+    monkeypatch.setattr(reference, "stride", record)
+    walk = Walk()
+    for forward, yaw_rate, steps in ((0.25, 0.0, 60), (0.25, 0.3, 45), (0.15, -0.3, 60)):
+        for _ in range(steps):
+            walk.step(forward, yaw_rate, DT)
+    scrub = []
+    for (phase, speed, yaw_rate, feet, swing), (later, _, _, moved, landed) in zip(placed, placed[1:]):
+        seconds = (later - phase) * PERIOD
+        body = np.stack([speed - yaw_rate * feet[:, 1], yaw_rate * feet[:, 0]], axis=1)
+        slip = np.linalg.norm((moved - feet) / seconds + body, axis=1)
+        scrub += [slip[leg] for leg in range(4) if swing[leg] == landed[leg] == 1.0]
+    assert len(scrub) > 300 and max(scrub) < 0.01
+    # Once the request holds still, every foot is back where the steady walk puts it.
+    for _ in range(100):
+        walk.step(0.15, -0.3, DT)
+    np.testing.assert_allclose(walk._offsets, 0, atol=1e-4)
 
 
 def test_a_stop_eases_the_policy_trims_down_with_the_stride():

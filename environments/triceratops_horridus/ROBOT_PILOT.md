@@ -4,9 +4,10 @@ Follow the [notebook setup](README.md#train-the-60-cm-robot-in-colab) to train t
 robot. This port of [the hardware study](https://github.com/kuds/mesozoic-labs/pull/733) keeps the 59-input,
 12-action interface. Begin with a new hold. Save its normalization statistics and policy together.
 
-> **The guided walk changed on 22 December 2026.** [Its first results](#the-025-ms-walk) come first. The revision 2
-> and revision 1 results after them used the earlier 1.10 s guide at 0.075–0.15 m/s. Use commit `36f0ffb8` to reproduce
-> those for revision 2.
+> **The guided walk changed on 22 December 2026.** [Its first results](#the-025-ms-walk) come first. On 23 December
+> [its starts and turns were revised](#starting-and-turning-with-less-scrubbing). Use commit `5c510ca8` to reproduce the
+> first results. The revision 2 and revision 1 results after them used the earlier 1.10 s guide at 0.075–0.15 m/s. Use
+> commit `36f0ffb8` to reproduce those for revision 2.
 
 ## What PPO controls
 
@@ -41,10 +42,48 @@ Three wider checks drove the fixed guide on fresh reset seeds:
 * **Cruising at 0.25 m/s:** 40 of 40 cruises passed the walk gate at a mean of 0.244 m/s. The hottest drive averaged
   0.63 of its provisional continuous rating and reached 0.72 in the worst run. X4 joints peaked at 50 rpm against the
   83 rpm rating. In 2 of the 40 runs a drive briefly wanted more torque than its simulated limit.
-* **Following directions:** 18 of 20 episodes passed the follow gate. The two misses were turns that settled too late.
+* **Following directions:** 18 of 20 episodes passed the follow gate. The two misses missed the turn check. The section
+  below shows that the usual cause is a slow restart, not the turn.
 * **Stopping from 0.25 m/s:** the robot was still 0.84–0.94 s after the request in eight trials spread over the stride.
 
 No run fell. The X4's rotor inertia and its continuous rating on the real mount are still unmeasured.
+
+### Starting and turning with less scrubbing
+
+Each time the walk changed speed or turn, it recalculated where every foot should be, including feet already on the
+ground. While it sped up, planted feet ahead of their mid-stance point were pushed forward and those behind it back. The
+feet scrubbed against each other through the floor. Since 23 December 2026 a planted foot stays where it landed, and the
+walk speeds up at 0.30 m/s² instead of 0.18.
+
+| 100 follow episodes, fixed guide | 22 December walk | Since 23 December |
+|---|---:|---:|
+| Passed the follow gate, official 20 | 19 | 20 |
+| Passed the follow gate, fresh 80 | 74 | 76 |
+| Restarts after a stop that settled in time | 20/34 | 27/34 |
+| Mean time to settle at the start of an episode | 1.53 s | 1.26 s |
+| Episodes with a drive over its continuous rating for 1 s | 27 | 6 |
+| Slip | 3.0 mm/s | 2.5 mm/s |
+| Mean pitch range | 3.3° | 2.9° |
+| Mean roll range | 5.8° | 5.1° |
+| Walking steps with a leg target beyond the servo range | 0.3% | 1.1% |
+
+The fixed guide drove the official follow panel (reset seeds 3042–3061) and 80 fresh seeds (80000–80079) in simulation.
+Load is the highest 1 s RMS torque against the provisional continuous rating. Slip is the mean slide speed of all four
+feet while walking, counting a lifted foot as still. The fixed guide also passed 28 of 28 walk episodes from seed 3042
+under both walks, and nothing fell.
+
+Some limits remain:
+
+* **Load:** the highest 1 s load barely moved, from 1.21 to 1.19 times the rating. The two worst episodes now reach it at
+  a hip pitch drive after a stop. Seeds 80000 and 80031 went over the rating for the first time.
+* **First quarter-second of a start:** the feet still slide while the legs ease from the standing pose into the walk.
+* **Reach:** when the robot speeds up and turns at once, a front leg target can pass the servo range just before liftoff.
+  In simulation the foot still slid less than about 2 mm.
+
+The remaining follow misses are all restarts that go almost straight ahead. The gate gives a moving request 1 s to
+settle plus time for the heading change. The first request of an episode also gets the 1.04 s that the speed average
+takes to fill. A restart after a stop has the same average to fill and gets no extra time. The new walk needs about
+1.2–1.5 s, so it cannot make a straight restart within 1 s without lunging.
 
 ## Revision 2 at 15.5 kg, earlier walk
 

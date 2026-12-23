@@ -64,7 +64,7 @@ class TriceratopsHorridusRobotEnv(TriceratopsHorridusEnv):
     #: species declares no SUCCESS_KEYS (decision D50).
     REWARD_PROBE = (0.2,)
     #: Names the scripted walk in the task fingerprint of a guided stage. Bump it when the walk or its ramp changes.
-    GUIDE_IMPLEMENTATION = "heavy-four-beat/v1+per-physics-step-target-ramp"
+    GUIDE_IMPLEMENTATION = "heavy-four-beat/v2+per-physics-step-target-ramp"
     #: This episode's guide, rebuilt at its first step, and this control step's target ramp, which starts from the
     #: last step's target.
     _guide: Guide

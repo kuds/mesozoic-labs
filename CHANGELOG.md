@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `walk`, `guided_control` and `guided_action` with the `Walk` and `Guide`
   classes. The task fingerprint now records which walk a guided run used, and
   `reference_drive` requires an `actuation_delay_range_s`.
+- The 60 cm Triceratops robot's guided walk scrubs its feet less when it
+  starts, turns or changes speed. A foot on the ground stays where it landed,
+  and the walk speeds up at 0.30 m/s² instead of 0.18. In 100 simulated Follow
+  episodes of the walk alone, restarts that settled in time rose from 20 to 27
+  of 34, and episodes with a drive over its provisional continuous rating for a
+  second fell from 27 to 6. The task fingerprint records the new walk as
+  `heavy-four-beat/v2`. Earlier Locomote and Follow results stay valid for the
+  walk they trained on. Start fresh Locomote and Follow runs to use the new
+  one. Hold checkpoints are unchanged. See the
+  [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#starting-and-turning-with-less-scrubbing).
 - Command-tracking gates count strides and lead swaps only while a walk is
   commanded (`locomotion-gait/v3`). A Follow drive told to stand for most of
   its 25 s was charged for strides it was never asked to take, so a clean
