@@ -3376,6 +3376,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
 
 ## Configs, docs & website
 
+The website has [its own repository](https://github.com/mesozoic-labs/website). A path `website/...` in this file is a
+path in that repository.
+
 - Brachiosaurus stage-2 `natural_pitch = -0.15` while stages 1/3 use 0.0 —
   intentional? (June §4)
 - `docs/investigations/REWARD_SCALE_REDESIGN.md` uses `*_bonus_weight` key
@@ -4087,22 +4090,6 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
 
 - TOML→env round-trip test: construct each env with each stage's
   `env_kwargs`, assert no unknown/unused keys. (June §6.8)
-- **LOW** — **the site deploy waits on nothing but its own build (read from
-  the code 2026-09-30).** `.github/workflows/deploy.yml` runs on a push to
-  `main` that touches `website/**`, a `summary.json` or the workflow itself
-  (:3-15), and its `deploy` job needs only the `build` job (`npm ci`, `tsc`,
-  `npm test`, the site build) and the `main` ref (:76-82). A push with a hand-edited or
-  stale `website/src/data/species.generated.json` therefore deploys while
-  python-ci's `species_catalog --check` (`python-ci.yml:127-130`) fails on the
-  same commit, and `main` has no required checks
-  ([CLEANUP_PLAN_2026_09.md](CLEANUP_PLAN_2026_09.md) §4.8 item 2). The
-  workflow's comment (:7-11) leaves the wait to a required-checks setting, but
-  it can be built in the tree. Fix: a `species_catalog --check` step in the
-  build job, or a `workflow_run` trigger on python-ci that deploys only when
-  it succeeds, with python-ci's path filters widened to all of `website/`
-  (today a push that touches only the site config never runs python-ci); turning on required checks (the cleanup plan's decision 18 (a))
-  closes it for everyone who cannot bypass them. No cleanup PR owns it.
-  (2026-08 gap review CI8)
 - **LOW** — **the SB3 notebook's own training and report cells are tested on
   the Compsognathus pair only (read from the code 2026-11-26).**
   `test_actual_notebook_training_stance_and_recovery_reports`

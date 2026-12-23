@@ -51,7 +51,7 @@ The compact forefoot (manus) has a near-vertical metacarpus. The longer hindfoot
 
 ## Skin
 
-![MuJoCo standing pose showing the tapering neck and tail and the textured hide](../../website/static/img/animals/brachiosaurus_altithorax-anatomical.webp)
+![MuJoCo standing pose showing the tapering neck and tail and the textured hide](https://mesozoiclabs.com/img/animals/brachiosaurus_altithorax-anatomical.webp)
 
 The hide blends across the moving neck, tail and limb joints. A mapped color texture gives the back soft mottling, the underside a lighter tone and the scales a fine pebbled appearance. Small adjoining scales are preserved in other sauropods. A forelimb patch of *Haestasaurus* has polygonal and rounded scales of different sizes on its two sides. *Diplodocus* also preserves patches with varied scale shapes. These fossils motivate a finely pebbled surface. The distribution of scales over the body, color, markings and sheen of *B. altithorax* remain unknown. The renderer’s palette and shading are artistic choices. [Pittman et al. (2022)](https://doi.org/10.1038/s42003-022-03062-z) · [Gallagher, Poole and Schein (2021)](https://doi.org/10.7717/peerj.11202)
 
@@ -76,7 +76,7 @@ The hide blends across the moving neck, tail and limb joints. A mapped color tex
 
 All 14 trials completed nine strides on r7, including three resets at noise scale 0.01 (seeds 0–2) and ten at 0.05 (seeds 3–12). Each repeated the same four-foot order. Mean forward speed ranged from 0.338 to 0.342 m/s.
 
-Foot loads above 1% of body weight identify weight-bearing steps. A 50 ms debounce filters brief contact flicker for touchdown timing. Clearance is measured at the bottom of each oriented sole. Slip is the measured tangential contact speed. A quiet stance, a sliding foot and a lifted foot therefore give different readings. The [walking replay](../../website/static/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) shows the same nominal run with its contact traces.
+Foot loads above 1% of body weight identify weight-bearing steps. A 50 ms debounce filters brief contact flicker for touchdown timing. Clearance is measured at the bottom of each oriented sole. Slip is the measured tangential contact speed. A quiet stance, a sliding foot and a lifted foot therefore give different readings. The [walking replay](https://mesozoiclabs.com/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) shows the same nominal run with its contact traces.
 
 **Browsing.** After a 10 s noise-free stand on r7, a +0.65 normalized command at all four neck pitch joints for 4 s lowered the snout from 2.974 to 1.945 m. The head joint stayed at its neutral target. After release the snout returned to within 5 cm of its original height relative to the neck base and stayed there from 0.99 s onward. The eyes, bony narial arch, forward external nostrils and mouth are separate features. [Witmer, 2001](https://pubmed.ncbi.nlm.nih.gov/11486085/)
 
@@ -101,4 +101,4 @@ pytest environments/brachiosaurus_altithorax/tests/test_reference_walk.py enviro
 The anatomy report measures the visible envelope and the joint landmarks at home, then the loaded stance after 20 s. The reference walk prints the noise-free trial in the table as JSON. Its `--seed` and `--reset-noise` options repeat one of the perturbed trials. The tests check the reference walk and the standing support
 margins and recovery limits.
 
-[Reference controller](../../environments/brachiosaurus_altithorax/scripts/reference_walk.py) · [Walking video with contact traces](../../website/static/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) · [Model and training setup](../../environments/brachiosaurus_altithorax/README.md)
+[Reference controller](../../environments/brachiosaurus_altithorax/scripts/reference_walk.py) · [Walking video with contact traces](https://mesozoiclabs.com/videos/brachiosaurus_altithorax_anatomical_reference_walk.mp4) · [Model and training setup](../../environments/brachiosaurus_altithorax/README.md)

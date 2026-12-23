@@ -36,7 +36,9 @@ mesozoic-labs/
 └── deploy/               # training jobs on Google Batch
 ```
 
-The documentation site (Docusaurus) is in `website/`.
+The documentation site (Docusaurus) has a repository of its own,
+[mesozoic-labs/website](https://github.com/mesozoic-labs/website). Clone it beside this one: the scripts in `tools/`
+write into it there. Below, a path that starts with `website/` is a path in that clone.
 
 For registered environments a model is the pair (species, embodiment). `environments/<species>/` holds
 species-level material and `environments/<species>/<embodiment>/` holds one
@@ -152,10 +154,10 @@ python -m environments.shared.species_catalog
 python -m environments.shared.species_catalog --check
 ```
 
-The website builds from its own copies. The first command also refreshes the
-site's JSON. After adding or replacing a stage video, copy it from
-`media/videos/` to `website/static/videos/` and its poster from
-`media/posters/` to `website/static/img/posters/`. A test compares the copies.
+The website copies the catalog, the videos and their posters from `media/`. So
+a change to a model page takes a second pull request: once your change here is
+merged, pull the new data in the website, as its README explains, and edit the
+page there.
 
 All tests must pass before submitting a PR. We target 70%+ code coverage;
 CI's `coverage` job requires all six matrix results and the individual SB3

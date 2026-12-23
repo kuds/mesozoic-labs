@@ -66,7 +66,7 @@ The revised posterior cheek broadens behind the orbit and the muzzle projects be
 
 ## Continuous stand-to-walk replay
 
-A single 19.5 s episode begins with a 3 s stand and continues directly into the scripted reference walk. Every frame displays an integrated simulation state. Each foot's circle and timeline use its measured floor load, averaged over the preceding five physics substeps at 500 Hz. Filled circles indicate load above 1% of body weight. The moving line marks the displayed instant. [Watch the replay (MP4, 25 fps)](../../website/static/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4)
+A single 19.5 s episode begins with a 3 s stand and continues directly into the scripted reference walk. Every frame displays an integrated simulation state. Each foot's circle and timeline use its measured floor load, averaged over the preceding five physics substeps at 500 Hz. Filled circles indicate load above 1% of body weight. The moving line marks the displayed instant. [Watch the replay (MP4, 25 fps)](https://mesozoiclabs.com/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4)
 
 Across all 1,950 recorded poses (100 Hz), the lowest rendered belly vertex was **208.5 mm** above the level floor at 4.36 s. The tail reached its minimum of **206.3 mm** during settling at 0.23 s. At home we assigned axial-hide vertices behind the tail-base pivot to the tail and those between that pivot and the neck base to the trunk. We followed those same vertices through skin deformation and measured their lowest world height in each pose. The force tests below check ground contact at the finer physics timestep.
 
@@ -214,7 +214,7 @@ The level-ground reference places the left hind foot, left forefoot, right hind 
 
 All eleven nine-stride checks completed in the expected order (one neutral start, five seeds at noise 0.01 and five at 0.05). Two 36-stride trials, a neutral start and seed 3 at noise 0.05, each recorded 132 correctly ordered touchdowns after the three startup strides. The small trunk excursions and repeatable cadence reflect the controller's steady-speed design. [Reproduce the reference walk](../../environments/dibothrosuchus_elaphros/scripts/reference_walk.py)
 
-The reference uses floor force above 1% of body weight to identify a loaded foot and measures swing clearance at the lowest of its contact surfaces. The replay overlays four measured contact traces. It demonstrates one straight, slow walk on level ground. The model also exposes reinforcement-learning environments for stance, locomotion and prey contact. [Walk replay](../../website/static/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) · [Gait regression test](../../environments/dibothrosuchus_elaphros/tests/test_reference_walk.py)
+The reference uses floor force above 1% of body weight to identify a loaded foot and measures swing clearance at the lowest of its contact surfaces. The replay overlays four measured contact traces. It demonstrates one straight, slow walk on level ground. The model also exposes reinforcement-learning environments for stance, locomotion and prey contact. [Walk replay](https://mesozoiclabs.com/videos/dibothrosuchus_elaphros_anatomical_reference_walk.mp4) · [Gait regression test](../../environments/dibothrosuchus_elaphros/tests/test_reference_walk.py)
 
 ### Environment interface
 

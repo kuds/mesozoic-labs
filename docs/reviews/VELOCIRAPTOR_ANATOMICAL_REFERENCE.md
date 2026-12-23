@@ -74,4 +74,4 @@ python -m environments.velociraptor_mongoliensis.scripts.audit_motion --mode wal
 python -m environments.shared.tests.com_stance_calibration environments.velociraptor_mongoliensis.tests.test_com_stance_quality:TestComStanceQuality
 ```
 
-[Measured trial data](../../environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](../../website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)
+[Measured trial data](../../environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](https://mesozoiclabs.com/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)

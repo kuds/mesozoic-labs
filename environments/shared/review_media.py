@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 from environments.shared.paths import REPOSITORY_ROOT
 
 #: The website checkout that the media tools write into, unless --site names another.
-DEFAULT_SITE = REPOSITORY_ROOT / "website"
+DEFAULT_SITE = REPOSITORY_ROOT.parent / "website"
 
 WIDTH, HEIGHT, FPS = 800, 400, 25
 FOOT_ROWS = ("Left hind", "Left fore", "Right hind", "Right fore")

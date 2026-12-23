@@ -16,7 +16,6 @@ import importlib
 import json
 import math
 import posixpath
-import shutil
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -83,9 +82,6 @@ DEFAULT_PLANT_MANIFEST_PATH = GENERATED_MANIFEST_PATH
 #: What the website takes from this repository: this catalog and the stage videos with their posters.
 MEDIA_DIR = REPOSITORY_ROOT / "media"
 DEFAULT_OUTPUT_PATH = MEDIA_DIR / "species.generated.json"
-#: The copy the site builds from, refreshed with the catalog while ``website/`` is still in this repository
-#: (test_website_copies_match_their_originals).
-WEBSITE_COPY = REPOSITORY_ROOT / "website" / "src" / "data" / "species.generated.json"
 DEFAULT_README_PATH = REPOSITORY_ROOT / "README.md"
 DEFAULT_CATALOG_PAGE_PATH = REPOSITORY_ROOT / "docs" / "SPECIES_CATALOG.md"
 
@@ -1928,8 +1924,6 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Species catalog is current: {args.output}, {args.readme} and {args.catalog_page}")
         else:
             write_catalog(args.output, args.manifest, args.readme, args.plant_manifest, args.catalog_page)
-            if args.output == DEFAULT_OUTPUT_PATH:
-                shutil.copyfile(args.output, WEBSITE_COPY)
             print(f"Wrote species catalog: {args.output}, {args.readme} and {args.catalog_page}")
     except CatalogError as exc:
         parser.error(str(exc))
