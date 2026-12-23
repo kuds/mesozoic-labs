@@ -705,8 +705,8 @@ canonical_mujoco_version = "3.10.0"
 #     The statue: clean on 40/40 of the certification seeds 3042-3081 at each
 #     of the six headings, and on 480/480 episodes out of sample.
 #     With action noise of 0.10 on every command, where the Hold recipe starts,
-#     it stands on 40 of 40 seeds (r6 38), at 0.12 on 31 (33) and at 0.15 on 7
-#     (7).
+#     it stands on 40 of 40 seeds (r6 38). At 0.12 it stands on 31 (33), at
+#     0.15 on 7 (7).
 #     Statue references: hold 3732.82 +/- 9.50 (r6 3728.36 +/- 14.29) and
 #     locomote 928.32 +/- 1504.51 (927.24 +/- 1501.33).
 #     scripts/reference_walk.py walks it at 0.230 m/s in strides of 0.145 m
