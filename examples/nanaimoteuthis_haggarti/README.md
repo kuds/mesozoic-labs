@@ -118,6 +118,14 @@ python -m examples.nanaimoteuthis_haggarti.build_surfaces
 python -m examples.nanaimoteuthis_haggarti.validate --output examples/nanaimoteuthis_haggarti/validation.json
 ```
 
+The pictures show the skin too, so draw them again after such a change. The following command makes the
+comparison linked above, both figures of the proportions review and the website's close-up of the arm crown.
+It takes the earlier body from commit `5394b859`, which a shallow clone has to fetch first.
+
+```bash
+MUJOCO_GL=egl python -m examples.nanaimoteuthis_haggarti.render_review
+```
+
 ### Use the hydrodynamics in a controller
 
 Use the same model and solver for integration and for reading acceleration at a decision boundary.

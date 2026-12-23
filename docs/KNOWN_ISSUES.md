@@ -3362,10 +3362,10 @@ that day belong to the earlier body, that of commit `5394b859`.
   look here first. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#swimming-results))
 - **MEDIUM** — **nobody has shown that the swimmer can hold its cruise command (2026-12-23).** The
   command range follows the faster body and is 0.16–0.32 m/s. The study's cruise controller, tuned
-  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s. With its eight constant terms
-  tuned again it passes 5 of 14 at 4 ms and 2 of 14 at 1 ms. No policy has trained on the new body
-  for any behavior. Tune all 70 terms again or train a policy. If neither holds 0.32 m/s, lower the
-  command.
+  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s with 4 ms steps and 1 with
+  1 ms steps. With its eight constant terms tuned again it passes 5 of 14 at 4 ms and 2 of 14 at
+  1 ms. No policy has trained on the new body for any behavior. Tune all 70 terms again or train a
+  policy. If neither holds 0.32 m/s, lower the command.
   ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#hold-and-cruise-panels))
 - **LOW** — **the swimmer's size and build are choices (2026-12-23).** Only lower jaws of
   *Nanaimoteuthis* are fossil. The published total length is 6.6–18.6 m, and the model is 8 m long. It

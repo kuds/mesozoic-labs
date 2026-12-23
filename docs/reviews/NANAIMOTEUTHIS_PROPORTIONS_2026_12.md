@@ -109,7 +109,7 @@ Stiffness is in N·m/rad and damping in N·m·s/rad.
 
 **Arm springs.** The arms carry 1.8 to 1.9 times the inertia in water of the earlier ones. The stiffness and damping of the three bends were multiplied by 1.83, 1.82 and 1.87, so the stiffness went from 250, 95 and 15 to 458, 173 and 28 N·m/rad. In the scripted turn the arm tips now move at most 0.43 m from their resting place (0.45 m on the earlier body). With the earlier springs they moved 0.60 m.
 
-**Net weight.** The animal stays 0.05% heavier than the water it displaces, which is now 15.5 N (13.9 N). The [training plan](../MARINE_TRAINING_PLAN_2026_12.md) allows half of the largest deficit that a controller holds. The archived controller for 0.1% held all 14 starts on both bodies at 4 ms steps. At 1 ms it held all 14 on the earlier body and 12 on the present one, where one start drifted 5.23 m and one tilted 15.9°, just past the limits. The exact limit of the present body was not searched for. With the mantle held still, a full flap around a middle raised by 17° lifts 53 N, 3.4 times the net weight (39 N and 2.8 times before). The best of the fin patterns tried lifts 90 N, 5.8 times (47 N, 3.4 times). No fossil or living animal gives a value for this weight.
+**Net weight.** The animal stays 0.05% heavier than the water it displaces, which is now 15.5 N (13.9 N). The [training plan](../MARINE_TRAINING_PLAN_2026_12.md) allows half of the largest deficit that a controller holds. The archived controller for 0.1% held all 14 starts on both bodies at 4 ms steps. At 1 ms it held all 14 on the earlier body and 12 on the present one, where one start drifted 5.23 m and one tilted 15.9°, just past the limits. The present body also drifts farther. It held and stayed within 2 m of its start on 10 starts at 4 ms and on 5 at 1 ms, the earlier body on 13 and 13. The exact limit of the present body was not searched for. With the mantle held still, a full flap around a middle raised by 17° lifts 53 N, 3.4 times the net weight (39 N and 2.8 times before). The best of the fin patterns tried lifts 90 N, 5.8 times (47 N, 3.4 times). No fossil or living animal gives a value for this weight.
 
 ## Swimming results
 
@@ -156,7 +156,7 @@ The [December study](../investigations/swimmer_hydrodynamics_2026_12/README.md) 
 | --- | ---: | ---: |
 | Hold for 120 s | 13 / 13 | 13 / 14 |
 | Cruise at 0.27 m/s for 40 s | 10 / 13 | 0 / 0 |
-| Cruise at 0.32 m/s, the same controller | | 1 / not run |
+| Cruise at 0.32 m/s, the same controller | | 1 / 1 |
 | Cruise at 0.32 m/s, its eight constant terms tuned again | | 5 / 2 |
 | Hold at twice the net weight (0.1%), with the controller for that weight | 14 / 14 | 14 / 12 |
 
