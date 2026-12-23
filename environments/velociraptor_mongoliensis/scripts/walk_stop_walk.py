@@ -1,7 +1,7 @@
 """Diagnostic walk, brake and restart for the anatomical Velociraptor.
 
 Run from the repository root with
-`python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode switch --speed 0.2625`
+`python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode switch --speed 0.235`
 or supply `--checkpoint path/to/locomote.zip --speed 1.05` with its VecNormalize sidecar beside it.
 
 All three requests share a single episode, spawn heading and tracking history. The
