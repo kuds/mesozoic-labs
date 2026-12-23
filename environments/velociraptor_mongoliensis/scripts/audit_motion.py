@@ -42,7 +42,9 @@ def geometry_groups(model, sides):
     return groups
 
 
-def run(args, seed):
+def run(args, seed, trace_path=None):
+    """Measure one trial. *trace_path* also saves its poses, footfall positions and foot loads as NPZ."""
+
     class ProbeEnv(VelociraptorMongoliensisAnatomicalEnv):
         MODEL_PATH = args.xml or VelociraptorMongoliensisAnatomicalEnv.MODEL_PATH
 
@@ -88,15 +90,28 @@ def run(args, seed):
 
         env._substep_probe_hook = sample_clearance  # The repository recorder chains this hook.
         action = np.zeros(env.action_space.shape, dtype=np.float32)
+        qpos = []
         with recorder:
             while True:
                 if controller is not None:
                     action = controller.action(env.data, env.dt)
                 _, reward, terminated, truncated, info = env.step(action)
+                if trace_path is not None:
+                    qpos.append(env.data.qpos.copy())
                 recorder.end_step(action, reward)
                 if terminated or truncated:
                     break
             trace = recorder.end_episode(terminated=terminated, truncated=truncated)
+        if trace_path is not None:
+            np.savez_compressed(
+                trace_path,
+                qpos=qpos,
+                times=np.arange(1, trace.length + 1) * trace.dt,
+                labels=trace.labels,
+                foot_pos=trace.foot_pos,
+                loads=trace.leg_floor_mean,
+                pelvis=trace.root_pos,
+            )
         result = dict(
             seed=seed,
             elapsed_s=trace.length * trace.dt,

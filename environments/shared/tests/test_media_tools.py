@@ -12,6 +12,7 @@ import pytest
         ("tools.render_turntables", ()),
         ("tools.export_specimens", ()),
         ("environments.dibothrosuchus_elaphros.scripts.render_review", ("trace.npz",)),
+        ("environments.velociraptor_mongoliensis.scripts.render_review", ("film",)),
         ("environments.tyrannosaurus_rex.scripts.render_review", ("film",)),
         ("examples.triceratops_horridus.render_review", ("trace.npz",)),
     ],
