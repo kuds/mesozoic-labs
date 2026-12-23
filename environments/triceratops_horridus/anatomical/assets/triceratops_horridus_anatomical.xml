@@ -4,7 +4,7 @@
        Skin, pads, segment masses, joint ranges and passive impedance are estimates. Motors apply net joint torque. -->
   <compiler angle="degree" autolimits="true" inertiafromgeom="true" />
   <option timestep="0.002" cone="pyramidal" integrator="implicitfast" iterations="60" gravity="0 0 -9.81" />
-  <statistic center="-0.25 0 1.45" extent="4.6" />
+  <statistic center="-0.12 0 1.3" extent="4.6" />
   <visual>
     <global azimuth="120" elevation="-12" offwidth="1100" offheight="700" />
     <rgba haze="0.76 0.8 0.8 1" />
@@ -7735,90 +7735,115 @@
   <worldbody>
     <geom name="ground" type="plane" size="0 0 0.1" material="ground" contype="1" conaffinity="2" />
     <light pos="1 -4 8" dir="-0.1 0.4 -1" diffuse="0.83 0.82 0.79" directional="true" />
-    <camera name="lateral" pos="0 -10 2.4" xyaxes="1 0 0 0 0.06 1" fovy="43" />
-    <camera name="three_quarter" pos="6.9 -9.5 4.3" xyaxes="0.81 0.58 0 -0.14 0.2 0.97" fovy="38" />
-    <body name="trunk" pos="0 0 1.83">
+    <camera name="lateral" pos="0.1 -10 2.25" xyaxes="1 0 0 0 0.06 1" fovy="43" />
+    <camera name="three_quarter" pos="7 -9.5 4.15" xyaxes="0.81 0.58 0 -0.14 0.2 0.97" fovy="38" />
+    <!-- The skeleton of an adult the size of USNM 4842 (scanned as USNM PAL 500000), since physics r2
+         (plant_versions note 32, decision D-D87). That mount is a composite of about ten animals. Its thigh
+         bone is 1.162 m long on the scan and 1.15 m in Hatcher, Marsh and Lull (1907). Its skull was enlarged
+         by 15 % in the scan, and here it has its real size again. In this comment, positions are in metres ahead
+         of the hip joints, left of the midline and above the ground. The trunk frame lies at (0.92, 0, 1.66).
+
+         Joint centers are estimated from the scanned bones and lie inside them, so they are closer together
+         than whole bones are long. In physics r1 the thigh, upper arm and forearm spanned 101 to 107 % of the
+         whole bones of RGM.1332500, and the shoulders stood 0.34 m higher.
+           hip      (0, 0.370, 2.059)      to the knee   0.936 m, on a thigh bone of 1.162 m
+           knee     (0.176, 0.522, 1.152)  to the ankle  0.788 m
+           ankle    (-0.051, 0.384, 0.410)
+           shoulder (1.830, 0.400, 1.267)  to the elbow  0.591 m, on an upper arm bone of 0.785 m
+           elbow    (1.419, 0.583, 0.884)  to the wrist  0.573 m
+           wrist    (1.565, 0.477, 0.340)
+         The standing angles are chosen: knee 146 deg, ankle 134 deg, elbow 112 deg. The sources support an
+         elbow of 95 to 125 deg. The feet turn out 15 deg behind and 24 deg in front. The upper tooth row points
+         30 deg down.
+
+         Masses are estimated from the volumes of the reconstructed outline: 1,050 kg/m3 for flesh with its
+         bones, 2,000 kg/m3 for the bony frill and the horns. The trunk carries what is left of 5,936 kg. With
+         its lungs that is 945 kg/m3. The center of mass lies 0.83 m ahead of the hips and 1.53 m up.
+         The numbers and their sources are in tests/test_adult_proportions.py. -->
+    <body name="trunk" pos="0 0 1.66">
       <freejoint name="root" />
-      <geom class="tissue" name="ribcage_mass" type="ellipsoid" pos="-0.04 0 0.06" size="1.39 0.69 0.69" mass="3310" />
-      <geom class="osteology" name="vertebral_column" fromto="-1.49 0 0.48 1.24 0 0.55" size="0.1" />
-      <geom class="osteology" name="left_ilium" fromto="-1.44 0.385 0.37 -0.77 0.46 0.26" size="0.126" />
-      <geom class="osteology" name="left_scapula" fromto="0.36 0.53 0.52 1.1 0.56 -0.22" size="0.112" />
-      <geom class="osteology" name="left_rib_1_1" fromto="-0.86 0.06 0.5 -0.89 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_1_2" fromto="-0.89 0.47 0.3 -0.93 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_1_3" fromto="-0.93 0.57 -0.07 -0.89 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_1_4" fromto="-0.89 0.47 -0.4 -0.78 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_2_1" fromto="-0.59 0.06 0.5 -0.62 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_2_2" fromto="-0.62 0.47 0.3 -0.66 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_2_3" fromto="-0.66 0.57 -0.07 -0.62 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_2_4" fromto="-0.62 0.47 -0.4 -0.51 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_3_1" fromto="-0.32 0.06 0.5 -0.35 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_3_2" fromto="-0.35 0.47 0.3 -0.39 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_3_3" fromto="-0.39 0.57 -0.07 -0.35 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_3_4" fromto="-0.35 0.47 -0.4 -0.24 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_4_1" fromto="-0.05 0.06 0.5 -0.08 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_4_2" fromto="-0.08 0.47 0.3 -0.12 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_4_3" fromto="-0.12 0.57 -0.07 -0.08 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_4_4" fromto="-0.08 0.47 -0.4 0.03 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_5_1" fromto="0.22 0.06 0.5 0.19 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_5_2" fromto="0.19 0.47 0.3 0.15 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_5_3" fromto="0.15 0.57 -0.07 0.19 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_5_4" fromto="0.19 0.47 -0.4 0.3 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_6_1" fromto="0.49 0.06 0.5 0.46 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_6_2" fromto="0.46 0.47 0.3 0.42 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_6_3" fromto="0.42 0.57 -0.07 0.46 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_6_4" fromto="0.46 0.47 -0.4 0.57 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="left_rib_7_1" fromto="0.76 0.06 0.5 0.73 0.47 0.3" size="0.029" />
-      <geom class="osteology" name="left_rib_7_2" fromto="0.73 0.47 0.3 0.69 0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="left_rib_7_3" fromto="0.69 0.57 -0.07 0.73 0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="left_rib_7_4" fromto="0.73 0.47 -0.4 0.84 0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_ilium" fromto="-1.44 -0.385 0.37 -0.77 -0.46 0.26" size="0.126" />
-      <geom class="osteology" name="right_scapula" fromto="0.36 -0.53 0.52 1.1 -0.56 -0.22" size="0.112" />
-      <geom class="osteology" name="right_rib_1_1" fromto="-0.86 -0.06 0.5 -0.89 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_1_2" fromto="-0.89 -0.47 0.3 -0.93 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_1_3" fromto="-0.93 -0.57 -0.07 -0.89 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_1_4" fromto="-0.89 -0.47 -0.4 -0.78 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_2_1" fromto="-0.59 -0.06 0.5 -0.62 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_2_2" fromto="-0.62 -0.47 0.3 -0.66 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_2_3" fromto="-0.66 -0.57 -0.07 -0.62 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_2_4" fromto="-0.62 -0.47 -0.4 -0.51 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_3_1" fromto="-0.32 -0.06 0.5 -0.35 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_3_2" fromto="-0.35 -0.47 0.3 -0.39 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_3_3" fromto="-0.39 -0.57 -0.07 -0.35 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_3_4" fromto="-0.35 -0.47 -0.4 -0.24 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_4_1" fromto="-0.05 -0.06 0.5 -0.08 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_4_2" fromto="-0.08 -0.47 0.3 -0.12 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_4_3" fromto="-0.12 -0.57 -0.07 -0.08 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_4_4" fromto="-0.08 -0.47 -0.4 0.03 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_5_1" fromto="0.22 -0.06 0.5 0.19 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_5_2" fromto="0.19 -0.47 0.3 0.15 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_5_3" fromto="0.15 -0.57 -0.07 0.19 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_5_4" fromto="0.19 -0.47 -0.4 0.3 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_6_1" fromto="0.49 -0.06 0.5 0.46 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_6_2" fromto="0.46 -0.47 0.3 0.42 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_6_3" fromto="0.42 -0.57 -0.07 0.46 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_6_4" fromto="0.46 -0.47 -0.4 0.57 -0.21 -0.5" size="0.029" />
-      <geom class="osteology" name="right_rib_7_1" fromto="0.76 -0.06 0.5 0.73 -0.47 0.3" size="0.029" />
-      <geom class="osteology" name="right_rib_7_2" fromto="0.73 -0.47 0.3 0.69 -0.57 -0.07" size="0.029" />
-      <geom class="osteology" name="right_rib_7_3" fromto="0.69 -0.57 -0.07 0.73 -0.47 -0.4" size="0.029" />
-      <geom class="osteology" name="right_rib_7_4" fromto="0.73 -0.47 -0.4 0.84 -0.21 -0.5" size="0.029" />
-      <body name="cervicals" pos="1.12 0 0.21">
+      <geom class="tissue" name="ribcage_mass" type="ellipsoid" pos="-0.264 0 0.017" size="1.607 0.649 0.878" mass="3482" euler="0 15.1 0" />
+      <geom class="osteology" name="vertebral_column" fromto="-1.641 0 0.34 -0.45 0 0.462" size="0.1" />
+      <geom class="osteology" name="vertebral_column_2" fromto="-0.45 0 0.462 0.246 0 0.274" size="0.1" />
+      <geom class="osteology" name="vertebral_column_3" fromto="0.246 0 0.274 1.048 0 -0.138" size="0.1" />
+      <geom class="osteology" name="left_ilium" fromto="-1.789 0.312 0.365 -0.257 0.463 0.738" size="0.1" />
+      <geom class="osteology" name="left_scapula" fromto="0.645 0.396 0.495 0.91 0.4 -0.393" size="0.09" />
+      <geom class="osteology" name="left_rib_1_1" fromto="-0.347 0.117 0.617 -0.384 0.331 0.578" size="0.029" />
+      <geom class="osteology" name="left_rib_1_2" fromto="-0.384 0.331 0.578 -0.421 0.478 0.365" size="0.029" />
+      <geom class="osteology" name="left_rib_1_3" fromto="-0.421 0.478 0.365 -0.494 0.493 0.115" size="0.029" />
+      <geom class="osteology" name="left_rib_1_4" fromto="-0.494 0.493 0.115 -0.566 0.453 -0.134" size="0.029" />
+      <geom class="osteology" name="left_rib_2_1" fromto="-0.11 0.116 0.566 -0.145 0.394 0.514" size="0.029" />
+      <geom class="osteology" name="left_rib_2_2" fromto="-0.145 0.394 0.514 -0.23 0.536 0.25" size="0.029" />
+      <geom class="osteology" name="left_rib_2_3" fromto="-0.23 0.536 0.25 -0.337 0.563 -0.048" size="0.029" />
+      <geom class="osteology" name="left_rib_2_4" fromto="-0.337 0.563 -0.048 -0.465 0.549 -0.338" size="0.029" />
+      <geom class="osteology" name="left_rib_3_1" fromto="0.111 0.099 0.474 0.078 0.403 0.402" size="0.029" />
+      <geom class="osteology" name="left_rib_3_2" fromto="0.078 0.403 0.402 -0.054 0.541 0.106" size="0.029" />
+      <geom class="osteology" name="left_rib_3_3" fromto="-0.054 0.541 0.106 -0.202 0.588 -0.212" size="0.029" />
+      <geom class="osteology" name="left_rib_3_4" fromto="-0.202 0.588 -0.212 -0.355 0.495 -0.516" size="0.029" />
+      <geom class="osteology" name="left_rib_4_1" fromto="0.362 0.082 0.382 0.3 0.374 0.291" size="0.029" />
+      <geom class="osteology" name="left_rib_4_2" fromto="0.3 0.374 0.291 0.143 0.506 -0.005" size="0.029" />
+      <geom class="osteology" name="left_rib_4_3" fromto="0.143 0.506 -0.005 -0.035 0.527 -0.322" size="0.029" />
+      <geom class="osteology" name="left_rib_4_4" fromto="-0.035 0.527 -0.322 -0.212 0.417 -0.617" size="0.029" />
+      <geom class="osteology" name="left_rib_5_1" fromto="0.603 0.149 0.315 0.51 0.401 0.151" size="0.029" />
+      <geom class="osteology" name="left_rib_5_2" fromto="0.51 0.401 0.151 0.33 0.452 -0.147" size="0.029" />
+      <geom class="osteology" name="left_rib_5_3" fromto="0.33 0.452 -0.147 0.148 0.404 -0.452" size="0.029" />
+      <geom class="osteology" name="left_rib_5_4" fromto="0.148 0.404 -0.452 -0.012 0.21 -0.704" size="0.029" />
+      <geom class="osteology" name="left_rib_6_1" fromto="0.838 0.186 0.236 0.738 0.299 0.061" size="0.029" />
+      <geom class="osteology" name="left_rib_6_2" fromto="0.738 0.299 0.061 0.608 0.343 -0.19" size="0.029" />
+      <geom class="osteology" name="left_rib_6_3" fromto="0.608 0.343 -0.19 0.466 0.249 -0.429" size="0.029" />
+      <geom class="osteology" name="left_rib_6_4" fromto="0.466 0.249 -0.429 0.332 0.096 -0.641" size="0.029" />
+      <geom class="osteology" name="left_rib_7_1" fromto="1.112 0.194 0.062 1.069 0.223 -0.031" size="0.029" />
+      <geom class="osteology" name="left_rib_7_2" fromto="1.069 0.223 -0.031 0.993 0.277 -0.174" size="0.029" />
+      <geom class="osteology" name="left_rib_7_3" fromto="0.993 0.277 -0.174 0.928 0.207 -0.333" size="0.029" />
+      <geom class="osteology" name="left_rib_7_4" fromto="0.928 0.207 -0.333 0.869 0.125 -0.491" size="0.029" />
+      <geom class="osteology" name="right_ilium" fromto="-1.789 -0.312 0.365 -0.257 -0.463 0.738" size="0.1" />
+      <geom class="osteology" name="right_scapula" fromto="0.645 -0.396 0.495 0.91 -0.4 -0.393" size="0.09" />
+      <geom class="osteology" name="right_rib_1_1" fromto="-0.347 -0.117 0.617 -0.384 -0.331 0.578" size="0.029" />
+      <geom class="osteology" name="right_rib_1_2" fromto="-0.384 -0.331 0.578 -0.421 -0.478 0.365" size="0.029" />
+      <geom class="osteology" name="right_rib_1_3" fromto="-0.421 -0.478 0.365 -0.494 -0.493 0.115" size="0.029" />
+      <geom class="osteology" name="right_rib_1_4" fromto="-0.494 -0.493 0.115 -0.566 -0.453 -0.134" size="0.029" />
+      <geom class="osteology" name="right_rib_2_1" fromto="-0.11 -0.116 0.566 -0.145 -0.394 0.514" size="0.029" />
+      <geom class="osteology" name="right_rib_2_2" fromto="-0.145 -0.394 0.514 -0.23 -0.536 0.25" size="0.029" />
+      <geom class="osteology" name="right_rib_2_3" fromto="-0.23 -0.536 0.25 -0.337 -0.563 -0.048" size="0.029" />
+      <geom class="osteology" name="right_rib_2_4" fromto="-0.337 -0.563 -0.048 -0.465 -0.549 -0.338" size="0.029" />
+      <geom class="osteology" name="right_rib_3_1" fromto="0.111 -0.099 0.474 0.078 -0.403 0.402" size="0.029" />
+      <geom class="osteology" name="right_rib_3_2" fromto="0.078 -0.403 0.402 -0.054 -0.541 0.106" size="0.029" />
+      <geom class="osteology" name="right_rib_3_3" fromto="-0.054 -0.541 0.106 -0.202 -0.588 -0.212" size="0.029" />
+      <geom class="osteology" name="right_rib_3_4" fromto="-0.202 -0.588 -0.212 -0.355 -0.495 -0.516" size="0.029" />
+      <geom class="osteology" name="right_rib_4_1" fromto="0.362 -0.082 0.382 0.3 -0.374 0.291" size="0.029" />
+      <geom class="osteology" name="right_rib_4_2" fromto="0.3 -0.374 0.291 0.143 -0.506 -0.005" size="0.029" />
+      <geom class="osteology" name="right_rib_4_3" fromto="0.143 -0.506 -0.005 -0.035 -0.527 -0.322" size="0.029" />
+      <geom class="osteology" name="right_rib_4_4" fromto="-0.035 -0.527 -0.322 -0.212 -0.417 -0.617" size="0.029" />
+      <geom class="osteology" name="right_rib_5_1" fromto="0.603 -0.149 0.315 0.51 -0.401 0.151" size="0.029" />
+      <geom class="osteology" name="right_rib_5_2" fromto="0.51 -0.401 0.151 0.33 -0.452 -0.147" size="0.029" />
+      <geom class="osteology" name="right_rib_5_3" fromto="0.33 -0.452 -0.147 0.148 -0.404 -0.452" size="0.029" />
+      <geom class="osteology" name="right_rib_5_4" fromto="0.148 -0.404 -0.452 -0.012 -0.21 -0.704" size="0.029" />
+      <geom class="osteology" name="right_rib_6_1" fromto="0.838 -0.186 0.236 0.738 -0.299 0.061" size="0.029" />
+      <geom class="osteology" name="right_rib_6_2" fromto="0.738 -0.299 0.061 0.608 -0.343 -0.19" size="0.029" />
+      <geom class="osteology" name="right_rib_6_3" fromto="0.608 -0.343 -0.19 0.466 -0.249 -0.429" size="0.029" />
+      <geom class="osteology" name="right_rib_6_4" fromto="0.466 -0.249 -0.429 0.332 -0.096 -0.641" size="0.029" />
+      <geom class="osteology" name="right_rib_7_1" fromto="1.112 -0.194 0.062 1.069 -0.223 -0.031" size="0.029" />
+      <geom class="osteology" name="right_rib_7_2" fromto="1.069 -0.223 -0.031 0.993 -0.277 -0.174" size="0.029" />
+      <geom class="osteology" name="right_rib_7_3" fromto="0.993 -0.277 -0.174 0.928 -0.207 -0.333" size="0.029" />
+      <geom class="osteology" name="right_rib_7_4" fromto="0.928 -0.207 -0.333 0.869 -0.125 -0.491" size="0.029" />
+      <body name="cervicals" pos="1.048 0 -0.138">
         <joint name="neck_yaw" axis="0 0 1" range="-28 28" stiffness="14000" damping="1250" armature="2" />
-        <joint name="neck_pitch" axis="0 1 0" range="-24 31" stiffness="53000" damping="3900" armature="2" />
-        <geom class="tissue" name="cervical_mass" type="ellipsoid" pos="0.31 0 0" size="0.51 0.35 0.35" mass="251" />
-        <geom class="osteology" name="cervical_axis" fromto="-0.06 0 0.075 0.69 0 0.05" size="0.13" />
-        <body name="skull" pos="0.66 0 0.01" euler="0 6 0">
-          <joint name="occipital_pitch" axis="0 1 0" range="-19 24" stiffness="24000" damping="1600" armature="2" />
+        <joint name="neck_pitch" axis="0 1 0" range="-24 35" stiffness="84000" damping="5200" armature="2" />
+        <geom class="tissue" name="cervical_mass" type="ellipsoid" pos="0.363 0 -0.037" size="0.573 0.425 0.531" mass="441" euler="0 77.5 0" />
+        <geom class="osteology" name="cervical_axis" fromto="0 0 0 0.917 0 -0.089" size="0.1" />
+        <body name="skull" pos="0.917 0 -0.089" euler="0 30 0">
+          <joint name="occipital_pitch" axis="0 1 0" range="-35 30" stiffness="24000" damping="1600" armature="2" />
           <geom class="integument" name="face" type="mesh" mesh="cranium" material="skin_hide" />
-          <geom class="tissue" name="cranium_mass" type="ellipsoid" pos="0.25 0 0.11" size="0.68 0.37 0.36" mass="473" />
-          <geom class="tissue" name="parietosquamosal_mass" type="ellipsoid" pos="-0.4386 0 0.4914" size="0.125 0.57 0.5" mass="145" euler="0 -29 0" />
+          <geom class="tissue" name="cranium_mass" type="ellipsoid" pos="0.309 0 0.037" size="0.529 0.354 0.317" mass="215" euler="0 16.5 0" />
+          <geom class="tissue" name="parietosquamosal_mass" type="ellipsoid" pos="-0.339 0 0.188" size="0.439 0.805 0.316" mass="146" euler="0 25.4 0" />
           <geom class="integument" name="parietosquamosal_frill" type="mesh" mesh="solid_frill" material="frill" pos="-0.01 0 0.02" />
           <geom class="osteology" name="frill_bone" type="mesh" mesh="solid_frill" pos="-0.03 0 0.01" />
-          <geom class="osteology" name="skull_bone" type="ellipsoid" pos="0.31 0 0.09" size="0.62 0.32 0.27" />
-          <geom class="osteology" name="rostral_bone" fromto="0.68 0 0.01 1.11 0 -0.1" size="0.12" />
+          <geom class="osteology" name="skull_bone" type="ellipsoid" pos="0.48 0 0.04" size="0.52 0.28 0.25" />
+          <geom class="osteology" name="rostral_bone" fromto="0.7 0 0.02 1 0 -0.1" size="0.08" />
           <geom class="integument" name="rostral_beak" type="mesh" mesh="upper_beak" material="beak" pos="1.024 0 -0.114" />
           <geom class="integument" name="left_brow_horn" type="mesh" mesh="brow_horn" material="horn" pos="0.191 0.29 0.394" euler="0 -3 11" />
-          <geom class="osteology" name="left_supraorbital_core" fromto="0.165 0.29 0.345 0.948 0.439 0.753" size="0.065" />
-          <geom class="tissue" name="left_horn_contact" type="capsule" fromto="0.205 0.295 0.41 1.239 0.491 0.803" size="0.033" mass="0" />
+          <geom class="osteology" name="left_supraorbital_core" fromto="0.22 0.205 0.365 0.672 0.347 0.814" size="0.055" />
+          <geom class="tissue" name="left_horn_contact" type="capsule" fromto="0.22 0.205 0.365 0.843 0.369 0.922" size="0.05" mass="19" />
           <geom class="integument" name="left_orbital_lid" type="ellipsoid" pos="0.383 0.397 0.164" size=".081 .028 .055" material="shoulder_skin" />
           <geom class="integument" name="left_eye" type="ellipsoid" pos="0.387 0.409 0.161" size=".052 .019 .035" material="iris" />
           <geom class="integument" name="left_pupil" type="ellipsoid" pos="0.398 0.425 0.162" size=".023 .006 .021" material="pupil" />
@@ -7829,8 +7854,8 @@
 
 
           <geom class="integument" name="right_brow_horn" type="mesh" mesh="brow_horn" material="horn" pos="0.191 -0.29 0.394" euler="0 -3 -11" />
-          <geom class="osteology" name="right_supraorbital_core" fromto="0.165 -0.29 0.345 0.948 -0.439 0.753" size="0.065" />
-          <geom class="tissue" name="right_horn_contact" type="capsule" fromto="0.205 -0.295 0.41 1.239 -0.491 0.803" size="0.033" mass="0" />
+          <geom class="osteology" name="right_supraorbital_core" fromto="0.22 -0.205 0.365 0.672 -0.347 0.814" size="0.055" />
+          <geom class="tissue" name="right_horn_contact" type="capsule" fromto="0.22 -0.205 0.365 0.843 -0.369 0.922" size="0.05" mass="19" />
           <geom class="integument" name="right_orbital_lid" type="ellipsoid" pos="0.383 -0.397 0.164" size=".081 .028 .055" material="shoulder_skin" />
           <geom class="integument" name="right_eye" type="ellipsoid" pos="0.387 -0.409 0.161" size=".052 .019 .035" material="iris" />
           <geom class="integument" name="right_pupil" type="ellipsoid" pos="0.398 -0.425 0.162" size=".023 .006 .021" material="pupil" />
@@ -7841,198 +7866,202 @@
 
 
           <geom class="integument" name="nasal_horn" type="mesh" mesh="nasal_core_profile" material="horn" pos=".875 0 .117" euler="0 -67 0" />
-          <geom class="osteology" name="nasal_core" fromto="0.885 0 0.08 0.9 0 0.24" size="0.045" />
-          <body name="dentary" pos="0.06 0 -0.13">
+          <geom class="osteology" name="nasal_core" fromto="0.785 0 0.215 0.815 0 0.32" size="0.05" />
+          <body name="dentary" pos="0.12686 0 -0.29973">
             <joint name="jaw_gape" axis="0 1 0" range="-1 20" stiffness="9800" damping="450" armature="2" />
             <geom class="integument" name="mandible" type="mesh" mesh="lower_jaw" material="skin_hide" />
             <geom class="integument" name="predentary_beak" type="mesh" mesh="predentary_sheath" material="beak" pos=".968 0 -.045" />
-            <geom class="tissue" name="mandibular_mass" type="ellipsoid" pos="0.44 0 -0.04" size="0.45 0.21 0.125" mass="78" />
-            <geom class="osteology" name="mandibular_ramus" fromto="0.01 0 0 0.97 0 -0.055" size="0.082" />
+            <geom class="tissue" name="mandibular_mass" type="ellipsoid" pos="0.261 0 0.014" size="0.534 0.306 0.105" mass="60" euler="0 1 0" />
+            <geom class="osteology" name="mandibular_ramus" fromto="0 0 0 0.823 0 0.03" size="0.07" />
           </body>
         </body>
       </body>
-      <body name="caudals_1" pos="-1.42 0 0.24">
+      <body name="caudals_1" pos="-1.641 0 0.34">
         <joint name="tail_1_yaw" axis="0 0 1" range="-18 18" stiffness="16000" damping="850" armature="2" />
         <joint name="tail_1_pitch" axis="0 1 0" range="-15 15" stiffness="35000" damping="1900" armature="2" />
-        <geom class="tissue" name="caudal_mass_1" type="capsule" fromto="-0.045 0 0 -0.855 0 -0.075" size="0.36" mass="245" />
-        <geom class="osteology" name="caudal_centra_1" fromto="0.0135 0 0 -0.936 0 -0.075" size="0.0792" />
-        <body name="caudals_2" pos="-0.936 0 -0.075">
+        <geom class="tissue" name="caudal_mass_1" type="capsule" fromto="-0.116 0 -0.164 -0.379 0 -0.347" size="0.386" mass="221" />
+        <geom class="osteology" name="caudal_centra_1" fromto="0 0 0 -0.741 0 -0.513" size="0.0792" />
+        <body name="caudals_2" pos="-0.741 0 -0.513">
           <joint name="tail_2_yaw" axis="0 0 1" range="-18 18" stiffness="7500" damping="400" armature="2" />
           <joint name="tail_2_pitch" axis="0 1 0" range="-15 15" stiffness="13000" damping="750" armature="2" />
-          <geom class="tissue" name="caudal_mass_2" type="capsule" fromto="-0.045 0 0 -0.783 0 -0.105" size="0.2175" mass="90" />
-          <geom class="osteology" name="caudal_centra_2" fromto="0.0135 0 0 -0.864 0 -0.105" size="0.0504" />
-          <body name="caudals_3" pos="-0.864 0 -0.105">
+          <geom class="tissue" name="caudal_mass_2" type="capsule" fromto="-0.019 0 -0.059 -0.519 0 -0.377" size="0.163" mass="44" />
+          <geom class="osteology" name="caudal_centra_2" fromto="0 0 0 -0.716 0 -0.456" size="0.0504" />
+          <body name="caudals_3" pos="-0.716 0 -0.456">
             <joint name="tail_3_yaw" axis="0 0 1" range="-18 18" stiffness="3000" damping="180" armature="2" />
             <joint name="tail_3_pitch" axis="0 1 0" range="-15 15" stiffness="3500" damping="200" armature="2" />
-            <geom class="tissue" name="caudal_mass_3" type="capsule" fromto="-0.045 0 0 -0.765 0 -0.16" size="0.0915" mass="24" />
-            <geom class="osteology" name="caudal_centra_3" fromto="0.0135 0 0 -0.846 0 -0.16" size="0.0279" />
+            <geom class="tissue" name="caudal_mass_3" type="capsule" fromto="0.045 0 -0.011 -0.533 0 -0.126" size="0.073" mass="7" />
+            <geom class="osteology" name="caudal_centra_3" fromto="0 0 0 -0.809 0 -0.161" size="0.0279" />
           </body>
         </body>
       </body>
-      <body name="left_fore_upper" pos="1.1 0.56 -0.22">
-        <joint name="left_fore_shoulder_abduction" axis="1 0 0" range="-14 17" stiffness="115000" damping="5900" armature="2" />
-        <joint name="left_fore_shoulder_pitch" axis="0 1 0" range="-33 31" stiffness="128000" damping="8100" armature="2" />
-        <geom class="tissue" name="left_fore_upper_mass" type="capsule" fromto="0 0 0 -0.27 0.18 -0.665" size="0.172" mass="157" />
-        <geom class="osteology" name="left_fore_humerus" fromto="0 0 0 -0.27 0.18 -0.665" size="0.085" />
-        <body name="left_fore_lower" pos="-0.27 0.18 -0.665">
-          <joint name="left_fore_elbow" axis="0 -1 0" range="-25 58" stiffness="115000" damping="6250" armature="2" />
-          <geom class="tissue" name="left_fore_lower_mass" type="capsule" fromto="0 0 0 0.215 -0.155 -0.615" size="0.128" mass="83" />
-          <geom class="osteology" name="left_fore_radius" fromto="0.102 -0.05 -0.221 0.24 -0.152 -0.606" size="0.071" />
-          <geom class="osteology" name="left_fore_ulna" fromto="-0.07354 0.04087 0.0599 0.183 -0.119 -0.615" size="0.052" />
-          <body name="left_fore_manus" pos="0.215 -0.155 -0.615">
+      <body name="left_fore_upper" pos="0.91 0.4 -0.393">
+        <joint name="left_fore_shoulder_abduction" axis="1 0 0" range="-14 17" stiffness="71000" damping="3650" armature="2" />
+        <joint name="left_fore_shoulder_pitch" axis="0 1 0" range="-58 33" stiffness="128000" damping="8100" armature="2" />
+        <geom class="tissue" name="left_fore_upper_mass" type="capsule" fromto="-0.115 0.051 -0.107 -0.296 0.132 -0.276" size="0.227" mass="63" />
+        <geom class="osteology" name="left_fore_humerus" fromto="0 0 0 -0.411 0.183 -0.383" size="0.067" />
+        <body name="left_fore_lower" pos="-0.411 0.183 -0.383">
+          <joint name="left_fore_elbow" axis="0 -1 0" range="-54 38" stiffness="115000" damping="6250" armature="2" />
+          <geom class="tissue" name="left_fore_lower_mass" type="capsule" fromto="-0.054 -0.005 -0.068 0.035 -0.069 -0.4" size="0.181" mass="49" />
+          <geom class="osteology" name="left_fore_radius" fromto="0.052 -0.009 -0.129 0.178 -0.13 -0.49" size="0.03" />
+          <geom class="osteology" name="left_fore_ulna" fromto="-0.167 0.05 0.032 0.093 -0.102 -0.545" size="0.051" />
+          <body name="left_fore_manus" pos="0.146 -0.106 -0.544">
             <joint name="left_fore_carpus" axis="0 1 0" range="-34 32" stiffness="72000" damping="3750" armature="2" />
-            <!-- Manus: five rays, with unguals on I to III. The three compliant pads approximate its load-bearing surface. -->
-            <frame euler="0 0 22">
-              <geom class="tissue" name="left_fore_foot_mass" type="capsule" fromto="0 0 -0.02 0.085 0 -0.225" size="0.085" mass="39" />
+            <!-- Manus: five rays, with unguals on I to III. The three compliant pads lie under the palm, under fingers
+                 II and III, and under finger I with the inner palm. Fingers IV and V carry no weight. -->
+            <frame euler="0 0 24">
+              <geom class="tissue" name="left_fore_foot_mass" type="capsule" fromto="0.067 0.001 -0.162 0.093 0.001 -0.225" size="0.085" mass="45" />
 
-              <geom class="integument" name="left_fore_plantar_skin" type="ellipsoid" pos="0.085 0 -0.257" size="0.197 0.15708 0.073" material="flank" />
-              <geom class="tissue" name="left_fore_pad_1" type="ellipsoid" pos="-0.04 0 -0.27" size="0.1 0.125 0.06" mass="0" />
-              <geom class="tissue" name="left_fore_pad_2" type="ellipsoid" pos="0.163 0.078 -0.27" size="0.108 0.083 0.06" mass="0" />
-              <geom class="tissue" name="left_fore_pad_3" type="ellipsoid" pos="0.184 -0.06 -0.27" size="0.115 0.078 0.06" mass="0" />
-              <geom class="osteology" name="left_fore_ray_1" fromto="0 -0.04733 -0.045 0.032 -0.05396 -0.195" size="0.026" />
-              <geom class="osteology" name="left_fore_phalanx_1" fromto="0.032 -0.05396 -0.195 0.245 -0.11016 -0.271" size="0.027" />
-              <geom class="integument" name="left_fore_digit_1" type="ellipsoid" pos="0.211 -0.11016 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="left_fore_ungual_1" type="mesh" pos="0.251 -0.11016 -0.285" material="beak" mesh="fore_ungual" euler="0 0 -14" />
-              <geom class="osteology" name="left_fore_ray_2" fromto="0 -0.01846 -0.045 0.032 -0.02101 -0.195" size="0.026" />
-              <geom class="osteology" name="left_fore_phalanx_2" fromto="0.032 -0.02101 -0.195 0.282 -0.04284 -0.271" size="0.027" />
-              <geom class="integument" name="left_fore_digit_2" type="ellipsoid" pos="0.248 -0.04284 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="left_fore_ungual_2" type="mesh" pos="0.288 -0.04284 -0.285" material="beak" mesh="fore_ungual" euler="0 0 -5" />
-              <geom class="osteology" name="left_fore_ray_3" fromto="0 0.01887 -0.045 0.032 0.02152 -0.195" size="0.026" />
-              <geom class="osteology" name="left_fore_phalanx_3" fromto="0.032 0.02152 -0.195 0.26 0.04386 -0.271" size="0.027" />
-              <geom class="integument" name="left_fore_digit_3" type="ellipsoid" pos="0.226 0.04386 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="left_fore_ungual_3" type="mesh" pos="0.266 0.04386 -0.285" material="beak" mesh="fore_ungual" euler="0 0 11" />
-              <geom class="osteology" name="left_fore_ray_4" fromto="0 0.05794 -0.045 0.032 0.06599 -0.195" size="0.026" />
-              <geom class="osteology" name="left_fore_phalanx_4" fromto="0.032 0.06599 -0.195 0.153 0.13464 -0.271" size="0.027" />
-              <geom class="integument" name="left_fore_digit_4" type="ellipsoid" pos="0.119 0.13464 -0.275" size="0.0546 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="osteology" name="left_fore_ray_5" fromto="0 0.06803 -0.045 0.032 0.07752 -0.195" size="0.026" />
-              <geom class="osteology" name="left_fore_phalanx_5" fromto="0.032 0.07752 -0.195 0.057 0.1581 -0.271" size="0.027" />
-              <geom class="integument" name="left_fore_digit_5" type="ellipsoid" pos="0.023 0.1581 -0.27" size="0.0546 0.0482 0.03905" material="shoulder_skin" />
-              <site name="left_fore_sole" type="box" pos="0.075 0 -0.305" size="0.276 0.204 0.046" />
+              <geom class="integument" name="left_fore_plantar_skin" type="ellipsoid" pos="0.175 -0.064 -0.262" size="0.1907 0.1386 0.073" material="flank" />
+              <geom class="tissue" name="left_fore_pad_1" type="ellipsoid" pos="0.04 -0.01 -0.28" size="0.07 0.095 0.06" mass="0" />
+              <geom class="tissue" name="left_fore_pad_2" type="ellipsoid" pos="0.245 -0.005 -0.28" size="0.135 0.09 0.06" mass="0" />
+              <geom class="tissue" name="left_fore_pad_3" type="ellipsoid" pos="0.08 -0.15 -0.28" size="0.105 0.063 0.06" mass="0" />
+              <geom class="osteology" name="left_fore_ray_1" fromto="-0.014 -0.1 -0.037 0.031 -0.142 -0.212" size="0.026" />
+              <geom class="osteology" name="left_fore_phalanx_1" fromto="0.031 -0.142 -0.212 0.09 -0.209 -0.282" size="0.022" />
+              <geom class="integument" name="left_fore_digit_1" type="ellipsoid" pos="0.063 -0.179 -0.25" size="0.055 0.048 0.041" material="shoulder_skin" euler="0 0 -48.6" />
+              <geom class="integument" name="left_fore_ungual_1" type="mesh" pos="0.045 -0.16 -0.31" material="beak" mesh="fore_ungual" euler="0 0 -53" />
+              <geom class="osteology" name="left_fore_ray_2" fromto="0.056 -0.058 -0.036 0.111 -0.061 -0.269" size="0.026" />
+              <geom class="osteology" name="left_fore_phalanx_2" fromto="0.111 -0.061 -0.269 0.313 -0.138 -0.317" size="0.022" />
+              <geom class="integument" name="left_fore_digit_2" type="ellipsoid" pos="0.222 -0.104 -0.295" size="0.119 0.048 0.041" material="shoulder_skin" euler="0 0 -20.8" />
+              <geom class="integument" name="left_fore_ungual_2" type="mesh" pos="0.25 -0.122 -0.31" material="beak" mesh="fore_ungual" euler="0 0 -13" />
+              <geom class="osteology" name="left_fore_ray_3" fromto="0.072 0.019 -0.036 0.118 0.022 -0.231" size="0.026" />
+              <geom class="osteology" name="left_fore_phalanx_3" fromto="0.118 0.022 -0.231 0.377 0.016 -0.315" size="0.022" />
+              <geom class="integument" name="left_fore_digit_3" type="ellipsoid" pos="0.261 0.019 -0.277" size="0.142 0.048 0.041" material="shoulder_skin" euler="0 0 -1.3" />
+              <geom class="integument" name="left_fore_ungual_3" type="mesh" pos="0.312 0.015 -0.31" material="beak" mesh="fore_ungual" euler="0 0 3" />
+              <geom class="osteology" name="left_fore_ray_4" fromto="0.032 0.082 -0.036 0.072 0.103 -0.204" size="0.026" />
+              <geom class="osteology" name="left_fore_phalanx_4" fromto="0.072 0.103 -0.204 0.283 0.161 -0.287" size="0.022" />
+              <geom class="integument" name="left_fore_digit_4" type="ellipsoid" pos="0.188 0.135 -0.25" size="0.12 0.048 0.041" material="shoulder_skin" euler="0 0 15.4" />
+              <geom class="osteology" name="left_fore_ray_5" fromto="-0.039 0.101 -0.035 -0.001 0.145 -0.195" size="0.026" />
+              <geom class="osteology" name="left_fore_phalanx_5" fromto="-0.001 0.145 -0.195 0.104 0.246 -0.259" size="0.022" />
+              <geom class="integument" name="left_fore_digit_5" type="ellipsoid" pos="0.057 0.201 -0.23" size="0.08 0.048 0.041" material="shoulder_skin" euler="0 0 43.8" />
+              <site name="left_fore_sole" type="box" pos="0.175 -0.064 -0.315" size="0.235 0.179 0.046" />
             </frame>
           </body>
         </body>
       </body>
-      <body name="right_fore_upper" pos="1.1 -0.56 -0.22">
-        <joint name="right_fore_shoulder_abduction" axis="-1 0 0" range="-14 17" stiffness="115000" damping="5900" armature="2" />
-        <joint name="right_fore_shoulder_pitch" axis="0 1 0" range="-33 31" stiffness="128000" damping="8100" armature="2" />
-        <geom class="tissue" name="right_fore_upper_mass" type="capsule" fromto="0 0 0 -0.27 -0.18 -0.665" size="0.172" mass="157" />
-        <geom class="osteology" name="right_fore_humerus" fromto="0 0 0 -0.27 -0.18 -0.665" size="0.085" />
-        <body name="right_fore_lower" pos="-0.27 -0.18 -0.665">
-          <joint name="right_fore_elbow" axis="0 -1 0" range="-25 58" stiffness="115000" damping="6250" armature="2" />
-          <geom class="tissue" name="right_fore_lower_mass" type="capsule" fromto="0 0 0 0.215 0.155 -0.615" size="0.128" mass="83" />
-          <geom class="osteology" name="right_fore_radius" fromto="0.102 0.05 -0.221 0.24 0.152 -0.606" size="0.071" />
-          <geom class="osteology" name="right_fore_ulna" fromto="-0.07354 -0.04087 0.0599 0.183 0.119 -0.615" size="0.052" />
-          <body name="right_fore_manus" pos="0.215 0.155 -0.615">
+      <body name="right_fore_upper" pos="0.91 -0.4 -0.393">
+        <joint name="right_fore_shoulder_abduction" axis="-1 0 0" range="-14 17" stiffness="71000" damping="3650" armature="2" />
+        <joint name="right_fore_shoulder_pitch" axis="0 1 0" range="-58 33" stiffness="128000" damping="8100" armature="2" />
+        <geom class="tissue" name="right_fore_upper_mass" type="capsule" fromto="-0.115 -0.051 -0.107 -0.296 -0.132 -0.276" size="0.227" mass="63" />
+        <geom class="osteology" name="right_fore_humerus" fromto="0 0 0 -0.411 -0.183 -0.383" size="0.067" />
+        <body name="right_fore_lower" pos="-0.411 -0.183 -0.383">
+          <joint name="right_fore_elbow" axis="0 -1 0" range="-54 38" stiffness="115000" damping="6250" armature="2" />
+          <geom class="tissue" name="right_fore_lower_mass" type="capsule" fromto="-0.054 0.005 -0.068 0.035 0.069 -0.4" size="0.181" mass="49" />
+          <geom class="osteology" name="right_fore_radius" fromto="0.052 0.009 -0.129 0.178 0.13 -0.49" size="0.03" />
+          <geom class="osteology" name="right_fore_ulna" fromto="-0.167 -0.05 0.032 0.093 0.102 -0.545" size="0.051" />
+          <body name="right_fore_manus" pos="0.146 0.106 -0.544">
             <joint name="right_fore_carpus" axis="0 1 0" range="-34 32" stiffness="72000" damping="3750" armature="2" />
-            <!-- Manus: five rays, with unguals on I to III. The three compliant pads approximate its load-bearing surface. -->
-            <frame euler="0 0 -22">
-              <geom class="tissue" name="right_fore_foot_mass" type="capsule" fromto="0 0 -0.02 0.085 0 -0.225" size="0.085" mass="39" />
+            <!-- Manus: five rays, with unguals on I to III. The three compliant pads lie under the palm, under fingers
+                 II and III, and under finger I with the inner palm. Fingers IV and V carry no weight. -->
+            <frame euler="0 0 -24">
+              <geom class="tissue" name="right_fore_foot_mass" type="capsule" fromto="0.067 -0.001 -0.162 0.093 -0.001 -0.225" size="0.085" mass="45" />
 
-              <geom class="integument" name="right_fore_plantar_skin" type="ellipsoid" pos="0.085 0 -0.257" size="0.197 0.15708 0.073" material="flank" />
-              <geom class="tissue" name="right_fore_pad_1" type="ellipsoid" pos="-0.04 0 -0.27" size="0.1 0.125 0.06" mass="0" />
-              <geom class="tissue" name="right_fore_pad_2" type="ellipsoid" pos="0.163 -0.078 -0.27" size="0.108 0.083 0.06" mass="0" />
-              <geom class="tissue" name="right_fore_pad_3" type="ellipsoid" pos="0.184 0.06 -0.27" size="0.115 0.078 0.06" mass="0" />
-              <geom class="osteology" name="right_fore_ray_1" fromto="0 0.04733 -0.045 0.032 0.05396 -0.195" size="0.026" />
-              <geom class="osteology" name="right_fore_phalanx_1" fromto="0.032 0.05396 -0.195 0.245 0.11016 -0.271" size="0.027" />
-              <geom class="integument" name="right_fore_digit_1" type="ellipsoid" pos="0.211 0.11016 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="right_fore_ungual_1" type="mesh" pos="0.251 0.11016 -0.285" material="beak" mesh="fore_ungual" euler="0 0 14" />
-              <geom class="osteology" name="right_fore_ray_2" fromto="0 0.01846 -0.045 0.032 0.02101 -0.195" size="0.026" />
-              <geom class="osteology" name="right_fore_phalanx_2" fromto="0.032 0.02101 -0.195 0.282 0.04284 -0.271" size="0.027" />
-              <geom class="integument" name="right_fore_digit_2" type="ellipsoid" pos="0.248 0.04284 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="right_fore_ungual_2" type="mesh" pos="0.288 0.04284 -0.285" material="beak" mesh="fore_ungual" euler="0 0 5" />
-              <geom class="osteology" name="right_fore_ray_3" fromto="0 -0.01887 -0.045 0.032 -0.02152 -0.195" size="0.026" />
-              <geom class="osteology" name="right_fore_phalanx_3" fromto="0.032 -0.02152 -0.195 0.26 -0.04386 -0.271" size="0.027" />
-              <geom class="integument" name="right_fore_digit_3" type="ellipsoid" pos="0.226 -0.04386 -0.275" size="0.08715 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="integument" name="right_fore_ungual_3" type="mesh" pos="0.266 -0.04386 -0.285" material="beak" mesh="fore_ungual" euler="0 0 -11" />
-              <geom class="osteology" name="right_fore_ray_4" fromto="0 -0.05794 -0.045 0.032 -0.06599 -0.195" size="0.026" />
-              <geom class="osteology" name="right_fore_phalanx_4" fromto="0.032 -0.06599 -0.195 0.153 -0.13464 -0.271" size="0.027" />
-              <geom class="integument" name="right_fore_digit_4" type="ellipsoid" pos="0.119 -0.13464 -0.275" size="0.0546 0.0482 0.03905" material="shoulder_skin" />
-              <geom class="osteology" name="right_fore_ray_5" fromto="0 -0.06803 -0.045 0.032 -0.07752 -0.195" size="0.026" />
-              <geom class="osteology" name="right_fore_phalanx_5" fromto="0.032 -0.07752 -0.195 0.057 -0.1581 -0.271" size="0.027" />
-              <geom class="integument" name="right_fore_digit_5" type="ellipsoid" pos="0.023 -0.1581 -0.27" size="0.0546 0.0482 0.03905" material="shoulder_skin" />
-              <site name="right_fore_sole" type="box" pos="0.075 0 -0.305" size="0.276 0.204 0.046" />
+              <geom class="integument" name="right_fore_plantar_skin" type="ellipsoid" pos="0.175 0.064 -0.262" size="0.1907 0.1386 0.073" material="flank" />
+              <geom class="tissue" name="right_fore_pad_1" type="ellipsoid" pos="0.04 0.01 -0.28" size="0.07 0.095 0.06" mass="0" />
+              <geom class="tissue" name="right_fore_pad_2" type="ellipsoid" pos="0.245 0.005 -0.28" size="0.135 0.09 0.06" mass="0" />
+              <geom class="tissue" name="right_fore_pad_3" type="ellipsoid" pos="0.08 0.15 -0.28" size="0.105 0.063 0.06" mass="0" />
+              <geom class="osteology" name="right_fore_ray_1" fromto="-0.014 0.1 -0.037 0.031 0.142 -0.212" size="0.026" />
+              <geom class="osteology" name="right_fore_phalanx_1" fromto="0.031 0.142 -0.212 0.09 0.209 -0.282" size="0.022" />
+              <geom class="integument" name="right_fore_digit_1" type="ellipsoid" pos="0.063 0.179 -0.25" size="0.055 0.048 0.041" material="shoulder_skin" euler="0 0 48.6" />
+              <geom class="integument" name="right_fore_ungual_1" type="mesh" pos="0.045 0.16 -0.31" material="beak" mesh="fore_ungual" euler="0 0 53" />
+              <geom class="osteology" name="right_fore_ray_2" fromto="0.056 0.058 -0.036 0.111 0.061 -0.269" size="0.026" />
+              <geom class="osteology" name="right_fore_phalanx_2" fromto="0.111 0.061 -0.269 0.313 0.138 -0.317" size="0.022" />
+              <geom class="integument" name="right_fore_digit_2" type="ellipsoid" pos="0.222 0.104 -0.295" size="0.119 0.048 0.041" material="shoulder_skin" euler="0 0 20.8" />
+              <geom class="integument" name="right_fore_ungual_2" type="mesh" pos="0.25 0.122 -0.31" material="beak" mesh="fore_ungual" euler="0 0 13" />
+              <geom class="osteology" name="right_fore_ray_3" fromto="0.072 -0.019 -0.036 0.118 -0.022 -0.231" size="0.026" />
+              <geom class="osteology" name="right_fore_phalanx_3" fromto="0.118 -0.022 -0.231 0.377 -0.016 -0.315" size="0.022" />
+              <geom class="integument" name="right_fore_digit_3" type="ellipsoid" pos="0.261 -0.019 -0.277" size="0.142 0.048 0.041" material="shoulder_skin" euler="0 0 1.3" />
+              <geom class="integument" name="right_fore_ungual_3" type="mesh" pos="0.312 -0.015 -0.31" material="beak" mesh="fore_ungual" euler="0 0 -3" />
+              <geom class="osteology" name="right_fore_ray_4" fromto="0.032 -0.082 -0.036 0.072 -0.103 -0.204" size="0.026" />
+              <geom class="osteology" name="right_fore_phalanx_4" fromto="0.072 -0.103 -0.204 0.283 -0.161 -0.287" size="0.022" />
+              <geom class="integument" name="right_fore_digit_4" type="ellipsoid" pos="0.188 -0.135 -0.25" size="0.12 0.048 0.041" material="shoulder_skin" euler="0 0 -15.4" />
+              <geom class="osteology" name="right_fore_ray_5" fromto="-0.039 -0.101 -0.035 -0.001 -0.145 -0.195" size="0.026" />
+              <geom class="osteology" name="right_fore_phalanx_5" fromto="-0.001 -0.145 -0.195 0.104 -0.246 -0.259" size="0.022" />
+              <geom class="integument" name="right_fore_digit_5" type="ellipsoid" pos="0.057 -0.201 -0.23" size="0.08 0.048 0.041" material="shoulder_skin" euler="0 0 -43.8" />
+              <site name="right_fore_sole" type="box" pos="0.175 0.064 -0.315" size="0.235 0.179 0.046" />
             </frame>
           </body>
         </body>
       </body>
-      <body name="left_hind_upper" pos="-1.12 0.48 0.196">
+      <body name="left_hind_upper" pos="-0.92 0.37 0.399">
         <joint name="left_hind_hip_abduction" axis="1 0 0" range="-14 17" stiffness="115000" damping="5900" armature="2" />
-        <joint name="left_hind_hip_pitch" axis="0 1 0" range="-33 31" stiffness="128000" damping="8100" armature="2" />
-        <geom class="tissue" name="left_hind_upper_mass" type="capsule" fromto="0 0 0 0.305 0.08 -0.996" size="0.215" mass="220" />
-        <geom class="osteology" name="left_hind_femur" fromto="0 0 0 0.305 0.08 -0.996" size="0.108" />
-        <body name="left_hind_lower" pos="0.305 0.08 -0.996">
-          <joint name="left_hind_stifle" axis="0 1 0" range="-25 58" stiffness="115000" damping="6250" armature="2" />
-          <geom class="tissue" name="left_hind_lower_mass" type="capsule" fromto="0 0 0 -0.29 -0.015 -0.65" size="0.157" mass="108" />
-          <geom class="osteology" name="left_hind_tibia" fromto="0.04 0 0 -0.255 -0.015 -0.65" size="0.084" />
-          <geom class="osteology" name="left_hind_fibula" fromto="-0.08125 0.036 0.06771 -0.322 0.021 -0.65" size="0.044" />
-          <body name="left_hind_pes" pos="-0.29 -0.015 -0.65">
-            <joint name="left_hind_tarsus" axis="0 1 0" range="-34 32" stiffness="72000" damping="3750" armature="2" />
-            <!-- Pes: the broader sole spans four short, hoofed toes. The pad triplet approximates its contact area. -->
-            <frame euler="0 0 5">
-              <geom class="tissue" name="left_hind_foot_mass" type="capsule" fromto="0 0 -0.02111 0.1071 0 -0.26917" size="0.085" mass="53" />
+        <joint name="left_hind_hip_pitch" axis="0 1 0" range="-39 25" stiffness="128000" damping="8100" armature="2" />
+        <geom class="tissue" name="left_hind_upper_mass" type="ellipsoid" size="0.545 0.268 0.561" mass="328" pos="0.022 0.16 -0.409" />
+        <geom class="osteology" name="left_hind_femur" fromto="0 0 0 0.176 0.152 -0.907" size="0.084" />
+        <body name="left_hind_lower" pos="0.176 0.152 -0.907">
+          <joint name="left_hind_stifle" axis="0 1 0" range="-13 71" stiffness="115000" damping="6250" armature="2" />
+          <geom class="tissue" name="left_hind_lower_mass" type="capsule" fromto="-0.04 0.006 -0.087 -0.181 -0.079 -0.546" size="0.211" mass="96" />
+          <geom class="osteology" name="left_hind_tibia" fromto="-0.032 -0.023 -0.114 -0.249 -0.164 -0.804" size="0.059" />
+          <geom class="osteology" name="left_hind_fibula" fromto="-0.082 0.116 -0.162 -0.213 -0.002 -0.825" size="0.035" />
+          <body name="left_hind_pes" pos="-0.227 -0.138 -0.742">
+            <joint name="left_hind_tarsus" axis="0 1 0" range="-26 41" stiffness="72000" damping="3750" armature="2" />
+            <!-- Pes: four short, hoofed toes on a broader sole. The three pads lie under the heel, under toes III and IV,
+                 and under toes I and II. -->
+            <frame euler="0 0 15">
+              <geom class="tissue" name="left_hind_foot_mass" type="capsule" fromto="0.102 0.001 -0.205 0.142 0.002 -0.285" size="0.095" mass="60" />
 
-              <geom class="integument" name="left_hind_plantar_skin" type="ellipsoid" pos="0.1071 0 -0.302" size="0.24822 0.1925 0.073" material="flank" />
-              <geom class="tissue" name="left_hind_pad_1" type="ellipsoid" pos="-0.054 0 -0.315" size="0.128 0.168 0.065" mass="0" />
-              <geom class="tissue" name="left_hind_pad_2" type="ellipsoid" pos="0.208 0.098 -0.315" size="0.13 0.102 0.065" mass="0" />
-              <geom class="tissue" name="left_hind_pad_3" type="ellipsoid" pos="0.209 -0.098 -0.315" size="0.13 0.102 0.065" mass="0" />
-              <geom class="osteology" name="left_hind_ray_1" fromto="0 -0.06987 -0.0475 0.04032 -0.07963 -0.2375" size="0.026" />
-              <geom class="osteology" name="left_hind_phalanx_1" fromto="0.04032 -0.07963 -0.2375 0.2709 -0.1625 -0.31772" size="0.027" />
-              <geom class="integument" name="left_hind_digit_1" type="ellipsoid" pos="0.22806 -0.1625 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="left_hind_ungual_1" type="mesh" pos="0.2658 -0.1625 -0.329" material="beak" mesh="hind_ungual" euler="0 0 -24" />
-              <geom class="osteology" name="left_hind_ray_2" fromto="0 -0.02575 -0.0475 0.04032 -0.02937 -0.2375" size="0.026" />
-              <geom class="osteology" name="left_hind_phalanx_2" fromto="0.04032 -0.02937 -0.2375 0.36666 -0.06 -0.31772" size="0.027" />
-              <geom class="integument" name="left_hind_digit_2" type="ellipsoid" pos="0.32382 -0.06 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="left_hind_ungual_2" type="mesh" pos="0.36156 -0.06 -0.329" material="beak" mesh="hind_ungual" euler="0 0 -8" />
-              <geom class="osteology" name="left_hind_ray_3" fromto="0 0.02638 -0.0475 0.04032 0.03 -0.2375" size="0.026" />
-              <geom class="osteology" name="left_hind_phalanx_3" fromto="0.04032 0.03 -0.2375 0.378 0.06125 -0.31772" size="0.027" />
-              <geom class="integument" name="left_hind_digit_3" type="ellipsoid" pos="0.33516 0.06125 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="left_hind_ungual_3" type="mesh" pos="0.3729 0.06125 -0.329" material="beak" mesh="hind_ungual" euler="0 0 8" />
-              <geom class="osteology" name="left_hind_ray_4" fromto="0 0.07262 -0.0475 0.04032 0.08275 -0.2375" size="0.026" />
-              <geom class="osteology" name="left_hind_phalanx_4" fromto="0.04032 0.08275 -0.2375 0.2961 0.16875 -0.31772" size="0.027" />
-              <geom class="integument" name="left_hind_digit_4" type="ellipsoid" pos="0.25326 0.16875 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="left_hind_ungual_4" type="mesh" pos="0.291 0.16875 -0.329" material="beak" mesh="hind_ungual" euler="0 0 25" />
-              <site name="left_hind_sole" type="box" pos="0.0945 0 -0.355" size="0.34776 0.25 0.046" />
+              <geom class="integument" name="left_hind_plantar_skin" type="ellipsoid" pos="0.1925 -0.0225 -0.332" size="0.2348 0.1976 0.073" material="flank" />
+              <geom class="tissue" name="left_hind_pad_1" type="ellipsoid" pos="0.04 0 -0.345" size="0.1 0.16 0.065" mass="0" />
+              <geom class="tissue" name="left_hind_pad_2" type="ellipsoid" pos="0.295 0.09 -0.345" size="0.145 0.1 0.065" mass="0" />
+              <geom class="tissue" name="left_hind_pad_3" type="ellipsoid" pos="0.3 -0.13 -0.345" size="0.145 0.105 0.065" mass="0" />
+              <geom class="osteology" name="left_hind_ray_1" fromto="-0.013 -0.105 -0.107 0.054 -0.116 -0.251" size="0.026" />
+              <geom class="osteology" name="left_hind_phalanx_1" fromto="0.054 -0.116 -0.251 0.223 -0.212 -0.384" size="0.022" />
+              <geom class="integument" name="left_hind_digit_1" type="ellipsoid" pos="0.147 -0.169 -0.324" size="0.107 0.058 0.041" material="shoulder_skin" euler="0 0 -29.6" />
+              <geom class="integument" name="left_hind_ungual_1" type="mesh" pos="0.153 -0.162 -0.38" material="beak" mesh="hind_ungual" euler="0 0 -31" />
+              <geom class="osteology" name="left_hind_ray_2" fromto="0.021 -0.083 -0.066 0.125 -0.094 -0.253" size="0.026" />
+              <geom class="osteology" name="left_hind_phalanx_2" fromto="0.125 -0.094 -0.253 0.406 -0.18 -0.382" size="0.022" />
+              <geom class="integument" name="left_hind_digit_2" type="ellipsoid" pos="0.28 -0.141 -0.324" size="0.162 0.058 0.041" material="shoulder_skin" euler="0 0 -17.1" />
+              <geom class="integument" name="left_hind_ungual_2" type="mesh" pos="0.325 -0.166 -0.38" material="beak" mesh="hind_ungual" euler="0 0 -12" />
+              <geom class="osteology" name="left_hind_ray_3" fromto="0.029 0 -0.063 0.145 0 -0.29" size="0.026" />
+              <geom class="osteology" name="left_hind_phalanx_3" fromto="0.145 0 -0.29 0.48 -0.021 -0.383" size="0.022" />
+              <geom class="integument" name="left_hind_digit_3" type="ellipsoid" pos="0.329 -0.011 -0.341" size="0.185 0.058 0.041" material="shoulder_skin" euler="0 0 -3.7" />
+              <geom class="integument" name="left_hind_ungual_3" type="mesh" pos="0.398 -0.019 -0.38" material="beak" mesh="hind_ungual" euler="0 0 -7" />
+              <geom class="osteology" name="left_hind_ray_4" fromto="0.018 0.08 -0.064 0.111 0.085 -0.237" size="0.026" />
+              <geom class="osteology" name="left_hind_phalanx_4" fromto="0.111 0.085 -0.237 0.392 0.16 -0.38" size="0.022" />
+              <geom class="integument" name="left_hind_digit_4" type="ellipsoid" pos="0.265 0.126 -0.316" size="0.16 0.058 0.041" material="shoulder_skin" euler="0 0 14.9" />
+              <geom class="integument" name="left_hind_ungual_4" type="mesh" pos="0.309 0.137 -0.38" material="beak" mesh="hind_ungual" euler="0 0 18" />
+              <site name="left_hind_sole" type="box" pos="0.1925 -0.0225 -0.385" size="0.2825 0.2425 0.046" />
             </frame>
           </body>
         </body>
       </body>
-      <body name="right_hind_upper" pos="-1.12 -0.48 0.196">
+      <body name="right_hind_upper" pos="-0.92 -0.37 0.399">
         <joint name="right_hind_hip_abduction" axis="-1 0 0" range="-14 17" stiffness="115000" damping="5900" armature="2" />
-        <joint name="right_hind_hip_pitch" axis="0 1 0" range="-33 31" stiffness="128000" damping="8100" armature="2" />
-        <geom class="tissue" name="right_hind_upper_mass" type="capsule" fromto="0 0 0 0.305 -0.08 -0.996" size="0.215" mass="220" />
-        <geom class="osteology" name="right_hind_femur" fromto="0 0 0 0.305 -0.08 -0.996" size="0.108" />
-        <body name="right_hind_lower" pos="0.305 -0.08 -0.996">
-          <joint name="right_hind_stifle" axis="0 1 0" range="-25 58" stiffness="115000" damping="6250" armature="2" />
-          <geom class="tissue" name="right_hind_lower_mass" type="capsule" fromto="0 0 0 -0.29 0.015 -0.65" size="0.157" mass="108" />
-          <geom class="osteology" name="right_hind_tibia" fromto="0.04 0 0 -0.255 0.015 -0.65" size="0.084" />
-          <geom class="osteology" name="right_hind_fibula" fromto="-0.08125 -0.036 0.06771 -0.322 -0.021 -0.65" size="0.044" />
-          <body name="right_hind_pes" pos="-0.29 0.015 -0.65">
-            <joint name="right_hind_tarsus" axis="0 1 0" range="-34 32" stiffness="72000" damping="3750" armature="2" />
-            <!-- Pes: the broader sole spans four short, hoofed toes. The pad triplet approximates its contact area. -->
-            <frame euler="0 0 -5">
-              <geom class="tissue" name="right_hind_foot_mass" type="capsule" fromto="0 0 -0.02111 0.1071 0 -0.26917" size="0.085" mass="53" />
+        <joint name="right_hind_hip_pitch" axis="0 1 0" range="-39 25" stiffness="128000" damping="8100" armature="2" />
+        <geom class="tissue" name="right_hind_upper_mass" type="ellipsoid" size="0.545 0.268 0.561" mass="328" pos="0.022 -0.16 -0.409" />
+        <geom class="osteology" name="right_hind_femur" fromto="0 0 0 0.176 -0.152 -0.907" size="0.084" />
+        <body name="right_hind_lower" pos="0.176 -0.152 -0.907">
+          <joint name="right_hind_stifle" axis="0 1 0" range="-13 71" stiffness="115000" damping="6250" armature="2" />
+          <geom class="tissue" name="right_hind_lower_mass" type="capsule" fromto="-0.04 -0.006 -0.087 -0.181 0.079 -0.546" size="0.211" mass="96" />
+          <geom class="osteology" name="right_hind_tibia" fromto="-0.032 0.023 -0.114 -0.249 0.164 -0.804" size="0.059" />
+          <geom class="osteology" name="right_hind_fibula" fromto="-0.082 -0.116 -0.162 -0.213 0.002 -0.825" size="0.035" />
+          <body name="right_hind_pes" pos="-0.227 0.138 -0.742">
+            <joint name="right_hind_tarsus" axis="0 1 0" range="-26 41" stiffness="72000" damping="3750" armature="2" />
+            <!-- Pes: four short, hoofed toes on a broader sole. The three pads lie under the heel, under toes III and IV,
+                 and under toes I and II. -->
+            <frame euler="0 0 -15">
+              <geom class="tissue" name="right_hind_foot_mass" type="capsule" fromto="0.102 -0.001 -0.205 0.142 -0.002 -0.285" size="0.095" mass="60" />
 
-              <geom class="integument" name="right_hind_plantar_skin" type="ellipsoid" pos="0.1071 0 -0.302" size="0.24822 0.1925 0.073" material="flank" />
-              <geom class="tissue" name="right_hind_pad_1" type="ellipsoid" pos="-0.054 0 -0.315" size="0.128 0.168 0.065" mass="0" />
-              <geom class="tissue" name="right_hind_pad_2" type="ellipsoid" pos="0.208 -0.098 -0.315" size="0.13 0.102 0.065" mass="0" />
-              <geom class="tissue" name="right_hind_pad_3" type="ellipsoid" pos="0.209 0.098 -0.315" size="0.13 0.102 0.065" mass="0" />
-              <geom class="osteology" name="right_hind_ray_1" fromto="0 0.06987 -0.0475 0.04032 0.07963 -0.2375" size="0.026" />
-              <geom class="osteology" name="right_hind_phalanx_1" fromto="0.04032 0.07963 -0.2375 0.2709 0.1625 -0.31772" size="0.027" />
-              <geom class="integument" name="right_hind_digit_1" type="ellipsoid" pos="0.22806 0.1625 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="right_hind_ungual_1" type="mesh" pos="0.2658 0.1625 -0.329" material="beak" mesh="hind_ungual" euler="0 0 24" />
-              <geom class="osteology" name="right_hind_ray_2" fromto="0 0.02575 -0.0475 0.04032 0.02937 -0.2375" size="0.026" />
-              <geom class="osteology" name="right_hind_phalanx_2" fromto="0.04032 0.02937 -0.2375 0.36666 0.06 -0.31772" size="0.027" />
-              <geom class="integument" name="right_hind_digit_2" type="ellipsoid" pos="0.32382 0.06 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="right_hind_ungual_2" type="mesh" pos="0.36156 0.06 -0.329" material="beak" mesh="hind_ungual" euler="0 0 8" />
-              <geom class="osteology" name="right_hind_ray_3" fromto="0 -0.02638 -0.0475 0.04032 -0.03 -0.2375" size="0.026" />
-              <geom class="osteology" name="right_hind_phalanx_3" fromto="0.04032 -0.03 -0.2375 0.378 -0.06125 -0.31772" size="0.027" />
-              <geom class="integument" name="right_hind_digit_3" type="ellipsoid" pos="0.33516 -0.06125 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="right_hind_ungual_3" type="mesh" pos="0.3729 -0.06125 -0.329" material="beak" mesh="hind_ungual" euler="0 0 -8" />
-              <geom class="osteology" name="right_hind_ray_4" fromto="0 -0.07262 -0.0475 0.04032 -0.08275 -0.2375" size="0.026" />
-              <geom class="osteology" name="right_hind_phalanx_4" fromto="0.04032 -0.08275 -0.2375 0.2961 -0.16875 -0.31772" size="0.027" />
-              <geom class="integument" name="right_hind_digit_4" type="ellipsoid" pos="0.25326 -0.16875 -0.325" size="0.10981 0.05906 0.04122" material="shoulder_skin" />
-              <geom class="integument" name="right_hind_ungual_4" type="mesh" pos="0.291 -0.16875 -0.329" material="beak" mesh="hind_ungual" euler="0 0 -25" />
-              <site name="right_hind_sole" type="box" pos="0.0945 0 -0.355" size="0.34776 0.25 0.046" />
+              <geom class="integument" name="right_hind_plantar_skin" type="ellipsoid" pos="0.1925 0.0225 -0.332" size="0.2348 0.1976 0.073" material="flank" />
+              <geom class="tissue" name="right_hind_pad_1" type="ellipsoid" pos="0.04 0 -0.345" size="0.1 0.16 0.065" mass="0" />
+              <geom class="tissue" name="right_hind_pad_2" type="ellipsoid" pos="0.295 -0.09 -0.345" size="0.145 0.1 0.065" mass="0" />
+              <geom class="tissue" name="right_hind_pad_3" type="ellipsoid" pos="0.3 0.13 -0.345" size="0.145 0.105 0.065" mass="0" />
+              <geom class="osteology" name="right_hind_ray_1" fromto="-0.013 0.105 -0.107 0.054 0.116 -0.251" size="0.026" />
+              <geom class="osteology" name="right_hind_phalanx_1" fromto="0.054 0.116 -0.251 0.223 0.212 -0.384" size="0.022" />
+              <geom class="integument" name="right_hind_digit_1" type="ellipsoid" pos="0.147 0.169 -0.324" size="0.107 0.058 0.041" material="shoulder_skin" euler="0 0 29.6" />
+              <geom class="integument" name="right_hind_ungual_1" type="mesh" pos="0.153 0.162 -0.38" material="beak" mesh="hind_ungual" euler="0 0 31" />
+              <geom class="osteology" name="right_hind_ray_2" fromto="0.021 0.083 -0.066 0.125 0.094 -0.253" size="0.026" />
+              <geom class="osteology" name="right_hind_phalanx_2" fromto="0.125 0.094 -0.253 0.406 0.18 -0.382" size="0.022" />
+              <geom class="integument" name="right_hind_digit_2" type="ellipsoid" pos="0.28 0.141 -0.324" size="0.162 0.058 0.041" material="shoulder_skin" euler="0 0 17.1" />
+              <geom class="integument" name="right_hind_ungual_2" type="mesh" pos="0.325 0.166 -0.38" material="beak" mesh="hind_ungual" euler="0 0 12" />
+              <geom class="osteology" name="right_hind_ray_3" fromto="0.029 0 -0.063 0.145 0 -0.29" size="0.026" />
+              <geom class="osteology" name="right_hind_phalanx_3" fromto="0.145 0 -0.29 0.48 0.021 -0.383" size="0.022" />
+              <geom class="integument" name="right_hind_digit_3" type="ellipsoid" pos="0.329 0.011 -0.341" size="0.185 0.058 0.041" material="shoulder_skin" euler="0 0 3.7" />
+              <geom class="integument" name="right_hind_ungual_3" type="mesh" pos="0.398 0.019 -0.38" material="beak" mesh="hind_ungual" euler="0 0 7" />
+              <geom class="osteology" name="right_hind_ray_4" fromto="0.018 -0.08 -0.064 0.111 -0.085 -0.237" size="0.026" />
+              <geom class="osteology" name="right_hind_phalanx_4" fromto="0.111 -0.085 -0.237 0.392 -0.16 -0.38" size="0.022" />
+              <geom class="integument" name="right_hind_digit_4" type="ellipsoid" pos="0.265 -0.126 -0.316" size="0.16 0.058 0.041" material="shoulder_skin" euler="0 0 -14.9" />
+              <geom class="integument" name="right_hind_ungual_4" type="mesh" pos="0.309 -0.137 -0.38" material="beak" mesh="hind_ungual" euler="0 0 -18" />
+              <site name="right_hind_sole" type="box" pos="0.1925 0.0225 -0.385" size="0.2825 0.2425 0.046" />
             </frame>
           </body>
         </body>
@@ -8041,9 +8070,16 @@
     </body>
   </worldbody>
   <actuator>
+    <!-- Joint springs and dampers hold the standing pose without motors: the trunk settles 9 mm and the skull 88 mm
+         below it. The limbs keep the values of physics r1 except at the shoulders' sideways joint. The shoulders
+         stand at 0.79 of their former height, so 0.62 of the stiffness and damping act the same at the hand.
+         The neck's pitch spring rose from 53,000 to 84,000 N m/rad, because the skull now hangs 0.92 m ahead
+         of its joint instead of 0.66 m. Its damper and its motor rose with it.
+         The elbow and wrist motors rose from 21,000 and 12,000 N m, because the scripted walk asks more of them
+         on the bent arm. -->
     <!-- Normalized input [-1, 1] times gear gives ideal generalized torque in N m. Stabilizing joint spring and damping represent an uncalibrated stance impedance. -->
     <motor name="neck_yaw_torque" joint="neck_yaw" gear="9000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="neck_pitch_torque" joint="neck_pitch" gear="18500" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="neck_pitch_torque" joint="neck_pitch" gear="29000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="occipital_pitch_torque" joint="occipital_pitch" gear="8200" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="jaw_gape_torque" joint="jaw_gape" gear="3400" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="tail_1_yaw_torque" joint="tail_1_yaw" gear="5600" ctrllimited="true" ctrlrange="-1 1" />
@@ -8054,12 +8090,12 @@
     <motor name="tail_3_pitch_torque" joint="tail_3_pitch" gear="950" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_fore_shoulder_abduction_torque" joint="left_fore_shoulder_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_fore_shoulder_pitch_torque" joint="left_fore_shoulder_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="left_fore_elbow_torque" joint="left_fore_elbow" gear="21000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="left_fore_carpus_torque" joint="left_fore_carpus" gear="12000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="left_fore_elbow_torque" joint="left_fore_elbow" gear="32000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="left_fore_carpus_torque" joint="left_fore_carpus" gear="17000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="right_fore_shoulder_abduction_torque" joint="right_fore_shoulder_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="right_fore_shoulder_pitch_torque" joint="right_fore_shoulder_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="right_fore_elbow_torque" joint="right_fore_elbow" gear="21000" ctrllimited="true" ctrlrange="-1 1" />
-    <motor name="right_fore_carpus_torque" joint="right_fore_carpus" gear="12000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="right_fore_elbow_torque" joint="right_fore_elbow" gear="32000" ctrllimited="true" ctrlrange="-1 1" />
+    <motor name="right_fore_carpus_torque" joint="right_fore_carpus" gear="17000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_hip_abduction_torque" joint="left_hind_hip_abduction" gear="18000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_hip_pitch_torque" joint="left_hind_hip_pitch" gear="27000" ctrllimited="true" ctrlrange="-1 1" />
     <motor name="left_hind_stifle_torque" joint="left_hind_stifle" gear="21000" ctrllimited="true" ctrlrange="-1 1" />
