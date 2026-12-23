@@ -716,6 +716,11 @@ canonical_mujoco_version = "3.10.0"
 #     from the side tips the statue (7.9; forward and backward it holds more).
 #     Under action noise it now falls to the side, where r6 fell forward.
 #
+#     The visible skin is generated anew on these joints by
+#     scripts/build_integument.py and follows the evidence's outline.  With its
+#     feathers the animal is 1.696 m long, 0.239 m wide and 0.723 m high
+#     (visual r7 1.793, 0.265 and 0.793).
+#
 #     PHYSICS moves 6 -> 7, VISUAL 7 -> 8, and the POLICY INTERFACE 16 -> 17
 #     because the home controls, the control ranges and the touch volumes
 #     changed.  Every Velociraptor checkpoint of physics r6 or earlier is
