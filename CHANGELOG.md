@@ -43,9 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   speed scale stays, so the tracking tolerances and every gate threshold are
   unchanged. The gate allows one averaging window of extra settling time on an
   episode's first request, so that request now has 0.14 s less. A
-  restart after a stop counts as settled about 0.08 s sooner. In 24 matched simulated Follow episodes of the walk alone, both walks passed
-  every one and the mean speed rose from 0.179 to 0.194 m/s. The hottest drive,
-  a hind knee, averaged 0.67 of its provisional rating instead of 0.62. The task
+  restart after a stop counts as settled about 0.08 s sooner. In 80
+  matched simulated Follow episodes of the walk alone, 77 passed instead of 76
+  and the mean speed rose from 0.177 to 0.192 m/s. The hottest drive, a hind
+  knee, averaged 0.68 of its provisional rating instead of 0.62. The task
   fingerprint records the walk as `heavy-four-beat/v3`. Start fresh Locomote and
   Follow runs. Hold checkpoints are unchanged. See the
   [measurements](environments/triceratops_horridus/ROBOT_PILOT.md#the-0275-ms-walk).

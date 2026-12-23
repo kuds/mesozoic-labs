@@ -36,17 +36,33 @@ settled about 0.08 s earlier with the same allowance. All results here are simul
 It passed the official Follow panel (reset seeds 3042–3061) on 20 of 20 episodes. On Locomote episodes from seeds
 3042–3075 it passed 31 of 31 cruises and 3 of 3 stands. Nothing fell.
 
-| 24 matched Follow episodes (seeds 84100–84123) | 0.25 m/s walk | 0.275 m/s walk |
+| 80 matched Follow episodes (seeds 80000–80079) | 0.25 m/s walk | 0.275 m/s walk |
 |---|---:|---:|
-| Passed the follow gate | 24 | 24 |
-| Mean speed, with slower requests, starts and stops | 0.179 m/s | 0.194 m/s |
-| Slip | 2.7 mm/s | 2.5 mm/s |
-| Mean load of the hottest drive over the episode | 0.62 | 0.67 |
-| Highest 1 s load, mean over episodes | 0.90 | 0.87 |
+| Passed the follow gate | 76 | 77 |
+| Mean speed, with slower requests, starts and stops | 0.177 m/s | 0.192 m/s |
+| Slip | 2.5 mm/s | 2.4 mm/s |
+| Left-right alternation index | 0.963 | 0.988 |
+| Mean roll range | 5.2° | 4.6° |
+| Episodes with a drive over its continuous rating for 1 s | 6 | 1 |
+| Mean load of the hottest drive over the episode | 0.62 | 0.68 |
 
-Loads are RMS torque against the provisional continuous rating. **The quicker walk costs motor heat.** The hottest drive,
-always a hind knee, averaged more in 23 of the 24 episodes and 0.78 in the worst. Resistive heating grows with the square
-of the load, so it is about 15% higher. Heating over minutes is still untested.
+The three misses are turns that settle too slowly. Loads are RMS torque against the provisional continuous rating. **The
+quicker walk costs motor heat.** The hottest drive, a hind knee, averaged 0.78 in the worst episode. Resistive heating
+grows with the square of the load, so it is about 19% higher. Heating over minutes is still untested.
+
+It tolerates wrong joint zeros better than the walk before it. The 24 episodes and errors match the first table
+[below](#what-the-walk-tolerates):
+
+| Zero error in every joint | 0.25 m/s walk passed | 0.275 m/s walk passed |
+|---|---:|---:|
+| Up to 0.25° | 21 | 22 |
+| Up to 0.5° | 17 | 22 |
+| Up to 1° | 14 | 19 |
+
+Twelve episodes in each of ten other conditions below (seeds 83000–83011) gave the same picture as before: within one
+pass of the earlier walk each time, and no falls. They were friction 0.25 and 1.2, a 50 ms delay, a 70% force limit, 60%
+stiffness, both push strengths, the 2 kg payload, the raised rotor inertia and the combined bad build. The payload took
+the hottest drive's mean load to 0.79.
 
 ## The 0.25 m/s walk
 
