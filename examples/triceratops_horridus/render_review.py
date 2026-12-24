@@ -275,11 +275,11 @@ def bend(data, bodies):
 
 
 def anatomy(paths, destination):
-    """Show both bodies in the neutral pose from three sides at one scale, with the centers of their joints."""
+    """Show both bodies in the home pose from three sides at one scale, with the centers of their joints."""
     scale, below, tall = 92, 0.30, 326  # pixels per meter, meters shown below the floor, height of each picture
     span = tall / scale
     level = span / 2 - below
-    sheet, draw = new_sheet((1620, 1010), "Adult anatomical model  /  neutral pose")
+    sheet, draw = new_sheet((1620, 1010), "Adult anatomical model  /  home pose")
     near = [LEGS["right_hind"], LEGS["right_fore"], *AXIS]
     for row, (path, name) in enumerate(zip(paths, BODIES, strict=True)):
         studio, size = Studio(path), measurements(path)
@@ -410,7 +410,7 @@ def views(destination):
     wide, narrow, scale, below = (752, 340), (364, 340), 752 / 7.9, 0.35
     span = wide[1] / scale
     level = span / 2 - below
-    sheet, draw = new_sheet((1620, 1372), "Adult anatomical model, physics r2  /  neutral pose")
+    sheet, draw = new_sheet((1620, 1398), "Adult anatomical model, physics r2  /  home pose")
     side = View(-90, -1.5, (-0.30, 0, level), span)
     panel(sheet, draw, 46, 115, "Left side", studio.photograph(wide, side, heights=(1, 2, 3)))
     joints = [LEGS["left_hind"], LEGS["left_fore"], *AXIS]
@@ -434,8 +434,11 @@ def views(destination):
     ):
         panel(sheet, draw, left, 943, title, studio.photograph(size, view.around(studio.place(landmark))))
     joint_legend(draw, 46, 1342)
-    words = "Colors, the fine shape of the skin and the direction of the brow horns are choices."
-    draw.text((1574, 1342), words, font=font(18), fill=MUTED, anchor="rm")
+    for middle, words in (
+        (1342, "The colors, the fine shape of the skin and the direction of the brow horns are choices."),
+        (1368, "The pose, the tilt of the head and the outline of the body are partly choices."),
+    ):
+        draw.text((1574, middle), words, font=font(18), fill=MUTED, anchor="rm")
     studio.close()
     sheet.save(destination, quality=90)
 

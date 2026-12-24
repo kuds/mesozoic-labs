@@ -1,17 +1,17 @@
 # Triceratops horridus · Anatomical
 
-The adult *Triceratops horridus* stands on four feet under a life-size body of 5,936 kg. In the neutral pose, the shoulder and hip joints sit 1.27 m and 2.06 m above the ground. The back reaches 2.17 m at the shoulders and 2.59 m at the hips. A scripted level walk covered 23.96 m in 98.4 measured seconds. The 23 s film starts from a stand at zero torque and follows a single episode with measured loads at each foot. [Play the film](https://mesozoiclabs.com/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
+The adult *Triceratops horridus* stands on four feet under a life-size body of 5,936 kg. In the home pose, the shoulder and hip joints sit 1.27 m and 2.06 m above the ground. The back reaches 2.17 m at the shoulders and 2.59 m at the hips. A scripted level walk covered 23.96 m in 98.4 measured seconds. The 23 s film starts from a stand at zero torque and follows a single episode with measured loads at each foot. [Play the film](https://mesozoiclabs.com/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
 
 The [adult Gymnasium environment](../../environments/triceratops_horridus/README.md#adult-training) exposes this plant for policy training.
-Select `triceratops_horridus` and `anatomical` in the SB3 notebook. The mechanics results below come from the scripted reference controller. No policy has trained on this body.
+Select `triceratops_horridus` and `anatomical` in the SB3 notebook. The mechanics results below come from the scripted reference controller. No policy has trained on this body, and checkpoints of the previous body (physics r1) are refused.
 
 ## The present body
 
 ![The adult Triceratops from the side, front, rear and above, its simplified bones and joints, and close views of its head and feet](anatomy.jpg)
 
-On December 23, 2026 the adult was rebuilt to the evidence-based proportions of an animal the size of the Smithsonian mount USNM 4842 (physics r2). The previous body (physics r1) had used the lengths of whole bones as the distances between joints, and its shoulders stood 0.34 m higher. The [review](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) gives the evidence with its sources, both bodies side by side, the choices made and the open points.
+On December 23, 2026 the adult was rebuilt to the evidence-based proportions of an animal the size of the Smithsonian mount USNM 4842 (physics r2). The mount is a composite of about ten animals, and the museum's 15% enlargement of its skull is undone. The previous body (physics r1) had used the lengths of whole bones as the distances between joints, and its shoulders stood 0.34 m higher. The [review](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) gives the evidence with its sources, both bodies side by side, the choices made and the open points.
 
-| Neutral pose | Present body | Evidence (range) |
+| Home pose | Present body | Evidence (range) |
 | --- | ---: | ---: |
 | Beak to tail tip | 6.80 m | 6.79 m (6.6–7.4) |
 | Hip joint above the ground | 2.06 m | 2.06 m (2.00–2.18) |
@@ -44,7 +44,7 @@ Three or four feet carried weight at every sample of all walks, the feet landed 
 
 ![Trunk paths through a left and a right turn beside the requested arcs, and touchdowns over the same seven mounds with two controllers](walking_courses.png)
 
-The walk for level ground, which does not know the shape of the ground, loses the order of its footfalls on the mounds. It drifts 1.15 m sideways, and its hind feet end 3.74 m before the far edge of the last mound. With the walk that knows the mounds, all seven bear weight and the hind feet end 0.71 m past that edge. On the slopes of 5° up and down and 3° across the walk for level ground passes the checks too. The walk has one pace, slower than the evidence's estimate of about 0.6 m/s for a natural walk. Faster gaits, turns on slopes, terrain sensing and biological muscle capacity remain untested.
+The walk for level ground, which does not know the shape of the ground, loses the order of its footfalls on the mounds. It drifts 1.15 m sideways, and its hind feet end 3.74 m before the far edge of the last mound. With the walk that knows the mounds, all seven bear weight and the hind feet end 0.71 m past that edge. On the slopes of 5° up and down and 3° across the walk for level ground passes the checks too. The walk has one pace, slower than the 0.6 m/s that the evidence assumes for a natural walk. Faster gaits, turns on slopes, terrain sensing and biological muscle capacity remain untested.
 
 ## Reproduce from the repository root
 
@@ -69,7 +69,7 @@ The rest of this page describes earlier bodies: the adult of the design study an
 
 ### Review of December 10, 2026
 
-The revision of December 10 measured 7.13 m from beak to tail. Its beak-to-frill chord measured 2.37 m in three dimensions, with a 1.56 m wide frill that reached 2.96 m above the floor. The review compares these dimensions, limb proportions and body mass with identified specimens. It documents how the skin moves over the joints, the difference between claw outlines and load-bearing pads, and how the model responds to randomized starts and left and right steering commands. The paired standing and mid-stride views use the same simulated poses on both revisions. [Specimen evidence, comparison plates and measured trials](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
+The revision of December 10 measured 7.13 m from beak to tail. Its beak-to-frill chord measured 2.37 m in three dimensions (2.39 m with the present script, which starts at a slightly different point of the beak), with a 1.56 m wide frill that reached 2.96 m above the floor. The review compares these dimensions, limb proportions and body mass with identified specimens. It documents how the skin moves over the joints, the difference between claw outlines and load-bearing pads, and how the model responds to randomized starts and left and right steering commands. The paired standing and mid-stride views use the same simulated poses on both revisions. [Specimen evidence, comparison plates and measured trials](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
 
 ### Review of the original adult, November 22, 2026
 

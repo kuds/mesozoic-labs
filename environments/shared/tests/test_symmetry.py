@@ -115,7 +115,10 @@ def _kinematics_error(mm: SY.ModelMirror, model: mujoco.MjModel, n: int, seed: i
 #: The plants that are not mirror-symmetric as authored, each with its reason: ``derive_model_mirror`` refuses them,
 #: so they have no mirror map.
 NOT_MIRRORED = {
-    TRICERATOPS_ADULT: "the rendered face mesh has an asymmetric vertex distribution",
+    TRICERATOPS_ADULT: (
+        "the points of the rendered face mesh mirror, but most of its triangles do not, which shifts and turns the "
+        "mesh's compiled frame a little"
+    ),
     ROBOT: (
         "one side's ankle chain sits 37 mm from the mirror of the other's, and both hip-roll assemblies are the same "
         "(unmirrored) part"
@@ -151,14 +154,18 @@ def test_adult_triceratops_physical_controls_and_contact_geometry_mirror():
     spec = mujoco.MjSpec.from_file(str(TRICERATOPS_ADULT.asset_path(SY.REPOSITORY_ROOT / "environments")))
     original = spec.compile()
     for geom in list(spec.geoms):
-        if not (geom.contype or geom.conaffinity):
+        if not (geom.contype or geom.conaffinity or geom.mass > 0):
             spec.delete(geom)
     physical = spec.compile()
-    # The review authors the limb masses/inertias and all load-bearing pads independently of the visual meshes.
+    # What touches the ground and what gives the bodies their mass is independent of the visual meshes.
     for field in ("body_mass", "body_inertia", "body_ipos", "body_iquat"):
         np.testing.assert_array_equal(getattr(original, field), getattr(physical, field))
     assert physical.nu == original.nu == 26
-    assert physical.ngeom == np.count_nonzero(original.geom_contype | original.geom_conaffinity)
+    touching = np.count_nonzero(original.geom_contype | original.geom_conaffinity)
+    assert touching == np.count_nonzero(physical.geom_contype | physical.geom_conaffinity)
+    only_mass = [geom.name for geom in spec.geoms if not (geom.contype or geom.conaffinity)]
+    assert len(only_mass) == 18 and all("_mass" in name for name in only_mass)
+    assert physical.ngeom == touching + len(only_mass)
     mirror = SY.derive_model_mirror(physical)
     assert _kinematics_error(mirror, physical, n=20, seed=1) <= 1e-12
 

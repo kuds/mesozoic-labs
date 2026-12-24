@@ -250,8 +250,9 @@
     "whole_forward_displacement_m": 4.394158171545883,
     "max_nonpad_ground_load_N": 0.0,
     "minimum_collision_proxy_height_m_at_100Hz": {
-      "ribcage": 0.7201842615300259,
-      "tail": 0.6869493594097451
+      "ribcage": 0.7799074876871294,
+      "head": 0.43940580870100776,
+      "tail": 0.6867755475168623
     },
     "first_eight_touchdowns": [
       "left_fore",
@@ -369,8 +370,9 @@
     "whole_forward_displacement_m": 24.768075871138315,
     "max_nonpad_ground_load_N": 0.0,
     "minimum_collision_proxy_height_m_at_100Hz": {
-      "ribcage": 0.7201842615300259,
-      "tail": 0.6869493594097451
+      "ribcage": 0.7799074876871294,
+      "head": 0.43940580870100776,
+      "tail": 0.6867755475168623
     },
     "first_eight_touchdowns": [
       "left_fore",
@@ -750,8 +752,9 @@
         "whole_forward_displacement_m": 7.984133220093909,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.72065998228883,
-          "tail": 0.6875853551907365
+          "ribcage": 0.7807018688912115,
+          "head": 0.4590920083363701,
+          "tail": 0.6875220789865117
         },
         "first_eight_touchdowns": [
           "left_fore",
@@ -869,8 +872,9 @@
         "whole_forward_displacement_m": 8.015280054805245,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.7202201114023149,
-          "tail": 0.6703213509716509
+          "ribcage": 0.7802512640153696,
+          "head": 0.43450870472448944,
+          "tail": 0.6674424929650571
         },
         "first_eight_touchdowns": [
           "left_fore",
@@ -988,8 +992,9 @@
         "whole_forward_displacement_m": 8.06522819530832,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.7194016932808844,
-          "tail": 0.6299154596316279
+          "ribcage": 0.7794140248969448,
+          "head": 0.3686722376470395,
+          "tail": 0.620385810814113
         },
         "first_eight_touchdowns": [
           "left_fore",
@@ -1109,8 +1114,9 @@
         "whole_forward_displacement_m": 8.125393235195327,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.7224725891250692,
-          "tail": 0.7128908961475902
+          "ribcage": 0.7824882012029464,
+          "head": 0.46026496490198576,
+          "tail": 0.7153935879231996
         },
         "first_eight_touchdowns": [
           "left_fore",
@@ -1228,8 +1234,9 @@
         "whole_forward_displacement_m": 7.984133220093909,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.72065998228883,
-          "tail": 0.6875853551907365
+          "ribcage": 0.7807018688912115,
+          "head": 0.4590920083363701,
+          "tail": 0.6875220789865117
         },
         "first_eight_touchdowns": [
           "left_fore",
@@ -1347,8 +1354,9 @@
         "whole_forward_displacement_m": 7.893316666996518,
         "max_nonpad_ground_load_N": 0.0,
         "minimum_collision_proxy_height_m_at_100Hz": {
-          "ribcage": 0.7196976141011531,
-          "tail": 0.672187794194715
+          "ribcage": 0.7797504946602216,
+          "head": 0.45813671157210856,
+          "tail": 0.6706289045770529
         },
         "first_eight_touchdowns": [
           "left_fore",

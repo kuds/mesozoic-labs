@@ -10,10 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking changes to training and reporting
 
 - The anatomical Triceratops has a new body, the evidence-based proportions of an adult the size of the Smithsonian
-  mount USNM 4842 (decision D-D87). It still weighs 5,936 kg. Its shoulders stand 1.27 m high, down from 1.61 m, and its
-  hips 2.06 m, nearly as before. Every checkpoint of the adult is refused. Start a fresh Hold run, then train Recover
-  and Locomote from it. The commanded speeds are unchanged. The 60 cm robot is a separate model and stays as it is. See
-  the [review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) and the
+  mount USNM 4842 (decision D-D87). The mount is a composite of about ten animals, and the museum's 15% enlargement of
+  its skull is undone. The adult still weighs 5,936 kg. Its shoulders stand 1.27 m high, down from 1.61 m, and its hips
+  2.06 m, nearly as before. Every checkpoint of the adult is refused. Start a fresh Hold run, then train Recover and
+  Locomote from it. The commanded speeds are unchanged. The 60 cm robot is a separate model and stays as it is. See the
+  [review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) and the
   [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
@@ -4280,13 +4281,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The anatomical Triceratops is rebuilt to the evidence-based proportions of an adult** (physics r1 → r2, policy
   interface r2 → r3, visual r1 → r2; `configs/plant_versions.toml` note 32, decision D-D87).
-  - **Body.** The old joints were as far apart as whole bones are long, and the shoulders stood higher than the forelimb
-    bones of a larger animal reach. The joint centers and the masses of the parts now follow a reconstruction of the
-    Smithsonian mount USNM 4842 at life size: shoulders 1.267 m up (was 1.610), hips 2.059 m (2.026), hip to knee
-    0.936 m (1.045), knee to ankle 0.788 m (0.712), shoulder to elbow 0.591 m (0.740), elbow to wrist 0.573 m (0.670)
-    and beak to tail tip 6.798 m (7.129). The head points 30° down (6°). The mass stays 5,936 kg. The 71 observations
-    and 26 actions are the same in order and meaning. `test_adult_proportions.py` holds the joint centers, the leg
-    angles, the masses, the center of mass, the soles and the visible outline to the evidence.
+  - **Body.** The old joints were about as far apart as whole bones are long, and the shoulders stood higher than the
+    forelimb bones of a larger animal reach. The joint centers and the volumes of the parts now follow a reconstruction
+    of the Smithsonian mount USNM 4842 at life size. This mount is a composite of about ten animals, and the museum's
+    15% enlargement of its skull is undone. The shoulders are 1.267 m up (was 1.610), the hips 2.059 m (2.026), hip to
+    knee 0.936 m (1.045), knee to ankle 0.788 m (0.712), shoulder to elbow 0.591 m (0.740), elbow to wrist 0.573 m
+    (0.670) and beak to tail tip 6.798 m (7.129). The head points 30° down (6°). The mass stays 5,936 kg. The 71
+    observations and 26 actions are the same in order and meaning. `test_adult_proportions.py` holds the joint centers,
+    the leg angles, the soles and the visible outline to the evidence. It holds the total mass, the densities and the
+    center of mass to the model's own choices.
+  - **Contact shapes.** What touches the ground now follows the visible animal, from the beak to the tip of the tail.
+    The ellipsoids and capsules that carry the mass no longer touch it, except those inside the feet. Three pads still
+    carry each foot.
   - **Motors and springs.** The elbow motors go from 21,000 to 32,000 N·m, the wrist motors from 12,000 to 18,000 and
     the neck's pitch motor from 18,500 to 29,000. The neck's pitch spring and damping rise to 84,000 N·m/rad and
     5,200 N·m·s/rad (53,000 and 3,900), and those of shoulder abduction fall to 71,000 and 3,650 (115,000 and 5,900).
@@ -4296,12 +4302,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     references at zero torque are re-measured: hold 1498.54 ± 0.05 and locomote 1680.28 ± 629.03. The recover push is
     42,995 N (50,493).
   - **Statue.** Clean on 40 of 40 certification seeds at all six headings and on 80 of 80 further seeds. Under the
-    pushes of the Recover stage it stands to the end from 14 of 40 starts (20). The lower jaw hangs 0.70 m above the
-    ground (1.70), and an episode ends when it touches the ground.
+    pushes of the Recover stage it stands to the end from 14 of 40 starts (20). At rest the beak is 0.50 m above the
+    ground (1.31) and the tail 0.77 m (1.40), and an episode ends when either touches it.
   - **Reference walk.** `reference_walk.py` walks it at 0.243 m/s (0.259) in strides of 0.60 m (0.62), with the feet
-    closer to the midline. `terrain_walk.py` moves the feet under the body on banks and steep descents. Both turns and
-    all ten courses still pass their unchanged limits. Three faults that dropped a foot or folded a leg on the mounds
-    are fixed.
+    closer to the midline. `terrain_walk.py`, which knows the shape of the ground in advance, moves the feet under the
+    body on banks and steep descents. Both turns and all ten courses still pass their unchanged limits. Three faults
+    that dropped a foot or folded a leg on the mounds are fixed.
   - **Skin.** `build_surface.py` builds the skin, beak, frill, horns and hooves from the evidence's outline. The cheek
     horns are new.
   - **Tools and records.** `measure_proportions.py` measures the skull along its own axis, so its length no longer

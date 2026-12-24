@@ -10,7 +10,7 @@ FEET = ("left_fore", "right_fore", "left_hind", "right_hind")
 TOUCHDOWN = np.array([0.24, 0.74, 0.0, 0.50])
 PERIOD = 2.46  # seconds per complete stride
 DUTY = 0.79
-STRIDE = 0.63  # metres
+STRIDE = 0.63  # meters
 LIFT = 0.045
 SWAY = 0.09
 # The trunk also moves this far forward and back, twice per stride. It is forward in the first part of each hind

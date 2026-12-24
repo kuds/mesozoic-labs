@@ -1035,11 +1035,11 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    D-D87): the body is new. No policy has trained on it, and nobody has shown
    that one can be trained.* Start with a fresh 11M-step Hold. The PPO recipe
    (`3bd6faed`) is unchanged from physics r1, where no run of that length was
-   recorded either. The task (`fade5f63`) and the gate (`c3136664`) are new.
+   recorded either. The task (`57340440`) and the gate (`c3136664`) are new.
    The zero-action baseline at 0° on seeds 3042–3081 is 1498.54 ± 0.05, with
    all 40 lasting 1,000 steps. The stage declares no collapse floor. Set one
    once a learning curve exists. Read why episodes end during training: the
-   lower jaw and the tail hang nearer to the ground than on r1, and an episode
+   beak and the tail are nearer to the ground than on r1, and an episode
    ends when either touches it ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). After a
    certified Hold come the noise scan (D-D72), then Recover and Locomote from
    that Hold, one behavior a session. Recover's zero action stays up on 14 of

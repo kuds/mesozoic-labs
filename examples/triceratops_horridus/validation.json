@@ -26,8 +26,9 @@
     "whole_forward_displacement_m": 7.984133220093909,
     "max_nonpad_ground_load_N": 0.0,
     "minimum_collision_proxy_height_m_at_100Hz": {
-      "ribcage": 0.72065998228883,
-      "tail": 0.6875853551907365
+      "ribcage": 0.7807018688912115,
+      "head": 0.4590920083363701,
+      "tail": 0.6875220789865117
     },
     "first_eight_touchdowns": [
       "left_fore",

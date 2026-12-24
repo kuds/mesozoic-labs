@@ -1355,17 +1355,22 @@ observation_schema = "quadrupedal-heading-free/v1"
 # 26. Register the adult reference at its reviewed full size with 26 torque motors.
 # The 100 Hz heading-free policy sees the four pad loads and the locomotion command.
 # 32. The adult Triceratops rebuilt to the proportions of an evidence-based
-#     adult (decision D-D87, December 2026).  Physics r1 set its joints as far
-#     apart as whole bones are long, or further: hip and knee 1.045 m with a
+#     adult (decision D-D87, December 2026).  Physics r1 set most of its joints
+#     further apart than whole bones are long: hip and knee 1.045 m with a
 #     thigh bone of 1.038 m, shoulder and elbow 0.740 m with an upper arm bone
-#     of 0.708 m.  Joint centers lie inside the bones and are closer together.
-#     Its shoulders stood 1.610 m up, and the forelimb bones of an adult of
-#     this size reach 1.50 m with a dead straight arm.
+#     of 0.708 m.  Joint centers lie inside the bones, so most of them are
+#     closer together.  Knee and ankle are the exception: the knee turns inside
+#     the thigh bone, above the top of the shin bone.
+#     The shoulders of r1 stood 1.610 m up, and the forelimb bones of an adult
+#     of this size reach 1.50 m with a dead straight arm.
 #     R2 is an adult the size of the Smithsonian mount USNM 4842, which is a
-#     composite of about ten animals.  Its joint centers are estimated from the
-#     scan of that mount, and its standing pose is chosen.  The source of each
-#     number is in environments/triceratops_horridus/tests/
-#     test_adult_proportions.py.
+#     composite of about ten animals.  The museum enlarged its skull by 15%, and
+#     this is undone.  The joint centers are estimated from the scan of that
+#     mount, and the standing pose is chosen.  environments/
+#     triceratops_horridus/tests/test_adult_proportions.py names the sources of
+#     the joint centers, angles, soles and outline.  The total mass is kept from
+#     r1.  The densities, the volumes of the shapes that carry the mass and the
+#     height of the center of mass are the model's own values.
 #     Between joint centers (r1 in brackets): hip to knee 0.936 m (1.045), knee
 #     to ankle 0.788 (0.712), shoulder to elbow 0.591 (0.740), elbow to wrist
 #     0.573 (0.670), hip to shoulder 1.994 (2.260), neck base to skull 0.921
@@ -1377,9 +1382,9 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     (696), tail 272 (359), each foreleg 157 (279), each hind leg 484 (381).
 #     The center of mass is 0.830 m ahead of the hips and 1.530 m up (1.217 and
 #     1.749).  The forefeet carry half of the weight at rest (55%).
-#     The lower jaw hangs 0.70 m above the ground (1.70) and the end of the
-#     tail 0.83 m (1.64).  An episode ends when either touches the ground, and
-#     motors held near their limit can now push them there.
+#     At rest the beak is 0.50 m above the ground (1.31) and the tail 0.77 m
+#     (1.40).  An episode ends when either touches the ground, and motors held
+#     near their limit can now push them there.
 #
 #     The joint tree, the names of its bodies, joints, motors and sensors and
 #     their order, the 71 observations and the 26 actions are unchanged.
@@ -1393,6 +1398,10 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     pitch -19/24 -> -35/30, shoulder pitch -33/31 -> -58/33, elbow -25/58 ->
 #     -54/38, hip pitch -33/31 -> -39/25, knee -25/58 -> -13/71, ankle -34/32
 #     -> -26/41.
+#     What touches the ground follows the visible animal: twelve pads under the
+#     feet, and for every other part the smallest convex shape around it.  The
+#     ellipsoids and capsules that carry the mass touch nothing, except those
+#     inside the feet.  On r1 all of them were contact shapes too.
 #     The contact shapes have a margin of 0.001 mm, so that all twelve pads
 #     count as touching in the home pose.  ccd_tolerance 1e-6 -> 1e-8, because
 #     MuJoCo now and then reversed the contact normal between a pad and a
@@ -1401,7 +1410,8 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     Re-measured with it: healthy_z_range (1.0, 2.6) -> (0.83, 2.43), because
 #     the trunk frame stands 1.66 m up (1.83); tracking_window_s 2.4 -> 2.46,
 #     one stride of the scripted walk; hold's settling limit 1.4 -> 1.54 body
-#     weights, 1.15 times the statue's worst value as for the other quadrupeds.
+#     weights, 1.15 times the statue's worst value on the 40 certification
+#     starts, the rule of the other quadrupeds.
 #     Hold's reward floor of 900 is still 0.60 of the statue's return.  Its
 #     other limits, the commands (0.13 to 0.26 m/s) and the terrain recipes
 #     stay.  The push that recover derives falls from 50,493 to 42,995 N.
@@ -1412,8 +1422,9 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     +/- 631.57).  Under recover's pushes it stands to the end in 14 of 40
 #     episodes (20).  examples/triceratops_horridus/reference_walk.py walks it
 #     at 0.243 m/s in strides of 0.599 m (0.259 and 0.623), which is less than
-#     the cruise command of 0.26 m/s, and over turns, slopes of 8 deg and
-#     mounds up to 6 cm high.
+#     the cruise command of 0.26 m/s, and through turns.  Knowing the shape of
+#     the ground in advance, it also crosses slopes of 8 deg and mounds up to
+#     6 cm high.
 #
 #     PHYSICS moves 1 -> 2 and VISUAL 1 -> 2: examples/triceratops_horridus/
 #     build_surface.py builds the skin from the outline of the same adult.  The

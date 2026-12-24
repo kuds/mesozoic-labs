@@ -1,13 +1,13 @@
-"""Rebuild the adult reference model's massless soft tissues and hide texture.
+"""Rebuild the adult reference model's massless soft tissues, contact shapes and hide texture.
 
 Run python -m examples.triceratops_horridus.build_surface with the test extras.
 
-The tables hold the outline of the standing adult in millimetres: x ahead of the hip joints, y left of the midline,
+The tables hold the outline of the standing adult in millimeters: x ahead of the hip joints, y left of the midline,
 z above the ground. The head, the frill and the horns use the axes of the head: origin at the joint between skull and
 neck, X along the upper tooth row, Y left, Z up. The outlines are estimates of the flesh, skin and horn over the
 scanned bones named in anatomical.xml. Their sources are in tests/test_adult_proportions.py. The hide moves along if a
-joint of the model lies elsewhere than in JOINTS. Pose, contacts and inertias are authored independently in
-anatomical.xml.
+joint of the model lies elsewhere than in JOINTS. The pose, the masses and the pads under the feet are authored
+independently in anatomical.xml. All other shapes that touch the ground are convex hulls of the surfaces made here.
 """
 
 import re
@@ -26,7 +26,7 @@ from environments.triceratops_horridus.anatomical import MODEL_PATH as MODEL
 BEGIN = "    <!-- Begin adult soft tissues (build_surface.py). -->"
 END = "    <!-- End adult soft tissues. -->"
 
-# Joint centers around which the outlines were measured.
+# Joint centers of the pose in which the outlines were drawn.
 JOINTS = {
     "caudals_3": (-2178, 0, 1031),
     "caudals_2": (-1462, 0, 1487),
@@ -76,9 +76,9 @@ AXIS = [
     (2000, 920, 2094, 160, 300, 398, 458, 490, 486, 436, 356, 282, 173, 68),
     (2200, 978, 2032, 146, 276, 366, 418, 444, 437, 388, 312, 236, 145, 64),
     (2400, 1022, 1988, 113, 217, 303, 361, 391, 389, 350, 287, 217, 138, 64),
-    (2600, 1035, 1938, 103, 197, 275, 329, 357, 356, 326, 274, 212, 138, 66),
-    (2800, 1012, 1795, 96, 185, 260, 313, 341, 342, 316, 267, 204, 134, 66),
-    (2960, 972, 1640, 84, 162, 228, 276, 304, 308, 292, 256, 202, 135, 68),
+    (2600, 1035, 2006, 103, 197, 275, 329, 357, 356, 326, 274, 212, 138, 66),
+    (2800, 1012, 1925, 96, 185, 260, 313, 341, 342, 316, 267, 204, 134, 66),
+    (2960, 972, 1735, 84, 162, 228, 276, 304, 308, 292, 256, 202, 135, 68),
 ]
 
 # Horizontal cuts through the left limbs: height, rear, front, inner and outer side, exponent of the rounded outline.
@@ -130,7 +130,7 @@ ARM = [
     (1.18, 140, 160, 440, 748),
     (1.30, 40, 60, 540, 670),
 ]
-# The pads on the ground without the hoofs.
+# The pads on the ground without the hooves.
 PADS = {
     "hind": [(122, 185), (10, 187), (-78, 245), (-103, 300), (-114, 380), (-112, 470), (-79, 564), (-20, 610),
              (60, 631), (150, 631), (260, 606), (335, 552), (372, 500), (381, 400), (362, 345), (320, 280), (238, 225)],
@@ -158,20 +158,25 @@ TOES = {
     ],
 }
 
+# Gap in the flesh in front of the first toe of the foot: its start behind the tip, its outer side from the middle of the
+# toe and the height above which it narrows. The evidence describes four toes with separate hooves, the first with 38 mm
+# of free length, while its drawn outline of the pad covers the first hoof. The skin follows the description.
+FIRST_TOE = (50, 24, 62)
+
 # Skull, cheeks, jaws and beak in the axes of the head, in the same form as the trunk. The mouth is closed.
 HEAD = [
     (-160, -400, 235, 77, 138, 196, 246, 287, 313, 320, 301, 257, 173, 82),
     (-80, -410, 280, 120, 203, 265, 306, 335, 348, 348, 322, 264, 178, 87),
     (0, -385, 335, 159, 255, 312, 340, 354, 358, 353, 329, 276, 193, 97),
-    (100, -365, 386, 206, 304, 340, 347, 350, 353, 342, 303, 266, 220, 128),
-    (200, -366, 362, 200, 326, 352, 348, 349, 343, 315, 277, 254, 209, 114),
-    (300, -378, 306, 172, 244, 275, 286, 306, 317, 297, 255, 212, 161, 85),
-    (400, -383, 258, 142, 197, 214, 223, 241, 260, 261, 209, 161, 113, 60),
-    (500, -390, 223, 102, 142, 154, 160, 181, 210, 207, 166, 133, 99, 50),
-    (600, -393, 209, 82, 115, 122, 123, 145, 171, 157, 124, 109, 94, 57),
-    (700, -398, 203, 58, 93, 108, 106, 120, 139, 108, 90, 80, 68, 39),
-    (800, -404, 183, 36, 69, 101, 116, 115, 101, 77, 63, 56, 47, 28),
-    (860, -394, 153, 22, 47, 80, 100, 103, 96, 66, 54, 47, 38, 21),
+    (100, -366, 396, 225, 315, 346, 348, 350, 354, 344, 304, 266, 222, 130),
+    (200, -367, 372, 215, 340, 355, 350, 349, 343, 315, 277, 254, 209, 114),
+    (300, -378, 308, 190, 248, 276, 290, 312, 322, 298, 256, 215, 165, 88),
+    (400, -383, 258, 146, 200, 215, 225, 246, 264, 267, 209, 172, 125, 61),
+    (500, -390, 223, 108, 146, 154, 160, 181, 214, 211, 167, 136, 101, 50),
+    (600, -393, 209, 84, 116, 122, 123, 145, 178, 163, 125, 118, 107, 59),
+    (700, -398, 214, 58, 93, 108, 106, 122, 146, 109, 90, 84, 82, 50),
+    (800, -406, 203, 44, 69, 101, 116, 119, 109, 77, 63, 56, 49, 36),
+    (860, -394, 168, 22, 47, 80, 100, 104, 98, 66, 54, 47, 41, 23),
     (910, -366, 118, 15, 34, 63, 85, 92, 86, 58, 46, 41, 32, 17),
     (960, -318, 82, 13, 30, 54, 72, 82, 67, 50, 40, 33, 24, 12),
     (1000, -272, 44, 13, 28, 47, 61, 63, 52, 41, 33, 26, 19, 9),
@@ -183,13 +188,13 @@ HEAD = [
 # Hollows and swellings of the face: center, reach along X, Y and Z, and height above the surface of the table.
 RELIEF = [
     (250, 245, 194, 68, 80, 56, -26),  # eye socket
-    (338, 215, 232, 36, 60, 42, 9),  # front rim of the socket
+    (352, 200, 212, 36, 48, 56, 50),  # front rim of the socket
+    (190, 108, 408, 90, 46, 42, 42),  # inner side of the brow horn's base
     (400, 230, -110, 90, 90, 45, -13),  # below the cheekbone
     (710, 100, 55, 110, 60, 60, -13),  # large bony nostril, closed by skin
     (920, 52, -60, 50, 40, 36, 7),  # rim of the fleshy nostril
-    (200, 340, -125, 84, 90, 40, 9),  # fold above the cheek horn
-    (185, 340, -280, 76, 90, 44, -12),  # below the cheek horn
-    (770, 40, 190, 110, 70, 45, 10),  # around the nose horn
+    (150, 340, -280, 70, 90, 60, 12),  # lower end of the cheekbone
+    (768, 56, 176, 100, 48, 36, 25),  # around the nose horn
     (0, 370, 0, 70, 200, 95, 20),  # root of the frill
 ]
 # Sheath of the left brow horn along its axis: center and diameter.
@@ -218,6 +223,8 @@ MOUTH = [
     (900, -216),
     (1000, -222),
 ]
+# Widest opening of the mouth in degrees.
+GAPE = 20
 # Rings of the face and of the lower jaw ahead of the joint between skull and neck.
 FACE_RINGS = [35, 70, 103, 135, 165, 195, 225, 255, 285, 315, 347, 382, 420, 460, 500, 540, 580, 620, 660, 700, 738,
               774, 808, 838, 866, 892, 916, 940, 966, 992]  # fmt: skip
@@ -235,38 +242,39 @@ LOWER_BEAK = (
 )  # fmt: skip
 # Cuts through the nose horn from its seat on the skin to its tip: height Z, front, rear, half-width.
 NOSE_HORN = [
-    (205, 856, 686, 68),
-    (240, 854, 704, 58),
-    (275, 851, 726, 47),
-    (310, 848, 753, 36),
-    (342, 844, 780, 25),
-    (366, 840, 802, 15),
-    (378, 834, 814, 8),
+    (205, 856, 686, 72),
+    (240, 855, 705, 62),
+    (275, 853, 727, 51),
+    (310, 850, 752, 40),
+    (340, 847, 777, 30),
+    (360, 845, 796, 22),
+    (373, 842, 809, 16),
+    (380, 837, 815, 11),
 ]
-# Cheek horn on the left: a cone over its footprint on the skin. Middle of the footprint, reach along X and Z, tip, then
-# its width at shares of the way to the tip.
+# Cheek horn on the left: a blunt cone over its footprint on the skin, wide enough to enclose the end of the cheekbone.
+# Middle of the footprint, reach along X and Z, tip, then its width at shares of the way to the tip.
 CHEEK_HORN = (
-    (198, -160),
-    (59, 52),
+    (174, -220),
+    (64, 70),
     (183, 381, -262),
-    [(0, 1), (0.16, 0.88), (0.36, 0.68), (0.58, 0.45), (0.79, 0.24), (0.94, 0.09)],
+    [(0, 1), (0.2, 0.93), (0.42, 0.79), (0.64, 0.6), (0.82, 0.4), (0.94, 0.2)],
 )
 # Outer surface of the left half of the frill at 0, 25, 50, 75, 90 and 100 % of the way from the skull to the rim. Each
 # row starts with its distance along the rim from the top. Low merged pieces of bone and horn sit between FRILL_JOINTS.
 FRILL = [
-    (0, 34, 0, 347, -138, 0, 295, -297, 0, 328, -453, 0, 382, -541, 0, 454, -586, 0, 590),
-    (110, 37, 45, 342, -137, 56, 278, -298, 70, 302, -454, 86, 354, -539, 99, 445, -579, 105, 581),
-    (255, 41, 99, 341, -140, 119, 253, -307, 149, 259, -467, 184, 315, -550, 214, 434, -599, 237, 557),
-    (400, 47, 153, 343, -145, 178, 214, -317, 224, 218, -482, 276, 270, -567, 320, 390, -618, 368, 518),
-    (500, 52, 198, 338, -145, 224, 195, -324, 275, 178, -491, 342, 234, -581, 396, 337, -634, 442, 457),
-    (600, 54, 243, 307, -144, 267, 184, -328, 316, 148, -498, 396, 202, -591, 462, 290, -646, 516, 402),
-    (760, 51, 290, 236, -139, 322, 166, -326, 362, 122, -498, 452, 158, -594, 527, 217, -663, 596, 274),
-    (890, 49, 330, 166, -128, 380, 133, -307, 417, 90, -474, 511, 106, -571, 580, 130, -641, 639, 160),
-    (1040, 45, 356, 100, -112, 422, 76, -273, 469, 39, -427, 549, 29, -517, 611, 31, -578, 679, 37),
-    (1170, 38, 367, 42, -96, 439, 16, -233, 493, -17, -368, 558, -44, -446, 616, -53, -495, 670, -57),
-    (1280, 32, 370, -4, -79, 441, -33, -192, 496, -67, -305, 555, -99, -370, 607, -114, -415, 651, -124),
-    (1400, 27, 377, -37, -61, 437, -72, -151, 488, -108, -241, 534, -144, -293, 579, -164, -322, 614, -180),
-    (1500, 22, 382, -65, -46, 430, -101, -115, 474, -138, -186, 506, -176, -225, 546, -197, -254, 556, -217),
+    (0, 34, 0, 347, -138, 0, 303, -295, 0, 336, -452, 0, 384, -540, 0, 455, -580, 0, 591),
+    (110, 37, 45, 342, -137, 56, 279, -297, 71, 304, -453, 87, 356, -538, 99, 445, -573, 105, 582),
+    (255, 39, 99, 344, -139, 124, 262, -307, 150, 262, -466, 185, 316, -548, 215, 435, -588, 239, 560),
+    (400, 43, 153, 347, -144, 184, 223, -316, 226, 220, -480, 278, 273, -564, 321, 391, -604, 372, 521),
+    (500, 48, 200, 342, -145, 224, 196, -324, 275, 178, -491, 342, 234, -579, 397, 338, -624, 446, 459),
+    (600, 53, 245, 309, -144, 267, 185, -328, 316, 148, -498, 396, 202, -590, 462, 290, -641, 518, 403),
+    (760, 50, 299, 241, -140, 324, 171, -326, 362, 122, -497, 453, 160, -593, 527, 217, -660, 598, 275),
+    (890, 52, 343, 172, -128, 388, 143, -306, 419, 93, -472, 513, 109, -570, 581, 131, -637, 642, 163),
+    (1040, 47, 360, 101, -109, 432, 81, -272, 473, 43, -425, 552, 31, -516, 612, 31, -578, 679, 37),
+    (1170, 38, 367, 42, -96, 440, 16, -232, 496, -16, -368, 559, -44, -445, 618, -52, -490, 674, -52),
+    (1280, 32, 370, -4, -79, 441, -33, -192, 497, -67, -305, 555, -99, -366, 612, -110, -410, 657, -119),
+    (1400, 27, 377, -37, -61, 437, -72, -151, 488, -108, -241, 534, -144, -291, 582, -162, -316, 620, -176),
+    (1500, 23, 383, -65, -45, 431, -101, -115, 474, -138, -186, 506, -176, -218, 559, -199, -249, 565, -223),
     (1590, 17, 379, -90, -33, 418, -125, -83, 456, -160, -135, 481, -194, -166, 496, -215, -188, 500, -229),
 ]
 FRILL_JOINTS = [110, 400, 600, 760, 890, 1040, 1170, 1280, 1400, 1500]
@@ -295,6 +303,26 @@ NECK = 10
 # The face starts at this spoke of the hide, counted from the throat.
 CHEEK = 5
 
+# Largest angle in degrees by which the head alone can be raised.
+RAISED = 35
+# Contact shapes on the midline and on the left: the bone whose hide each one encloses and the meshes that belong to it.
+CONTACTS = {
+    "ribcage_contact": ("trunk", ()),
+    "cervical_contact": ("cervicals", ()),
+    "cranium_contact": (
+        "skull",
+        ("cranium", "upper_beak", "left_cheek_horn", "right_cheek_horn", "nasal_core_profile"),
+    ),
+    "frill_contact": (None, ("solid_frill",)),
+    "left_horn_contact": (None, ("left_brow_horn",)),
+    "mandibular_contact": ("dentary", ("lower_jaw", "predentary_sheath")),
+    **{f"caudal_contact_{i}": (f"caudals_{i}", ()) for i in (1, 2, 3)},
+    **{
+        f"left_{limb}_{part}_contact": (f"left_{limb}_{part}", ())
+        for limb in ("fore", "hind")
+        for part in ("upper", "lower")
+    },
+}
 # Distance on either side of a joint of the trunk over which the skin follows both bones.
 AXIAL_JOINTS = {"caudals_3": 185, "caudals_2": 210, "caudals_1": 500, "cervicals": 270}
 
@@ -311,7 +339,7 @@ def join(a, b, width):
 
 
 def texture(along, up):
-    """Texture coordinates of a point: millimetres ahead of the hip joints, and above the middle of the flank."""
+    """Texture coordinates of a point: millimeters ahead of the hip joints, and above the middle of the flank."""
     return (along - 920 + 4120) / 6030, 0.52 + up / 3250
 
 
@@ -505,8 +533,14 @@ class Body:
         """Distance from a left leg."""
         x, y, z = p.T
         d = self.legs[limb].distance(-z, x, y)
-        for tip, (c, s), loft, spread in self.toes[limb]:
+        for i, (tip, (c, s), loft, spread) in reversed(list(enumerate(self.toes[limb]))):
             along, across = (x - tip[0]) * c + (y - tip[1]) * s, (y - tip[1]) * c - (x - tip[0]) * s
+            if limb == "hind" and i == 0:
+                # The first toe stands behind the second. Without a gap in front of it the flesh would hide its hoof.
+                behind, side, top = FIRST_TOE
+                rise = np.maximum(0, z - top)
+                gap = np.minimum(np.minimum(along + behind + 0.2 * rise, side - across - 0.3 * rise), 140 - rise)
+                d = -join(-d, -gap, 30)
             d = join(d, loft.distance(along, across, z), spread)
         if limb == "fore":
             q = p - self.joints["fore_upper"]
@@ -519,15 +553,72 @@ class Body:
         return self.trunk.distance(*p.T), self.leg("fore", p), self.leg("hind", p)
 
     def core(self, p, limbs=None):
-        """Distance from trunk, tail, neck and head."""
+        """Distance from trunk, tail, neck and head. The neck ends inside the plate of the frill."""
         d = self.trunk.distance(p[:, 0], np.abs(p[:, 1]), p[:, 2]) if limbs is None else limbs
         front = p[:, 0] > self.joints["cervicals"][0] + 150
-        d[front] = join(d[front], self.head.distance(self.head.inside(p[front])), 80)
+        q = self.head.inside(p[front])
+        d[front] = np.maximum(join(d[front], self.head.distance(q), 80), self.head.frill.above(q))
         return d
 
     def distance(self, p):
         trunk, fore, hind = self.parts(p)
         return self.core(p, join(join(trunk, fore, 230), hind, 200))
+
+
+class Frill:
+    """A curved plate from the skull to the rim in the axes of the head, with low merged pieces along its edge."""
+
+    def __init__(self):
+        table = np.array(FRILL, float)
+        table = np.vstack((table[:0:-1] * ([-1] + [1, -1, 1] * 6), table))
+        surface = CubicSpline(table[:, 0], table[:, 1:].reshape(-1, 6, 3), axis=0)
+        joints = [-j for j in FRILL_JOINTS[::-1]] + FRILL_JOINTS
+        at, bulge = [-1602, -1590, -1560, -1530], [0, 0, 0, 0]
+        for a, b in zip(joints, joints[1:]):
+            t = np.linspace(0, 1, max(4, round((b - a) / 34)), endpoint=False)
+            at, bulge = np.r_[at, a + (b - a) * t], np.r_[bulge, 1 - np.abs(2 * t - 1) ** 2.2]
+        self.at, self.bulge = np.r_[at, 1500, 1530, 1560, 1590, 1602], np.r_[bulge, 0, 0, 0, 0, 0]
+        share = [0, 0.25, 0.5, 0.75, 0.9, 1]
+        self.sheet, self.slope = (PchipInterpolator(share, f(self.at), axis=1) for f in (surface, surface.derivative()))
+        self.edge = np.interp(np.abs(self.at), (0, 600, 900), (30, 28, 15))
+        self.thin = np.interp(np.abs(self.at), (1560, 1590, 1602), (1, 0.7, 0.25))
+        rows = np.linspace(0, 1, 61)
+        # Just behind the face the skin ends close under the outer side of the plate, farther back at its inner side.
+        self.seam = np.concatenate([self.row(r, np.interp(r, (0, 0.08), (0.9, 0.15))) for r in rows])
+        self.outward = np.concatenate([self.normal(r)[0] for r in rows])
+        self.near = cKDTree(self.seam)
+
+    def normal(self, r):
+        """The outer normal of the plate and the direction to its rim."""
+        along = self.sheet(r, 1)
+        n = np.cross(self.slope(r), along)
+        return n / np.linalg.norm(n, axis=1)[:, None], along / np.linalg.norm(along, axis=1)[:, None]
+
+    def row(self, r, up, out=0, grow=0):
+        """Points at a share of the way to the rim, on the outer side of the bone (up 1) or on the inner one (0)."""
+        n, d = self.normal(max(r, 0))
+        bone = np.interp(r, (0, 0.25, 0.5, 0.75, 0.9), (40, 22, 12, 12, 16)) * (1 - smooth((r - 0.85) / 0.15))
+        bone = bone + self.edge * smooth((r - 0.85) / 0.15)
+        lift = self.thin * (16 + bone) * (up - 0.5) - bone / 2 - (45 if r < -0.1 else 0) + grow * self.bulge
+        return self.sheet(max(r, 0)) + (min(r, 0) * 680 + out * (18 * self.bulge - 8))[:, None] * d + lift[:, None] * n
+
+    def above(self, q):
+        """Distance of points from where the skin ends in the plate, positive outward and far below zero beside it."""
+        i = self.near.query(q)[1]
+        r = q - self.seam[i]
+        up = np.einsum("ij,ij->i", r, self.outward[i])
+        beside = np.sqrt(np.maximum(0, np.einsum("ij,ij->i", r, r) - up**2))
+        return up - 1.5 * np.maximum(0, beside - 12)
+
+    def meets(self, q, most):
+        """How many degrees the head alone can be raised until the plate comes close to each point, at most this many."""
+        angles = np.linspace(0, most, 19)
+        c, s = np.cos(np.deg2rad(angles)), np.sin(np.deg2rad(angles))
+        gap = np.array([-8 - self.above(q @ np.array([(a, 0, -b), (0, 1, 0), (b, 0, a)])) for a, b in zip(c, s)])
+        i = np.where((gap <= 0).any(0), (gap <= 0).argmax(0), len(angles) - 1).clip(1)
+        before, after = gap[i - 1, np.arange(len(q))], gap[i, np.arange(len(q))]
+        share = np.clip(before / np.maximum(1e-6, before - after), 0, 1)
+        return np.where((gap <= 0).any(0), angles[i - 1] + share * (angles[i] - angles[i - 1]), most)
 
 
 class Head:
@@ -543,6 +634,7 @@ class Head:
         # The horn curves in one plane. Its section is an oval with the long axis in that plane.
         side = np.linalg.svd(line - line.mean(0))[2][2]
         self.horn = line[0], forward / np.linalg.norm(forward), side
+        self.frill = Frill()
 
     def inside(self, p):
         return (p - self.position) @ self.axes
@@ -751,7 +843,14 @@ class Hide:
             return smooth(0.5 + distance / (2 * reach))
 
         steps = [step(x - j[bone][0], reach) for bone, reach in AXIAL_JOINTS.items()]
-        steps.append(smooth((self.body.head.inside(p)[:, 0] + 430) / 370))
+        # Skin that the frill would reach when the head is raised follows the head, the more the sooner it is reached.
+        q = self.body.head.inside(p)
+        near = np.flatnonzero((np.abs(q[:, 0] + 450) < 550) & (q[:, 2] > -400))
+        follow = np.zeros(len(p))
+        follow[near] = 1 - self.body.head.frill.meets(q[near], RAISED) / RAISED
+        for _ in range(3):
+            follow = np.maximum(follow, 0.6 * np.maximum.reduceat(follow[self.net.indices], self.net.indptr[:-1]))
+        steps.append(np.maximum(smooth((q[:, 0] + 430) / 370), follow))
         shares, rest = {}, 1
         for bone, front in zip(("caudals_3", "caudals_2", "caudals_1", "trunk", "cervicals", "skull"), [*steps, 0]):
             shares[bone] = rest * (1 - front)
@@ -904,8 +1003,8 @@ def points_along(line, shares):
 class Face:
     """The rigid parts of the head in its own axes: face, lower jaw, beak, frill and horns."""
 
-    def __init__(self, body, hide):
-        self.head, self.hide = body.head, hide
+    def __init__(self, body, hide, jaw):
+        self.head, self.hide, self.jaw = body.head, hide, jaw
         self.field = lambda q: body.core(self.head.outside(q))
         self.meshes = {}
         self.cheeks()
@@ -921,6 +1020,17 @@ class Face:
             uv = np.column_stack(texture(*np.vstack((uv.reshape(-1, 2), uv[0].mean(0), uv[-1].mean(0))).T))
         self.meshes[name] = points, faces, uv
 
+    def gaping(self, q, line):
+        """Greatest distance from the skin of the closed face that points of the lower jaw reach while the mouth opens.
+
+        It counts only as long as they are above the line of the mouth, where the face covers them."""
+        far = []
+        for angle in np.deg2rad(np.linspace(0, GAPE, 6)):
+            c, s = np.cos(angle), np.sin(angle)
+            p = (q - self.jaw) @ np.array([(c, 0, -s), (0, 1, 0), (s, 0, c)]) + self.jaw
+            far.append(np.where(p[:, 2] > np.interp(p[:, 0], *line), self.field(p), -1000))
+        return np.max(far, axis=0)
+
     def cheeks(self):
         """Face and lower jaw meet in the line of the mouth, where each goes on inside the other."""
         hide, head, half = self.hide, self.head, SPOKES // 2
@@ -933,11 +1043,11 @@ class Face:
             ids = hide.index[hide.border + i, : half + 1]
             ring, normal = head.inside(hide.points[ids]), hide.normals[ids] @ head.axes
             spokes, length = np.arange(half + 1), hide.lengths[hide.border + i][-1]
-            upper = np.r_[np.arange(2 * half, 2 * CHEEK - 1, -1) / 2, CHEEK - 0.2, CHEEK - 0.45, CHEEK - 0.45]
-            lower = np.r_[np.arange(2 * CHEEK + 1) / 2, CHEEK + 0.45, CHEEK + 0.6, CHEEK + 1.2]
+            upper = np.r_[np.arange(2 * half, 2 * CHEEK - 1, -1) / 2, CHEEK - 0.6, CHEEK - 0.9, CHEEK - 0.9]
+            lower = np.r_[np.arange(2 * CHEEK + 1) / 2, CHEEK + 0.45, CHEEK + 0.6, CHEEK + 0.9, CHEEK + 1.2]
             for shares, sunk, rings, coordinates in (
-                (upper, np.r_[0 * upper[:-2], 25, 25], faces, face_uv),
-                (lower, np.r_[0 * lower[:-3], 1, 14, 26], jaws, jaw_uv),
+                (upper, np.r_[0 * upper[:-3], 0.6, 25, 25], faces, face_uv),
+                (lower, np.r_[0 * lower[:-4], 1, 14, 20, 26], jaws, jaw_uv),
             ):
                 q = np.column_stack([np.interp(shares, spokes, c) for c in (ring - depth * normal).T])
                 q -= sunk[:, None] * np.column_stack([np.interp(shares, spokes, c) for c in normal.T])
@@ -947,6 +1057,12 @@ class Face:
                 rings.append(q)
                 coordinates.append(uv)
         mouth = np.vstack((faces[-1][-4, ::2], MOUTH))
+
+        def covered(q, depth=14):
+            return onto(lambda q: np.maximum(self.field(q) + depth, self.gaping(q, mouth.T) + min(5, depth)), q, 12)
+
+        for ring in jaws[1:]:
+            ring[-4:-1] = covered(ring[-4:-1])
         lap = 24
         for x in FACE_RINGS:
             center = (x, 0, head.loft.center(np.array([x]))[0, 1])
@@ -974,12 +1090,14 @@ class Face:
                 np.linspace(0, lip - lap, 2 * CHEEK),
                 lip,
                 lip + lap,
-                np.interp((line + 0.5 * reach, line + reach), height, length),
+                np.interp(line + 28 + (reach - 28) * np.array([0.2, 0.55, 1]), height, length),
             ]
             # Under the horn of the beak the skin lies deeper.
             z, border = np.interp(s, length, p[:, 2]), np.array(LOWER_BEAK[0][4:], float)
             horn = 14 * smooth((x - np.interp(-z, -border[:, 1], border[:, 0]) - 2) / 14)
-            q, uv = skin(s, np.r_[0 * s[:-4], groove, groove + 1, 14, 26] + horn)
+            q, uv = skin(s, np.r_[0 * s[:-5], groove, groove + 1, 14, 18, 26] + horn)
+            if x < 640:
+                q[-4:-3], q[-3:] = covered(q[-4:-3], groove + 1), covered(q[-3:])
             jaws.append(np.vstack((q, (x, 0, q[-1, 2]))))
             jaw_uv.append(np.vstack((uv, uv[-1])))
         # Even out the net of the face around the sockets and the horns.
@@ -1019,34 +1137,12 @@ class Face:
         self.add(name, rings, ends=keel[[0, -1]])
 
     def frill(self):
-        """A curved plate from the skull to the rim, with low merged pieces along its edge."""
-        table = np.array(FRILL, float)
-        table = np.vstack((table[:0:-1] * ([-1] + [1, -1, 1] * 6), table))
-        surface = CubicSpline(table[:, 0], table[:, 1:].reshape(-1, 6, 3), axis=0)
-        joints = [-j for j in FRILL_JOINTS[::-1]] + FRILL_JOINTS
-        at, bulge = [-1602, -1590, -1560, -1530], [0, 0, 0, 0]
-        for a, b in zip(joints, joints[1:]):
-            t = np.linspace(0, 1, max(4, round((b - a) / 34)), endpoint=False)
-            at, bulge = np.r_[at, a + (b - a) * t], np.r_[bulge, 1 - np.abs(2 * t - 1) ** 2.2]
-        at, bulge = np.r_[at, 1500, 1530, 1560, 1590, 1602], np.r_[bulge, 0, 0, 0, 0, 0]
-        share = [0, 0.25, 0.5, 0.75, 0.9, 1]
-        sheet, slope = (PchipInterpolator(share, f(at), axis=1) for f in (surface, surface.derivative()))
-        edge = np.interp(np.abs(at), (0, 600, 900), (30, 28, 15))
-        thin = np.interp(np.abs(at), (1560, 1590, 1602), (1, 0.7, 0.25))
-        rows, coordinates = [], []
+        frill, rows, coordinates = self.head.frill, [], []
 
-        def row(r, up, out=0, grow=0):
-            """Points at a share of the way to the rim, on the outer side of the bone (up 1) or on the inner one (0)."""
-            start = np.maximum(r, 0)
-            p, d = sheet(start), sheet(start, 1)
-            n = np.cross(slope(start), d)
-            n, d = n / np.linalg.norm(n, axis=1)[:, None], d / np.linalg.norm(d, axis=1)[:, None]
-            bone = np.interp(r, (0, 0.25, 0.5, 0.75, 0.9), (40, 22, 12, 12, 16)) * (1 - smooth((r - 0.85) / 0.15))
-            bone = bone + edge * smooth((r - 0.85) / 0.15)
-            lift = thin * (16 + bone) * (up - 0.5) - bone / 2 - (45 if r < -0.1 else 0) + grow * bulge
-            rows.append(p + (np.minimum(r, 0) * 680 + out * (18 * bulge - 8))[:, None] * d + lift[:, None] * n)
-            turn, radius = np.abs(at) / 1500, 840 + 600 * r
-            shade = 260 * (1 - smooth(np.maximum(r, 0) / 0.6)) * np.sin(turn)
+        def row(r, *place):
+            rows.append(frill.row(r, *place))
+            turn, radius = np.abs(frill.at) / 1500, 840 + 600 * r
+            shade = 260 * (1 - smooth(max(r, 0) / 0.6)) * np.sin(turn)
             coordinates.append(np.column_stack((1900 + radius * np.cos(turn), 850 - radius * np.sin(turn) + shade)))
 
         for r in (-0.16, -0.03, 0.1, 0.23, 0.37, 0.51, 0.65, 0.78, 0.88):
@@ -1055,7 +1151,7 @@ class Face:
         row(1, 0.9, 1)
         row(1, 0.5, 1.4)
         row(1, 0.12, 1)
-        for r in (0.92, 0.68, 0.35, 0, -0.12):
+        for r in (0.92, 0.68, 0.45, 0.22, 0, -0.12):
             row(r, 0)
         rings = np.stack(rows, axis=1)
         # At the cheek the plate has a rounded corner and tapers to a straight edge, which closes without a fold.
@@ -1091,7 +1187,10 @@ class Face:
         lift = (lift + lift[-np.arange(20)] * (1, -1, 1)) / 2
         nose += (np.linspace(1, 0, len(nose)) ** 1.5)[:, None, None] * lift
         (x, z), (wide, high), tip, widths = CHEEK_HORN
-        foot = np.column_stack((x + wide * np.cos(turn), 0 * turn, z + high * np.sin(turn)))
+        # The footprint is widest near its upper end.
+        foot = np.column_stack(
+            (x + wide * np.cos(turn) * (0.9 + 0.3 * np.sin(turn)), 0 * turn, z + high * np.sin(turn))
+        )
         foot = self.seat(foot, np.tile((0.0, 1, 0), (20, 1)))
         middle = foot.mean(0)
         cheek = np.array([middle + (tip - middle) * s + (foot - middle) * w for s, w in widths])
@@ -1134,13 +1233,52 @@ def hoof(length, width, height):
     return tube(rings, ends=((-1.12 * length, 0, 0.6 * height), (0, 0, 0.15 * height)))
 
 
-def asset(name, points, faces, uv=None):
-    """A mesh of the model from millimetres."""
-    lines = [f'    <mesh name="{name}" smoothnormal="true" vertex="{format_rows(points / 1000, 6, format_vector)}"']
+def asset(name, points, faces=None, uv=None):
+    """A mesh of the model from millimeters. Without faces it is the convex hull of its points."""
+    smooth = "" if faces is None else ' smoothnormal="true"'
+    lines = [f'    <mesh name="{name}"{smooth} vertex="{format_rows(points / 1000, 6, format_vector)}"']
     if uv is not None:
         lines.append(f'texcoord="{format_rows(uv, 10, format_vector)}"')
-    lines.append(f'face="{format_rows(faces, 12, lambda f: " ".join(map(str, f)))}"/>')
-    return "\n          ".join(lines)
+    if faces is not None:
+        lines.append(f'face="{format_rows(faces, 12, lambda f: " ".join(map(str, f)))}"')
+    return "\n          ".join(lines) + "/>"
+
+
+def corners(points):
+    """Corners of the convex hull of points, one in each of 400 evenly spread directions."""
+    i = np.arange(400) + 0.5
+    x, turn = 1 - i / 200, i * np.pi * (3 - np.sqrt(5))
+    directions = np.column_stack((x, np.sqrt(1 - x**2) * np.cos(turn), np.sqrt(1 - x**2) * np.sin(turn)))
+    return points[np.unique((points @ directions.T).argmax(axis=0))]
+
+
+def contact_shapes(builder, meshes, bones, axes):
+    """The shapes that touch the ground: the convex hull of all that is visible on a body.
+
+    Such a hull meets level ground exactly where the surface inside it does. The hide belongs to the bone that moves it
+    most. Shapes on the midline are the same on both sides, and those of the right side mirror the left ones."""
+    hide = {}
+    for surface in builder.layers.values():
+        shares = np.zeros((len(surface.weights), len(surface.vertices)))
+        for row, pairs in zip(shares, surface.weights.values()):
+            i, share = np.transpose(pairs)
+            row[i.astype(int)] = share
+        first = shares.argmax(axis=0)
+        for i, bone in enumerate(surface.weights):
+            hide.setdefault(bone, []).append(np.array(surface.vertices)[first == i] * 1000 - bones[bone])
+    shapes = []
+    for name, (bone, parts) in CONTACTS.items():
+        points = [meshes[part] - (bones["dentary"] - bones["skull"]) * (bone == "dentary") for part in parts]
+        if bone in hide:
+            points += [p @ axes if bone == "skull" else p for p in hide[bone]]
+        points = np.vstack(points)
+        if name.startswith("left_"):
+            points = corners(points)
+            shapes += [(name, points), (name.replace("left_", "right_"), points * (1, -1, 1))]
+        else:
+            points = corners(np.vstack((points, points * (1, -1, 1))))
+            shapes.append((name, np.unique(np.vstack((points, points * (1, -1, 1))).round(3), axis=0)))
+    return shapes
 
 
 def write_hide(path):
@@ -1171,7 +1309,7 @@ def write_hide(path):
     celltone = rng.uniform(-3, 3, len(centers))[nearest[:, :, 0]]
     relief = 3.1 * clouds + 2.2 * field((5, 8)) + celltone - 8.5 * edge
     # Sparse, larger polygonal scales on the flanks, with a low raised
-    # centre suggested by a tonal gradient. No dorsal spikes or bristles.
+    # center suggested by a tonal gradient. No dorsal spikes or bristles.
     # The plate spans ~6 m along x. Keep the documented large scales on
     # the trunk flanks only; the head/frill/limb UVs sample ordinary hide.
     features = []
@@ -1197,8 +1335,9 @@ def rebuild(path=MODEL):
     body = Body(builder, Head(bones["skull"] - bones["left_hind_upper"] * (1, 0, 0), tilt))
     hide = Hide(body, contact_pads(xml, bones))
     hide.cut(builder)
+    face = Face(body, hide, bones["dentary"] - bones["skull"]).meshes
     meshes = []
-    for name, (points, faces, uv) in Face(body, hide).meshes.items():
+    for name, (points, faces, uv) in face.items():
         # The mandible and its beak turn with the body of the lower jaw.
         shift = bones["dentary"] - bones["skull"] if name in ("lower_jaw", "predentary_sheath") else 0
         meshes.append(asset(name, points - shift, faces, uv))
@@ -1208,6 +1347,8 @@ def rebuild(path=MODEL):
             for i, (*_, width, length, height) in enumerate(toes, 1)
             if (size := (length, width, height))[0]
         ]
+    shapes = contact_shapes(builder, {name: mesh[0] for name, mesh in face.items()}, bones, body.head.axes)
+    meshes += [asset(name, points) for name, points in shapes]
     skins = builder.xml({}, comment="Massless surfaces at the neutral skeleton.").replace('group="1"', 'group="2"')
     half = np.deg2rad(tilt) / 2
     turned = f'bindquat="{format_vector((np.cos(half), 0, np.sin(half), 0))}"'

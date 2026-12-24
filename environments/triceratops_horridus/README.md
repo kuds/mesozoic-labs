@@ -23,17 +23,20 @@ them.
 
 ## Anatomical review of the adult
 
-- **Proportions.** The adult has the size of the Smithsonian mount USNM 4842. Its hips stand 2.06 m and its shoulders
-  1.27 m above the ground, and it measures 6.80 m from beak to tail tip. The joint centers, the masses of the parts and
-  the outline follow the evidence, and [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the
-  model to it. The bent foreleg and the tilt of the head are chosen between published views that disagree.
+- **Proportions.** The adult has the size of the Smithsonian mount USNM 4842, a composite of about ten animals. The
+  museum's 15% enlargement of its skull is undone. The hips stand 2.06 m and the shoulders 1.27 m above the ground, and
+  the animal measures 6.80 m from beak to tail tip. The joint centers, the leg angles, the soles and the outline follow
+  the evidence, and [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the model to it. The total
+  mass is kept from the previous body, and the densities are chosen. The bent foreleg and the tilt of the head are
+  chosen between published views that disagree.
 - **Joints.** Torque motors drive the neck, the skull, the jaw, three joints along the tail and four in each leg. Springs
   in the joints hold the standing animal when the motors give no torque.
 - **Feet.** Each foot rests on three pads with one touch sensor. No joint turns a foot sideways. The friction cone is
   pyramidal, so a diagonal heading can change how far the feet drift.
-- **Known limits.** The scripted walk moves at 0.24 m/s. The evidence's estimate for a natural walk is about 0.6 m/s,
-  which nobody has tried on this model. The lower jaw hangs 0.70 m and the end of the tail 0.83 m above the ground, and
-  an episode ends when either touches it.
+- **Contact.** An episode ends when any part except the pads of the feet touches the ground. The shapes that decide this
+  follow the visible animal from the beak to the tip of the tail.
+- **Known limits.** The scripted walk moves at 0.24 m/s. For a natural walk the evidence assumes about 0.6 m/s, which
+  nobody has tried on this model. At rest the beak is 0.50 m and the tail 0.77 m above the ground.
 
 The review of the present body (physics r2), with the evidence, the choices made, the measurements and the sources, is
 [docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
@@ -63,10 +66,10 @@ PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed upright for ten 
 pass any. That body also passed the panel with zero torque. These results describe the earlier 0° panel. At zero torque
 the present body passes the six-heading panel on 40 of 40 seeds.
 
-To use a compatible checkpoint as a certified parent, repeat selection
-and certification. Keep `models/handoff_choice.json`, the checkpoint and
-its matching normalization file, `hold_heading_report.json` and
-`hold_heading_panel_selected.csv` together.
+No checkpoint of the present body exists yet. Once one does, repeat selection
+and certification before you use it as a certified parent. Keep
+`models/handoff_choice.json`, the checkpoint and its matching normalization
+file, `hold_heading_report.json` and `hold_heading_panel_selected.csv` together.
 
 The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
 
