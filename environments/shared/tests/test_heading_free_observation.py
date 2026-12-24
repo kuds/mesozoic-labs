@@ -330,7 +330,10 @@ def test_root_and_sensor_rotation_agree_after_forward(animal):
 
 
 def _lifted_moving_states(env, count: int):
-    """*count* tilted, moving spawn states lifted 1 m clear of the floor (the turn then meets no contact)."""
+    """*count* tilted, moving spawn states lifted 2 m clear of the floor (the turn then meets no contact).
+
+    The adult Triceratops needs more than 1 m: the end of its tail lies about 4 m behind the middle of its body.
+    """
     rng = np.random.default_rng(18042)
     for index in range(count):
         env.reset(seed=18042 + index)
@@ -338,9 +341,10 @@ def _lifted_moving_states(env, count: int):
         euler = np.array([rng.uniform(-math.pi, math.pi), rng.uniform(-0.6, 0.6), rng.uniform(-0.6, 0.6)])
         mujoco.mju_euler2Quat(quaternion, euler, "zyx")
         env.data.qpos[3:7] = quaternion
-        env.data.qpos[2] += 1.0
+        env.data.qpos[2] += 2.0
         env.data.qvel[:] = rng.normal(scale=0.5, size=env.data.qvel.shape)
         mujoco.mj_forward(env.model, env.data)
+        assert env.data.ncon == 0
         env._invalidate_substep_aggregates()
         yield (
             env._get_obs().copy(),

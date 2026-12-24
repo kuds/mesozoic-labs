@@ -58,7 +58,18 @@ def test_torque_range_feet_and_nonpad_contact_termination():
         for foot in morphology.feet:
             assert len(foot.support_geoms) == 3
             assert all(raw.model.geom(i).name.endswith(("_pad_1", "_pad_2", "_pad_3")) for i in foot.support_geoms)
-        assert raw.model.geom("caudal_mass_3").id in raw._body_ground_geoms
+        # Every visible part but the pads ends the episode when it reaches the ground.
+        assert {raw.model.geom(i).name for i in raw._body_ground_geoms} == {
+            *("ribcage_contact", "cervical_contact", "cranium_contact", "frill_contact", "mandibular_contact"),
+            *(f"caudal_contact_{i}" for i in (1, 2, 3)),
+            *(f"{side}_horn_contact" for side in ("left", "right")),
+            *(
+                f"{side}_{limb}_{part}"
+                for side in ("left", "right")
+                for limb in ("fore", "hind")
+                for part in ("upper_contact", "lower_contact", "foot_mass")
+            ),
+        }
         raw.data.qpos[2] = 1.3  # Root inside healthy height, limbs through the plane
         mujoco.mj_forward(raw.model, raw.data)
         terminated, info = raw._is_terminated()

@@ -140,7 +140,7 @@ def test_knee_pulse_exposes_uneven_load_while_all_four_feet_stay_down(hold):
 def test_adult_underload_straddles_two_fixed_blocks(hold):
     model_id, stage, thresholds, horizon, _ = hold
     row, diag = _record_hold(
-        model_id, stage, commands={"right_fore_elbow_torque": 0.4}, seed=3083, yaw=90.0, pulse_start_s=2.5
+        model_id, stage, commands={"right_fore_elbow_torque": 0.35}, seed=3083, yaw=90.0, pulse_start_s=2.5
     )
     assert classify_stance_episode(row, thresholds, horizon=horizon) == ()
     assert row.min_foot_load_share_windowed > thresholds.min_foot_load_share
@@ -164,7 +164,7 @@ def test_guided_robot_can_open_below_the_whole_hold_minimum_without_failing(hold
 def test_adult_can_keep_full_leg_load_on_just_one_of_three_pads(hold):
     """A quiet wrist command exposes a foot imbalance missed by the former 0° check."""
     _, stage, thresholds, horizon, _ = hold
-    row, _ = _record_hold(ADULT_TRICERATOPS, stage, commands={"right_fore_carpus_torque": -0.10}, yaw=0.0)
+    row, _ = _record_hold(ADULT_TRICERATOPS, stage, commands={"right_fore_carpus_torque": -0.19}, yaw=0.0)
     assert row.length == horizon and row.reward > 1490
     assert row.all_feet_support == 1 and row.min_foot_load_share > 0.21
     assert row.min_support_geom_coverage == pytest.approx(1 / 3)
@@ -179,12 +179,12 @@ def test_adult_can_clear_the_drift_limit_at_zero_and_exceed_it_on_a_diagonal(hol
     model_id, stage, thresholds, horizon, _ = hold
     commands = {}
     for side in ("left", "right"):
-        commands[f"{side}_fore_shoulder_abduction_torque"] = 0.90
-        commands[f"{side}_fore_shoulder_pitch_torque"] = 0.61
-        commands[f"{side}_fore_carpus_torque"] = -0.20
+        commands[f"{side}_fore_shoulder_abduction_torque"] = 0.44
+        commands[f"{side}_fore_shoulder_pitch_torque"] = 0.80
+        commands[f"{side}_fore_carpus_torque"] = 0.74
 
     for yaw, expected in ((0.0, []), (45.0, ["max_window_displacement_m"])):
-        row, _ = _record_hold(model_id, stage, commands=commands, seed=3044, yaw=yaw)
+        row, _ = _record_hold(model_id, stage, commands=commands, seed=3045, yaw=yaw)
         assert row.length == horizon and row.all_feet_support == 1
         failures = classify_stance_episode(row, thresholds, horizon=horizon)
         assert [reason_key(reason) for reason in failures] == expected

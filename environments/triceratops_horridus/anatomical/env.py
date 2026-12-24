@@ -54,7 +54,8 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
         spin_penalty_weight: float = 0.0,
         smoothness_weight: float = 0.0,
         gait_symmetry_weight: float = 0.0,
-        healthy_z_range: tuple[float, float] = (1.0, 2.6),
+        # The trunk frame stands 1.66 m up. The range reaches 0.83 m below that and 0.77 m above it.
+        healthy_z_range: tuple[float, float] = (0.83, 2.43),
         max_tilt_angle: float = 0.611,
         reset_noise_scale: float = 0.02,
         perturbation_capture_velocity_multiple: float = 0.0,

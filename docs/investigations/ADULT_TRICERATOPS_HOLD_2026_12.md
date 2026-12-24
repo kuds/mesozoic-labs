@@ -1,5 +1,12 @@
 # Adult Triceratops hold at six headings
 
+> **Status note (2026-12-24):** everything below was measured on physics r1. Physics r2 (decision D-D87) rebuilt the
+> animal to the evidence-based proportions of an adult. At zero torque the new body passes the same six-heading test on
+> all 40 calibration and all 80 independent seeds. Its limit on the settling force is 1.54 body weights, up from 1.4.
+> The other limits are unchanged. The regression tests use other constant commands on it. The
+> [review of the new body](../reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md#standing-at-zero-torque) has the current
+> values.
+
 Adult Triceratops was the last legged model evaluated only at its
 training heading. All nine now use `hold_quality_heading/v1` for holds.
 The [adult limits](../../configs/triceratops_horridus/anatomical/hold.toml)

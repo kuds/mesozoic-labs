@@ -57,7 +57,9 @@ def measurements(path):
         rib_width = skin["ribcage_skin"][1, 1] - skin["ribcage_skin"][0, 1]
     else:
         tail = axial_points[axial_points[:, 0] <= tail_base]
-        trunk = axial_points[(hip[0] <= axial_points[:, 0]) & (axial_points[:, 0] <= shoulder[0])]
+        # Closer to the hips and to the shoulders the thighs and the upper arms are part of the hide's outline.
+        rear, front = hip[0] + (shoulder[0] - hip[0]) * np.array([1, 2]) / 3
+        trunk = axial_points[(rear <= axial_points[:, 0]) & (axial_points[:, 0] <= front)]
         tail_tip = tail[:, 0].min()
         tail_low = tail[:, 2].min()
         rib_width = np.ptp(trunk[:, 1])
@@ -67,12 +69,14 @@ def measurements(path):
     for side in ("left", "right"):
         points = mesh_points(model, data, model.geom(f"{side}_brow_horn").id)
         horn_tips.append(points[points[:, 0].argmax()])
+    # The skull is measured along its own x axis, so that its length does not depend on how far the head hangs.
+    forward = data.body("skull").xmat.reshape(3, 3)[:, 0]
     beak_points = mesh_points(model, data, model.geom("rostral_beak").id)
-    beak_point = beak_points[beak_points[:, 0].argmax()]
+    beak_point = beak_points[(beak_points @ forward).argmax()]
     plate_points = mesh_points(model, data, model.geom("parietosquamosal_frill").id)
     frill_chord = np.linalg.norm(plate_points - beak_point, axis=1).max()
     frill_width = frill[1, 1] - frill[0, 1]
-    skull_span = beak - frill[0, 0]
+    skull_span = ((beak_point - plate_points) @ forward).max()
 
     shoulder_section = transverse_section(trunk_triangles, shoulder[0])
     hip_section = transverse_section(trunk_triangles, hip[0])
@@ -90,11 +94,11 @@ def measurements(path):
     return {
         "Full visible span (including horn sheaths)": surface_bounds[:, 1, 0].max() - surface_bounds[:, 0, 0].min(),
         "Body, beak to tail tip (horizontal)": beak - tail_tip,
-        "Skull, beak to rear of frill (horizontal)": skull_span,
+        "Skull, beak to rear of frill (along the head)": skull_span,
         "Beak tip to farthest frill plate vertex (3-D)": frill_chord,
         "Maximum frill plate width": frill_width,
         "Frill width / beak to frill chord (ratio)": frill_width / frill_chord,
-        "Frill width / projected skull length (ratio)": frill_width / skull_span,
+        "Frill width / skull length (ratio)": frill_width / skull_span,
         "Brow sheath tip separation (transverse)": abs(horn_tips[0][1] - horn_tips[1][1]),
         "Brow sheath foremost point beyond beak": horn_tips[0][0] - beak,
         "Nasal sheath vertical extent": np.ptp(skin["nasal_horn"][:, 2]),

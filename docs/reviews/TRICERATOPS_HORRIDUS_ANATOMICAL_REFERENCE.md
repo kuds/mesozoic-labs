@@ -1,5 +1,16 @@
 # Adult Triceratops horridus anatomy and reference walk
 
+> **Status note (2026-12-24):** physics r2 (`configs/plant_versions.toml` note 32, decision D-D87) replaced this body
+> with the evidence-based proportions of an adult. The limb spans below follow the lengths of whole bones, but a joint's
+> center lies inside the bones that meet there. The shoulders stood higher than the forelimb bones of a larger animal
+> reach. The current body is described in
+> [TRICERATOPS_ADULT_PROPORTIONS_2026_12.md](TRICERATOPS_ADULT_PROPORTIONS_2026_12.md). Everything below was measured on
+> the previous one, physics r1. The pictures are those of this review. The scripts, the result files and the film linked
+> below now belong to the current body, and `render_review` draws the pictures of the new review. Those of this review
+> are kept at earlier commits
+> ([scripts and results](https://github.com/mesozoic-labs/mesozoic-labs/tree/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus),
+> [film](https://github.com/mesozoic-labs/website/blob/6ab2967a93daf78439e84f7ed4c17ea4beb64c14/static/videos/triceratops_horridus_anatomical_reference_walk.mp4)).
+
 ## Specimen evidence
 
 The adult study represents a large *T. horridus* assembled from measurements of several individuals. Museums Victoria P 256878 (“Horridus”) provides a check on how the parts fit together in one animal. The museum identifies at least 267 of 313 bones. On the mount, grey replicas fill gaps using a mirror of the opposite side or material from other ceratopsids. Joint spacing, shoulder height, head carriage and the depth of the living ribcage therefore still require reconstruction. The frequently cited 7.92 m mount described by Erickson is a composite *T. prorsus*, measured along the skeleton's curvature. It offers a genus-level comparison with the horizontal beak-to-tail span of this study. [Museums Victoria specimen P 256878](https://collections.museumsvictoria.com.au/specimens/2491830) · [Erickson (1966), pp. 9–10](https://assets.ctfassets.net/x2t7lek2vf7h/77vRqtPqnjM1sVlcFhKLRF/2d2bca550c9f2d379549e929cfaedc74/paleontology-publications-mounted-skeleton-of-triceratops-propsus.pdf)

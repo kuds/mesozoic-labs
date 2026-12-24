@@ -154,8 +154,8 @@ See [aquatic modeling](https://mesozoiclabs.com/docs/aquatic-models) to add a sw
 - [Stegosaurus](examples/stegosaurus_stenops/README.md) stands and walks under scripted control.
   Run `python -m examples.stegosaurus_stenops` with a display.
 - Watch the [adult Triceratops walk](examples/triceratops_horridus/README.md) under scripted control.
-  Its [anatomical review](docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) compares the
-  model with fossil specimens and shows measured foot loads.
+  Its [anatomical review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) compares the
+  model with the fossil evidence and shows measured foot loads.
 - The [Velociraptor balance animation](results/velociraptor_mongoliensis/anatomical/ppo/hold.gif)
   comes from an unverified historical PPO run. See the [results guide](results/README.md)
   for how to check whether a run applies to a current model.
