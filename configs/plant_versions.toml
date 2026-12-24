@@ -697,11 +697,12 @@ canonical_mujoco_version = "3.10.0"
 #     head_contact / skull_low limits 0.07 / 0.28 -> 0.06 / 0.25 m and the
 #     reward probe amplitude 0.13 -> 0.11.  natural_pitch stays 0.002 rad.
 #     Lengths in the stage files scale by 0.805, the ratio of the settled hip
-#     heights (0.4419 / 0.5489 m), and speeds and times by its square root,
-#     0.897, which keeps every Froude number: cruise 2.1 -> 1.88 m/s, tracking
-#     window 0.70 -> 0.63 s (the reference walk's stride on each body).  The
-#     reward weights, the exploration noise at the start and every angle, load
-#     and count bar carry.  Hold's reward floor rises from 1950 to 2240, which
+#     heights (0.4419 / 0.5489 m), and speeds and the tracking window by its
+#     square root, 0.897, which keeps every Froude number: cruise 2.1 -> 1.88
+#     m/s, window 0.70 -> 0.63 s (the reference walk's stride on each body).
+#     The other times, the yaw and touchdown rates, the reward weights, the
+#     exploration noise at the start and every angle, load and count bar
+#     carry.  Hold's reward floor rises from 1950 to 2240, which
 #     is 0.60 of the statue's reward (0.52).  The push that recover derives
 #     falls from 23.1 to 22.5 N.
 #

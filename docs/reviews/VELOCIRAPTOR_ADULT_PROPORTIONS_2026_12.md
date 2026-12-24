@@ -118,7 +118,7 @@ The visible skin is built in this repository by [`build_integument.py`](../../en
 
 ![The revised Velociraptor from the left, the front and above at one scale, with its tail feathers, head, folded wing and right foot](../../environments/velociraptor_mongoliensis/data/anatomical_review.jpg)
 
-Lengths in the stage settings scale by 0.805, the ratio of the settled hip heights, and speeds and times by its square root, 0.897. The fastest commanded walk goes from 2.1 to 1.88 m/s. Hold's reward floor rises from 1950 to 2240, which is 0.6 of the zero action's reward (it was 0.52 of it). Reward weights and the limits on angles, loads and counts are unchanged.
+Lengths in the stage settings scale by 0.805, the ratio of the settled hip heights, and speeds and the tracking window by its square root, 0.897. The other times stay, among them the episodes, the settling, the command switches and the pushes, and so do the yaw and touchdown rates. In the terrain recipes the smallest feature radius is 0.38 m instead of 0.36, because the terrain needs three grid cells of 0.125 m per radius. The half-width of the field (55 to 50 m) and the course distance (10 to 9 m) follow the speed, because an episode still lasts 25 s. The flat start area, its blend and the height cap stay. The fastest commanded walk goes from 2.1 to 1.88 m/s. Hold's reward floor rises from 1950 to 2240, which is 0.6 of the zero action's reward (it was 0.52 of it). Reward weights and the limits on angles, loads and counts are unchanged.
 
 ## Servo gains and stance
 
