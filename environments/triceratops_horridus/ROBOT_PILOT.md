@@ -30,10 +30,11 @@ expressive cues and following a sequence of directions are outside this experime
 
 Since 23 December 2026 the walk goes up to 0.275 m/s with a 0.90 s stride. The step pattern and body motion follow the
 same rules as before. So did the starts and stops behind the first results here.
-[The part below](#setting-off-with-every-foot-down) describes the start it has now. The 0.375 m/s speed scale and every gate threshold stay. The tracking average
-still covers one stride. The gate adds that time to the settling allowance of an episode's first request, which
-therefore gets 0.14 s less than before. The shorter average also clears sooner after a stop, so a restart counts as
-settled about 0.08 s earlier with the same allowance. All results here are simulation of the fixed guide.
+[The part below](#setting-off-with-every-foot-down) describes the start it has now. The 0.375 m/s speed scale and every
+gate threshold stay. The tracking average still covers one stride. The gate adds that time to the settling allowance of
+an episode's first request, which therefore gets 0.14 s less than before. The shorter average also clears sooner after a
+stop, so a restart counts as settled about 0.08 s earlier with the same allowance. All results here are simulation of
+the fixed guide.
 
 It passed the official Follow panel (reset seeds 3042–3061) on 20 of 20 episodes. On Locomote episodes from seeds
 3042–3075 it passed 31 of 31 cruises and 3 of 3 stands. Nothing fell.
@@ -48,9 +49,10 @@ It passed the official Follow panel (reset seeds 3042–3061) on 20 of 20 episod
 | Episodes with a drive over its continuous rating for 1 s | 6 | 1 |
 | Mean load of the hottest drive over the episode | 0.62 | 0.68 |
 
-The three misses are restarts after a stop that settle too slowly. Loads are RMS torque against the provisional continuous rating. **The
-quicker walk costs motor heat.** The hottest drive, a hind knee, averaged 0.78 in the worst episode. Resistive heating
-grows with the square of the load, so it is about 19% higher. Heating over minutes is still untested.
+The three misses are restarts after a stop that settle too slowly. Loads are RMS torque against the provisional
+continuous rating. **The quicker walk costs motor heat.** The hottest drive, a hind knee, averaged 0.78 in the worst
+episode. Resistive heating grows with the square of the load, so it is about 19% higher. Heating over minutes is still
+untested.
 
 It tolerates wrong joint zeros better than the walk before it. The 24 episodes and errors match the first table
 [below](#what-the-walk-tolerates):
@@ -97,40 +99,45 @@ simulations of the fixed guide:
 | Restarts that settled in time in those 120 episodes | 34/45 | 43/45 |
 | Those episodes with a drive over its continuous rating for 1 s | 3 | 0 |
 
-The next table covers 30 restarts after a stop, which were also used to choose between the last seven versions: seeds
-98100–98109, each straight ahead and with a 14–28° turn to the left and to the right, at 0.16–0.27 m/s.
+The next table covers 60 restarts after a stop that were not used to choose this start: seeds 98400–98419, each straight
+ahead and with a 14–29° turn to the left and to the right, at 0.16–0.27 m/s.
 
-| Mean of 30 restarts | Earlier start | Every foot down |
+| Mean of 60 restarts | Earlier start | Every foot down |
 |---|---:|---:|
-| Settled in time | 19 | 25 |
-| Time to 80% of the requested speed | 0.76 s | 0.50 s |
-| Speed lost on the way there | 29 mm/s | 2 mm/s |
-| Roll range in the first 1.5 s | 4.2° | 2.3° |
-| Pitch range in the first 1.5 s | 2.5° | 1.3° |
-| Slide of the loaded feet, all four added | 29 mm | 18 mm |
-| Highest load on one foot (10 ms mean) | 1.14 body weights | 0.85 body weights |
+| Settled in time | 38 | 49 |
+| Time to 80% of the requested speed | 0.73 s | 0.51 s |
+| Speed lost on the way there | 28 mm/s | 3 mm/s |
+| Roll range in the first 1.5 s | 4.3° | 2.3° |
+| Pitch range in the first 1.5 s | 2.6° | 1.3° |
+| Slide of the loaded feet, all four added | 28 mm | 18 mm |
+| Highest load on one foot (10 ms mean) | 1.15 body weights | 0.88 body weights |
 | Highest 1 s load of a drive | 0.85 | 0.79 |
-| Highest sideways speed of the body in the first 0.3 s | 55 mm/s | 149 mm/s |
+| Highest sideways speed of the body in the first 0.3 s | 59 mm/s | 149 mm/s |
 
 The official panels still pass in full: 20 of 20 Follow episodes, 31 of 31 cruises and 3 of 3 stands. The Follow
 policies of seeds 50, 54 and 58 that were trained on the 0.275 m/s walk with its earlier start were also run with this
 one, on 24 episodes each (seeds 80000–80023). Each passed 24, against 22 before. The guide alone passed 21 of those 24
 episodes with an error of up to 1° in every joint zero, against 19. Under light pushes it passed 42 of 48 either way
-(seeds 83100–83147). Nothing fell in any of these runs.
+(seeds 83100–83147).
+
+The uneven floors and the ten other conditions above were repeated with this start on the same seeds. The robot covered
+1–2% more ground on every floor and rolled and pitched about as much as before. Of the 120 episodes in the ten
+conditions 108 passed, against 104. The weaker push was the only condition with fewer passes, 9 of 12 against 10.
+Nothing fell in any run with this start.
 
 Some limits remain:
 
 * **Sideways shift:** the body moves over its standing feet much faster than before, and a little faster than in the
   steady walk, which reaches about 140 mm/s. Easing that shift in over 0.15–0.30 s made the robot tip more and land
   harder.
-* **Fast straight restarts:** 5 of the 10 straight ones above settled in time. None did before. The gate gives them 1 s.
+* **Fast straight restarts:** 9 of the 20 straight ones above settled in time, all of them at 0.21 m/s or slower. The 11
+  from 0.22 m/s up were late. None of the 20 did before. The gate gives them 1 s.
 * **Interrupted starts:** in 32 runs of two starts and two stops, each cut off after 0.1–1.2 s, the sharpest
   acceleration was about the same as before (1.39 against 1.31 m/s²) and the body rocked less. The robot travels about
   25 mm further after an early stop (64 against 39 mm in 16 stops), because it is already moving faster and brakes more
   gently.
 * **Reach:** on a straight start above about 0.22 m/s the pitch target of the waiting hind foot passes the servo range,
   by up to 16%, for up to 0.1 s around liftoff. The guide clips it there.
-* **Not repeated yet:** the uneven floors and the ten other conditions above were run with the earlier start.
 * **Hardware:** none of this has been tried on a robot.
 
 ## The 0.25 m/s walk
@@ -270,9 +277,9 @@ limit shown, unseen by its encoder. Every row uses the same 24 episodes (seeds 8
 | Up to 1° in the four hip-roll joints only | 20 | 0.90 |
 | Up to 1° in the four knees only | 17 | 0.86 |
 
-Three episodes miss in every row, also without an error, because a restart after a stop settles too slowly. Every added miss is uneven
-left-right steps. The knees looked worst and the hip roll next, but 24 episodes do not separate those two. Hip pitch
-hardly mattered. Calibrate the joint zeros to about 0.25°, the knees and hip roll first.
+Three episodes miss in every row, also without an error, because a restart after a stop settles too slowly. Every added
+miss is uneven left-right steps. The knees looked worst and the hip roll next, but 24 episodes do not separate those
+two. Hip pitch hardly mattered. Calibrate the joint zeros to about 0.25°, the knees and hip roll first.
 
 Training absorbs little of a zero error so far. Two policies trained for 400,000 Locomote steps with errors of up to 1°
 drawn afresh each episode passed 16 of these 24 each (seeds 50 and 58). That is not clearly different from the guide's 14.
