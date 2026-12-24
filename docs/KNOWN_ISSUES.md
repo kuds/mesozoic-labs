@@ -1857,6 +1857,9 @@ robustness, **LOW** = cosmetic / QoL.
   the Allosaurus statue stands on 2/20: it rocks back off its toes onto the
   heel pads (`docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md` §7).
   The robot and the two quadrupeds remain open.
+  *Update (2026-12-24).* The adult Triceratops starts at std 0.20
+  (`log_std_init = -1.6`). On physics r2 (D-D87) its statue reaches the
+  horizon on 40/40 seeds at σ 0.2 and 0.5 and on 38/40 at 1.0.
 
 - **MEDIUM** — **locomotion gates average per-episode means, so a policy that
   lunges and falls passes (executed 2026-09-28).** An episode's speed is the
@@ -2054,6 +2057,9 @@ robustness, **LOW** = cosmetic / QoL.
   [adult Triceratops](investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
   uses pyramidal friction, so diagonal turns can change drift even
   with identical commands. Earlier adult passes cover 0° only.
+  *Update (2026-12-24):* the same holds on physics r2 (D-D87). One set of
+  foreleg commands drifts 17 mm at 0° and 34 mm at 45°, where 25 mm are
+  allowed.
   Both r8 T. rex stances stood only near the heading
   they trained at (measured 2026-10-07). The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
@@ -3299,6 +3305,43 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   and read headline results on non-creeping contact as well. ([review](reviews/TRICERATOPS_60CM_BUILD_REVIEW_2026_12.md)
   sections 4.3, 5, 7 and 10; 2026-12 Triceratops build review: SIM-1, SIM-5,
   SIM-8, KP-1, MODEL-1)
+
+### Adult Triceratops plant — open (2026-12 proportions review)
+
+Physics r2 (decision D-D87, `configs/plant_versions.toml` note 32) rebuilt the adult to the
+evidence-based proportions of an animal the size of the Smithsonian mount USNM 4842
+([review](reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md)). No policy has trained on it. What
+it leaves open:
+
+- **MEDIUM** — **strong motor commands push the jaw or the tail to the
+  ground (measured 2026-12-24).** The lower jaw hangs 0.70 m and the end of
+  the tail 0.83 m above the ground (r1 1.70 and 1.64 m), and an episode ends
+  when either touches it. After 3 s of mild noise and 2 s with every motor
+  held near 90% of its limit in a random direction, 16 of 40 trials still
+  stand (r1 38). In 21 a part other than a foot touches the ground, the lower
+  jaw in 11 of them and the tail in 9. In 3 the trunk tilts too far. The noise
+  at which PPO starts does not do this: with independent random commands of
+  standard deviation 0.2 and 0.5 the animal stands on 40 of 40 starts, and
+  with 1.0 on 38 (r1 40 each). Open: whether it slows training. Read the
+  reasons that end the training episodes of the first Hold run.
+- **LOW** — **the scripted walk has little left of two limits (measured
+  2026-12-24).** On the descent of 8° the center of mass leaves the support by
+  110 mm, where 120 mm are allowed. In the right turn a sole comes within
+  0.256 m of the trunk's midline, where 0.25 m is the limit. After a change of
+  a mass, a length, a motor or a constant of the walk, run both turns and all
+  ten courses again.
+- **LOW** — **the forefeet roll, because no joint turns the hand sideways.**
+  In the level walk they roll outward by up to 7° under load (r1 6°). On the
+  cross slopes of 5° it is up to 15° (r1 9°), and the visible foot reaches up
+  to 8 mm into the ground (r1 stayed above it). A second axis at the wrist
+  would change the actions and needs evidence for its range.
+- **LOW** — **no motion at the fastest command has been shown.** The scripted
+  walk has one pace, 0.243 m/s, and Locomote asks for up to 0.26 m/s. The
+  evidence's estimate for a natural walk, about 0.6 m/s, was not tried.
+- **LOW (fidelity)** — **four choices wait for better evidence:** the bend of
+  the foreleg with the height of the shoulders (0.99–1.35 m), the tilt of the
+  head (10–45°), the droop of the tail, and the joint ranges of the neck, jaw,
+  knee and tail. The review names the sources that could not be opened.
 
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 

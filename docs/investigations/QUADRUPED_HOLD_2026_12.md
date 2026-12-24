@@ -1,5 +1,9 @@
 # Six-heading hold checks for Brachiosaurus and Dibothrosuchus
 
+> **Status note (2026-12-24):** the adult Triceratops in the table of brief weight shifts is physics r1. Physics r2
+> (decision D-D87) rebuilt it to the [evidence-based proportions of an adult](../reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
+> On the new body the elbow input is 0.35. The other three models are unchanged.
+
 On 2026-12-12 both anatomical models moved from `reward_and_length/v1` to
 `hold_quality_heading/v1` under [decision D-D74](../BEHAVIOR_RECIPES_PLAN.md).
 The old rule let three successive batches of 40 episodes advance training

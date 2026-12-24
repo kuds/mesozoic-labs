@@ -14,6 +14,14 @@ trained on the new body. Its next session is a fresh Hold, seeds 44 and 43
 measurements. The dated notes below that name physics r12 or earlier describe
 the previous bodies.
 
+**December 23, 2026 update.** The adult Triceratops has a new body, physics r2
+(decision D-D87, `configs/plant_versions.toml` note 32): the evidence-based
+proportions of an adult, with lower shoulders and a smaller head. Every checkpoint of
+the adult is retired, and nothing has trained on the new body. Its next session is a
+fresh Hold ([section 3](#3-recommended-training-sessions), the second part of item 5).
+The [review](reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) has the evidence and
+the measurements. The 60 cm robot is a separate model and does not change.
+
 Read this first when starting a new session on the behavior-recipes program: what
 is certified on Drive, which training sessions to run next, what the consolidation
 has left, and which decisions bind. Drive facts date from the 2026-09-17 survey
@@ -1021,6 +1029,22 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    Then the noise scan on that hold (D-D72) and,
    in a later session (one behavior a session, D-D79), the locomote stage from the
    certified hold through `TRUNK_FROM`.
+
+   **Triceratops, the adult** (`triceratops_horridus/anatomical`, physics r2,
+   policy interface r3; `hold_quality_heading/v1`). *2026-12-23 (decision
+   D-D87): the body is new. No policy has trained on it, and nobody has shown
+   that one can be trained.* Start with a fresh 11M-step Hold. The PPO recipe
+   (`3bd6faed`) is unchanged from physics r1, where no run of that length was
+   recorded either. The task (`fade5f63`) and the gate (`c3136664`) are new.
+   The zero-action baseline at 0° on seeds 3042–3081 is 1498.54 ± 0.05, with
+   all 40 lasting 1,000 steps. The stage declares no collapse floor. Set one
+   once a learning curve exists. Read why episodes end during training: the
+   lower jaw and the tail hang nearer to the ground than on r1, and an episode
+   ends when either touches it ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). After a
+   certified Hold come the noise scan (D-D72), then Recover and Locomote from
+   that Hold, one behavior a session. Recover's zero action stays up on 14 of
+   40 starts under its pushes, so the stage needs a policy that recovers. Locomote
+   commands 0.13–0.26 m/s, and the scripted walk reaches 0.243 m/s.
 6. **Every model.**
    - The in-run K3 noise panel is retired (D-D71): no session sets it, and
      the 2026-10-27 note below names it as history.
