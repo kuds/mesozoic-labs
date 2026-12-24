@@ -21,11 +21,12 @@ them.
 
 ## Anatomical review
 
-- **Proportions.** The body has the evidence-based proportions of the adult specimen IGM 100/986 at life size, set in a
-  crouched, bird-like leg posture under a level trunk. Its leg bones have the lengths that the published photographs
-  show, which are shorter than the printed ones. The skull follows MPC-D 100/25, an animal with a femur of nearly the
-  same length. Parts that neither preserves are estimated from close relatives. The mass is estimated, and its split
-  among the parts follows the reconstructed outline.
+- **Proportions.** The body has the evidence-based proportions of an adult the size of IGM 100/986 at life size, set in a
+  crouched, bird-like leg posture under a level trunk. The leg bones are those of that specimen, with the lengths that
+  its published photographs show, which are shorter than the printed ones. The skull follows MPC-D 100/25, an animal with
+  a femur of nearly the same length. Parts that neither preserves are estimated from other specimens and from close
+  relatives. The mass of 15 kg is chosen inside the range of the published estimates, and its split among the parts
+  follows the reconstructed outline.
   [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the model to these proportions.
 - **Joints.** Position servos drive neck pitch and yaw, head pitch, each leg's hip pitch, hip roll, knee and ankle,
   each sickle claw, and four tail joints. The home keyframe is the standing equilibrium: the leg springs rest there and
@@ -44,8 +45,9 @@ them.
 The full review, with the evidence, the previous and the revised body side by side, standing balance, walking
 measurements, limits and sources, is
 [docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md](../../docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md).
-No policy has trained on this body yet. The
-[November review](../../docs/reviews/VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) describes the previous body.
+No policy has trained on this body yet. Every checkpoint of physics r6 / policy interface r16 or earlier is refused, so
+Hold trains first. The [November review](../../docs/reviews/VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) describes the previous
+body.
 
 ## Reference walk
 
@@ -104,7 +106,8 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 
 It trains hold, then locomote, each warm-started from its parent in `stages.toml` and run with the budget of its
 stage config. The strike that followed the locomote stage was removed with every hunt node (decision D-D59). To
-reuse the certified hold of an earlier run and train only what is missing:
+reuse the certified hold of an earlier run and train only what is missing, name that run. Its hold must have trained on
+this body (physics r7), and no such run exists yet:
 
 ```bash
 python -m environments.shared.train --species velociraptor_mongoliensis --embodiment anatomical \
@@ -142,9 +145,9 @@ Species notes:
 The trained tasks are the hold and locomote stages; the strike, the hunt that followed the locomote stage, was removed
 by decision D-D59. Its reward terms, its `strike_success` termination and its constructor arguments are gone from the
 code, and the model declares no success key. The prey sphere, its observation channels and the claws' prey-only
-collision went with it in policy interface r15 and physics r6, so the scene holds only the animal and the floor, and
-checkpoints of policy interface r14 or earlier no longer load. Under the hold stage the forward and heading terms
-measure along the heading the animal spawns with.
+collision went with it in policy interface r15 and physics r6, so the scene holds only the animal and the floor. The
+new body of physics r7 then retired every checkpoint of policy interface r16 or earlier. Under the hold stage the
+forward and heading terms measure along the heading the animal spawns with.
 
 **The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.94-1.88 m/s along a heading

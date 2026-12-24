@@ -58,9 +58,6 @@ class Studio:
         self.model, self.data = model, mujoco.MjData(model)
         model.vis.global_.offwidth, model.vis.global_.offheight = 2100, 1100
         model.vis.quality.offsamples = 0  # photograph() smooths the edges itself
-        # The sun's shadow map spans 1.75 m each way. Its edge draws specks on the floor and has to stay out of view.
-        model.vis.quality.shadowsize = 4096
-        model.vis.map.shadowclip = 1.75 / model.stat.extent
         model.vis.headlight.ambient[:] = 0.40
         model.vis.headlight.diffuse[:] = 0.42
         model.vis.headlight.specular[:] = 0.04
@@ -84,12 +81,19 @@ class Studio:
         self.data.qpos[:] = qpos
         mujoco.mj_forward(self.model, self.data)
 
-    def photograph(self, size, azimuth, elevation, distance, lookat, fovy):
-        """Draw at twice the size and shrink the picture, which keeps the narrow feathers from flickering."""
-        if size not in self.renderers:
-            self.renderers[size] = mujoco.Renderer(self.model, width=2 * size[0], height=2 * size[1])
-            keep_ramps(self.renderers[size])
-        renderer = self.renderers[size]
+    def photograph(self, size, azimuth, elevation, distance, lookat, fovy, near=None):
+        """Draw at twice the size and shrink the picture, which keeps the narrow feathers from flickering.
+
+        The sun's shadow map spans 1.75 m each way of the body, because its edge draws specks on the floor and has to
+        stay out of view. So coarse a map draws dark spikes on smooth skin. A close-up therefore gets a finer one, which
+        spans ``near`` meters each way of the place it shows.
+        """
+        if (size, near) not in self.renderers:
+            self.model.vis.map.shadowclip = (near or 1.75) / self.model.stat.extent
+            self.model.vis.quality.shadowsize = 8192 if near else 4096
+            self.renderers[size, near] = mujoco.Renderer(self.model, width=2 * size[0], height=2 * size[1])
+            keep_ramps(self.renderers[size, near])
+        renderer = self.renderers[size, near]
         camera = mujoco.MjvCamera()
         camera.azimuth, camera.elevation, camera.distance = azimuth, elevation, distance
         camera.lookat[:] = lookat
@@ -97,12 +101,12 @@ class Studio:
         renderer.update_scene(self.data, camera=camera, scene_option=self.options)
         for flag in ("mjRND_REFLECTION", "mjRND_HAZE", "mjRND_FOG"):
             renderer.scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
-        # The sun stands on the camera's side of the animal, and its axis follows the body, because the shadow map
-        # is centered on that axis.
+        # The sun stands on the camera's side of the animal, and its axis runs through the middle of the shadow map.
+        middle = np.asarray(lookat) if near else self.data.body("pelvis").xpos
         for light in renderer.scene.lights[: renderer.scene.nlight]:
             if light.castshadow:
                 light.dir[1] *= -1 if azimuth < 0 else 1
-                light.pos[:] = self.data.body("pelvis").xpos - 3 * np.asarray(light.dir)
+                light.pos[:] = middle - 3 * np.asarray(light.dir)
         return Image.fromarray(renderer.render()).resize(size, Image.Resampling.LANCZOS)
 
     def skin_length(self):
@@ -230,7 +234,7 @@ def anatomy(destination):
         panel(sheet, draw, left, 115, f"{name} model, physics r{revision}", profile, caption)
         scale_bar(draw, left + 26, 459, wide[1] / span)
         toe = studio.data.body("r_toe_d3").xpos
-        close = studio.photograph(foot, 140, -30, 2.0, (toe[0] + 0.026, toe[1] + 0.005, 0.040), 7)
+        close = studio.photograph(foot, 140, -30, 2.0, (toe[0] + 0.026, toe[1] + 0.005, 0.040), 7, 0.40)
         panel(sheet, draw, (774, 1139)[column], 555, f"{name} foot", close, "Right foot, same camera and scale")
         if column:
             quarter = studio.photograph(wide, 122, -9, 4.2, (0.02, 0, 0.32), 12.5)
@@ -261,10 +265,13 @@ def details(destination):
     panel(sheet, draw, 46, 653, "From above", view(low, 90, -89.9, y=0.09), "The three views share one scale")
     model.vis.headlight.diffuse[:] = lamp
     panel(sheet, draw, 1084, 653, "Tail feathers", studio.photograph(short, 40, -38, 3.0, (-0.45, 0, 0.46), 8.5))
-    panel(sheet, draw, 46, 1049, "Head and neck", studio.photograph(third, 118, -5, 3.0, (0.47, 0, 0.60), 6.4))
-    panel(sheet, draw, 558, 1049, "Folded wing", studio.photograph(third, 98, -6, 3.0, (0.15, -0.10, 0.26), 7.6))
     toe = studio.data.body("r_toe_d3").xpos + (0.026, 0.005, 0.022)
-    panel(sheet, draw, 1070, 1049, "Right foot", studio.photograph(third, 140, -26, 2.0, toe, 5.6))
+    for left, title, view in (
+        (46, "Head and neck", (118, -5, 3.0, (0.47, 0, 0.60), 6.4, 0.28)),
+        (558, "Folded wing", (98, -6, 3.0, (0.15, -0.10, 0.26), 7.6, 0.40)),
+        (1070, "Right foot", (140, -26, 2.0, toe, 5.6, 0.40)),
+    ):
+        panel(sheet, draw, left, 1049, title, studio.photograph(third, *view))
     note = "Colors and feather shapes are choices, because no fossil of this species preserves them."
     draw.text((46, 1470), note, font=font(17), fill=MUTED)
     studio.close()

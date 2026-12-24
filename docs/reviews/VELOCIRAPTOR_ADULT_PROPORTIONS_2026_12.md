@@ -2,7 +2,7 @@
 
 **December 23, 2026 · MuJoCo 3.10.0 · physics r7 · visual r8 · policy interface r17**
 
-The anatomical Velociraptor is now a life-size adult with the proportions of the specimen IGM 100/986. It weighs 15.0 kg, measures 1.51 m from snout to tail tip and stands 0.442 m high at the hips. The hips of the previous body stood 24% higher, above a head and feet of nearly the same size. The new body stands on its zero action from all 40 certification starts at every heading, and a scripted controller walks it at 0.23 m/s. No policy has trained on it yet. Decision D-D86 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) and note 31 in [`configs/plant_versions.toml`](../../configs/plant_versions.toml) record the change.
+The anatomical Velociraptor is now a life-size adult, the size of the specimen IGM 100/986. Its leg bones and most of its foot and tail bones are those of that specimen, and its skull is that of MPC-D 100/25. What neither preserves is estimated from other specimens and close relatives. The animal weighs 15.0 kg, measures 1.51 m from snout to tail tip and stands 0.442 m high at the hips. The hips of the previous body stood 24% higher, above a head and feet of nearly the same size. The new body stands on its zero action from all 40 certification starts at every heading, and a scripted controller walks it at 0.23 m/s. No policy has trained on it yet. Decision D-D86 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) and note 31 in [`configs/plant_versions.toml`](../../configs/plant_versions.toml) record the change.
 
 ![Previous and revised Velociraptor in profile at the same camera scale, with a three-quarter view and both feet](velociraptor_mongoliensis_2026_12/anatomy.png)
 
@@ -15,7 +15,7 @@ The hips of physics r6 stood at 0.32 of the distance from snout to tail tip. Tho
 - The widths of the same bones in the same table fit the same scale bars within 3%.
 - Other measured femora of this species are 157, 187 and 190 mm long. The longest belongs to MPC-D 100/25, the Velociraptor of the "Fighting Dinosaurs", whose skull is 230 mm long.
 - The third metatarsal of IGM 100/986 is 99.1 mm long. That is 0.52 of a 189 mm femur and 0.42 of a 238 mm one. The close relatives *Shri devi* and *Linheraptor* have 0.57 and 0.54.
-- A digitized mounted skeleton has 163 mm between the hip and knee joints, which corresponds to a femur of about 184 mm.
+- A digitized mounted skeleton has 163 mm between the hip and knee joints, which corresponds to a femur of about 184 mm. Its shank fits less well: it is 206 mm between the joints, about 212 mm at this size, where the model has 228 mm.
 
 Later papers repeat the printed 238 mm, and we found no published correction. Only a new measurement of the bones can settle it.
 
@@ -27,14 +27,14 @@ The [November review](VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) kept the leg lengths
 
 ## Evidence
 
-"Measured" means that the paper or its data was opened and gives the number, "estimated" that it was scaled or computed from other measurements, and "chosen" that nothing settles it. The complete list of measurements, with the source, range and confidence of each, is kept with the life-size sculpture of this animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins). It is added there separately.
+"Measured" means that the paper or its data was opened and gives the number, or shows the bone with a scale bar on which we measured it. "Estimated" means that the number was scaled or computed from other measurements, and "chosen" that nothing settles it. The complete list of measurements, with the source, range and confidence of each, is kept with the life-size sculpture of this animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins). It is added there separately.
 
 | Feature of the adult | Value | Basis | Confidence |
 | --- | --- | --- | --- |
 | Femur, tibiotarsus, third metatarsal | 189, 227.5, 99.1 mm | Measured, IGM 100/986: four scale-barred photographs of each of the first two (185–193 and 223–232 mm), and Table 3 for the third, all in Norell and Makovicky 1999 | High. The same paper prints 238 and 255 mm |
 | Hip to knee | 168 mm (163–172) | Measured with circles fitted to the joint surfaces on the photographs | High |
 | Knee to ankle, ankle to the base of the middle toe | 228 mm (224–232), 103 mm (100–106) | Estimated from circles at both ends of the bones | High |
-| Leg angles | Femur 47° below horizontal, knee 111°, ankle 136° | Chosen inside the published ranges of 45–60°, 105–130° and 130–152° (Bishop et al. 2018 for a troodontid and a chicken, Macaulay et al. 2023) | Medium |
+| Leg angles | Femur 47° below horizontal, knee 111°, ankle 136° | Chosen between two published postures at mid-stance: a model of a troodontid (femur 55° below horizontal, knee 125°) and a chicken (35° and 92°; Bishop et al. 2018). The evidence accepts 45–60°, 105–130° and 130–152° | Medium |
 | Hip height | 0.441 m (0.41–0.47) | Estimated from the lengths and angles above. Rules from living ground birds give 0.433 and 0.442 m (Bishop et al. 2018) and 0.412 m (Dececchi et al. 2020) | Medium |
 | Distance between the hips | 58 mm (52–70) | Estimated from the digitized skeleton (data of Macaulay et al. 2023) | Medium |
 | Hips to the first back vertebra | 303 mm (285–320) | Estimated. Nine of the 13 back vertebrae are measured in IGM 100/986 and 976 | Medium |
@@ -43,30 +43,52 @@ The [November review](VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) kept the leg lengths
 | Tail | 766 mm (680–840) | The first 25 vertebrae, 600 mm, are measured (Norell and Makovicky 1999), the rest estimated | Medium |
 | Snout to tail tip in this pose | 1.514 m (1.43–1.60) | Estimated from the parts above | Medium |
 | Shoulder | 290 mm ahead of the hips, 40 mm below them, 56 mm from the midline | Estimated from the digitized skeleton, the breastbone and the wishbone | Medium |
-| Humerus, radius | 135 mm (127–140), 95 mm (88–105) | Estimated from IGM 100/982, MPC-D 100/25 and close relatives. No complete arm of an adult is published | Medium |
-| Folded arm | Elbow 46°, wrist 80° | Chosen inside the 43–90° and 77–108° of articulated relatives (Senter and Robins 2015, Grosmougin et al. 2025), so that the wing clears the ground | Medium |
+| Humerus, radius | 135 mm (127–140), 95 mm (88–105) | Estimated from IGM 100/982, which may belong to another species (see below), MPC-D 100/25 and close relatives. No complete arm of an adult is published | Medium |
+| Folded arm | Elbow 46°, wrist 80° | Chosen. The elbow is the mean of articulated theropods (Senter and Robins 2015). Their mean wrist is at 99° (90–108°). This one is folded further, near the 77.5° of one *Microraptor* (Grosmougin et al. 2025), so that the wing clears the ground | Medium |
 | Spread of the two walking toes | 12° | Chosen between the 0–5° of an articulated foot and the 5–27° of tracks | Medium |
 | Raised second toe | Second bone folded back over the first by 136° | Chosen between the 150° of the articulated foot of IGM 100/985 (Norell and Makovicky 1997) and the 102° that a model of *Deinonychus* allows (Bishop 2019) | Medium |
-| Body mass | 13.9 kg without feathers (13.2–14.7) | Estimated: the 15.5 liters (14.5–16.5) of the reconstructed outline at 0.85 to 0.95 kg per liter | Medium. Published estimates are 14.4 kg (Macaulay et al. 2023), 15 kg (Dececchi et al. 2020, and Turner et al. 2007 for the animal with the quill knobs) and 13.5–19.6 kg from the girth of the femur (Dececchi et al. 2020) |
-| Center of mass | 0.121 m ahead of the hips (0.080–0.135), 0.015 m below | Estimated from the same outline | Medium. Macaulay et al. 2023 give 0.105 m ahead |
+| Body mass | 13.9 kg without feathers (12.3–15.7) | Estimated: the 15.5 liters (14.5–16.5) of the reconstructed outline at 0.90 kg per liter (0.85–0.95) | Medium. The published estimates are listed [below](#scale-and-pose) |
+| Center of mass | 0.121 m ahead of the hips (0.080–0.135), 0.015 m below | Estimated from the same outline | Medium. Macaulay et al. 2023 give 0.086–0.109 m ahead and 0.065–0.078 m below in four versions, scaled to 15 kg, with straight upright legs, a level neck and hanging arms. In that posture the model has 0.096 and 0.046 m |
 | Trunk outline | 0.176 m wide, 0.206 m deep | Estimated from the bones with muscle and skin on them. No close relative preserves the outline of its flesh | Medium |
 | Longest wing quill | 285 mm (220–340) | Estimated from *Zhenyuanlong* (Lü and Brusatte 2015) and *Microraptor* (Grosmougin et al. 2025) | Medium |
+| Depth of the coat of body feathers | 1–18 mm, by region | Chosen. No feather of the species is preserved | Low |
 
-No feather, skin, scale or color of Velociraptor is preserved. Quill knobs on one forearm, published as Velociraptor (Turner et al. 2007), show that it carried wing feathers. The colors and the shape of the body feathers are choices. Four works could not be opened: Allen et al. 2013, where the digitized skeleton comes from, Carpenter 1998 and Barsbold 2016 on the Fighting Dinosaurs, and Napoli et al. 2026. The last one is reported to rename some of these Mongolian specimens, the forearm with the quill knobs among them, and to leave IGM 100/986 and MPC-D 100/25 in this species.
+No feather, skin, scale or color of Velociraptor is preserved. A forearm from the same rocks has knobs where large wing feathers were anchored. It was published as Velociraptor (Turner et al. 2007) and is now reported to belong to a close relative. The wings of this model are therefore inferred from relatives. The colors and the shape of the body feathers are choices.
+
+Several works could not be opened. Among them are Allen et al. 2013, where the digitized skeleton comes from, Persons and Currie 2014, the source of one mass estimate, Carpenter 1998 and Barsbold 2016 on the Fighting Dinosaurs, Hone et al. 2012 on another specimen, Ostrom 1969, whose sentence about the stiff tail the model file repeats from its earlier version, and Napoli et al. 2026.
+
+Napoli et al. 2026 are reported to divide these Mongolian specimens among several species. IGM 100/982, from which the arm and part of the hand are scaled, and IGM 100/976, which gives some of the back vertebrae, would then belong to two other species of *Velociraptor*, and the forearm with the quill knobs to a different genus. IGM 100/986, IGM 100/985 and MPC-D 100/25 are reported to stay in this species.
 
 ## Scale and pose
 
-The model is life size. Its mass stays 15.0 kg, so forces and rewards in body weights keep their meaning. That is inside the published range and close to the outline's 13.9 kg without feathers. The outline's shares divide it among the parts.
+The model is life size. Its mass stays 15.0 kg, so forces and rewards in body weights keep their meaning. That lies a little above the outline's 13.9 kg without feathers and inside its range of 12.3 to 15.7 kg. Published estimates for adults of about this size run from 13.5 to 19.6 kg:
 
-At the home pose the hips are 107 mm lower than on r6. About 80 mm of that come from the shorter segments and about 27 mm from the more bent leg.
+- 15 kg for IGM 100/986 from a volume model by Persons and Currie 2014, as Dececchi et al. 2020 list it.
+- 16.9 kg for IGM 100/986 from the girth of its femur (Dececchi and Larsson 2011). The 23.4 kg that they compute from the printed length of 238 mm are left out here.
+- 14.4 kg for the digitized skeleton (Macaulay et al. 2023), which is 15.8 kg at this size.
+- 18.8 kg for MPC-D 100/25 and 15.1 kg for IGM 100/976, from the girth of the femur (Benson et al. 2014).
+- 13.5 to 19.6 kg for an animal with a femur of 187 mm, also from the girth (Dececchi et al. 2020).
+- 15 kg for the animal with the quill knobs (Turner et al. 2007).
 
-Three things depart from the evidence on purpose:
+The shares of the outline divide the mass among the parts, which is a choice. They give the trunk more, and the head, the tail and the arms less, than all four versions of the digitized skeleton in Macaulay et al. 2023:
 
-- **Feet.** The bases of the middle toes stand 120 mm apart. The evidence's walking pose has 80 mm, and trackways of close relatives are narrower still. The scripted walk fell with narrower feet ([below](#servo-gains-and-stance)).
+| Share of the body's mass | Trunk | Neck | Head | Tail | Both legs | Both arms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| This model | 61.7% | 5.7% | 4.1% | 5.5% | 21.2% | 1.8% |
+| Macaulay et al. 2023, final version | 45.5% | 9.7% | 5.2% | 10.2% | 24.1% | 5.3% |
+| Their four versions | 40–58% | 4.3–10.4% | 4.9–5.2% | 7.5–10.2% | 20–29% | 3.5–7.9% |
+
+At the home pose the hips are 107 mm lower than on r6. Between 71 and 79 mm of that come from the shorter segments and the rest from the more bent leg. The split depends on which of the two is changed first.
+
+These things depart from the evidence on purpose:
+
+- **Feet.** The bases of the middle toes stand 120 mm apart, against 80 mm in the evidence's standing pose and about 30 mm between the feet in its walk. The knees and ankles are turned out with them. The statue also stands at 100 mm. The scripted walk, whose constants were set for this stance, needs 120 mm ([below](#servo-gains-and-stance)).
+- **Toe pads.** The pads of the two walking toes are 1.6 mm thicker than the evidence's, so the bases of the toes stand that much higher.
 - **Hands.** Each arm is one welded piece, for standing and for walking. The fingertips are held 110 mm from the midline, 51 mm further out than in the evidence's standing pose, so that the hands clear the swinging legs.
-- **Center of mass.** It lies 0.100 m ahead of the hips. That is inside the estimated range, 21 mm behind the best estimate. At 0.105 m the scripted walk fell at the stop from all 8 starts. At 0.110 m it fell while walking from 15 of 16 ([below](#servo-gains-and-stance)).
+- **Mass and center of mass.** The mass is the 15.0 kg explained above. The center of mass lies 0.100 m ahead of the hips. That is inside the estimated range, 21 mm behind the best estimate. At 0.105 m the scripted walk fell at the stop from all 8 starts. At 0.110 m it fell while walking from 15 of 16 ([below](#servo-gains-and-stance)).
+- **Coat of feathers.** The coat has the height that the evidence chose for each region, from 1 mm on the face to 18 mm over the hips, with two exceptions. Under the folded wing it is pressed flat, so that the leg has room to swing. On the upper arm it is 1.5 mm high, against 7 mm. The body feathers are larger than the evidence's, and so fewer: up to 40% wider on the neck and trunk, and up to about twice as large on the chin and the ankles. Each is a small sheet with a firm edge, where the evidence describes loose, hairy edges. The shortest feathers, around the eye and along the lips, are only painted. Feathers cover 91% of the skin behind the bare snout. In the gaps between them a layer of down shows, or the skin where the coat is thin, both in the colors of the plumage.
 
-[`test_adult_proportions.py`](../../environments/velociraptor_mongoliensis/tests/test_adult_proportions.py) compares the model's joint centers, leg angles, masses, center of mass and visible outline with the evidence. A later change to them starts from new evidence.
+[`test_adult_proportions.py`](../../environments/velociraptor_mongoliensis/tests/test_adult_proportions.py) holds the joint centers, the leg angles, the visible outline and the depth of the coat to the evidence, and the masses, the center of mass and the distance between the feet to the choices above. A later change to them starts from new evidence.
 
 ## What changed
 
@@ -88,15 +110,15 @@ Three things depart from the evidence on purpose:
 | Center of mass ahead of / below the hips | 0.113 / 0.032 m | 0.100 / 0.026 m |
 | Weight on the pads / toes, standing | 30 / 70% | 33 / 67% |
 | Settled center of mass inside the support | 60 mm | 52 mm |
-| Visible length × width × height | 1.79 × 0.27 × 0.79 m | 1.70 × 0.24 × 0.72 m |
+| Visible length × width × height, with feathers | 1.79 × 0.27 × 0.79 m | 1.70 × 0.24 × 0.73 m |
 
-The joints, actuators, sensors, 67 observations and 17 actions are the same in number, order and meaning. The joint ranges keep their widths and are centered on the new stance. Only the raised second toe has a narrower one.
+The joints, actuators, sensors, 67 observations and 17 actions are the same in number, order and meaning. The joint ranges keep their widths, except for the raised second toe, which has a narrower one. Those of the neck, tail, hips, knees and ankles are centered on the new stance.
 
-The visible skin is built in this repository by [`build_integument.py`](../../environments/velociraptor_mongoliensis/scripts/build_integument.py), and it follows the evidence's outline: 27 skins with 50,928 triangles. (The T. rex wears a skin that was sculpted in Blender, from the skins repository.) The skin has no mass and touches nothing.
+The visible skin is built in this repository by [`build_integument.py`](../../environments/velociraptor_mongoliensis/scripts/build_integument.py), and it follows the evidence's outline: 28 skins with 70,155 triangles. (The T. rex wears a skin that was sculpted in Blender, from the skins repository.) The skin has no mass and touches nothing.
 
 ![The revised Velociraptor from the left, the front and above at one scale, with its tail feathers, head, folded wing and right foot](../../environments/velociraptor_mongoliensis/data/anatomical_review.jpg)
 
-Lengths in the stage settings scale by 0.805, the ratio of the settled hip heights, and speeds and times by its square root, 0.897. The fastest commanded walk goes from 2.1 to 1.88 m/s. Reward weights and the limits on angles, loads and counts are unchanged.
+Lengths in the stage settings scale by 0.805, the ratio of the settled hip heights, and speeds and times by its square root, 0.897. The fastest commanded walk goes from 2.1 to 1.88 m/s. Hold's reward floor rises from 1950 to 2240, which is 0.6 of the zero action's reward (it was 0.52 of it). Reward weights and the limits on angles, loads and counts are unchanged.
 
 ## Servo gains and stance
 
@@ -127,7 +149,8 @@ The scripted walk therefore works close to two limits: the width of the feet and
 | Largest slow push survived: forward / backward / sideways | 4.7 / 5.2 / 7.9% | 7.9 / 6.8 / 7.1% |
 
 - On 240 further starts (seeds 3082–3321) both bodies stand to the end every time.
-- Without noise the new body settles within 0.0005° of the home pose (r6 0.0032°). With reset noise the feet stay where they land, and a hip roll joint rests up to 0.66° away (r6 1.09°).
+- Without noise the joints of the new body settle within 0.0005° of the home pose (r6 0.0032°), and the body rests 0.13° nose-down, as r6 did.
+- With reset noise the loaded feet creep back toward the home stance. In the start with the largest offset at the end, a hip roll joint is 1.9° off after 2 s and 0.66° after 10 s (r6 2.1° and 1.09°).
 - The slow push is a force on the pelvis, in body weights, ramped over 0.5 s and held for 2.5 s (the method of note 13, one noise-free start).
 - Recover derives a shove of 22.5 N for 0.2 s (r6 23.1 N). Under these pushes the zero action stays up from all 40 starts (r6 20). They may be [too weak for the stage](#what-has-not-been-trained) now.
 
@@ -164,15 +187,15 @@ Its limits:
 
 - **Speed.** The walk keeps the Froude number of the old one, which makes it about a quarter as fast as the estimated calm walk, in strides about a fifth as long. Locomote commands 0.94 to 1.88 m/s. Nothing has shown that this body reaches such speeds.
 - **Track.** The feet land about four times as far apart as the evidence suggests.
-- **Stops.** Walking, stopping for 3 s and walking on works from all 8 tested starts, and from 39 of 40 further ones (r6 2 of 8 and 12 of 40). These stop at a favorable moment of the stride. When the stop comes at any of ten moments spread over the stride, the body stays upright through it in 12 of 20 trials (r6 2) and walks on in 8 (r6 none).
+- **Stops.** In this trial the body walks, stops for 3 s and walks on. When the stop comes at one favorable moment of the stride, it does so from 111 of 120 starts (r6 21 of 80). That moment was chosen on 8 other starts, which are left out here. All 8 complete the trial (r6 2). At other moments the body often falls. Over ten moments spread evenly over the stride, it stays upright through the stop in 33 of 60 trials (r6 5) and walks on in 24 (r6 none).
 - **Feet and floor.** The toes and their claws sink up to 4.8 mm into the soft contact. The claw of the small first toe passes 3.6 mm above the floor.
 - **Fixed parts.** The arms are welded, the last three quarters of the tail are one rigid rod, the ankles bend only fore and aft, and the toes are passive springs. The foot rolls over its toes and cannot push off with them.
 - **Contact shapes.** The trunk's collision shapes are 136 mm wide, narrower than the visible trunk. The arms touch nothing.
-- **The command test.** Under a command that matches its own speed, the walk passes every Locomote criterion on all 20 episodes. On r6 one of the 20 fell. That command is about a quarter of the slowest one in training.
+- **The command test.** Under a command that matches its own speed, the walk passes every Locomote criterion on all 20 episodes. On r6 one of the 20 fell. That command is about a quarter of the slowest one in training after the first 2 million steps. Before that the commanded speeds grow from a quarter of their final values.
 
 ## What has not been trained
 
-Every checkpoint from physics r6 or earlier is refused on this body, the certified Hold of run `20261215_160857` among them, and nothing has trained on it. Hold comes first, then Recover and Locomote ([session plan](../NEXT_STEPS.md#3-recommended-training-sessions)). The Hold recipe was chosen on the r6 body and carries over unchanged. Whether a policy learns to stand, recover or walk here is untested. The servo strengths are engineering choices, so the model does not estimate the muscle force or top speed of the animal.
+Every checkpoint from physics r6 or earlier is refused on this body, the certified Hold of run `20261215_160857` among them, and nothing has trained on it. Hold comes first, then Recover and Locomote ([session plan](../NEXT_STEPS.md#3-recommended-training-sessions)). The Hold recipe was chosen on the r6 body. Its training method and its reward weights carry over. Whether a policy learns to stand, recover or walk here is untested. The servo strengths are engineering choices, so the model does not estimate the muscle force or top speed of the animal.
 
 The pushes of Recover have to be checked before that stage trains. Its gate can pass a policy only if the zero action fails on at least 14 of the 40 test episodes. What counts as recovered follows from posture limits that the first certified Hold on this body will set. With the limits recorded for the Compsognathus, the zero action recovers from every push in all 40 episodes (r6 in 9), so no policy could pass. With pushes a quarter stronger, 28.1 N, it recovers in 6. The setting is unchanged so far ([known issues](../KNOWN_ISSUES.md)).
 
@@ -191,7 +214,7 @@ python -m environments.velociraptor_mongoliensis.scripts.audit_motion --mode wal
 python -m environments.velociraptor_mongoliensis.scripts.walk_stop_walk --mode switch --speed 0.235 --seeds 16042 16043 16044
 ```
 
-`python -m environments.velociraptor_mongoliensis.scripts.build_integument` rebuilds the skin, and `python -m environments.velociraptor_mongoliensis.scripts.render_review anatomy details footfalls` draws the figures. The trials of the current body are in [`reference_validation.json`](../../environments/velociraptor_mongoliensis/data/reference_validation.json). The slow pushes, the leaning tail, the variants, the 40 further restarts, the stops at ten moments and the pushed zero action used scratch scripts that are not in the repository. The numbers of the r6 body come from the same scripts on commit `5394b859`.
+`python -m environments.velociraptor_mongoliensis.scripts.build_integument` rebuilds the skin, and `python -m environments.velociraptor_mongoliensis.scripts.render_review anatomy details footfalls` draws the figures. The trials of the current body are in [`reference_validation.json`](../../environments/velociraptor_mongoliensis/data/reference_validation.json). The 111 of 120 starts of the last command are the seeds 16047–16086, 17042–17081 and 18042–18081. The slow pushes, the leaning tail, the variants, the stops at ten moments and the pushed zero action used scratch scripts that are not in the repository. The numbers of the r6 body come from the same scripts on commit `5394b859`.
 
 ## Sources
 

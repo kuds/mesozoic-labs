@@ -146,7 +146,7 @@ tail_home_pose_weight = 0.25                   # The T-Rex's tail term (2026-11-
 tail_home_pose_tolerance = 0.05                # rad, the T-Rex's: the statue's per-seed window means (seeds 3042-3081)
                                                # sit within 4.1e-4 rad of the target (tail_1_yaw; 1.2e-4 on the pitch
                                                # joints), their pooled mean within 1e-5. r7, 120 seeds: within 6.2e-5
-                                               # rad (tail_1_yaw; 4.3e-6 on the pitch joints), pooled within 6e-6.
+                                               # rad (tail_1_yaw; 4.3e-6 on the pitch joints), pooled within 1.6e-6.
 floor_impact_weight = 0.5                      # The T-Rex's D-D27 impact term in the anatomical Compsognathus's capped
                                                # form (2026-11-06): per step, weight x min(peak summed foot force in body
                                                # weights - threshold, 1), over every substep of the whole episode,
@@ -191,7 +191,7 @@ neck_home_pose_weight = 0.25                   # The neck and head carriage term
                                                # at -14 on r5.
 neck_home_pose_tolerance = 0.05                # rad, the tail term's: the r7 statue's per-seed window means (steps 200-999)
                                                # sit within 1.5e-4 rad of the target on the 120 seeds (neck_pitch; 9e-5
-                                               # neck_yaw, 3e-5 head_pitch), their pooled mean within 3.6e-5. On r5 a
+                                               # neck_yaw, 2.1e-5 head_pitch), their pooled mean within 2.5e-5. On r5 a
                                                # tolerance of 0.10 cut the price of the 0.10 rad droop from 165 to 108
                                                # for a 0.0016 gain in statue quality.
 airborne_substep_weight = 1.0                  # The T-Rex's D-D27 flight term (2026-11-06): the share of a step's substeps on

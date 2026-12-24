@@ -92,8 +92,8 @@ GENERIC_ONLY = {
     ALLOSAURUS_FRAGILIS: (),
     TYRANNOSAURUS_REX: ("{s}_metatarsus_geom",),  # the capsule above the plantar box: 0 statue load
     # Since physics r5 the MTP pad shares the metatarsus body with the shaft capsule, which ends 8 mm short
-    # of the condyle and stands 14.4 mm clear at home: it never touches the floor, so it bears no statue
-    # load.  (Physics r5 also counted digit II's sickle claw here, a 2/2 geom on that body; since physics r6
+    # of the condyle and stands 11.6 mm clear at home: it touches the floor only in a collapse, so it bears no
+    # statue load.  (Physics r5 also counted digit II's sickle claw here, a 2/2 geom on that body; since physics r6
     # the claw collides with nothing, so neither rule takes it.)
     VELOCIRAPTOR_MONGOLIENSIS: ("{s}_metatarsus_geom",),
     COMPSOGNATHUS_LONGIPES: (),

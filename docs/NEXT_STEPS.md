@@ -16,10 +16,11 @@ the previous bodies.
 
 **December 23, 2026 update.** The Velociraptor has a new body too, physics r7
 (decision D-D86, `configs/plant_versions.toml` note 31): the evidence-based
-proportions of an adult, with shorter legs, a longer trunk and a lighter tail. Every
-Velociraptor checkpoint is retired, the certified Hold of run `20261215_160857` among
-them, and nothing has trained on the new body. Its next session is a fresh Hold on
-two seeds ([section 3](#3-recommended-training-sessions), item 2). The
+proportions of an adult, with shorter legs, a shorter and heavier trunk and a lighter
+tail. Every Velociraptor checkpoint is retired, the certified Hold of run
+`20261215_160857` among them, and nothing has trained on the new body. Its next
+session is a fresh Hold on two seeds
+([section 3](#3-recommended-training-sessions), item 2). The
 [review](reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) has the evidence and the
 measurements. The dated notes below that name physics r6 or earlier describe the
 previous bodies.

@@ -7,9 +7,10 @@ Reviewed 20 November 2026 against `main` at `758b00f`. The comparisons and walki
 > a printed table that the photographs in the same paper contradict, and they are lengths of bones, used here as
 > distances between joints. The current body is described in
 > [VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md](VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md). Everything below was measured
-> on the previous one. The data file and the film linked at the end now show the current body. Those of this review are
-> kept at an earlier commit ([measured data](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/environments/velociraptor_mongoliensis/data/reference_validation.json),
-> [film](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)).
+> on the previous one. The [data file](../../environments/velociraptor_mongoliensis/data/reference_validation.json) now
+> shows the current body, and the film of its walk is on the
+> [model's website page](https://mesozoiclabs.com/docs/models/velociraptor_mongoliensis/anatomical). The links at the end
+> lead to the data and the film of this review, which an earlier commit keeps.
 
 ![Before and after at the same pose, with close-ups of the revised skull, forelimb and foot](velociraptor_mongoliensis_2026_11/anatomical_review.jpg)
 
@@ -83,4 +84,4 @@ python -m environments.velociraptor_mongoliensis.scripts.audit_motion --mode wal
 python -m environments.shared.tests.com_stance_calibration environments.velociraptor_mongoliensis.tests.test_com_stance_quality:TestComStanceQuality
 ```
 
-[Measured trial data](../../environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](../../website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)
+[Measured trial data](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)

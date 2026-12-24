@@ -459,7 +459,7 @@
     },
     "velociraptor_mongoliensis": {
       "anatomical": {
-        "bundle_sha256": "sha256:00af81f0fbe28ca8c66bde7cee1ffce0a33e9ac124c5a6756c183ad8a7e388f8",
+        "bundle_sha256": "sha256:2b188b14bad45a8b138c1d9d5b0a1276be8dab792104163ef8063ca660146297",
         "embodiment": "anatomical",
         "env_entrypoint": "environments.velociraptor_mongoliensis.anatomical.env:VelociraptorMongoliensisAnatomicalEnv",
         "model_path": "environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml",
@@ -480,10 +480,10 @@
           "sha256": "sha256:07611297e244ba172843bed1f40f5f6d76a0786e6c34be1f7d94b87e2700c823"
         },
         "source": {
-          "closure_sha256": "sha256:ff7a1213c15515db33446daf011ec6369469d0a4a4b476662e82e3f528aa1e5a",
+          "closure_sha256": "sha256:0c362e8d02456a0239890e8cef013624bcf87776beaf70c4ab1323d59eb661d6",
           "dependencies": [
             {
-              "content_sha256": "sha256:c0c2f19210d6fea2da1a2c8f8e9a96c89e7182d3b78956a1e3ca458548faae9e",
+              "content_sha256": "sha256:76a92e7f76374fbcd3fc7dca01eec104393e9ed47bbd213d48ee69789541e686",
               "kind": "mjcf",
               "logical_path": "environments/velociraptor_mongoliensis/anatomical/assets/velociraptor_mongoliensis_anatomical.xml"
             }
@@ -495,7 +495,7 @@
         "visual": {
           "revision": 8,
           "schema": "mesozoic.mujoco-visual/v1",
-          "sha256": "sha256:8c62ebe099c2f998f4032e53898a445d9c76653677ae9709a8c489fa00abf9a9"
+          "sha256": "sha256:d6176a3f02dbc1e60abd9dbbb9485c26122f40147d67d01c7677cee752c70b1f"
         }
       }
     }

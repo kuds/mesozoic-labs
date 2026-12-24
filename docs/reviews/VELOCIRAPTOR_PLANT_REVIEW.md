@@ -58,8 +58,9 @@ Open items are mirrored into [KNOWN_ISSUES.md](../KNOWN_ISSUES.md) per the
 > - **Findings 8 and 9:** hip pitch, knee and ankle still rest in the middle of their ranges. The knee is at 112° and the
 >   ankle at 136° interior [125.0, 151.5], and the femur is 43° from vertical [35.1].
 > - **Finding 10:** neck and head keep their joints and servos on a shorter, steeper neck.
-> - **Finding 11:** the arms are still welded and do not collide: upper arm 127, forearm 98 and hand 177 mm to the
->   fingertips, 0.135 kg each [160, 120 and 175 mm, 0.30 kg].
+> - **Finding 11:** the arms are still welded and do not collide: upper arm 127, forearm 98 and hand 177 mm, 0.135 kg
+>   each [160, 120 and 185 mm, 0.30 kg]. Both hands are measured to the fingertip here. The 175 mm in the note above
+>   leave out its radius of 10 mm.
 > - **§6's tail question:** the tail is 0.83 of 15.0 kg, 5.5% [13.7%]. The reconstructed outline is slim there.
 >
 > Every Velociraptor checkpoint from physics r6 or earlier is refused.

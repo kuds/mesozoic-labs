@@ -1967,10 +1967,9 @@ robustness, **LOW** = cosmetic / QoL.
 
 - **MEDIUM** — **knee, shin and proximal-tail floor contact never ends an
   episode on T-Rex, velociraptor, brachiosaurus or dibothrosuchus (read from
-  the code, clearances measured 2026-09-28).** Their `_body_ground_geoms` hold
-  only the torso (and belly), head and distal tail (`tyrannosaurus_rex/base_env.py:471-478`,
-  `velociraptor_mongoliensis/base_env.py:314-321`, `brachiosaurus_altithorax/base_env.py:238-244`,
-  `dibothrosuchus_elaphros/base_env.py:254-261`; velociraptor adds its neck), so a policy
+  the code, clearances measured 2026-09-28).** Their `_body_ground_geoms`, set
+  in each species' `base_env.py`, hold only the torso (and belly), head and
+  distal tail (velociraptor adds its neck), so a policy
   may kneel or crawl while the root stays above the height floor. Settled
   clearance of the lowest such geom, then the root drop allowed: T-Rex tibia
   0.157 m, 0.226 m; velociraptor metatarsus already touching, 0.194 m;
@@ -3464,11 +3463,9 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   that have moved (read from the code 2026-11-26).** Three claims are wrong:
   - *The buffer.* The velociraptor, T. rex, brachiosaurus and dibothrosuchus
     locomote stages size `buffer_size = 1_000_000` because it "retains Stage 1 balance
-    transitions"
-    (`configs/velociraptor_mongoliensis/anatomical/locomote.toml:135`,
-    `configs/tyrannosaurus_rex/anatomical/locomote.toml:165`,
-    `configs/brachiosaurus_altithorax/anatomical/locomote.toml:132`,
-    `configs/dibothrosuchus_elaphros/anatomical/locomote.toml:137`), and
+    transitions" (the comment on `[sac] buffer_size` in each stage's
+    `locomote.toml`; since 2026-12-12 the velociraptor's and the T. rex's say
+    that a SAC checkpoint carries no Hold transitions), and
     [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):111-114 counts it against
     forgetting between stages. Nothing in `environments/shared/` saves or
     loads a replay buffer, and a warm start restarts the step counter
