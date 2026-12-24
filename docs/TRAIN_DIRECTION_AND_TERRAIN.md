@@ -56,8 +56,10 @@ See the [known issues](KNOWN_ISSUES.md) for the parent and contact limitations.
 The blocker is heightfield contact. On 2026-09-25 three certified walkers
 (T-Rex, velociraptor, compsognathus) finished every plane episode. On a flat
 heightfield they finished only 1/13, 0/13 and 0/13 (the HIGH terrain blocker
-in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)). Velociraptor's walker also runs at
-3.64–3.66 m/s against its recipes' 2.0 m/s cruise, so its maps are too small.
+in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Velociraptor's walker of
+that day ran at 3.64–3.66 m/s against its recipes' 2.0 m/s cruise, so its maps
+were too small. That walker no longer loads, and since 2026-12-23 the recipes
+cruise at 1.88 m/s on 100 m maps.
 The cleanup plan's decisions 11 (investigate heightfield contact first) and 13
 (re-derive recipe speeds and map sizes from each walker) are recommended, not
 taken. Until both are decided, no terrain pilot should start
@@ -110,7 +112,7 @@ recipes use 1,250 control steps; the other models use 2,500, giving the same
 
 | Species ID | Embodiment | Cruise speed (m/s) | Bump height / depression depth (mm) | Feature radius (m) | Flat spawn radius (m) | Map width (m) |
 |---|---|---:|---:|---|---:|---:|
-| `velociraptor_mongoliensis` | `anatomical` | 2.00 | 10 | 0.45–0.70 | 1.50 | 110 |
+| `velociraptor_mongoliensis` | `anatomical` | 1.88 | 8 | 0.38–0.56 | 1.50 | 100 |
 | `tyrannosaurus_rex` | `anatomical` | 0.89 | 13.5 | 0.52–0.86 | 3.00 | 60 |
 | `brachiosaurus_altithorax` | `anatomical` | 0.75 | 25 | 0.90–1.50 | 3.50 | 50 |
 | `dibothrosuchus_elaphros` | `anatomical` | 0.90 | 6 | 0.32–0.50 | 1.25 | 60 |

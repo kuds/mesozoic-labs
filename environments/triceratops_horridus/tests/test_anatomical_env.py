@@ -58,11 +58,36 @@ def test_torque_range_feet_and_nonpad_contact_termination():
         for foot in morphology.feet:
             assert len(foot.support_geoms) == 3
             assert all(raw.model.geom(i).name.endswith(("_pad_1", "_pad_2", "_pad_3")) for i in foot.support_geoms)
-        assert raw.model.geom("caudal_mass_3").id in raw._body_ground_geoms
+        # Every contact shape but the pads ends the episode when it reaches the ground.
+        assert {raw.model.geom(i).name for i in raw._body_ground_geoms} == {
+            *("ribcage_contact", "cervical_contact", "cranium_contact", "frill_contact", "mandibular_contact"),
+            *(f"caudal_contact_{i}" for i in (1, 2, 3)),
+            *(f"{side}_horn_contact" for side in ("left", "right")),
+            *(
+                f"{side}_{limb}_{part}"
+                for side in ("left", "right")
+                for limb in ("fore", "hind")
+                for part in ("upper_contact", "lower_contact", "foot_mass")
+            ),
+        }
         raw.data.qpos[2] = 1.3  # Root inside healthy height, limbs through the plane
         mujoco.mj_forward(raw.model, raw.data)
         terminated, info = raw._is_terminated()
         assert terminated and info["termination_reason"] == "body_contact"
+
+
+@pytest.mark.parametrize(("nose_down", "reason"), [(30.0, "head_contact"), (-30.0, "tail_contact")])
+def test_an_episode_that_ends_on_the_head_or_the_tail_says_so(nose_down, reason):
+    with gym.make(ADULT.gym_id, reset_noise_scale=0.0) as env:
+        raw = env.unwrapped
+        env.reset(seed=4)
+        # Lifted off its feet and tipped, but inside the healthy height and tilt, so that only one end reaches the ground.
+        raw.data.qpos[2] = 2.1
+        mujoco.mju_axisAngle2Quat(raw.data.qpos[3:7], np.array([0.0, 1.0, 0.0]), np.radians(nose_down))
+        mujoco.mj_forward(raw.model, raw.data)
+        assert not raw._root_termination(raw.torso_id, "torso_height")[0]
+        terminated, info = raw._is_terminated()
+        assert terminated and info["termination_reason"] == reason
 
 
 def test_live_command_and_nonflat_recipe_use_the_adult_ground_plane():

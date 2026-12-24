@@ -208,13 +208,13 @@ def test_catalog_publishes_layered_plant_contract() -> None:
     quadruped = "quadrupedal-heading-free/v1"
     expected = {
         ALLOSAURUS_FRAGILIS: (4, 3, 2, biped),
-        VELOCIRAPTOR_MONGOLIENSIS: (16, 6, 7, biped),
+        VELOCIRAPTOR_MONGOLIENSIS: (17, 7, 8, biped),
         TYRANNOSAURUS_REX: (19, 13, 7, biped),
         BRACHIOSAURUS_ALTITHORAX: (13, 7, 6, quadruped),
         DIBOTHROSUCHUS_ELAPHROS: (12, 4, 4, quadruped),
         COMPSOGNATHUS_LONGIPES: (9, 4, 4, biped),
         COMPSOGNATHUS_LONGIPES_ROBOT: (5, 2, 2, biped),
-        TRICERATOPS_HORRIDUS: (2, 1, 1, quadruped),
+        TRICERATOPS_HORRIDUS: (3, 2, 2, quadruped),
         TRICERATOPS_HORRIDUS_ROBOT: (3, 2, 2, quadruped),
     }
     models = _models(catalog)
@@ -319,16 +319,17 @@ def test_catalog_exports_effective_stage_gates() -> None:
     # Stage-1 reward gates are COLLAPSE RAILS: 0.60 x each species' zero-action
     # statue standing reward at the 1a operating point (reset noise 0.05),
     # measured over 40 episodes with
-    # environments/shared/scripts/stance_quality_baseline.py -- trex 3766.6
-    # (physics r10 with the D-D27 hold task; 3756.8 on physics r8 and r9:
+    # environments/shared/scripts/zero_action_baseline.py -- trex 4341.6
+    # (physics r13; 3766.6 on r10 with the D-D27 hold task; 3756.8 on r8 and r9:
     # the settled width reference, the
     # load gate and the floor-impact, airborne and raw-command terms; 3766.1
     # under the r8 hold task: settled neck target, foot flatness and stance
     # width; 3495.2 on r7 with the 20260810 shaping pack:
     # tail_home_pose 0.25 at the settled-droop targets, action_saturation
     # 0.5, leg broad fraction 0.25; 3241.3 before the pack, 3270.3 at
-    # tolerance 0.20, 3271.8 on the r6 plant), velociraptor 3241.7 (physics
-    # r6, the target-free plant, whose hold stage pays no heading term; 3341.0 on
+    # tolerance 0.20, 3271.8 on the r6 plant), velociraptor 3732.8 (physics
+    # r7; 3728.4 on r6 with the leg term of 2026-12-14 and 3241.7 before it: the
+    # target-free plant, whose hold stage pays no heading term; 3341.0 on
     # the life-size physics r5 with the neck home pose beside the tail, impact and
     # airborne terms; 3091.3 on r4 with the 2026-11-06 terms, 2843.0 on r4
     # before them, 2842.8 on r3 with its stance-quality terms, 1745.8 on the r2 plant),
@@ -362,9 +363,9 @@ def test_catalog_exports_effective_stage_gates() -> None:
         # 3766.6, x0.60 = 2260.0 -> 2260, and for physics r13 (D-D85): statue
         # 4341.6, x0.60 = 2605.0 -> 2600.
         TYRANNOSAURUS_REX: 2600.0,
-        # 0.60 x 3241.7 = 1945.0 -> 1950 nearest-10 (physics r6; 2000 on r5's 3341.0, 1850 on r4's 3091.3, 1710 on
-        # 2842.8 before the 2026-11-06 [env], 1050 on the r2 plant).
-        VELOCIRAPTOR_MONGOLIENSIS: 1950.0,
+        # 0.60 x 3732.8 = 2239.7 -> 2240 nearest-10 (physics r7; 1950 on r6's 3241.7, 2000 on r5's 3341.0, 1850 on r4's
+        # 3091.3, 1710 on 2842.8 before the 2026-11-06 [env], 1050 on the r2 plant).
+        VELOCIRAPTOR_MONGOLIENSIS: 2240.0,
         # 0.60 x 2995.3 = 1797.2 -> 1800 nearest-10 (physics r3; 1200 on r2, 60% of a 2,000 ceiling its falling statue
         # never reached).
         ALLOSAURUS_FRAGILIS: 1800.0,
@@ -432,13 +433,15 @@ def test_catalog_exports_effective_stage_gates() -> None:
     # command jitter stays clean; on the life-size plant of physics r5 the
     # settle peak no longer does (kept and flagged in hold.toml). Every bar
     # was kept on r5's six-heading statue panels (720/720 episodes clean).
+    # The two lengths follow the smaller animal of physics r7 (0.10 and
+    # 0.05 m through r6).
     velociraptor_mongoliensis_stance_v2 = biped_settle | {
         "settle_steps": 100,
-        "max_window_displacement_m": 0.10,
+        "max_window_displacement_m": 0.08,
         "max_settle_peak_floor_force_bw": 2.0,
         "min_support_geom_duty": 0.50,
         "min_support_geom_coverage": 0.80,
-        "max_settle_stance_width_change_m": 0.05,
+        "max_settle_stance_width_change_m": 0.04,
         "min_foot_load_share_statue_ratio": 0.80,
         "min_avg_reward_statue_ratio": 0.60,
         # The T-Rex's D-D27 rails, set on the r4 statue's six-heading panels (2026-11-06).
@@ -497,7 +500,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         TRICERATOPS_HORRIDUS: quadruped_heading
         | {
             "settle_steps": 75,
-            "max_settle_peak_floor_force_bw": 1.4,
+            "max_settle_peak_floor_force_bw": 1.54,
             "max_window_displacement_m": 0.025,
             "min_foot_load_share": 0.16,
             "min_support_geom_coverage": 0.40,
@@ -606,7 +609,7 @@ def test_catalog_exports_effective_stage_gates() -> None:
         expected_walk = _command_walk_gate(biped=not quadruped, flight_cap=model_id != VELOCIRAPTOR_MONGOLIENSIS)
         if model_id in (VELOCIRAPTOR_MONGOLIENSIS, TYRANNOSAURUS_REX):
             expected_walk.update(
-                max_stand_displacement_m=0.07 if model_id == TYRANNOSAURUS_REX else 0.10,
+                max_stand_displacement_m=0.07 if model_id == TYRANNOSAURUS_REX else 0.08,
                 min_stand_all_limb_support_fraction=0.98,
                 max_stand_touchdown_rate=0.125 if model_id == TYRANNOSAURUS_REX else 0.25,
             )

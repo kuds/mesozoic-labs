@@ -70,7 +70,9 @@ EDITED_SINCE_MEASUREMENT = {
     # use the same paths. Both measured models reproduce their seeded quiet and pushed motion.
     # 2026-12-22. Docstring only: _reset_episode_state names the one species that draws its joint jitter again (the
     # T. rex, while one foot is inside the other). The code is identical, and Compsognathus draws nothing there.
-    "environments/shared/base_env.py": "b3c36547e07ab5be9eb139ec94abf740272d8a865e49e64b59ff4a91d1be4ddd",
+    # 2026-12-24. Docstring only: _reward_with_command_tracking no longer gives the range of the models' windows,
+    # which had gone stale. The code is identical, and neither recover stage has a moving command.
+    "environments/shared/base_env.py": "a8baa4534fab6b4690e5d98b113526cae0f203c0dc67ebba04502c3ac53daaee",
     # Decision D-D62: the species reward reads BaseDinoEnv's forward reference and drift anchor, which under the
     # recover stage's command_mode "none" are the spawn arrays it read before (the same golden proves it).
     # The shared gyro helper reports the same root channels without changing the simulated motion.
@@ -88,7 +90,9 @@ EDITED_SINCE_MEASUREMENT = {
     # decision D-D82 (R2) reworded the module docstring (the recover stage); executable tokens identical.
     # Only animal-floor contacts count. The one-ULP fallback for tangent feet is inactive on both
     # Compsognathus models. Their archived contact geometry and push manifests match exactly.
-    "environments/shared/perturbation.py": "2c616955facd558d46c210cc7b7c216a88cbeeb912ff782e3605f84f39da4732",
+    # 2026-12-24. Comment only: home_floor_contacts says when feet round above the floor (pads without a contact margin)
+    # and names the body that did, the adult Triceratops of physics r1. The code is identical.
+    "environments/shared/perturbation.py": "1b947c3d5fd6e3204577a4e0adba4fdc22a27f95d82e86d4f4b27668b9b4dc1c",
     # 2026-12-10, decision D-D82 (R2): the stage ids it names are the same stages under their new ids.  It selects
     # the models whose manifest declares a "recover" stage (was "recovery": the same two Compsognathus models) and
     # builds the measured env from the "hold" stage's [env] (was "stance": the config it records and the two

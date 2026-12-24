@@ -21,7 +21,8 @@ The life-size plant of physics r5 (the maintainer's decision of 2026-11-08)
 keeps both ratios on its 17 position servos: the legs at kp 180 / 120 / 216 /
 120 (hip pitch, hip roll, knee, ankle; forcerange 270 / 96 / 324 / 180), the
 neck, head, tail and the bounded sickle claw (kp 5, 4 N.m; r4's claw was an
-unbounded motor) at 0.8x.  Measured on r5 by these tests' own protocols: 0.0%
+unbounded motor) at 0.8x.  Physics r7, the adult's proportions, keeps the gains
+and the caps.  Measured on r5 and again on r7 by these tests' own protocols: 0.0%
 clipping on every actuator under the home controls (1000 steps), the moderate
 gait (2000 steps) and the sprint excitation (3.5 Hz, full amplitude).
 
@@ -48,7 +49,7 @@ TABLE = ActuatorBoundsTable(
     ratio_tolerance=0.05,
     excitations=(
         # The 0.8x-kp caps clipped hips 34-40% and ankles 22-25% of this moderate gait and collapsed stage 2 twice;
-        # at 1.5x kp it measures 0.0% on r4 and on the life-size r5 plant.  The ceilings keep margin for jitter.
+        # at 1.5x kp it measures 0.0% on r4 and on the life-size r5 and r7 plants.  The ceilings keep margin for jitter.
         Excitation(
             "gait",
             (
@@ -57,7 +58,7 @@ TABLE = ActuatorBoundsTable(
             ),
         ),
         # The knee's sprint headroom: at 0.8x kp (+-145 on kp 180) 30-46% here; at 1.5x kp 0.0% (hips and ankles,
-        # ~11% / ~2% on r4, also measure 0.0% on r5, so only the knee is pinned).
+        # ~11% / ~2% on r4, also measure 0.0% on r5 and r7, so only the knee is pinned).
         Excitation("sprint", (Ceiling("knee", 0.05, tuple(f"{s}_knee_act" for s in LEGS)),), hz=3.5, amplitude=1.0),
     ),
 )

@@ -49,6 +49,14 @@ decisions and proposed sequence.
 Choose `SPECIES`, `EMBODIMENT` and `BEHAVIOR` in the
 [shared training workflow](SB3_TRAINING.md) and select **Run all** for training and reports.
 
+**Body update, 2026-12-23.** *Nanaimoteuthis* has a new body, with the proportions of living finned octopuses
+(decision D-D88, [review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)). Every measurement of the animal below
+belongs to the earlier body, that of commit `5394b859`. The rules of decisions 44 and 51 (the weight) and 54 (the top
+speed) stay and give new values. The net weight of 0.05% is 15.5 N on 3,162 kg. Full amplitude swims at 0.343 m/s, and
+the command range is 0.16–0.32 m/s. The servo gains are 30,400/1,285 for the flap and 5,080/239 for the feather, with
+force limits of 2,040 and 1,640 N·m. The archived hold controller holds 13 of 14 starts at 4 ms and all 14 at 1 ms on
+the new body. No controller has held 0.32 m/s on most starts, and no policy has trained on this body.
+
 ## 1. The question and the answer
 
 The marine examples (`examples/nanaimoteuthis_haggarti`, the fin-swimming coleoid, and `examples/keuppia_levante`,

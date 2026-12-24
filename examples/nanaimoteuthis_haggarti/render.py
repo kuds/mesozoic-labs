@@ -16,7 +16,11 @@ LABELS = ("Fins locked", "Straight stroke", "Turn left", "Turn right")
 BG = "#101d25"
 TEXT = "#edf4f6"
 SUBTEXT = "#a5b9c2"
+# Skin that is too small in the frames to enter the sampled palette: folds, the pale eye region, undersides of the fins.
+SKIN = ("#543139", "#835861", "#8f646e", "#a27a83", "#a87a62", "#c08f7f")
 TILE_W, TILE_H = 260, 150
+# Each view is rendered at four times its size and averaged, so that folds and arm tips do not flicker.
+OVERSAMPLE = 4
 LABEL_H = 24
 PANEL_W = 216
 HEADER_H, FOOT_H = 37, 28
@@ -67,7 +71,10 @@ def render(trajectory: Path, output: Path):
     data = mujoco.MjData(model)
     mantle = model.body("mantle").id
     cam = mujoco.MjvCamera()
-    cam.azimuth, cam.elevation, cam.distance = 76, -33, 8.15
+    cam.azimuth, cam.elevation, cam.distance = 76, -33, 6.6
+    # Lift the dark skin from the dark water.
+    model.vis.headlight.ambient[:] = 0.62
+    model.vis.headlight.diffuse[:] = 0.80
     options = mujoco.MjvOption()
     # Hide the decorative seabed in the tracking cameras. The plot retains the world reference.
     model.geom_group[model.geom("seabed").id] = 5
@@ -96,7 +103,7 @@ def render(trajectory: Path, output: Path):
     span = max(0.1, np.max(high - low)) * 1.22
     bounds = (*((high + low - span) / 2), span)
     frames = []
-    with mujoco.Renderer(model, width=TILE_W, height=TILE_H) as renderer:
+    with mujoco.Renderer(model, width=OVERSAMPLE * TILE_W, height=OVERSAMPLE * TILE_H) as renderer:
         for index, t in enumerate(sample_time):
             sheet = Image.new("RGB", (WIDTH, HEIGHT), BG)
             draw = ImageDraw.Draw(sheet)
@@ -110,9 +117,9 @@ def render(trajectory: Path, output: Path):
                 data.qpos[:] = poses[mode][index]
                 mujoco.mj_forward(model, data)
                 forward = data.xmat[mantle].reshape(3, 3)[:, 0]
-                cam.lookat[:] = data.xpos[mantle] - 2.05 * forward
+                cam.lookat[:] = data.xpos[mantle] - 2.4 * forward
                 renderer.update_scene(data, camera=cam, scene_option=options)
-                sheet.paste(Image.fromarray(renderer.render()), (x, y + LABEL_H))
+                sheet.paste(Image.fromarray(renderer.render()).reduce(OVERSAMPLE), (x, y + LABEL_H))
             trajectory_map(draw, positions, headings, index, bounds)
             draw.text(
                 (10, HEIGHT - 21),
@@ -121,7 +128,7 @@ def render(trajectory: Path, output: Path):
                 fill=SUBTEXT,
             )
             frames.append(sheet)
-    save_gif(output, frames, interval_ms=100, colors=(*COLORS, BG, TEXT, SUBTEXT, "#2a3943"))
+    save_gif(output, frames, interval_ms=100, colors=(*COLORS, BG, TEXT, SUBTEXT, "#2a3943", *SKIN))
 
 
 def main():

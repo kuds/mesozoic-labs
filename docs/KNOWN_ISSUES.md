@@ -65,11 +65,12 @@ robustness, **LOW** = cosmetic / QoL.
   - *Resolved by D-D64:* the per-step tracking reading, D-D62 (16) (a),
     which D-D63 (2) decided. At a moving command the tracking term and the
     gate's in-tolerance test now read a trailing one-stride mean
-    (`[commands] tracking_window_s`, 0.70-1.50 s by model), under the panel
-    protocol `command_panel/v2`; stops and the speed ratio stay per step.
-    Under a command it matches, every reference walk now clears the
+    (`[commands] tracking_window_s`, 0.70-1.50 s by model; 0.63-2.46 s as of
+    2026-12-24), under the panel protocol `command_panel/v2`; stops and the
+    speed ratio stay per step.
+    Under a command it matches, every reference walk of 2026-11-26 cleared the
     in-tolerance fraction and the speed ratio: in tolerance after the settle,
-    its worst episode reads 0.873-1.000, against 0.10-0.86 per step. The
+    its worst episode read 0.873-1.000, against 0.10-0.86 per step. The
     maintainer accepted its boxcar, its one window rule and its window-fill
     settle allowance as recorded on 2026-11-26 (D-D65 (3)); the
     triangular-window fallback stays on record.
@@ -87,7 +88,20 @@ robustness, **LOW** = cosmetic / QoL.
       3042-3045), after a 1.92 s allowance.
     - On the velociraptor one episode, seed 3045, falls at step 373, and its
       truncated trace also fails the lead-swap bar; the other 19 pass every
-      bar.
+      bar. *Update (2026-12-23):* the velociraptor walk rewritten for physics
+      r7 passes every bar on all 20 under its matched 0.230 m/s, and the
+      gate passes.
+    - *Update (2026-12-24):* the adult Triceratops walk on physics r2 (D-D87)
+      is an exception under its matched 0.243 m/s. It clears the speed ratio
+      on 20 of 20, but the in-tolerance fraction on only 18: the other two
+      read 0.54 and 0.57 against the 0.60 bar. It also fails `heading_settle`
+      on 20 of 20, on its scripted start. The gate's window first reads in
+      tolerance at 4.2-6.5 s (its speed alone at 3.9 s), after a 3.46 s
+      allowance. On a zero command every motor gives zero torque. Only 2 of
+      this panel's 5 zero commands then hold the stop, against the 0.60
+      bar, and 3 of the 5 of the committed panel. In the others the animal
+      still sways faster than 0.026 m/s 1.1-1.4 s after the start, and 1 s
+      is allowed.
     - At the dibothrosuchus' and the velociraptor's matched commands, which
       lie inside their velocity tolerances, even the statue reads in
       tolerance; there the speed ratio and the gait clause are what the
@@ -195,6 +209,14 @@ robustness, **LOW** = cosmetic / QoL.
   seeds while the impact term prices only from 3.0 body weights, stays at
   2.0 by the maintainer's decision of 2026-11-09, as a settle-window chatter
   screen (it admits σ 0.02–0.03; `hold.toml`).
+  *Update (2026-12-23):* one seed certified on physics r6, which moves like
+  r5 (run `20261215_160857`), with its left MTP pad loaded on every window
+  step. Physics r7 (D-D86, `configs/plant_versions.toml` note 31) refuses that
+  checkpoint and nothing has trained on r7, so this entry stays open. The r7
+  statue stands on pad / digit III / digit IV at 0.331 / 0.345 / 0.324 of each
+  foot's load. It reaches the horizon on 40/40 to σ 0.10, 38/40 at 0.11, 17/40
+  at 0.135 and 0/40 from 0.20. Under N(0, 0.05) command noise it breaks the
+  settle-peak bar of 2.0 on 36 of 40 seeds.
 
 <!-- The two items below come from the 2026-08-05 stage-1 bounce
      investigation and its addenda; full evidence in
@@ -1175,6 +1197,10 @@ robustness, **LOW** = cosmetic / QoL.
   half the peak now stop a run with up to ten stand commands out of 30 for
   Brachiosaurus and up to nine for Dibothrosuchus. The default evaluation
   seed gives four stands for each, so both would stop in that case.
+  **2026-12-23 update (decision D-D86).** On velociraptor physics r7 the
+  stance floor is 0.45 x 3732.8 = 1679.8 and the walk's 2.4 x 928.3 = 2227.9.
+  From the matched reference walker's level a return to standing stops the
+  run at 6 or fewer stands of 30 again, on 84.7% of evaluation seeds.
 - **LOW** — **an early stop by the collapse backstop is invisible in the run
   records (verified 2026-09-23).** Run `20260923_020654` stopped both nodes
   at 1,450,000 steps; `stage_config.json` keeps the budget in `run.timesteps`
@@ -1277,7 +1303,8 @@ robustness, **LOW** = cosmetic / QoL.
   T. rex's neck is; the head-tip and skull height terminations (0.07 m and
   0.28 m, every physics substep) end a head dip on the flat floor before any
   head geom touches it. The T. rex's probe pattern is now the template for
-  terrain.
+  terrain. *Update (2026-12-23):* on physics r7 (D-D86) the two limits follow
+  the smaller body, 0.06 m and 0.25 m.
 
 - **MEDIUM** — **the policy saturates its action bound, and the
   `diagnostics/action_*` family mixes pre-clip and post-clip quantities.**
@@ -1424,10 +1451,12 @@ robustness, **LOW** = cosmetic / QoL.
   slope discontinuity at action 0 (the two piecewise segments span
   home→min and home→max, which are unequal), so zero-mean Gaussian
   exploration produces a physically biased mean command away from home
-  wherever the home control is off-midpoint. The listed Velociraptor effect
-  is hip pitch ≈ −0.29 rad toward flexion, knee ≈ −0.16, ankle ≈ +0.13 at
-  σ=1; the T-Rex lower-body home controls are midpoint-aligned, so its
-  asymmetry is limited to neck/head controls. If a fresh run's early training
+  wherever the home control is off-midpoint. On the Velociraptor of July 2026
+  the effect was hip pitch ≈ −0.29 rad toward flexion, knee ≈ −0.16 and
+  ankle ≈ +0.13 at σ=1. On physics r7 it is at most 0.04 rad, except
+  at the sickle claws, whose mean command sinks by 0.21 rad. The T-Rex
+  lower-body home controls are midpoint-aligned, so its asymmetry is limited
+  to neck/head controls. If a fresh run's early training
   looks persistently off-home while `algo_std` is still ≈1.0, suspect this
   bias before suspecting rewards; possible mitigations (smaller
   `log_std_init`, a smoothed mapping) are interface experiments and must be
@@ -1536,7 +1565,9 @@ robustness, **LOW** = cosmetic / QoL.
   walker no longer loads since T-Rex physics r8 (D-D24, 2026-10-06), nor the
   velociraptor walker since velociraptor physics r3 (D-D25, the same day),
   whose keyframe puts the toes at −0.5 mm of contact instead of −44.6 mm; the
-  finding stands for the walkers that replace them.
+  finding stands for the walkers that replace them. *Update (2026-12-23):* on
+  velociraptor physics r7 (D-D86) the terrain recipes cruise at 1.88 m/s on
+  100 m maps with 125 mm cells. No walker has been trained for this body.
 
 <!-- The items below come from the 2026-09-28 gait audit: CPU replays of
      the certified nodes and zero-action rollouts of every stage gate, with
@@ -1809,14 +1840,16 @@ robustness, **LOW** = cosmetic / QoL.
 - **MEDIUM** — **hold exploration noise is set against the statue's noise
   cliff on two plants only (read from the configs 2026-11-26).** The
   velociraptor (std 0.10, `log_std_init = -2.30`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:259`) and the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:279`) and the
   anatomical Compsognathus (0.135, `-2.0`,
   `configs/compsognathus_longipes/anatomical/hold.toml:207`) start at a σ
   their statue was measured to survive (the entry "σ 0.20 of exploration noise
   topples the anatomical compsognathus statue" has its numbers), and only they
   have a noise-tolerance test (`test_anatomical_noise_tolerance.py` in
   `environments/velociraptor_mongoliensis/tests/` and
-  `environments/compsognathus_longipes/tests/`). The T. rex's 0.22 (`-1.5`,
+  `environments/compsognathus_longipes/tests/`). *2026-12-23:* on
+  velociraptor physics r7 the statue stands on 40/40 at its 0.10 and on 38/40
+  at 0.11. The T. rex's 0.22 (`-1.5`,
   `configs/tyrannosaurus_rex/anatomical/hold.toml:518`) was set from reward
   cost and short PPO runs and sits above its statue's cliff by decision
   (D-D27). The rest have no measurement:
@@ -1857,6 +1890,9 @@ robustness, **LOW** = cosmetic / QoL.
   the Allosaurus statue stands on 2/20: it rocks back off its toes onto the
   heel pads (`docs/investigations/ALLOSAURUS_HOLD_SERVOS_2026_12.md` §7).
   The robot and the two quadrupeds remain open.
+  *Update (2026-12-24).* The adult Triceratops starts at std 0.20
+  (`log_std_init = -1.6`). On physics r2 (D-D87) its statue reaches the
+  horizon on 40/40 seeds at σ 0.2 and 0.5 and on 38/40 at 1.0.
 
 - **MEDIUM** — **locomotion gates average per-episode means, so a policy that
   lunges and falls passes (executed 2026-09-28).** An episode's speed is the
@@ -1907,6 +1943,27 @@ robustness, **LOW** = cosmetic / QoL.
   when the current certified pair is available. The existing recovery
   qualification targets remain unchanged.
 
+- **MEDIUM** — **the velociraptor's recover pushes are too weak to judge a
+  policy on physics r7 under most posture limits (measured 2026-12-23,
+  decision D-D86).** The stage pushes with 1.2 times the capture velocity
+  (`configs/velociraptor_mongoliensis/anatomical/recover.toml`), 22.5 N for
+  0.2 s. The zero action stays up through these pushes on 40 of the 40 panel
+  seeds 3042–3081 (20 of 40 on r6). The gate asks a policy to recover more
+  often than the zero action, by `min_paired_success_delta_lcb` 0.10. On 40
+  episodes even a policy that never fails reaches that only if the zero action
+  fails on 14 or more. The posture limits that decide what counts as recovered
+  are 1.5 times the 99.9th percentiles of the certified hold's quiet stand,
+  and no hold is certified on r7. With the limits of both Compsognathus
+  profiles (5 mm, 0.08 rad, 0.08 m/s) the zero action recovers on 40 of 40 (9
+  of 40 on r6). With limits of 2 mm, 0.02 rad and 0.03 m/s or wider it
+  recovers on 27 or more, so the gate is out of reach. With the limits of its
+  own quiet stand (1.4 mm, 0.0125 rad, 0.018 m/s) it recovers on 1. At 1.5
+  times the capture velocity (28.1 N) it stays up on 15 and recovers on 6
+  under the Compsognathus limits. Open: after the first certified r7 hold,
+  freeze the two null panels before the recover stage trains, and raise the
+  multiple if the zero action recovers too often. That moves the recover task
+  digest.
+
 - **LOW** — **a Compsognathus hold is checked against its recovery judge
   only when the recover node starts (read from the code 2026-11-26).** The
   95% quiet safe-set occupancy a hold checkpoint must reach before its
@@ -1927,10 +1984,9 @@ robustness, **LOW** = cosmetic / QoL.
 
 - **MEDIUM** — **knee, shin and proximal-tail floor contact never ends an
   episode on T-Rex, velociraptor, brachiosaurus or dibothrosuchus (read from
-  the code, clearances measured 2026-09-28).** Their `_body_ground_geoms` hold
-  only the torso (and belly), head and distal tail (`tyrannosaurus_rex/base_env.py:471-478`,
-  `velociraptor_mongoliensis/base_env.py:314-321`, `brachiosaurus_altithorax/base_env.py:238-244`,
-  `dibothrosuchus_elaphros/base_env.py:254-261`; velociraptor adds its neck), so a policy
+  the code, clearances measured 2026-09-28).** Their `_body_ground_geoms`, set
+  in each species' `base_env.py`, hold only the torso (and belly), head and
+  distal tail (velociraptor adds its neck), so a policy
   may kneel or crawl while the root stays above the height floor. Settled
   clearance of the lowest such geom, then the root drop allowed: T-Rex tibia
   0.157 m, 0.226 m; velociraptor metatarsus already touching, 0.194 m;
@@ -1952,6 +2008,9 @@ robustness, **LOW** = cosmetic / QoL.
   non-terminating geom is the metatarsus shaft, 14.4 mm clear (then the claw
   19.5 mm and the shank 109 mm), and the height floor of 0.33 m allows a
   root drop of 0.219 m.
+  *Update (2026-12-23):* on velociraptor physics r7 (D-D86) the shaft is
+  11.5 mm clear (then the claw 31.6 mm and the shank 135 mm), and the height
+  floor of 0.27 m allows a root drop of 0.172 m.
 
 <!-- The items below come from the 2026-08-28 RL pipeline gap review
      (reviews/RL_PIPELINE_GAP_REVIEW_2026_08.md, whose appendix B records
@@ -2023,7 +2082,7 @@ robustness, **LOW** = cosmetic / QoL.
   stays manual ([NEXT_STEPS.md](NEXT_STEPS.md) asks for a re-judgement on
   7042–7081 before a T-Rex stance is handed on), and of the other stances only
   the velociraptor's declares the rail (2026-11-06,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:539`; the
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:597`; the
   anatomical Compsognathus is the next entry).
 
 - **MEDIUM** — **the anatomical Compsognathus hold certifies on the
@@ -2034,10 +2093,10 @@ robustness, **LOW** = cosmetic / QoL.
   (`configs/compsognathus_longipes/anatomical/hold.toml:199-201`). Only the
   T. rex and the velociraptor declare `certification_seeds = 2`
   (`configs/tyrannosaurus_rex/anatomical/hold.toml:1030`,
-  `configs/velociraptor_mongoliensis/anatomical/hold.toml:665`), the
-  500,000-step checkpoint archive (:1049 and :657), the hop watch that stops a
-  seed still hopping when the entropy bonus runs out (:1152-1167 and :676-689)
-  and the `max_hop_or_fall_episodes = 1` rail (:887 and :539). The
+  `configs/velociraptor_mongoliensis/anatomical/hold.toml:730`), the
+  500,000-step checkpoint archive (:1049 and :722), the hop watch that stops a
+  seed still hopping when the entropy bonus runs out (:1152-1167 and :741-755)
+  and the `max_hop_or_fall_episodes = 1` rail (:887 and :597). The
   Compsognathus hold declares none of them and gives a reason for the rail
   alone ("adding one is a separate threshold decision", :354-355). So its
   default of one seed (`gate_schema.py:594-601`) publishes a single certified
@@ -2054,6 +2113,9 @@ robustness, **LOW** = cosmetic / QoL.
   [adult Triceratops](investigations/ADULT_TRICERATOPS_HOLD_2026_12.md)
   uses pyramidal friction, so diagonal turns can change drift even
   with identical commands. Earlier adult passes cover 0° only.
+  *Update (2026-12-24):* the same holds on physics r2 (D-D87). One set of
+  foreleg commands drifts 17 mm at 0° and 34 mm at 45°, where 25 mm are
+  allowed.
   Both r8 T. rex stances stood only near the heading
   they trained at (measured 2026-10-07). The hold stage spawns every episode facing +x (yaw 0, the
   prey within about ±11°), and up to policy interface r13 the T-Rex
@@ -2429,7 +2491,7 @@ robustness, **LOW** = cosmetic / QoL.
     reach the reward through the command. The policy sees a command once it switches, not
     when the switch is due.
   - The command-tracking window (D-D64): at a moving command `reward_tracking` averages the
-    samples since reset until the window fills, `min(k, N)` of them (`N` 45-240 steps by
+    samples since reset until the window fills, `min(k, N)` of them (`N` 45-246 steps by
     model). D-D65 (3) accepted that window fill.
   - First-step initialisation: the shared action filter seeds itself from the first action
     (`_step_count == 0`), so on the T. rex and the Triceratops robot the first reward prices
@@ -2460,6 +2522,9 @@ robustness, **LOW** = cosmetic / QoL.
   the phase-on screens and the T. rex show it, and whether it matters for locomote or a
   build. The run's `gate_progress.npz` (`action_ac_rms_per_actuator`,
   `action_freq_hz`) shows it.
+  *Update (2026-12-23):* that policy belongs to physics r6, and physics r7
+  (D-D86) refuses its checkpoint. Whether a hold trained on r7 chatters in the
+  same way is not known.
 
 ## Infrastructure
 
@@ -2894,7 +2959,7 @@ robustness, **LOW** = cosmetic / QoL.
 - **LOW** — **nothing launches the seed replicates a two-seed publication bar
   needs (read from the code 2026-11-26).** The velociraptor and T. rex hold stages
   declare `certification_seeds = 2`
-  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`,
+  (`configs/velociraptor_mongoliensis/anatomical/hold.toml:730`,
   `configs/tyrannosaurus_rex/anatomical/hold.toml:1030`): the deliverable
   stays provisional until two distinct-seed runs of one recipe certify it.
   `replication.discover_replicates` (`environments/shared/replication.py:100`)
@@ -2985,19 +3050,6 @@ Neutral-action stability and truly actuator-disabled passive behavior are now
 separate test contracts. Layered policy, physics, visual, and source identities
 are documented in [PLANT_CONTRACT.md](PLANT_CONTRACT.md).
 
-### An MJCF comment names the stages by their names before D-D82 — open (2026-12-10)
-
-- **LOW** — **a list of load-bearing constants still uses the old stage names.**
-  `velociraptor_mongoliensis_anatomical.xml:498` names "the
-  stance and locomotion gate rails", which are now the hold and locomote
-  stages' rails. The comment is a standing instruction (what to re-measure
-  after an edit), not a record. It was left unchanged because the plant
-  contract's source closure hashes the MJCF bytes
-  ([PLANT_CONTRACT.md](PLANT_CONTRACT.md)), and the D-D82 renames move no
-  plant digest. Update the comment at the next edit of its MJCF, which moves
-  that source closure anyway. (The T. rex's comment was updated with physics
-  r13.)
-
 ### Brachiosaurus mesh fingerprints on macOS ARM64
 
 The anatomical Brachiosaurus uses the Linux x86-64 reference for visual revision 3.
@@ -3067,6 +3119,20 @@ its other findings are closed by velociraptor physics r5, the life-size
 plant (the maintainer's decision of 2026-11-08; note 22 and the review's
 dated status note), as each item below says. Measured on the r5 MJCF by the
 review's protocol (home keyframe, `key_ctrl` held, 3000 MuJoCo steps).
+
+*Update (2026-12-23):* physics r7 (D-D86, `configs/plant_versions.toml` note 31) rebuilds the body to the
+evidence-based proportions of an adult ([review](reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md)). The items
+below stay closed and keep the values of their dates. The femur of 238.0 mm behind the 0.416 in the first one comes
+from a printed table that the photographs in the same paper contradict: they show 189 mm for the femur and 227.5 mm
+for the tibiotarsus, so MT III / femur is 0.52 and tibiotarsus / femur 1.20. On r7 the joint centers are 168, 228 and
+103 mm apart, the metatarsus shaft sits 11.6 mm clear of the floor, and the pad and digits III and IV carry
+0.331 / 0.345 / 0.324 of each foot's load. Each claw's ±4 N·m is 62 N at its farthest point, 0.42 body weights. The
+knee is at 112° and the ankle at 136° interior, the femur 43° from vertical, and hip pitch, knee and ankle still rest
+at 50% of their ranges. Upper arm, forearm and hand are 127, 98 and 177 mm long, 81% of the three leg distances
+together, and each arm weighs 0.135 kg. Of the residuals, the center of mass in Macaulay et al.'s neutral posture sits
+0.046 m below the hip, further from their 0.065–0.078 m than r5's, the digit III and IV capsules are 779 and
+676 kg/m³, and a straightened shank now meets the upper arm, once the hip flexes 30° past the stance. It reaches the
+hand and the forearm nowhere in the hip's range.
 
 - ~~**HIGH (fidelity) — the metatarsus is 78% too long**~~ **FIXED** (physics
   r5): femur 238.0, tibia 255.0 and MT III 99.1 mm joint to joint, IGM
@@ -3300,6 +3366,49 @@ note 15 and the stance-hack audit's §11). What it leaves open:
   sections 4.3, 5, 7 and 10; 2026-12 Triceratops build review: SIM-1, SIM-5,
   SIM-8, KP-1, MODEL-1)
 
+### Adult Triceratops plant — open (2026-12 proportions review)
+
+Physics r2 (decision D-D87, `configs/plant_versions.toml` note 32) rebuilt the adult to the
+evidence-based proportions of an animal the size of the Smithsonian mount USNM 4842
+([review](reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md)). No policy has trained on it. What
+it leaves open:
+
+- **MEDIUM** — **strong motor commands push the head or the tail to the
+  ground (measured 2026-12-24).** At rest the beak is 0.50 m and the tail
+  0.77 m above the ground (r1 1.31 and 1.36 m), and an episode ends when
+  either touches it. After 3 s of mild noise and 2 s with every motor held
+  near 90% of its limit in a random direction, 12 of 40 trials still stand
+  (r1 38). In 15 the head touches the ground and in 10 the tail. In 3 the
+  trunk tilts too far. The noise at which PPO starts does not do this: with
+  independent random commands of standard deviation 0.2 and 0.5 the animal
+  stands on 40 of 40 starts, and with 1.0 on 38 (r1 40 each). In the other
+  two a forefoot landed so hard that the shape inside it touched the ground.
+  Open: whether it slows training. Read in the logs of the first Hold run how
+  many training episodes end by `head_contact` and `tail_contact`. A
+  `body_contact` is any other part.
+- **LOW** — **the scripted walk has little left of three limits (measured
+  2026-12-24).** In the right turn a sole comes within 0.256 m of the trunk's
+  midline, where 0.25 m is the limit. The level walk must be faster than
+  0.23 m/s and reaches 0.243 m/s. On the descent of 8° the center of mass
+  leaves the support by 110 mm, where 120 mm are allowed. After a change of a
+  mass, a length, a motor or a constant of the walk, run the level walk, both
+  turns and all ten courses again.
+- **LOW** — **the forefeet roll, because no joint turns the hand sideways.**
+  In the level walk they roll outward by up to 7° under load (r1 6°). On the
+  cross slopes of 5° it is up to 15° (r1 9°), and the visible foot reaches up
+  to 10 mm into the ground (r1 up to 14 mm in the first steps and up to 2 mm
+  after them). A second axis at the wrist would change the actions and needs
+  evidence for its range.
+- **LOW** — **no motion at the fastest command has been shown.** The scripted
+  walk has one pace, 0.243 m/s, and Locomote asks for up to 0.26 m/s. The
+  speed that the evidence assumes for a natural walk, about 0.6 m/s, was not
+  tried.
+- **LOW (fidelity)** — **four choices wait for better evidence:** the bend of
+  the foreleg with the height of the shoulders (0.99–1.35 m), the tilt of the
+  head (10–45°), the droop of the tail, and the joint ranges of the neck, jaw,
+  knee, ankle and tail. The review names the most important sources that could
+  not be opened.
+
 ### Marine cephalopod references — open (2026-12 cephalopod physics review)
 
 The [swimmer solver](../examples/shared/hydrodynamics.py) now supplies the acceleration
@@ -3308,6 +3417,10 @@ coefficients, scaled servo gains and 0.05% net weight. Native XML stepping still
 changes. The native-force regression test guards against double counting on an engine upgrade.
 The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the revised model.
 (2026-12 cephalopod physics review S1–S5 and S7)
+
+*Note 2026-12-23 (decision D-D88):* *Nanaimoteuthis* has a new body with the proportions of living
+finned octopuses ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)). Measurements dated before
+that day belong to the earlier body, that of commit `5394b859`.
 
 - **HIGH** — **closed-loop Hold results are sensitive to roundoff as well as to the timestep.**
   Scaling the solver's added inertia by 1 ± 1e-15 to 1e-14, a few units in the last place and
@@ -3327,12 +3440,59 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   attributed the 9004 result to the timestep. The
   [recheck's dated text](investigations/swimmer_hydrodynamics_2026_12/README.md#feedback-across-the-same-14-starts)
   of 2026-12-12 presented it as a timestep comparison without naming a cause.
+  *Update (2026-12-23):* on the new body seeds 9004 and 8006 pass at both timesteps. The one miss
+  of the 28 runs is seed 8002, which tilts by 21.9° at 4 ms and passes at 1 ms. That is roundoff
+  too: all five perturbed 4 ms runs of it passed, with at most 10.6° of tilt.
 - **MEDIUM** — **the swimmer's coefficients and weight remain assumptions.** The S7 fin
   coefficients reduce angular drag and remove the Magnus term. The arm crown still uses the
   original drag coefficients. Its projected area, wake interactions and the animal's density
-  are uncertain. The 0.05% deficit (13.9 N) is half the 0.1% deficit held by a specially tuned
+  are uncertain. The 0.05% deficit (15.5 N) is half the 0.1% deficit held by a specially tuned
   full-state controller. That factor of two describes lift capacity, without guaranteeing any
   particular controller will hold. (2026-12 cephalopod physics review S6, S7 and S10)
+  *Update (2026-12-23):* the same controller held 0.1% on 14 of 14 starts at both timesteps with the
+  earlier body. On the new one it holds 14 of 14 at 4 ms and 12 of 14 at 1 ms. The largest deficit
+  that the new body can hold was not searched for.
+- **MEDIUM** — **the swimmer's web has no mass and no water force (2026-12-23).** The web between the
+  arms of *Nanaimoteuthis* reaches almost to the arm tips now, and it is only drawn. It would hold
+  about 1.0 m³. With it the animal would weigh about 4.2 t instead of the simulated 3.2 t. Its drag,
+  its inertia and the water it carries along are missing, so the animal probably speeds up and turns
+  too easily. A fix needs a model of a soft, folded web that can be tested. None was tried.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **MEDIUM** — **the swimmer's fin stroke is probably far too fast for its size (2026-12-23).** It takes
+  2 s. Small living finned octopuses take 3 to 9 s when they cruise. The value chosen for an animal of
+  8 m is 12 s, and 7 to 25 s would be defensible. The speeds of the model therefore say nothing about
+  the speed of the animal. A slower stroke changes the lift, the servo loads and the command range, so
+  it needs new controllers and new training settings.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **LOW** — **the swimmer's arms pass through each other (2026-12-23).** Contacts are switched off for
+  every part of the model, so the zero contacts in `validation.json` prove nothing. The hulls of
+  neighboring arms overlap at their bases by up to 0.12 m. With the fins working against each other for
+  40 s, the outer sections of neighboring arms run up to 0.07 m into each other. The arms of the
+  earlier body stayed apart (item S13 of the 2026-12 cephalopod physics review). Contacts between the
+  arms would need hulls that do not overlap at rest.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **LOW** — **the swimmer's fins do not bend (2026-12-23).** Each is one rigid blade on a hinge at the
+  body. In living finned octopuses the inner half is stiff and the outer half bends. A second joint at
+  about half the length changes the forces of every stroke, so it needs new servo gains and new
+  controllers. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#limits))
+- **MEDIUM** — **the swimmer noses down when nothing corrects its pitch (2026-12-23).** The fins of the
+  new body sit 0.10 m above its axis. In 40 s of the full stroke without feedback it tilts by up to
+  11.6° and leaves the ±0.5 m depth band after 20.6 s. The earlier body tilted 5.1° and left it after
+  34.6 s. With the hinges on the axis the new body stays inside. The height is an estimate with a
+  range of 0 to 0.25 m. A policy has to learn the correction. If training fails on depth or tilt,
+  look here first. ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#swimming-results))
+- **MEDIUM** — **nobody has shown that the swimmer can hold its cruise command (2026-12-23).** The
+  command range follows the faster body and is 0.16–0.32 m/s. The study's cruise controller, tuned
+  for the earlier body at 0.27 m/s, passes 1 of 14 starts at 0.32 m/s with 4 ms steps and 1 with
+  1 ms steps. With its eight constant terms tuned again it passes 5 of 14 at 4 ms and 2 of 14 at
+  1 ms. No policy has trained on the new body for any behavior. Tune all 70 terms again or train a
+  policy. If neither holds 0.32 m/s, lower the command.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#hold-and-cruise-panels))
+- **LOW** — **the swimmer's size and build are choices (2026-12-23).** Only lower jaws of
+  *Nanaimoteuthis* are fossil. The published total length is 6.6–18.6 m, and the model is 8 m long. It
+  follows *Cirrothauma magna*. The shorter-webbed, more muscular *Cirroctopus* would fit the jaws as
+  well. Revisit both when more of the animal is described.
+  ([review](reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#what-is-known-and-what-is-not))
 - **MEDIUM** — **the swimmer has no passive righting moment.** The available buoyancy offset
   for a chambered *Nautilus* does not transfer to a gelatinous finned octopus. Buoyancy
   acts at each link's center of mass until there is evidence for a different lever arm.
@@ -3364,7 +3524,7 @@ The [recheck](investigations/swimmer_hydrodynamics_2026_12/README.md) covers the
   from 56.2 to 49.5 or 47.6 mm, short of the task's 55 mm largest move. (2026-12 cephalopod
   physics review: K5)
 - **LOW** — **the original steering pilot allows a precomputed finish.** A one-second yaw
-  couple of up to ±200 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
+  couple of up to ±250 N·m begins between 4 and 8.5 s on *Nanaimoteuthis*. A policy can observe
   the change and then follow a precomputed sequence. The
   [original study](reviews/CEPHALOPOD_PHYSICS_REVIEW_2026_12.md) measured this effect with
   the previous swimmer and the retired tabletop task. Testing continuous feedback would require a
@@ -3420,11 +3580,9 @@ path in that repository.
   that have moved (read from the code 2026-11-26).** Three claims are wrong:
   - *The buffer.* The velociraptor, T. rex, brachiosaurus and dibothrosuchus
     locomote stages size `buffer_size = 1_000_000` because it "retains Stage 1 balance
-    transitions"
-    (`configs/velociraptor_mongoliensis/anatomical/locomote.toml:135`,
-    `configs/tyrannosaurus_rex/anatomical/locomote.toml:165`,
-    `configs/brachiosaurus_altithorax/anatomical/locomote.toml:132`,
-    `configs/dibothrosuchus_elaphros/anatomical/locomote.toml:137`), and
+    transitions" (the comment on `[sac] buffer_size` in each stage's
+    `locomote.toml`; since 2026-12-12 the velociraptor's and the T. rex's say
+    that a SAC checkpoint carries no Hold transitions), and
     [RL_TRAINING_PLAN.md](RL_TRAINING_PLAN.md):111-114 counts it against
     forgetting between stages. Nothing in `environments/shared/` saves or
     loads a replay buffer, and a warm start restarts the step counter
@@ -3433,8 +3591,8 @@ path in that repository.
     random steps.
   - *The ratio.* SB3 counts `train_freq` in vector-env steps, each `n_envs`
     transitions. `train_freq = 16` with `gradient_steps = 8`, commented "2:1
-    data-to-update ratio" (the velociraptor's `hold.toml:295-296` and
-    `locomote.toml:137-138`, the T. rex's `hold.toml:575-576` and
+    data-to-update ratio" (the velociraptor's `hold.toml:321-322` and
+    `locomote.toml:125-126`, the T. rex's `hold.toml:575-576` and
     `locomote.toml:168-169`, the dibothrosuchus' `hold.toml:75-76`), is 8
     transitions per update on the notebook's 4 envs and 16 on the CLI's 8; the
     brachiosaurus' 4 and 4, "Match train_freq to maintain update-to-data
@@ -3446,11 +3604,11 @@ path in that repository.
     derives it.
   - *"Match PPO".* `learning_rate = 3e-4` is commented "Match PPO starting LR"
     on the velociraptor, brachiosaurus and dibothrosuchus hold stages
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:288`,
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:314`,
     `configs/brachiosaurus_altithorax/anatomical/hold.toml:50`,
     `configs/dibothrosuchus_elaphros/anatomical/hold.toml:68`) and `gamma =
-    0.99` "Match PPO" on the first two (:290, :53), beside `[ppo]` tables at
-    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:289)
+    0.99` "Match PPO" on the first two (:316, :53), beside `[ppo]` tables at
+    3e-5 and 0.98; the velociraptor's `batch_size = 256` "matches PPO" (:315)
     and the brachiosaurus' is "Larger than PPO's 64" (:51), where both `[ppo]`
     tables say 128. The T. rex's `train_freq` and `gradient_steps` cite the
     "proven raptor SAC config" (`hold.toml:575-576`,
@@ -3724,7 +3882,7 @@ path in that repository.
     tolerance in the locomote env (:152-159). The default chain does neither
     and warm-starts the locomote stage from one seed's hold: `certification_seeds = 2`
     is a publication bar, not a gate threshold
-    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:665`);
+    (`configs/velociraptor_mongoliensis/anatomical/hold.toml:730`);
   - the Allosaurus, added 2026-11-21 and the only torque-driven plant, trains
     on near-default tables, three `[ppo]` keys and two `[sac]` keys
     (`configs/allosaurus_fragilis/anatomical/hold.toml:11-18`, copied into
@@ -3792,7 +3950,7 @@ path in that repository.
     cell refuses it under SAC since decision D-D79, 2026-11-28);
   - the T. rex and velociraptor holds' mirror-symmetric PPO (`[ppo] symmetry
     = "mirror_kl"`, `configs/tyrannosaurus_rex/anatomical/hold.toml:511` and
-    `configs/velociraptor_mongoliensis/anatomical/hold.toml:252`) is dropped
+    `configs/velociraptor_mongoliensis/anatomical/hold.toml:272`) is dropped
     with no log: `pop_symmetry_config` runs only
     when `algorithm == "ppo"` (`train_base.py:2106`);
   - the T. rex recover stage, whose TOML says "this stage is PPO-only" and extends

@@ -52,7 +52,7 @@ def test_feedback_reaches_signed_targets_and_beats_unguided_command(env_type, ta
             env.step(action)
 
 
-@pytest.mark.parametrize(("env_type", "target", "limit"), [(FinHeadingEnv, "target_heading_deg", 4)])
+@pytest.mark.parametrize(("env_type", "target", "limit"), [(FinHeadingEnv, "target_heading_deg", 4.3)])
 def test_goal_bounds_and_failure_transition(env_type, target, limit):
     env = env_type()
     bad = [{target: limit * 2}, {target: np.nan}, {"unrecognized": 0.0}, {target: 0.0, "unrecognized": 0.0}]
@@ -96,9 +96,9 @@ def test_scripted_controller_holds_every_evaluation_goal(env_type):
 
 
 def test_fin_heading_success_requires_the_turn_to_stop():
-    # A constant command crosses the target in the final second while still turning at about 0.47 deg/s.
+    # A constant command crosses the target in the final second while still turning at about 0.63 deg/s.
     env = FinHeadingEnv()
-    env.reset(options={"target_heading_deg": 3, "start_heading_deg": -3.15, "yaw_torque_N_m": 0.0})
+    env.reset(options={"target_heading_deg": 3, "start_heading_deg": -4.15, "yaw_torque_N_m": 0.0})
     for _ in range(env.max_steps):
         *_, info = env.step(np.array([0.7], dtype=np.float32))
     assert info["hold_error"] < env.hold_tolerance_deg and info["hold_yaw_rate_deg_s"] > env.still_deg_s
@@ -107,7 +107,7 @@ def test_fin_heading_success_requires_the_turn_to_stop():
 
 def test_fin_heading_start_option_pins_the_bearing_and_a_seed_fixes_the_episode():
     env = FinHeadingEnv()
-    for start in (-4.0, -2.5, 0.0, 4.0):
+    for start in (-4.3, -2.5, 0.0, 4.3):
         obs, info = env.reset(seed=3, options={"target_heading_deg": 2.0, "start_heading_deg": start})
         assert info["start_heading_deg"] == start
         assert info["heading_deg"] == pytest.approx(start, abs=1e-12)
@@ -149,8 +149,8 @@ def test_fin_heading_turns_the_same_from_every_start():
 
 
 def test_fin_heading_fixed_schedule_fails_from_another_start():
-    # Full action for 4.2 s then the straight stroke holds 3.6 degrees from zero. A start 2 degrees
-    # either side shifts the final heading by the same 2 degrees, well outside the tolerance.
+    # Full action for 4.2 s then the straight stroke turns 4.0 degrees from zero and holds a goal of 3.87. A start
+    # 2 degrees either side shifts the final heading by the same 2 degrees, well outside the tolerance.
     env = FinHeadingEnv()
     goal = 0.9 * env.goal_limit
     turn_for = round(4.2 / env.decision_dt)
@@ -216,9 +216,9 @@ def test_fin_heading_disturbance_is_seeded_pinnable_and_unobserved():
 
 def test_fin_heading_disturbance_defeats_replayed_commands_but_not_feedback():
     # The scripted commands recorded for a goal and start with no disturbance hold it when replayed in calm water,
-    # but each evaluation couple shifts the replayed heading about 1.2 degrees, beyond the 0.5 degree tolerance.
+    # but each evaluation couple shifts the replayed heading about 1.3 degrees, beyond the 0.5 degree tolerance.
     # Feedback holds the same goal under each couple. Commands recorded under one evaluation couple hold its
-    # episode and miss under the other: the two leave the same schedule's final-second headings about 2.4 degrees
+    # episode and miss under the other: the two leave the same schedule's final-second headings about 2.8 degrees
     # apart, well over twice the tolerance, so a policy that ignores observations after reset holds at most one.
     env = FinHeadingEnv()
     options = {"target_heading_deg": 2.5, "start_heading_deg": -2.0}
@@ -227,7 +227,7 @@ def test_fin_heading_disturbance_defeats_replayed_commands_but_not_feedback():
     recorded = []
     for disturbance in env.evaluation_disturbances:
         *_, replayed = _fin_heading_episode(env, {**options, **disturbance}, calm)
-        assert not replayed["is_success"] and 1.0 < replayed["hold_error"] < 1.5
+        assert not replayed["is_success"] and 1.1 < replayed["hold_error"] < 1.6
         actions, headings, feedback = _fin_heading_episode(env, {**options, **disturbance})
         assert feedback["is_success"]
         recorded.append((actions, headings))
@@ -238,8 +238,8 @@ def test_fin_heading_disturbance_defeats_replayed_commands_but_not_feedback():
 
 
 def test_fin_heading_holds_the_largest_turn_against_the_strongest_couple():
-    # Turn all 8 degrees against the strongest opposing push. Neither extreme start occurs in the
-    # evaluation panel, where the largest turn is 7.2 degrees.
+    # Turn all 8.6 degrees against the strongest opposing push. Neither extreme start occurs in the
+    # evaluation panel, where the largest turn is 7.7 degrees.
     env = FinHeadingEnv()
     (torque_key, _, torque_high), (onset_key, onset_low, onset_high) = env.disturbance_options
     for sign in (1, -1):
@@ -253,7 +253,7 @@ def test_fin_heading_holds_the_largest_turn_against_the_strongest_couple():
 def test_fin_heading_late_push_at_one_millisecond():
     # Keep the 0.2 s decision period and repeat the full turn with finer fluid integration.
     env = FinHeadingEnv()
-    options = {"target_heading_deg": 4.0, "start_heading_deg": -4.0, "yaw_torque_N_m": -200.0, "torque_onset_s": 8.5}
+    options = {"target_heading_deg": 4.3, "start_heading_deg": -4.3, "yaw_torque_N_m": -250.0, "torque_onset_s": 8.5}
     _, headings, coarse = _fin_heading_episode(env, options)
     env.model.opt.timestep = 0.001
     env.substeps = round(env.decision_dt / env.model.opt.timestep)

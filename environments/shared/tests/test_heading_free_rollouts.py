@@ -33,7 +33,10 @@ to 4.5e-13 and every metric to 2e-10; with one thread, as earlier tests leave
 torch in a full local run (CI's step runs this file in a process of its own,
 at torch's default thread count), the compsognathus's actions differ by one
 float32 ulp at some step, its joint state by 7.3e-8, its observation by
-9.5e-7 and a metric by 5.4e-9 (the T-Rex's are unchanged).  Over seeds
+9.5e-7 and a metric by 5.4e-9 (the T-Rex's are unchanged).  The Velociraptor of
+physics r7 does not repeat with one thread: at seed 3042 its action differs from
+step 145 on, by at most 1.5e-7, and at step 465 its right foot's sensor by
+5.3e-5 N.  The fixture therefore sets four threads.  Over seeds
 3042-3061 with one thread the T-Rex's actions differ too, on 7 of the 20 seeds
 (5 with four threads, three of them others), and the difference they carry
 moves its reward by up to 2.1e-8 (2.45e-8 with four threads) and a foot force
@@ -58,6 +61,7 @@ import pytest
 
 pytest.importorskip("stable_baselines3")
 
+import torch
 from stable_baselines3 import PPO
 from stable_baselines3.common.vec_env import DummyVecEnv, VecNormalize
 
@@ -77,6 +81,9 @@ from .heading_free_helpers import (
 )
 
 SEEDS = (3042, 3043)
+#: The last digits of an action depend on torch's thread count, and earlier tests of a full local run leave one thread.
+#: With one, the Velociraptor (physics r7) breaks the bound at seed 3042: a foot force of 21.7 N moves by 5.3e-5 N.
+TORCH_THREADS = 4
 #: Floor-truth metrics are float64 reductions of the recorded substeps; a one-ulp action difference moves them
 #: by about 5e-9 (module docstring).
 METRIC_ATOL = 1e-6
@@ -94,6 +101,8 @@ METRIC_ATOL = 1e-6
 def frozen_policy(request):
     """An untrained PPO behind a VecNormalize gathered on 512 steps of N(0, 0.1) actions, then frozen."""
     model_id = request.param
+    threads = torch.get_num_threads()
+    torch.set_num_threads(TORCH_THREADS)
     normalizer = VecNormalize(DummyVecEnv([lambda: stance_env(model_id)]), norm_reward=False)
     normalizer.seed(3042)
     normalizer.reset()
@@ -109,6 +118,7 @@ def frozen_policy(request):
 
     yield model_id, predict
     normalizer.close()
+    torch.set_num_threads(threads)
 
 
 def test_full_horizon_traces_repeat_at_every_heading(frozen_policy):

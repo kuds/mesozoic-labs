@@ -138,11 +138,12 @@ def zero_policy(env: Any, observation_dim: int) -> Callable[[np.ndarray], np.nda
 
 
 #: The linear policy's weight scale per environment class, small enough to stand the whole horizon.  0.003
-#: unless listed: the velociraptor's statue falls past an action noise of about 0.10 (physics r5, the life-size
-#: plant; about 0.07 on r4, the 2026-11-06 cliff panel).  On physics r6 (observation 67, no target channels) at
-#: 0.003 its seed-3042 / 3043 actions reach 0.177 / 0.175 and it nosedives at step 94 / 103 (0.002: 0.118 / 0.115,
-#: steps 115 / 124); at 0.001 they stay under 0.060 and seeds 3042-3043 stand all 1000 steps (r5, observation 71:
-#: 0.003 reached 0.20 and nosedived at step 132, 0.001 stayed under 0.073; r4: under 0.045).  The T-Rex's
+#: unless listed: the velociraptor's statue falls past an action noise of about 0.10 (since physics r5, the life-size
+#: plant; about 0.07 on r4, the 2026-11-06 cliff panel).  On physics r7 (observation 67) at 0.003 its seed-3042 / 3043
+#: actions reach 0.171 / 0.185 and it nosedives at step 102 / 115 (0.002: 0.114 / 0.122, steps 179 / 298); at 0.001
+#: they stay under 0.061 and seeds 3042-3043 stand all 1000 steps (r6: 0.177 / 0.175, steps 94 / 103 at 0.003 and
+#: under 0.061 at 0.001; r5, observation 71: 0.003 reached 0.20 and nosedived at step 132, 0.001 stayed under 0.073;
+#: r4: under 0.045).  The T-Rex's
 #: since physics r12 (observation 59): on r13 its seed-3042 / 3043 actions at 0.003 reach 0.095 / 0.103 and it falls
 #: at step 195 / 188; at 0.001 they stay under 0.034 and both seeds stand all 1000 steps (0.002 stands them too, under
 #: 0.068; on r12 it nosedived seed 3043).

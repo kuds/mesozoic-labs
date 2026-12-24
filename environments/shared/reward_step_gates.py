@@ -33,7 +33,7 @@ reward, 2026-12-16):
   ``reward_smoothness`` price the guided, filtered target, so they change with the guide's 45-step period, with no
   last step (about 1e-3 a step). A :class:`RewardStepGate` cannot express a gate with no last step.
 * The command-tracking window (D-D64). At a moving command ``reward_tracking`` averages the samples since reset until
-  the window fills, ``min(k, N)`` of them (``N`` 45-240 steps by model). D-D65 (3) accepted that window fill.
+  the window fills, ``min(k, N)`` of them (``N`` 45-246 steps by model). D-D65 (3) accepted that window fill.
 * Schedules drawn at reset and advanced by ``step()``: push start steps and command switches.
 * First-step initialisation. The shared action filter seeds itself from the first action (``_step_count == 0``), so
   on a filtered stage (the T. rex, the Triceratops robot) the first reward prices the unfiltered command; the

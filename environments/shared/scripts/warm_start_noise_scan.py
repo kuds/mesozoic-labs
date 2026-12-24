@@ -247,7 +247,7 @@ Usage::
 
     python -m environments.shared.scripts.warm_start_noise_scan \\
         --species velociraptor_mongoliensis --embodiment anatomical \\
-        --stage-dir RUN/01_hold --jobs 4 --out-dir scratch/noise_scan_vel_r5
+        --stage-dir RUN/01_hold --jobs 4 --out-dir scratch/noise_scan_vel_r7
 
     python -m environments.shared.scripts.warm_start_noise_scan \\
         --species tyrannosaurus_rex --embodiment anatomical \\

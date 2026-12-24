@@ -44,7 +44,7 @@ def test_progress_uses_requested_heading_and_clears_on_events_and_resets():
             env.reset(seed=9042)
             heading = env._heading()
             walk = ReferenceWalk(env)
-            for offset, speed, steps in [(0.0, 2.1, 190), (math.pi, 0.1, 7), (0, 0, 4), (0, 0.01, 12)]:
+            for offset, speed, steps in [(0.0, 1.88, 190), (math.pi, 0.1, 7), (0, 0, 4), (0, 0.01, 12)]:
                 env.set_direction(heading + offset, speed)
                 forward = []
                 for _ in range(steps):
@@ -63,7 +63,7 @@ def test_progress_uses_requested_heading_and_clears_on_events_and_resets():
                     if speed:
                         v = np.dot(env.data.qvel[:2], [math.cos(heading + offset), math.sin(heading + offset)])
                         forward.append(v)
-                        quality = max(0.0, 1 - abs(np.mean(forward[-70:]) - speed) / speed)
+                        quality = max(0.0, 1 - abs(np.mean(forward[-63:]) - speed) / speed)
                         assert info["tracking_progress_quality"] == pytest.approx(quality)
                         tracking = (1 - FRACTION) * tracking + FRACTION * quality
                     else:

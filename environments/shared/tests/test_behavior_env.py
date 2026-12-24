@@ -55,7 +55,7 @@ MODEL_IDS = (
 )
 SPEEDS = {
     ALLOSAURUS_FRAGILIS: 0.35,
-    VELOCIRAPTOR_MONGOLIENSIS: 2.1,
+    VELOCIRAPTOR_MONGOLIENSIS: 1.88,
     BRACHIOSAURUS_ALTITHORAX: 0.75,
     DIBOTHROSUCHUS_ELAPHROS: 0.9,
     COMPSOGNATHUS_LONGIPES: 0.08,
@@ -349,7 +349,7 @@ def test_neck_probe_detects_penetration_without_adding_physical_support(make_env
     probes = [mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_GEOM, name) for name in PROBE_GEOMS[model_id]]
     assert list(env._probe_geom_ids) == probes
     # The neck's base capsule, its lowest: lowered 3 cm into the surface, it alone penetrates (the raptor's upper
-    # neck capsule then sits 0.11 m clear).
+    # neck capsule then sits 0.07 m clear).
     neck = probes[0]
     assert env._substep_probe_hook == env._probe_terrain_contacts
     assert env.model.geom_contype[neck] == 0

@@ -129,20 +129,23 @@ _POSE_REASONS = {
         "head_contact",
     },
     # Since the life-size plant of physics r5 (level trunk, separate skull, non-colliding neck) the forward probe
-    # reaches nosedive and the neck probe head_contact (the head-tip height), and no probe reaches the trunk's
-    # body_contact (measured on the stage-2 scratch snapshot of the port).
+    # reaches nosedive, and no probe reaches the trunk's body_contact (measured on the stage-2 scratch snapshot of the
+    # port).  On r5 and r6 the neck probe also reached head_contact.  With the shorter neck of physics r7 it stops with
+    # the head tip 0.070 m up, 10 mm above that limit; the model's own tests pose the head lower
+    # (test_anatomical_env.py, TestHeadFloorTermination).
     ModelId("velociraptor_mongoliensis", "anatomical"): {
         "fallen",
         "too_high",
         "excessive_tilt",
         "nosedive",
         "tail_contact",
-        "head_contact",
     },
     ModelId("triceratops_horridus", "anatomical"): {
         "fallen",
         "too_high",
         "excessive_tilt",
+        "tail_contact",
+        "head_contact",
         "body_contact",
         "nonfinite_state",
     },
@@ -155,9 +158,11 @@ _POSE_REASONS = {
         "nonfinite_state",
     },
 }
-#: Both Triceratops models stand through 500 steps of action noise alone.
-#: With Recover's scheduled pushes both reach the tilt limit during the roll.
-_ROLL_STANDS = {ModelId("triceratops_horridus", "anatomical"), ModelId("triceratops_horridus", "robot")}
+#: The Triceratops robot stands through the whole roll, 300 steps of action noise and 200 of a kick that holds every
+#: action near its limit. With Recover's scheduled pushes it reaches the tilt limit during the roll.
+#: The adult did the same until physics r2. Its head and tail now hang lower, the beak 0.66 m above the ground instead
+#: of 1.60 m in the home pose, and the kick ends the episode by pushing the head to the ground.
+_ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
 
 
 @pytest.mark.parametrize("name", ["_SUCCESS", "_POSE_REASONS"])

@@ -1,7 +1,7 @@
 # Triceratops horridus
 
-Two Triceratops models train through Gymnasium. The anatomical environment uses the 5,936 kg adult from the
-[specimen and locomotion review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md).
+Two Triceratops models train through Gymnasium. The anatomical environment uses a life-size adult of 5,936 kg with
+[evidence-based proportions](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
 Its 26 motors apply joint torques. The 15.5 kg robot stands 60 cm tall at the frill and uses twelve
 leg servos, passive ankles and rounded capsule soles. The robot model derives from the adopted hardware design.
 [Build history](../../docs/hardware/README.md)
@@ -21,7 +21,34 @@ leg servos, passive ankles and rounded capsule soles. The robot model derives fr
 Dimensions, stage budgets, gates and published results are generated in the catalog entry; this page does not repeat
 them.
 
+## Anatomical review of the adult
+
+- **Proportions.** The adult has the size of the Smithsonian mount USNM 4842, a composite of about ten animals. The
+  museum's 15% enlargement of its skull is undone. The hips stand 2.06 m and the shoulders 1.27 m above the ground, and
+  the animal measures 6.80 m from beak to tail tip. The joint centers, the leg angles, the soles and the outline follow
+  the evidence, and [`tests/test_adult_proportions.py`](tests/test_adult_proportions.py) holds the model to it. The total
+  mass is kept from the previous body, and the densities are chosen. The bent foreleg and the tilt of the head are
+  chosen between published views that disagree.
+- **Joints.** Torque motors drive the neck, the skull, the jaw, three joints along the tail and four in each leg. Springs
+  in the joints hold the standing animal when the motors give no torque.
+- **Feet.** Each foot rests on three pads with one touch sensor. No joint turns a foot sideways. The friction cone is
+  pyramidal, so a diagonal heading can change how far the feet drift.
+- **Contact.** An episode ends when any contact shape except the twelve pads under the feet touches the ground. The
+  shapes follow the visible animal from the beak to the tip of the tail. The toes have none, so a tilted foot can push
+  them into the ground. The logs name the head and the tail (`head_contact`, `tail_contact`) and call every other part
+  `body_contact`.
+- **Known limits.** The scripted walk moves at 0.24 m/s. For a natural walk the evidence assumes about 0.6 m/s, which
+  nobody has tried on this model. At rest the beak is 0.50 m and the tail 0.77 m above the ground.
+
+The review of the present body (physics r2), with the evidence, the choices made, the measurements and the sources, is
+[docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md).
+The [December 10 review](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md) describes the previous body
+(physics r1), which had longer forelegs and a larger head.
+
 ## Adult training
+
+No policy has trained on the present body, and nobody has shown that one can be trained. Checkpoints from physics r1 are
+refused. Start with a fresh Hold run, then train Recover and Locomote from it.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), choose `SPECIES = "triceratops_horridus"`,
 `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`. A later locomote session can reuse a certified hold.
@@ -34,16 +61,17 @@ the same adult explicitly.
 python -m environments.shared.train --species triceratops_horridus --embodiment anatomical train --stage 1 --algorithm ppo
 ```
 
-Before the six-heading check, a CPU notebook trial trained the adult hold stage with one environment and seed 42. With
-`RUN_KIND = "screen"`, the manual hold node ran 4,096 steps under PPO and 11,024 under SAC.
-Both saved policies reloaded with their matched observation normalization. On the 40-seed
-hold panel, the selected PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed
-upright for ten seconds in all 40, but moved too far to pass any. The adult also passed the
-panel with zero torque. These results describe the earlier 0° panel.
-To use a compatible checkpoint as a certified parent, repeat selection
-and certification. Keep `models/handoff_choice.json`, the checkpoint and
-its matching normalization file, `hold_heading_report.json` and
-`hold_heading_panel_selected.csv` together.
+On the previous body (physics r1), before the six-heading check, a CPU notebook trial trained the adult hold stage with
+one environment and seed 42. With `RUN_KIND = "screen"`, the manual hold node ran 4,096 steps under PPO and 11,024 under
+SAC. Both saved policies reloaded with their matched observation normalization. On the 40-seed hold panel, the selected
+PPO checkpoint passed 40/40 episodes. The SAC checkpoint stayed upright for ten seconds in all 40, but moved too far to
+pass any. That body also passed the panel with zero torque. These results describe the earlier 0° panel. At zero torque
+the present body passes the six-heading panel on 40 of 40 seeds.
+
+No checkpoint of the present body exists yet. Once one does, repeat selection
+and certification before you use it as a certified parent. Keep
+`models/handoff_choice.json`, the checkpoint and its matching normalization
+file, `hold_heading_report.json` and `hold_heading_panel_selected.csv` together.
 
 The published adult replay and measurements come from the [scripted reference controller](../../examples/triceratops_horridus/README.md).
 
@@ -333,12 +361,14 @@ training (the trainer marks its environment).
 | Path | Contents |
 |---|---|
 | [`base_env.py`](base_env.py) | `TriceratopsHorridusEnv`, the species base: task, observation, action mapping, rewards and termination |
+| [`anatomical/env.py`](anatomical/env.py) | `TriceratopsHorridusAnatomicalEnv`, the registered adult |
+| [`anatomical/assets/`](anatomical/assets/) | The adult's MJCF model and its skin texture |
 | [`robot/env.py`](robot/env.py) | `TriceratopsHorridusRobotEnv`, the registered model: its action filter and foot registry |
 | [`robot/reference.py`](robot/reference.py) | Home and walking targets for the robot stages, with bounded policy corrections |
 | [`robot/assets/`](robot/assets/) | The derived MJCF model |
 | [`data/robot_model_provenance.json`](data/robot_model_provenance.json) | The asset's source, by commit and sha256, and every rename |
 | [`scripts/`](scripts/) | The derivation (`derive_robot_model.py`) and the viewer (`view_model.py`), each run as a module |
-| [`tests/`](tests/) | The asset, interface, task, gates and live-reader tests (`test_robot_env.py`) and the feature tests (`test_robot_features.py`) |
+| [`tests/`](tests/) | The adult's proportion tests (`test_adult_proportions.py`) and environment tests (`test_anatomical_env.py`). The robot's asset, interface, task, gates and live-reader tests (`test_robot_env.py`), feature tests (`test_robot_features.py`) and scripted-walk tests (`test_robot_reference.py`) |
 
 ## Further reading
 

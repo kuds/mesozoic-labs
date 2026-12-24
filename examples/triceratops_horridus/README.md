@@ -1,25 +1,85 @@
 # Triceratops horridus · Anatomical
 
-The adult *Triceratops horridus* stands on four feet beneath a 5,936 kg body. In the neutral pose, the shoulder and hip joints sit 1.61 m and 2.03 m above the ground. The back reaches 2.58 m at the shoulders and 2.80 m at the hips. A scripted level walk covered 24.90 m in 96 measured seconds. The 23 s replay starts from a passive stand and follows a single episode with measured loads at each foot. [Play the replay](https://mesozoiclabs.com/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
+The adult *Triceratops horridus* stands on four feet under a life-size body of 5,936 kg. In the home pose, the shoulder and hip joints sit 1.27 m and 2.06 m above the ground. The back reaches 2.17 m at the shoulders and 2.59 m at the hips. A scripted level walk covered 23.96 m in 98.4 measured seconds. The 23 s film starts from a stand at zero torque and follows a single episode with measured loads at each foot. [Play the film](https://mesozoiclabs.com/videos/triceratops_horridus_anatomical_reference_walk.mp4) · [Open the MuJoCo model](anatomical.xml)
 
 The [adult Gymnasium environment](../../environments/triceratops_horridus/README.md#adult-training) exposes this plant for policy training.
-Select `triceratops_horridus` and `anatomical` in the SB3 notebook. The mechanics results below come from the scripted reference controller.
+Select `triceratops_horridus` and `anatomical` in the SB3 notebook. The mechanics results below come from the scripted reference controller. No policy has trained on this body, and checkpoints of the previous body (physics r1) are refused.
 
-## December anatomical review
+## The present body
 
-The revised animal measures 7.13 m from beak to tail. Its beak-to-frill chord measures 2.37 m in three dimensions, with a 1.56 m wide frill that reaches 2.96 m above the floor. The review compares these dimensions, limb proportions and body mass with identified specimens. It documents how the skin moves over the joints, the difference between claw outlines and load-bearing pads, and how the model responds to randomized starts and left and right steering commands. The paired standing and mid-stride views use the same simulated poses on both revisions. [Specimen evidence, comparison plates and measured trials](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
+![The adult Triceratops from the side, front, rear and above, its simplified bones and joints, and close views of its head and feet](anatomy.jpg)
 
-## Earlier review of the original adult
+On December 23, 2026 the adult was rebuilt to the evidence-based proportions of an animal the size of the Smithsonian mount USNM 4842 (physics r2). The mount is a composite of about ten animals, and the museum's 15% enlargement of its skull is undone. The previous body (physics r1) had used the lengths of whole bones as the distances between joints, and its shoulders stood 0.34 m higher. The [review](../../docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) gives the evidence with its sources, both bodies side by side, the choices made and the open points.
 
-The sections through “Turns, slopes and uneven ground” below describe the first adult revision. Its comparison image and dimensions are preserved here as a record of that version. The December review above gives the current surface dimensions.
+| Home pose | Present body | Evidence (range) |
+| --- | ---: | ---: |
+| Beak to tail tip | 6.80 m | 6.79 m (6.6–7.4) |
+| Hip joint above the ground | 2.06 m | 2.06 m (2.00–2.18) |
+| Shoulder joint above the ground | 1.27 m | 1.27 m (0.99–1.35) |
+| Thigh / shin, between joint centers | 0.936 / 0.788 m | 0.936 m (0.889–0.992) / 0.788 m (0.749–0.835) |
+| Upper arm / forearm, between joint centers | 0.591 / 0.573 m | 0.591 m (0.561–0.626) / 0.573 m (0.544–0.607) |
+| Beak to the far edge of the frill, with horn and skin | 1.93 m | 1.89 m (1.65–1.98), bone |
+| Width of the frill, with skin | 1.38 m | 1.36 m (1.31–1.50), bone |
+| Width of the rib cage | 1.42 m | 1.43 m (1.27–1.69) |
+| Pads of a forefoot / hind foot, length × width | 0.389 × 0.370 / 0.533 × 0.423 m | 0.384 × 0.462 / 0.548 × 0.488 m, whole foot |
 
-![Earlier comparison of the original design-study adult and its first revision, with skull and foot details](anatomy.jpg)
+[Measurement script](measure_proportions.py)
+
+The walk plans where each foot lands and sends bounded torques to the 16 leg motors every 10 ms. The root moves freely, and the neck, head and tail follow through their springs. MuJoCo advances the body at 500 Hz, and contacts and pose are read at 100 Hz. On the slopes and mounds the walk knows the shape of the ground in advance. [Controller](reference_walk.py) · [Terrain controller](terrain_walk.py)
+
+| Trial | Speed | Result |
+| --- | ---: | --- |
+| Stand at zero torque, 10 s | | The forefeet carry 49.5% of the weight. The center of mass lies 0.523 m inside the support |
+| 12 perturbed starts at zero torque | | All come to rest within 1.88–3.33 s |
+| Level, 12 strides of 2.46 s | 0.243 m/s | 7.18 m forward and 4 cm to the side, in strides of 0.60 m. The center of mass leaves the support by at most 24 mm |
+| Level, 40 strides | 0.243 m/s | 23.96 m forward and 6 cm to the side |
+| Turns of 5 m radius, 13 strides | | The heading changes by 88.5° to the left and 88.8° to the right. The trunk stays within 0.17 m of the requested arc |
+| 5° up / down | 0.231 / 0.253 m/s | The center of mass leaves the support by at most 70 / 81 mm |
+| 3° across, left / right side high | 0.240 / 0.238 m/s | At most 31 / 74 mm |
+| 8° up / down | 0.224 / 0.262 m/s | It stays inside / leaves by at most 110 mm, where 120 mm are allowed |
+| 5° across, left / right side high | 0.235 / 0.238 m/s | At most 81 / 83 mm |
+| Seven mounds of 3.5–6.0 cm / mirrored | 0.240 / 0.239 m/s | At most 80 / 55 mm. A foot loses its load and takes it up again without a full step once / three times |
+
+Three or four feet carried weight at every sample of all walks, the feet landed in the order left hind, left fore, right hind, right fore, and no other part of the body touched the ground. The files with the measurements are [validation.json](validation.json) for the stand and the level walk, [course_validation.json](course_validation.json) for the turns and courses and [review_trials.json](review_trials.json) for the longer trials, the perturbed starts and the changes of mass and floor friction.
+
+![Trunk paths through a left and a right turn beside the requested arcs, and touchdowns over the same seven mounds with two controllers](walking_courses.png)
+
+The walk for level ground, which does not know the shape of the ground, loses the order of its footfalls on the mounds. It drifts 1.15 m sideways, and its hind feet end 3.74 m before the far edge of the last mound. With the walk that knows the mounds, all seven bear weight and the hind feet end 0.71 m past that edge. On the slopes of 5° up and down and 3° across the walk for level ground passes the checks too. The walk has one pace, slower than the 0.6 m/s that the evidence assumes for a natural walk. Faster gaits, turns on slopes, terrain sensing and biological muscle capacity remain untested.
+
+## Reproduce from the repository root
+
+```sh
+python -m pip install mujoco==3.10.0 numpy
+python -m examples.triceratops_horridus.measure_proportions
+python -m examples.triceratops_horridus.check_anatomy
+python -m examples.triceratops_horridus.check_turns
+python -m examples.triceratops_horridus.check_terrain
+python -m examples.triceratops_horridus.reference_walk --course uneven
+```
+
+All measurement commands run headlessly. Add `--baseline` to `check_turns` to leave out the turn command, or to `check_terrain` to run the walk for level ground on the same courses. Use `check_turns --case left --trace-dir /tmp/turns` or `check_terrain --course uneven --trace /tmp/uneven.npz` with the same module prefixes to save timed traces. For the extended slopes, run `check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg`.
+
+The last command opens a desktop viewer. Use `--course turn_left`, `--course downhill` or another course name to watch that trial. On macOS, start the viewer with `mjpython` in place of `python`. To inspect the resting model, open `anatomical.xml` directly in MuJoCo. To inspect the skeletal landmarks, turn off skin rendering, hide geom group 2 and show geom group 4. The validation command accepts `--trace walk.npz` to save timed poses and measured foot loads.
+
+Other species can supply their own foot geoms, controller and acceptance limits to the same measurements. The shared regression runs the existing Stegosaurus controller over a raised mound. [Reuse the walking courses](../shared/README.md) · [Cross-species tests](../../environments/shared/tests/test_locomotion_courses.py) · [Triceratops regression matrix](../../environments/shared/tests/test_triceratops_reference.py)
+
+## Records of earlier revisions
+
+The rest of this page describes earlier bodies: the adult of the design study and its revisions of November 22 and December 10, 2026. The last two share the same mechanics (physics r1). None of their dimensions and results describes the present body. The scripts linked below now run the present body, and the files with results and pictures next to this page belong to it. Only the four pictures in [`data/`](data/) show the earlier bodies. They belong to the review of December 10. The files of physics r1 that the present ones replaced are kept at an earlier commit: [validation.json](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/validation.json), [course_validation.json](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/course_validation.json), [review_trials.json](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/review_trials.json), [anatomy.jpg](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/anatomy.jpg) and [walking_courses.png](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/walking_courses.png).
+
+### Review of December 10, 2026
+
+The revision of December 10 measured 7.13 m from beak to tail. Its beak-to-frill chord measured 2.37 m in three dimensions (2.39 m with the present script, which starts at a slightly different point of the beak), with a 1.56 m wide frill that reached 2.96 m above the floor. The review compares these dimensions, limb proportions and body mass with identified specimens. It documents how the skin moves over the joints, the difference between claw outlines and load-bearing pads, and how the model responds to randomized starts and left and right steering commands. The paired standing and mid-stride views use the same simulated poses on both revisions. [Specimen evidence, comparison plates and measured trials](../../docs/reviews/TRICERATOPS_HORRIDUS_ANATOMICAL_REFERENCE.md)
+
+### Review of the original adult, November 22, 2026
+
+The sections below describe the first adult revision. The December review above changed its surface. [Comparison of the original design-study adult and its first revision, with skull and foot details](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/anatomy.jpg)
 
 The animal linked from the species page was the full-size adult from design study #669. It already had an articulated jaw, a solid frill, five forefoot rays, four hindfoot rays, 26 torque controls and four foot-load sensors. The study exercised three seconds of standing and jaw opening. In a fresh ten-second passive stance, its forefeet supported 56.4% of body weight and its center of mass projected 0.604 m inside the contact polygon. The walking trials on the species page belonged to a separate 60 cm robot. [Original adult and study guide](https://github.com/mesozoic-labs/mesozoic-labs/tree/84a13e1e7729ff4e92f1376db6464975836b3bcc/hardware/triceratops_design_study/models) · [Original regression](https://github.com/mesozoic-labs/mesozoic-labs/blob/84a13e1e7729ff4e92f1376db6464975836b3bcc/hardware/triceratops_design_study/models/check_models.py)
 
 Three features warranted revision. The shoulder and hip pivots lay close together relative to the long tail. The forearm spanned more than the upper arm, and the short femur gave the lower hindlimb almost the same length as the thigh. Finally, all four feet used the same three-pad footprint despite their different visible digits. The revised model moves the limb pivots, reshapes the trunk and tail around them, and gives the manus and pes distinct physical soles.
 
-## Proportions and design
+### Proportions and design
 
 Measurements below use the neutral pose. Body and skull lengths are horizontal projections between visible landmarks. Limb measurements are distances between joint centers. The contact-pad dimensions enclose the three pressure pads in plan view and include the effect of foot rotation. [Measurement script](measure_proportions.py)
 
@@ -43,11 +103,11 @@ Measurements below use the neutral pose. Body and skull lengths are horizontal p
 
 **Feet.** The compact forefeet carry broad unguals on digits I–III with reduced outer digits IV–V. The hindfeet have four short, broad toes and a wider heel contact. Fujiwara’s articulated manus supports a partly outward-facing hand. Ceratopsid trackways support outward-facing forefeet near the shoulders and a somewhat narrower hind track. The four short hind digits fit *Ceratopsipes* impressions, whose maker can be identified at the family level. A CT reconstruction of the ceratopsid hindfoot UALVP 42 also shows a reduced fifth metatarsal without an articular surface for a toe bone. The model uses 22° of outward rotation at each forefoot and 5° at each hindfoot. Those angles, the thickness of the heel cushion and the three-pad contact approximation are reconstruction choices. [Fujiwara, 2009](https://doi.org/10.1671/039.029.0406) · [Paul & Christiansen, 2000](https://gspauldino.com/Forelimb.pdf) · [Bell et al., 2025](https://doi.org/10.1371/journal.pone.0324913) · [Theurer et al., 2026](https://doi.org/10.1371/journal.pone.0353362)
 
-## Balance and walking
+### Balance and walking
 
 The adult retains the study’s assigned mass of 5,936 kg. Cranial enlargement can shift ceratopsian mass forward, but the exact forelimb load depends on the reconstructed head, trunk and tail. Published volumetric estimates change with assumed soft-tissue volume and density. The load split here is a result of the specified simulation masses. [Maidment, Henderson & Barrett, 2014](https://pubmed.ncbi.nlm.nih.gov/25228349/) · [Dempsey et al., 2025, fig. 5D](https://doi.org/10.1111/brv.70026)
 
-The check runs two independent trials on a level floor at Earth gravity. The first releases the animal at zero motor command for ten seconds. The second starts fresh and drives the sixteen limb axes with bounded torques. The root moves freely, and the neck, head and tail respond through their springs and dampers. MuJoCo advances the body at 500 Hz. Contacts and pose are sampled at 100 Hz. The walking window covers twelve 2.4 s strides after a 5.6 s start-up. [Controller](reference_walk.py) · [Executable checks](check_anatomy.py) · [Measured results](validation.json)
+The check runs two independent trials on a level floor at Earth gravity. The first releases the animal at zero motor command for ten seconds. The second starts fresh and drives the sixteen limb axes with bounded torques. The root moves freely, and the neck, head and tail respond through their springs and dampers. MuJoCo advances the body at 500 Hz. Contacts and pose are sampled at 100 Hz. The walking window covers twelve 2.4 s strides after a 5.6 s start-up. [Controller](reference_walk.py) · [Executable checks](check_anatomy.py) · [Measured results](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/validation.json)
 
 | Measurement | Simulation result |
 | --- | --- |
@@ -66,9 +126,9 @@ Two further runs changed the sliding friction of the floor and all twelve pads f
 
 The trial validates a slow straight walk for this model. The timing, ground friction, motor limits and passive stiffness are chosen inputs. Limb torque commands reached their modeled limits in 3.15% of limb-motor samples. The very small trunk excursions reflect those settings.
 
-## Turns, slopes and uneven ground
+### Turns, slopes and uneven ground
 
-**Turning.** The earlier level-walk controller continued straight through either turn request. Its heading changed just 1.3° in 31.2 s. The revised controller eases into a turn, directs each foot along its own arc, and transfers more weight sideways before lifting the inner foot. Each test has a 5.6 s straight entry, 13 strides at a requested 5 m radius and four straight strides along the exit tangent. The reference circle is fixed by the entry position and heading. [Turn controller](reference_walk.py) · [Turn checks](check_turns.py) · [Before-and-after measurements](course_validation.json)
+**Turning.** The earlier level-walk controller continued straight through either turn request. Its heading changed just 1.3° in 31.2 s. The revised controller eases into a turn, directs each foot along its own arc, and transfers more weight sideways before lifting the inner foot. Each test has a 5.6 s straight entry, 13 strides at a requested 5 m radius and four straight strides along the exit tangent. The reference circle is fixed by the entry position and heading. [Turn controller](reference_walk.py) · [Turn checks](check_turns.py) · [Before-and-after measurements](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/course_validation.json)
 
 | Requested turn | Heading change | RMS radial error, original → revised | Inside / outside stride | Straight exit distance |
 | --- | ---: | ---: | ---: | ---: |
@@ -90,25 +150,8 @@ Each foot completed 13 swings through either arc in the four-beat order. At leas
 
 The slopes use 12 scored strides (28.8 s). The trunk rose 0.612 m uphill and dropped 0.674 m downhill. Each uneven route uses 15 scored strides (36 s) over rounded features 3.5–6.0 cm high. All seven bore weight on both routes. Both hind sole centers finished beyond the last mound, by at least 0.84 m on the original layout and 0.73 m on its mirror. Two feet supported the body during the remaining uneven-ground samples. The smallest peak swing clearance was 3.09 cm across both layouts. Every consecutive touchdown followed the intended sequence on all six courses, and no other body part contacted the ground under load.
 
-![Recorded trunk paths on two turns and actual forefoot and hindfoot touchdowns over the same seven mounds before and after the controller change](walking_courses.png)
+[Recorded trunk paths on two turns and actual forefoot and hindfoot touchdowns over the same seven mounds before and after the controller change](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/walking_courses.png)
 
 A shallow reload is a drop below 1% of body weight followed by reloading without a swing that clears the terrain by more than 5 mm. Clearance uses the nearest physical ground surface, and slip uses the contact's local tangent plane. A negative margin measures how far the center of mass projects outside the horizontal hull of pad contacts carrying more than 1 N. This instantaneous geometric measure can be negative during a step while the animal remains upright. [Shared measurements](../shared/README.md) · [MuJoCo geometry distance and contact force](https://mujoco.readthedocs.io/en/stable/APIreference/APIfunctions.html#mj-geomdistance)
 
-Additional 12-stride trials passed at 8° uphill and downhill and on both 5° banks. The 8° descent approached the test limit most closely. Its center of mass moved 11.82 cm beyond the instantaneous support hull, against a 12 cm limit. These results apply to a slow walk with a known height map and fixed friction. Faster gaits, turns on slopes, terrain sensing and biological muscle capacity remain untested. [Full course results](course_validation.json)
-
-## Reproduce from the repository root
-
-```sh
-python -m pip install mujoco==3.10.0 numpy
-python -m examples.triceratops_horridus.measure_proportions
-python -m examples.triceratops_horridus.check_anatomy
-python -m examples.triceratops_horridus.check_turns
-python -m examples.triceratops_horridus.check_terrain
-python -m examples.triceratops_horridus.reference_walk --course uneven
-```
-
-All measurement commands run headlessly. Add `--baseline` to either course checker to reproduce the original controller comparison. Use `check_turns --case left --trace-dir /tmp/turns` or `check_terrain --course uneven --trace /tmp/uneven.npz` with the same module prefixes to save timed traces. For the extended slopes, run `check_terrain --course uphill_8deg --course downhill_8deg --course cross_left_5deg --course cross_right_5deg`.
-
-The last command opens a desktop viewer. Use `--course turn_left`, `--course downhill` or another course name to watch that trial. On macOS, start the viewer with `mjpython` in place of `python`. To inspect the resting model, open `anatomical.xml` directly in MuJoCo. To inspect the skeletal landmarks, turn off skin rendering, hide geom group 2 and show geom group 4. The validation command accepts `--trace walk.npz` to save timed poses and measured foot loads.
-
-Other species can supply their own foot geoms, controller and acceptance limits to the same measurements. The shared regression runs the existing Stegosaurus controller over a raised mound. [Reuse the walking courses](../shared/README.md) · [Cross-species tests](../../environments/shared/tests/test_locomotion_courses.py) · [Triceratops regression matrix](../../environments/shared/tests/test_triceratops_reference.py)
+Additional 12-stride trials passed at 8° uphill and downhill and on both 5° banks. The 8° descent approached the test limit most closely. Its center of mass moved 11.82 cm beyond the instantaneous support hull, against a 12 cm limit. These results apply to a slow walk with a known height map and fixed friction. Faster gaits, turns on slopes, terrain sensing and biological muscle capacity remain untested. [Full course results](https://github.com/mesozoic-labs/mesozoic-labs/blob/329b6bbd4559691ed14207984d30c5faecbdf80e/examples/triceratops_horridus/course_validation.json)

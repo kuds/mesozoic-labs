@@ -72,7 +72,7 @@ def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1
         "neutral_locked_stays_at_rest": metrics["neutral_locked"]["max_com_displacement_m"] < 0.001,
         "locked_fins_sink": -0.20 < metrics["locked"]["vertical_m"] < -0.13,
         "no_fluid_no_propulsion": metrics["fluid_off"]["max_com_displacement_m"] < 0.001,
-        "straight_progress": 1.9 < straight["forward_m"] < 2.3 and straight["second_half_forward_m"] > 0,
+        "straight_progress": 2.28 < straight["forward_m"] < 2.76 and straight["second_half_forward_m"] > 0,
         "straight_course": (
             straight["max_cross_track_m"] < 0.4
             and straight["max_vertical_excursion_m"] < 0.4
@@ -82,10 +82,10 @@ def run_validation(trajectory: Path | None = None, *, timestep_factor: float = 1
     for mode, sign in (("left", 1), ("right", -1)):
         row = metrics[mode]
         checks[f"{mode}_turn"] = (
-            8 < sign * row["yaw_deg"] < 12
+            8.9 < sign * row["yaw_deg"] < 13.4
             and sign * row["second_half_yaw_deg"] > 0
-            and sign * row["lateral_m"] > 0.25
-            and row["forward_m"] > 1.5
+            and sign * row["lateral_m"] > 0.31
+            and row["forward_m"] > 1.8
         )
     visual_manifest = MODEL_PATH.with_name("surfaces.xml")
     visual_files = [

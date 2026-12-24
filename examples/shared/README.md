@@ -95,7 +95,9 @@ of the immersed parts.
 
 The species owns the body, masses, buoyancy assumptions, fluid geoms, and actuators. Specify ellipsoid
 fluid forces on body or appendage geoms where appropriate. Give decorative overlapping geoms zero
-fluid coefficients when a body already has a hydrodynamic proxy. For the reference swimmer, gravity
+fluid coefficients when a body already has a hydrodynamic proxy. A skin without a geom adds neither
+mass nor water force. The web between the arms of *Nanaimoteuthis* is drawn that way, so its weight and
+its drag are missing. For the reference swimmer, gravity
 compensation cancels 99.95% of each link's weight at its center of mass. A model with measured displacement
 and a separate center of buoyancy should apply that force and torque explicitly.
 

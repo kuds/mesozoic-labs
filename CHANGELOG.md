@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking changes to training and reporting
 
+- The anatomical Velociraptor has a new body, the evidence-based proportions of an adult the size of IGM 100/986 at life
+  size (decision D-D86). It still weighs 15 kg and stands 0.44 m high at the hips, down from 0.55 m. Every Velociraptor
+  checkpoint is refused, the certified Hold of run `20261215_160857` among them. Start a fresh Hold run, then train
+  Recover and Locomote from it. Locomote and Follow command 0.94–1.88 m/s, down from 1.05–2.1 m/s. See the
+  [review](docs/reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) and the
+  [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
+- The anatomical Triceratops has a new body, the evidence-based proportions of an adult the size of the Smithsonian
+  mount USNM 4842 (decision D-D87). The mount is a composite of about ten animals, and the museum's 15% enlargement of
+  its skull is undone. The adult still weighs 5,936 kg. Its shoulders stand 1.27 m high, down from 1.61 m, and its hips
+  2.06 m, nearly as before. Every checkpoint of the adult is refused. Start a fresh Hold run, then train Recover and
+  Locomote from it. The commanded speeds are unchanged. The 60 cm robot is a separate model and stays as it is. See the
+  [review](docs/reviews/TRICERATOPS_ADULT_PROPORTIONS_2026_12.md) and the
+  [session plan](docs/NEXT_STEPS.md#3-recommended-training-sessions).
+- The *Nanaimoteuthis* swimmer has a new body (decision D-D88). Only lower jaws of the animal are known, so its body now
+  follows living finned octopuses. It weighs 3,162 kg, up from 2,842 kg, and swims about a fifth faster. Every checkpoint
+  of the earlier body is refused, so start fresh runs. Locomote and Follow command 0.16–0.32 m/s, up from
+  0.135–0.27 m/s. The heading pilot uses goals up to ±4.3° and pushes up to ±250 N·m, up from ±4° and ±200 N·m. No policy
+  has trained on this body yet. See the [review](docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md).
 - The anatomical T. rex has a new body, the evidence-based proportions of an adult the size of "Sue" at 21% scale
   (decision D-D85). It weighs the same and stands 0.63 m high at the hips, down from 0.88 m. Every T. rex checkpoint is
   refused. Start a fresh Hold run, then train Recover and Locomote from it. Locomote and Follow command 0.445–0.89 m/s,
@@ -3526,6 +3544,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+- The Velociraptor is on physics r7 and policy interface r17 (`configs/plant_versions.toml` note 31, decision D-D86).
+  Every Velociraptor checkpoint and VecNormalize file from physics r6 or earlier is refused, and none can be widened.
+  Continue an earlier run only from its original checkout.
+  - Train two fresh Hold runs with `CRITIC_PHASE = False`
+    ([settings](docs/NEXT_STEPS.md#3-recommended-training-sessions)). The count of two certification seeds starts again,
+    so run `20261215_160857` no longer counts. The PPO recipe is unchanged (`hyperparameters_sha256`
+    `sha256:18fa72a2…`). The task fingerprint of every Velociraptor stage and behavior recipe moved, and so did the Hold
+    and Locomote gates'.
+
+- The adult Triceratops is on physics r2 and policy interface r3 (`configs/plant_versions.toml` note 32, decision
+  D-D87). Every checkpoint and VecNormalize file of the adult from physics r1 is refused, and none can be widened.
+  Continue an earlier run only from its original checkout. The 60 cm robot's checkpoints are not affected.
+  - Train a fresh Hold run ([settings](docs/NEXT_STEPS.md#3-recommended-training-sessions)). The PPO recipe is unchanged
+    (`hyperparameters_sha256` `sha256:3bd6faed…`). The task fingerprint of every stage and behavior recipe of the adult
+    moved, and so did the Hold gate's.
+
+- The plant fingerprint of the *Nanaimoteuthis* swimmer changed (decision D-D88). Continue a run from before 2026-12-23
+  only from its original checkout. Do not force an old checkpoint with `--allow-plant-change`. The arms stand in other
+  places and in another order, so 96 of its 124 inputs would describe other joints.
+  - Code that names an arm needs the new names: bodies `left_arm_1_section_1` to `right_arm_4_section_4`, with pair 1 on
+    top, joints such as `left_arm_1_bend_1_lateral`, and sites `arm_tip_left_1` to `arm_tip_right_4`. They replace the
+    `long_arm_…` and `curled_arm_…` names. The mantle, fins, actuators and sensors keep theirs.
+  - The skins are `mantle_head_arms_and_web`, `funnel`, `eyeballs`, `eye_highlights`, `paired_fins`, `sucker_cups` and
+    `paired_cirri`.
 - The T. rex is on physics r13 and policy interface r19 (`configs/plant_versions.toml` note 30, decision D-D85). Every
   T. rex checkpoint and VecNormalize file from physics r12 or earlier is refused, and none can be widened. Continue an
   earlier run only from its original checkout.
@@ -4265,6 +4307,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The anatomical Velociraptor is rebuilt to the evidence-based proportions of an adult** (physics r6 → r7, policy
+  interface r16 → r17, visual r7 → r8; `configs/plant_versions.toml` note 31, decision D-D86).
+  - **Body.** The old legs followed a printed table that the photographs in the same paper contradict, and they used
+    whole bones as distances between joints. The joint centers and the shares of the mass now follow a reconstruction of
+    an adult the size of IGM 100/986: hips 0.442 m up (was 0.549), hip to knee 0.168 m (0.238), knee to ankle 0.228 m
+    (0.255) and snout to tail tip 1.514 m (1.737). The mass stays 15.0 kg. The 67 observations and 17 actions are the
+    same in order and meaning. The feet stand 0.120 m apart, against 0.080 m in the evidence's standing pose, and the
+    center of mass lies 0.100 m ahead of the hips, 21 mm behind the best estimate, because the scripted walk falls
+    otherwise. `test_adult_proportions.py` holds the joint centers, the leg angles and the visible outline to the
+    evidence, and the masses, the center of mass and the distance between the feet to these choices.
+  - **Servos.** Gains, springs, damping and force limits are unchanged. The new `scripts/solve_preloads.py` computes the
+    set points and spring preloads that hold the home pose.
+  - **Settings.** Lengths scale by 0.805 and speeds by its square root. Cruise goes from 2.1 to 1.88 m/s and the tracking
+    window from 0.70 to 0.63 s. The height range is 0.27–0.87 m (0.33–1.09). The statue-derived references are
+    re-measured: hold 3732.82 ± 9.50 and locomote 928.32 ± 1504.51. Hold's reward floor rises from 1950 to 2240, 0.6 of
+    the zero action's reward. The recover push is 22.5 N (23.1). Reward weights and the bars on angles, loads and counts
+    are unchanged.
+  - **Statue.** Clean on 40 of 40 certification seeds at all six headings, and upright to the end on 240 of 240 further
+    seeds. A slow push from the side tips it at 7.1% of the body weight (7.9%), and its tail reaches the floor at a
+    smaller backward lean. It stays up through the pushes of the Recover stage from 40 of 40 starts (20), so check their
+    strength before that stage trains ([known issues](docs/KNOWN_ISSUES.md)).
+  - **Reference walk.** `scripts/reference_walk.py` walks it at 0.23 m/s in strides of 0.15 m. When a stop comes at one
+    favorable moment of the stride, it walks on after 3 s from about nine of ten starts (before from about one in four).
+    At other moments it often falls.
+  - **Skin.** `scripts/build_integument.py` builds the visible skin on the new joints from the evidence's outline:
+    28 skins with folded wings, a slimmer tail and a coat of feathers 1 to 18 mm deep that also covers the throat, the
+    breast, the belly and the underside of the tail.
+  - **Pictures.** The new `scripts/render_review.py` draws the review's figures and the film of the walk.
+    `tools/render_turntables.py` renders this model at twice the size and averages it, and it now writes the model's
+    still card too. Both draw the narrow color ramps of the feathers at full resolution (`keep_ramps` in
+    `environments/shared/review_media.py`). The turntable tool does this for every model. A new render of *Keuppia*
+    comes out about 22 of 255 levels darker, in the tones that its 3D model on the website already uses. The anatomical
+    *Compsognathus*, the *Dibothrosuchus*, the *Stegosaurus* and the *Brachiosaurus* change far less. The website still
+    shows the earlier pictures of all five.
+- **The anatomical Triceratops is rebuilt to the evidence-based proportions of an adult** (physics r1 → r2, policy
+  interface r2 → r3, visual r1 → r2; `configs/plant_versions.toml` note 32, decision D-D87).
+  - **Body.** The old joints were about as far apart as whole bones are long, and the shoulders stood higher than the
+    forelimb bones of a larger animal reach. The joint centers and the volumes of the parts now follow a reconstruction
+    of the Smithsonian mount USNM 4842 at life size. This mount is a composite of about ten animals, and the museum's
+    15% enlargement of its skull is undone. The shoulders are 1.267 m up (was 1.610), the hips 2.059 m (2.026), hip to
+    knee 0.936 m (1.045), knee to ankle 0.788 m (0.712), shoulder to elbow 0.591 m (0.740), elbow to wrist 0.573 m
+    (0.670) and beak to tail tip 6.798 m (7.129). The head points 30° down (6°). The mass stays 5,936 kg. The 71
+    observations and 26 actions are the same in order and meaning. `test_adult_proportions.py` holds the joint centers,
+    the leg angles, the soles and the visible outline to the evidence. It holds the total mass, the densities and the
+    center of mass to the model's own choices.
+  - **Contact shapes.** What touches the ground now follows the visible animal, from the beak to the tip of the tail.
+    The ellipsoids and capsules that carry the mass no longer touch it, except those inside the feet. Three pads still
+    carry each foot. When the head or the tail ends an episode, its reason is now `head_contact` or `tail_contact`, as in
+    four other models. Before, every part was a `body_contact`.
+  - **Motors and springs.** The elbow motors go from 21,000 to 32,000 N·m, the wrist motors from 12,000 to 18,000 and
+    the neck's pitch motor from 18,500 to 29,000. The neck's pitch spring and damping rise to 84,000 N·m/rad and
+    5,200 N·m·s/rad (53,000 and 3,900), and those of shoulder abduction fall to 71,000 and 3,650 (115,000 and 5,900).
+    All others are unchanged.
+  - **Settings.** The height range is 0.83–2.43 m (1.0–2.6), the tracking window 2.46 s (2.4) and Hold's limit on the
+    settling force 1.54 body weights (1.4). The commands, the reward weights and the other limits are unchanged. The
+    references at zero torque are re-measured: hold 1498.54 ± 0.05 and locomote 1680.28 ± 629.03. The recover push is
+    42,995 N (50,493).
+  - **Statue.** Clean on 40 of 40 certification seeds at all six headings and on 80 of 80 further seeds. Under the
+    pushes of the Recover stage it stands to the end from 14 of 40 starts (20). At rest the beak is 0.50 m above the
+    ground (1.31) and the tail 0.77 m (1.36), and an episode ends when either touches it.
+  - **Reference walk.** `reference_walk.py` walks it at 0.243 m/s (0.259) in strides of 0.60 m (0.62), with the feet
+    closer to the midline. `terrain_walk.py`, which knows the shape of the ground in advance, moves the feet under the
+    body on banks and steep descents. Both turns and all ten courses still pass their unchanged limits. Three faults
+    that dropped a foot or folded a leg on the mounds are fixed.
+  - **Skin.** `build_surface.py` builds the skin, beak, frill, horns and hooves from the evidence's outline. The cheek
+    horns are new.
+  - **Tools and records.** `measure_proportions.py` measures the skull along its own axis, so its length no longer
+    depends on the tilt of the head. `render_review.py` draws the figures of the new review and the example's pictures,
+    each body in a trial of its own. The example's three result files hold the new body's values. `course_validation.json`
+    and `review_trials.json` now name the physics and visual revision they were measured on.
+
 - **The website's data has its own folder.** The generated species catalog, the training videos and their posters
   are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with
   `python -m tools.render_turntables` and `python -m tools.export_specimens`. They and the three walk films
@@ -4274,6 +4387,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     repository copies the catalog and the training videos from `media/`, and the scripts above look for a checkout of it
     at `../website`. An older checkout keeps a `website/` folder with installed packages and builds, which can be
     deleted.
+
+- **The *Nanaimoteuthis* swimmer is rebuilt to the proportions of living finned octopuses** (decision D-D88). Its size and
+  its build, that of *Cirrothauma magna*, are choices that the fossil jaws do not settle.
+  - **Body.** The waist is gone, and the mouth lies 2.19 m behind the mantle tip (was 2.62). Eight arms trail in four
+    mirrored pairs, none of them on a midline, where long and curled arms used to stand open in a crown 2.8 m across. The
+    simulated volume moved from the mantle to the arms, and the mass is 3,162 kg (was 2,842).
+    `test_nanaimoteuthis_proportions.py` holds body and drawing to the estimated ranges.
+  - **Servos and springs.** The fin gains follow the inertia of the new fins in water, 30,400/1,285 for flap (was
+    26,800/1,133) and 5,080/239 for pitch (was 5,560/262), with force limits of 2,040 and 1,640 N·m (was 1,800). The arm
+    springs are 1.8 to 1.9 times as stiff. The net weight stays 0.05%, now 15.5 N (was 13.9).
+  - **Swimming.** The straight trial covers 2.54 m in 12 s (was 2.12) and a turn 11.0° (was 9.9). The accepted windows moved
+    with them. Scripted steering still holds all 60 goals. Without feedback the animal noses down and leaves its depth
+    band sooner.
+  - **Drawing.** `build_surfaces.py` takes the mantle tip, the fin hinges and the lines of the arms from the model and
+    everything else from tables of evidence. The web closes around the arms almost to their tips, each arm has 73 suckers
+    and 59 pairs of cirri, and mantle, head, arms and web are one closed surface.
+  - **Limits.** The web has no mass and feels no water. The 2 s stroke is probably far too fast for an animal of this size.
+    The arms pass through each other, and the fins do not bend. All four are open in
+    [KNOWN_ISSUES](docs/KNOWN_ISSUES.md).
 
 - **The anatomical T. rex is rebuilt to the evidence-based proportions of an adult** (physics r12 → r13, policy interface
   r18 → r19, visual r6 → r7; `configs/plant_versions.toml` note 30, decision D-D85).

@@ -289,14 +289,9 @@ def digest(value: Any) -> str:
 #: locomote.toml.  ``read_recipe`` builds a recipe on the locomote stage's ``[env]``, so the pilots of these models
 #: inherit them; each term is at weight 0 in the locomote stage's ``[env]`` and the recipe env runs no stand block,
 #: so they move no pilot reward or trajectory, only the pilot's task digest and those terms' diagnostic info keys.
-#: Replay omits these settings to use the constructor defaults in effect at capture.
-WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {
-    ("velociraptor_mongoliensis", "anatomical"): (
-        "foot_contact_saturation_force",
-        "leg_home_pose_tolerance",
-        "floor_impact_settle_threshold_bw",
-    ),
-}
+#: Replay omits these settings to use the constructor defaults in effect at capture. No pilot needs one now: those of
+#: the Compsognathus, the T. rex and the Velociraptor were captured again with the settings, on later plants.
+WALK_STAND_SETTINGS_SINCE_CAPTURE: dict[tuple[str, str], tuple[str, ...]] = {}
 
 
 #: The two quadruped pilots inherited a paid diagonal alternation term at commit 769a657.
@@ -358,12 +353,8 @@ _POLICY_AT_CAPTURE = {
     "sha256:97ce2da8ffdade14b3c4e91abbb3d1d4d6704cda7abfc5548c401575b95f9c6d": "sha256:00d94c7c621c3a5c4946d62359862219167a67ba7af69fe446a8d7397a99236a",
     # dibothrosuchus_elaphros/anatomical
     "sha256:7076925f6368fda2b289f1ed559bca77da6708aacced201e865d8d7165c7bfdd": "sha256:30bd1a94ccea9305430d75eae4a743de7d1f7151fb937c5e83731608898e90d4",
-    # triceratops_horridus/anatomical
-    "sha256:09bc46a43a1f93084740ec0253ede1546f185697083f896308a567dbfd7ca42b": "sha256:220da8e3829c6f7f583bdc64672581ffb5a02b13ad9dab65a4c48fce2a2a5069",
     # triceratops_horridus/robot
     "sha256:e140fbe179d898ba98a550c326ce0892f35d1c88124e0c1f0e513d223d879ac9": "sha256:741698069f68086ecb5d65440bce0a646441df1dc40525d5159de08e232e1f8c",
-    # velociraptor_mongoliensis/anatomical
-    "sha256:b3c068d3e37a6a750f6ab7b86ae9b828a5ffe2b607d30aba30c8da36b056d5b9": "sha256:efa13e7f07202cc3dda48cebb124991531df345a35dc0ed6838fd4f95f14e196",
 }
 
 

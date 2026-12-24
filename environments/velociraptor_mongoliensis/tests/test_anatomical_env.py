@@ -46,10 +46,10 @@ class TestTailFloorTermination:
         """When the distal tail contacts the floor the reason should be 'tail_contact'.
 
         Since physics r5 the servoed tail pitch joints are tail_1..3 (tail_4 and tail_5 are fused),
-        and at their ventral stops (-12 / -12 / -10 deg) the statue's tail tip stays 0.174 m up: the
+        and at their ventral stops (-12 / -12 / -10 deg) the statue's tail tip stays 0.067 m up: the
         tail alone cannot reach the floor.  So the animal also sits back 20 deg on its hips, well
-        inside max_tilt_angle (60 deg), which puts the tail tip 0.067 m below the floor plane with
-        the pelvis at hip height (measured; 10 deg leaves it 0.046 m clear).
+        inside max_tilt_angle (60 deg), which puts the tail tip 0.153 m below the floor plane with
+        the pelvis at hip height (measured on physics r7; 10 deg would put it 0.051 m below).
         """
         env.reset(seed=42)
 
@@ -138,7 +138,7 @@ class TestNosediveTermination:
     poses ended on ``excessive_tilt``), but at one pose only, so these posed states pin the
     threshold from both sides: with natural_pitch 0.002 it cuts at forward_z -0.502 (30.1 deg
     nose-down).  The pelvis is lifted clear of the floor (0.7 m: the head tip stays above its
-    0.07 m and the skull above its 0.28 m termination) and pitched nose-down about +y: a pure
+    0.06 m and the skull above its 0.25 m termination) and pitched nose-down about +y: a pure
     pitch gives ``forward_z == -sin(pitch)`` and a tilt equal to the pitch, which stays inside
     ``max_tilt_angle`` this close to the threshold.
     """
@@ -333,8 +333,8 @@ class TestFootContactSensors:
             assert info["l_foot_contact"] == pytest.approx(truth["l"], rel=1e-6)
 
             # Guard the specific regression: one site alone must not be mistaken for the whole foot while the
-            # others bear load (at the settled statue the pad reads 0.298 of the foot, digit III 0.366, digit IV
-            # 0.337: 21.9 / 26.9 / 24.8 of 73.6 N, measured).
+            # others bear load (at the settled statue the pad reads 0.331 of the foot, digit III 0.345, digit IV
+            # 0.324: 24.35 / 25.36 / 23.86 of 73.57 N, measured on physics r7).
             for name in FOOT_TOUCH_SENSORS["r"]:
                 address = int(env.model.sensor_adr[mujoco.mj_name2id(env.model, mujoco.mjtObj.mjOBJ_SENSOR, name)])
                 assert float(env.data.sensordata[address]) < 0.5 * truth["r"], (
@@ -388,10 +388,11 @@ class TestFootContactSensors:
         """The per-site identity and the six-support floor, on the hold config under clip(N(0, 0.3)) actions.
 
         Three times the hold stage's action std (0.10), so most of these episodes fall; every substep of
-        every live (non-terminal) step is checked.  Where it ends (measured, hold config, seeds
-        4000-4299, action rng 10000 + seed): exact on all 12116 live steps of 100 episodes at sigma
-        0.3; at sigma 1.0 the right metatarsus shaft loaded the floor on 2 of 18216 live steps (one
-        collapsing episode, at most 33 N, 2.2 % of the floor force), inside the pad's touch site, so
+        every live (non-terminal) step is checked.  Where it ends (measured on physics r7, hold
+        config, seeds 4000-4299, action rng 10000 + seed): exact on all 10469 live steps of the first
+        100 episodes at sigma 0.3; at sigma 1.0 a metatarsus shaft loaded the floor on 12 of 12528
+        live steps (nine collapsing episodes, at most 99 N, 15 % of the floor force; on r5 and r6, whose
+        shaft stood steeper, 2 of 18216, at most 33 N), inside the pad's touch site, so
         the pad's channel and the per-foot sum then counted it and the support-geom floor truth did
         not.  The shaft is a support of neither, by design (the foot registry's comment).
         """
@@ -539,7 +540,8 @@ class TestNaturalPitchTracksStance:
     cone of physics r4), so the default is right again.  The life-size plant
     of physics r5 stands its trunk level and settles 0.00202 rad nose-down
     over the same 40 seeds (0.00234 noise-free, this test's roll), so the
-    default is 0.002.  This pins the property, and the literal beside it, so
+    default is 0.002; the adult's proportions of physics r7 kept it (0.00205
+    and 0.00228).  This pins the property, and the literal beside it, so
     a plant edit that moves the settle has to move ``natural_pitch`` with it.
     """
 
@@ -577,11 +579,12 @@ class TestSettledPoseTargetsTrackTheStatue:
     tail drooped (-0.078506 / 0.0 / -0.046391 / -0.023066 rad, tail_1 pitch and yaw, tail_2
     and tail_3 pitch).  Since physics r5 the tail pitch joints carry their gravity torque in a
     springref preload and the neck and head servos theirs in the home ctrl (the T-Rex's tail
-    since its r10, D-D44), so the statue holds the keyframe: measured within 4.3e-7 rad of
-    zero on the tail and -2.78e-5 / 0.0 / 1.69e-5 rad on neck_pitch, neck_yaw and head_pitch
-    (stage 1 of the life-size port, the maintainer's decision of 2026-11-08); at reset noise
-    0.05 (the hold config) the 120 statue seeds of 3042-3081, 3082-3121 and 7042-7081 hold
-    their window means within 2.9e-4 rad (tail) and 3.1e-4 rad (neck) of them.  Nothing
+    since its r10, D-D44), so the statue holds the keyframe: measured on physics r7 within
+    2.7e-9 rad of zero on the tail and -3.2e-7 / 0.0 / 3.2e-8 rad on neck_pitch, neck_yaw and
+    head_pitch (r5 and r6: 4.3e-7, and -2.78e-5 / 0.0 / 1.69e-5 from less closely solved
+    preloads); at reset noise 0.05 (the hold config) the 120 statue seeds of 3042-3081,
+    3082-3121 and 7042-7081 hold their window means within 6.2e-5 rad (tail) and 1.5e-4 rad
+    (neck) of them.  Nothing
     derives them from the plant at run time, so a gain, spring or mass edit that moves the
     tail or the head would silently re-centre the statue off its own targets; this
     re-measures them.  Every tail joint stays 0.17 rad or more clear of its stop (tail_3 at
@@ -631,10 +634,11 @@ def _joint_qpos_address(env, name: str) -> int:
 class TestHeadFloorTermination:
     """The skull ends an episode on the floor, as the T-Rex's does (physics r5 gave the raptor its own skull body).
 
-    Two checks guard it, both the T-Rex's: the head tip site below 0.07 m (``head_contact``)
-    and the skull origin below 0.28 m (``skull_low``), each the T-Rex's 0.12 / 0.45 m at the
-    same fraction of the home height it guards (0.098 of the 0.724 m head tip, 0.367 of the
-    0.756 m skull origin), read at the substep MIN; and the floor-contact category ``head``
+    Two checks guard it, both the T-Rex's: the head tip site below 0.06 m (``head_contact``)
+    and the skull origin below 0.25 m (``skull_low``), each at the fraction of the home height
+    it guards that the T-Rex's 0.12 / 0.45 m had at the time (0.098 of the 0.638 m head tip,
+    0.367 of the 0.674 m skull origin; 0.07 and 0.28 m before the lower hips of physics r7),
+    read at the substep MIN; and the floor-contact category ``head``
     (``skull_upper``, ``snout``; the neck and mandible never collide).  Every posed state
     below is pitched nose-down about +y with the neck and head flexed (positive is nose-down),
     lowered until its probe point sits at the height given; the pelvis stays inside
@@ -673,10 +677,13 @@ class TestHeadFloorTermination:
         assert env._terrain_contact_probe_geoms == ("neck_geom", "neck_upper_geom")
 
     def test_the_skull_on_the_floor_ends_the_episode_as_head_contact(self):
-        """Pitched 20 deg with the neck flexed to 0.6 rad (its stop is 0.61), the snout meets the floor."""
+        """Pitched 25 deg with the neck flexed to 0.6 rad (its stop is 0.61), the snout meets the floor.
+
+        The head tip site goes 5 mm under the floor: at 0 only the site itself reaches it.
+        """
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0)
         try:
-            terminated, info = self._posed(env, 20.0, 0.6, 0.0, "head_tip", 0.0)
+            terminated, info = self._posed(env, 25.0, 0.6, 0.0, "head_tip", -0.005)
             floor_id = env.floor_geom_id
             touching = {
                 int(geom)
@@ -694,7 +701,7 @@ class TestHeadFloorTermination:
     def test_a_skull_strike_between_samples_ends_the_episode_as_head_contact(self):
         """The floor-contact category: a skull geom latched by the substep scan reports ``head_contact``.
 
-        A pose cannot reach it, because the head tip passes 0.07 m before a skull geom
+        A pose cannot reach it, because the head tip passes 0.06 m before a skull geom
         touches the floor; a strike latched during a step's substeps does, while both head
         heights read healthy.  The tail and trunk report their own categories.
         """
@@ -712,33 +719,36 @@ class TestHeadFloorTermination:
                 env._substep_floor_hit_geom = geom
                 env._substep_contact_step = env._step_count
                 terminated, info = env._is_terminated()
-                assert info["head_tip_z"] > 0.07
+                assert info["head_tip_z"] > 0.06
                 assert terminated, geom
                 assert info["termination_reason"] == reason, geom
         finally:
             env.close()
 
     @pytest.mark.parametrize("offset, ends", [(-MARGIN, True), (MARGIN, False)])
-    def test_the_head_tip_ends_the_episode_below_0_07_m(self, offset, ends):
-        """Pitched 20 deg, neck 0.6 and head 0.5 rad nose-down: the skull origin sits 0.230 m above the tip."""
+    def test_the_head_tip_ends_the_episode_below_0_06_m(self, offset, ends):
+        """Pitched 20 deg, neck 0.6 and head 0.5 rad nose-down: the skull origin sits 0.218 m above the tip."""
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0)
         try:
-            terminated, info = self._posed(env, 20.0, 0.6, 0.5, "head_tip", 0.07 + offset)
-            assert info["head_tip_z"] == pytest.approx(0.07 + offset, abs=1e-9)
-            assert float(env.data.xpos[env.skull_body_id, 2]) > 0.28  # 0.290 / 0.310 m
+            terminated, info = self._posed(env, 20.0, 0.6, 0.5, "head_tip", 0.06 + offset)
+            assert info["head_tip_z"] == pytest.approx(0.06 + offset, abs=1e-9)
+            assert float(env.data.xpos[env.skull_body_id, 2]) > 0.25  # 0.268 / 0.288 m
             assert terminated is ends, info
             assert info.get("termination_reason") == ("head_contact" if ends else None)
         finally:
             env.close()
 
     @pytest.mark.parametrize("offset, ends", [(-MARGIN, True), (MARGIN, False)])
-    def test_the_skull_ends_the_episode_below_0_28_m(self, offset, ends):
-        """Pitched 25 deg with the neck and head at home: the head tip sits 0.125 m below the skull origin."""
+    def test_the_skull_ends_the_episode_below_0_25_m(self, offset, ends):
+        """Pitched 25 deg with the neck 0.2 rad nose-down: the head tip sits 0.157 m below the skull origin.
+
+        With the neck at home the pelvis would be under its own bound first.
+        """
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0)
         try:
-            terminated, info = self._posed(env, 25.0, 0.0, 0.0, "skull", 0.28 + offset)
-            assert float(env.data.xpos[env.skull_body_id, 2]) == pytest.approx(0.28 + offset, abs=1e-9)
-            assert info["head_tip_z"] > 0.07 + self.MARGIN
+            terminated, info = self._posed(env, 25.0, 0.2, 0.0, "skull", 0.25 + offset)
+            assert float(env.data.xpos[env.skull_body_id, 2]) == pytest.approx(0.25 + offset, abs=1e-9)
+            assert info["head_tip_z"] > 0.06 + self.MARGIN
             assert info["pelvis_height"] > env.healthy_z_range[0]
             assert terminated is ends, info
             assert info.get("termination_reason") == ("skull_low" if ends else None)
@@ -783,7 +793,7 @@ class TestSubstepHeightTermination:
         """A substep-only dip terminates with the per-check reason even when the boundary sample is healthy.
 
         The aggregate is armed by hand because a statue never dips (its head tip stays at
-        0.723 m and its skull at 0.755 m); the probe test above is the witness that real
+        0.636 m and its skull at 0.673 m); the probe test above is the witness that real
         rollouts populate it.
         """
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0)
@@ -793,10 +803,10 @@ class TestSubstepHeightTermination:
 
             boundary_head = float(env.data.site_xpos[env.head_tip_site_id, 2])
             boundary_skull = float(env.data.xpos[env.skull_body_id, 2])
-            assert boundary_head > 0.07 and boundary_skull > 0.28
+            assert boundary_head > 0.06 and boundary_skull > 0.25
 
             # Index 0 = head_tip site check.
-            env._substep_min_heights = np.array([0.06, boundary_skull])
+            env._substep_min_heights = np.array([0.05, boundary_skull])
             env._substep_contact_step = env._step_count
             terminated, info = env._is_terminated()
             assert terminated
@@ -804,7 +814,7 @@ class TestSubstepHeightTermination:
             assert info["head_tip_z"] == pytest.approx(boundary_head)
 
             # Index 1 = skull body check.
-            env._substep_min_heights = np.array([boundary_head, 0.27])
+            env._substep_min_heights = np.array([boundary_head, 0.24])
             env._substep_contact_step = env._step_count
             terminated, info = env._is_terminated()
             assert terminated
@@ -926,9 +936,9 @@ class TestStanceResetStaysInsideTheHealthyEnvelope:
 
     The shared reset draws uniform noise on every non-root joint (the passive digits
     included) and settles the root on the lowest support geom, so the spawn height follows
-    the sampled pose.  On the hold config (reset noise 0.05) the life-size statue's pelvis
-    stays 0.5438-0.5647 m (120 seeds) inside the (0.33, 1.09) m envelope and the head tip at
-    0.672 m or more above its 0.07 m termination; this checks 200 seeds at their spawn.
+    the sampled pose.  On the hold config (reset noise 0.05) the 200 seeds checked here put
+    the pelvis at 0.4385-0.4608 m, inside the (0.27, 0.87) m envelope, and the head tip at
+    0.615 m or more, above its 0.06 m termination (physics r7).
     """
 
     def test_the_stance_reset_never_spawns_terminated(self):

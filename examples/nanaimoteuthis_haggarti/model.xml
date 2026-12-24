@@ -1,5 +1,8 @@
 <mujoco model="Nanaimoteuthis haggarti (8 m reference)">
-  <!-- Neutral geometry and reference gains retained for the archived experiments.
+  <!-- Proportions follow living finned octopuses of the Cirrothauma magna type, enlarged to 8 m. Only lower jaws of
+       this animal are fossil, so the whole body is an estimate. The test test_nanaimoteuthis_proportions.py lists
+       the values, their ranges and their sources. The archived experiments of December 2026 used an earlier body,
+       that of commit 5394b859.
        The operating swimmer uses physics.load_swimmer and AddedMass.step for S7 fins,
        scaled servos, a 0.05% net weight and the water acceleration reaction. -->
   <compiler angle="degree" autolimits="true" />
@@ -12,8 +15,19 @@
     <default class="hydro">
       <geom type="ellipsoid" fluidshape="ellipsoid" fluidcoef=".5 .25 1.5 1 1" group="3" rgba="0 0 0 0" />
     </default>
+    <!-- Each bend keeps the natural period it had on the earlier body. Its stiffness and damping there (250 and 65,
+         95 and 25, 15 and 3) are multiplied by the growth of the inertia it carries in water, 1.8 to 1.9 times. -->
     <default class="arm_bend">
-      <joint type="hinge" limited="true" range="-25 25" />
+      <joint type="hinge" limited="true" range="-25 25" armature=".3" />
+      <default class="arm_bend_1">
+        <joint stiffness="458" damping="119" />
+      </default>
+      <default class="arm_bend_2">
+        <joint stiffness="173" damping="45" />
+      </default>
+      <default class="arm_bend_3">
+        <joint stiffness="28" damping="5.6" />
+      </default>
     </default>
   </default>
   <visual>
@@ -37,73 +51,188 @@
       <site name="imu" pos="0 0 0" />
       <!-- Swim heading +X (mantle first); +Y is left, +Z is up.
            gravcomp=1 on every moving body assumes matched mass and buoyancy centers. -->
-      <geom class="hydro" name="mantle_hull" pos=".96 0 .01" size=".99 .57 .51" />
-      <geom class="hydro" name="head_hull" pos="-.14 0 0" size=".52 .48 .40" />
-      <site name="mantle_tip" pos="1.95 0 .01" />
-      <body name="left_fin" pos=".79 0.43 .015" gravcomp="1">
-        <joint name="left_flap" axis="1 0 0" range="-60 60" damping="22" armature="2" />
-        <joint name="left_pitch" axis="0 1 0" range="-65 65" damping="12" armature="1" />
-        <geom class="hydro" name="left_blade" pos="0 0.44 0" size=".46 .62 .065" />
+      <!-- The water sees both hulls whole. Their volumes add up to the 1.28 m3 of mantle and head, so where they
+           meet they stand up to 0.12 m inside the outline of the animal. -->
+      <geom class="hydro" name="mantle_hull" pos=".9 0 0" size="1.05 .525 .405" />
+      <geom class="hydro" name="head_hull" pos="0 0 0" size=".38 .51 .425" />
+      <site name="mantle_tip" pos="1.95 0 0" />
+      <!-- The fin blades lean 12 degrees toward the arms. physics.py gives the rule for the hinge damping here and
+           for the force limits below. -->
+      <body name="left_fin" pos=".76 .43 .1" gravcomp="1">
+        <joint name="left_flap" axis="1 0 0" range="-60 60" damping="25" armature="2" />
+        <joint name="left_pitch" axis="0 1 0" range="-65 65" damping="11" armature="1" />
+        <geom class="hydro" name="left_blade" pos="-.1158 .5448 0" euler="0 0 12" size=".365 .665 .0738" />
       </body>
-      <body name="right_fin" pos=".79 -0.43 .015" gravcomp="1">
-        <joint name="right_flap" axis="-1 0 0" range="-60 60" damping="22" armature="2" />
-        <joint name="right_pitch" axis="0 1 0" range="-65 65" damping="12" armature="1" />
-        <geom class="hydro" name="right_blade" pos="0 -0.44 0" size=".46 .62 .065" />
+      <body name="right_fin" pos=".76 -.43 .1" gravcomp="1">
+        <joint name="right_flap" axis="-1 0 0" range="-60 60" damping="25" armature="2" />
+        <joint name="right_pitch" axis="0 1 0" range="-65 65" damping="11" armature="1" />
+        <geom class="hydro" name="right_blade" pos="-.1158 -.5448 0" euler="0 0 -12" size=".365 .665 .0738" />
       </body>
-      <!-- Alternating arm poses form a scalloped crown. Only the two fins are actuated. -->
-      <frame euler="0 0 0">
-        <replicate count="4" sep="_" euler="90 0 0">
-          <body name="long_arm_section_1" pos="-.35 .31 0" euler="0 0 -15" gravcomp="1">
-            <geom class="hydro" name="long_arm_hydro_1" pos="-0.5625 0 0" size="0.6375 0.144 0.144" />
-            <body name="long_arm_section_2" pos="-1.25 0 0" euler="0 0 6" gravcomp="1">
-              <joint class="arm_bend" name="long_arm_bend_1_lateral" axis="0 0 1" stiffness="250" damping="65" armature=".3" />
-              <joint class="arm_bend" name="long_arm_bend_1_vertical" axis="0 1 0" stiffness="250" damping="65" armature=".3" />
-              <geom class="hydro" name="long_arm_hydro_2" pos="-0.6975 0 0" size="0.7905 0.11 0.11" />
-              <body name="long_arm_section_3" pos="-1.55 0 0" euler="0 0 14" gravcomp="1">
-                <joint class="arm_bend" name="long_arm_bend_2_lateral" axis="0 0 1" stiffness="95" damping="25" armature=".3" />
-                <joint class="arm_bend" name="long_arm_bend_2_vertical" axis="0 1 0" stiffness="95" damping="25" armature=".3" />
-                <geom class="hydro" name="long_arm_hydro_3" pos="-0.7425 0 0" size="0.8415 0.0835 0.0835" />
-                <body name="long_arm_section_4" pos="-1.65 0 0" euler="0 0 10" gravcomp="1">
-                  <joint class="arm_bend" name="long_arm_bend_3_lateral" axis="0 0 1" stiffness="15" damping="3" armature=".3" />
-                  <joint class="arm_bend" name="long_arm_bend_3_vertical" axis="0 1 0" stiffness="15" damping="3" armature=".3" />
-                  <geom class="hydro" name="long_arm_hydro_4" pos="-0.614 0 0" size="0.69587 0.038 0.038" />
-                  <site name="arm_tip" pos="-1.36445 0 0" />
-                </body>
-              </body>
+      <!-- Four mirrored pairs of arms, pair 1 uppermost and none on a midline. They trail together as living relatives
+           hold them in a glide, and the last quarter flares. The web between them is drawn but has no mass and no
+           water force. In each section x points to the arm's base and y away from the animal's axis. A lateral bend
+           opens or closes the ring of arms, a vertical bend moves the arm around it. Equal angles on the left and
+           the right are mirrored poses. Only the two fins are actuated. -->
+      <body name="left_arm_1_section_1" pos="-.24 .136 .267" euler="67.5 0 0" gravcomp="1">
+        <geom class="hydro" name="left_arm_1_hydro_1" pos="-.5621 0 0" size=".637 .1916 .1665" />
+        <body name="left_arm_1_section_2" pos="-1.2491 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="left_arm_1_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="left_arm_1_bend_1_vertical" axis="0 1 0" />
+          <geom class="hydro" name="left_arm_1_hydro_2" pos="-.697 0 0" size=".7899 .1686 .1405" />
+          <body name="left_arm_1_section_3" pos="-1.5489 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="left_arm_1_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="left_arm_1_bend_2_vertical" axis="0 1 0" />
+            <geom class="hydro" name="left_arm_1_hydro_3" pos="-.742 0 0" size=".8409 .1176 .0982" />
+            <body name="left_arm_1_section_4" pos="-1.6489 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="left_arm_1_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="left_arm_1_bend_3_vertical" axis="0 1 0" />
+              <geom class="hydro" name="left_arm_1_hydro_4" pos="-.6134 0 0" size=".6952 .0605 .0505" />
+              <site name="arm_tip_left_1" pos="-1.3631 0 0" />
             </body>
           </body>
-        </replicate>
-      </frame>
-      <frame euler="45 0 0">
-        <replicate count="4" sep="_" euler="90 0 0">
-          <body name="curled_arm_section_1" pos="-.35 .31 0" euler="0 0 -35" gravcomp="1">
-            <geom class="hydro" name="curled_arm_hydro_1" pos="-0.5625 0 0" size="0.6375 0.144 0.144" />
-            <body name="curled_arm_section_2" pos="-1.25 0 0" euler="0 0 10" gravcomp="1">
-              <joint class="arm_bend" name="curled_arm_bend_1_lateral" axis="0 0 1" stiffness="250" damping="65" armature=".3" />
-              <joint class="arm_bend" name="curled_arm_bend_1_vertical" axis="0 1 0" stiffness="250" damping="65" armature=".3" />
-              <geom class="hydro" name="curled_arm_hydro_2" pos="-0.6975 0 0" size="0.7905 0.11 0.11" />
-              <body name="curled_arm_section_3" pos="-1.55 0 0" euler="0 0 32" gravcomp="1">
-                <joint class="arm_bend" name="curled_arm_bend_2_lateral" axis="0 0 1" stiffness="95" damping="25" armature=".3" />
-                <joint class="arm_bend" name="curled_arm_bend_2_vertical" axis="0 1 0" stiffness="95" damping="25" armature=".3" />
-                <geom class="hydro" name="curled_arm_hydro_3" pos="-0.7425 0 0" size="0.8415 0.0835 0.0835" />
-                <body name="curled_arm_section_4" pos="-1.65 0 0" euler="0 0 36" gravcomp="1">
-                  <joint class="arm_bend" name="curled_arm_bend_3_lateral" axis="0 0 1" stiffness="15" damping="3" armature=".3" />
-                  <joint class="arm_bend" name="curled_arm_bend_3_vertical" axis="0 1 0" stiffness="15" damping="3" armature=".3" />
-                  <geom class="hydro" name="curled_arm_hydro_4" pos="-0.614 0 0" size="0.69587 0.038 0.038" />
-                  <site name="arm_tip_curled" pos="-1.36445 0 0" />
-                </body>
-              </body>
+        </body>
+      </body>
+      <body name="right_arm_1_section_1" pos="-.24 -.136 .267" euler="112.5 0 0" gravcomp="1">
+        <geom class="hydro" name="right_arm_1_hydro_1" pos="-.5621 0 0" size=".637 .1916 .1665" />
+        <body name="right_arm_1_section_2" pos="-1.2491 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="right_arm_1_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="right_arm_1_bend_1_vertical" axis="0 -1 0" />
+          <geom class="hydro" name="right_arm_1_hydro_2" pos="-.697 0 0" size=".7899 .1686 .1405" />
+          <body name="right_arm_1_section_3" pos="-1.5489 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="right_arm_1_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="right_arm_1_bend_2_vertical" axis="0 -1 0" />
+            <geom class="hydro" name="right_arm_1_hydro_3" pos="-.742 0 0" size=".8409 .1176 .0982" />
+            <body name="right_arm_1_section_4" pos="-1.6489 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="right_arm_1_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="right_arm_1_bend_3_vertical" axis="0 -1 0" />
+              <geom class="hydro" name="right_arm_1_hydro_4" pos="-.6134 0 0" size=".6952 .0605 .0505" />
+              <site name="arm_tip_right_1" pos="-1.3631 0 0" />
             </body>
           </body>
-        </replicate>
-      </frame>
+        </body>
+      </body>
+      <body name="left_arm_2_section_1" pos="-.24 .328 .11" euler="22.5 0 0" gravcomp="1">
+        <geom class="hydro" name="left_arm_2_hydro_1" pos="-.5341 0 0" size=".6053 .1916 .1665" />
+        <body name="left_arm_2_section_2" pos="-1.1868 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="left_arm_2_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="left_arm_2_bend_1_vertical" axis="0 1 0" />
+          <geom class="hydro" name="left_arm_2_hydro_2" pos="-.6622 0 0" size=".7505 .1686 .1405" />
+          <body name="left_arm_2_section_3" pos="-1.4716 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="left_arm_2_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="left_arm_2_bend_2_vertical" axis="0 1 0" />
+            <geom class="hydro" name="left_arm_2_hydro_3" pos="-.705 0 0" size=".799 .1176 .0982" />
+            <body name="left_arm_2_section_4" pos="-1.5666 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="left_arm_2_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="left_arm_2_bend_3_vertical" axis="0 1 0" />
+              <geom class="hydro" name="left_arm_2_hydro_4" pos="-.5827 0 0" size=".6604 .0605 .0505" />
+              <site name="arm_tip_left_2" pos="-1.295 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_arm_2_section_1" pos="-.24 -.328 .11" euler="157.5 0 0" gravcomp="1">
+        <geom class="hydro" name="right_arm_2_hydro_1" pos="-.5341 0 0" size=".6053 .1916 .1665" />
+        <body name="right_arm_2_section_2" pos="-1.1868 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="right_arm_2_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="right_arm_2_bend_1_vertical" axis="0 -1 0" />
+          <geom class="hydro" name="right_arm_2_hydro_2" pos="-.6622 0 0" size=".7505 .1686 .1405" />
+          <body name="right_arm_2_section_3" pos="-1.4716 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="right_arm_2_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="right_arm_2_bend_2_vertical" axis="0 -1 0" />
+            <geom class="hydro" name="right_arm_2_hydro_3" pos="-.705 0 0" size=".799 .1176 .0982" />
+            <body name="right_arm_2_section_4" pos="-1.5666 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="right_arm_2_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="right_arm_2_bend_3_vertical" axis="0 -1 0" />
+              <geom class="hydro" name="right_arm_2_hydro_4" pos="-.5827 0 0" size=".6604 .0605 .0505" />
+              <site name="arm_tip_right_2" pos="-1.295 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="left_arm_3_section_1" pos="-.24 .328 -.11" euler="-22.5 0 0" gravcomp="1">
+        <geom class="hydro" name="left_arm_3_hydro_1" pos="-.5302 0 0" size=".6009 .1916 .1665" />
+        <body name="left_arm_3_section_2" pos="-1.1782 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="left_arm_3_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="left_arm_3_bend_1_vertical" axis="0 1 0" />
+          <geom class="hydro" name="left_arm_3_hydro_2" pos="-.6575 0 0" size=".7451 .1686 .1405" />
+          <body name="left_arm_3_section_3" pos="-1.461 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="left_arm_3_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="left_arm_3_bend_2_vertical" axis="0 1 0" />
+            <geom class="hydro" name="left_arm_3_hydro_3" pos="-.6998 0 0" size=".7932 .1176 .0982" />
+            <body name="left_arm_3_section_4" pos="-1.5552 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="left_arm_3_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="left_arm_3_bend_3_vertical" axis="0 1 0" />
+              <geom class="hydro" name="left_arm_3_hydro_4" pos="-.5785 0 0" size=".6557 .0605 .0505" />
+              <site name="arm_tip_left_3" pos="-1.2856 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_arm_3_section_1" pos="-.24 -.328 -.11" euler="-157.5 0 0" gravcomp="1">
+        <geom class="hydro" name="right_arm_3_hydro_1" pos="-.5302 0 0" size=".6009 .1916 .1665" />
+        <body name="right_arm_3_section_2" pos="-1.1782 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="right_arm_3_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="right_arm_3_bend_1_vertical" axis="0 -1 0" />
+          <geom class="hydro" name="right_arm_3_hydro_2" pos="-.6575 0 0" size=".7451 .1686 .1405" />
+          <body name="right_arm_3_section_3" pos="-1.461 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="right_arm_3_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="right_arm_3_bend_2_vertical" axis="0 -1 0" />
+            <geom class="hydro" name="right_arm_3_hydro_3" pos="-.6998 0 0" size=".7932 .1176 .0982" />
+            <body name="right_arm_3_section_4" pos="-1.5552 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="right_arm_3_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="right_arm_3_bend_3_vertical" axis="0 -1 0" />
+              <geom class="hydro" name="right_arm_3_hydro_4" pos="-.5785 0 0" size=".6557 .0605 .0505" />
+              <site name="arm_tip_right_3" pos="-1.2856 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="left_arm_4_section_1" pos="-.24 .136 -.267" euler="-67.5 0 0" gravcomp="1">
+        <geom class="hydro" name="left_arm_4_hydro_1" pos="-.5563 0 0" size=".6305 .1916 .1665" />
+        <body name="left_arm_4_section_2" pos="-1.2362 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="left_arm_4_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="left_arm_4_bend_1_vertical" axis="0 1 0" />
+          <geom class="hydro" name="left_arm_4_hydro_2" pos="-.6898 0 0" size=".7818 .1686 .1405" />
+          <body name="left_arm_4_section_3" pos="-1.5329 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="left_arm_4_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="left_arm_4_bend_2_vertical" axis="0 1 0" />
+            <geom class="hydro" name="left_arm_4_hydro_3" pos="-.7343 0 0" size=".8322 .1176 .0982" />
+            <body name="left_arm_4_section_4" pos="-1.6318 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="left_arm_4_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="left_arm_4_bend_3_vertical" axis="0 1 0" />
+              <geom class="hydro" name="left_arm_4_hydro_4" pos="-.6071 0 0" size=".688 .0605 .0505" />
+              <site name="arm_tip_left_4" pos="-1.3491 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_arm_4_section_1" pos="-.24 -.136 -.267" euler="-112.5 0 0" gravcomp="1">
+        <geom class="hydro" name="right_arm_4_hydro_1" pos="-.5563 0 0" size=".6305 .1916 .1665" />
+        <body name="right_arm_4_section_2" pos="-1.2362 0 0" euler="0 0 -1" gravcomp="1">
+          <joint class="arm_bend_1" name="right_arm_4_bend_1_lateral" axis="0 0 1" />
+          <joint class="arm_bend_1" name="right_arm_4_bend_1_vertical" axis="0 -1 0" />
+          <geom class="hydro" name="right_arm_4_hydro_2" pos="-.6898 0 0" size=".7818 .1686 .1405" />
+          <body name="right_arm_4_section_3" pos="-1.5329 0 0" euler="0 0 -1" gravcomp="1">
+            <joint class="arm_bend_2" name="right_arm_4_bend_2_lateral" axis="0 0 1" />
+            <joint class="arm_bend_2" name="right_arm_4_bend_2_vertical" axis="0 -1 0" />
+            <geom class="hydro" name="right_arm_4_hydro_3" pos="-.7343 0 0" size=".8322 .1176 .0982" />
+            <body name="right_arm_4_section_4" pos="-1.6318 0 0" euler="0 0 -7" gravcomp="1">
+              <joint class="arm_bend_3" name="right_arm_4_bend_3_lateral" axis="0 0 1" />
+              <joint class="arm_bend_3" name="right_arm_4_bend_3_vertical" axis="0 -1 0" />
+              <geom class="hydro" name="right_arm_4_hydro_4" pos="-.6071 0 0" size=".688 .0605 .0505" />
+              <site name="arm_tip_right_4" pos="-1.3491 0 0" />
+            </body>
+          </body>
+        </body>
+      </body>
     </body>
   </worldbody>
+  <!-- Reference gains for fins that carry no water. physics.GAINS replaces them in the operating swimmer. -->
   <actuator>
-    <position name="left_flap_target" joint="left_flap" kp="5200" kv="220" ctrlrange="-1 1" forcerange="-1800 1800" />
-    <position name="left_pitch_target" joint="left_pitch" kp="1700" kv="80" ctrlrange="-1 1" forcerange="-1800 1800" />
-    <position name="right_flap_target" joint="right_flap" kp="5200" kv="220" ctrlrange="-1 1" forcerange="-1800 1800" />
-    <position name="right_pitch_target" joint="right_pitch" kp="1700" kv="80" ctrlrange="-1 1" forcerange="-1800 1800" />
+    <position name="left_flap_target" joint="left_flap" kp="6940" kv="294" ctrlrange="-1 1" forcerange="-2040 2040" />
+    <position name="left_pitch_target" joint="left_pitch" kp="1675" kv="79" ctrlrange="-1 1" forcerange="-1640 1640" />
+    <position name="right_flap_target" joint="right_flap" kp="6940" kv="294" ctrlrange="-1 1" forcerange="-2040 2040" />
+    <position name="right_pitch_target" joint="right_pitch" kp="1675" kv="79" ctrlrange="-1 1" forcerange="-1640 1640" />
   </actuator>
   <sensor>
     <gyro name="mantle_gyro" site="imu" />

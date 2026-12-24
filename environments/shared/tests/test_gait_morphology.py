@@ -92,8 +92,8 @@ GENERIC_ONLY = {
     ALLOSAURUS_FRAGILIS: (),
     TYRANNOSAURUS_REX: ("{s}_metatarsus_geom",),  # the capsule above the plantar box: 0 statue load
     # Since physics r5 the MTP pad shares the metatarsus body with the shaft capsule, which ends 8 mm short
-    # of the condyle and stands 14.4 mm clear at home: it never touches the floor, so it bears no statue
-    # load.  (Physics r5 also counted digit II's sickle claw here, a 2/2 geom on that body; since physics r6
+    # of the condyle and stands 11.6 mm clear at home: it touches the floor only in a collapse, so it bears no
+    # statue load.  (Physics r5 also counted digit II's sickle claw here, a 2/2 geom on that body; since physics r6
     # the claw collides with nothing, so neither rule takes it.)
     VELOCIRAPTOR_MONGOLIENSIS: ("{s}_metatarsus_geom",),
     COMPSOGNATHUS_LONGIPES: (),
@@ -237,9 +237,11 @@ def test_the_registry_departs_from_the_generic_rule_exactly_where_documented(sta
         # All plants retain the same foot reference site as the generic contact rule.
         assert foot["reference_site"] == generic_foot["reference_site"]
         if model_id == TRICERATOPS_HORRIDUS_ANATOMICAL:
-            # Its three pads together support each foot. The generic largest-ellipsoid rule would report
-            # just the rear pad as the sole, which is unsuitable for whole-foot tilt and center of pressure.
-            assert generic_foot["sole_geom"] == _names(["{foot}_pad_1"], label).pop()
+            # Its three pads together support each foot. The generic largest-ellipsoid rule would report just one
+            # of them as the sole, which is unsuitable for whole-foot tilt and center of pressure. That one is the
+            # rear pad of a hindfoot and the front outer pad of a forefoot (the rear pad of all four on physics r1).
+            largest = "{foot}_pad_2" if label.startswith("f") else "{foot}_pad_1"
+            assert generic_foot["sole_geom"] == _names([largest], label).pop()
         else:
             assert foot["sole_geom"] == generic_foot["sole_geom"]
 

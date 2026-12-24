@@ -383,8 +383,8 @@ class TestStanceQualityRewards:
     def test_quiet_statue_earns_full_support_credit_at_the_stage_saturation(self):
         """The settled statue's weaker foot clears the hold stage's 55 N saturation.
 
-        Each foot carries half of the 147.15 N animal of physics r5 (73.6 N measured at step
-        200 noise-free; r4 66.2 N of 132.4) once the summed touch reads the whole foot, so the
+        Each foot carries half of the 147.15 N animal (73.6 N measured at step 200 noise-free, on
+        physics r5 and on r7; r4 66.2 N of 132.4) once the summed touch reads the whole foot, so the
         stage's saturation force pays the statue full credit; the old toe-d3-only reading (36 N
         on r2) could not.
         """
@@ -606,12 +606,12 @@ class TestPortedStanceTerms:
         env = VelociraptorMongoliensisAnatomicalEnv(reset_noise_scale=0.0, floor_impact_weight=0.5)
         try:
             env.reset(seed=0)
-            # The 15.0 kg life-size animal of physics r5 (r4 13.5 kg); the default threshold is the hold's
-            # 3.0 BW, above the 2.56 BW the reset pop reaches on 3000 seeds.
+            # The 15.0 kg life-size animal (since physics r5; r4 13.5 kg); the default threshold is the hold's
+            # 3.0 BW, above the 2.74 BW the reset pop reaches on 3000 seeds (physics r7).
             weight = env._body_weight_n
             assert weight == pytest.approx(15.0 * 9.81, rel=1e-12)
             assert env.floor_impact_threshold_bw == 3.0
-            for peak_bw, excess in ((2.56, 0.0), (3.5, 0.5), (12.0, 1.0)):
+            for peak_bw, excess in ((2.74, 0.0), (3.5, 0.5), (12.0, 1.0)):
                 block = np.array([[0.5, 0.5], [peak_bw / 2, peak_bw / 2], [0.4, 0.6]]) * weight
                 monkeypatch.setattr(env, "_substep_foot_force_block", lambda block=block: block.copy())
                 info = env._get_reward_info(np.zeros(env.model.nu))[1]
@@ -730,7 +730,7 @@ class TestSettlingImpacts:
         finally:
             env.close()
 
-    @pytest.mark.parametrize("stage,speed", [("hold", None), ("locomote", 0.0), ("locomote", 1.05)])
+    @pytest.mark.parametrize("stage,speed", [("hold", None), ("locomote", 0.0), ("locomote", 0.94)])
     def test_only_settling_on_standing_steps_changes(self, stage, speed):
         from environments.shared.config import build_env
         from environments.shared.model_id import ModelId
@@ -751,9 +751,9 @@ class TestSettlingImpacts:
                 old_obs, old_reward, old_term, old_trunc, old = original.step(action)
                 assert np.array_equal(obs, old_obs)
                 assert (term, trunc) == (old_term, old_trunc) == (False, False)
-                if speed == 1.05 or not 10 <= i < 100:
+                if speed == 0.94 or not 10 <= i < 100:
                     assert reward == old_reward
-                    if speed == 1.05:
+                    if speed == 0.94:
                         assert "reward_floor_impact" not in info
                 else:
                     assert old["reward_floor_impact"] == 0.0
@@ -786,10 +786,11 @@ class TestNeckHomePose:
     Shaped as the tail term: the mean per-joint Gaussian of (neck_pitch, neck_yaw,
     head_pitch) around the statue's settled carriage (``_NECK_SETTLED_QPOS``;
     TestSettledPoseTargetsTrackTheStatue re-measures it).  The posture term reads only the
-    pelvis frame, so without it a policy carries the head anywhere for free: stage 2 measured
-    a 0.10 rad head raise earning +0.85 per episode with the term off, and with the hold's
-    0.25 / 0.05 rad on a drooped or raised head losing 85-176 per episode against the statue,
-    which keeps 0.998 of the term's maximum.  Off by default and in ``OPT_IN_TASK_KWARGS``:
+    pelvis frame, so without it a policy carries the head anywhere for free: on physics r7
+    a 0.10 rad raise of the neck and head earns +0.15 per episode with the term off (+0.85 on
+    r5), and with the hold's 0.25 / 0.05 rad on a drooped or raised neck or head loses 81-177
+    per episode against the statue, which keeps 0.998 of the term's maximum.  Off by default
+    and in ``OPT_IN_TASK_KWARGS``:
     off it emits no info key, changes no reward bit and stays out of the task fingerprint
     (TestPortedStanceTerms).
     """
@@ -861,8 +862,8 @@ class TestNeckHomePose:
     def test_the_statue_keeps_the_term_and_a_drooped_head_forfeits_it(self):
         """Zero action holds the carriage; a held head-pitch residual droops the head and pays for it.
 
-        The head_pitch residual +0.3 commands 0.101 rad (the home ctrl is -0.081, the gravity
-        preload); the head settles 0.178 rad nose-down and the window's mean quality falls to
+        The head_pitch residual +0.3 commands 0.115 rad (the home ctrl is -0.060, the gravity
+        preload); the head settles 0.173 rad nose-down and the window's mean quality falls to
         0.667, where the statue's is 1.000 (noise-free, seed 0, steps 200-299, measured).
         """
         qualities = {}

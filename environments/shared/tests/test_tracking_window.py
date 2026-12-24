@@ -56,10 +56,10 @@ WALK_WINDOWS: dict[str, tuple[float, int]] = {
     "allosaurus_fragilis/anatomical": (1.31, 131),
     "brachiosaurus_altithorax/anatomical": (1.40, 140),
     "dibothrosuchus_elaphros/anatomical": (0.80, 80),
-    "velociraptor_mongoliensis/anatomical": (0.70, 70),
+    "velociraptor_mongoliensis/anatomical": (0.63, 63),  # physics r7 (r6 0.70)
     "compsognathus_longipes/anatomical": (1.23, 123),
     "compsognathus_longipes/robot": (1.50, 75),
-    "triceratops_horridus/anatomical": (2.4, 240),
+    "triceratops_horridus/anatomical": (2.46, 246),  # physics r2 (r1 2.4)
     "triceratops_horridus/robot": (0.90, 45),
 }
 

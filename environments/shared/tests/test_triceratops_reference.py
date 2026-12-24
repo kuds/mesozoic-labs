@@ -29,16 +29,20 @@ def test_foot_geometry_and_limb_proportions():
     dimensions = measurements(MODEL_PATH)
     for axis in ("length", "width"):
         assert dimensions[f"Hind contact pad envelope, {axis}"] > dimensions[f"Fore contact pad envelope, {axis}"]
-    assert 0.65 < dimensions["Lower hindlimb (pivot span)"] / dimensions["Femur (pivot span)"] < 0.72
+    # Distances between the joint centers estimated on the skeleton of USNM 4842, 0.788 over 0.936 m. They are not bone
+    # lengths. Physics r1 had 0.712 over 1.045 m, close to the 0.69 of shin bone and thigh bone of RGM.1332500.
+    ratio = dimensions["Lower hindlimb (pivot span)"] / dimensions["Femur (pivot span)"]
+    assert ratio == pytest.approx(0.842, abs=0.02)
 
 
 def test_frill_breadth_relative_to_true_skull_span():
-    # The adopted adult reconstruction measures 0.660. YPM 1823 gives
-    # 0.673 (Hatcher et al. 1907, p. 126), with uncertain distortion.
+    # The adult measures 0.715. The scanned skull that it follows, USNM PAL 500000
+    # divided by 1.15, gives 1.36 m / 1.89 m = 0.72. YPM 1823 gives 0.673
+    # (Hatcher et al. 1907, p. 126), with uncertain distortion.
     # This tolerance guards the adopted model against its old 0.577
     # proportion; it is not an estimate of fossil population variation.
     dims = measurements(MODEL_PATH)
-    assert dims["Frill width / beak to frill chord (ratio)"] == pytest.approx(0.660, abs=0.045)
+    assert dims["Frill width / beak to frill chord (ratio)"] == pytest.approx(0.715, abs=0.045)
 
 
 def test_adult_stands_and_repeats_the_reference_walk():

@@ -87,7 +87,7 @@ def _environment(task: Task, phase: str, *, timestep_s: float, **kwargs):
     options, _, forward, z = _path(task, phase, round(1000 * timestep_s))
     env = task.factory(timestep_s=timestep_s, **kwargs)
     env.reset = partial(env.reset, options=options)
-    env.solver = _Playback(timestep_s, forward, z, 1800 if task.species == FIN else 0.16)
+    env.solver = _Playback(timestep_s, forward, z, 2040 if task.species == FIN else 0.16)
     return env
 
 

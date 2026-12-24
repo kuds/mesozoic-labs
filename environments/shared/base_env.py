@@ -1690,8 +1690,9 @@ class BaseDinoEnv(EpisodeStartHook, ABC):
         ``tracking_window_s`` of the episode, which the observation does not
         hold (the policy interface is unchanged).  That is acceptable here:
         the window holds the policy's own trajectory and the command, which
-        it observes; it is about one stride (0.7-1.5 s), within the locomote stages'
-        discount horizon and the dwell and settle scales; it is emptied every
+        it observes; it is about one stride of the model, of the order of the
+        locomote stages' discount horizon (1-2 s) and of the dwell and settle
+        scales; it is emptied every
         episode; in steady state it holds the policy's own periodic gait,
         which the observed phase and velocities largely determine, and the
         transients it does not determine are what the gate's window-fill

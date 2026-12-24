@@ -154,9 +154,9 @@ def test_refuses_a_current_in_water_but_not_in_the_native_fallback():
 
 
 def test_refuses_stale_added_mass_inputs_but_follows_other_model_edits():
-    # The geom set, weights and inertia slots are fixed at construction. Zeroing the
-    # fins' virtual mass and inertia afterwards gave a 2.02 m straight, where a new
-    # solver gives 2.34 m.
+    # The geom set, weights and inertia slots are fixed at construction. On the body of
+    # commit 5394b859, zeroing the fins' virtual mass and inertia afterwards gave a
+    # 2.02 m straight, where a new solver gave 2.34 m.
     model = load_swimmer()
     solver = AddedMass(model)
     data = mujoco.MjData(model)
@@ -272,12 +272,42 @@ def test_fin_coefficients_servo_gains_and_torque_limits():
     for side in ("left", "right"):
         blade = model.geom(f"{side}_blade").id
         np.testing.assert_allclose(model.geom_fluid[blade, :6], [1, 0.5, 0.25, 0.5, 1, 0])
-        for hinge, kp, kv in (("flap", 26800, 1133), ("pitch", 5560, 262)):
+        for hinge, kp, kv, limit in (("flap", 30400, 1285, 2040), ("pitch", 5080, 239, 1640)):
             actuator = model.actuator(f"{side}_{hinge}_target")
             assert actuator.gainprm[0] == kp
             np.testing.assert_allclose(actuator.biasprm[:3], [0, -kp, -kv])
             assert actuator.forcelimited
-            np.testing.assert_allclose(actuator.forcerange, [-1800, 1800])
+            np.testing.assert_allclose(actuator.forcerange, [-limit, limit])
+
+
+def test_servos_and_arm_springs_follow_the_inertia_they_move():
+    # Stiffness, damping and force limits were chosen for the body of commit 5394b859. The first number of each row is
+    # that body's inertia about the hinge in water, the mean over all hinges of the kind. The rule: the present body
+    # has the same values times the growth of that inertia, so that servos and arms answer as before.
+    model = load_swimmer()
+    data = mujoco.MjData(model)
+    AddedMass(model).forward(data)
+    inertia = np.empty((model.nv, model.nv))
+    mujoco.mj_fullM(model, data, inertia)
+    joints = [model.joint(i) for i in range(1, model.njnt)]
+    for kind, old_inertia, old in (
+        ("_flap", 121.63, {"kp": 26800, "kv": 1133, "damping": 22, "limit": 1800}),
+        ("_pitch", 14.534, {"kp": 5560, "kv": 262, "damping": 12, "limit": 1800}),
+        ("_bend_1_", 398.03, {"stiffness": 250, "damping": 65}),
+        ("_bend_2_", 75.78, {"stiffness": 95, "damping": 25}),
+        ("_bend_3_", 4.347, {"stiffness": 15, "damping": 3}),
+    ):
+        group = [joint for joint in joints if kind in joint.name]
+        growth = np.mean([inertia[joint.dofadr[0], joint.dofadr[0]] for joint in group]) / old_inertia
+        assert len(group) == (2 if "kp" in old else 16)
+        for joint in group:
+            present = {"stiffness": joint.stiffness[0], "damping": joint.damping[0]}
+            if "kp" in old:
+                actuator = model.actuator(f"{joint.name}_target")
+                _, kp, kv = -actuator.biasprm[:3]
+                present |= {"kp": kp, "kv": kv, "limit": actuator.forcerange[1]}
+            for name, value in old.items():
+                assert present[name] == pytest.approx(growth * value, rel=0.01), (joint.name, name)
 
 
 def test_rolled_swimmer_has_negative_buoyancy_but_no_righting_moment_about_its_com():
@@ -308,9 +338,9 @@ def test_home_and_mantle_imu_use_water_acceleration_at_decision_boundaries():
     np.testing.assert_array_equal(model.key("home").ctrl, np.zeros(model.nu))
     env.reset(options={"start_heading_deg": 0.0, "yaw_torque_N_m": 0.0})
     assert data.time == 0
-    # Starting from rest, ~2.9 t of water in heave reduces the initial sink
-    # acceleration from the dry 0.004905 m/s² to about 0.002696 m/s².
-    assert data.qacc[2] == pytest.approx(-0.002696, abs=1e-6)
+    # Starting from rest, ~3.2 t of water in heave reduces the initial sink
+    # acceleration from the dry 0.004905 m/s² to about 0.002622 m/s².
+    assert data.qacc[2] == pytest.approx(-0.002622, abs=1e-6)
     np.testing.assert_allclose(data.sensor("mantle_accel").data, data.qacc[:3] - model.opt.gravity, atol=1e-10)
     env.step(np.array([0.5]))
     assert data.time == pytest.approx(env.decision_dt)

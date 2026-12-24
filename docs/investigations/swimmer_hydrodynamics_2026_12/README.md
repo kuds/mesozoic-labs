@@ -2,6 +2,8 @@
 
 12 December 2026 · MuJoCo 3.10.0 · Python 3.12 · NumPy 2.3.5
 
+*Note, 23 December 2026:* every number here belongs to the body of commit `5394b859`. The scripts load the current model, whose [proportions changed](../../reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md) that day, so check out that commit to repeat them. On the new body the cruise controller passes none of its 14 starts, and `sat_share` still counts from the old limit of 1,800 N·m.
+
 The [swimmer](../../../examples/nanaimoteuthis_haggarti/README.md) now solves for the acceleration
 of the surrounding water at every step. These runs use the same solver as the steering pilot,
 fin coefficients (0.5, 0.25, 0.5, 1, 0), scaled gains, ±1,800 N·m actuator limits and net weight

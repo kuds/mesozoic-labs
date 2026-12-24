@@ -5,9 +5,13 @@ Both fins flap through the same angle. Rotating each blade about its second axis
 meets the water during the stroke. Equal blade rotations propel the animal straight. Reducing
 pitch amplitude on the inside fin to one quarter steers the animal toward that side.
 
+Only lower jaws of this animal have been found. Its body follows living finned octopuses, enlarged
+to 8 m, and was rebuilt on 2026-12-23. The [proportions review](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md)
+says what is known, what was wrong before and what changed. No policy has trained on this body yet.
+
 [Animal profile](https://mesozoiclabs.com/animals/nanaimoteuthis_haggarti) · [Aquatic modeling guide](https://mesozoiclabs.com/docs/aquatic-models)
 
-[Compare the earlier and revised MuJoCo surfaces](../../docs/media/nanaimoteuthis_haggarti-comparison.webp)
+[Compare the earlier and the present body](../../docs/media/nanaimoteuthis_haggarti-comparison.webp)
 
 ![Four synchronized fin trials with measured center-of-mass paths](swim.gif)
 
@@ -22,20 +26,28 @@ so sideways translation can be distinguished from a change of orientation.
 | Script | Forward (m) | Lateral (m) | Yaw (degrees) | Peak vertical excursion (m) |
 | --- | ---: | ---: | ---: | ---: |
 | Fins held neutral | 0.000 | 0.000 | 0.00 | 0.166 |
-| Straight | 2.117 | 0.000 | 0.00 | 0.095 |
-| Left | 1.790 | +0.323 | +9.90 | 0.102 |
-| Right | 1.790 | −0.323 | −9.90 | 0.102 |
+| Straight | 2.542 | 0.000 | 0.00 | 0.130 |
+| Left | 2.141 | +0.405 | +11.03 | 0.130 |
+| Right | 2.141 | −0.405 | −11.03 | 0.130 |
 
-The straight trial averaged 0.176 m/s including startup. Each turn continued through the second
-half (another 4.66°). Repeating at 1 ms instead of 4 ms gave 2.115 m straight and ±9.92° of yaw.
+The straight trial averaged 0.212 m/s including startup. Each turn continued through the second
+half (another 5.52°). Repeating at 1 ms instead of 4 ms gave 2.538 m straight and ±11.05° of yaw.
 With the fins still, the animal sinks 0.166 m. Two extra trials cancel the net weight to check
 for spurious propulsion. With still fins it stays at rest. With straight strokes and fluid forces
-disabled the center of mass moves at most 0.54 mm (0.14 mm at 1 ms). All six trials had zero
-contacts. [Machine-readable checks and input hashes](validation.json)
+disabled the center of mass moves at most 0.62 mm (0.15 mm at 1 ms).
+[Machine-readable checks and input hashes](validation.json)
 
-The benchmark requires 1.9–2.3 m straight travel with positive second-half progress, less than
+Contacts are switched off for every part, so the zero contacts in the record prove nothing. The hulls
+of neighboring arms overlap at their bases by up to 0.12 m. With the fins working against each other
+for 40 s, the outer sections of neighboring arms run up to 0.07 m into each other.
+
+A straight stroke of the same amplitude, repeated for 40 s without feedback, tips the nose down and
+leaves ±0.5 m of depth after 25 s, because the fins sit 0.10 m above the axis of the body. A
+controller for longer swims has to correct the pitch.
+
+The benchmark requires 2.28–2.76 m straight travel with positive second-half progress, less than
 0.4 m of cross-track and vertical excursion and less than 10° of heading error. Each turn must
-advance over 1.5 m, shift over 0.25 m toward the intended side and turn 8–12° with continued
+advance over 1.8 m, shift over 0.31 m toward the intended side and turn 8.9–13.4° with continued
 yaw in the second half. The upper bound catches the excessive turn with the water inertia
 missing. The swimmer must sink 0.13–0.20 m at rest and each neutral control must stay within
 1 mm of its starting center of mass.
@@ -43,19 +55,31 @@ missing. The swimmer must sink 0.13–0.20 m at rest and each neutral control mu
 ## Body and water assumptions
 
 The taxonomy and size estimates come from fossil lower jaws. The study estimated a maximum total
-length of 6.6–18.6 m using the proportions of living relatives. Eight metres is a design choice.
-The neutral model spans 8.00 m along its swimming axis, from the mantle tip to the farthest trailing arm tip. Fins, arm poses, colors, stiffness, and the 2,842 kg
-model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org/10.1126/science.aea6285)
+length of 6.6–18.6 m using the proportions of living relatives. Eight meters is a design choice.
+[Ikegami et al., 2026](https://doi.org/10.1126/science.aea6285)
 
-- The mantle has a free joint. Each fin has flap and pitch actuators. Eight tapered arms have
-  four sections each. The first is fixed to the mantle, splayed 15° or 35°, and springs at three
-  two-axis bending joints hold the rest of the arm in a crown. The XML defines the hinge limits
-  and the neutral reference for historical experiments. [physics.py](physics.py) sets the
-  operating fin coefficients, servo gains and net weight.
+No other part of the body is known, so mantle, head, arms, web and fins follow living finned octopuses of
+the *Cirrothauma magna* type. That is a choice as well. The fossils also allow the shorter-webbed, more
+muscular build of *Cirroctopus*. The neutral model spans 7.98 m along its swimming axis, from the mantle tip
+to the farthest trailing arm tip, and 8.00 m with its arms laid straight. The colors, the stiffness of the
+arms and the 3,162 kg model mass are reconstruction parameters.
+
+- The mantle has a free joint. Each fin has flap and pitch actuators. Eight tapered arms trail
+  behind the head in four mirrored pairs, numbered from the top. Each arm has four sections. The
+  first is fixed to the mantle, and springs at three two-axis bending joints hold the rest in the
+  closed pose of a gliding animal. The XML defines the hinge limits and a neutrally buoyant
+  reference. [physics.py](physics.py) sets the operating fin coefficients, servo gains and net weight.
+- Each fin is one rigid blade. In living finned octopuses the inner half is stiff and the outer half
+  bends.
+- The web between the arms is only drawn, like the suckers, cirri, eyes and funnel. It has no mass and
+  feels no water. With its web the animal would weigh about 4.2 t instead of 3.2 t, and the drag and the
+  inertia of the web are missing. Living animals also open the arms and the web into an umbrella. This
+  model cannot.
 - The [water preset](../shared/still_seawater.xml) assumes uniform still seawater. The load is
-  0.05% of weight in air (13.9 N downward), chosen from simulated lift capacity. Fossils do
-  not constrain this value. Buoyancy acts at each link's center of mass. With no passive
-  righting torque the animal must actively correct roll and pitch.
+  0.05% of weight in air (15.5 N downward), chosen from simulated lift capacity. Fossils do
+  not constrain this value, and no published density of a living finned octopus was found.
+  Buoyancy acts at each link's center of mass. With no passive righting torque the animal must
+  actively correct roll and pitch.
 - MuJoCo 3.10's [ellipsoid fluid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
   supplies drag, lift and the velocity terms of added mass. At each step the solver projects
   the acceleration reaction from each moving ellipsoid into the joints, including the bias
@@ -70,21 +94,28 @@ model mass are reconstruction parameters. [Ikegami et al., 2026](https://doi.org
 - The ordinary flapping gait is inspired by observations of living finned octopuses. These runs
   demonstrate motion in this simulator; the animal's actual stroke and speed are unknown.
   [In situ observations of cirrates](https://doi.org/10.1007/s002270050152)
+- The 2 s stroke is probably far too fast for this size. Small living finned octopuses take 3 to 9 s
+  for a stroke when they cruise. The value chosen for an animal of 8 m is 12 s, and 7 to 25 s would be
+  defensible. [Films and publications](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#sources)
 
 ## Reproduce
 
 ### Inspect or rebuild the anatomy
 
-The viewer loads the checked-in [surface definitions](surfaces.xml) with the model. The mantle
-and head share a continuous surface. The fins blend onto the mantle at their bases. The web
-between each pair of arms follows both arms as they bend. A view into the arm crown shows the
-oral disk, beak tips and a single series of recessed suckers flanked by paired cirri. This
-arrangement draws on living finned octopuses. The web depth, sucker count, fin outline and skin
-pigmentation are illustrative. [Living cirrate anatomy](https://doi.org/10.1016/j.dsr.2022.103706)
+The viewer loads the checked-in [surface definitions](surfaces.xml) with the model. The mantle,
+head, arms, web and mouth are one closed surface. The fins blend onto the mantle at their bases.
+The web follows both neighboring arms as they bend and lies in 22 folds around the closed arms. A
+view into the arm crown shows the mouth as a dark pit and, on each arm, a single row of 73 suckers
+flanked by 59 pairs of long, thread-like cirri. The depth of the web, the number of suckers and the
+outline of the fins are estimates from living finned octopuses. The colors are chosen. The
+[proportions review](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#evidence) gives the sources.
 
 As on the project's anatomical *T. rex* and *Velociraptor*, the visible skin has bone weights
-across moving joints. The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
-The [surface generator](build_surfaces.py) samples the neutral bind pose, shapes the tissues and
+across moving joints. A script in this repository makes the swimmer's skin. The *T. rex* wears one
+sculpted in Blender, from the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
+The swimmer's 36 underlying ellipsoids supply its mass and fluid forces.
+The [surface generator](build_surfaces.py) reads the arms, the fin hinges and the mantle tip from
+the model and the rest from tables of evidence, shapes the tissues in the neutral bind pose and
 writes native MuJoCo skins and textures. To regenerate those assets, install the authoring
 dependencies and run the following commands from the repository root. The
 [validation record](validation.json) hashes the assets, so regenerate it afterwards.
@@ -93,6 +124,14 @@ dependencies and run the following commands from the repository root. The
 python -m pip install -e '.[test,viz]'
 python -m examples.nanaimoteuthis_haggarti.build_surfaces
 python -m examples.nanaimoteuthis_haggarti.validate --output examples/nanaimoteuthis_haggarti/validation.json
+```
+
+The pictures show the skin too, so draw them again after such a change. The following command makes the
+comparison linked above, both figures of the proportions review and the website's close-up of the arm crown.
+It takes the earlier body from commit `5394b859`, which a shallow clone has to fetch first.
+
+```bash
+MUJOCO_GL=egl python -m examples.nanaimoteuthis_haggarti.render_review
 ```
 
 ### Use the hydrodynamics in a controller
@@ -154,21 +193,25 @@ swimmer with a different body or stroke program.
 ### Diagnose motion and replay a failure
 
 Run these commands from a checkout. The [hold and cruise study](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md)
-has a small replay panel: a passing control, two hold starts whose verdicts differ between 4 ms
-and 1 ms, and a cruise start that misses the speed band on opposite sides at the two timesteps.
+tuned its two controllers for the earlier body. On the present body the hold controller still works.
+The cruise controller passes no start. On most of them the animal now swims too fast, and it leaves
+the depth or tilt limits. The panel below replays a hold start that passes, a hold start that fails
+at 4 ms and passes at 1 ms, and a cruise start that is too fast and tilts too far at both timesteps.
+
 Each run uses the same starting state and controller at 4 ms and 1 ms. The controller reacts to
 each trajectory independently. One pair of runs cannot tell a timestep effect from the closed
 loop's sensitivity to roundoff. A
 [perturbed ensemble](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#roundoff-and-the-timestep-2026-12-14)
-found hold 9004's difference to be roundoff and hold 8006's to be a real timestep difference.
-Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs
-fixed, [replay each recorded fin target](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
+can. For hold 8002 on this body it shows that the miss at 4 ms is
+[roundoff](../../docs/reviews/NANAIMOTEUTHIS_PROPORTIONS_2026_12.md#hold-and-cruise-panels).
+Omit `--plot` to collect just the JSON without Matplotlib. To hold the inputs fixed,
+[replay each recorded fin target](../../docs/investigations/swimmer_hydrodynamics_2026_12/README.md#separate-feedback-from-the-timestep)
 at both timesteps with feedback disabled.
 
 ```bash
 export PYTHONPATH=. OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python docs/investigations/swimmer_hydrodynamics_2026_12/recheck.py \
-    --case hold:9001 --case hold:9004 --case hold:8006 --case cruise:8005 \
+    --case hold:9007 --case hold:8002 --case cruise:8005 \
     --workers 3 --trace-dir /tmp/swimmer-panel --plot
 ```
 
@@ -216,7 +259,8 @@ and the failure does not recur, the replay reports that the actions ran out.
 [FinHoldEnv](hold.py) is a standalone Gymnasium screen for the first stage of the
 [marine training plan](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water).
 The [PPO runner](../shared/train_marine.py) uses the same added-mass solver as the scripted studies. It runs
-from a checkout with the project's `train` extra installed.
+from a checkout with the project's `train` extra installed. Nobody has shown yet that a policy can learn
+to hold station with the body of 2026-12-23.
 
 In the [SB3 notebook](../../notebooks/sb3_training.ipynb), select
 `SPECIES = "nanaimoteuthis_haggarti"`, `EMBODIMENT = "anatomical"` and `BEHAVIOR = "hold"`.
@@ -311,7 +355,9 @@ update, only the final model is saved. Intermediate archives are named
 directory without the extension. Each screen records the archive's SHA-256
 and the [plant fingerprint](../shared/SWIMMING.md#run-a-screen). A checkpoint
 must record its species, behavior and plant fingerprint. To accept a change
-between two recorded plants, pass `--allow-plant-change`.
+between two recorded plants, pass `--allow-plant-change`. That does not make a
+checkpoint from before 2026-12-23 usable. The 96 arm values in its observation
+belonged to arms in other places and in another order.
 To resume after interruption, use the latest complete archive with `--checkpoint`,
 a fresh output directory and an additional training budget. Checkpoint evaluation
 preserves the trainer's random generators.
@@ -390,10 +436,10 @@ amplitudes to `0.8 × r² × (3 − 2r)` with `r = min(1, k / 20)`. Compare
 
 | Step | Target timing | Forward (m) | Mean positive power (kW) | Each flap at torque cap |
 | --- | --- | ---: | ---: | ---: |
-| 4 ms | Held angle | 2.111 | 2.420 | 19.17% |
-| 4 ms | Advancing phase | 2.105 | 1.599 | 0% |
-| 1 ms | Held angle | 2.109 | 2.448 | 19.16% |
-| 1 ms | Advancing phase | 2.103 | 1.595 | 0% |
+| 4 ms | Held angle | 2.535 | 2.643 | 20.20% |
+| 4 ms | Advancing phase | 2.527 | 1.874 | 0% |
+| 1 ms | Held angle | 2.533 | 2.688 | 20.34% |
+| 1 ms | Advancing phase | 2.523 | 1.871 | 0% |
 
 These values describe the scripted motion. A policy can also change the amplitude abruptly.
 

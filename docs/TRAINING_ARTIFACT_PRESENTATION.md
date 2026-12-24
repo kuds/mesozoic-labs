@@ -25,8 +25,8 @@ See the [path mapping](DRIVE_LAYOUT.md#the-run-level) before copying a run.
 For a certified hold, `checkpoints/handoff_choice.json` names the checkpoint
 and its normalization file. Read `evaluation/hold_heading_report.json` for the
 decision and `evaluation/hold_heading_panel_selected.csv` for individual trials.
-Earlier adult Triceratops runs used a single heading. To qualify an older
-compatible checkpoint, repeat selection and certification at six headings.
+Earlier adult Triceratops runs used a single heading and the previous body
+(physics r1). Their checkpoints are refused on the present one.
 
 | Species ID | Embodiment | Model display name |
 |---|---|---|

@@ -50,8 +50,8 @@ def test_visual_only_material_change_only_changes_visual_layer(velociraptor_mong
 
 def test_mass_change_changes_physics_without_changing_interface(velociraptor_mongoliensis_layers):
     source, interface, version, original = velociraptor_mongoliensis_layers
-    # The dorsal torso capsule of the physics-r5 plant (r4 edited its 4.0 kg torso).
-    changed_source = source.replace('mass="3.2" material="body_mat"', 'mass="3.3" material="body_mat"', 1)
+    # The dorsal torso capsule of the physics-r7 plant (3.2 kg on r5 and r6).
+    changed_source = source.replace('mass="2.88" material="body_mat"', 'mass="2.98" material="body_mat"', 1)
     assert changed_source != source
     changed_model = mujoco.MjModel.from_xml_string(changed_source)
 
@@ -63,8 +63,8 @@ def test_mass_change_changes_physics_without_changing_interface(velociraptor_mon
 
 def test_home_control_change_updates_policy_and_physics_fingerprints(velociraptor_mongoliensis_layers):
     source, interface, version, original = velociraptor_mongoliensis_layers
-    # The keyframe's first home control, neck_pitch's gravity preload on the physics-r5 plant.
-    changed_source = source.replace('ctrl="-0.081417', 'ctrl="-0.080000', 1)
+    # The keyframe's first home control, neck_pitch's gravity preload on the physics-r7 plant.
+    changed_source = source.replace('ctrl="-0.0517418', 'ctrl="-0.0500000', 1)
     assert changed_source != source
     changed_model = mujoco.MjModel.from_xml_string(changed_source)
 
@@ -189,8 +189,8 @@ def test_camera_resolution_changes_only_visual_fingerprint(velociraptor_mongolie
 
 def test_control_range_change_changes_interface_and_physics(velociraptor_mongoliensis_layers):
     source, interface, version, original = velociraptor_mongoliensis_layers
-    # r_hip_pitch_act's range on the physics-r5 plant (the first of the two hip-pitch servos).
-    changed_source = source.replace('ctrlrange="-1.74533 0.5236"', 'ctrlrange="-1.7 0.5236"', 1)
+    # r_hip_pitch_act's range on the physics-r7 plant (the first of the two hip-pitch servos).
+    changed_source = source.replace('ctrlrange="-1.88496 0.38397"', 'ctrlrange="-1.8 0.38397"', 1)
     assert changed_source != source
     changed_model = mujoco.MjModel.from_xml_string(changed_source)
 
@@ -202,10 +202,10 @@ def test_control_range_change_changes_interface_and_physics(velociraptor_mongoli
 
 def test_touch_site_shape_change_changes_interface_and_visual_layers(velociraptor_mongoliensis_layers):
     source, interface, version, original = velociraptor_mongoliensis_layers
-    # The right MTP pad's box touch site on the physics-r5 plant, 1 mm deeper.
+    # The right MTP pad's box touch site on the physics-r7 plant, 1 mm deeper.
     changed_source = source.replace(
-        '<site name="r_foot" type="box" pos="0.004648 -0.011837 -0.111773" size="0.03 0.03 0.016" group="4"/>',
-        '<site name="r_foot" type="box" pos="0.004648 -0.011837 -0.111773" size="0.03 0.03 0.017" group="4"/>',
+        '<site name="r_foot" type="box" pos="0.032633 -0.0049 -0.111387" size="0.03 0.03 0.016" group="4"/>',
+        '<site name="r_foot" type="box" pos="0.032633 -0.0049 -0.111387" size="0.03 0.03 0.017" group="4"/>',
         1,
     )
     assert changed_source != source

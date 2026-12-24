@@ -133,8 +133,9 @@ def inspect_scene(path, cycles=12, trace_path=None, friction=None, *, hold_s=0.0
     is_pad[contacts.pads] = True
     wrench = np.empty(6)
     floor_probes = {
-        "ribcage": [m.geom("ribcage_mass").id],
-        "tail": [m.geom(f"caudal_mass_{i}").id for i in (1, 2, 3)],
+        "ribcage": [m.geom("ribcage_contact").id],
+        "head": [m.geom(name).id for name in ("cranium_contact", "mandibular_contact")],
+        "tail": [m.geom(f"caudal_contact_{i}").id for i in (1, 2, 3)],
     }
     min_proxy_height = {name: float("inf") for name in floor_probes}
     for step in range(round((warmup + cycles * PERIOD) / dt)):

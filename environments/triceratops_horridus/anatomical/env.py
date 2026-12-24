@@ -54,7 +54,8 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
         spin_penalty_weight: float = 0.0,
         smoothness_weight: float = 0.0,
         gait_symmetry_weight: float = 0.0,
-        healthy_z_range: tuple[float, float] = (1.0, 2.6),
+        # The trunk frame stands 1.66 m up. The range reaches 0.83 m below that and 0.77 m above it.
+        healthy_z_range: tuple[float, float] = (0.83, 2.43),
         max_tilt_angle: float = 0.611,
         reset_noise_scale: float = 0.02,
         perturbation_capture_velocity_multiple: float = 0.0,
@@ -96,6 +97,12 @@ class TriceratopsHorridusAnatomicalEnv(TriceratopsHorridusEnv):
             command_mode=command_mode,
             command_config=command_config,
         )
+        # The logs name the head and the tail when they touch the ground, and call every other part "body_contact".
+        parts = {"head": ("skull", "dentary"), "tail": ("caudals_1", "caudals_2", "caudals_3")}
+        body_of = {geom: self.model.body(self.model.geom_bodyid[geom]).name for geom in self._body_ground_geoms}
+        self._ground_geom_categories = {
+            part: {geom for geom, body in body_of.items() if body in bodies} for part, bodies in parts.items()
+        }
 
     def _cache_ids(self) -> None:
         self._cache_home_keyframe("Adult Triceratops horridus")

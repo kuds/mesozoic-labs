@@ -20,6 +20,10 @@ trailing average. Stop tracking uses instantaneous speed and yaw rate.
 > and lengths with the shorter legs: cruise 0.445–0.89 m/s, a 0.92 s window and at most 7 cm of net travel at rest.
 > The other columns are unchanged.
 
+> **Status note (2026-12-23):** the Velociraptor row describes physics r6. Physics r7 (decision D-D86) scales its
+> speeds and lengths with the shorter legs: cruise 0.94–1.88 m/s, a 0.63 s window and at most 8 cm of net travel at
+> rest. The other columns are unchanged.
+
 The last three columns apply to each stop episode after its first second. A missing
 measurement fails the corresponding check. Net travel catches creeping. Support and
 touchdowns catch marching in place, where net travel can be small. Some shuffling can
@@ -42,6 +46,11 @@ episode. Its results do not count toward certification.
 Keep checkpoint pairs with their original normalization statistics. A passing result
 under an earlier gate applies to that gate. Use fresh evaluations for new criteria.
 The model physics and policy interfaces are unchanged for all three animals.
+
+> **Status note (2026-12-24):** the last sentence is about the changes in the table above. Since then all three animals
+> have new physics and a new policy interface: the Allosaurus is on physics r3 (`configs/plant_versions.toml` note 28),
+> the T. rex on physics r13 (decision D-D85) and the Velociraptor on physics r7 (decision D-D86). A checkpoint trained
+> on an earlier physics or policy interface is refused, so start each Hold fresh.
 
 ## Interpreting experiments
 
