@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from environments.shared.paths import REPOSITORY_ROOT as ROOT
-from environments.shared.review_media import add_site_option, site_checkout
+from environments.shared.review_media import add_site_option, keep_ramps, site_checkout
 
 WIDTH, HEIGHT = 800, 450
 FPS, SECONDS = 24, 30
@@ -27,9 +27,9 @@ CEPHALOPOD_VIEWS = {
     "nanaimoteuthis_haggarti-anatomical": (226, -24),
     "keuppia_levante-robot": (113, -32),
 }
-# The folds, suckers and arm tips of this animal are finer than a pixel. Each frame is rendered at twice its size
-# and averaged, so that they do not flicker as the animal turns.
-OVERSAMPLE = {"nanaimoteuthis_haggarti-anatomical": 2}
+# The suckers and arm tips of the one animal and the feathers of the other are finer than a pixel. Each frame is
+# rendered at twice its size and averaged, so that they do not flicker as the animal turns.
+OVERSAMPLE = {"nanaimoteuthis_haggarti-anatomical": 2, "velociraptor_mongoliensis-anatomical": 2}
 
 
 def subjects(triceratops_xml):
@@ -161,6 +161,7 @@ def render_orbit(model, data, options, destination, azimuth, elevation, fit_full
     with mujoco.Renderer(model, width=oversample * WIDTH, height=oversample * HEIGHT) as renderer:
         renderer.update_scene(data, scene_option=options)
         scene = renderer.scene
+        keep_ramps(renderer)
         for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
             scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
         camera = orbit_camera(model, data, scene, options, elevation, fit_full_orbit)
@@ -209,6 +210,7 @@ def render_wide_card(model, data, options, view, destination):
     for background in (LIGHT, DARK):
         set_background(model, background)
         with mujoco.Renderer(model, width=size[0], height=size[1]) as renderer:
+            keep_ramps(renderer)
             renderer.update_scene(data, scene_option=options)
             for flag in ("mjRND_FOG", "mjRND_HAZE", "mjRND_REFLECTION", "mjRND_SHADOW"):
                 renderer.scene.flags[getattr(mujoco.mjtRndFlag, flag)] = False
@@ -297,7 +299,7 @@ def render(path, name, site):
             # Cards also need a static image. Fit the opening view to the card independently
             # of the larger margins that keep all angles of the orbit inside its frame.
             save_card(poster, (WIDTH, HEIGHT), card_dir / f"{name}.webp")
-        if name == "tyrannosaurus_rex-anatomical":
+        if name in {"tyrannosaurus_rex-anatomical", "velociraptor_mongoliensis-anatomical"}:
             render_wide_card(model, data, options, view, card_dir / f"{name}.webp")
         if name == "triceratops-anatomical":
             render_adult_profile(model, data, options, card_dir)

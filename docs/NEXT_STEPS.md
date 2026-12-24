@@ -14,6 +14,17 @@ trained on the new body. Its next session is a fresh Hold, seeds 44 and 43
 measurements. The dated notes below that name physics r12 or earlier describe
 the previous bodies.
 
+**December 23, 2026 update.** The Velociraptor has a new body too, physics r7
+(decision D-D86, `configs/plant_versions.toml` note 31): the evidence-based
+proportions of an adult, with shorter legs, a shorter and heavier trunk and a lighter
+tail. Every Velociraptor checkpoint is retired, the certified Hold of run
+`20261215_160857` among them, and nothing has trained on the new body. Its next
+session is a fresh Hold on two seeds
+([section 3](#3-recommended-training-sessions), item 2). The
+[review](reviews/VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md) has the evidence and the
+measurements. The dated notes below that name physics r6 or earlier describe the
+previous bodies.
+
 Read this first when starting a new session on the behavior-recipes program: what
 is certified on Drive, which training sessions to run next, what the consolidation
 has left, and which decisions bind. Drive facts date from the 2026-09-17 survey
@@ -642,7 +653,8 @@ out, so they use the new names (a fresh hold under the gate its `hold.toml`
 declares) and the digests of today; the note above keeps the names of its
 date (section 1's note of this date, and the note after D-D38's below).
 2026-12-22: physics r13 replaced the T. rex task and gate, and the steps below
-use the current digests (item 1 says where to read them).*
+use the current digests (item 1 says where to read them). 2026-12-23: physics r7
+replaced the Velociraptor's, and item 2 names the current ones.*
 
 *2026-12-10 (decision D-D82's third change): `min_clean_stance_lcb` is
 `min_clean_hold_lcb`, its value unchanged, so the T. rex hold gate is
@@ -878,31 +890,45 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
       six-heading certificate, with their evaluation CSVs and no certificate
       or verdict (the run index reads such a run as `post_training_cut`, and
       both as `stranded`).
-2. **Velociraptor** (physics r6, policy interface r15;
+2. **Velociraptor** (physics r7, policy interface r17;
    `hold_quality_heading/v1`, `certification_seeds = 2`; the hold rail
-   1950 on its r6 statue's 3241.7, note 24, kept when the mirror-KL recipe
-   moved the statue reference to 3728.4 on 2026-12-14).
-   1. The hold certification on r6, by the procedure of section 1's notes
+   2240, 0.6 of the r7 statue's 3732.8, note 31). *2026-12-23 (decision
+   D-D86): the second seed that was planned on physics r6 is superseded by
+   the two below. The certified r6 run `20261215_160857` belongs to the
+   retired body, so its checkpoint is refused and it counts toward no r7
+   hold.*
+   1. The hold certification on r7, by the procedure of section 1's notes
       of 2026-11-06 and 2026-11-09 (two seeds, each judged on its
       six-heading certificate and re-judged on 7042–7081, its final and
       archived checkpoints judged as well as the handoff, offline tail
-      traces), for 11M steps (D-D70). Note 24 measured r6's dynamics
-      bit-identical to r5's, so the 2026-11-09 note's noise-cliff figures
-      should carry (inferred, not re-rolled); every r5 checkpoint is
-      stranded all the same. Keep mirror-KL and launch both
-      seeds with `CRITIC_PHASE = False` to match the first seed's PPO
-      recipe `18fa72a2`. Check the model's `reports/INDEX.md` for runs on Drive.
-   2. The noise scan of the certified r6 hold before its first locomote run, as
+      traces), for 11M steps (D-D70), both from the same full `REPO_REF` on
+      `main` containing physics r7. Keep mirror-KL and launch both seeds
+      with `CRITIC_PHASE = False`, so that they pair on the PPO recipe
+      `18fa72a2`. The recipe is the one that certified on r6, unchanged,
+      and nobody has trained it on r7. The task (`3018487c`) and the gate
+      (`16619ec7`) are new. The zero-action baseline at 0° on seeds
+      3042–3081 is 3732.82 ± 9.50, with all 40 lasting 1,000 steps, and the
+      collapse reference is 3732.8 (floor 1679.8). Check the model's
+      `reports/INDEX.md` for runs on Drive.
+   2. The noise scan of the certified r7 hold before its first locomote run, as
       the T. rex's (`--species velociraptor_mongoliensis`), on the default
-      grid; never the T. rex's −2.0 here, where the r5 statue stands 19/40
-      at std 0.135 (the 2026-11-09 note).
+      grid; never the T. rex's −2.0 here, where the r7 statue stands 17/40
+      at std 0.135 (r5 19/40).
    3. The locomote stage carries a known stop risk: its collapse backstop keeps
       `collapse_drop_fraction` 0.5 until after the locomote pilot (D-D66 (3)),
       and from the matched reference walker's level a return to standing
       after walking stops the velociraptor's locomote run on 84.7% of evaluation
       seeds, the default seed 42 included (the D-D66 update of the
       `collapse_peak_floor` entry in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)), and
-      the run records name no such stop (its entry there of 2026-09-23).
+      the run records name no such stop (its entry there of 2026-09-23). The
+      share is the same on r7, whose locomote statue reference is 928.3 (floor
+      2227.9).
+   4. Before Recover trains, check its pushes on the certified r7 hold. On r7
+      the zero action stays up through all of them (40 of 40 seeds, r6 20), and
+      the gate asks a policy to recover more often than the zero action does. The
+      entry on the velociraptor's recover pushes in
+      [KNOWN_ISSUES.md](KNOWN_ISSUES.md) has the measurements and the change that
+      restores a margin.
 
    *2026-12-14 (the maintainer's decision, after the review of the 2026-12
    hold runs on Drive): the hold trains with the mirror-KL part of the
@@ -946,6 +972,11 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    two pair. If the second seed fails, saturates an actuator or hands
    off an early or weak checkpoint, investigate before running a separate
    matched clock experiment (D-D84).*
+
+   *2026-12-23 (decision D-D86): the two notes above describe physics r6. On
+   r7 the count starts again from none. The PPO recipe `18fa72a2` carries; the
+   task, the gate, the statue references, the floors and the hold rail are those
+   of steps 1 and 3.*
 3. **Compsognathus, anatomical** (physics r4, policy interface r7;
    `hold_quality_heading/v1`) **and robot** (physics r2, policy interface
    r4; `hold_quality_heading/v1`). Both now use the six-heading certificate.
@@ -1930,7 +1961,8 @@ and the seal D-D73 (2) decided now needs the pinned `REPO_REF` of section
     certify, and note 24 retired both plants, so neither hold can certify
     on `main` now. Does promotion wait for the same two models' holds on
     their current plants (T. rex physics r12, and r13 since 2026-12-22;
-    Velociraptor r6), for another set, or for none? And does one seed,
+    Velociraptor r6, and r7 since 2026-12-23), for another set, or for none?
+    And does one seed,
     `provisional` under `certification_seeds = 2`, meet "certify", or must
     two seeds?
 14. **The locomote pilot (every model; #703's D-D62 and D-D64 to D-D66,

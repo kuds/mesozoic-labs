@@ -169,7 +169,7 @@ class VelociraptorMongoliensisEnv(BaseDinoEnv):
     #: (r5 and r6: -0.00003 / 0.0 / 0.00002, from less closely solved
     #: preloads).  On the hold [env] the 120 statue seeds above hold their
     #: window means within 1.5e-4 rad of it (neck_pitch; 8.9e-5 neck_yaw,
-    #: 2.1e-5 head_pitch), pooled within 2.4e-5 (neck_pitch).
+    #: 2.1e-5 head_pitch), pooled within 2.5e-5 (neck_pitch).
     _NECK_HOME_JOINTS = ("neck_pitch", "neck_yaw", "head_pitch")
     _NECK_SETTLED_QPOS = (0.0, 0.0, 0.0)
     #: The observation's per-site foot channels (BaseDinoEnv declares the

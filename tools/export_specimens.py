@@ -178,8 +178,9 @@ def export(name, path, temp, packer):
     sampling = ["-si", "0.7"]
     if name == "compsognathus_longipes-robot":
         sampling = ["-si", "0.025", "-sp"]
-    elif name == "brachiosaurus_altithorax-anatomical":
-        # Keep the sampled withers and neck outline visible in close-up.
+    elif name in {"brachiosaurus_altithorax-anatomical", "velociraptor_mongoliensis-anatomical"}:
+        # Keep the Brachiosaurus' sampled withers and neck outline visible in close-up, and the bars of the
+        # Velociraptor's wings, which are colored vertex by vertex and smear when vertices are merged.
         sampling = ["-si", "1"]
     elif name.startswith(("keuppia_", "nanaimoteuthis_")):
         sampling = ["-si", "0.56"]

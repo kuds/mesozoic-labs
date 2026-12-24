@@ -20,6 +20,10 @@ trailing average. Stop tracking uses instantaneous speed and yaw rate.
 > and lengths with the shorter legs: cruise 0.445–0.89 m/s, a 0.92 s window and at most 7 cm of net travel at rest.
 > The other columns are unchanged.
 
+> **Status note (2026-12-23):** the Velociraptor row describes physics r6. Physics r7 (decision D-D86) scales its
+> speeds and lengths with the shorter legs: cruise 0.94–1.88 m/s, a 0.63 s window and at most 8 cm of net travel at
+> rest. The other columns are unchanged.
+
 The last three columns apply to each stop episode after its first second. A missing
 measurement fails the corresponding check. Net travel catches creeping. Support and
 touchdowns catch marching in place, where net travel can be small. Some shuffling can

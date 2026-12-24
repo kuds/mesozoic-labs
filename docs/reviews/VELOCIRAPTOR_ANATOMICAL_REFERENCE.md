@@ -2,7 +2,17 @@
 
 Reviewed 20 November 2026 against `main` at `758b00f`. The comparisons and walking trials use the anatomical Gymnasium environment and MuJoCo 3.10.0.
 
-![Before and after at the same pose, with close-ups of the revised skull, forelimb and foot](../../environments/velociraptor_mongoliensis/data/anatomical_review.jpg)
+> **Status note (2026-12-23):** physics r7 (`configs/plant_versions.toml` note 31, decision D-D86) replaced this body
+> with the evidence-based proportions of an adult. The femur of 238.0 mm and the tibia of 255.0 mm kept below come from
+> a printed table that the photographs in the same paper contradict, and they are lengths of bones, used here as
+> distances between joints. The current body is described in
+> [VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md](VELOCIRAPTOR_ADULT_PROPORTIONS_2026_12.md). Everything below was measured
+> on the previous one. The [data file](../../environments/velociraptor_mongoliensis/data/reference_validation.json) now
+> shows the current body, and the film of its walk is on the
+> [model's website page](https://mesozoiclabs.com/docs/models/velociraptor_mongoliensis/anatomical). The links at the end
+> lead to the data and the film of this review, which an earlier commit keeps.
+
+![Before and after at the same pose, with close-ups of the revised skull, forelimb and foot](velociraptor_mongoliensis_2026_11/anatomical_review.jpg)
 
 ## Proportions and design
 
@@ -45,7 +55,7 @@ The reference walk drives the ordinary position servos through normalized Gym ac
 | Trunk, head and tail | Pelvis height varied by 11.5 mm. Roll ranged from −2.5° to +2.1° and pitch from −2.4° to +1.1° (nose-up positive). The head-tip height varied by 70 mm and the tail-tip height by 98 mm |
 | Joint excursions | Knee flexion covered approximately 53–74° on both sides, with ankle angle −46° to −17° on the right and −42° to −17° on the left |
 
-![Overhead view of successive foot placements and the corresponding normal force under each foot](../../environments/velociraptor_mongoliensis/data/footfalls.png)
+![Overhead view of successive foot placements and the corresponding normal force under each foot](velociraptor_mongoliensis_2026_11/footfalls.png)
 
 In the figure, a dot marks the MTP pad and the two lines point to digits III and IV at landing. The dashed line traces the pelvis. The figure and video use a 5 N contact threshold to make loaded steps visible. The quantitative table uses the repository’s substep recorder, its 0.1 N threshold and 20 ms contact debounce. Duty is stance time divided by the interval between successive landings of the same foot.
 
@@ -74,4 +84,4 @@ python -m environments.velociraptor_mongoliensis.scripts.audit_motion --mode wal
 python -m environments.shared.tests.com_stance_calibration environments.velociraptor_mongoliensis.tests.test_com_stance_quality:TestComStanceQuality
 ```
 
-[Measured trial data](../../environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](https://mesozoiclabs.com/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)
+[Measured trial data](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/environments/velociraptor_mongoliensis/data/reference_validation.json) · [Walk video with foot close-up](https://github.com/mesozoic-labs/mesozoic-labs/blob/2d40fa09a9e5ae5594c50166bbd3377c83cf6a03/website/static/videos/velociraptor_mongoliensis_anatomical_reference_walk.mp4)

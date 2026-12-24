@@ -1,13 +1,13 @@
 """The Velociraptor's stance quality, tracked through full standing episodes (``com_stance_helpers``).
 
 The static-balance tests check the home keyframe and that the neutral stance survives.  These track the whole-body
-centre of mass through the full standing episode and fail on a stance that stands but is a poor one: off its support
+center of mass through the full standing episode and fail on a stance that stands but is a poor one: off its support
 (to the nearest edge, sideways or fore-aft), leaning or drifting sideways, off its fore-aft posture, sagging, turning
 or twisting on its feet (in the window or from the spawn), or swaying and rocking.  The pelvis's natural pitch
 (0.13 deg nose-down on the level-trunk plant since physics r5; 20 deg on r4) is the statue's own reference.
 
 Measured on physics r7 (2026-12-23, MuJoCo 3.10.0, the tests' own sampler; window 2-10 s; com_stance_calibration
---write --allow-loosen).  The adult's proportions bring the feet closer together: the settled statue's centre of mass
+--write --allow-loosen).  The adult's proportions bring the feet closer together: the settled statue's center of mass
 stays 52.4 mm inside its nearest support edge, the one behind (60.1 mm on r6), and 88.5 mm inside the nearest side
 (109.4 mm).  The scripted 1 deg hip-roll lean reaches 4.1x a lean bar (r6 4.3x), the 0.05 m g w yaw torque 31.8x the
 pivot bar (r6 30.6x) and the 0.5 % m g fore-aft rock at 0.75 Hz 4.0x a sway bar (7.5x on r6, whose own rocking mode
@@ -124,7 +124,7 @@ class TestComStanceQuality(ComStanceQualityBase):
         reason=(
             "physics r7 (2026-12-23): foot_travel_max_m (63 of the 80 spawns at reset noise 0.02 miss; worst 4.80 mm, "
             "seed 6; median 1.86 mm; r5 59 of 80, worst 5.51 mm). Target: "
-            "|foot_travel_max_m| <= 1.14 mm: the slide of a 1 deg turn about the feet's centre, the farthest foot "
+            "|foot_travel_max_m| <= 1.14 mm: the slide of a 1 deg turn about the feet's center, the farthest foot "
             "standing 65.5 mm from it (r5 84.6 mm, 1.48 mm). On r4 the foot "
             "site under-read the toes' slip: on the 14 measured spawns whose site moves over 1 mm, a point of the "
             "sole under the most loaded contact slips a median 1.4x as far (0.72-2.34x; seed 110: site 2.21 mm, sole "
@@ -134,5 +134,5 @@ class TestComStanceQuality(ComStanceQualityBase):
         ),
     )
     def test_target_foot_slip_after_landing(self, statue):
-        """Absolute target: from 1 s no foot slips farther than a 1 deg turn about the feet's centre slides it."""
+        """Absolute target: from 1 s no foot slips farther than a 1 deg turn about the feet's center slides it."""
         self.check_target(statue, "foot_slip_after_landing")

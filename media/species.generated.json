@@ -67,8 +67,8 @@
         "nu": 17,
         "dynamic_mass_kg": 15.0,
         "plant_contract": {
-          "bundle_sha256": "sha256:94d9874e4283f290543a0eefb9946a8bc8639d99647b064742a1b70327c4fd61",
-          "source_closure_sha256": "sha256:733768929e961ba72fa0119c0d0489f6016df0d979436bac58653e230825cb39",
+          "bundle_sha256": "sha256:2b188b14bad45a8b138c1d9d5b0a1276be8dab792104163ef8063ca660146297",
+          "source_closure_sha256": "sha256:0c362e8d02456a0239890e8cef013624bcf87776beaf70c4ab1323d59eb661d6",
           "policy_interface": {
             "schema": "mesozoic.policy-interface/v1",
             "revision": 17,
@@ -83,7 +83,7 @@
           "visual": {
             "schema": "mesozoic.mujoco-visual/v1",
             "revision": 8,
-            "sha256": "sha256:8c62ebe099c2f998f4032e53898a445d9c76653677ae9709a8c489fa00abf9a9"
+            "sha256": "sha256:d6176a3f02dbc1e60abd9dbbb9485c26122f40147d67d01c7677cee752c70b1f"
           }
         }
       },

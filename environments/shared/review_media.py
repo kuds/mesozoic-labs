@@ -4,6 +4,7 @@ import argparse
 import subprocess
 from pathlib import Path
 
+import mujoco
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -28,6 +29,23 @@ def site_checkout(site: Path) -> Path:
     if not (site / "docusaurus.config.ts").is_file():
         raise SystemExit(f"No website checkout at {site}. Clone the website there, or name its folder with --site.")
     return site.resolve()
+
+
+def keep_ramps(renderer: mujoco.Renderer) -> None:
+    """Draw narrow color ramps at full resolution, as tools/export_specimens.py exports them.
+
+    A skin looks up its tones in a ramp a few pixels wide. OpenGL draws small surfaces from reduced copies of their
+    texture, and a reduced ramp mixes in tones that the surface does not have. Call this right after the renderer is
+    made, while its OpenGL context is current.
+    """
+    from OpenGL import GL  # installed with MuJoCo
+
+    model = renderer.model
+    for index in range(model.ntex):
+        flat = model.tex_type[index] == mujoco.mjtTexture.mjTEXTURE_2D
+        if flat and min(model.tex_width[index], model.tex_height[index]) <= 32:
+            GL.glBindTexture(GL.GL_TEXTURE_2D, int(renderer._mjr_context.texture[index]))
+            GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR)
 
 
 def font(size):

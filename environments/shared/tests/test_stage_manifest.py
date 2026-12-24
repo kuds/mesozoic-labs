@@ -1114,6 +1114,9 @@ _OTHER_SENSE_CONSTANTS: dict[tuple[str, str], str] = {
     ("environments/shared/scripts/walk_stop_walk.py", "walk"): (
         "the first phase of the continuous transition probe, alongside stop and restart"
     ),
+    ("environments/velociraptor_mongoliensis/scripts/render_review.py", "walk"): (
+        "the motion audit's walking mode, for the trial that the film and the footfall figure show"
+    ),
     ("environments/dibothrosuchus_elaphros/scripts/review_trials.py", "stand"): (
         "the neutral standing trial's key in the committed record data/review_trials.json, not the retired label"
     ),

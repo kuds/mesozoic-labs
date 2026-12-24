@@ -5,42 +5,53 @@ The numbers below are in meters, kilograms and degrees. They repeat those of the
 "Measured" means read from a source, "estimated" means scaled or computed from one, and "chosen" means that no source
 settles it.
 
-- Leg joints. Joint centers lie inside the bones, so the distance between two joints is shorter than the bone between
-  them. Hip to knee 0.168, knee to ankle 0.228 and ankle to the base of toe III 0.103 come from circles fitted to the
-  joint surfaces on the photographs of IGM 100/986 (Norell and Makovicky 1999, American Museum Novitates 3282, within
-  2 %). Its bones are measured: metatarsal III is 99.1 mm in the paper's tables. For the femur and the tibiotarsus the
-  tables print 238 and 255 mm and the photographs show 189 and 227.5 mm (each +/-4). The model follows the photographs
-  because everything else agrees with them: the widths of the same bones in the same table, the 190 mm femur and 230 mm
-  skull of the fighting specimen MPC-D 100/25 (Benson et al. 2014; Barsbold and Osmolska 1999), and the 163 mm from hip
-  to knee in the digitized mount of Allen et al. 2013 (data of Macaulay et al. 2023). Only a new measurement of the
-  bones can settle it.
-- Leg angles: chosen inside published ranges. Femur 45 to 60 degrees below horizontal, knee 105 to 130 and ankle 130 to
-  152 degrees on the inside (Bishop et al. 2018, PeerJ 6:e5777, for the close relative Troodon, and Macaulay et al.
-  2023). Rules from ground birds give these legs a hip height of 0.41 to 0.47 (Bishop et al. 2018, PLoS ONE
+- Leg joints. Joint centers lie inside the bones, so the distance between two joints is not the length of the bone
+  between them. Hip to knee 0.168 is measured with circles fitted to the joint surfaces on the photographs of IGM
+  100/986 (Norell and Makovicky 1999, American Museum Novitates 3282; a second fit gave 0.165). Knee to ankle 0.228 and
+  ankle to the base of toe III 0.103 are estimated from such circles and from metatarsal III. The thigh is shorter than
+  its femur. The knee and the ankle each turn inside the lower end of the bone above them, so the shank is as long as
+  its tibiotarsus and the metatarsus 4 mm longer than metatarsal III. The bones are measured: metatarsal III is 99.1 mm
+  in the paper's tables. For the femur and the tibiotarsus the tables print 238 and 255 mm and the photographs show 189
+  and 227.5 mm (each +/-4). The model follows the photographs because everything else agrees with them: the widths of
+  the same bones in the same table, the 190 mm femur and 230 mm skull of the fighting specimen MPC-D 100/25 (Benson et
+  al. 2014; Barsbold and Osmolska 1999), and the 163 mm from hip to knee in the digitized mount of Allen et al. 2013
+  (data of Macaulay et al. 2023). Only a new measurement of the bones can settle it.
+- Leg angles: chosen between two published postures at mid-stance (Bishop et al. 2018, PeerJ 6:e5777). A model of a
+  troodontid has its femur 55 degrees below horizontal and its knee at 125 degrees, a chicken 35 and 92. The art sources
+  accept 45 to 60 degrees for the femur, 105 to 130 for the knee and 130 to 152 for the ankle. The angles put the hips
+  0.441 up (0.41 to 0.47). Rules from ground birds give these legs 0.41 to 0.44 (Bishop et al. 2018, PLoS ONE
   13:e0192172; Dececchi et al. 2020, PLoS ONE 15:e0223698).
-- Hips 0.058 apart (+/-0.003): estimated from the 57.9 mm of the digitized mount.
+- Hips 0.058 apart (0.052 to 0.070): estimated from the 57.9 mm of the digitized mount.
 - Toes: bones measured (Norell and Makovicky 1999, Table 3) except the third bone of toe III and the claws, which are
-  estimated. The second bone of the raised toe is folded back by 120 degrees, chosen between the 150 degrees of the
-  articulated foot of IGM 100/985 (Norell and Makovicky 1997, Fig. 6B) and the 102 degrees that Bishop 2019 allows for
-  Deinonychus. The 12 degrees between toes III and IV are chosen: that foot has 0 to 5, tracks have 5 to 27.
+  estimated. The second bone of the raised toe is folded back over the first by 136 degrees, chosen between the 150
+  degrees of the articulated foot of IGM 100/985 (Norell and Makovicky 1997, Fig. 6B) and the 102 degrees that Bishop
+  2019 allows for Deinonychus. The 12 degrees between toes III and IV are chosen: that foot has 0 to 5, tracks have 5 to
+  27.
 - Trunk, neck, shoulder and arm: estimated from the bones of IGM 100/986 and 100/982 and of the close relatives
   Linheraptor (Xu et al. 2010) and Shri devi (Turner et al. 2021). Neck 0.25 along its curve (0.21 to 0.29), shoulder
-  +/-0.015 forward, +/-0.010 up and +/-0.008 out. The arm is folded like a wing, chosen inside the ranges of Senter and
-  Robins 2015: elbow 43 to 90, wrist 77 to 108 degrees.
+  +/-0.015 forward, +/-0.010 up and +/-0.008 out. The hand of 0.177 is estimated from the finger bones of both
+  specimens. The arm is folded like a wing, which is chosen. The elbow of 46 degrees is the mean of articulated
+  theropods (Senter and Robins 2015). Their mean wrist is at 99 degrees (90 to 108). This one is folded further, to 80,
+  near the 77.5 of one Microraptor (Grosmougin et al. 2025), so that the quills clear the ground.
 - Skull: 230 mm long at most in MPC-D 100/25, measured, and carried 7 degrees nose-down (0 to 15, chosen).
 - Tail 0.766 long (0.68 to 0.84): vertebrae 1 to 25 measured (Norell and Makovicky 1999, Table 5), the rest estimated.
-- Mass 15 kg: estimated from a volume by Dececchi et al. 2020 (13.5 to 19.6) and by Turner et al. 2007. Macaulay et al.
-  2023 give 14.4, and the flesh outline of the art sources gives 13.9 (13.2 to 14.7) without feathers. The split over
-  the parts is that outline's.
-- Center of mass: 0.121 ahead of the hips and 0.015 below them in that outline, 0.105 ahead in Macaulay et al. 2023,
-  both estimated. This animal keeps it at 0.100, where its scripted walk is safest (the comment at the pelvis in the
-  MJCF).
+- Mass 15 kg: chosen, the mass of the earlier bodies, so that forces and rewards in body weights keep their meaning.
+  Published estimates for this specimen are 15 from a volume model (Persons and Currie 2014, as listed by Dececchi et
+  al. 2020) and 16.9 from the girth of its femur (Dececchi and Larsson 2011). Macaulay et al. 2023 give 14.4 for a
+  digitized mount, 15.8 at this size, and another femur of 187 mm gives 13.5 to 19.6 (Dececchi et al. 2020). The flesh
+  outline of the art sources gives 13.9 (12.3 to 15.7) without feathers. The split over the parts is that outline's.
+  Macaulay et al. 2023 have less in the trunk and more in the head, the tail and the arms.
+- Center of mass: 0.121 ahead of the hips and 0.015 below them in that outline (estimated). Macaulay et al. 2023 place
+  it 0.086 to 0.109 ahead and 0.065 to 0.078 below in four versions, scaled to 15 kg, with straight upright legs, a
+  level neck and hanging arms. In that posture this animal has 0.096 and 0.046. In its own it is kept at 0.100, where
+  the scripted walk is safest (the comment at the pelvis in the MJCF).
 - Skin: no close relative preserves the outline of its flesh. That of the trunk, tail and neck is estimated from the
   bones with muscle and skin on them, and the front of the chest is chosen. That of the head is estimated from the skull
   of MPC-D 100/25 (Turner et al. 2012, Bulletin of the American Museum of Natural History 371, Fig. 28) with 1.5 to 4 mm
-  of skin. The wing quills are estimated from Zhenyuanlong (Lu and Brusatte 2015, Scientific Reports 5:11775) and
-  Microraptor (Grosmougin et al. 2025, doi:10.1186/s12862-025-02397-5), and the 25 pairs of tail feathers from
-  Kiat and O'Connor 2024 (PNAS 121:e2306639121). No tail feathers of a large close relative are known.
+  of skin. The depth of the coat of body feathers, 1 to 18 mm, is chosen. The wing quills are estimated from
+  Zhenyuanlong (Lu and Brusatte 2015, Scientific Reports 5:11775) and Microraptor (Grosmougin et al. 2025,
+  doi:10.1186/s12862-025-02397-5), and the 25 pairs of tail feathers from Kiat and O'Connor 2024 (PNAS 121:e2306639121).
+  No tail feathers of a large close relative are known.
 """
 
 import mujoco
@@ -55,11 +66,11 @@ MASS_KG = 15.0
 LEG = ("l_thigh", "l_tibia", "l_metatarsus", "l_toe_d3")
 LEG_SPANS = (0.168, 0.228, 0.103)
 LEG_ANGLES = (43.0, -25.0, 19.0)
-#: How far left of the midline the hip, knee, ankle and base of toe III stand. A walking animal sets its feet almost on
-#: one line: the evidence's walking pose has 0.029, 0.055, 0.045 and 0.040, and trackways are narrower still. This model
-#: also has to stand without control. So the bases of its middle toes are 0.120 apart, where the evidence has 0.080, and
-#: its knees are turned out further. At 0.080 the zero action stood on 37 of 40 noisy starts and the scripted walk fell
-#: on all 16 of its seeds.
+#: How far left of the midline the hip, knee, ankle and base of toe III stand. The evidence's standing pose has 0.029,
+#: 0.055, 0.045 and 0.040. In its walk the feet are about 0.030 apart, because trackways show them almost on one line.
+#: Here the bases of the middle toes are 0.120 apart, chosen for the scripted walk, and the knees are turned out
+#: further. With the feet 0.080 or 0.100 apart that walk fell on all 16 of its seeds. The zero action stood on all 40
+#: noisy starts at 0.100 and on 37 at 0.080.
 LEG_OUT = (0.0290, 0.0634, 0.0606, 0.0600)
 #: The bases of toes II and IV from that of toe III: forward, outward, up.
 TOE_II, TOE_IV = (-0.0046, -0.0115, 0.0135), (-0.0024, 0.0170, 0.0071)
@@ -94,6 +105,14 @@ OUTLINE = (
     (0.5000, 0.1867, 0.2802, 0.0408),
     (0.6150, 0.1729, 0.2386, 0.0142),
     (0.6500, 0.1749, 0.2281, 0.0114),
+)
+#: The depth that the evidence chose for the coat of feathers: forward of the hips, over the back and under the belly.
+COAT = (
+    (-0.4000, 0.004, 0.003),
+    (-0.1200, 0.011, 0.012),
+    (0.0000, 0.018, 0.008),
+    (0.1100, 0.017, 0.008),
+    (0.2000, 0.014, 0.008),
 )
 
 
@@ -161,7 +180,7 @@ def test_the_legs_have_the_adults_length_for_the_body(standing):
     assert 2 * joints[-1][1] == pytest.approx(0.120, abs=1e-4)
 
 
-def test_the_standing_leg_is_bent_inside_the_published_ranges(standing):
+def test_the_standing_leg_is_bent_inside_the_ranges_of_the_evidence(standing):
     joints = [standing.body(name).xpos for name in LEG]
     femur, shank, foot = (_side_angle(b - a) for a, b in zip(joints, joints[1:], strict=False))
     np.testing.assert_allclose([femur, shank, foot], LEG_ANGLES, atol=0.05)
@@ -199,7 +218,7 @@ def test_the_arm_is_folded_like_a_wing(model, standing):
     assert 180 - (forearm - hand) == pytest.approx(80, abs=0.1)
 
 
-def test_the_weight_and_balance_are_the_adults(model, standing):
+def test_the_weight_and_balance_are_as_chosen(model, standing):
     def weight(name):
         return model.body(name).subtreemass[0]
 
@@ -243,8 +262,8 @@ def test_the_skin_is_the_adults_size_and_follows_the_skeleton(model, standing):
     animal was 1.793 long, 0.265 wide and 0.793 high."""
     length, width, height = np.ptp(model.skin_vert, axis=0)
     assert length == pytest.approx(1.696, abs=0.005)  # from the snout to the last tail feathers
-    assert width == pytest.approx(0.239, abs=0.005)  # across the folded wings
-    assert height == pytest.approx(0.723, abs=0.005)  # the crown over the soles
+    assert width == pytest.approx(0.238, abs=0.005)  # across the folded wings
+    assert height == pytest.approx(0.727, abs=0.005)  # the feathers of the crown over the soles
     assert model.skin_vert[:, 2].min() == pytest.approx(0.0, abs=0.002)
     bare = np.ptp(_surface(model, "hide_mantle")[..., 0])
     assert bare == pytest.approx(1.514, abs=0.005)  # from the snout to the end of the tail, as in the evidence
@@ -253,7 +272,7 @@ def test_the_skin_is_the_adults_size_and_follows_the_skeleton(model, standing):
 
 
 def test_the_visible_body_has_the_adults_outline(model, standing):
-    """Compared without the feathers, which add up to 6 mm on the back."""
+    """Compared without the feathers."""
     hide = _surface(model, "hide_mantle") - standing.body("pelvis").xpos
     for ahead, low, high, half in OUTLINE:
         points = _slice(hide, ahead)
@@ -262,6 +281,18 @@ def test_the_visible_body_has_the_adults_outline(model, standing):
         np.testing.assert_allclose([middle.min(), middle.max()], [low, high], atol=0.002, err_msg=message)
         if half is not None:
             np.testing.assert_allclose(np.abs(points[:, 1]).max(), half, atol=0.002, err_msg=message)
+
+
+def test_the_coat_of_feathers_is_as_deep_as_chosen(model, standing):
+    """From the skin to the highest and the lowest feather near the midline. Single tips rise a little over the coat."""
+    hips = standing.body("pelvis").xpos
+    hide, coat = (_surface(model, name) - hips for name in ("hide_mantle", "contour_feathers_plume"))
+    for ahead, above, below in COAT:
+        skin, feathers = (_slice(part, ahead) for part in (hide, coat))
+        skin, feathers = (points[np.abs(points[:, 1]) < 0.01, 2] for points in (skin, feathers))
+        message = f"{ahead} ahead of the hips"
+        assert above < feathers.max() - skin.max() < above + 0.003, message
+        assert below < skin.min() - feathers.min() < below + 0.003, message
 
 
 def test_the_folded_wings_clear_the_ground_and_the_legs(model):

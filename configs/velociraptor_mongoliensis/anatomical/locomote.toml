@@ -49,7 +49,7 @@ mode = "heading_and_speed"
 # Command scaling: the follow_direction pilot recipe's (behaviors/follow_direction.toml), so the locomote stage and the
 # follow nodes that widen it share one scaling.
 cruise_speed = 1.88                    # m/s, the recipe's cruise: r6's 2.1 Froude-matched to the r7 plant (x 0.897)
-speed_scale = 2.33                     # The recipe's: the command's v_x is normalised by it
+speed_scale = 2.33                     # The recipe's: the command's v_x is normalized by it
 lateral_speed_scale = 2.33
 yaw_rate_scale = 0.6
 # The locomote stage's distribution: one command event per episode, drawn at reset from the controller's own stream.

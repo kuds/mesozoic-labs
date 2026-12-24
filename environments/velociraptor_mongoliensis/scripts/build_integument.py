@@ -2,8 +2,15 @@
 
 All coordinates are millimeters from the point midway between the hips: x forward, y to the left, z up. The tables
 repeat the evidence for an adult the size of IGM 100/986 that the MJCF names in its header, with heights counted from
-the hips. Joints, hip height and floor follow from the model. Run this file to rebuild only the delimited visual asset
-block.
+the hips. Joints, hip height and floor follow from the model.
+
+The hide is the evidence's body without feathers. The coat of feathers over it has the height that the evidence chose
+for each region, 1 to 18 mm. It departs from it in three ways. The folded wing presses the coat of flank and thigh
+flat, with room for the leg to swing under it. On the upper arm the coat is 1.5 mm high instead of 7. The feathers are
+larger and so fewer: up to 40 % wider on neck and trunk, and up to about twice as large on chin and ankles. A feather is
+drawn 1.9 rows long, because only that much of the real one shows or lifts the next.
+
+Run this file to rebuild only the delimited visual asset block.
 """
 
 import sys
@@ -11,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
+from scipy.spatial import cKDTree
 
 # Preserve invocation by filename from a source checkout.
 if __package__ in (None, ""):
@@ -167,17 +175,20 @@ PRIMARY_BANDS = (
 SECONDARY_BANDS = ([0, 0.68, 0.695, 0.745, 0.76, 0.87, 0.885, 1], [0.6, 0.62, 0.12, 0.12, 0.62, 0.62, 0.06, 0.02])
 TAIL_BANDS = ([0, 0.42, 0.70, 0.725, 0.80, 0.825, 0.85, 1], [0.55, 0.6, 0.6, 0.14, 0.14, 0.55, 0.12, 0.04])
 COVERT_BANDS = ([0, 0.5, 0.80, 0.84, 1], [0.42, 0.52, 0.60, 0.16, 0.10])
-# Body feathers from the forehead to the root of the tail: x, distance between rows, width, height of the tip over the
-# hide, strength of the dark streak, lowest place on the side (-1 belly, 1 back), and how many degrees they point down
-# on the flank. A feather is 1.75 rows long, because only that much of the real one shows or lifts the next.
-PLUMAGE = [
-    (575, 8, 8, 0.9, 0.06, 0.93, 0), (540, 9, 9, 1.2, 0.09, 0.90, 0), (500, 10, 10, 1.6, 0.12, 0.78, 5),
-    (470, 13, 12, 4.0, 0.13, 0.35, 10), (440, 17, 14, 4.0, 0.14, 0.1, 15), (400, 19, 15, 3.0, 0.14, -0.15, 15),
-    (340, 20, 16, 3.0, 0.15, -0.3, 15), (300, 22, 18, 2.6, 0.16, -0.35, 20), (250, 24, 20, 2.6, 0.17, -0.2, 30),
-    (150, 28, 23, 2.8, 0.17, -0.1, 35), (60, 30, 25, 3.0, 0.17, -0.3, 35), (10, 30, 25, 3.0, 0.17, -0.85, 45),
-    (-60, 30, 25, 3.0, 0.16, -0.9, 45), (-110, 27, 22, 2.8, 0.16, -0.95, 25), (-160, 22, 18, 2.6, 0.15, -0.8, 5),
-    (-210, 19, 16, 2.2, 0.14, -0.1, 0), (-260, 17, 14, 1.6, 0.12, 0.2, 0), (-420, 16, 12, 1.4, 0.10, 0.2, 0),
-    (-620, 15, 10, 1.1, 0.08, 0.1, 0), (-790, 14, 8, 0.8, 0.06, 0, 0),
+# The coat of head, neck, trunk and tail at distances ahead of the hips: its height over the skin and the distance
+# between two rows of feathers, each below, at the side and on top.
+COAT = [
+    (592, 1, 1, 1, 6, 6, 6), (556, 2, 1.5, 2, 6, 6, 7), (520, 2, 2.5, 2.5, 7, 7, 9), (495, 2, 3, 3, 8, 8, 11),
+    (470, 4, 5, 6, 11, 11, 15), (450, 5, 7, 9, 12, 14, 18), (400, 7, 10, 13, 13, 18, 20), (345, 7, 10, 13, 13, 18, 21),
+    (300, 6, 11, 14, 14, 20, 23), (200, 8, 12, 14, 16, 22, 24), (115, 8, 10, 17, 16, 22, 28),
+    (0, 8, 12, 18, 16, 24, 30), (-60, 9, 12, 17, 16, 23, 28), (-115, 12, 11, 11, 16, 19, 20),
+    (-165, 12, 8, 9, 16, 17, 18), (-215, 4, 3, 5, 12, 13, 14), (-400, 3, 2, 4, 12, 12, 12),
+    (-829, 1.5, 1, 1.5, 10, 10, 10),
+]  # fmt: skip
+# The same down the leg by the height over the hips: height of the coat outside and inside, distance between rows.
+LEG_COAT = [
+    (0, 13, 8, 24), (-110, 12, 8, 21), (-135, 8, 7, 18), (-190, 7, 7, 17), (-225, 5, 5, 13), (-280, 3, 3, 10),
+    (-310, 2, 2, 8), (-332, 1, 1, 8),
 ]  # fmt: skip
 # Tail feathers, 25 on each side: place of the base, length, width, angle to the tail.
 TAIL_QUILLS = [
@@ -332,8 +343,14 @@ class Integument(SkinBuilder):
         return {"l_thigh": 1 - below[0], "l_tibia": below[0] * (1 - below[1]), "l_metatarsus": below[0] * below[1]}
 
     def leg_share(self, points):
-        """How far a point of the hide follows the leg rather than the trunk."""
-        return ease((self.spine.distance(points) - self.leg.distance(points)) / 96 + 0.5)
+        """How far a point of the hide follows the leg rather than the trunk. The hip blade stays with the trunk."""
+        share = ease((self.spine.distance(points) - self.leg.distance(points)) / 96 + 0.5)
+        return share * ease((30 - points[:, 2]) / 80)
+
+    def leg_side(self, points):
+        """Place between the inner (-1) and the outer (1) side of the leg."""
+        rows = self.leg.row_at(self.leg.station(points))
+        return np.sum((points - rows[:, :3]) * rows[:, 6:9], axis=1) / np.sum(rows[:, 6:9] ** 2, axis=1)
 
     def hide_weights(self, points):
         left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
@@ -361,14 +378,15 @@ class Integument(SkinBuilder):
         """Tone of the plumage: dark on the back, pale on the belly and inside the legs, in between on the arms."""
         body = np.interp(self.height(points), [-1, -0.45, 0.05, 0.6, 1], [0.97, 0.90, 0.60, 0.42, 0.34])
         left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
-        rows = self.leg.row_at(self.leg.station(left))
-        outside = np.sum((left - rows[:, :3]) * rows[:, 6:9], axis=1) / np.sum(rows[:, 6:9] ** 2, axis=1)
-        share = self.leg_share(left) * ease((-45 - points[:, 2]) / 60)
-        body = body * (1 - share) + np.interp(outside, [-1, -0.3, 0.5, 1], [0.93, 0.85, 0.66, 0.60]) * share
-        near = np.minimum(self.arm.distance(left), self.forearm.distance(left)) - self.spine.distance(points)
-        body += (0.52 - body) * ease(-near / 10) * ease((left[:, 1] - 72) / 16)
-        body += (0.50 - body) * ease(0.8 - self.shelf.distance(left) / 12)
         x = points[:, 0]
+        # Breast and lower neck are a little darker than throat and belly.
+        body -= 0.10 * ease((x - 215) / 60) * ease((430 - x) / 60) * ease((0.1 - self.height(points)) / 0.5)
+        share = self.leg_share(left) * ease((-45 - points[:, 2]) / 60)
+        leg = np.interp(self.leg_side(left), [-1, -0.3, 0.5, 1], [0.93, 0.85, 0.66, 0.60])
+        body = body * (1 - share) + leg * share
+        near = np.minimum(self.arm.distance(left), self.forearm.distance(left)) - self.spine.distance(points)
+        body += (0.52 - body) * ease(0.2 - near / 20) * ease((left[:, 1] - 64) / 28) * ease((290 - x) / 30)
+        body += (0.50 - body) * ease(0.8 - self.shelf.distance(left) / 12)
         bar = 1 - ease((np.min(np.abs(x[:, None] - TAIL_BARS), axis=1) - 4) / 6)
         body *= 1 - 0.6 * bar * ease((self.height(points) + 0.7) / 0.7)
         head = ease((x - 450) / 45)
@@ -412,7 +430,12 @@ class Integument(SkinBuilder):
                     np.r_[tone, tone[last].mean()],
                 )
         self.mesh("hide", "mantle", points, faces, self.hide_weights, tone)
-        self.finished = Samples(points, mesh_normals(points, faces))
+        normals = mesh_normals(points, faces)
+        self.finished = Samples(points, normals)
+        # The outside of the plumage is the hide moved outward by the height of the coat.
+        self.depth, self.apart = self.plumage(points)
+        raised = points + self.depth[:, None] * normals
+        self.coated, self.corners = Samples(raised, mesh_normals(raised, faces)), raised[faces]
 
     @staticmethod
     def rim_near(points, holes, ring):
@@ -828,169 +851,204 @@ class Integument(SkinBuilder):
 
     # --- feathers ------------------------------------------------------------------------------------------------
 
-    def plumes(
-        self, region, material, seeds, ways, lengths, widths, rises, streaks, tones=None, sides=BOTH, sheet=None
-    ):
-        """Rounded body feathers that follow the hide. Their tips lie over the roots of the next row.
+    def plumage(self, points):
+        """Height of the coat over the skin and distance between two rows of its feathers."""
+        left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
+        x, *columns = np.array(COAT, float)[::-1].T
+        place, level = self.spine.row_at(self.spine.station(points))[:, 0], np.clip(self.height(points), -1, 1)
+        columns = np.array([np.interp(place, x, column) for column in columns]).reshape(2, 3, -1)
+        below, beside, above = columns.swapaxes(0, 1)
+        trunk = beside + np.abs(level) * (np.where(level < 0, below, above) - beside)
+        z, *columns = np.array(LEG_COAT, float)[::-1].T
+        outer, inner, apart = (np.interp(left[:, 2], z, column) for column in columns)
+        leg = np.stack([inner + ease(0.5 + self.leg_side(left) / 2) * (outer - inner), apart])
+        height, apart = trunk + self.leg_share(left) * (leg - trunk)
+        near = ease(1 - np.minimum(self.arm.distance(left), self.forearm.distance(left)) / 16)
+        height += near * (np.minimum(height, 1.5) - height)
+        # The folded wing leaves this much room inside its quills.
+        room = 100.0 - left[:, 1] + 0.6 * np.maximum(left[:, 2] + 45, 0)
+        return np.minimum(height, np.maximum(room, 1.0)), apart
 
-        ``ways`` point from root to tip, ``rises`` is the height of the tip over the hide, and ``streaks`` how much
-        darker the shaft and lighter the rim are than the rest. ``tones`` replaces the tone of the hide at the root, and
-        ``sheet`` the hide as the surface to lie on.
+    def aside(self, points):
+        """How far from the midline the plumage may lie. The folded wing covers the leg from 45 mm below the hip on. In the
+        scripted walk each hip rolls by up to 4.2 degrees, and with this room the leg's feathers stay inside the wing."""
+        share = self.leg_share(points * np.where(points[:, 1:2] < 0, MIRROR, 1))
+        room = np.interp(-points[:, 2], [50, 70, 130, 170, 310], [98, 96.4, 91.9, 89.7, 85.8])
+        free = np.maximum(ease((points[:, 2] + 50) / 40), 1 - ease((share - 0.2) / 0.3))
+        return room + (115 - 15 * ease((share - 0.35) / 0.15) - room) * free
+
+    def trunk_coat(self, points):
+        """Distance from the outside of the plumage of the trunk. It lies over the upper edge of the folded wing."""
+        coat = join(self.coated.distance(points), self.shelf.distance(points), 18)
+        return np.maximum(coat, np.abs(points[:, 1]) - self.aside(points))
+
+    def leg_coat(self, points):
+        """Distance from the outside of the plumage of the legs."""
+        return np.maximum(self.coated.distance(points), np.abs(points[:, 1]) - self.aside(points))
+
+    def lie(self, points):
+        """The way the feathers of the left half point: to the tail and down the flanks, down and back on the leg."""
+        station, level = self.spine.station(points), self.height(points)
+        rows = self.spine.row_at(station)
+        droop = np.interp(
+            rows[:, 0], [-200, -110, -60, 10, 60, 150, 250, 300, 400, 500], [0, 5, 12, 20, 28, 30, 25, 15, 10, 5]
+        )
+        droop = np.radians(droop) * np.sqrt(np.clip(1 - np.abs(level + 0.1), 0, 1))
+        way = -np.cos(droop)[:, None] * unit(self.spine.row_at.derivative()(station)[:, :3])
+        way -= np.sin(droop)[:, None] * unit(rows[:, 3:6])
+        shank = unit(self.leg.row_at.derivative()(self.leg.station(points))[:, :3])
+        thigh = np.array([-0.5, 0, -0.87])
+        leg = thigh + ease((-110 - points[:, 2]) / 60)[:, None] * (shank - thigh)
+        share = self.leg_share(points) * ease((-10 - points[:, 2]) / 80)
+        return unit(way + share[:, None] * (leg - way))
+
+    def bare(self, points):
+        """Skin without feathers of the coat: snout, lips, the ring round the eye, the arm and the tip of the tail."""
+        x, z = points[:, 0] - JAW_JOINT[0], points[:, 2] - JAW_JOINT[1]
+        u, v = x * np.cos(NOD) - z * np.sin(NOD), x * np.sin(NOD) + z * np.cos(NOD)
+        snout = u > np.where(np.abs(self.height(points)) < 0.5, 56, 96)
+        lips = (u > 55) & (np.abs(v - np.interp(u, *np.array(LIPS).T)) < 7)
+        ahead, front, up = self.gaze
+        offset = points - self.eye
+        lids = (offset @ ahead > 0) & (np.hypot(offset @ front / 24, offset @ up / 20) < 1)
+        arm = np.minimum(self.arm.distance(points), self.forearm.distance(points))
+        return snout | lips | lids | (arm < np.minimum(3, self.spine.distance(points))) | (points[:, 0] < -826)
+
+    def spread(self, chance):
+        """Places for feathers on the left half of the coat's outside, their directions, the distance of their rows, and
+        which of them lie on the midline and have no mirror image.
+
+        Places are drawn at random and kept if no other one is near. Near is 0.84 of the distance between two rows along
+        a feather and 0.40 of it across. So the feathers cover the body without the regular rows of scales.
         """
-        sheet = sheet or self.finished.distance
-        along = np.array([0, 0, 0, 0.42, 0.45, 0.42, 0.74, 0.82, 0.74, 1])
-        across = np.array([-0.5, 0, 0.5, -1, 0, 1, -0.86, 0, 0.86, 0]) / 2
-        height = np.array([0.1, 0.2, 0.1, 0.35, 0.6, 0.35, 0.6, 0.9, 0.6, 1.0])
-        tint = np.array([-0.2, -0.6, -0.2, 0.15, -1, 0.15, 0.45, -0.9, 0.45, 0.5])
-        faces = [
-            (0, 4, 1),
-            (0, 3, 4),
-            (1, 5, 2),
-            (1, 4, 5),
-            (3, 7, 4),
-            (3, 6, 7),
-            (4, 8, 5),
-            (4, 7, 8),
-            (6, 9, 7),
-            (7, 9, 8),
-        ]
+        corners = self.corners[self.corners[:, :, 1].min(axis=1) >= -1]
+        area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+        cuts = np.sort(chance.random((60000, 2)), axis=1)
+        shares = np.diff(np.pad(cuts, ((0, 0), (1, 1)), constant_values=(0, 1)), axis=1)
+        places = np.einsum("nk,nkd->nd", shares, corners[chance.choice(len(area), len(cuts), p=area / area.sum())])
+        line = self.spine.points(np.linspace(0.5, self.spine.length, 3000), [np.pi / 2, -np.pi / 2]).reshape(-1, 3)
+        places = np.vstack([settle(self.coated.distance, line) * (1, 0, 1), places])
+        index, weight = self.coated.nearest(places)
+        # Fewer and larger feathers than the tables give, by 15 % each way.
+        apart = 1.15 * np.sum(weight * self.apart[index], axis=1)
+        normal, ways = unit(slope(self.coated.distance, places)), self.lie(places)
+        ways = unit(ways - np.sum(ways * normal, axis=1, keepdims=True) * normal)
+        beside = np.cross(normal, ways)
+        free = ~self.bare(places)
+        free[len(line) :] &= places[len(line) :, 1] > 0.2 * apart[len(line) :]
+        tree, chosen = cKDTree(places), []
+        for i in np.r_[chance.permutation(len(line)), len(line) + chance.permutation(len(cuts))]:
+            if free[i]:
+                near = np.array(tree.query_ball_point(places[i], 0.84 * apart[i]))
+                offset = (places[near] - places[i]) / apart[i]
+                free[near[np.hypot(offset @ ways[i] / 0.84, offset @ beside[i] / 0.40) < 1]] = False
+                chosen.append(i)
+        return places[chosen], ways[chosen], apart[chosen], np.array(chosen) < len(line)
+
+    def plumes(self, region, material, seeds, ways, sizes, streaks, tones=None, sides=BOTH, sheet=None, chance=None):
+        """Body feathers that follow a surface. Their tips lie over the roots of the next ones.
+
+        ``ways`` point from root to tip, ``sizes`` are lengths, widths and heights of the tips over the surface, and
+        ``streaks`` how much darker the shaft and lighter the rim are than the rest. ``tones`` replaces the tone of the
+        plumage, and ``sheet`` the hide as the surface to lie on. With ``chance`` no two vanes have the same tip.
+        """
+        sheet, count = sheet or self.finished.distance, len(seeds)
+        along = np.tile([0, 0.45, 0.5, 0.45, 0.80, 0.88, 0.80, 1], (count, 1))
+        across = np.tile([0, -0.5, 0, 0.5, -0.39, 0, 0.39, 0], (count, 1))
+        height = np.array([0.1, 0.35, 0.6, 0.35, 0.65, 0.9, 0.65, 1.0])
+        tint = np.array([-0.6, 0.1, -1, 0.1, 0.4, -0.8, 0.4, 0.4])
+        faces = np.array([(0, 1, 2), (0, 2, 3), (1, 4, 5), (1, 5, 2), (2, 5, 6), (2, 6, 3), (4, 7, 5), (5, 7, 6)])
+        if chance:
+            along[:, [4, 6, 7]] += np.clip(chance.normal(0, 0.05, (count, 3)), -0.09, 0.09)
+            across[:, [4, 6, 7]] += np.clip(chance.normal(0, 0.07, (count, 3)), -0.14, 0.14)
+            # Its outer edge lies over the next feather and its inner one under the last, so that neighbors do not cut
+            # through each other. A feather on the midline has two outer edges.
+            height = height + 0.9 * (np.abs(across) if sides == (1,) else -across)
         seeds = settle(sheet, seeds, 2)
         normal = unit(slope(sheet, seeds))
         ways = unit(ways - np.sum(ways * normal, axis=1, keepdims=True) * normal)
-        beside = np.cross(normal, ways)
-        lengths, widths, rises, streaks = (
-            np.broadcast_to(a, len(seeds))[:, None] for a in (lengths, widths, rises, streaks)
-        )
+        lengths, widths, rises, streaks = (np.broadcast_to(a, count)[:, None] for a in (*sizes, streaks))
         flat = (
             seeds[:, None]
             + (along * lengths)[..., None] * ways[:, None]
-            + (across * widths)[..., None] * beside[:, None]
+            + (across * widths)[..., None] * np.cross(normal, ways)[:, None]
         )
         points = settle(sheet, flat.reshape(-1, 3), 2)
-        tones = (self.coat(seeds) if tones is None else np.broadcast_to(tones, len(seeds)))[:, None] + tint * streaks
-        facing = unit(slope(sheet, points))
-        # A feather that a fold of the hide would bend, stretch or crush is left out.
-        shape, facing = points.reshape(-1, 10, 3), facing.reshape(-1, 10, 3)
-        ends = np.array([(1, 4), (4, 7), (7, 9), (0, 2), (3, 5), (6, 8)]).T
+        facing = unit(slope(sheet, points)).reshape(flat.shape)
+        tones = (self.coat(points) if tones is None else np.full(8 * count, tones)).reshape(count, 8) + tint * streaks
+        if chance:
+            tones = tones + chance.normal(0, 0.03, (count, 1))
+        # A feather that a fold of the surface would bend, stretch or crush is left out, one of the trunk near the arm
+        # sooner.
+        shape = points.reshape(flat.shape)
+        ends = np.array([(0, 2), (2, 5), (5, 7), (1, 3), (4, 6)]).T
         spans = [np.linalg.norm(form[:, ends[0]] - form[:, ends[1]], axis=2) for form in (shape, flat)]
         kept = np.all((spans[0] > 0.6 * spans[1]) & (spans[0] < 1.4 * spans[1]), axis=1)
-        kept &= np.min(np.sum(facing * facing[:, 4:5], axis=2), axis=1) > 0.35
+        fold = (np.minimum(self.arm.distance(seeds), self.forearm.distance(seeds)) < 25) & (
+            region == "contour_feathers"
+        )
+        kept &= np.min(np.sum(facing * facing[:, 2:3], axis=2), axis=1) > np.where(fold, 0.8, 0.35)
         points = (shape + (height * rises)[..., None] * facing)[kept].reshape(-1, 3)
-        tones = tones[kept].ravel()
-        grid = (np.array(faces) + 10 * np.arange(kept.sum())[:, None, None]).reshape(-1, 3)
-        self.mesh(region, material, points, grid, self.plume_weights, np.clip(tones, 0, 1), sides)
+        grid = (faces + 8 * np.arange(kept.sum())[:, None, None]).reshape(-1, 3)
+        self.mesh(region, material, points, grid, self.plume_weights, np.clip(tones[kept].ravel(), 0, 1), sides)
 
     def plume_weights(self, points):
         """A feather follows the hide under it. Where it lies on the folded wing it stays with the trunk."""
-        off = ease(self.finished.distance(points) / 12 - 0.3)
+        off = ease(self.coated.distance(points) / 12 - 0.3)
         weights = {bone: value * (1 - off) for bone, value in self.hide_weights(points).items()}
         weights["pelvis"] = weights["pelvis"] + off
         return weights
 
+    def add_undercoat(self):
+        """The down under the feathers: a coarse net 1.2 mm below their roots, and a tube on the slim tail."""
+
+        def inner(points):
+            return np.maximum(self.coated.distance(points) + 1.2, np.abs(points[:, 1]) - self.aside(points))
+
+        step = 15.0
+        points, faces, _ = surface_net(inner, (-240, -9 * step, -315), (540, 9 * step, 300), step, 5)
+        left = points * np.where(points[:, 1:2] < 0, MIRROR, 1)
+        index, weight = self.finished.nearest(points)
+        deep = np.sum(weight * self.depth[index], axis=1) > 2.4
+        deep &= (np.minimum(self.arm.distance(left), self.forearm.distance(left)) > 14) & (points[:, 0] < 508)
+        used, faces = np.unique(faces[deep[faces].all(axis=1)], return_inverse=True)
+        self.mesh("undercoat", "mantle", points[used], faces.reshape(-1, 3), self.plume_weights, self.coat)
+        ring = self.spine.points(self.spine.station_at(0, np.linspace(-222, -780, 32)), np.arange(12) * np.pi / 6)
+        ring = settle(inner, ring.reshape(-1, 3), 2)
+        self.mesh("undercoat", "mantle", ring, lattice(32, 12, True)[:, ::-1], self.plume_weights, self.coat)
+
     def add_plumage(self):
-        """Rows of feathers from the forehead to the root of the tail, and down the outside of the legs."""
+        """Feathers from the forehead to the end of the tail and down to the ankles, and rows on the upper arm."""
         chance = np.random.default_rng(986)
-        x, *sizes = np.array(PLUMAGE, float).T
-        stations = self.spine.station_at(0, x[::-1])
-        place = stations[-1]
-        turns = np.linspace(np.pi / 2, -np.pi / 2, 90)
-        seeds, ways, rows = [], [], []
-        odd = 0
-        while place > stations[0]:
-            shows, width, rise, streak, lowest, droop = (np.interp(place, stations, size[::-1]) for size in sizes)
-            ring = settle(
-                self.finished.distance, self.spine.points([place, place - 4], turns).reshape(-1, 3), 3
-            ).reshape(2, -1, 3)
-            arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(ring[0], axis=0), axis=1))]
-            across = (np.arange(0, 40) + 0.5 * odd) * 0.8 * width
-            across = across[across < arc[-1]]
-            here, behind, below = (
-                np.stack([np.interp(across + shift, arc, r[:, k]) for k in range(3)], axis=1)
-                for r, shift in ((ring[0], 0), (ring[1], 0), (ring[0], 3))
-            )
-            level = self.height(here)
-            kept = level + chance.normal(0, 0.03, len(level)) > lowest
-            drop = np.radians(droop) * np.clip(1 - level, 0, 1)
-            way = unit(behind - here) * np.cos(drop)[:, None] + unit(below - here) * np.sin(drop)[:, None]
-            fade = np.clip((level - lowest) / 0.5, 0.12, 1)
-            fade[self.shelf.distance(here + 1.75 * shows * way) < 5] = 1
-            seeds.append(here[kept])
-            ways.append(way[kept])
-            rows.append(
-                np.stack(
-                    [np.full(len(here), shows * 1.75), np.full(len(here), width), rise * fade, streak * fade], axis=1
-                )[kept]
-            )
-            place -= shows
-            odd = 1 - odd
-        self.scatter(
-            "contour_feathers",
-            chance,
-            seeds,
-            ways,
-            rows,
-            lambda p: join(self.finished.distance(p), self.shelf.distance(p), 18),
-        )
-        # The leg: outside, front and back of the thigh below the flank and of the shank down to the ankle.
-        seeds, ways, rows = [], [], []
-        stations = self.leg.station_at(2, np.arange(-20.0, -331.0, -1.0))
-        k = 0
-        while k < len(stations):
-            down = k / len(stations)
-            shows, width = (
-                np.interp(down, [0, 0.4, 0.7, 1], [24, 19, 14, 9]),
-                np.interp(down, [0, 0.4, 0.7, 1], [20, 16, 12, 9]),
-            )
-            girth = np.sum(
-                np.linalg.norm(
-                    np.diff(self.leg.points(stations[k : k + 1], np.linspace(0, 2 * np.pi, 60))[0], axis=0), axis=1
-                )
-            )
-            count = int(round(girth / (0.85 * width)))
-            around = (np.arange(count) + 0.5 * odd) * 2 * np.pi / count
-            here, next_ = self.leg.points([stations[k], stations[min(k + 5, len(stations) - 1)] + 0.5], around)
-            outside = np.cos(around)
-            kept = (self.spine.distance(here) > 1) & (outside > (-0.45 if down < 0.88 else -2))
-            way = unit(next_ - here) + np.array([-0.35, 0, 0]) * np.clip(1 - down / 0.5, 0, 1)
-            seeds.append(here[kept])
-            ways.append(way[kept])
-            rows.append(
-                np.stack(
-                    [
-                        np.full(count, shows * 1.7),
-                        np.full(count, width),
-                        np.full(count, 2.0),
-                        0.10 * ease(outside + 0.6),
-                    ],
-                    axis=1,
-                )[kept]
-            )
-            k += int(round(shows))
-            odd = 1 - odd
-        self.scatter("leg_feathers", chance, seeds, ways, rows)
+        places, ways, apart, middle = self.spread(chance)
+        share = self.leg_share(places)
+        # On the back a dark streak and a pale rim, on the underside hardly any.
+        streaks = np.interp(self.height(places), [-1, -0.4, 0.2, 1], [0.03, 0.05, 0.11, 0.14])
+        streaks = streaks * np.interp(apart, [7, 20], [0.45, 1]) * (1 - share) + 0.06 * share
+        for alone in (True, False):
+            for region, chosen, sheet in (
+                ("contour_feathers", share <= 0.5, self.trunk_coat),
+                ("leg_feathers", share > 0.5, self.leg_coat),
+            ):
+                # No feather starts where the upper edge of the folded wing lies on the coat.
+                chosen = chosen & (middle == alone) & (sheet(places) > self.coated.distance(places) - 1)
+                if chosen.any():
+                    way = (ways[chosen] + chance.normal(0, 0.06, (chosen.sum(), 3))) * (1, not alone, 1)
+                    size = apart[chosen] * chance.normal(1, 0.07, chosen.sum())
+                    sizes = 1.9 * size, 0.85 * apart[chosen], np.interp(size, [6, 30], [0.9, 2.6])
+                    sides = (1,) if alone else BOTH
+                    self.plumes(
+                        region, "plume", places[chosen], way, sizes, streaks[chosen], None, sides, sheet, chance
+                    )
         # The upper arm: rows from the shoulder back to the elbow, between the flank and the coverts of the wing.
         shoulder, elbow = self.joint["l_arm"], self.joint["l_forearm"]
-        seeds, ways, rows = [], [], []
         for row, down in enumerate((-15, -3, 9, 20)):
-            back = np.arange(0.06 + 0.07 * (row % 2), 0.86, 0.14)[:, None]
-            seeds.append(shoulder + back * (elbow - shoulder) + (0, 45, -down))
-            ways.append(np.tile(unit(elbow - shoulder), (len(back), 1)))
-            rows.append(np.hstack([np.tile([28.0, 18.0], (len(back), 1)), np.clip(back / 0.35, 0.2, 1) * (2.2, 0.13)]))
-        self.scatter("contour_feathers", chance, seeds, ways, rows)
-
-    def scatter(self, region, chance, seeds, ways, rows, sheet=None):
-        """Lay feathers with small differences between them. One on the midline has no mirror image."""
-        seeds, ways, rows = (np.concatenate(a) for a in (seeds, ways, rows))
-        ways = unit(ways) + chance.normal(0, 0.05, ways.shape)
-        rows = rows * chance.normal(1, (0.05, 0.05, 0.10, 0.20), rows.shape)
-        middle = np.abs(seeds[:, 1]) < 0.5
-        for chosen, sides in ((middle, (1,)), (~middle, BOTH)):
-            if chosen.any():
-                way = ways[chosen] * (1, 0, 1) if sides == (1,) else ways[chosen]
-                tones = self.coat(seeds[chosen] + 0.6 * rows[chosen][:, :1] * way) + chance.normal(
-                    0, 0.025, chosen.sum()
-                )
-                self.plumes(region, "plume", seeds[chosen], way, *rows[chosen].T, tones, sides, sheet)
+            back = np.arange(0.06 + 0.07 * (row % 2), 0.86, 0.14)
+            seeds = shoulder + back[:, None] * (elbow - shoulder) + (0, 45, -down)
+            way = unit(elbow - shoulder) + chance.normal(0, 0.05, seeds.shape)
+            fade = np.clip(back / 0.35, 0.2, 1)
+            self.plumes("contour_feathers", "plume", seeds, way, (28, 17, 2.0 * fade), 0.10 * fade, chance=chance)
+        self.add_undercoat()
 
     def vanes(
         self,
@@ -1161,7 +1219,7 @@ class Integument(SkinBuilder):
             for turn, length, step, count in ((0.5, 26, -0.5, 4), (1.15, 27, 0, 9), (1.95, 24, 0.5, 9)):
                 place = (shares[:count] + step * (shares[1] - shares[0])) * loft.length
                 seeds = np.concatenate([loft.points([q], [turn])[0] for q in place])
-                self.plumes(region, "covert", seeds, way[:count], length, 15, 5.5, 0.14, 0.42, sheet=sheet)
+                self.plumes(region, "covert", seeds, way[:count], (length, 15, 5.5), 0.14, 0.42, sheet=sheet)
 
     def add_tail_feathers(self):
         """One row of quills on each side of the tail, flat like a palm leaf, and two rows of coverts on their roots."""
