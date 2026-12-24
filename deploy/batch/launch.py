@@ -15,7 +15,7 @@ from notebook_support.sb3 import marine_training
 from notebook_support.sb3.cli import add_behavior_argument, add_interval_arguments, add_swimmer_arguments
 from notebook_support.sb3.session import TrainingConfig
 
-from .recipe import SWIMMER_OPTIONS, batch_species, normalize, screen_config, staged_config, validate_bucket
+from .recipe import SWIMMER_OPTIONS, batch_species, normalize, pack_runs, screen_config, staged_config, validate_bucket
 
 
 @dataclass(frozen=True)
@@ -97,21 +97,30 @@ def job(
     checkpoint_every=None,
     eval_freq=None,
 ):
+    """Build one job. A sequence of seeds trains side by side on the same VM."""
+    packed = not isinstance(seed, int)
+    seeds = list(seed) if packed else [seed]
     swimmer = species in marine_training.SPECIES
     if swimmer and kind != "screen":
         raise ValueError("Swimmers use screens. For a quick test pass --total-timesteps 5120.")
     if not swimmer and (swimmer_options is not None or kind not in {"quick_test", "certify"}):
         raise ValueError("Screen options apply only to swimmers")
-    if species not in batch_species() or not 0 <= seed < 2**32 - 1000:
+    if species not in batch_species() or any(not 0 <= value < 2**32 - 1000 for value in seeds):
         raise ValueError("Invalid species, seed or run kind")
+    if packed:
+        pack_runs(run_id, seeds)
+        if swimmer:
+            raise ValueError("Swimmer screens have no pass or fail. Submit their seeds separately.")
+        if not deploy.bucket:
+            raise ValueError("--seeds requires Cloud Storage")
     behavior, trunk_from = normalize(species, behavior, trunk_from, kind=kind)
     command = [
         "-m",
-        "deploy.batch.worker",
+        "deploy.batch.pack" if packed else "deploy.batch.worker",
         "--species",
         species,
-        "--seed",
-        str(seed),
+        "--seeds" if packed else "--seed",
+        *map(str, seeds),
         "--kind",
         kind,
         "--run-id",
@@ -121,7 +130,8 @@ def job(
     ]
     # Keep the original command for Hold so a replacement can use its pinned image.
     policy = {"machineType": "e2-standard-4", "provisioningModel": "STANDARD"}
-    hours = 36
+    # Packed seeds can share physical cores. Allow each to run at half its usual speed.
+    hours = 72 if packed else 36
     if swimmer:
         options = dict(swimmer_options or {})
         for key, value in (("checkpoint_every", checkpoint_every), ("eval_freq", eval_freq)):
@@ -139,9 +149,9 @@ def job(
         config = staged_config(species, kind, checkpoint_every, eval_freq)
         # Every certifying land chain includes Hold. Workers additionally check any larger command panels.
         if not config.quick_test:
-            validate_panel_seeds(
-                seed, config.n_envs, *paired_panel_seeds(PUBLICATION_PANEL_EPISODES), recovery=behavior == "recover"
-            )
+            panels = paired_panel_seeds(PUBLICATION_PANEL_EPISODES)
+            for value in seeds:
+                validate_panel_seeds(value, config.n_envs, *panels, recovery=behavior == "recover")
         if behavior != TrainingConfig.behavior:
             command.extend(["--behavior", behavior, "--trunk-from", trunk_from])
         if checkpoint_every is not None and str(checkpoint_every).strip():
@@ -167,9 +177,21 @@ def job(
             "instances": [{"blockProjectSshKeys": True, "policy": policy}],
             "serviceAccount": deploy.service_account,
         },
-        "labels": {"species": species, "behavior": behavior, "seed": str(seed), "kind": kind, "run": run_id},
+        "labels": {
+            "species": species,
+            "behavior": behavior,
+            "seed": "-".join(map(str, seeds)),
+            "kind": kind,
+            "run": run_id,
+        },
         "logsPolicy": {"destination": "CLOUD_LOGGING"},
     }
+
+
+def _seed(labels):
+    """Read back the single seed or the packed group from a job's label."""
+    seeds = [int(value) for value in labels["seed"].split("-")]
+    return seeds if len(seeds) > 1 else seeds[0]
 
 
 def _commands(spec):
@@ -209,7 +231,7 @@ def replacement(deploy, previous):
     spec = job(
         deploy,
         labels["species"],
-        int(labels["seed"]),
+        _seed(labels),
         labels["kind"],
         run_id,
         behavior=labels.get("behavior"),
@@ -230,7 +252,11 @@ def main():
     parser.add_argument("species", choices=batch_species(), nargs="?")
     add_behavior_argument(parser)
     parser.add_argument("--trunk-from", help="Prerequisite run ID or auto (default for later stages)")
-    parser.add_argument("--seed", type=int)
+    seeds = parser.add_mutually_exclusive_group()
+    seeds.add_argument("--seed", type=int)
+    seeds.add_argument(
+        "--seeds", type=int, nargs="+", help="Train two or three land seeds side by side on one VM (Cloud Storage only)"
+    )
     parser.add_argument("--quick-test", action="store_true", help="Short land curriculum")
     parser.add_argument("--total-timesteps", help="Swimmer training budget or zero to screen a checkpoint")
     add_interval_arguments(parser)
@@ -245,7 +271,7 @@ def main():
     parser.add_argument("--submit", action="store_true", help="Submit to Batch. Otherwise only print the plan.")
     args = parser.parse_args()
     options = {k: v for k, v in vars(args).items() if k in SWIMMER_OPTIONS and v is not None}
-    controls = (args.species, args.seed, args.behavior, args.trunk_from, options or None)
+    controls = (args.species, args.seed, args.seeds, args.behavior, args.trunk_from, options or None)
     if args.resume and (args.quick_test or args.final_only or any(value is not None for value in controls)):
         parser.error("Resume uses the settings of the original job")
     if not args.resume and not args.species:
@@ -263,7 +289,7 @@ def main():
         else:
             run_id = "meso-" + secrets.token_hex(10)
             job_id = run_id + "-0"
-            seed = TrainingConfig.seed if args.seed is None else args.seed
+            seed = args.seeds or (TrainingConfig.seed if args.seed is None else args.seed)
             checkpoint_every = options.pop("checkpoint_every", None)
             eval_freq = options.pop("eval_freq", None)
             spec = job(
@@ -282,11 +308,16 @@ def main():
     except (IndexError, KeyError, ValueError) as exc:
         parser.error(f"Missing or invalid deployment setting or job metadata: {exc}")
     labels = spec["labels"]
-    print(f"Job {job_id} · {labels['species']} · {labels['behavior']} · {labels['kind']} · seed {labels['seed']}")
+    seed = _seed(labels)
+    packed = not isinstance(seed, int)
+    title = f"seeds {' '.join(map(str, seed))}" if packed else f"seed {seed}"
+    print(f"Job {job_id} · {labels['species']} · {labels['behavior']} · {labels['kind']} · {title}")
+    if packed:
+        print("Side by side on one VM · run IDs " + " ".join(pack_runs(labels["run"], seed).values()))
     task = spec["taskGroups"][0]["taskSpec"]
     hours = int(task["maxRunDuration"][:-1]) // 3600
     if labels["kind"] == "screen":
-        config = screen_config(labels["species"], int(labels["seed"]), labels["behavior"], _swimmer_options(spec))
+        config = screen_config(labels["species"], seed, labels["behavior"], _swimmer_options(spec))
         print(
             f"Experimental swimmer screen · {marine_training.timestep_budget(config):,} additional steps · "
             f"checkpoint interval {config.checkpoint_interval:,} · evaluation seeds {config.eval_seeds}"

@@ -161,6 +161,72 @@ def test_gcs_launch_and_resume_preserve_bucket_and_recipe(gcs, capsys):
     assert json.loads(cloud.call_args.kwargs["input"]) == body
 
 
+@pytest.mark.parametrize(
+    "flags", [[], ["--quick-test"], ["--behavior", "locomote", "--trunk-from", "hold-run", "--eval-freq", "50000"]]
+)
+def test_packed_seeds_share_one_vm_and_resume_together(gcs, capsys, flags):
+    cloud = gcs(SPECIES, "--seeds", "42", "43", "44", *flags, "--submit")
+    body = json.loads(cloud.call_args.kwargs["input"])
+    run = body["labels"]["run"]
+    assert body["labels"]["seed"] == "42-43-44"
+    output = capsys.readouterr().out
+    assert "seeds 42 43 44" in output and f"{run}-s42 {run}-s43 {run}-s44" in output
+    (group,) = body["taskGroups"]
+    assert group["taskCount"] == group["parallelism"] == "1"
+    solo = launch.job(
+        replace(DEPLOY, version=None, bucket="test-bucket"),
+        SPECIES,
+        42,
+        body["labels"]["kind"],
+        run,
+        behavior=body["labels"]["behavior"],
+        trunk_from=launch._option(body, "--trunk-from"),
+        eval_freq=launch._option(body, "--eval-freq"),
+    )
+    # Every seed trains the same recipe as a job of its own. Only the wrapper and time limit differ.
+    command = launch._commands(solo)
+    start = command.index("--seed")
+    command[start : start + 2] = ["--seeds", "42", "43", "44"]
+    command[1] = "deploy.batch.pack"
+    solo["taskGroups"][0]["taskSpec"]["maxRunDuration"] = "259200s"
+    solo["labels"]["seed"] = "42-43-44"
+    assert body == solo
+    for attempt in range(2):
+        cloud.return_value = json.dumps({**body, "status": {"state": "FAILED"}})
+        gcs("--resume", f"{run}-{attempt}", "--submit")
+        assert cloud.call_args.args[0][4] == f"{run}-{attempt + 1}"
+        body = json.loads(cloud.call_args.kwargs["input"])
+        assert launch._commands(body) == [*command, "--resume"]
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        (SPECIES, "--seeds", "42"),
+        (SPECIES, "--seeds", "42", "42"),
+        (SPECIES, "--seeds", "42", "43", "44", "45"),
+        (SPECIES, "--seeds", "42", "-1"),
+        (SPECIES, "--seeds", "42", "43", "--seed", "44"),
+        (SPECIES, "--seeds", "42", "2042", "--behavior", "recover"),
+        (SWIMMER, "--seeds", "42", "43"),
+        ("--resume", RUN + "-0", "--seeds", "42", "43"),
+    ],
+)
+def test_invalid_packs_never_reach_cloud(gcs, args):
+    cloud = gcs(SPECIES)
+    with pytest.raises(SystemExit):
+        gcs(*args, "--submit")
+    cloud.assert_not_called()
+
+
+def test_packed_seeds_require_cloud_storage(cli, capsys):
+    cloud = cli(SPECIES)
+    with pytest.raises(SystemExit):
+        cli(SPECIES, "--seeds", "42", "43", "--submit")
+    cloud.assert_not_called()
+    assert "requires Cloud Storage" in capsys.readouterr().err
+
+
 def test_final_only_forbids_resume(gcs, capsys):
     cloud = gcs(SPECIES, "--final-only", "--submit")
     original = json.loads(cloud.call_args.kwargs["input"])
