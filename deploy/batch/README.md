@@ -183,9 +183,11 @@ python -m deploy.batch.launch velociraptor_mongoliensis --quick-test
 Add `--submit` to start a billable task. Record the job ID printed by that
 invocation. New previews generate their own IDs. Each job uses one standard
 `e2-standard-4` in the default network with zero automatic retries. The task
-limit is 36 hours, extended to 96 hours for full swimmer training. It needs outbound internet access. Check the Batch job's
-**Logs** for the run ID, digest, verified steps, training outcome and
-publication confirmation.
+limit is 36 hours, extended to 72 hours for
+[packed seeds](#train-several-seeds-on-one-vm) and 96 hours for full swimmer
+training. It needs outbound internet access. Check the Batch job's **Logs**
+for the run ID, digest, verified steps, training outcome and publication
+confirmation.
 
 ```sh
 gcloud batch jobs describe "$JOB_ID" --project "$PROJECT_ID" --location "$REGION" --format='value(status.state)'
@@ -199,6 +201,37 @@ Add `--submit`
 to start a fresh VM. The next job ID is fixed so concurrent attempts to
 replace the same job collide. Keep the job records until recovery is complete.
 A failed gate with an archived run is a result and needs no replacement.
+
+## Train several seeds on one VM
+
+A worker trains on about one CPU, so one `e2-standard-4` can hold two or three
+seeds of the same land recipe for the price of one VM. This is optional and
+needs Cloud Storage. Without `--seeds`, each job still trains a single seed.
+
+```sh
+python -m deploy.batch.launch velociraptor_mongoliensis --seeds 42 43 44
+python -m deploy.batch.launch velociraptor_mongoliensis --seeds 42 43 44 --submit
+```
+
+Every seed is a separate worker process with the same recipe as its own job.
+It has its own logs, recovery points, gate and run ID: the job's run ID plus
+`-s<seed>`. The preview lists them. Use these IDs for `--trunk-from`.
+Log lines start with `[seed N]`. A failed or crashed seed leaves the others
+running. The job ends with one line per seed and succeeds only if all pass.
+
+`--resume` works on the whole job. Seeds with a published result are kept,
+including failed gates. Unfinished seeds continue from their last verified
+save, or start over if they had none. If every remaining seed failed its gate,
+there is nothing to resume.
+
+The three seeds count as replicates in the same way as separate jobs. See
+[Count seeds after parallel runs](#count-seeds-after-parallel-runs).
+
+Losing the VM interrupts all of its seeds. The vCPUs may also share physical
+cores, so each seed can run slower than it would alone. The time limit is
+72 hours to allow for that. Compare the steps per second and peak memory of a
+packed `--quick-test` with a single one before starting full runs. Swimmer
+screens have no pass or fail and cannot be packed.
 
 ## Run a swimmer
 
@@ -379,5 +412,6 @@ For a live pilot, use one species and the default recovery settings.
 4. For a full baseline, omit `--quick-test` and start a fresh job. Change
    just the species for another baseline. Use `--seed` for replicates.
    Compare throughput, elapsed time, peak RAM, transfer times, storage and
-   actual charges before running two jobs together. Seven concurrent workers
-   require at least 28 regional vCPUs. Budget alerts do not stop jobs.
+   actual charges before running two jobs together or packing seeds. Seven
+   concurrent workers require at least 28 regional vCPUs. Budget alerts do
+   not stop jobs.

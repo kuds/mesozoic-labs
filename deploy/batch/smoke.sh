@@ -16,7 +16,8 @@ from environments.shared.species_registry import env_class
 
 assert os.getuid() != 0
 assert torch.version.cuda is None
-subprocess.run([sys.executable, "-m", "deploy.batch.worker", "--help"], check=True, stdout=subprocess.DEVNULL)
+for module in ("worker", "pack"):
+    subprocess.run([sys.executable, "-m", f"deploy.batch.{module}", "--help"], check=True, stdout=subprocess.DEVNULL)
 model = ModelId("velociraptor_mongoliensis", "anatomical")
 subprocess.run([
     sys.executable, "-m", "environments.shared.train", "--species", model.species,

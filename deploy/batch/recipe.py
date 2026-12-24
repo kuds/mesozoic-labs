@@ -39,6 +39,13 @@ def valid_run_name(name):
     return name != "auto" and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}", name) is not None
 
 
+def pack_runs(run_id, seeds):
+    """Name one independent run per seed. Three leave one CPU of an e2-standard-4 for transfers."""
+    if not 2 <= len(seeds) <= 3 or len(set(seeds)) != len(seeds):
+        raise ValueError("Pack two or three different seeds on one VM")
+    return {seed: f"{run_id}-s{seed}" for seed in seeds}
+
+
 def normalize(species, behavior=None, trunk_from=None, *, kind=TrainingConfig.run_kind):
     """Resolve the same deliverable as the managed session, including its parent requirement."""
     if species in marine_training.SPECIES:
