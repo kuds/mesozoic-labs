@@ -49,7 +49,7 @@ The arm lengths, the width and height of the mantle and the width of the fins we
 | Web, mouth to edge, top sector to bottom sector | 5.23, 5.11, 4.94, 4.82, 4.13 m | 0.5–0.92 of the arm | Estimated from the drawing of a whole *C. magna*. *Grimpoteuthis* and *Cirroctopus* would give 0.25–0.54 of the arm |
 | Folds of the shut web | 20–22, 140 mm apart, 50–80 mm deep | | Number and spacing estimated from the NOAA photograph, depth chosen |
 | Suckers | 73 on each arm, up to 70 mm | 36–99, 60–110 mm | Estimated. Number, places and relative sizes from the same drawing. The largest diameter lies between the results of three ways of scaling, 61 to 78 mm |
-| Cirri | 59 pairs on each arm, up to 0.65 m | Longest 0.06–1.16 m | Estimated. A third of the mantle length in a fresh *C. magna* |
+| Cirri | 59 pairs on each arm, up to 0.6 m | Longest 0.06–1.16 m | Estimated. A third of the mantle length in a fresh *C. magna* |
 | Fins, length × width | 1.14 × 0.73 m | 0.95–1.40 × 0.62–0.95 m | Estimated. 0.60 of the mantle length, from living *C. muelleri* and fresh *C. magna* |
 | Fins, sweep toward the arms | 12° | 5–20° | Estimated from living *C. muelleri* and a drawing of *Cirrothauma murrayi* (Aldred et al. 1983) |
 | Fin root | 1.18 m behind the tip, 0.10 m above the axis | 0.95–1.35 m, 0–0.25 m | Estimated from living *C. muelleri* and *C. magna* |
@@ -93,7 +93,7 @@ The drawing leaves the evidence in five places.
 - **Volume.** The drawn flesh fills 3.6 m³, at the low end of the range, because the small inner folds of a shut web are not drawn.
 - **Fin roots.** They flare into the body within 70 mm of the skin.
 - **Bend of the fins.** Each simulated fin is one rigid blade, so the drawn fin bends at its root. In living finned octopuses the inner half is stiff and the outer half bends (Vecchione and Young 1997).
-- **Cirri near the suckers.** Two film frames of living *Grimpoteuthis* show the cirri about 1.45 sucker diameters from the middle of the row. The inner face of an arm in the closed bundle is too narrow for that. Over the first 0.7 of the arm the drawn cirri stand at 0.6 to 1.4 diameters, half of them nearer than 0.9.
+- **Cirri near the suckers.** Two film frames of living *Grimpoteuthis* show the cirri about 1.45 sucker diameters from the middle of the row. The inner face of an arm in the closed bundle is too narrow for that. Over the first 0.7 of the arm the drawn cirri stand at 0.6 to 1.4 diameters along the skin, half of them nearer than 0.9.
 
 Between relaxed arms the evidence expects the mouth as a dark pit without a visible beak, and it is drawn that way. The colors, the depth of the folds, the thickness of the web and the height of the funnel are chosen.
 
