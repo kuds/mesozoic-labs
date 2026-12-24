@@ -65,8 +65,9 @@ robustness, **LOW** = cosmetic / QoL.
   - *Resolved by D-D64:* the per-step tracking reading, D-D62 (16) (a),
     which D-D63 (2) decided. At a moving command the tracking term and the
     gate's in-tolerance test now read a trailing one-stride mean
-    (`[commands] tracking_window_s`, 0.70-1.50 s by model), under the panel
-    protocol `command_panel/v2`; stops and the speed ratio stay per step.
+    (`[commands] tracking_window_s`, 0.70-1.50 s by model; 0.63-2.46 s as of
+    2026-12-24), under the panel protocol `command_panel/v2`; stops and the
+    speed ratio stay per step.
     Under a command it matches, every reference walk now clears the
     in-tolerance fraction and the speed ratio: in tolerance after the settle,
     its worst episode reads 0.873-1.000, against 0.10-0.86 per step. The
@@ -90,6 +91,13 @@ robustness, **LOW** = cosmetic / QoL.
       bar. *Update (2026-12-23):* the velociraptor walk rewritten for physics
       r7 passes every bar on all 20 under its matched 0.230 m/s, and the
       gate passes.
+    - *Update (2026-12-24):* the adult Triceratops walk on physics r2 (D-D87)
+      is an exception under its matched 0.243 m/s. It clears the speed ratio
+      on 20 of 20, but the in-tolerance fraction on only 18: the other two
+      read 0.54 and 0.57 against the 0.60 bar. It also fails `heading_settle`
+      on 20 of 20, on its scripted start. The gate's window first reads in
+      tolerance at 4.2-6.5 s (its speed alone at 3.9 s), after a 3.46 s
+      allowance.
     - At the dibothrosuchus' and the velociraptor's matched commands, which
       lie inside their velocity tolerances, even the statue reads in
       tolerance; there the speed ratio and the gait clause are what the
@@ -2479,7 +2487,7 @@ robustness, **LOW** = cosmetic / QoL.
     reach the reward through the command. The policy sees a command once it switches, not
     when the switch is due.
   - The command-tracking window (D-D64): at a moving command `reward_tracking` averages the
-    samples since reset until the window fills, `min(k, N)` of them (`N` 45-240 steps by
+    samples since reset until the window fills, `min(k, N)` of them (`N` 45-246 steps by
     model). D-D65 (3) accepted that window fill.
   - First-step initialisation: the shared action filter seeds itself from the first action
     (`_step_count == 0`), so on the T. rex and the Triceratops robot the first reward prices
