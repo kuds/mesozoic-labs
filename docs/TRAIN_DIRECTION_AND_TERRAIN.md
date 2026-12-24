@@ -56,8 +56,10 @@ See the [known issues](KNOWN_ISSUES.md) for the parent and contact limitations.
 The blocker is heightfield contact. On 2026-09-25 three certified walkers
 (T-Rex, velociraptor, compsognathus) finished every plane episode. On a flat
 heightfield they finished only 1/13, 0/13 and 0/13 (the HIGH terrain blocker
-in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)). Velociraptor's walker also runs at
-3.64–3.66 m/s against its recipes' 2.0 m/s cruise, so its maps are too small.
+in [KNOWN_ISSUES.md](KNOWN_ISSUES.md)). The Velociraptor's walker of
+that day ran at 3.64–3.66 m/s against its recipes' 2.0 m/s cruise, so its maps
+were too small. That walker no longer loads, and since 2026-12-23 the recipes
+cruise at 1.88 m/s on 100 m maps.
 The cleanup plan's decisions 11 (investigate heightfield contact first) and 13
 (re-derive recipe speeds and map sizes from each walker) are recommended, not
 taken. Until both are decided, no terrain pilot should start

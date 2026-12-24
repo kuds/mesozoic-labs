@@ -25,7 +25,9 @@ def test_first_dwell_requires_a_full_continuous_second():
         ("zero", 14044, [False, True, False]),
         ("nonstop", 14044, [True, False, True]),
         ("switch", 14044, [True, True, True]),
-        ("switch", 17077, [True, False, False]),  # Abruptly dropping the leg commands can topple the walker.
+        # Abruptly dropping the leg commands can topple the walker. Seed 14042 showed it on physics r6 and completes the
+        # sequence on r7.
+        ("switch", 17077, [True, False, False]),
     ],
 )
 def test_scripted_controls(mode, seed, responses, capsys):

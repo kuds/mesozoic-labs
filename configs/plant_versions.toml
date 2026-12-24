@@ -709,12 +709,12 @@ canonical_mujoco_version = "3.10.0"
 #     of the six headings, and on all of 80 further starts at six headings each.
 #     With action noise of 0.10 on every command, where the Hold recipe starts,
 #     it stands on 40 of 40 seeds (r6 38). At 0.12 it stands on 31 (33), at
-#     0.15 on 7 (7).
+#     0.15 on 7 (8).
 #     Statue references: hold 3732.82 +/- 9.50 (r6 3728.36 +/- 14.29) and
 #     locomote 928.32 +/- 1504.51 (927.24 +/- 1501.33).
 #     scripts/reference_walk.py walks it at 0.230 m/s in strides of 0.145 m
 #     (0.257 and 0.18) and reaches 20 s on 16 of 16 noisy starts (15 of 16).
-#     Some measurements got worse.  A backward lean of 31.6 deg brings the
+#     Some measurements got worse.  A backward lean of 31.5 deg brings the
 #     tail to the floor (39.1), and a slow push of 7.1 % of the body weight
 #     from the side tips the statue (7.9; forward and backward it holds more).
 #     Under action noise it now falls to the side, where r6 fell forward.  The

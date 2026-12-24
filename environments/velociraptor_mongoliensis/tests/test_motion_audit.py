@@ -1,5 +1,7 @@
 """Ground clearance uses the skinned surface and keeps the physics trajectory intact."""
 
+import hashlib
+import json
 from argparse import Namespace
 from xml.etree import ElementTree
 
@@ -31,3 +33,10 @@ def test_skin_probe_measures_foot_without_changing_stance(tmp_path):
     args.xml = tmp_path / "skinless.xml"
     tree.write(args.xml)
     assert run(args, 0)["min_rendered_skin_floor_clearance_m"] == {}
+
+
+def test_the_motion_record_is_of_this_model():
+    """data/reference_validation.json once stayed behind when the model changed, and nothing noticed."""
+    path = VelociraptorMongoliensisAnatomicalEnv.MODEL_PATH
+    record = json.loads((path.parents[2] / "data/reference_validation.json").read_text(encoding="utf-8"))
+    assert record["model_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()

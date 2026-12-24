@@ -1,7 +1,7 @@
 """The anatomical Velociraptor keeps the evidence-based proportions of an adult the size of IGM 100/986, at life size.
 
-The numbers below are in meters, kilograms and degrees. They repeat those of the art sources
-(velociraptor_mongoliensis/sculpt/adult.json in mesozoic-labs/mesozoic-skins), so that the check runs without them.
+The numbers below are in meters, kilograms and degrees. They repeat the evidence that will be kept with the sculpted
+animal (velociraptor_mongoliensis/sculpt/adult.json in mesozoic-labs/mesozoic-skins), so that the check runs without it.
 "Measured" means read from a source, "estimated" means scaled or computed from one, and "chosen" means that no source
 settles it.
 
@@ -153,7 +153,9 @@ def _tip(model, data, name):
     return max((geom.xpos + along, geom.xpos - along), key=lambda end: np.linalg.norm(end - joint))
 
 
-def test_every_joint_is_where_the_adults_is(standing):
+def test_every_joint_is_where_the_adults_is(model, standing):
+    # The places below are the origins of the bodies, so every joint has to turn about the origin of its body.
+    np.testing.assert_allclose(standing.xanchor, standing.xpos[model.jnt_bodyid], atol=1e-4)
     hips = standing.body("pelvis").xpos
     joints = dict(zip(LEG, _leg(), strict=True), **{name: np.array(xyz) for name, xyz in JOINTS.items()})
     joints["l_toe_d2"], joints["l_toe_d4"] = joints["l_toe_d3"] + TOE_II, joints["l_toe_d3"] + TOE_IV
@@ -237,6 +239,18 @@ def test_the_weight_and_balance_are_as_chosen(model, standing):
     ahead, _, up = standing.subtree_com[pelvis] - standing.body("pelvis").xpos
     assert 0.10 - 1e-4 < ahead < 0.12
     assert -0.03 < up < -0.01
+
+
+def test_the_shapes_that_carry_the_weight_have_the_density_of_flesh(model):
+    """The skin is drawn apart from these capsules and ellipsoids, so no other test holds their widths."""
+    for body in range(1, model.nbody):
+        volume = 0.0
+        for geom in range(model.body_geomadr[body], model.body_geomadr[body] + model.body_geomnum[body]):
+            a, b, c = model.geom_size[geom]
+            capsule = model.geom_type[geom] == mujoco.mjtGeom.mjGEOM_CAPSULE
+            volume += np.pi * a**2 * (2 * b + 4 / 3 * a) if capsule else 4 / 3 * np.pi * a * b * c
+        if model.body_mass[body] > 0.04:
+            assert 800 < model.body_mass[body] / volume < 1100, model.body(body).name
 
 
 def _surface(model, name):

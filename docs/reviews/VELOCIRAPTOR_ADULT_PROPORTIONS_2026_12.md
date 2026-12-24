@@ -27,7 +27,7 @@ The [November review](VELOCIRAPTOR_ANATOMICAL_REFERENCE.md) kept the leg lengths
 
 ## Evidence
 
-"Measured" means that the paper or its data was opened and gives the number, or shows the bone with a scale bar on which we measured it. "Estimated" means that the number was scaled or computed from other measurements, and "chosen" that nothing settles it. The complete list of measurements, with the source, range and confidence of each, is kept with the life-size sculpture of this animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins). It is added there separately.
+"Measured" means that the paper or its data was opened and gives the number, or shows the bone with a scale bar on which we measured it. "Estimated" means that the number was scaled or computed from other measurements, and "chosen" that nothing settles it. The complete list of measurements, with the source, range and confidence of each, will be kept with the life-size sculpture of this animal in the [skins repository](https://github.com/mesozoic-labs/mesozoic-skins).
 
 | Feature of the adult | Value | Basis | Confidence |
 | --- | --- | --- | --- |
@@ -82,7 +82,7 @@ At the home pose the hips are 107 mm lower than on r6. Between 71 and 79 mm of t
 
 These things depart from the evidence on purpose:
 
-- **Feet.** The bases of the middle toes stand 120 mm apart, against 80 mm in the evidence's standing pose and about 30 mm between the feet in its walk. The knees and ankles are turned out with them. The statue also stands at 100 mm. The scripted walk, whose constants were set for this stance, needs 120 mm ([below](#servo-gains-and-stance)).
+- **Feet.** The bases of the middle toes stand 120 mm apart, against 80 mm in the evidence's standing pose and about 30 mm between the feet in its walk. The knees and ankles are turned out with them. The body also stands on its zero action at 100 mm. The scripted walk, whose constants were set for this stance, needs 120 mm ([below](#servo-gains-and-stance)).
 - **Toe pads.** The pads of the two walking toes are 1.6 mm thicker than the evidence's, so the bases of the toes stand that much higher.
 - **Hands.** Each arm is one welded piece, for standing and for walking. The fingertips are held 110 mm from the midline, 51 mm further out than in the evidence's standing pose, so that the hands clear the swinging legs.
 - **Mass and center of mass.** The mass is the 15.0 kg explained above. The center of mass lies 0.100 m ahead of the hips. That is inside the estimated range, 21 mm behind the best estimate. At 0.105 m the scripted walk fell at the stop from all 8 starts. At 0.110 m it fell while walking from 15 of 16 ([below](#servo-gains-and-stance)).
@@ -145,19 +145,19 @@ The scripted walk therefore works close to two limits: the width of the feet and
 | Starts that pass every Hold criterion at all six headings | 40 of 40 | 40 of 40 |
 | Locomote reward | 927.24 ± 1501.33 | 928.32 ± 1504.51 |
 | Recover reward, with pushes | 3008.0 ± 855.4 | 3677.1 ± 14.1 |
-| Stands left with action noise of 0.10 / 0.12 / 0.15 | 38 / 33 / 7 | 40 / 31 / 7 |
+| Stands left with action noise of 0.10 / 0.12 / 0.15 | 38 / 33 / 8 | 40 / 31 / 7 |
 | Largest slow push survived: forward / backward / sideways | 4.7 / 5.2 / 7.9% | 7.9 / 6.8 / 7.1% |
 
 - On 240 further starts (seeds 3082–3321) both bodies stand to the end every time.
 - Without noise the joints of the new body settle within 0.0005° of the home pose (r6 0.0032°), and the body rests 0.13° nose-down, as r6 did.
 - With reset noise the loaded feet creep back toward the home stance. In the start with the largest offset at the end, a hip roll joint is 1.9° off after 2 s and 0.66° after 10 s (r6 2.1° and 1.09°).
-- The slow push is a force on the pelvis, in body weights, ramped over 0.5 s and held for 2.5 s (the method of note 13, one noise-free start).
+- The slow push is a force on the pelvis, in body weights, ramped over 0.5 s and held for 2.5 s (the method of note 13 in [`configs/plant_versions.toml`](../../configs/plant_versions.toml), one noise-free start).
 - Recover derives a shove of 22.5 N for 0.2 s (r6 23.1 N). Under these pushes the zero action stays up from all 40 starts (r6 20). They may be [too weak for the stage](#what-has-not-been-trained) now.
 
 Some measurements got worse:
 
 - A push from the side topples it sooner, because the feet stand closer together.
-- The tail is long for the lower hips. A stiff body that leans back about the hips touches the floor with its tail at 31.6° (r6 39.1°). Training ends an episode there.
+- The tail is long for the lower hips. A stiff body that leans back about the hips touches the floor with its tail at 31.5° (r6 39.1°). Training ends an episode there.
 - Under action noise it falls to the side. R6 fell forward.
 - The landing at a start is harder and shifts the feet by a larger part of the limit. The worst settling peak is 1.283 body weights (r6 1.163, limit 2.0). The worst change of the stance width is 0.033 m of the 0.04 m allowed (r6 0.036 of 0.05). In one of the 40 starts the feet land twice while the body settles, which is the most allowed (r6 once).
 
@@ -181,7 +181,7 @@ The scripted walk reads the motion of the pelvis, plans alternate footfalls and 
 | Swing foot clearance | 25–26 mm | 20–22 mm | |
 | Lowest point of the sickle claw's horn | 18 mm | 32 mm | Tracks show that it was held clear of the ground |
 
-These come from one walk of 35 s without reset noise, measured over the last 33 s. One foot is always down and the feet alternate. With reset noise 0.05 the new body walks 20 s from 16 of 16 starts (r6 15 of 16). No servo reaches its limit: the largest load is 67% of it, at the ankle.
+These come from one walk of 35 s without reset noise, measured over the last 33 s. One foot is always down and the feet alternate. With reset noise 0.05 the new body walks 20 s from 16 of 16 starts (r6 15 of 16). No servo reaches its limit: the largest load is 69% of it, at the ankle.
 
 Its limits:
 

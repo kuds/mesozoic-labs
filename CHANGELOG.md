@@ -4323,7 +4323,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Pictures.** The new `scripts/render_review.py` draws the review's figures and the film of the walk.
     `tools/render_turntables.py` renders this model at twice the size and averages it, and it now writes the model's
     still card too. Both draw the narrow color ramps of the feathers at full resolution (`keep_ramps` in
-    `environments/shared/review_media.py`).
+    `environments/shared/review_media.py`). The turntable tool does this for every model. A new render of *Keuppia*
+    comes out about 22 of 255 levels darker, in the tones that its 3D model on the website already uses. The anatomical
+    *Compsognathus*, the *Dibothrosuchus*, the *Stegosaurus* and the *Brachiosaurus* change far less. The website still
+    shows the earlier pictures of all five.
 
 - **The website's data has its own folder.** The generated species catalog, the training videos and their posters
   are in `media/`. The scripts that draw the turntables and the 3D explorer's models moved to `tools/`. Run them with

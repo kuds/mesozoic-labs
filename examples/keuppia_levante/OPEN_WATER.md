@@ -20,9 +20,10 @@ found no measured density for *Octopus* or *Eledone* (I1). Muscular coleoids tha
 continuously to stay up are 2–4% heavier than seawater (answer 3). The jet could not hover at
 those weights. With the whole 15 mN budget pointing up, it supports at most
 15 mN / (0.23856 kg × 9.81 m/s²) = 0.64% of the weight in air. The value equals
-*Nanaimoteuthis*'s but is set separately. That swimmer's 0.05% is half its fins' lift limit
+*Nanaimoteuthis*'s but is set separately. That swimmer's 0.05% was set to half of the 0.1% that the
+fins of its earlier body could hold
 ([decision 44](../../docs/MARINE_TRAINING_PLAN_2026_12.md#47-hold-hold_trimv1-and-the-swimmers-weight-in-water)),
-which does not apply to the jet. Re-screen Hold whenever the value changes.
+a limit that does not apply to the jet. Re-screen Hold whenever the value changes.
 
 The mantle and all 80 arm segments interact with the [still seawater](../shared/still_seawater.xml)
 through MuJoCo's ellipsoid fluid model and the [added-mass solver](../shared/hydrodynamics.py).

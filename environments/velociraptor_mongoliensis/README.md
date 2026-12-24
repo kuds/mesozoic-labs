@@ -115,7 +115,7 @@ python -m environments.shared.train --species velociraptor_mongoliensis --embodi
 ```
 
 In [`notebooks/sb3_training.ipynb`](../../notebooks/sb3_training.ipynb), set `SPECIES = "velociraptor_mongoliensis"`,
-`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"` or `"locomote"`. The
+`EMBODIMENT = "anatomical"` and `BEHAVIOR` to `"hold"`, `"recover"`, `"locomote"` or `"follow_direction"`. The
 [behavior recipes guide](https://mesozoiclabs.com/docs/training/recipes) covers stopping at a behavior, retraining a
 stage and the notebook settings; the [quick start](https://mesozoiclabs.com/docs/getting-started/quick-start) shows
 how to evaluate a checkpoint.
@@ -142,12 +142,12 @@ Species notes:
 
 ## Task and rewards
 
-The trained tasks are the hold and locomote stages; the strike, the hunt that followed the locomote stage, was removed
-by decision D-D59. Its reward terms, its `strike_success` termination and its constructor arguments are gone from the
-code, and the model declares no success key. The prey sphere, its observation channels and the claws' prey-only
-collision went with it in policy interface r15 and physics r6, so the scene holds only the animal and the floor. The
-new body of physics r7 then retired every checkpoint of policy interface r16 or earlier. Under the hold stage the
-forward and heading terms measure along the heading the animal spawns with.
+The stages are Hold, Recover from pushes, Locomote and Follow Direction. The strike, the hunt that followed the
+locomote stage, was removed by decision D-D59. Its reward terms, its `strike_success` termination and its constructor
+arguments are gone from the code, and the model declares no success key. The prey sphere, its observation channels and
+the claws' prey-only collision went with it in policy interface r15 and physics r6, so the scene holds only the animal
+and the floor. The new body of physics r7 then retired every checkpoint of policy interface r16 or earlier. Under the
+hold stage the forward and heading terms measure along the heading the animal spawns with.
 
 **The locomote stage follows a live command** (decision D-D62); the hold stage runs no command. Each locomote episode
 draws one request at reset and holds it for the whole 10 s episode: a forward cruise at 0.94-1.88 m/s along a heading
@@ -155,18 +155,18 @@ up to 0.26 rad (15 degrees) off the spawn heading, or, in about 15% of episodes,
 the animal to stand still. The command is the observation's last three values. A Gaussian term pays tracking the
 commanded velocity and yaw rate (weight 2.5); it subsumes the forward, heading and sideways terms, which the locomote
 stage sets to 0, and the terms that read a forward direction measure along the commanded heading. On a zero command a
-stand block (`stand_weights_from_hold`, 17 weights) pays the hold stage's reward weights. A successful stand must
-also travel at most 0.08 m net, support itself on both feet for at least 98% of steps and average at most 0.25
-touchdowns per foot per second after the first second. The commanded speeds ramp from 0.25 of their end values to the full range over the first 2M
-training steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the cruise family's
-survival and success bounds, the stand family's hold and the biped gait clause, with no flight cap since its cruise
-reaches Froude 0.82. The bars are provisional, and no controller has yet passed the committed panel (decision D-D62
-(16)). The tracking term and the gate score a moving command on the trailing mean of the last 0.63 s, one stride of
-the reference walk (`[commands] tracking_window_s`, decision D-D64); at its own 0.230 m/s the reference walk passes
-every bar on all 20 cruise episodes (quality 0.979, 0.760 a step on its own; at that command, inside the velocity
-tolerance, even the statue reads in tolerance). No gait has been measured in the commanded 0.94-1.88 m/s range (the
-reference walk runs at 0.230 m/s), and with no flight cap the staggered-hop risk of decision D-D61 (7) stays open
-(D-D62 (12)).
+stand block (`stand_weights_from_hold`, 17 weights) pays the hold stage's reward weights. A successful stand must also
+travel at most 0.08 m net, support itself on both feet for at least 98% of steps and average at most 0.25 touchdowns
+per foot per second after the first second. The commanded speeds ramp from 0.25 of their end values to the full range
+over the first 2M training steps. After training the locomote stage is judged on its `command_tracking/v1` panel: the
+cruise family's survival and success bounds, the stand family's hold and the biped gait clause, with no flight cap
+since its cruise reaches Froude 0.82. The bars are provisional, and no controller has yet passed the committed panel
+(decision D-D62 (16)). The tracking term and the gate score a moving command on the trailing mean of the last 0.63 s,
+one stride of the reference walk (`[commands] tracking_window_s`, decision D-D64); at its own 0.230 m/s the reference
+walk passes every bar on all 20 cruise episodes (quality 0.979, 0.760 a step on its own; at that command, inside the
+velocity tolerance, even the model standing still on its zero action reads in tolerance). No gait has been measured in
+the commanded 0.94-1.88 m/s range (the reference walk runs at 0.230 m/s), and with no flight cap the staggered-hop
+risk of decision D-D61 (7) stays open (D-D62 (12)).
 
 The observation reads no world heading: it uses projected gravity and the root velocity in a gravity-aligned heading
 frame, beside the joint state, the pelvis gyro and accelerometer, one channel per foot touch sensor and the command.

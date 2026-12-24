@@ -1439,10 +1439,12 @@ robustness, **LOW** = cosmetic / QoL.
   slope discontinuity at action 0 (the two piecewise segments span
   home→min and home→max, which are unequal), so zero-mean Gaussian
   exploration produces a physically biased mean command away from home
-  wherever the home control is off-midpoint. The listed Velociraptor effect
-  is hip pitch ≈ −0.29 rad toward flexion, knee ≈ −0.16, ankle ≈ +0.13 at
-  σ=1; the T-Rex lower-body home controls are midpoint-aligned, so its
-  asymmetry is limited to neck/head controls. If a fresh run's early training
+  wherever the home control is off-midpoint. On the Velociraptor of July 2026
+  the effect was hip pitch ≈ −0.29 rad toward flexion, knee ≈ −0.16 and
+  ankle ≈ +0.13 at σ=1. On physics r7 its home controls sit near the middle
+  of their ranges, and the effect is at most 0.03 rad. The T-Rex lower-body
+  home controls are midpoint-aligned, so its asymmetry is limited to
+  neck/head controls. If a fresh run's early training
   looks persistently off-home while `algo_std` is still ≈1.0, suspect this
   bias before suspecting rewards; possible mitigations (smaller
   `log_std_init`, a smoothed mapping) are interface experiments and must be

@@ -253,8 +253,8 @@ target_kl = 0.03                                # Early-stop PPO epochs on high 
 # The mirror-KL hold recipe (the maintainer's decision of 2026-12-14): the mirror-KL part of the T-Rex's r10 LTSB recipe
 # with its leg weight and tolerance (LTSB's lean, settled-reference, stagger and CoP-band terms have no velociraptor
 # option). Mirror-symmetric PPO (environments/shared/mirror_kl_ppo.py) with the committed velociraptor mirror map
-# (mirror_map.json beside this file, derived by `python -m environments.shared.symmetry --write`; byte-identical to the
-# screens' map), the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, the T-Rex hold's
+# (mirror_map.json beside this file, derived by `python -m environments.shared.symmetry --write`; same pairs and signs as
+# the screens' map), the mirror loss at kappa 0.3 with its sigma floor 0.01 and the mirrored critic, the T-Rex hold's
 # values. With [env]'s leg term at 1.0 / 0.05 this is screens B and B' (commits 760d287 / 6239796, 2026-12-07 to 12-10;
 # run.hyperparameters_sha256 08ac74b7, critic phase on): late checkpoints (6.7-10.8M) certified above the statue
 # (3735.8-3737.2 against 3728.4) on 4/4 seeds, robust_best, best_model and the final each 40/40 on their selection
