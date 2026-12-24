@@ -97,7 +97,9 @@ Brachiosaurus PPO; their provenance and metrics are shown in the generated
 > the walk's tracking is scored on a one-stride trailing mean, under the
 > panel protocol `command_panel/v2`, so at a command it matches every
 > reference walk clears the in-tolerance fraction and the speed ratio (the
-> T. rex and Allosaurus fail heading_settle on their scripted starts); the
+> T. rex and Allosaurus fail heading_settle on their scripted starts, and
+> since physics r2 the adult Triceratops's clears the first on only 18 of 20
+> episodes, 2026-12-24); the
 > bars stay provisional, no controller has passed a committed walk panel,
 > and the other risks stay open. At that point direction following was
 > planned and the terrain recipes had no compatible parent.

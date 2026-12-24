@@ -173,9 +173,10 @@ def home_floor_contacts(model: Any, data: Any, root_body: int) -> np.ndarray:
 
     contacts = points(data)
     if len(contacts) < 2:
-        # Tangent pads can round just above the plane (5.6e-17 m on the adult
-        # Triceratops of physics r1). Probe one representable root-height step lower on a
-        # scratch pose. An airborne animal must still fail calibration.
+        # Tangent pads without a contact margin can round just above the plane
+        # (5.6e-17 m on the adult Triceratops of physics r1). Probe one
+        # representable root-height step lower on a scratch pose. An airborne
+        # animal must still fail calibration.
         probe = mujoco.MjData(model)
         probe.qpos[:] = data.qpos
         z = model.jnt_qposadr[model.body_jntadr[root_body]] + 2

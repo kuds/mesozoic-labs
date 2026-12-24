@@ -4354,7 +4354,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     center of mass to the model's own choices.
   - **Contact shapes.** What touches the ground now follows the visible animal, from the beak to the tip of the tail.
     The ellipsoids and capsules that carry the mass no longer touch it, except those inside the feet. Three pads still
-    carry each foot.
+    carry each foot. When the head or the tail ends an episode, its reason is now `head_contact` or `tail_contact`, as in
+    four other models. Before, every part was a `body_contact`.
   - **Motors and springs.** The elbow motors go from 21,000 to 32,000 N·m, the wrist motors from 12,000 to 18,000 and
     the neck's pitch motor from 18,500 to 29,000. The neck's pitch spring and damping rise to 84,000 N·m/rad and
     5,200 N·m·s/rad (53,000 and 3,900), and those of shoulder abduction fall to 71,000 and 3,650 (115,000 and 5,900).

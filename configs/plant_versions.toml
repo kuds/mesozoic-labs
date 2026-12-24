@@ -1485,9 +1485,10 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     -54/38, hip pitch -33/31 -> -39/25, knee -25/58 -> -13/71, ankle -34/32
 #     -> -26/41.
 #     What touches the ground follows the visible animal: twelve pads under the
-#     feet, and for every other part the smallest convex shape around it.  The
-#     ellipsoids and capsules that carry the mass touch nothing, except those
-#     inside the feet.  On r1 all of them were contact shapes too.
+#     feet, and for every part above the feet the smallest convex shape around
+#     it.  The toes have no contact shape.  The ellipsoids and capsules that
+#     carry the mass touch nothing, except those inside the feet.  On r1 all of
+#     them were contact shapes too.
 #     The contact shapes have a margin of 0.001 mm, so that all twelve pads
 #     count as touching in the home pose.  ccd_tolerance 1e-6 -> 1e-8, because
 #     MuJoCo now and then reversed the contact normal between a pad and a

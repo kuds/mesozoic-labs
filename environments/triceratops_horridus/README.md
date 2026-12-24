@@ -33,8 +33,10 @@ them.
   in the joints hold the standing animal when the motors give no torque.
 - **Feet.** Each foot rests on three pads with one touch sensor. No joint turns a foot sideways. The friction cone is
   pyramidal, so a diagonal heading can change how far the feet drift.
-- **Contact.** An episode ends when any part except the pads of the feet touches the ground. The shapes that decide this
-  follow the visible animal from the beak to the tip of the tail.
+- **Contact.** An episode ends when any contact shape except the twelve pads under the feet touches the ground. The
+  shapes follow the visible animal from the beak to the tip of the tail. The toes have none, so a tilted foot can push
+  them into the ground. The logs name the head and the tail (`head_contact`, `tail_contact`) and call every other part
+  `body_contact`.
 - **Known limits.** The scripted walk moves at 0.24 m/s. For a natural walk the evidence assumes about 0.6 m/s, which
   nobody has tried on this model. At rest the beak is 0.50 m and the tail 0.77 m above the ground.
 

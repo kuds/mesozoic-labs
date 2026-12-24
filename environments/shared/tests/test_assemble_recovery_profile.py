@@ -90,7 +90,9 @@ EDITED_SINCE_MEASUREMENT = {
     # decision D-D82 (R2) reworded the module docstring (the recover stage); executable tokens identical.
     # Only animal-floor contacts count. The one-ULP fallback for tangent feet is inactive on both
     # Compsognathus models. Their archived contact geometry and push manifests match exactly.
-    "environments/shared/perturbation.py": "2c616955facd558d46c210cc7b7c216a88cbeeb912ff782e3605f84f39da4732",
+    # 2026-12-24. Comment only: home_floor_contacts says when feet round above the floor (pads without a contact margin)
+    # and names the body that did, the adult Triceratops of physics r1. The code is identical.
+    "environments/shared/perturbation.py": "1b947c3d5fd6e3204577a4e0adba4fdc22a27f95d82e86d4f4b27668b9b4dc1c",
     # 2026-12-10, decision D-D82 (R2): the stage ids it names are the same stages under their new ids.  It selects
     # the models whose manifest declares a "recover" stage (was "recovery": the same two Compsognathus models) and
     # builds the measured env from the "hold" stage's [env] (was "stance": the config it records and the two

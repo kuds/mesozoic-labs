@@ -47,6 +47,8 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
     #: No success event: no course and no arrival (decision D50), as on six of the seven other models.
     SUCCESS_KEYS: tuple[str, ...] = ()
     supported_training_backends = ("stable-baselines3",)
+    #: Shapes whose floor contact gets a reason of its own, such as ``head_contact``. None: all are ``body_contact``.
+    _ground_geom_categories: dict[str, set[int]] | None = None
     #: The shared opt-in features this species forwards (decisions D32, D33, D37, D38), each off at ``None``, carved
     #: out of the task fingerprint while off (task_fingerprint.inert_opt_in_env_kwargs), so turning them on is the
     #: stage's choice and a stage that leaves them off hashes as before.
@@ -285,7 +287,9 @@ class TriceratopsHorridusEnv(BaseDinoEnv):
         terminated, info = self._root_termination(self.torso_id, "torso_height")
         if terminated:
             return True, info
-        contact, reason = self._check_floor_contact(self._body_ground_geoms, self.floor_geom_id)
+        contact, reason = self._check_floor_contact(
+            self._body_ground_geoms, self.floor_geom_id, self._ground_geom_categories
+        )
         if contact:
             info["termination_reason"] = reason
             return True, info

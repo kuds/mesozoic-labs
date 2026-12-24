@@ -336,7 +336,8 @@ landed. Each walk declares `[commands] tracking_window_s`, about one stride (0.7
 a moving command the tracking term and the gate's in-tolerance test read a trailing boxcar mean
 over it, under the panel protocol `command_panel/v2`, which refuses v1 reports and records. Under
 a command it matches, every reference walk now clears the in-tolerance fraction and the speed
-ratio: the brachiosaurus and dibothrosuchus references pass the whole walk gate, and the T. rex and
+ratio (since physics r2 the adult Triceratops's clears the first on only 18 of 20 episodes,
+2026-12-24): the brachiosaurus and dibothrosuchus references pass the whole walk gate, and the T. rex and
 Allosaurus fail heading_settle on their scripted starts; the statue still fails every walk. The bars
 stay provisional and no controller has passed a committed walk panel (KNOWN_ISSUES). Every walk's
 task digest moved, so a walk session trains a walk afresh; the T. rex walk's collapse floor is
@@ -1071,7 +1072,8 @@ python -m environments.shared.train --species tyrannosaurus_rex --embodiment ana
    all 40 lasting 1,000 steps. The stage declares no collapse floor. Set one
    once a learning curve exists. Read why episodes end during training: the
    beak and the tail are nearer to the ground than on r1, and an episode
-   ends when either touches it ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). After a
+   ends when either touches it. The logs count them as `head_contact` and
+   `tail_contact` ([KNOWN_ISSUES.md](KNOWN_ISSUES.md)). After a
    certified Hold come the noise scan (D-D72), then Recover and Locomote from
    that Hold, one behavior a session. Recover's zero action stays up on 14 of
    40 starts under its pushes, so the stage needs a policy that recovers. Locomote

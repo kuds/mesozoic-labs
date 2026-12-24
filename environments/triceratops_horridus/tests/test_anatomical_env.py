@@ -76,6 +76,20 @@ def test_torque_range_feet_and_nonpad_contact_termination():
         assert terminated and info["termination_reason"] == "body_contact"
 
 
+@pytest.mark.parametrize(("nose_down", "reason"), [(30.0, "head_contact"), (-30.0, "tail_contact")])
+def test_an_episode_that_ends_on_the_head_or_the_tail_says_so(nose_down, reason):
+    with gym.make(ADULT.gym_id, reset_noise_scale=0.0) as env:
+        raw = env.unwrapped
+        env.reset(seed=4)
+        # Lifted off its feet and tipped, but inside the healthy height and tilt, so that only one end reaches the ground.
+        raw.data.qpos[2] = 2.1
+        mujoco.mju_axisAngle2Quat(raw.data.qpos[3:7], np.array([0.0, 1.0, 0.0]), np.radians(nose_down))
+        mujoco.mj_forward(raw.model, raw.data)
+        assert not raw._root_termination(raw.torso_id, "torso_height")[0]
+        terminated, info = raw._is_terminated()
+        assert terminated and info["termination_reason"] == reason
+
+
 def test_live_command_and_nonflat_recipe_use_the_adult_ground_plane():
     with build_env(ADULT, "locomote") as env:
         env.reset(seed=3042)

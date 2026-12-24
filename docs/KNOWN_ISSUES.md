@@ -68,9 +68,9 @@ robustness, **LOW** = cosmetic / QoL.
     (`[commands] tracking_window_s`, 0.70-1.50 s by model; 0.63-2.46 s as of
     2026-12-24), under the panel protocol `command_panel/v2`; stops and the
     speed ratio stay per step.
-    Under a command it matches, every reference walk now clears the
+    Under a command it matches, every reference walk of that day cleared the
     in-tolerance fraction and the speed ratio: in tolerance after the settle,
-    its worst episode reads 0.873-1.000, against 0.10-0.86 per step. The
+    its worst episode read 0.873-1.000, against 0.10-0.86 per step. The
     maintainer accepted its boxcar, its one window rule and its window-fill
     settle allowance as recorded on 2026-11-26 (D-D65 (3)); the
     triangular-window fallback stays on record.
@@ -3381,9 +3381,11 @@ it leaves open:
   (r1 38). In 15 the head touches the ground and in 10 the tail. In 3 the
   trunk tilts too far. The noise at which PPO starts does not do this: with
   independent random commands of standard deviation 0.2 and 0.5 the animal
-  stands on 40 of 40 starts, and with 1.0 on 38 (r1 40 each). Open: whether
-  it slows training. Read the reasons that end the training episodes of the
-  first Hold run.
+  stands on 40 of 40 starts, and with 1.0 on 38 (r1 40 each). In the other
+  two a forefoot landed so hard that the shape inside it touched the ground.
+  Open: whether it slows training. Read in the logs of the first Hold run how
+  many training episodes end by `head_contact` and `tail_contact`. A
+  `body_contact` is any other part.
 - **LOW** — **the scripted walk has little left of three limits (measured
   2026-12-24).** In the right turn a sole comes within 0.256 m of the trunk's
   midline, where 0.25 m is the limit. The level walk must be faster than

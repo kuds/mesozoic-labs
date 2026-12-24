@@ -59,7 +59,7 @@ Several parts of the mount are not bones of this skeleton. The tip of the beak, 
 | Hind foot, length × width | 0.548 × 0.488 m (0.48–0.65 × 0.45–0.60) | Estimated from the scan and from tracks (Bell et al. 2025). The scanned foot is a cast from another animal | Medium for the bones, low for the pad |
 | Hand, length × width | 0.384 × 0.462 m (0.27–0.48 × 0.36–0.49) | Chosen around the scanned fingers, which are casts from an animal that is not named. No description of a hand print could be opened | Medium for the bones, low for the pad |
 | Body mass | 5.6–6.0 t | Estimated: 5.9–6.0 m³ at 950–1,000 kg/m³. The densities of Dempsey et al. 2025 give 5.4 t, and 1,050 kg/m³ gives 6.3 t. Published models of this skeleton give 5.3–10.0 t, with 6.6 and 8.3 t preferred, and the girth of its leg bones 11.6 t (Dempsey et al. 2025) | Not rated. The outline is lean |
-| Center of mass | 0.83 m ahead of the hips (0.75–1.05), 0.55 m below (0.40–0.65) | Estimated from the same outline. Dempsey et al. 2025 give 0.91 and 0.55 m | Not rated |
+| Center of mass | 0.83 m ahead of the hips (0.75–1.05), 0.55 m below (0.40–0.65) | Estimated from the same outline. Dempsey et al. 2025 give 0.91 and 0.55 m, or 1.07 m ahead, outside this range, with their isometric scaling | Not rated |
 
 The pose of the foreleg is the least certain choice. Paul and Christiansen (2000), of which only the abstract could be read, argue for a nearly upright foreleg, Thompson and Holmes (2007) for a half-bent one and Maganuco et al. (2026) for a partly sprawling one. The pose used here lies between them. With the upper arm 25–30° below the horizontal the shoulders would stand 1.13–1.18 m high.
 
@@ -113,7 +113,7 @@ The joints, motors, sensors, 71 observations and 26 actions are the same in numb
 
 The visible skin is built in this repository by [`build_surface.py`](../../examples/triceratops_horridus/build_surface.py) from the evidence's outline, with 34,718 triangles (r1 32,660). (The T. rex wears a skin that was sculpted in Blender, from the skins repository.) The outlines of model and evidence share 97.9% of the area that they cover together in side view and 96.9% from above. The skin has no mass. The skin of the neck ends inside the frill and moves with it, so the neck does not come through when the head is raised. Both bodies are shown side by side [standing](triceratops_horridus_2026_12/matched_standing.webp), [in mid-stride](triceratops_horridus_2026_12/matched_mid-stride.webp) and [from close by](triceratops_horridus_2026_12/matched_details.webp).
 
-The contact shapes follow the visible animal. Three pads carry each foot. Every other part, from the beak and the horns to the tip of the tail, has the smallest convex shape that encloses it, because on level ground such a shape touches down exactly when the part does. The ellipsoids and capsules that carry the mass touch nothing, except those inside the feet. In 80 poses, each lowered to the ground in 1,500 directions, the visible animal was at most 25 mm in the ground when the first shape touched it. On r1 the shapes of the mass served as contact shapes too.
+The contact shapes follow the visible animal. Three pads carry each foot. Every part above the feet, from the beak and the horns to the tip of the tail, has the smallest convex shape that encloses it, because on level ground such a shape touches down exactly when the part does. The ellipsoids and capsules that carry the mass touch nothing, except those inside the feet. In 80 poses, each lowered to the ground in 1,500 directions, the visible animal without its feet was at most 25 mm in the ground when the first shape touched it. The toes and the skin around the wrist and the ankle have no contact shape. Counted with them, the animal was up to 188 mm in the ground (92 mm in the home pose). On r1 the shapes of the mass served as contact shapes too. The logs name the part that ended an episode on the ground: `head_contact`, `tail_contact`, or `body_contact` for any other.
 
 Training has four stages: Hold (stand for ten seconds), Recover (stay up after pushes), Locomote (walk at a commanded speed in a commanded direction) and Follow (keep up with changing commands). These settings changed:
 
@@ -121,7 +121,7 @@ Training has four stages: Hold (stand for ten seconds), Recover (stay up after p
 - **Tracking window.** Speed is averaged over 2.46 s (2.4 s), one stride of the scripted walk.
 - **Settling limit of Hold.** The largest force on the ground from 0.1 to 0.75 s after a start may reach 1.54 body weights (1.4). The feet of the new body land slightly later, so the end of the first landing falls into that interval. The limit is 1.15 times the largest value of the 40 starts of the standing test, rounded up, the rule already used for Brachiosaurus and Dibothrosuchus. With the old limit one of 80 further starts would fail.
 
-The commands (0.13–0.26 m/s), the reward weights, the reward floor of Hold and its other limits, and the terrain recipes are unchanged.
+The commands (0.13–0.26 m/s), the reward weights, the 0.18 m width of the height reward, the reward floor of Hold and its other limits, and the terrain recipes are unchanged. At zero torque in Hold the trunk stays within 11 mm of its home height, so a width scaled with the height of the trunk (0.163 m) would change that reward by less than 0.1%.
 
 ## Springs and motors
 
@@ -262,6 +262,7 @@ Pictures of the turns and mounds are in the [example's guide](../../examples/tri
 - **Smallest reserves of the scripted walk.** In the right turn a sole comes within 0.256 m of the trunk's midline, where 0.25 m is the limit. The level walk must be faster than 0.23 m/s. It reaches 0.243 m/s, and 0.239 m/s at a floor friction of 1.05. On the 8° descent the center of mass leaves the support by 110 mm of the 120 mm allowed.
 - **Joint ranges.** Those of the neck, jaw, knee, ankle and tail are chosen, because no source was found. Some are wider than the evidence's own choice ([above](#scale-and-pose)).
 - **Skin.** The skin of the face and that of the lower jaw are two surfaces. When the mouth opens by about 5° or more, the rim of the jaw stands out from the cheek, by up to 17 mm at the corner of the mouth and up to 37 mm at its front end. A dark line then shows behind the cheek horn. With the mouth closed neither can be seen.
+- **Simplified bones.** The rods and ellipsoids that stand for the bones inside the body (viewer group 4, hidden unless switched on) are a rough guide and were not narrowed with the body. The ellipsoid of the skull stands up to 16 cm out of the head, the shoulder blades up to 9 cm and the hip bones up to 7 cm out of the trunk. They have no mass and touch nothing.
 
 ## What has not been trained
 

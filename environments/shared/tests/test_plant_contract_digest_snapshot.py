@@ -144,6 +144,8 @@ _POSE_REASONS = {
         "fallen",
         "too_high",
         "excessive_tilt",
+        "tail_contact",
+        "head_contact",
         "body_contact",
         "nonfinite_state",
     },
@@ -158,8 +160,8 @@ _POSE_REASONS = {
 }
 #: The Triceratops robot stands through the whole roll, 300 steps of action noise and 200 of a kick that holds every
 #: action near its limit. With Recover's scheduled pushes it reaches the tilt limit during the roll.
-#: The adult did the same until physics r2. Its head and tail now hang lower, the lower jaw 0.66 m above the ground
-#: instead of 1.70 m in the home pose, and the kick ends the episode by pushing the jaw to the ground.
+#: The adult did the same until physics r2. Its head and tail now hang lower, the beak 0.66 m above the ground instead
+#: of 1.60 m in the home pose, and the kick ends the episode by pushing the head to the ground.
 _ROLL_STANDS = {ModelId("triceratops_horridus", "robot")}
 
 
