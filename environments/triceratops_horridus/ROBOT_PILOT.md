@@ -110,7 +110,7 @@ ahead and with a 14–29° turn to the left and to the right, at 0.16–0.27 m/s
 | Roll range in the first 1.5 s | 4.3° | 2.3° |
 | Pitch range in the first 1.5 s | 2.6° | 1.3° |
 | Slide of the loaded feet, all four added | 28 mm | 18 mm |
-| Highest load on one foot (10 ms mean) | 1.15 body weights | 0.88 body weights |
+| Highest load on one foot (10 ms mean) | 1.15 body weights | 0.89 body weights |
 | Highest 1 s load of a drive | 0.85 | 0.79 |
 | Highest sideways speed of the body in the first 0.3 s | 59 mm/s | 149 mm/s |
 
@@ -131,7 +131,7 @@ Some limits remain:
   steady walk, which reaches about 140 mm/s. Easing that shift in over 0.15–0.30 s made the robot tip more and land
   harder.
 * **Fast straight restarts:** 9 of the 20 straight ones above settled in time, all of them at 0.21 m/s or slower. The 11
-  from 0.22 m/s up were late. None of the 20 did before. The gate gives them 1 s.
+  from 0.22 m/s up were late. With the earlier start all 20 were late. The gate gives them 1 s.
 * **Interrupted starts:** in 32 runs of two starts and two stops, each cut off after 0.1–1.2 s, the sharpest
   acceleration was about the same as before (1.39 against 1.31 m/s²) and the body rocked less. The robot travels about
   25 mm further after an early stop (64 against 39 mm in 16 stops), because it is already moving faster and brakes more
