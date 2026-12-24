@@ -319,16 +319,17 @@ def test_catalog_exports_effective_stage_gates() -> None:
     # Stage-1 reward gates are COLLAPSE RAILS: 0.60 x each species' zero-action
     # statue standing reward at the 1a operating point (reset noise 0.05),
     # measured over 40 episodes with
-    # environments/shared/scripts/stance_quality_baseline.py -- trex 3766.6
-    # (physics r10 with the D-D27 hold task; 3756.8 on physics r8 and r9:
+    # environments/shared/scripts/zero_action_baseline.py -- trex 4341.6
+    # (physics r13; 3766.6 on r10 with the D-D27 hold task; 3756.8 on r8 and r9:
     # the settled width reference, the
     # load gate and the floor-impact, airborne and raw-command terms; 3766.1
     # under the r8 hold task: settled neck target, foot flatness and stance
     # width; 3495.2 on r7 with the 20260810 shaping pack:
     # tail_home_pose 0.25 at the settled-droop targets, action_saturation
     # 0.5, leg broad fraction 0.25; 3241.3 before the pack, 3270.3 at
-    # tolerance 0.20, 3271.8 on the r6 plant), velociraptor 3241.7 (physics
-    # r6, the target-free plant, whose hold stage pays no heading term; 3341.0 on
+    # tolerance 0.20, 3271.8 on the r6 plant), velociraptor 3732.8 (physics
+    # r7; 3728.4 on r6 with the leg term of 2026-12-14 and 3241.7 before it: the
+    # target-free plant, whose hold stage pays no heading term; 3341.0 on
     # the life-size physics r5 with the neck home pose beside the tail, impact and
     # airborne terms; 3091.3 on r4 with the 2026-11-06 terms, 2843.0 on r4
     # before them, 2842.8 on r3 with its stance-quality terms, 1745.8 on the r2 plant),

@@ -47,6 +47,11 @@ Keep checkpoint pairs with their original normalization statistics. A passing re
 under an earlier gate applies to that gate. Use fresh evaluations for new criteria.
 The model physics and policy interfaces are unchanged for all three animals.
 
+> **Status note (2026-12-24):** the last sentence is about the changes in the table above. Since then all three animals
+> have new physics and a new policy interface: the Allosaurus is on physics r3 (`configs/plant_versions.toml` note 28),
+> the T. rex on physics r13 (decision D-D85) and the Velociraptor on physics r7 (decision D-D86). A checkpoint trained
+> on an earlier physics or policy interface is refused, so start each Hold fresh.
+
 ## Interpreting experiments
 
 The default moving reward retains the full Gaussian tracking term. The optional

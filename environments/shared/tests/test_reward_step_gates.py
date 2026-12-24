@@ -98,10 +98,11 @@ STEP_GATE_ALLOWLIST: dict[str, dict[str, dict[str, int]]] = {
 
 #: Settle steps the stages are known to use; each is scored with its neighbours on every stage.
 _KNOWN_SETTLE_STEPS = (10, 24, 75, 100, 140, 200, 400)
-#: Rollout steps at which the state is snapshotted on every stage: the spawn pop (the Velociraptor seed 3042 lands
-#: at 2.1-2.2 BW on steps 4-5; the rollout charges nothing there, inside the reset grace, but the 2.0 BW settle charge
-#: prices that force when the state is scored at steps 11-100), the settle, a settled stance. A stage that declares
-#: gates is also snapshotted 5 and 30 steps after its last one, once any latch has fired.
+#: Rollout steps at which the state is snapshotted on every stage: the spawn pop (the Velociraptor lands at 2.1-2.2 BW
+#: on steps 5-6 of seed 3042 and at 2.3 BW on steps 4-5 of its drawn stand; the rollout charges nothing there, inside
+#: the reset grace, but the 2.0 BW settle charge prices that force when the state is scored at steps 11-100), the
+#: settle, a settled stance. A stage that declares gates is also snapshotted 5 and 30 steps after its last one, once
+#: any latch has fired.
 _SNAPSHOT_STEPS = (3, 5, 30, 150)
 #: The reset the grid's settings are read from (:func:`_grid`).
 _GRID_SEED = 3042
