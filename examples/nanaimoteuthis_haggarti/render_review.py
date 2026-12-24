@@ -248,7 +248,7 @@ def crown(destination, previous, revised):
     behind = (0, 0, 12, (-3, 0, 0), span, True)
     cirri = SUCKERS[SUCKERS[:, 2] > 0, 2]
     row = f"Each arm bears {len(SUCKERS)} suckers in one row, up to {1000 * SUCKERS[:, 1].max():.0f} mm across,"
-    pairs = f"and {len(cirri)} pairs of cirri, up to {cirri.max():.2f} m long."
+    pairs = f"and {len(cirri)} pairs of cirri, up to {cirri.max():.1f} m long."
     panels = (
         ("Previous body, from behind", previous, behind, ["One arm lies on the upper midline and one on the lower."]),
         ("Revised body, from behind", revised, behind, ["Same scale. No arm lies on a midline."]),

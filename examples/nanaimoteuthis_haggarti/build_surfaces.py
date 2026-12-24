@@ -171,7 +171,7 @@ WEB_OUTSIDE, WEB_BAND, WEB_INSIDE, WEB_INSIDE_END = (110, 62, 72), (150, 104, 11
 FIN_ABOVE, FIN_BELOW, FIN_EDGE = (112, 66, 78), (170, 120, 112), (70, 28, 36)
 PALE_PATCH, SUCKER_SKIN, LIPS = (206, 186, 196), (128, 72, 72), (150, 92, 92)
 EYE_RIM_DARK, EYE_RIM_PALE = (92, 48, 52), (196, 174, 176)
-#: One pale patch lies below the root of the fin and one behind the eye. Place of each from the hinge of the fin and
+#: One pale patch lies below the root of the fin and one below the eye. Place of each from the hinge of the fin and
 #: from the center of the eyeball, radius, and share of the pale color (chosen).
 FIN_PATCH, EYE_PATCH = ((-0.16, 0.07, -0.19), 0.14, 0.42), ((-0.045, 0.10, -0.155), 0.11, 0.48)
 #: Colors along a sucker from the stalk over the rim to the dish and the pit, along a cirrus, and along the funnel.

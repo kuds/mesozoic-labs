@@ -77,7 +77,7 @@ arms and the 3,162 kg model mass are reconstruction parameters.
   model cannot.
 - The [water preset](../shared/still_seawater.xml) assumes uniform still seawater. The load is
   0.05% of weight in air (15.5 N downward), chosen from simulated lift capacity. Fossils do
-  not constrain this value, and no density of a living finned octopus has been measured.
+  not constrain this value, and no published density of a living finned octopus was found.
   Buoyancy acts at each link's center of mass. With no passive righting torque the animal must
   actively correct roll and pitch.
 - MuJoCo 3.10's [ellipsoid fluid model](https://mujoco.readthedocs.io/en/3.10.0/computation/fluid.html)
