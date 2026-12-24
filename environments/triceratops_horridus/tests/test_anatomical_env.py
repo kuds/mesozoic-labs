@@ -58,7 +58,7 @@ def test_torque_range_feet_and_nonpad_contact_termination():
         for foot in morphology.feet:
             assert len(foot.support_geoms) == 3
             assert all(raw.model.geom(i).name.endswith(("_pad_1", "_pad_2", "_pad_3")) for i in foot.support_geoms)
-        # Every visible part but the pads ends the episode when it reaches the ground.
+        # Every contact shape but the pads ends the episode when it reaches the ground.
         assert {raw.model.geom(i).name for i in raw._body_ground_geoms} == {
             *("ribcage_contact", "cervical_contact", "cranium_contact", "frill_contact", "mandibular_contact"),
             *(f"caudal_contact_{i}" for i in (1, 2, 3)),

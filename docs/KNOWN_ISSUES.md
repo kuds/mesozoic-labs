@@ -68,7 +68,7 @@ robustness, **LOW** = cosmetic / QoL.
     (`[commands] tracking_window_s`, 0.70-1.50 s by model; 0.63-2.46 s as of
     2026-12-24), under the panel protocol `command_panel/v2`; stops and the
     speed ratio stay per step.
-    Under a command it matches, every reference walk of that day cleared the
+    Under a command it matches, every reference walk of 2026-11-26 cleared the
     in-tolerance fraction and the speed ratio: in tolerance after the settle,
     its worst episode read 0.873-1.000, against 0.10-0.86 per step. The
     maintainer accepted its boxcar, its one window rule and its window-fill
