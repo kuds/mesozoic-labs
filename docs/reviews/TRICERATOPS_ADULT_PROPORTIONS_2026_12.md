@@ -2,7 +2,7 @@
 
 **December 24, 2026 · MuJoCo 3.10.0 · physics r2 · visual r2 · policy interface r3**
 
-The anatomical Triceratops is now an adult the size of the Smithsonian mount USNM 4842, which is a composite of about ten animals. It weighs 5,936 kg as before, measures 6.80 m from beak to tail tip, and stands 2.06 m high at the hips and 1.27 m at the shoulders. The previous body held its shoulders 1.61 m high on forelegs a fifth longer, and its skull measured 24% more from the beak to the far edge of the frill. The new body stands at zero torque from all 40 certification starts at every heading. A scripted controller walks it over level ground at 0.24 m/s and through turns. Knowing the shape of the ground in advance, it also crosses slopes of up to 8° and mounds up to 6 cm high. No policy has trained on it, and nobody has shown that one can be trained. Decision D-D87 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) and note 32 in [`configs/plant_versions.toml`](../../configs/plant_versions.toml) record the change.
+The anatomical Triceratops is now an adult the size of the Smithsonian mount USNM 4842, which is a composite of about ten animals. It weighs 5,936 kg as before, measures 6.80 m from beak to tail tip, and stands 2.06 m high at the hips and 1.27 m at the shoulders. The previous body, called physics r1 or r1 below, held its shoulders 1.61 m high on forelegs a fifth longer, and its skull measured 24% more from the beak to the far edge of the frill. The new body stands at zero torque from all 40 starts of the project's standing test, at each of its six headings. A scripted controller walks it over level ground at 0.24 m/s and through turns. Knowing the shape of the ground in advance, it also crosses slopes of up to 8° and mounds up to 6 cm high. No policy has trained on it, and nobody has shown that one can be trained. Decision D-D87 in the [recipes plan](../BEHAVIOR_RECIPES_PLAN.md) and note 32 in [`configs/plant_versions.toml`](../../configs/plant_versions.toml) record the change.
 
 ![Previous and revised adult Triceratops at the same scale from the side, front and three-quarter, with dots at the centers of the joints. The revised body has a lower shoulder, a smaller head that points down and a tail that hangs](triceratops_horridus_2026_12/anatomy.png)
 
@@ -75,7 +75,7 @@ Four things depart from the evidence on purpose:
 
 - **Edges of the soles.** They are lifted, most at the outer side of the hand, because a foot rolls over its pads in the walk and no joint turns it sideways. At a height of 8 mm the hand is 0.24 m wide, where the evidence has 0.46 m, and the hind foot 0.28 m instead of 0.49 m. At 15 mm they are 0.38 and 0.44 m wide. The pads that carry the weight are 0.37 and 0.42 m wide.
 - **Belly line at the root of the tail.** It hangs up to 86 mm lower than in the evidence. The evidence rises steeply there, and an existing test limits how sharply the hide may bend.
-- **Bony points.** The hip bone, shoulder blade, elbow and knee stand out more than in the evidence's outline, because its own bones would otherwise lie outside the skin. The face covers the scanned skull for the same reason. Only the scanned frill lies partly outside the model, its rear side by up to 4 cm. The cast is thicker there than the 10–30 mm printed for the bone of other frills (Longrich and Field 2012), which the model follows.
+- **Bony points.** The hip bone, shoulder blade, elbow and knee stand out more than in the evidence's outline, because its own bones would otherwise lie outside the skin. The face covers the scanned skull for the same reason. Only the scanned frill lies partly outside the model, its rear side by up to 4 cm. The cast is thicker there than the bone of another frill, YPM 1823, for which about 10 mm in the hollows and about 30 mm at the rear collar are printed (Longrich and Field 2012). The model follows these.
 - **Joint ranges.** Some go beyond the ranges chosen in the evidence. The neck turns up by 24° (evidence 10°) and to each side by 28° (25°). The knee bends to an inner angle of 80° (120°), and the ankle opens to 164° (150°). The tail as a whole swings 54° to each side (30°) and 45° up and down (10°). These ranges were kept from r1 or are close to those of r1. They leave a policy room to recover from a push.
 
 [`test_adult_proportions.py`](../../environments/triceratops_horridus/tests/test_adult_proportions.py) holds the model's joint centers, leg angles, soles and visible outline to the evidence. A later change to them starts from new evidence. It holds the total mass, the densities and the center of mass to the model's own choices, and checks that the mass and the center of mass lie inside the evidence's ranges. It also checks that the skin covers the bones, that every hoof stands out of its foot, and that the shapes that touch the ground agree with the visible animal.
@@ -104,8 +104,8 @@ Four things depart from the evidence on purpose:
 | Mass of trunk / neck / head with jaw / tail | 3,310 / 251 / 696 / 359 kg | 3,482 / 441 / 459 / 272 kg |
 | Mass of each foreleg / hind leg | 279 / 381 kg | 157 / 484 kg |
 | Center of mass ahead of the hips / above the ground | 1.217 / 1.749 m | 0.830 / 1.530 m |
-| Beak / tail above the ground, lowest point in the home pose | 1.60 / 1.72 m | 0.66 / 0.85 m |
-| The same at rest without torque | 1.31 / 1.40 m | 0.50 / 0.77 m |
+| Beak / tail above the ground, lowest point in the home pose | 1.60 / 1.34 m | 0.66 / 0.85 m |
+| The same at rest without torque | 1.31 / 1.36 m | 0.50 / 0.77 m |
 
 Both columns were measured with the same scripts. The December 10 review has 2.37 m from the beak to the far edge of the frill of r1. Its script started at the point of the beak that lay furthest forward in the room, and the present one starts at the point furthest forward along the head. The visible skull is 4 cm longer and 2 cm wider than the evidence's, because the evidence measures bone and the model adds the horn of the beak and the skin of the frill. The pads of a forefoot are narrower than the evidence's hand, because fingers IV and V carry no weight.
 
@@ -115,11 +115,11 @@ The visible skin is built in this repository by [`build_surface.py`](../../examp
 
 The contact shapes follow the visible animal. Three pads carry each foot. Every other part, from the beak and the horns to the tip of the tail, has the smallest convex shape that encloses it, because on level ground such a shape touches down exactly when the part does. The ellipsoids and capsules that carry the mass touch nothing, except those inside the feet. In 80 poses, each lowered to the ground in 1,500 directions, the visible animal was at most 25 mm in the ground when the first shape touched it. On r1 the shapes of the mass served as contact shapes too.
 
-These stage settings changed:
+Training has four stages: Hold (stand for ten seconds), Recover (stay up after pushes), Locomote (walk at a commanded speed in a commanded direction) and Follow (keep up with changing commands). These settings changed:
 
 - **Height range.** An episode ends when the trunk frame leaves 0.83–2.43 m (r1 1.0–2.6 m), because the frame stands 1.66 m high (1.83 m).
 - **Tracking window.** Speed is averaged over 2.46 s (2.4 s), one stride of the scripted walk.
-- **Settling limit of Hold.** The largest force on the ground from 0.1 to 0.75 s after a start may reach 1.54 body weights (1.4). The feet of the new body land slightly later, so the end of the first landing falls into that interval. The limit is 1.15 times the largest value of the 40 certification starts, rounded up, the rule already used for Brachiosaurus and Dibothrosuchus. With the old limit one of 80 further starts would fail.
+- **Settling limit of Hold.** The largest force on the ground from 0.1 to 0.75 s after a start may reach 1.54 body weights (1.4). The feet of the new body land slightly later, so the end of the first landing falls into that interval. The limit is 1.15 times the largest value of the 40 starts of the standing test, rounded up, the rule already used for Brachiosaurus and Dibothrosuchus. With the old limit one of 80 further starts would fail.
 
 The commands (0.13–0.26 m/s), the reward weights, the reward floor of Hold and its other limits, and the terrain recipes are unchanged.
 
@@ -167,7 +167,7 @@ Several things got worse, among them:
 - The force while settling and the drift on the further starts are larger, as the table shows. In 60 s without a disturbance the animal drifts 11.3 mm and tilts by 0.34° (r1 6.4 mm and 0.03°).
 - Under the pushes of Recover 14 of 40 starts stay up (r1 20).
 - In the level walk the center of mass goes further outside the support, and the heading and the tilt of the trunk vary more ([below](#reference-walk)).
-- The beak and the tail are nearer to the ground. At rest the neck and the tail sink, until the beak is 0.50 m and the tail 0.77 m above it. The head then points 36° down instead of 30°, which is still inside its range of 10–45°. On r1 the beak came to rest at 1.31 m and the tail at 1.40 m. An episode ends when either touches the ground. With every motor held near 90% of its limit in a random direction for 2 s, after 3 s of mild noise, it still stands in 12 of 40 trials (r1 38). In 15 the head touches the ground, in 10 the tail, and in 3 the trunk tilts too far. Independent random commands on every motor do less. At a standard deviation of 0.2, where PPO starts, and at 0.5 all 40 Hold episodes last to the end on both bodies, and at 1.0 38 of them do (r1 40).
+- The beak and the tail are nearer to the ground. At rest the neck and the tail sink, until the beak is 0.50 m and the tail 0.77 m above it. The head then points 36° down instead of 30°, which is still inside its range of 10–45°. On r1 the beak came to rest at 1.31 m and the tail at 1.36 m. An episode ends when either touches the ground. With every motor held near 90% of its limit in a random direction for 2 s, after 3 s of mild noise, it still stands in 12 of 40 trials (r1 38). In 15 the head touches the ground, in 10 the tail, and in 3 the trunk tilts too far. Independent random commands on every motor do less. At a standard deviation of 0.2, where PPO starts, and at 0.5 all 40 Hold episodes last to the end on both bodies, and at 1.0 38 of them do (r1 40).
 
 ## Reference walk
 

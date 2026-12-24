@@ -359,12 +359,14 @@ training (the trainer marks its environment).
 | Path | Contents |
 |---|---|
 | [`base_env.py`](base_env.py) | `TriceratopsHorridusEnv`, the species base: task, observation, action mapping, rewards and termination |
+| [`anatomical/env.py`](anatomical/env.py) | `TriceratopsHorridusAnatomicalEnv`, the registered adult |
+| [`anatomical/assets/`](anatomical/assets/) | The adult's MJCF model and its skin texture |
 | [`robot/env.py`](robot/env.py) | `TriceratopsHorridusRobotEnv`, the registered model: its action filter and foot registry |
 | [`robot/reference.py`](robot/reference.py) | Home and walking targets for the robot stages, with bounded policy corrections |
 | [`robot/assets/`](robot/assets/) | The derived MJCF model |
 | [`data/robot_model_provenance.json`](data/robot_model_provenance.json) | The asset's source, by commit and sha256, and every rename |
 | [`scripts/`](scripts/) | The derivation (`derive_robot_model.py`) and the viewer (`view_model.py`), each run as a module |
-| [`tests/`](tests/) | The asset, interface, task, gates and live-reader tests (`test_robot_env.py`) and the feature tests (`test_robot_features.py`) |
+| [`tests/`](tests/) | The adult's proportion tests (`test_adult_proportions.py`) and environment tests (`test_anatomical_env.py`). The robot's asset, interface, task, gates and live-reader tests (`test_robot_env.py`), feature tests (`test_robot_features.py`) and scripted-walk tests (`test_robot_reference.py`) |
 
 ## Further reading
 

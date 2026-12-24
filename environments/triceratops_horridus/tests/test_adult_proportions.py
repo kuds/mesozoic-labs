@@ -6,7 +6,8 @@ animals, and its skull is shown 15 % too large. The head below is the scanned on
 Joint centers, standing angles, ground outlines, sizes and horn tips are those of the art sources
 (mesozoic-labs/mesozoic-skins, triceratops_horridus/sculpt/adult.json), in meters and degrees. They are repeated here so
 that the check runs without them. The total mass, the volumes, the densities and the center of mass are the model's own
-choices, and the tests only hold the last one to the range of the art sources. Where the numbers come from:
+choices. The tests hold the total mass and the center of mass to the ranges of the art sources. Where the numbers come
+from:
 
 - Joint centers: estimated from the scanned bones, which keep their measured lengths. The gaps between them are
   chosen. The thigh bone is 1.162 m long on the scan and 1.15 m in Hatcher, Marsh and Lull 1907 (USGS Monograph 49,
@@ -212,7 +213,9 @@ def _inner_angle(data, chain):
     return float(np.degrees(np.arccos(u @ v / np.linalg.norm(u) / np.linalg.norm(v))))
 
 
-def test_every_joint_is_where_the_adults_is(standing):
+def test_every_joint_is_where_the_adults_is(model, standing):
+    # The places below are the origins of the bodies, so every joint has to turn about the origin of its body.
+    np.testing.assert_allclose(standing.xanchor, standing.xpos[model.jnt_bodyid], atol=1e-4)
     np.testing.assert_allclose(_adult(standing.body("trunk").xpos), TRUNK, atol=1e-4)
     for name, expected in JOINTS.items():
         np.testing.assert_allclose(_adult(standing.body(name).xpos), expected, atol=1e-4, err_msg=name)

@@ -4365,7 +4365,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     42,995 N (50,493).
   - **Statue.** Clean on 40 of 40 certification seeds at all six headings and on 80 of 80 further seeds. Under the
     pushes of the Recover stage it stands to the end from 14 of 40 starts (20). At rest the beak is 0.50 m above the
-    ground (1.31) and the tail 0.77 m (1.40), and an episode ends when either touches it.
+    ground (1.31) and the tail 0.77 m (1.36), and an episode ends when either touches it.
   - **Reference walk.** `reference_walk.py` walks it at 0.243 m/s (0.259) in strides of 0.60 m (0.62), with the feet
     closer to the midline. `terrain_walk.py`, which knows the shape of the ground in advance, moves the feet under the
     body on banks and steep descents. Both turns and all ten courses still pass their unchanged limits. Three faults

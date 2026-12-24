@@ -97,7 +97,11 @@ robustness, **LOW** = cosmetic / QoL.
       read 0.54 and 0.57 against the 0.60 bar. It also fails `heading_settle`
       on 20 of 20, on its scripted start. The gate's window first reads in
       tolerance at 4.2-6.5 s (its speed alone at 3.9 s), after a 3.46 s
-      allowance.
+      allowance. On a zero command every motor gives zero torque. Only 2 of
+      this panel's 5 zero commands then hold the stop, against the 0.60
+      bar, and 3 of the 5 of the committed panel. In the others the animal
+      still sways faster than 0.026 m/s 1.1-1.4 s after the start, and 1 s
+      is allowed.
     - At the dibothrosuchus' and the velociraptor's matched commands, which
       lie inside their velocity tolerances, even the statue reads in
       tolerance; there the speed ratio and the gait clause are what the
@@ -3371,7 +3375,7 @@ it leaves open:
 
 - **MEDIUM** — **strong motor commands push the head or the tail to the
   ground (measured 2026-12-24).** At rest the beak is 0.50 m and the tail
-  0.77 m above the ground (r1 1.31 and 1.40 m), and an episode ends when
+  0.77 m above the ground (r1 1.31 and 1.36 m), and an episode ends when
   either touches it. After 3 s of mild noise and 2 s with every motor held
   near 90% of its limit in a random direction, 12 of 40 trials still stand
   (r1 38). In 15 the head touches the ground and in 10 the tail. In 3 the

@@ -1469,7 +1469,7 @@ observation_schema = "quadrupedal-heading-free/v1"
 #     The center of mass is 0.830 m ahead of the hips and 1.530 m up (1.217 and
 #     1.749).  The forefeet carry half of the weight at rest (55%).
 #     At rest the beak is 0.50 m above the ground (1.31) and the tail 0.77 m
-#     (1.40).  An episode ends when either touches the ground, and motors held
+#     (1.36).  An episode ends when either touches the ground, and motors held
 #     near their limit can now push them there.
 #
 #     The joint tree, the names of its bodies, joints, motors and sensors and
